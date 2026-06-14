@@ -20,5 +20,8 @@
     "esbuild",
     "vue-demi"
   ],
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "playwright-core": "^1.60.0"
+  }
 }
