@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import type { Widget } from '~/composables/useDashboards'
+import { rectsOverlap } from '~/composables/useDashboards'
 
-const props = defineProps<{
-  widget: Widget
-  active?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    widget: Widget
+    canvasW: number
+    canvasH: number
+    active?: boolean
+    siblings?: Widget[]
+  }>(),
+  { siblings: () => [] }
+)
 
 const emit = defineEmits<{
   update: [patch: Partial<Widget>]
@@ -14,6 +21,14 @@ const emit = defineEmits<{
 
 const MIN_W = 140
 const MIN_H = 100
+
+// Pixel geometry derived from fractional storage + the live canvas size.
+const px = computed(() => ({
+  x: props.widget.fx * props.canvasW,
+  y: props.widget.fy * props.canvasH,
+  w: props.widget.fw * props.canvasW,
+  h: props.widget.fh * props.canvasH
+}))
 
 let mode: 'drag' | 'resize' | null = null
 let startX = 0
@@ -28,27 +43,82 @@ function start(e: PointerEvent, next: 'drag' | 'resize') {
   emit('focus')
   startX = e.clientX
   startY = e.clientY
-  origX = props.widget.x
-  origY = props.widget.y
-  origW = props.widget.w
-  origH = props.widget.h
+  const p = px.value
+  origX = p.x
+  origY = p.y
+  origW = p.w
+  origH = p.h
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)
   e.preventDefault()
   e.stopPropagation()
 }
 
+// Neighbours as pixel rectangles for collision tests.
+function otherRects() {
+  return props.siblings
+    .filter((s) => s.id !== props.widget.id)
+    .map((s) => ({
+      x: s.fx * props.canvasW,
+      y: s.fy * props.canvasH,
+      w: s.fw * props.canvasW,
+      h: s.fh * props.canvasH
+    }))
+}
+
 function onMove(e: PointerEvent) {
+  const cw = props.canvasW
+  const ch = props.canvasH
+  if (!cw || !ch) return
+
   const dx = e.clientX - startX
   const dy = e.clientY - startY
+  const others = otherRects()
+  const hits = (r: { x: number; y: number; w: number; h: number }) =>
+    others.some((o) => rectsOverlap(r, o))
+  const cur = px.value
+
   if (mode === 'drag') {
-    emit('update', { x: Math.max(0, origX + dx), y: Math.max(0, origY + dy) })
+    const w = cur.w
+    const h = cur.h
+    // Lock inside the canvas.
+    const x = Math.min(Math.max(0, origX + dx), Math.max(0, cw - w))
+    const y = Math.min(Math.max(0, origY + dy), Math.max(0, ch - h))
+    // Prevent overlap; allow sliding along a neighbour's edge by trying each axis
+    // alone, measured from the last valid position.
+    if (!hits({ x, y, w, h })) emitPos(x, y)
+    else if (!hits({ x, y: cur.y, w, h })) emitPos(x, cur.y)
+    else if (!hits({ x: cur.x, y, w, h })) emitPos(cur.x, y)
+    // else: fully blocked — keep the current position.
   } else if (mode === 'resize') {
-    emit('update', {
-      w: Math.max(MIN_W, origW + dx),
-      h: Math.max(MIN_H, origH + dy)
-    })
+    const x = cur.x
+    const y = cur.y
+    // Cap growth so the right/bottom edges stay within the canvas.
+    let w = Math.max(MIN_W, Math.min(origW + dx, cw - x))
+    let h = Math.max(MIN_H, Math.min(origH + dy, ch - y))
+    // Cap width against neighbours sharing the vertical span, then height against
+    // neighbours sharing the (now-capped) horizontal span.
+    for (const o of others) {
+      const vOverlap = y < o.y + o.h && y + cur.h > o.y
+      if (vOverlap && o.x >= x) w = Math.min(w, o.x - x)
+    }
+    w = Math.max(MIN_W, w)
+    for (const o of others) {
+      const hOverlap = x < o.x + o.w && x + w > o.x
+      if (hOverlap && o.y >= y) h = Math.min(h, o.y - y)
+    }
+    h = Math.max(MIN_H, h)
+    // Final guard: if the min-size floor still overlaps, keep the last valid size.
+    if (!hits({ x, y, w, h })) emitSize(w, h)
   }
+}
+
+function emitPos(x: number, y: number) {
+  emit('update', { fx: x / props.canvasW, fy: y / props.canvasH })
+}
+
+function emitSize(w: number, h: number) {
+  emit('update', { fw: w / props.canvasW, fh: h / props.canvasH })
 }
 
 function onUp() {
@@ -83,10 +153,10 @@ function commitTitle() {
     class="group absolute flex flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
     :class="active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md'"
     :style="{
-      left: `${widget.x}px`,
-      top: `${widget.y}px`,
-      width: `${widget.w}px`,
-      height: `${widget.h}px`,
+      left: `${px.x}px`,
+      top: `${px.y}px`,
+      width: `${px.w}px`,
+      height: `${px.h}px`,
       zIndex: active ? 30 : 10
     }"
     @pointerdown="emit('focus')"

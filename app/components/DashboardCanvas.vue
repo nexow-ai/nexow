@@ -3,13 +3,44 @@ import type { Dashboard } from '~/composables/useDashboards'
 
 const props = defineProps<{ dashboard: Dashboard }>()
 
-const { updateWidget, removeWidget, addWidget } = useDashboards()
+const { updateWidget, removeWidget, addWidget, setCanvasSize } = useDashboards()
 
 const focusedId = ref<string | null>(null)
+
+const canvasEl = ref<HTMLElement | null>(null)
+// Live canvas size; widgets derive their pixel geometry from these + fractions,
+// so they scale proportionally whenever the screen resizes.
+const size = ref({ w: 0, h: 0 })
+
+function measure() {
+  const el = canvasEl.value
+  if (!el) return
+  size.value = { w: el.clientWidth, h: el.clientHeight }
+  setCanvasSize(el.clientWidth, el.clientHeight)
+}
+
+let observer: ResizeObserver | null = null
+
+onMounted(() => {
+  measure()
+  if (canvasEl.value && typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(() => measure())
+    observer.observe(canvasEl.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  observer = null
+})
 </script>
 
 <template>
-  <div class="canvas-grid relative h-full w-full overflow-hidden" @pointerdown.self="focusedId = null">
+  <div
+    ref="canvasEl"
+    class="canvas-grid relative h-full w-full overflow-hidden"
+    @pointerdown.self="focusedId = null"
+  >
     <!-- Empty state -->
     <div
       v-if="!props.dashboard.widgets.length"
@@ -31,6 +62,9 @@ const focusedId = ref<string | null>(null)
       v-for="w in props.dashboard.widgets"
       :key="w.id"
       :widget="w"
+      :siblings="props.dashboard.widgets"
+      :canvas-w="size.w"
+      :canvas-h="size.h"
       :active="focusedId === w.id"
       @focus="focusedId = w.id"
       @update="updateWidget(props.dashboard.id, w.id, $event)"
