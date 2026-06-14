@@ -15,6 +15,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   update: [patch: Partial<Widget>]
+  updateMany: [updates: Array<{ id: string; patch: Partial<Widget> }>]
   remove: []
   focus: []
 }>()
@@ -30,6 +31,14 @@ const px = computed(() => ({
   h: props.widget.fh * props.canvasH
 }))
 
+interface PxRect {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 let mode: 'drag' | 'resize' | null = null
 let startX = 0
 let startY = 0
@@ -37,6 +46,9 @@ let origX = 0
 let origY = 0
 let origW = 0
 let origH = 0
+// Neighbour geometry captured at the start of a resize, so a push is measured
+// against where each widget began (letting them return to their original size).
+let snapNbrs: PxRect[] = []
 
 function start(e: PointerEvent, next: 'drag' | 'resize') {
   mode = next
@@ -48,6 +60,7 @@ function start(e: PointerEvent, next: 'drag' | 'resize') {
   origY = p.y
   origW = p.w
   origH = p.h
+  snapNbrs = otherRects()
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)
   e.preventDefault()
@@ -55,10 +68,11 @@ function start(e: PointerEvent, next: 'drag' | 'resize') {
 }
 
 // Neighbours as pixel rectangles for collision tests.
-function otherRects() {
+function otherRects(): PxRect[] {
   return props.siblings
     .filter((s) => s.id !== props.widget.id)
     .map((s) => ({
+      id: s.id,
       x: s.fx * props.canvasW,
       y: s.fy * props.canvasH,
       w: s.fw * props.canvasW,
@@ -91,34 +105,90 @@ function onMove(e: PointerEvent) {
     else if (!hits({ x: cur.x, y, w, h })) emitPos(cur.x, y)
     // else: fully blocked — keep the current position.
   } else if (mode === 'resize') {
-    const x = cur.x
-    const y = cur.y
-    // Cap growth so the right/bottom edges stay within the canvas.
-    let w = Math.max(MIN_W, Math.min(origW + dx, cw - x))
-    let h = Math.max(MIN_H, Math.min(origH + dy, ch - y))
-    // Cap width against neighbours sharing the vertical span, then height against
-    // neighbours sharing the (now-capped) horizontal span.
-    for (const o of others) {
-      const vOverlap = y < o.y + o.h && y + cur.h > o.y
-      if (vOverlap && o.x >= x) w = Math.min(w, o.x - x)
-    }
-    w = Math.max(MIN_W, w)
-    for (const o of others) {
-      const hOverlap = x < o.x + o.w && x + w > o.x
-      if (hOverlap && o.y >= y) h = Math.min(h, o.y - y)
-    }
-    h = Math.max(MIN_H, h)
-    // Final guard: if the min-size floor still overlaps, keep the last valid size.
-    if (!hits({ x, y, w, h })) emitSize(w, h)
+    onResize(dx, dy, cw, ch)
   }
+}
+
+function onResize(dx: number, dy: number, cw: number, ch: number) {
+  // Top-left stays fixed; only the right/bottom edges move (bottom-right handle).
+  const x = origX
+  const y = origY
+  let w = Math.max(MIN_W, Math.min(origW + dx, cw - x))
+  let h = Math.max(MIN_H, Math.min(origH + dy, ch - y))
+
+  // Neighbours that touch the moving edges (measured against the gesture's start).
+  const vOverlap = (b: PxRect) => y < b.y + b.h && y + origH > b.y
+  const hOverlap = (b: PxRect) => x < b.x + b.w && x + origW > b.x
+  const rightN = snapNbrs.filter((b) => vOverlap(b) && b.x + 0.5 >= x + origW)
+  const bottomN = snapNbrs.filter((b) => hOverlap(b) && b.y + 0.5 >= y + origH)
+
+  // Cap A's right edge so any pushed neighbour keeps at least its minimum width.
+  let aRight = x + w
+  for (const b of rightN) {
+    if (aRight > b.x) aRight = Math.min(aRight, b.x + b.w - MIN_W)
+  }
+  aRight = Math.max(aRight, x + MIN_W)
+  w = aRight - x
+
+  // Same for the bottom edge against neighbours below.
+  let aBottom = y + h
+  for (const b of bottomN) {
+    if (aBottom > b.y) aBottom = Math.min(aBottom, b.y + b.h - MIN_H)
+  }
+  aBottom = Math.max(aBottom, y + MIN_H)
+  h = aBottom - y
+
+  // A neighbour that was touching A's edge stays glued to it (its far edge fixed):
+  // it shrinks as A grows and grows as A shrinks. A neighbour with a gap is only
+  // pushed once A reaches it, and never pulled.
+  const TOUCH = 2
+  const updates: Array<{ id: string; patch: Partial<Widget>; rect: PxRect }> = []
+  for (const b of rightN) {
+    const touching = b.x - (x + origW) <= TOUCH
+    const left = touching ? aRight : Math.max(aRight, b.x)
+    const width = b.x + b.w - left
+    updates.push({
+      id: b.id,
+      patch: { fx: left / cw, fw: width / cw },
+      rect: { id: b.id, x: left, y: b.y, w: width, h: b.h }
+    })
+  }
+  for (const b of bottomN) {
+    const touching = b.y - (y + origH) <= TOUCH
+    const top = touching ? aBottom : Math.max(aBottom, b.y)
+    const height = b.y + b.h - top
+    updates.push({
+      id: b.id,
+      patch: { fy: top / ch, fh: height / ch },
+      rect: { id: b.id, x: b.x, y: top, w: b.w, h: height }
+    })
+  }
+
+  // Safety: assemble the resulting layout and bail if anything still overlaps
+  // (e.g. a diagonal neighbour reached by growing both edges at once).
+  const finalRects = new Map<string, PxRect>()
+  for (const b of snapNbrs) finalRects.set(b.id, b)
+  for (const u of updates) finalRects.set(u.id, u.rect)
+  const all: PxRect[] = [{ id: props.widget.id, x, y, w, h }, ...finalRects.values()]
+  const eps = 0.5
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const a = all[i]!
+      const b = all[j]!
+      if (a.x < b.x + b.w - eps && a.x + a.w - eps > b.x && a.y < b.y + b.h - eps && a.y + a.h - eps > b.y) {
+        return // would overlap — keep the last valid layout
+      }
+    }
+  }
+
+  emit('updateMany', [
+    ...updates.map((u) => ({ id: u.id, patch: u.patch })),
+    { id: props.widget.id, patch: { fw: w / cw, fh: h / ch } }
+  ])
 }
 
 function emitPos(x: number, y: number) {
   emit('update', { fx: x / props.canvasW, fy: y / props.canvasH })
-}
-
-function emitSize(w: number, h: number) {
-  emit('update', { fw: w / props.canvasW, fh: h / props.canvasH })
 }
 
 function onUp() {

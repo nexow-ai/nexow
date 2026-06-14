@@ -68,6 +68,7 @@ onBeforeUnmount(() => {
       :active="focusedId === w.id"
       @focus="focusedId = w.id"
       @update="updateWidget(props.dashboard.id, w.id, $event)"
+      @update-many="$event.forEach((u) => updateWidget(props.dashboard.id, u.id, u.patch))"
       @remove="removeWidget(props.dashboard.id, w.id)"
     />
   </div>
