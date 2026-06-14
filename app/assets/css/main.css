@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+html,
+body,
+#__nuxt {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+}
+
+/* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens. */
+.canvas-grid {
+  background-color: var(--ui-bg);
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+  background-position: -1px -1px;
+}
