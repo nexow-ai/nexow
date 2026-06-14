@@ -6,7 +6,8 @@ const {
   addDashboard,
   removeDashboard,
   renameDashboard,
-  addWidget
+  addWidget,
+  canAddWidget
 } = useDashboards()
 
 const colorMode = useColorMode()
@@ -38,7 +39,7 @@ function commitRename() {
 
 <template>
   <header
-    class="flex h-14 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
+    class="flex h-10 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
   >
     <!-- Brand -->
     <div class="flex items-center gap-2 pr-1">
@@ -107,12 +108,18 @@ function commitRename() {
 
     <!-- Actions -->
     <div class="flex shrink-0 items-center gap-2">
-      <UButton
-        icon="i-lucide-plus"
-        size="sm"
-        label="Add widget"
-        @click="addWidget()"
-      />
+      <UTooltip
+        text="No space left on this screen"
+        :disabled="canAddWidget"
+      >
+        <UButton
+          icon="i-lucide-plus"
+          size="sm"
+          label="Add widget"
+          :disabled="!canAddWidget"
+          @click="addWidget()"
+        />
+      </UTooltip>
       <UButton
         :icon="isDark ? 'i-lucide-moon' : 'i-lucide-sun'"
         color="neutral"
