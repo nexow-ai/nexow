@@ -1,0 +1,153 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import type { DataParams, WidgetTheme } from '~/utils/widgetContract'
+import { fetchHistory, subscribe } from '~/utils/marketData'
+
+const props = defineProps<{ code: string }>()
+
+const colorMode = useColorMode()
+const dark = computed(() => colorMode.value === 'dark')
+
+const theme = computed<WidgetTheme>(() => ({
+  dark: dark.value,
+  colors: dark.value
+    ? { background: '#0a0a0a', text: '#e5e5e5', grid: '#262626', up: '#22c55e', down: '#ef4444', accent: '#3b82f6' }
+    : { background: '#ffffff', text: '#171717', grid: '#e5e5e5', up: '#16a34a', down: '#dc2626', accent: '#2563eb' }
+}))
+
+const iframeEl = ref<HTMLIFrameElement | null>(null)
+
+// Recreate the iframe (fresh, clean document) whenever the code or theme changes.
+const frameKey = computed(() => `${dark.value ? 'd' : 'l'}:${hash(props.code)}`)
+
+function hash(s: string): string {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0
+  return String(h)
+}
+
+// Host-side subscriptions for the live iframe, keyed by the iframe's subId.
+const hostSubs = new Map<number, () => void>()
+
+function clearSubs() {
+  for (const unsub of hostSubs.values()) {
+    try {
+      unsub()
+    } catch {
+      // ignore
+    }
+  }
+  hostSubs.clear()
+}
+
+function post(msg: Record<string, unknown>) {
+  iframeEl.value?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
+}
+
+function onMessage(e: MessageEvent) {
+  if (e.source !== iframeEl.value?.contentWindow) return
+  const m = e.data
+  if (!m || m.__nexow !== true) return
+
+  if (m.type === 'ready') {
+    // Fresh document — drop any stale subscriptions and boot the widget.
+    clearSubs()
+    post({ type: 'init', code: props.code, theme: theme.value })
+  } else if (m.type === 'data:request' && m.method === 'history') {
+    fetchHistory(m.params as DataParams)
+      .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+      .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+  } else if (m.type === 'data:subscribe') {
+    const subId = m.subId as number
+    const unsub = subscribe(m.params as DataParams, (candle) =>
+      post({ type: 'data:tick', subId, candle })
+    )
+    hostSubs.set(subId, unsub)
+  } else if (m.type === 'data:unsubscribe') {
+    const unsub = hostSubs.get(m.subId as number)
+    if (unsub) {
+      unsub()
+      hostSubs.delete(m.subId as number)
+    }
+  }
+}
+
+if (import.meta.client) {
+  window.addEventListener('message', onMessage)
+}
+
+// When the iframe is recreated (key change), Vue swaps the element — clear the
+// old document's host subscriptions; the new document re-handshakes via 'ready'.
+watch(frameKey, () => clearSubs())
+
+onBeforeUnmount(() => {
+  clearSubs()
+  if (import.meta.client) window.removeEventListener('message', onMessage)
+})
+
+// The sandbox runs generated (untrusted) code in an opaque origin: it cannot
+// reach the parent document, cookies, localStorage, or IndexedDB. All market
+// data flows through the postMessage bridge above.
+const srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+  #root{width:100%;height:100%}
+</style></head><body><div id="root"></div>
+<script type="module">
+const pending = new Map(); let reqSeq = 0;
+const subs = new Map(); let subSeq = 0;
+let cleanups = [];
+function request(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'data:request', reqId, method, params }, '*');
+  });
+}
+const data = {
+  history: (params) => request('history', params),
+  subscribe: (params, cb) => {
+    const subId = ++subSeq; subs.set(subId, cb);
+    parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
+    return () => { subs.delete(subId); parent.postMessage({ __nexow:true, type:'data:unsubscribe', subId }, '*'); };
+  }
+};
+function showError(err){
+  const root = document.getElementById('root'); root.innerHTML='';
+  const pre = document.createElement('pre');
+  pre.textContent = 'Widget error: ' + (err && err.message ? err.message : String(err));
+  pre.style.cssText = 'color:#f87171;font:12px/1.4 ui-monospace,monospace;padding:8px;white-space:pre-wrap;';
+  root.appendChild(pre);
+  parent.postMessage({ __nexow:true, type:'error', message: String(err && err.message || err) }, '*');
+}
+async function boot(code, theme){
+  cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
+  const root = document.getElementById('root'); root.innerHTML='';
+  const ctx = { mount: root, data, theme, onCleanup: (fn) => cleanups.push(fn) };
+  try {
+    // data: URL module import — works inside an opaque-origin sandboxed iframe
+    // (blob: URLs are unreliable there). The module may still import() CDN libs.
+    const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(code);
+    const mod = await import(url);
+    if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
+    await mod.render(ctx);
+  } catch(err){ showError(err); }
+}
+window.addEventListener('message', (e) => {
+  const m = e.data; if(!m || m.__nexow !== true) return;
+  if (m.type === 'init') boot(m.code, m.theme);
+  else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(cb) cb(m.candle); }
+});
+parent.postMessage({ __nexow:true, type:'ready' }, '*');
+<\/script></body></html>`
+</script>
+
+<template>
+  <iframe
+    :key="frameKey"
+    ref="iframeEl"
+    :srcdoc="srcdoc"
+    sandbox="allow-scripts"
+    class="h-full w-full border-0 bg-transparent"
+    title="widget"
+  />
+</template>
