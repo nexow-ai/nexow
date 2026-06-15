@@ -2,8 +2,14 @@
 export default defineNuxtConfig({
   modules: ['@nuxt/ui'],
   css: ['~/assets/css/main.css'],
-  // Pure client-side app: all state lives in the browser (localStorage).
+  // Client-rendered SPA (all UI state lives in the browser), but Nitro server
+  // routes still run — used to proxy AI codegen so the Anthropic key stays
+  // server-side. Deployment therefore needs a Node/serverless host.
   ssr: false,
+  runtimeConfig: {
+    // Override with NUXT_ANTHROPIC_API_KEY in the environment.
+    anthropicApiKey: ''
+  },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   app: {
