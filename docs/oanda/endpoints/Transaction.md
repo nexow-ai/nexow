@@ -12,12 +12,12 @@ Get a list of Transactions pages that satisfy a time-based Transaction query.
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. The maximum time range that can be requested for is 365 days between the starting time and the ending time. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| from | query | [DateTime](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime) | The starting time (inclusive) of the time range for the Transactions being queried. \[default=Account Creation Time\] If the Account is created after the provided timestamp, the Account creation time will be used as the starting time. |
-| to | query | [DateTime](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime) | The ending time (inclusive) of the time range for the Transactions being queried. \[default=Request Time\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. The maximum time range that can be requested for is 365 days between the starting time and the ending time. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| from | query | [DateTime](../definitions/Primitives.md#datetime) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime)) | The starting time (inclusive) of the time range for the Transactions being queried. \[default=Account Creation Time\] If the Account is created after the provided timestamp, the Account creation time will be used as the starting time. |
+| to | query | [DateTime](../definitions/Primitives.md#datetime) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime)) | The ending time (inclusive) of the time range for the Transactions being queried. \[default=Request Time\] |
 | pageSize | query | integer | The number of Transactions to include in each page of the results. \[default=100, maximum=1000\] |
-| type | query | List of [TransactionFilter](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionFilter) (csv) | A filter for restricting the types of Transactions to retrieve. |
+| type | query | List of [TransactionFilter](../definitions/Transaction.md#transactionfilter) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionFilter)) (csv) | A filter for restricting the types of Transactions to retrieve. |
 
 #### Responses
 
@@ -124,9 +124,9 @@ Get the details of a single Account Transaction.
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| transactionID | path | [TransactionID](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID) | A Transaction ID \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| transactionID | path | [TransactionID](../definitions/Transaction.md#transactionid) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID)) | A Transaction ID \[required\] |
 
 #### Responses
 
@@ -220,11 +220,11 @@ Get a range of Transactions for an Account based on the Transaction IDs.
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| from | query | [TransactionID](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID) | The starting Transaction ID (inclusive) to fetch. \[required\] |
-| to | query | [TransactionID](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID) | The ending Transaction ID (inclusive) to fetch. \[required\] |
-| type | query | List of [TransactionFilter](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionFilter) (csv) | The filter that restricts the types of Transactions to retrieve. |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| from | query | [TransactionID](../definitions/Transaction.md#transactionid) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID)) | The starting Transaction ID (inclusive) to fetch. \[required\] |
+| to | query | [TransactionID](../definitions/Transaction.md#transactionid) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID)) | The ending Transaction ID (inclusive) to fetch. \[required\] |
+| type | query | List of [TransactionFilter](../definitions/Transaction.md#transactionfilter) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionFilter)) (csv) | The filter that restricts the types of Transactions to retrieve. |
 
 #### Responses
 
@@ -366,10 +366,10 @@ Get a range of Transactions for an Account starting at (but not including) a pro
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| id | query | [TransactionID](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID) | The ID of the last Transaction fetched. This query will return all Transactions newer than the TransactionID. \[required\] |
-| type | query | List of [TransactionFilter](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionFilter) (csv) | A filter for restricting the types of Transactions to retrieve. |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| id | query | [TransactionID](../definitions/Transaction.md#transactionid) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionID)) | The ID of the last Transaction fetched. This query will return all Transactions newer than the TransactionID. \[required\] |
+| type | query | List of [TransactionFilter](../definitions/Transaction.md#transactionfilter) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionFilter)) (csv) | A filter for restricting the types of Transactions to retrieve. |
 
 #### Responses
 
@@ -467,7 +467,7 @@ Get a stream of Transactions for an Account starting from when the request is ma
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
 
 #### Responses
 
@@ -480,8 +480,8 @@ TransactionHeartbeats are sent every 5 seconds.
 
 The specification for the objects found in response stream are as follows:
 
-- [Transaction](https://developer.oanda.com/rest-live-v20/transaction-df/#Transaction)
-- [TransactionHeartbeat](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionHeartbeat)
+- [Transaction](../definitions/Transaction.md#transaction) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#Transaction))
+- [TransactionHeartbeat](../definitions/Transaction.md#transactionheartbeat) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#TransactionHeartbeat))
 
 Other Error Responses: [400](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#400), [401](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#401), [404](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#404), [405](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#405)
 

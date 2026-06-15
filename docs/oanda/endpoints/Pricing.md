@@ -12,14 +12,14 @@ Get the most recently completed candles within an Account for specified combinat
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| candleSpecifications | query | List of [CandleSpecification](https://developer.oanda.com/rest-live-v20/pricing-df/#CandleSpecification) (csv) | List of candle specifications to get pricing for. \[required\] |
-| units | query | [DecimalNumber](https://developer.oanda.com/rest-live-v20/primitives-df/#DecimalNumber) | The number of units used to calculate the volume-weighted average bid and ask prices in the returned candles. \[default=1\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| candleSpecifications | query | List of [CandleSpecification](../definitions/Pricing.md#candlespecification) ([OANDA](https://developer.oanda.com/rest-live-v20/pricing-df/#CandleSpecification)) (csv) | List of candle specifications to get pricing for. \[required\] |
+| units | query | [DecimalNumber](../definitions/Primitives.md#decimalnumber) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#DecimalNumber)) | The number of units used to calculate the volume-weighted average bid and ask prices in the returned candles. \[default=1\] |
 | smooth | query | boolean | A flag that controls whether the candlestick is “smoothed” or not. A smoothed candlestick uses the previous candle’s close price as its open price, while an unsmoothed candlestick uses the first price from its time range as its open price. \[default=False\] |
 | dailyAlignment | query | integer | The hour of the day (in the specified timezone) to use for granularities that have daily alignments. \[default=17, minimum=0, maximum=23\] |
 | alignmentTimezone | query | string | The timezone to use for the dailyAlignment parameter. Candlesticks with daily alignment will be aligned to the dailyAlignment hour within the alignmentTimezone. Note that the returned times will still be represented in UTC. \[default=America/New\_York\] |
-| weeklyAlignment | query | [WeeklyAlignment](https://developer.oanda.com/rest-live-v20/instrument-df/#WeeklyAlignment) | The day of the week used for granularities that have weekly alignment. \[default=Friday\] |
+| weeklyAlignment | query | [WeeklyAlignment](../definitions/Instrument.md#weeklyalignment) ([OANDA](https://developer.oanda.com/rest-live-v20/instrument-df/#WeeklyAlignment)) | The day of the week used for granularities that have weekly alignment. \[default=Friday\] |
 
 #### Responses
 
@@ -54,10 +54,10 @@ Get pricing information for a specified list of Instruments within an Account.
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| instruments | query | List of [InstrumentName](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName) (csv) | List of Instruments to get pricing for. \[required\] |
-| since | query | [DateTime](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime) | Date/Time filter to apply to the response. Only prices and home conversions (if requested) with a time later than this filter (i.e. the price has changed after the since time) will be provided, and are filtered independently. |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| instruments | query | List of [InstrumentName](../definitions/Primitives.md#instrumentname) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName)) (csv) | List of Instruments to get pricing for. \[required\] |
+| since | query | [DateTime](../definitions/Primitives.md#datetime) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime)) | Date/Time filter to apply to the response. Only prices and home conversions (if requested) with a time later than this filter (i.e. the price has changed after the since time) will be provided, and are filtered independently. |
 | includeUnitsAvailable | query | boolean | Flag that enables the inclusion of the unitsAvailable field in the returned Price objects. \[default=True\]<br> <br>**Deprecated:** Will be removed in a future API update. |
 | includeHomeConversions | query | boolean | Flag that enables the inclusion of the homeConversions field in the returned response. An entry will be returned for each currency in the set of all base and quote currencies present in the requested instruments list. \[default=False\] |
 
@@ -260,9 +260,9 @@ Pricing windows for different connections to the price stream are not all aligne
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| instruments | query | List of [InstrumentName](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName) (csv) | List of Instruments to stream Prices for. \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| instruments | query | List of [InstrumentName](../definitions/Primitives.md#instrumentname) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName)) (csv) | List of Instruments to stream Prices for. \[required\] |
 | snapshot | query | boolean | Flag that enables/disables the sending of a pricing snapshot when initially connecting to the stream. \[default=True\] |
 | includeHomeConversions | query | boolean | Flag that enables the inclusion of the homeConversions field in the returned response. An entry will be returned for each currency in the set of all base and quote currencies present in the requested instruments list. \[default=False\] |
 
@@ -277,8 +277,8 @@ Heartbeats are sent every 5 seconds.
 
 The specification for the objects found in response stream are as follows:
 
-- [ClientPrice](https://developer.oanda.com/rest-live-v20/pricing-df/#ClientPrice)
-- [PricingHeartbeat](https://developer.oanda.com/rest-live-v20/pricing-df/#PricingHeartbeat)
+- [ClientPrice](../definitions/Pricing.md#clientprice) ([OANDA](https://developer.oanda.com/rest-live-v20/pricing-df/#ClientPrice))
+- [PricingHeartbeat](../definitions/Pricing.md#pricingheartbeat) ([OANDA](https://developer.oanda.com/rest-live-v20/pricing-df/#PricingHeartbeat))
 
 Other Error Responses: [400](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#400), [401](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#401), [404](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#404), [405](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/#405)
 
@@ -324,20 +324,20 @@ Fetch candlestick data for an instrument.
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| instrument | path | [InstrumentName](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName) | Name of the Instrument \[required\] |
-| price | query | [PricingComponent](https://developer.oanda.com/rest-live-v20/primitives-df/#PricingComponent) | The Price component(s) to get candlestick data for. \[default=M\] |
-| granularity | query | [CandlestickGranularity](https://developer.oanda.com/rest-live-v20/instrument-df/#CandlestickGranularity) | The granularity of the candlesticks to fetch \[default=S5\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| instrument | path | [InstrumentName](../definitions/Primitives.md#instrumentname) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName)) | Name of the Instrument \[required\] |
+| price | query | [PricingComponent](../definitions/Primitives.md#pricingcomponent) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#PricingComponent)) | The Price component(s) to get candlestick data for. \[default=M\] |
+| granularity | query | [CandlestickGranularity](../definitions/Instrument.md#candlestickgranularity) ([OANDA](https://developer.oanda.com/rest-live-v20/instrument-df/#CandlestickGranularity)) | The granularity of the candlesticks to fetch \[default=S5\] |
 | count | query | integer | The number of candlesticks to return in the response. Count should not be specified if both the start and end parameters are provided, as the time range combined with the granularity will determine the number of candlesticks to return. \[default=500, maximum=5000\] |
-| from | query | [DateTime](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime) | The start of the time range to fetch candlesticks for. |
-| to | query | [DateTime](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime) | The end of the time range to fetch candlesticks for. |
+| from | query | [DateTime](../definitions/Primitives.md#datetime) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime)) | The start of the time range to fetch candlesticks for. |
+| to | query | [DateTime](../definitions/Primitives.md#datetime) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#DateTime)) | The end of the time range to fetch candlesticks for. |
 | smooth | query | boolean | A flag that controls whether the candlestick is “smoothed” or not. A smoothed candlestick uses the previous candle’s close price as its open price, while an unsmoothed candlestick uses the first price from its time range as its open price. \[default=False\] |
 | includeFirst | query | boolean | A flag that controls whether the candlestick that is covered by the from time should be included in the results. This flag enables clients to use the timestamp of the last completed candlestick received to poll for future candlesticks but avoid receiving the previous candlestick repeatedly. \[default=True\] |
 | dailyAlignment | query | integer | The hour of the day (in the specified timezone) to use for granularities that have daily alignments. \[default=17, minimum=0, maximum=23\] |
 | alignmentTimezone | query | string | The timezone to use for the dailyAlignment parameter. Candlesticks with daily alignment will be aligned to the dailyAlignment hour within the alignmentTimezone. Note that the returned times will still be represented in UTC. \[default=America/New\_York\] |
-| weeklyAlignment | query | [WeeklyAlignment](https://developer.oanda.com/rest-live-v20/instrument-df/#WeeklyAlignment) | The day of the week used for granularities that have weekly alignment. \[default=Friday\] |
-| units | query | [DecimalNumber](https://developer.oanda.com/rest-live-v20/primitives-df/#DecimalNumber) | The number of units used to calculate the volume-weighted average bid and ask prices in the returned candles. \[default=1\] |
+| weeklyAlignment | query | [WeeklyAlignment](../definitions/Instrument.md#weeklyalignment) ([OANDA](https://developer.oanda.com/rest-live-v20/instrument-df/#WeeklyAlignment)) | The day of the week used for granularities that have weekly alignment. \[default=Friday\] |
+| units | query | [DecimalNumber](../definitions/Primitives.md#decimalnumber) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#DecimalNumber)) | The number of units used to calculate the volume-weighted average bid and ask prices in the returned candles. \[default=1\] |
 
 #### Responses
 

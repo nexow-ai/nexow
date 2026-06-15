@@ -12,13 +12,13 @@ Get a list of Trades for an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| ids | query | List of [TradeID](https://developer.oanda.com/rest-live-v20/trade-df/#TradeID) (csv) | List of Trade IDs to retrieve. |
-| state | query | [TradeStateFilter](https://developer.oanda.com/rest-live-v20/trade-df/#TradeStateFilter) | The state to filter the requested Trades by. \[default=OPEN\] |
-| instrument | query | [InstrumentName](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName) | The instrument to filter the requested Trades by. |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| ids | query | List of [TradeID](../definitions/Trade.md#tradeid) ([OANDA](https://developer.oanda.com/rest-live-v20/trade-df/#TradeID)) (csv) | List of Trade IDs to retrieve. |
+| state | query | [TradeStateFilter](../definitions/Trade.md#tradestatefilter) ([OANDA](https://developer.oanda.com/rest-live-v20/trade-df/#TradeStateFilter)) | The state to filter the requested Trades by. \[default=OPEN\] |
+| instrument | query | [InstrumentName](../definitions/Primitives.md#instrumentname) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName)) | The instrument to filter the requested Trades by. |
 | count | query | integer | The maximum number of Trades to return. \[default=50, maximum=500\] |
-| beforeID | query | [TradeID](https://developer.oanda.com/rest-live-v20/trade-df/#TradeID) | The maximum Trade ID to return. If not provided the most recent Trades in the Account are returned. |
+| beforeID | query | [TradeID](../definitions/Trade.md#tradeid) ([OANDA](https://developer.oanda.com/rest-live-v20/trade-df/#TradeID)) | The maximum Trade ID to return. If not provided the most recent Trades in the Account are returned. |
 
 #### Responses
 
@@ -108,8 +108,8 @@ Get the list of open Trades for an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
 
 #### Responses
 
@@ -212,9 +212,9 @@ Get the details of a specific Trade in an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| tradeSpecifier | path | [TradeSpecifier](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier) | Specifier for the Trade \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| tradeSpecifier | path | [TradeSpecifier](../definitions/Trade.md#tradespecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier)) | Specifier for the Trade \[required\] |
 
 #### Responses
 
@@ -350,9 +350,9 @@ Close (partially or fully) a specific open Trade in an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| tradeSpecifier | path | [TradeSpecifier](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier) | Specifier for the Trade \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| tradeSpecifier | path | [TradeSpecifier](../definitions/Trade.md#tradespecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier)) | Specifier for the Trade \[required\] |
 
 **Request Body Schema (application/json)**
 
@@ -658,9 +658,9 @@ Update the Client Extensions for a Trade. Do not add, update, or delete the Clie
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| tradeSpecifier | path | [TradeSpecifier](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier) | Specifier for the Trade \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| tradeSpecifier | path | [TradeSpecifier](../definitions/Trade.md#tradespecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier)) | Specifier for the Trade \[required\] |
 
 **Request Body Schema (application/json)**
 
@@ -856,9 +856,9 @@ Create, replace and cancel a Trade’s dependent Orders (Take Profit, Stop Loss 
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| tradeSpecifier | path | [TradeSpecifier](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier) | Specifier for the Trade \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| tradeSpecifier | path | [TradeSpecifier](../definitions/Trade.md#tradespecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/trade-df/#TradeSpecifier)) | Specifier for the Trade \[required\] |
 
 **Request Body Schema (application/json)**
 

@@ -12,8 +12,8 @@ Create an Order for an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
 
 **Request Body Schema (application/json)**
 
@@ -586,13 +586,13 @@ Get a list of Orders for an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| ids | query | List of [OrderID](https://developer.oanda.com/rest-live-v20/order-df/#OrderID) (csv) | List of Order IDs to retrieve |
-| state | query | [OrderStateFilter](https://developer.oanda.com/rest-live-v20/order-df/#OrderStateFilter) | The state to filter the requested Orders by \[default=PENDING\] |
-| instrument | query | [InstrumentName](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName) | The instrument to filter the requested orders by |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| ids | query | List of [OrderID](../definitions/Order.md#orderid) ([OANDA](https://developer.oanda.com/rest-live-v20/order-df/#OrderID)) (csv) | List of Order IDs to retrieve |
+| state | query | [OrderStateFilter](../definitions/Order.md#orderstatefilter) ([OANDA](https://developer.oanda.com/rest-live-v20/order-df/#OrderStateFilter)) | The state to filter the requested Orders by \[default=PENDING\] |
+| instrument | query | [InstrumentName](../definitions/Primitives.md#instrumentname) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName)) | The instrument to filter the requested orders by |
 | count | query | integer | The maximum number of Orders to return \[default=50, maximum=500\] |
-| beforeID | query | [OrderID](https://developer.oanda.com/rest-live-v20/order-df/#OrderID) | The maximum Order ID to return. If not provided the most recent Orders in the Account are returned |
+| beforeID | query | [OrderID](../definitions/Order.md#orderid) ([OANDA](https://developer.oanda.com/rest-live-v20/order-df/#OrderID)) | The maximum Order ID to return. If not provided the most recent Orders in the Account are returned |
 
 #### Responses
 
@@ -689,8 +689,8 @@ List all pending Orders in an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
 
 #### Responses
 
@@ -813,9 +813,9 @@ Get details for a single Order in an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| orderSpecifier | path | [OrderSpecifier](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier) | The Order Specifier \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| orderSpecifier | path | [OrderSpecifier](../definitions/Order.md#orderspecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier)) | The Order Specifier \[required\] |
 
 #### Responses
 
@@ -958,10 +958,10 @@ Replace an Order in an Account by simultaneously cancelling it and creating a re
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| ClientRequestID | header | [ClientRequestID](https://developer.oanda.com/rest-live-v20/transaction-df/#ClientRequestID) | Client specified RequestID to be sent with request. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| orderSpecifier | path | [OrderSpecifier](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier) | The Order Specifier \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| ClientRequestID | header | [ClientRequestID](../definitions/Transaction.md#clientrequestid) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#ClientRequestID)) | Client specified RequestID to be sent with request. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| orderSpecifier | path | [OrderSpecifier](../definitions/Order.md#orderspecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier)) | The Order Specifier \[required\] |
 
 **Request Body Schema (application/json)**
 
@@ -1285,10 +1285,10 @@ Cancel a pending Order in an Account
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| ClientRequestID | header | [ClientRequestID](https://developer.oanda.com/rest-live-v20/transaction-df/#ClientRequestID) | Client specified RequestID to be sent with request. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| orderSpecifier | path | [OrderSpecifier](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier) | The Order Specifier \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| ClientRequestID | header | [ClientRequestID](../definitions/Transaction.md#clientrequestid) ([OANDA](https://developer.oanda.com/rest-live-v20/transaction-df/#ClientRequestID)) | Client specified RequestID to be sent with request. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| orderSpecifier | path | [OrderSpecifier](../definitions/Order.md#orderspecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier)) | The Order Specifier \[required\] |
 
 #### Responses
 
@@ -1468,9 +1468,9 @@ Update the Client Extensions for an Order in an Account. Do not set, modify, or 
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| orderSpecifier | path | [OrderSpecifier](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier) | The Order Specifier \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| orderSpecifier | path | [OrderSpecifier](../definitions/Order.md#orderspecifier) ([OANDA](https://developer.oanda.com/rest-live-v20/order-df/#OrderSpecifier)) | The Order Specifier \[required\] |
 
 **Request Body Schema (application/json)**
 

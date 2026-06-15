@@ -469,7 +469,7 @@ For Accounts that support guaranteed Stop Loss Orders, describes the actions tha
 
 A summary representation of a client's Account. The AccountSummary does not provide a full specification of pending Orders, open Trades and Positions.
 
-Implemented by: [Account](https://developer.oanda.com/rest-live-v20/account-df/#Account)
+Implemented by: [Account](Account.md#account) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#Account))
 
 AccountSummary is an application/json object with the following Schema:
 
@@ -694,7 +694,7 @@ AccountSummary is an application/json object with the following Schema:
 
 The mutable state of a client's Account.
 
-Implemented by: [AccountSummary](https://developer.oanda.com/rest-live-v20/account-df/#AccountSummary), [AccountChangesState](https://developer.oanda.com/rest-live-v20/account-df/#AccountChangesState)
+Implemented by: [AccountSummary](Account.md#accountsummary) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountSummary)), [AccountChangesState](Account.md#accountchangesstate) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountChangesState))
 
 AccumulatedAccountState is an application/json object with the following Schema:
 
@@ -761,7 +761,7 @@ AccumulatedAccountState is an application/json object with the following Schema:
 
 The dynamically calculated state of a client's Account.
 
-Implemented by: [AccountSummary](https://developer.oanda.com/rest-live-v20/account-df/#AccountSummary), [AccountChangesState](https://developer.oanda.com/rest-live-v20/account-df/#AccountChangesState)
+Implemented by: [AccountSummary](Account.md#accountsummary) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountSummary)), [AccountChangesState](Account.md#accountchangesstate) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountChangesState))
 
 CalculatedAccountState is an application/json object with the following Schema:
 

@@ -12,7 +12,7 @@ List all Positions for an Account. The Positions returned are for every instrume
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
 
 #### Responses
 
@@ -322,7 +322,7 @@ List all open Positions for an Account. An open Position is a Position in an Acc
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
 
 #### Responses
 
@@ -443,8 +443,8 @@ Get the details of a single Instrument’s Position in an Account. The Position 
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| instrument | path | [InstrumentName](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName) | Name of the Instrument \[required\] |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| instrument | path | [InstrumentName](../definitions/Primitives.md#instrumentname) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName)) | Name of the Instrument \[required\] |
 
 #### Responses
 
@@ -541,9 +541,9 @@ Closeout the open Position for a specific instrument in an Account.
 | Name | Located In | Type | Description |
 | --- | --- | --- | --- |
 | Authorization | header | string | The authorization bearer token previously obtained by the client \[required\] |
-| Accept-Datetime-Format | header | [AcceptDatetimeFormat](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat) | Format of DateTime fields in the request and response. |
-| accountID | path | [AccountID](https://developer.oanda.com/rest-live-v20/account-df/#AccountID) | Account Identifier \[required\] |
-| instrument | path | [InstrumentName](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName) | Name of the Instrument \[required\] |
+| Accept-Datetime-Format | header | [AcceptDatetimeFormat](../definitions/Primitives.md#acceptdatetimeformat) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#AcceptDatetimeFormat)) | Format of DateTime fields in the request and response. |
+| accountID | path | [AccountID](../definitions/Account.md#accountid) ([OANDA](https://developer.oanda.com/rest-live-v20/account-df/#AccountID)) | Account Identifier \[required\] |
+| instrument | path | [InstrumentName](../definitions/Primitives.md#instrumentname) ([OANDA](https://developer.oanda.com/rest-live-v20/primitives-df/#InstrumentName)) | Name of the Instrument \[required\] |
 
 **Request Body Schema (application/json)**
 
