@@ -13,6 +13,8 @@ export interface Dashboard {
   id: string
   name: string
   widgets: Widget[]
+  // When locked, the dashboard is read-only: no drag, resize, add or remove.
+  locked?: boolean
 }
 
 const STORAGE_KEY = 'nexow:dashboards:v2'
@@ -29,9 +31,17 @@ interface Rect {
   h: number
 }
 
+interface PxRect extends Rect {
+  id: string
+}
+
 /** Axis-aligned rectangle intersection test (shared by drag/resize/placement). */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+function overlapEps(a: PxRect, b: PxRect, eps = 0.5): boolean {
+  return a.x < b.x + b.w - eps && a.x + a.w - eps > b.x && a.y < b.y + b.h - eps && a.y + a.h - eps > b.y
 }
 
 /** Project fractional widget geometry into pixel rectangles for a given canvas. */
@@ -57,9 +67,173 @@ function findFreeSlot(rects: Rect[], size: { w: number; h: number }, bounds: { w
   return null
 }
 
+// ---------------------------------------------------------------------------
+// Cascade resize engine
+//
+// Resizing widget A (top-left fixed, bottom-right handle) pushes the chain of
+// widgets its growing edges run into. Each pushed widget shrinks (far edge
+// fixed); once at minimum size it is displaced, pushing whatever IT touches —
+// the push cascades until it hits the screen edge, at which point A is capped.
+// The right and bottom edges are solved independently then merged.
+// ---------------------------------------------------------------------------
+
+function cascadeResize(
+  rects: PxRect[],
+  id: string,
+  desiredW: number,
+  desiredH: number,
+  screen: { w: number; h: number }
+): Map<string, PxRect> | null {
+  const orig = new Map(rects.map((r) => [r.id, { ...r }]))
+  const A = orig.get(id)
+  if (!A) return null
+  const ax = A.x
+  const ay = A.y
+  const newW = Math.max(MIN_PX.w, Math.min(desiredW, screen.w - ax))
+  const newH = Math.max(MIN_PX.h, Math.min(desiredH, screen.h - ay))
+
+  // Resolve the horizontal cascade for a candidate right edge `R`.
+  // Returns the resulting rects, or null if a widget is pushed off-screen.
+  function resolveRight(R: number): Map<string, PxRect> | null {
+    const work = new Map<string, PxRect>([...orig].map(([k, v]) => [k, { ...v }]))
+    const a = work.get(id)!
+    a.w = R - ax
+    // Keep A's ORIGINAL height here: the horizontal cascade must only touch
+    // widgets that share A's original rows. Using newH would let a widened-and-
+    // taller A catch a pure right-neighbour and push it down in the merge.
+    a.h = A.h
+    const others = [...orig.values()].filter((r) => r.id !== id).sort((p, q) => p.x - q.x)
+    const placed: PxRect[] = [a]
+    for (const o of others) {
+      // A neighbour touching the pusher's edge is GLUED to it (follows both ways,
+      // so it grows when the pusher retreats); one with a gap is only pushed.
+      let gapMax = o.x
+      let glued: number | null = null
+      for (const p of placed) {
+        const op = orig.get(p.id)!
+        if (op.x > o.x + 0.01) continue // p must originate to the left
+        const vOverlap = o.y < p.y + p.h && o.y + o.h > p.y
+        if (!vOverlap) continue
+        const cand = p.x + p.w
+        if (Math.abs(o.x - (op.x + op.w)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
+        else if (cand > gapMax) gapMax = cand
+      }
+      const req = glued !== null ? (gapMax > o.x + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const wi = work.get(o.id)!
+      if (Math.abs(req - o.x) > 0.01) {
+        const right = o.x + o.w // far edge fixed
+        if (right - req >= MIN_PX.w - 0.01) {
+          wi.x = req
+          wi.w = right - req // shrink (or grow when glued and req < o.x)
+        } else {
+          wi.x = req
+          wi.w = MIN_PX.w // at minimum: displace
+          if (req + MIN_PX.w > screen.w + 0.5) return null
+        }
+      }
+      placed.push(wi)
+    }
+    return work
+  }
+
+  function resolveBottom(B: number): Map<string, PxRect> | null {
+    const work = new Map<string, PxRect>([...orig].map(([k, v]) => [k, { ...v }]))
+    const a = work.get(id)!
+    a.h = B - ay
+    // Keep A's ORIGINAL width here (mirror of resolveRight): the vertical cascade
+    // must only touch widgets sharing A's original columns, never a right-neighbour.
+    a.w = A.w
+    const others = [...orig.values()].filter((r) => r.id !== id).sort((p, q) => p.y - q.y)
+    const placed: PxRect[] = [a]
+    for (const o of others) {
+      let gapMax = o.y
+      let glued: number | null = null
+      for (const p of placed) {
+        const op = orig.get(p.id)!
+        if (op.y > o.y + 0.01) continue
+        const hOverlap = o.x < p.x + p.w && o.x + o.w > p.x
+        if (!hOverlap) continue
+        const cand = p.y + p.h
+        if (Math.abs(o.y - (op.y + op.h)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
+        else if (cand > gapMax) gapMax = cand
+      }
+      const req = glued !== null ? (gapMax > o.y + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const wi = work.get(o.id)!
+      if (Math.abs(req - o.y) > 0.01) {
+        const bottom = o.y + o.h
+        if (bottom - req >= MIN_PX.h - 0.01) {
+          wi.y = req
+          wi.h = bottom - req
+        } else {
+          wi.y = req
+          wi.h = MIN_PX.h
+          if (req + MIN_PX.h > screen.h + 0.5) return null
+        }
+      }
+      placed.push(wi)
+    }
+    return work
+  }
+
+  // Binary-search the furthest feasible edge (feasibility is monotonic).
+  function maxFeasible(resolve: (v: number) => Map<string, PxRect> | null, lo: number, hi: number) {
+    if (resolve(hi)) return hi
+    let l = lo
+    let h = hi
+    for (let i = 0; i < 22; i++) {
+      const mid = (l + h) / 2
+      if (resolve(mid)) l = mid
+      else h = mid
+    }
+    return l
+  }
+
+  const horiz = resolveRight(maxFeasible(resolveRight, ax + MIN_PX.w, ax + newW))
+  const vert = resolveBottom(maxFeasible(resolveBottom, ay + MIN_PX.h, ay + newH))
+  if (!horiz || !vert) return null
+
+  // Merge: A takes its width from the horizontal pass, height from the vertical
+  // pass; right-pushed widgets from horiz, bottom-pushed widgets from vert.
+  const result = new Map<string, PxRect>([...orig].map(([k, v]) => [k, { ...v }]))
+  const aRes = result.get(id)!
+  aRes.w = horiz.get(id)!.w
+  aRes.h = vert.get(id)!.h
+  for (const [k, r] of horiz) {
+    if (k === id) continue
+    const o = orig.get(k)!
+    if (Math.abs(r.x - o.x) > 0.01 || Math.abs(r.w - o.w) > 0.01) {
+      const rr = result.get(k)!
+      rr.x = r.x
+      rr.w = r.w
+    }
+  }
+  for (const [k, r] of vert) {
+    if (k === id) continue
+    const o = orig.get(k)!
+    if (Math.abs(r.y - o.y) > 0.01 || Math.abs(r.h - o.h) > 0.01) {
+      const rr = result.get(k)!
+      rr.y = r.y
+      rr.h = r.h
+    }
+  }
+
+  // Final guard: reject if the merged layout overlaps anywhere.
+  const arr = [...result.values()]
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      if (overlapEps(arr[i]!, arr[j]!)) return null
+    }
+  }
+  return result
+}
+
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
 let persistenceBound = false
+
+// Snapshot of a widget layout taken when a resize gesture starts, so every
+// frame's cascade is computed against the gesture's origin (no drift).
+let resizeSnapshot: { dashboardId: string; widgetId: string; widgets: Widget[] } | null = null
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
@@ -134,13 +308,9 @@ export function useDashboards() {
     return { w: 1280, h: 720 }
   }
 
-  // Whether the active screen still has room for at least a minimum-size widget.
-  const canAddWidget = computed(() => {
-    const b = bounds()
-    const d = activeDashboard.value
-    if (!d) return false
-    return findFreeSlot(toPxRects(d.widgets, b), MIN_PX, b) !== null
-  })
+  function getDashboard(id?: string) {
+    return id ? dashboards.value.find((d) => d.id === id) : activeDashboard.value
+  }
 
   function setActive(id: string) {
     activeId.value = id
@@ -175,18 +345,16 @@ export function useDashboards() {
   }
 
   /**
-   * Add a widget to the first free slot. Falls back to the minimum size on a
-   * crowded canvas, and refuses to add (returns false) when nothing fits — so
-   * widgets never overlap and the canvas can't be over-filled.
+   * Add a widget. Prefers an empty slot; if the board is full, it makes room by
+   * splitting the largest widget in half — so adding never fails.
    */
   function addWidget(dashboardId?: string): boolean {
-    const d = dashboardId
-      ? dashboards.value.find((d) => d.id === dashboardId)
-      : activeDashboard.value
-    if (!d) return false
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return false
 
     const b = bounds()
     const rects = toPxRects(d.widgets, b)
+    const title = `Widget ${d.widgets.length + 1}`
 
     let size = { ...DEFAULT_PX }
     let slot = findFreeSlot(rects, size, b)
@@ -194,31 +362,94 @@ export function useDashboards() {
       size = { ...MIN_PX }
       slot = findFreeSlot(rects, size, b)
     }
-    if (!slot) return false // no space left on this screen
+    if (slot) {
+      d.widgets.push({ id: uid(), fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h, title })
+      return true
+    }
 
-    d.widgets.push({
-      id: uid(),
-      fx: slot.x / b.w,
-      fy: slot.y / b.h,
-      fw: size.w / b.w,
-      fh: size.h / b.h,
-      title: `Widget ${d.widgets.length + 1}`
-    })
+    // Full board: split the largest widget to make space.
+    if (!d.widgets.length) {
+      d.widgets.push({ id: uid(), fx: 0.04, fy: 0.06, fw: DEFAULT_PX.w / b.w, fh: DEFAULT_PX.h / b.h, title })
+      return true
+    }
+    let largest = d.widgets[0]!
+    for (const w of d.widgets) if (w.fw * w.fh > largest.fw * largest.fh) largest = w
+    if (largest.fw * b.w >= largest.fh * b.h) {
+      const half = largest.fw / 2
+      d.widgets.push({ id: uid(), fx: largest.fx + half, fy: largest.fy, fw: half, fh: largest.fh, title })
+      largest.fw = half
+    } else {
+      const half = largest.fh / 2
+      d.widgets.push({ id: uid(), fx: largest.fx, fy: largest.fy + half, fw: largest.fw, fh: half, title })
+      largest.fh = half
+    }
     return true
   }
 
   function removeWidget(dashboardId: string, widgetId: string) {
-    const d = dashboards.value.find((d) => d.id === dashboardId)
-    if (!d) return
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
     const idx = d.widgets.findIndex((w) => w.id === widgetId)
     if (idx !== -1) d.widgets.splice(idx, 1)
   }
 
+  /** Toggle the read-only lock on a dashboard. */
+  function toggleLock(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (d) d.locked = !d.locked
+  }
+
+  /** Remove every widget from a dashboard (no-op when locked). */
+  function clearWidgets(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    d.widgets = []
+  }
+
   function updateWidget(dashboardId: string, widgetId: string, patch: Partial<Widget>) {
-    const d = dashboards.value.find((d) => d.id === dashboardId)
-    if (!d) return
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
     const w = d.widgets.find((w) => w.id === widgetId)
     if (w) Object.assign(w, patch)
+  }
+
+  function startResize(dashboardId: string, widgetId: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    resizeSnapshot = { dashboardId, widgetId, widgets: d.widgets.map((w) => ({ ...w })) }
+  }
+
+  function endResize() {
+    resizeSnapshot = null
+  }
+
+  /** Resize a widget with cascading push; writes back A and every pushed widget. */
+  function resizeWidget(dashboardId: string, widgetId: string, desiredW: number, desiredH: number) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const b = bounds()
+    if (!b.w || !b.h) return
+    // Compute against the gesture's starting layout so the cascade is stable
+    // across frames (the "fixed" far edges don't drift as widgets move).
+    const base =
+      resizeSnapshot && resizeSnapshot.widgetId === widgetId ? resizeSnapshot.widgets : d.widgets
+    const rects: PxRect[] = base.map((w) => ({
+      id: w.id,
+      x: w.fx * b.w,
+      y: w.fy * b.h,
+      w: w.fw * b.w,
+      h: w.fh * b.h
+    }))
+    const result = cascadeResize(rects, widgetId, desiredW, desiredH, b)
+    if (!result) return
+    for (const w of d.widgets) {
+      const r = result.get(w.id)
+      if (!r) continue
+      w.fx = r.x / b.w
+      w.fy = r.y / b.h
+      w.fw = r.w / b.w
+      w.fh = r.h / b.h
+    }
   }
 
   return {
@@ -228,7 +459,6 @@ export function useDashboards() {
     activeDashboard,
     canvasSize,
     setCanvasSize,
-    canAddWidget,
     setActive,
     goTo,
     addDashboard,
@@ -236,6 +466,11 @@ export function useDashboards() {
     renameDashboard,
     addWidget,
     removeWidget,
-    updateWidget
+    toggleLock,
+    clearWidgets,
+    updateWidget,
+    startResize,
+    endResize,
+    resizeWidget
   }
 }
