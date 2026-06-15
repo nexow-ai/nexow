@@ -32,6 +32,21 @@ const px = computed(() => ({
   h: props.widget.fh * props.canvasH
 }))
 
+// Maximize is an ephemeral, host-side override: the widget fills the canvas
+// while its stored fractions stay untouched, so minimizing restores the exact
+// original size and position.
+const maximized = ref(false)
+
+// Where the box actually renders — full canvas when maximized, otherwise its
+// stored geometry.
+const box = computed(() =>
+  maximized.value ? { x: 0, y: 0, w: props.canvasW, h: props.canvasH } : px.value
+)
+
+// True only while the user is actively dragging/resizing, so we can animate the
+// maximize/minimize toggle without the geometry transition lagging live moves.
+const interacting = ref(false)
+
 let mode: 'drag' | 'resize' | null = null
 let startX = 0
 let startY = 0
@@ -41,8 +56,9 @@ let origW = 0
 let origH = 0
 
 function start(e: PointerEvent, next: 'drag' | 'resize') {
-  if (props.locked) return
+  if (props.locked || maximized.value) return
   mode = next
+  interacting.value = true
   emit('focus')
   if (next === 'resize') emit('resizeStart')
   startX = e.clientX
@@ -102,6 +118,7 @@ function onMove(e: PointerEvent) {
 function onUp() {
   if (mode === 'resize') emit('resizeEnd')
   mode = null
+  interacting.value = false
   window.removeEventListener('pointermove', onMove)
   window.removeEventListener('pointerup', onUp)
 }
@@ -148,21 +165,24 @@ watch(() => props.widget.id, loadCode)
 
 <template>
   <div
-    class="group absolute flex flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
-    :class="active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md'"
+    class="group absolute flex flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm"
+    :class="[
+      active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md',
+      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
+    ]"
     :style="{
-      left: `${px.x}px`,
-      top: `${px.y}px`,
-      width: `${px.w}px`,
-      height: `${px.h}px`,
-      zIndex: active ? 30 : 10
+      left: `${box.x}px`,
+      top: `${box.y}px`,
+      width: `${box.w}px`,
+      height: `${box.h}px`,
+      zIndex: maximized ? 40 : active ? 30 : 10
     }"
     @pointerdown="emit('focus')"
   >
     <!-- Drag handle / header -->
     <div
       class="flex h-9 shrink-0 touch-none items-center justify-between gap-1 border-b border-default/70 bg-default/40 px-2"
-      :class="locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'"
+      :class="locked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'"
       @pointerdown="start($event, 'drag')"
     >
       <input
@@ -191,6 +211,16 @@ watch(() => props.widget.id, loadCode)
           :aria-label="viewMode === 'prompt' ? 'Show widget' : 'Edit widget prompt'"
           @pointerdown.stop
           @click="viewMode = viewMode === 'prompt' ? 'ui' : 'prompt'"
+        />
+        <UButton
+          :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="maximized ? 'Restore widget' : 'Maximize widget'"
+          @pointerdown.stop
+          @click="maximized = !maximized"
         />
         <UButton
           v-if="!locked"
@@ -227,7 +257,7 @@ watch(() => props.widget.id, loadCode)
 
     <!-- Resize handle (bottom-right corner) -->
     <div
-      v-if="!locked"
+      v-if="!locked && !maximized"
       class="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize touch-none"
       @pointerdown="start($event, 'resize')"
     >
