@@ -1,9 +1,24 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { DataParams, WidgetTheme } from '~/utils/widgetContract'
-import { fetchHistory, subscribe } from '~/utils/marketData'
+import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
+import { useConnectors } from '~/composables/useConnectors'
 
 const props = defineProps<{ code: string }>()
+
+const { connections, ensureLoaded } = useConnectors()
+onMounted(ensureLoaded)
+
+// Resolve a data request to its provider + the user's connection (if any). The
+// host holds the keys; the iframe only ever sees the resulting candles.
+function resolve(params: DataParams): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
+  const id = params.provider || defaultProviderFor(params.symbol)
+  const provider = PROVIDERS[id]
+  if (!provider) throw new Error(`Unknown data provider: ${id}`)
+  const conn = connections.value[id] ?? null
+  if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
+  return { provider, conn }
+}
 
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
@@ -54,15 +69,27 @@ function onMessage(e: MessageEvent) {
     clearSubs()
     post({ type: 'init', code: props.code, theme: theme.value })
   } else if (m.type === 'data:request' && m.method === 'history') {
-    fetchHistory(m.params as DataParams)
+    const params = m.params as DataParams
+    Promise.resolve()
+      .then(() => {
+        const { provider, conn } = resolve(params)
+        return provider.fetchHistory(params, conn)
+      })
       .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
       .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
   } else if (m.type === 'data:subscribe') {
     const subId = m.subId as number
-    const unsub = subscribe(m.params as DataParams, (candle) =>
-      post({ type: 'data:tick', subId, candle })
-    )
-    hostSubs.set(subId, unsub)
+    try {
+      const params = m.params as DataParams
+      const { provider, conn } = resolve(params)
+      const unsub = provider.subscribe(params, conn, (candle) =>
+        post({ type: 'data:tick', subId, candle })
+      )
+      hostSubs.set(subId, unsub)
+    } catch {
+      // Unresolvable subscription (e.g. provider not connected) — history()
+      // already surfaced the error to the widget; nothing to stream.
+    }
   } else if (m.type === 'data:unsubscribe') {
     const unsub = hostSubs.get(m.subId as number)
     if (unsub) {
