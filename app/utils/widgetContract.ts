@@ -29,10 +29,44 @@ export interface DataParams {
   provider?: string
 }
 
+/** Normalized account summary for a connected broker. */
+export interface AccountSummary {
+  provider: string
+  accountId: string
+  currency: string
+  /** Cash balance. */
+  balance: number
+  /** Net asset value (balance + unrealized P/L). */
+  nav: number
+  unrealizedPL: number
+  realizedPL: number
+  marginUsed: number
+  marginAvailable: number
+  openPositionCount: number
+  openTradeCount: number
+}
+
+/** A normalized open position on a connected broker. */
+export interface Position {
+  provider: string
+  symbol: string
+  /** Net units; positive = long, negative = short. */
+  units: number
+  side: 'long' | 'short' | 'flat'
+  averagePrice: number
+  unrealizedPL: number
+  realizedPL: number
+  marginUsed: number
+}
+
 /** The data surface handed to a widget; all calls are mediated by the host. */
 export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
   subscribe(params: DataParams, cb: (candle: Candle) => void): () => void
+  /** Account summary (balance, NAV, margin, P/L) for a connected broker. */
+  account(params?: { provider?: string }): Promise<AccountSummary>
+  /** Open positions for a connected broker. */
+  positions(params?: { provider?: string }): Promise<Position[]>
 }
 
 export interface WidgetTheme {
@@ -75,12 +109,14 @@ EXECUTION ENVIRONMENT
 - You MAY import libraries from a CDN using dynamic import of full URLs, e.g.
     const { createChart } = await import('https://esm.sh/lightweight-charts@4')
   Prefer https://esm.sh/<pkg> URLs. Pin a major version. Do not import bare package names.
-- You CANNOT access cookies, localStorage, network keys, or the parent page. Get market data only via ctx.data.
+- You CANNOT read raw API keys, cookies, localStorage, or the parent page. But ctx.data DOES give you both market data AND the user's connected account data (balance, positions, etc.) — the host fetches it with the user's keys and hands you the result. Use it freely.
 
 THE ctx OBJECT (the only capabilities you have)
 - ctx.mount: an HTMLElement to render into. It has a definite size; build your UI inside it. Make charts fill it and stay responsive.
 - ctx.data.history({ symbol, interval, limit, provider }) -> Promise<Candle[]>  // Candle = { time, open, high, low, close, volume } ; time is unix seconds UTC, ascending.
 - ctx.data.subscribe({ symbol, interval, provider }, candle => {...}) -> unsubscribe()  // live updates; the latest candle (may repeat the last history candle as it updates).
+- ctx.data.account({ provider }) -> Promise<AccountSummary>  // { provider, accountId, currency, balance, nav, unrealizedPL, realizedPL, marginUsed, marginAvailable, openPositionCount, openTradeCount }. provider optional — defaults to the connected broker.
+- ctx.data.positions({ provider }) -> Promise<Position[]>  // open positions: [{ provider, symbol, units, side, averagePrice, unrealizedPL, realizedPL, marginUsed }]. provider optional.
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
 
@@ -89,6 +125,12 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 - 'oanda': forex / metals / CFD. Instruments use an underscore, e.g. 'EUR_USD', 'GBP_JPY', 'XAU_USD'. Same interval strings (mapped internally). Requires the user to have connected OANDA.
 - You MAY mix providers within one widget to cross-reference markets (e.g. BTC from binance alongside EUR_USD from oanda).
 - The providers currently available to this user are listed in the request. Prefer connected providers. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
+
+ACCOUNT DATA (IMPORTANT)
+- Widgets CAN and SHOULD read the user's connected account when asked: balance, NAV, margin, unrealized/realized P/L and open positions, via ctx.data.account() and ctx.data.positions().
+- NEVER refuse, and NEVER render "locked"/"not accessible"/"for security" placeholders for account fields. The user owns this data and has connected their broker on purpose. Just request it with ctx.data and display it.
+- Account data comes from connected brokers (currently 'oanda'). Binance here is public market data only (no account). If the broker is not connected the call rejects — catch it and show a small "Connect <provider>" prompt instead.
+- For live account/position updates, poll ctx.data.account()/ctx.data.positions() on an interval (e.g. every 3-5s) and clear the timer in ctx.onCleanup.
 
 REQUIREMENTS
 - Default to a sensible symbol/interval if the prompt does not specify one (e.g. BTCUSDT, 1h).
