@@ -8,6 +8,7 @@ interface GenerateBody {
   prompt?: string
   previousCode?: string
   history?: { prompt: string }[]
+  providers?: { id: string; name: string; connected: boolean }[]
 }
 
 export default defineEventHandler(async (event) => {
@@ -30,7 +31,8 @@ export default defineEventHandler(async (event) => {
   const userContent = buildGenerationPrompt({
     prompt,
     previousCode: body?.previousCode,
-    history: body?.history
+    history: body?.history,
+    providers: body?.providers
   })
 
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')

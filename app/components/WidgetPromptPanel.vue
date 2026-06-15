@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useWidgetAI } from '~/composables/useWidgetAI'
+import { useConnectors } from '~/composables/useConnectors'
 import {
   addVersion,
   getWidgetRecord,
@@ -13,6 +14,7 @@ const props = defineProps<{ widgetId: string }>()
 const emit = defineEmits<{ generated: [] }>()
 
 const { generating, streamedCode, error, generate } = useWidgetAI()
+const { ensureLoaded, providerInfo } = useConnectors()
 
 const record = ref<WidgetRecord | null>(null)
 const tab = ref<'prompt' | 'code'>('prompt')
@@ -33,7 +35,10 @@ async function refresh() {
   codeDraft.value = activeVersion.value?.code ?? ''
 }
 
-onMounted(refresh)
+onMounted(() => {
+  refresh()
+  ensureLoaded()
+})
 
 async function onGenerate() {
   const text = promptText.value.trim()
@@ -42,7 +47,8 @@ async function onGenerate() {
     const code = await generate({
       prompt: text,
       previousCode: activeVersion.value?.code,
-      history: record.value?.versions.map((v) => ({ prompt: v.prompt }))
+      history: record.value?.versions.map((v) => ({ prompt: v.prompt })),
+      providers: providerInfo()
     })
     await addVersion(props.widgetId, {
       prompt: text,

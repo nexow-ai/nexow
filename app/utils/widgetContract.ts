@@ -23,6 +23,10 @@ export interface DataParams {
   interval?: string
   /** max number of candles for history() */
   limit?: number
+  /** Which connected provider to pull from. Defaults to 'binance' (crypto);
+   *  use 'oanda' for forex/CFD instruments. Mixing providers in one widget is
+   *  allowed so widgets can cross-reference data across markets. */
+  provider?: string
 }
 
 /** The data surface handed to a widget; all calls are mediated by the host. */
@@ -75,10 +79,16 @@ EXECUTION ENVIRONMENT
 
 THE ctx OBJECT (the only capabilities you have)
 - ctx.mount: an HTMLElement to render into. It has a definite size; build your UI inside it. Make charts fill it and stay responsive.
-- ctx.data.history({ symbol, interval, limit }) -> Promise<Candle[]>  // Candle = { time, open, high, low, close, volume } ; time is unix seconds UTC, ascending.
-- ctx.data.subscribe({ symbol, interval }, candle => {...}) -> unsubscribe()  // live updates; the latest candle (may repeat the last history candle as it updates).
+- ctx.data.history({ symbol, interval, limit, provider }) -> Promise<Candle[]>  // Candle = { time, open, high, low, close, volume } ; time is unix seconds UTC, ascending.
+- ctx.data.subscribe({ symbol, interval, provider }, candle => {...}) -> unsubscribe()  // live updates; the latest candle (may repeat the last history candle as it updates).
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
+
+DATA PROVIDERS (the optional \`provider\` field on every data request)
+- 'binance' (DEFAULT, no key needed): crypto. Symbols are concatenated, e.g. 'BTCUSDT', 'ETHUSDT'. Intervals: 1m,5m,15m,30m,1h,4h,1d.
+- 'oanda': forex / metals / CFD. Instruments use an underscore, e.g. 'EUR_USD', 'GBP_JPY', 'XAU_USD'. Same interval strings (mapped internally). Requires the user to have connected OANDA.
+- You MAY mix providers within one widget to cross-reference markets (e.g. BTC from binance alongside EUR_USD from oanda).
+- The providers currently available to this user are listed in the request. Prefer connected providers. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
 
 REQUIREMENTS
 - Default to a sensible symbol/interval if the prompt does not specify one (e.g. BTCUSDT, 1h).
@@ -94,8 +104,17 @@ export function buildGenerationPrompt(opts: {
   prompt: string
   previousCode?: string
   history?: { prompt: string }[]
+  providers?: { id: string; name: string; connected: boolean }[]
 }): string {
   const parts: string[] = []
+  if (opts.providers?.length) {
+    parts.push(
+      'Data providers available to this user:\n' +
+        opts.providers
+          .map((p) => `- ${p.id} (${p.name}) — ${p.connected ? 'connected' : 'NOT connected'}`)
+          .join('\n')
+    )
+  }
   if (opts.history?.length) {
     parts.push(
       'Earlier prompts for this widget (most recent last):\n' +

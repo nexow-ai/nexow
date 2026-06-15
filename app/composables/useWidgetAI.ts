@@ -6,6 +6,7 @@ export interface GenerateInput {
   prompt: string
   previousCode?: string
   history?: { prompt: string }[]
+  providers?: { id: string; name: string; connected: boolean }[]
 }
 
 /** Strip accidental markdown fences the model might add despite instructions. */
