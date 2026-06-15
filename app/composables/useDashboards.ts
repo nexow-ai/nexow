@@ -1,3 +1,5 @@
+import { deleteWidgetRecord } from '~/utils/widgetDb'
+
 export interface Widget {
   id: string
   // Geometry stored as fractions of the canvas (0..1) so the layout scales
@@ -400,7 +402,10 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     const idx = d.widgets.findIndex((w) => w.id === widgetId)
-    if (idx !== -1) d.widgets.splice(idx, 1)
+    if (idx !== -1) {
+      d.widgets.splice(idx, 1)
+      if (import.meta.client) void deleteWidgetRecord(widgetId)
+    }
   }
 
   /** Toggle the read-only lock on a dashboard. */
@@ -413,6 +418,7 @@ export function useDashboards() {
   function clearWidgets(dashboardId?: string) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
+    if (import.meta.client) for (const w of d.widgets) void deleteWidgetRecord(w.id)
     d.widgets = []
   }
 

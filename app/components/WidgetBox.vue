@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Widget } from '~/composables/useDashboards'
 import { rectsOverlap } from '~/composables/useDashboards'
+import { getActiveVersion } from '~/utils/widgetDb'
 
 const props = withDefaults(
   defineProps<{
@@ -124,6 +125,25 @@ function commitTitle() {
   const next = draftTitle.value.trim()
   if (next && next !== props.widget.title) emit('update', { title: next })
 }
+
+// Agentic widget: 'ui' renders the active generated code, 'prompt' shows the
+// codegen / version-history panel. The active code lives in IndexedDB.
+const viewMode = ref<'ui' | 'prompt'>('ui')
+const activeCode = ref('')
+
+async function loadCode() {
+  const v = await getActiveVersion(props.widget.id)
+  activeCode.value = v?.code ?? ''
+}
+
+// After generating or restoring a version, show the result in UI mode.
+async function onGenerated() {
+  await loadCode()
+  viewMode.value = 'ui'
+}
+
+onMounted(loadCode)
+watch(() => props.widget.id, loadCode)
 </script>
 
 <template>
@@ -161,23 +181,48 @@ function commitTitle() {
         @dblclick.stop="startEditing"
       >{{ widget.title }}</span>
 
-      <UButton
-        v-if="!locked"
-        icon="i-lucide-x"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        square
-        class="opacity-0 transition-opacity group-hover:opacity-100"
-        aria-label="Remove widget"
-        @pointerdown.stop
-        @click="emit('remove')"
-      />
+      <div class="flex items-center gap-1">
+        <UButton
+          :icon="viewMode === 'prompt' ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="viewMode === 'prompt' ? 'Show widget' : 'Edit widget prompt'"
+          @pointerdown.stop
+          @click="viewMode = viewMode === 'prompt' ? 'ui' : 'prompt'"
+        />
+        <UButton
+          v-if="!locked"
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          class="opacity-0 transition-opacity group-hover:opacity-100"
+          aria-label="Remove widget"
+          @pointerdown.stop
+          @click="emit('remove')"
+        />
+      </div>
     </div>
 
-    <!-- Empty body -->
-    <div class="flex flex-1 items-center justify-center select-none">
-      <span class="text-xs text-dimmed">Empty widget</span>
+    <!-- Body: agentic widget runtime, or the prompt / codegen panel -->
+    <div class="relative min-h-0 flex-1">
+      <WidgetPromptPanel
+        v-if="viewMode === 'prompt'"
+        :widget-id="widget.id"
+        @generated="onGenerated"
+      />
+      <WidgetRuntime v-else-if="activeCode" :code="activeCode" />
+      <button
+        v-else
+        class="flex h-full w-full flex-col items-center justify-center gap-2 select-none text-xs text-dimmed transition-colors hover:text-muted"
+        @click="viewMode = 'prompt'"
+      >
+        <UIcon name="i-lucide-wand-sparkles" class="size-5" />
+        <span>Describe this widget</span>
+      </button>
     </div>
 
     <!-- Resize handle (bottom-right corner) -->
