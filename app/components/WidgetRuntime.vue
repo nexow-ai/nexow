@@ -20,6 +20,24 @@ function resolve(params: DataParams): { provider: (typeof PROVIDERS)[string]; co
   return { provider, conn }
 }
 
+// Account/positions: when no provider is named, pick the first connected broker
+// that exposes the requested capability (currently OANDA).
+function resolveAccount(
+  params: { provider?: string } | undefined,
+  capability: 'fetchAccount' | 'fetchPositions'
+): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
+  if (params?.provider) {
+    const { provider, conn } = resolve({ symbol: '', provider: params.provider })
+    if (!provider[capability]) throw new Error(`${provider.name} does not provide account data`)
+    return { provider, conn }
+  }
+  for (const id of Object.keys(connections.value)) {
+    const provider = PROVIDERS[id]
+    if (provider?.[capability]) return { provider, conn: connections.value[id] ?? null }
+  }
+  throw new Error('Connect a broker (e.g. OANDA) to read account data')
+}
+
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
 
@@ -77,6 +95,19 @@ function onMessage(e: MessageEvent) {
       })
       .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
       .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+  } else if (m.type === 'data:request' && (m.method === 'account' || m.method === 'positions')) {
+    const params = m.params as { provider?: string } | undefined
+    Promise.resolve()
+      .then((): Promise<unknown> => {
+        if (m.method === 'account') {
+          const { provider, conn } = resolveAccount(params, 'fetchAccount')
+          return provider.fetchAccount!(conn)
+        }
+        const { provider, conn } = resolveAccount(params, 'fetchPositions')
+        return provider.fetchPositions!(conn)
+      })
+      .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+      .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
   } else if (m.type === 'data:subscribe') {
     const subId = m.subId as number
     try {
@@ -131,6 +162,8 @@ function request(method, params){
 }
 const data = {
   history: (params) => request('history', params),
+  account: (params) => request('account', params),
+  positions: (params) => request('positions', params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
