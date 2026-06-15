@@ -7,7 +7,7 @@
 // exchange directly; OANDA has no browser CORS, so it routes through the Nitro
 // proxy at /api/connectors/oanda while the key still originates in the browser.
 
-import type { Candle, DataParams } from './widgetContract'
+import type { AccountSummary, Candle, DataParams, Position } from './widgetContract'
 import { fetchHistory as binanceHistory, subscribe as binanceSubscribe } from './marketData'
 
 /** A stored connection: the user's key + provider-specific metadata. */
@@ -40,6 +40,10 @@ export interface MarketProvider {
   validate?: (input: { apiKey: string; meta: Record<string, string> }) => Promise<Record<string, string>>
   fetchHistory: (params: DataParams, conn: ProviderConnection | null) => Promise<Candle[]>
   subscribe: (params: DataParams, conn: ProviderConnection | null, cb: (c: Candle) => void) => () => void
+  /** Account summary (balance/NAV/margin/P&L). Present only for brokers that expose it. */
+  fetchAccount?: (conn: ProviderConnection | null) => Promise<AccountSummary>
+  /** Open positions. Present only for brokers that expose it. */
+  fetchPositions?: (conn: ProviderConnection | null) => Promise<Position[]>
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +108,20 @@ interface OandaCandle {
   mid?: { o: string; h: string; l: string; c: string }
   volume?: number
   complete?: boolean
+}
+
+interface OandaPositionSide {
+  units?: string
+  averagePrice?: string
+}
+
+interface OandaPosition {
+  instrument: string
+  pl?: string
+  unrealizedPL?: string
+  marginUsed?: string
+  long?: OandaPositionSide
+  short?: OandaPositionSide
 }
 
 /** Call the Nitro OANDA proxy with the user's key (key transits, not stored server-side). */
@@ -190,6 +208,54 @@ const oanda: MarketProvider = {
     if (!conn) throw new Error('Connect OANDA to use this data')
     const limit = Math.min(Math.max(params.limit ?? 300, 1), 5000)
     return oandaCandles(conn, params, limit)
+  },
+  async fetchAccount(conn) {
+    if (!conn) throw new Error('Connect OANDA to read account data')
+    const accountId = conn.meta?.accountId
+    if (!accountId) throw new Error('OANDA account not resolved — reconnect the provider')
+    const res = (await oandaProxy(conn, `/v3/accounts/${accountId}/summary`, {})) as {
+      account: Record<string, string | number>
+    }
+    const a = res.account
+    return {
+      provider: 'oanda',
+      accountId: String(a.id),
+      currency: String(a.currency),
+      balance: Number(a.balance),
+      nav: Number(a.NAV),
+      unrealizedPL: Number(a.unrealizedPL),
+      realizedPL: Number(a.pl),
+      marginUsed: Number(a.marginUsed ?? 0),
+      marginAvailable: Number(a.marginAvailable ?? 0),
+      openPositionCount: Number(a.openPositionCount ?? 0),
+      openTradeCount: Number(a.openTradeCount ?? 0)
+    }
+  },
+  async fetchPositions(conn) {
+    if (!conn) throw new Error('Connect OANDA to read positions')
+    const accountId = conn.meta?.accountId
+    if (!accountId) throw new Error('OANDA account not resolved — reconnect the provider')
+    const res = (await oandaProxy(conn, `/v3/accounts/${accountId}/openPositions`, {})) as {
+      positions?: OandaPosition[]
+    }
+    return (res.positions ?? []).map((p) => {
+      const longUnits = Number(p.long?.units ?? 0)
+      const shortUnits = Number(p.short?.units ?? 0) // negative for shorts
+      const units = longUnits + shortUnits
+      const side: Position['side'] = units > 0 ? 'long' : units < 0 ? 'short' : 'flat'
+      const averagePrice =
+        units > 0 ? Number(p.long?.averagePrice ?? 0) : units < 0 ? Number(p.short?.averagePrice ?? 0) : 0
+      return {
+        provider: 'oanda',
+        symbol: p.instrument,
+        units,
+        side,
+        averagePrice,
+        unrealizedPL: Number(p.unrealizedPL ?? 0),
+        realizedPL: Number(p.pl ?? 0),
+        marginUsed: Number(p.marginUsed ?? 0)
+      }
+    })
   },
   subscribe(params, conn, cb) {
     if (!conn) throw new Error('Connect OANDA to use this data')
