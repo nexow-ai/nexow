@@ -344,6 +344,16 @@ export function useDashboards() {
     if (d) d.name = name.trim() || d.name
   }
 
+  /** Reorder screens by moving `fromId` to the slot currently held by `toId`. */
+  function moveDashboard(fromId: string, toId: string) {
+    if (fromId === toId) return
+    const from = dashboards.value.findIndex((d) => d.id === fromId)
+    const to = dashboards.value.findIndex((d) => d.id === toId)
+    if (from === -1 || to === -1) return
+    const [moved] = dashboards.value.splice(from, 1)
+    if (moved) dashboards.value.splice(to, 0, moved)
+  }
+
   /**
    * Add a widget. Prefers an empty slot; if the board is full, it makes room by
    * splitting the largest widget in half — so adding never fails.
@@ -464,6 +474,7 @@ export function useDashboards() {
     addDashboard,
     removeDashboard,
     renameDashboard,
+    moveDashboard,
     addWidget,
     removeWidget,
     toggleLock,
