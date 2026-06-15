@@ -1,0 +1,113 @@
+// The widget contract — the single source of truth shared between the AI codegen
+// (server system prompt) and the client runtime loader (WidgetRuntime.vue).
+//
+// A generated widget is an ES module that exports `render(ctx)`. It runs inside a
+// sandboxed iframe; it never sees raw API keys. Market data is requested from the
+// host over a postMessage bridge (exposed as `ctx.data`), and the widget may
+// import any charting library it likes from a CDN.
+
+/** A single OHLCV candle. Times are unix seconds (UTC). */
+export interface Candle {
+  time: number
+  open: number
+  high: number
+  low: number
+  close: number
+  volume?: number
+}
+
+/** Parameters for a market-data request. */
+export interface DataParams {
+  symbol: string
+  /** e.g. '1m' '5m' '1h' '4h' '1d' */
+  interval?: string
+  /** max number of candles for history() */
+  limit?: number
+}
+
+/** The data surface handed to a widget; all calls are mediated by the host. */
+export interface WidgetDataApi {
+  history(params: DataParams): Promise<Candle[]>
+  subscribe(params: DataParams, cb: (candle: Candle) => void): () => void
+}
+
+export interface WidgetTheme {
+  dark: boolean
+  colors: {
+    background: string
+    text: string
+    grid: string
+    up: string
+    down: string
+    accent: string
+  }
+}
+
+/** The context object passed to a widget's exported `render` function. */
+export interface RenderCtx {
+  mount: HTMLElement
+  data: WidgetDataApi
+  theme: WidgetTheme
+  onCleanup: (fn: () => void) => void
+}
+
+export type WidgetModule = {
+  render: (ctx: RenderCtx) => void | Promise<void>
+}
+
+// ---------------------------------------------------------------------------
+// The instructions the model must follow. Kept as a plain string so the server
+// route can drop it straight into the system prompt.
+// ---------------------------------------------------------------------------
+
+export const WIDGET_CONTRACT_PROMPT = `You generate the source code of a single financial-dashboard widget.
+
+OUTPUT FORMAT
+- Output ONLY raw JavaScript source for one ES module. No markdown, no code fences, no prose, no explanation.
+- The module MUST export an async function named \`render\` (named export): \`export async function render(ctx) { ... }\`.
+
+EXECUTION ENVIRONMENT
+- Your code runs in a sandboxed browser iframe. There is no Node, no bundler, and no app framework.
+- You MAY import libraries from a CDN using dynamic import of full URLs, e.g.
+    const { createChart } = await import('https://esm.sh/lightweight-charts@4')
+  Prefer https://esm.sh/<pkg> URLs. Pin a major version. Do not import bare package names.
+- You CANNOT access cookies, localStorage, network keys, or the parent page. Get market data only via ctx.data.
+
+THE ctx OBJECT (the only capabilities you have)
+- ctx.mount: an HTMLElement to render into. It has a definite size; build your UI inside it. Make charts fill it and stay responsive.
+- ctx.data.history({ symbol, interval, limit }) -> Promise<Candle[]>  // Candle = { time, open, high, low, close, volume } ; time is unix seconds UTC, ascending.
+- ctx.data.subscribe({ symbol, interval }, candle => {...}) -> unsubscribe()  // live updates; the latest candle (may repeat the last history candle as it updates).
+- ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
+- ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
+
+REQUIREMENTS
+- Default to a sensible symbol/interval if the prompt does not specify one (e.g. BTCUSDT, 1h).
+- Handle the empty/error data case gracefully (show a small message in ctx.mount).
+- Do not throw at module top-level; do all work inside render().
+- Keep it self-contained: one module, no external state beyond ctx.`
+
+/**
+ * Build the user message for a generation request. When iterating, the previous
+ * code and prior prompts are included so the model refines rather than restarts.
+ */
+export function buildGenerationPrompt(opts: {
+  prompt: string
+  previousCode?: string
+  history?: { prompt: string }[]
+}): string {
+  const parts: string[] = []
+  if (opts.history?.length) {
+    parts.push(
+      'Earlier prompts for this widget (most recent last):\n' +
+        opts.history.map((h, i) => `${i + 1}. ${h.prompt}`).join('\n')
+    )
+  }
+  if (opts.previousCode) {
+    parts.push(
+      'Here is the current widget code. Modify it to satisfy the new request; keep what still works:\n\n' +
+        opts.previousCode
+    )
+  }
+  parts.push(`New request:\n${opts.prompt}`)
+  return parts.join('\n\n---\n\n')
+}
