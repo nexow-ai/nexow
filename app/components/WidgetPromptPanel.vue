@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useWidgetAI } from '~/composables/useWidgetAI'
+import {
+  addVersion,
+  getWidgetRecord,
+  setActiveVersion,
+  type WidgetRecord,
+  type WidgetVersion
+} from '~/utils/widgetDb'
+
+const props = defineProps<{ widgetId: string }>()
+const emit = defineEmits<{ generated: [] }>()
+
+const { generating, streamedCode, error, generate } = useWidgetAI()
+
+const record = ref<WidgetRecord | null>(null)
+const tab = ref<'prompt' | 'code'>('prompt')
+const promptText = ref('')
+const codeDraft = ref('')
+
+const activeVersion = computed<WidgetVersion | null>(() => {
+  const r = record.value
+  if (!r || !r.activeVersionId) return null
+  return r.versions.find((v) => v.id === r.activeVersionId) ?? null
+})
+
+// Newest first for display.
+const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
+
+async function refresh() {
+  record.value = (await getWidgetRecord(props.widgetId)) ?? null
+  codeDraft.value = activeVersion.value?.code ?? ''
+}
+
+onMounted(refresh)
+
+async function onGenerate() {
+  const text = promptText.value.trim()
+  if (!text || generating.value) return
+  try {
+    const code = await generate({
+      prompt: text,
+      previousCode: activeVersion.value?.code,
+      history: record.value?.versions.map((v) => ({ prompt: v.prompt }))
+    })
+    await addVersion(props.widgetId, {
+      prompt: text,
+      code,
+      parentId: record.value?.activeVersionId ?? undefined
+    })
+    promptText.value = ''
+    await refresh()
+    emit('generated')
+  } catch {
+    // error surfaced via `error`
+  }
+}
+
+async function restore(versionId: string) {
+  await setActiveVersion(props.widgetId, versionId)
+  await refresh()
+  emit('generated')
+}
+
+async function saveCode() {
+  if (!codeDraft.value.trim()) return
+  await addVersion(props.widgetId, {
+    prompt: activeVersion.value?.prompt ?? '(manual edit)',
+    code: codeDraft.value,
+    parentId: record.value?.activeVersionId ?? undefined
+  })
+  await refresh()
+  emit('generated')
+}
+
+function shortTime(ts: number): string {
+  return new Date(ts).toLocaleString()
+}
+</script>
+
+<template>
+  <div class="flex h-full min-h-0 flex-col gap-2 p-2 text-sm">
+    <!-- Tabs -->
+    <div class="flex shrink-0 gap-1">
+      <UButton
+        size="xs"
+        :variant="tab === 'prompt' ? 'soft' : 'ghost'"
+        :color="tab === 'prompt' ? 'primary' : 'neutral'"
+        label="Prompt"
+        @click="tab = 'prompt'"
+      />
+      <UButton
+        size="xs"
+        :variant="tab === 'code' ? 'soft' : 'ghost'"
+        :color="tab === 'code' ? 'primary' : 'neutral'"
+        label="Code"
+        @click="tab = 'code'"
+      />
+    </div>
+
+    <!-- Prompt tab -->
+    <template v-if="tab === 'prompt'">
+      <textarea
+        v-model="promptText"
+        :disabled="generating"
+        placeholder="Describe the widget — e.g. 'BTC/USDT 1h candlestick chart with a 20-period moving average'"
+        class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
+        @keydown.enter.meta.prevent="onGenerate"
+        @keydown.enter.ctrl.prevent="onGenerate"
+      />
+      <div class="flex shrink-0 items-center gap-2">
+        <UButton
+          size="xs"
+          color="primary"
+          :loading="generating"
+          :disabled="!promptText.trim()"
+          :label="activeVersion ? 'Regenerate' : 'Generate'"
+          icon="i-lucide-wand-sparkles"
+          @click="onGenerate"
+        />
+        <span class="text-xs text-dimmed">⌘/Ctrl+Enter</span>
+      </div>
+
+      <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>
+
+      <!-- Live stream preview while generating -->
+      <pre
+        v-if="generating"
+        class="min-h-0 flex-1 overflow-auto rounded-lg border border-default bg-default/40 p-2 text-[11px] leading-relaxed text-dimmed"
+      >{{ streamedCode || 'Generating…' }}</pre>
+
+      <!-- Version history -->
+      <div v-else class="flex min-h-0 flex-1 flex-col">
+        <div class="mb-1 shrink-0 text-xs font-medium text-muted">History</div>
+        <div class="min-h-0 flex-1 overflow-auto">
+          <p v-if="!history.length" class="text-xs text-dimmed">No versions yet.</p>
+          <button
+            v-for="v in history"
+            :key="v.id"
+            class="mb-1 w-full rounded-md border px-2 py-1.5 text-left transition-colors"
+            :class="v.id === record?.activeVersionId
+              ? 'border-primary/60 bg-primary/10'
+              : 'border-default hover:bg-default/50'"
+            @click="restore(v.id)"
+          >
+            <div class="truncate text-xs text-highlighted">{{ v.prompt }}</div>
+            <div class="text-[10px] text-dimmed">{{ shortTime(v.createdAt) }}</div>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <!-- Code tab -->
+    <template v-else>
+      <textarea
+        v-model="codeDraft"
+        spellcheck="false"
+        placeholder="Generate a widget first, or write the module here."
+        class="min-h-0 flex-1 resize-none rounded-lg border border-default bg-default/40 p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-primary/60"
+      />
+      <div class="flex shrink-0 items-center gap-2">
+        <UButton
+          size="xs"
+          color="primary"
+          icon="i-lucide-save"
+          label="Save as new version"
+          :disabled="!codeDraft.trim()"
+          @click="saveCode"
+        />
+      </div>
+    </template>
+  </div>
+</template>
