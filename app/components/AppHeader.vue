@@ -6,6 +6,7 @@ const {
   addDashboard,
   removeDashboard,
   renameDashboard,
+  moveDashboard,
   addWidget
 } = useDashboards()
 
@@ -34,6 +35,29 @@ function commitRename() {
   if (editingId.value) renameDashboard(editingId.value, draftName.value)
   editingId.value = null
 }
+
+// Drag-to-reorder screen tabs. Reordering happens live as the dragged tab
+// enters another, so the row rearranges under the pointer.
+const draggingId = ref<string | null>(null)
+
+function onDragStart(id: string, e: DragEvent) {
+  draggingId.value = id
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    // Firefox needs data set for the drag to initiate.
+    e.dataTransfer.setData('text/plain', id)
+  }
+}
+
+function onDragEnter(id: string) {
+  if (draggingId.value && draggingId.value !== id) {
+    moveDashboard(draggingId.value, id)
+  }
+}
+
+function onDragEnd() {
+  draggingId.value = null
+}
 </script>
 
 <template>
@@ -55,12 +79,19 @@ function commitRename() {
       <div
         v-for="d in dashboards"
         :key="d.id"
+        :draggable="editingId !== d.id"
         class="group flex shrink-0 items-center gap-1 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
-        :class="
+        :class="[
           d.id === activeId
             ? 'border-primary/50 bg-primary/10 text-highlighted'
-            : 'border-transparent text-muted hover:bg-elevated hover:text-default'
-        "
+            : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+          draggingId === d.id ? 'opacity-50' : '',
+          editingId === d.id ? '' : 'cursor-grab active:cursor-grabbing'
+        ]"
+        @dragstart="onDragStart(d.id, $event)"
+        @dragenter.prevent="onDragEnter(d.id)"
+        @dragover.prevent
+        @dragend="onDragEnd"
       >
         <input
           v-if="editingId === d.id"
@@ -73,7 +104,7 @@ function commitRename() {
         >
         <button
           v-else
-          class="cursor-pointer py-1.5"
+          class="py-1.5"
           @click="setActive(d.id)"
           @dblclick="startRename(d.id, d.name)"
         >
