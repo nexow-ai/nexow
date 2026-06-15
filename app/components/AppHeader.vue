@@ -62,7 +62,7 @@ function onDragEnd() {
 
 <template>
   <header
-    class="flex h-10 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
+    class="relative z-50 flex h-10 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
   >
     <!-- Brand -->
     <div class="flex items-center gap-2 pr-1">
@@ -138,6 +138,7 @@ function onDragEnd() {
 
     <!-- Actions -->
     <div class="flex shrink-0 items-center gap-2">
+      <ConnectorsMenu />
       <UButton
         icon="i-lucide-plus"
         size="sm"
