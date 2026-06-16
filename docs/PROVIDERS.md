@@ -9,11 +9,12 @@ Nexow integrates with external trading and market-data providers. Each provider 
 
 ## OANDA
 
-Local reference for the [OANDA v20 REST API](https://developer.oanda.com/rest-live-v20/). Covers account management, orders, trades, positions, transactions, and pricing — including REST and streaming endpoints.
+Local reference for the [OANDA v20 REST API](https://developer.oanda.com/rest-live-v20/) and [ForexLabs](https://developer.oanda.com/docs/jp/v1/forex-labs/) analytics API. Covers account management, orders, trades, positions, transactions, pricing, and market analytics.
 
-- **Index:** [oanda/OANDA.md](oanda/OANDA.md)
+- **v20 index:** [oanda/OANDA.md](oanda/OANDA.md)
 - **Definitions:** 9 documents, 168 types — [oanda/definitions/](oanda/definitions/)
-- **Endpoints:** 6 documents, 32 routes — [oanda/endpoints/](oanda/endpoints/)
+- **v20 endpoints:** 6 documents, 32 routes — [oanda/endpoints/](oanda/endpoints/)
+- **ForexLabs:** 1 document, 6 routes — [oanda/forexlabs/FOREXLABS.md](oanda/forexlabs/FOREXLABS.md)
 - **Environments:** live (`api-fxtrade.oanda.com`) and practice (`api-fxpractice.oanda.com`)
 
 ## BitMEX

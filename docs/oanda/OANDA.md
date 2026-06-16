@@ -301,9 +301,18 @@ HTTP operations with request parameters, response schemas, and curl examples. Se
 
 </details>
 
+## ForexLabs
+
+Market analytics, economic calendar, sentiment, and third-party signals on the `labs/v1/` path. Separate from the v20 trading API above; same base URLs and bearer token. See [forexlabs/FOREXLABS.md](forexlabs/FOREXLABS.md).
+
+| Document | Routes | Description |
+| --- | ---: | --- |
+| [ForexLabs](forexlabs/endpoints/ForexLabs.md) | 6 | Calendar, COT, spreads, position ratios, order book (deprecated), Autochartist signals. |
+
 ## External references
 
 - [Official OANDA v20 documentation](https://developer.oanda.com/rest-live-v20/)
+- [Official ForexLabs documentation (Japanese)](https://developer.oanda.com/docs/jp/v1/forex-labs/)
 - [Authentication](https://developer.oanda.com/rest-live-v20/authentication/)
 - [Troubleshooting & errors](https://developer.oanda.com/rest-live-v20/troubleshooting-errors/)
 - [Sample code](https://developer.oanda.com/rest-live-v20/sample-code/)
