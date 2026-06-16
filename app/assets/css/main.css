@@ -11,6 +11,36 @@ body {
   overflow: hidden;
 }
 
+/* Thin, unobtrusive scrollbars that fade into the surface and pick up the
+   Nuxt UI muted token so they read well in both light and dark mode. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent)
+    transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--ui-text-dimmed) 70%, transparent);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens. */
 .canvas-grid {
   background-color: var(--ui-bg);
