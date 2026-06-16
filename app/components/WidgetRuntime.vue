@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
+import type { WidgetLogEntry } from '~/utils/widgetDb'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
 
@@ -8,8 +9,13 @@ const props = defineProps<{ code: string }>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
 // the host's DOM. The iframe forwards them and we re-emit in viewport
-// coordinates for WidgetBox to open its context menu.
-const emit = defineEmits<{ contextmenu: [{ x: number; y: number }]; dblclick: [] }>()
+// coordinates for WidgetBox to open its context menu. The iframe also forwards
+// its console output / runtime errors so the host can show them in a log view.
+const emit = defineEmits<{
+  contextmenu: [{ x: number; y: number }]
+  dblclick: []
+  log: [WidgetLogEntry]
+}>()
 
 const { connections, ensureLoaded } = useConnectors()
 onMounted(ensureLoaded)
@@ -94,6 +100,12 @@ function onMessage(e: MessageEvent) {
     emit('contextmenu', { x: (rect?.left ?? 0) + Number(m.x), y: (rect?.top ?? 0) + Number(m.y) })
   } else if (m.type === 'dblclick') {
     emit('dblclick')
+  } else if (m.type === 'log') {
+    const level = m.level === 'warn' || m.level === 'error' ? m.level : 'log'
+    emit('log', { level, message: String(m.message ?? ''), time: Date.now() })
+  } else if (m.type === 'error') {
+    // Boot/uncaught failure surfaced by the iframe's showError().
+    emit('log', { level: 'error', message: String(m.message ?? ''), time: Date.now() })
   } else if (m.type === 'ready') {
     // Fresh document — drop any stale subscriptions and boot the widget.
     clearSubs()
@@ -185,6 +197,15 @@ const srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>
 const pending = new Map(); let reqSeq = 0;
 const subs = new Map(); let subSeq = 0;
 let cleanups = [];
+// Forward console output + uncaught errors to the host so it can show a log view.
+function fmt(a){ if (typeof a === 'string') return a; if (a instanceof Error) return a.stack || a.message; try { return JSON.stringify(a); } catch(e){ return String(a); } }
+function sendLog(level, args){ try { parent.postMessage({ __nexow:true, type:'log', level, message: Array.prototype.map.call(args, fmt).join(' ') }, '*'); } catch(e){} }
+['log','info','debug','warn','error'].forEach((name) => {
+  const orig = console[name] ? console[name].bind(console) : function(){};
+  console[name] = function(){ sendLog(name === 'warn' || name === 'error' ? name : 'log', arguments); orig.apply(null, arguments); };
+});
+window.addEventListener('error', (e) => { sendLog('error', [e.message + (e.filename ? ' (' + e.filename + ':' + e.lineno + ')' : '')]); });
+window.addEventListener('unhandledrejection', (e) => { sendLog('error', ['Unhandled rejection: ' + fmt(e.reason)]); });
 function request(method, params){
   return new Promise((resolve, reject) => {
     const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
