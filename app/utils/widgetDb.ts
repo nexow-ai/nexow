@@ -21,9 +21,21 @@ export interface WidgetRecord {
   activeVersionId: string | null
 }
 
+/** A single console line / runtime error captured from a widget's sandbox. */
+export interface WidgetLogEntry {
+  level: 'log' | 'warn' | 'error'
+  message: string
+  time: number
+}
+
 const DB_NAME = 'nexow-widgets'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const STORE = 'widgets'
+// Logs live in their own store keyed by version id, so appending log lines never
+// rewrites the (much heavier) code/version record, and each version keeps its
+// own log history.
+const LOG_STORE = 'logs'
+const MAX_LOGS = 500
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
@@ -36,6 +48,9 @@ function db(): Promise<IDBPDatabase> {
       upgrade(database) {
         if (!database.objectStoreNames.contains(STORE)) {
           database.createObjectStore(STORE, { keyPath: 'widgetId' })
+        }
+        if (!database.objectStoreNames.contains(LOG_STORE)) {
+          database.createObjectStore(LOG_STORE, { keyPath: 'versionId' })
         }
       }
     })
@@ -91,5 +106,36 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
 }
 
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {
-  await (await db()).delete(STORE, widgetId)
+  const database = await db()
+  const record: WidgetRecord | undefined = await database.get(STORE, widgetId)
+  await database.delete(STORE, widgetId)
+  // Drop each version's logs so deleting a widget leaves nothing orphaned.
+  if (record) await Promise.all(record.versions.map((v) => database.delete(LOG_STORE, v.id)))
+}
+
+interface LogRecord {
+  versionId: string
+  entries: WidgetLogEntry[]
+}
+
+/**
+ * Persisted logs for a single version (oldest first), or [] if none. Pass `limit`
+ * to load only the most recent N entries (e.g. on widget load, to avoid hydrating
+ * a huge backlog).
+ */
+export async function getVersionLogs(versionId: string, limit?: number): Promise<WidgetLogEntry[]> {
+  const rec: LogRecord | undefined = await (await db()).get(LOG_STORE, versionId)
+  const entries = rec?.entries ?? []
+  return limit && entries.length > limit ? entries.slice(entries.length - limit) : entries
+}
+
+/** Replace a version's persisted logs, keeping only the most recent MAX_LOGS. */
+export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry[]): Promise<void> {
+  const trimmed = entries.length > MAX_LOGS ? entries.slice(entries.length - MAX_LOGS) : entries
+  await (await db()).put(LOG_STORE, { versionId, entries: trimmed })
+}
+
+/** Forget a version's logs (used by the Logs tab's clear button). */
+export async function clearVersionLogs(versionId: string): Promise<void> {
+  await (await db()).delete(LOG_STORE, versionId)
 }
