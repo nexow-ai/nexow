@@ -37,6 +37,25 @@ const px = computed(() => ({
 // original size and position.
 const maximized = ref(false)
 
+// Stays true for the full maximize *and* minimize animation, so the widget
+// renders above its neighbours until it has settled back into its docked spot.
+const raised = ref(false)
+
+function toggleMaximize() {
+  if (maximized.value) {
+    // Minimize: keep `raised` until the shrink animation ends (see onSettled).
+    maximized.value = false
+  } else {
+    raised.value = true
+    maximized.value = true
+  }
+}
+
+// Geometry transition finished — drop the elevation once fully restored.
+function onSettled() {
+  if (!maximized.value) raised.value = false
+}
+
 // Where the box actually renders — full canvas when maximized, otherwise its
 // stored geometry.
 const box = computed(() =>
@@ -175,9 +194,10 @@ watch(() => props.widget.id, loadCode)
       top: `${box.y}px`,
       width: `${box.w}px`,
       height: `${box.h}px`,
-      zIndex: maximized ? 40 : active ? 30 : 10
+      zIndex: raised ? 40 : active ? 30 : 10
     }"
     @pointerdown="emit('focus')"
+    @transitionend.self="onSettled"
   >
     <!-- Drag handle / header -->
     <div
@@ -220,7 +240,7 @@ watch(() => props.widget.id, loadCode)
           square
           :aria-label="maximized ? 'Restore widget' : 'Maximize widget'"
           @pointerdown.stop
-          @click="maximized = !maximized"
+          @click="toggleMaximize"
         />
         <UButton
           v-if="!locked"
