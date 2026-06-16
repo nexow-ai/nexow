@@ -26,7 +26,8 @@ const editingId = ref<string | null>(null)
 const draftName = ref('')
 const tabInput = ref<HTMLInputElement[] | HTMLInputElement | null>(null)
 
-function startRename(id: string, name: string) {
+function startRename(id: string, name: string, locked: boolean) {
+  if (locked) return
   editingId.value = id
   draftName.value = name
   nextTick(() => {
@@ -94,15 +95,16 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
 
 <template>
   <header
-    class="relative z-50 flex h-10 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
+    class="relative z-50 flex h-9 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
   >
     <!-- Brand -->
     <div class="flex shrink-0 items-center pr-1">
-      <img
-        :src="isDark ? '/logo-white.png' : '/logo-black.png'"
+      <UColorModeImage
+        light="/logo-black.png"
+        dark="/logo-white.png"
         alt="Nexow"
-        class="h-6 w-auto"
-      >
+        class="h-7 w-auto"
+      />
     </div>
 
     <div class="h-6 w-px bg-default" />
@@ -134,16 +136,16 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
             v-if="editingId === d.id"
             ref="tabInput"
             v-model="draftName"
-            class="w-24 bg-transparent py-1 outline-none"
+            class="w-24 text-xs bg-transparent py-1 outline-none"
             @keydown.enter.prevent="commitRename"
             @keydown.esc.prevent="editingId = null"
             @blur="commitRename"
           >
           <button
             v-else
-            class="py-1.5"
+            class="py-1.5 text-xs font-medium text-highlighted"
             @click="setActive(d.id)"
-            @dblclick="startRename(d.id, d.name)"
+            @dblclick="startRename(d.id, d.name, d.locked ?? false)"
           >
             {{ d.name }}
           </button>
@@ -160,6 +162,7 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
               variant="ghost"
               size="xs"
               square
+              class="opacity-0 transition-opacity group-hover:opacity-100"
               :aria-label="`Unlock ${d.name}`"
               @click.stop="toggleLock(d.id)"
             />
@@ -196,7 +199,7 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
       <ConnectorsMenu />
       <UButton
         icon="i-lucide-plus"
-        size="sm"
+        size="xs"
         label="Add widget"
         @click="addWidget()"
       />
