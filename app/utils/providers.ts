@@ -7,7 +7,15 @@
 // exchange directly; OANDA has no browser CORS, so it routes through the Nitro
 // proxy at /api/connectors/oanda while the key still originates in the browser.
 
-import type { AccountSummary, Candle, DataParams, Position } from './widgetContract'
+import type {
+  AccountSummary,
+  Candle,
+  ClosePositionParams,
+  DataParams,
+  OrderParams,
+  OrderResult,
+  Position
+} from './widgetContract'
 import { fetchHistory as binanceHistory, subscribe as binanceSubscribe } from './marketData'
 
 /** A stored connection: the user's key + provider-specific metadata. */
@@ -44,6 +52,10 @@ export interface MarketProvider {
   fetchAccount?: (conn: ProviderConnection | null) => Promise<AccountSummary>
   /** Open positions. Present only for brokers that expose it. */
   fetchPositions?: (conn: ProviderConnection | null) => Promise<Position[]>
+  /** Place a real order. Present only for brokers that support trading. */
+  placeOrder?: (params: OrderParams, conn: ProviderConnection | null) => Promise<OrderResult>
+  /** Close an open position. Present only for brokers that support trading. */
+  closePosition?: (params: ClosePositionParams, conn: ProviderConnection | null) => Promise<OrderResult>
 }
 
 // ---------------------------------------------------------------------------
@@ -139,6 +151,69 @@ async function oandaProxy(
       query
     }
   })
+}
+
+/** Write (POST/PUT) to OANDA via the proxy — orders, position close, etc. */
+async function oandaWrite(
+  conn: ProviderConnection,
+  method: 'POST' | 'PUT',
+  path: string,
+  reqBody: unknown
+): Promise<Record<string, unknown>> {
+  return $fetch('/api/connectors/oanda', {
+    method: 'POST',
+    body: {
+      apiKey: conn.apiKey,
+      environment: conn.meta?.environment || 'practice',
+      method,
+      path,
+      body: reqBody
+    }
+  }) as Promise<Record<string, unknown>>
+}
+
+interface OandaTxn {
+  id?: string
+  instrument?: string
+  units?: string
+  price?: string
+  reason?: string
+  tradeOpened?: { tradeID?: string }
+}
+
+function mapOandaOrderResult(res: Record<string, unknown>): OrderResult {
+  const fill = res.orderFillTransaction as OandaTxn | undefined
+  const cancel = res.orderCancelTransaction as OandaTxn | undefined
+  const create = res.orderCreateTransaction as OandaTxn | undefined
+  if (fill) {
+    return {
+      provider: 'oanda',
+      status: 'filled',
+      orderId: create?.id,
+      tradeId: fill.tradeOpened?.tradeID,
+      instrument: String(fill.instrument ?? create?.instrument ?? ''),
+      units: Number(fill.units ?? 0),
+      price: fill.price != null ? Number(fill.price) : undefined
+    }
+  }
+  if (cancel) {
+    return {
+      provider: 'oanda',
+      status: 'cancelled',
+      orderId: create?.id,
+      instrument: String(create?.instrument ?? ''),
+      units: Number(create?.units ?? 0),
+      reason: cancel.reason
+    }
+  }
+  // Order accepted but not yet filled (e.g. a resting limit order).
+  return {
+    provider: 'oanda',
+    status: create ? 'pending' : 'unknown',
+    orderId: create?.id,
+    instrument: String(create?.instrument ?? ''),
+    units: Number(create?.units ?? 0)
+  }
 }
 
 function mapOandaCandles(candles: OandaCandle[]): Candle[] {
@@ -256,6 +331,46 @@ const oanda: MarketProvider = {
         marginUsed: Number(p.marginUsed ?? 0)
       }
     })
+  },
+  async placeOrder(params, conn) {
+    if (!conn) throw new Error('Connect OANDA to trade')
+    const accountId = conn.meta?.accountId
+    if (!accountId) throw new Error('OANDA account not resolved — reconnect the provider')
+    if (!Number.isFinite(params.units) || params.units === 0) throw new Error('Order units must be non-zero')
+    const isLimit = params.type === 'limit'
+    if (isLimit && !params.price) throw new Error('Limit orders require a price')
+    const order: Record<string, unknown> = {
+      type: isLimit ? 'LIMIT' : 'MARKET',
+      instrument: oandaInstrument(params.symbol),
+      units: String(Math.trunc(params.units)),
+      timeInForce: params.tif || (isLimit ? 'GTC' : 'FOK'),
+      positionFill: 'DEFAULT'
+    }
+    if (isLimit) order.price = String(params.price)
+    if (params.takeProfit) order.takeProfitOnFill = { price: String(params.takeProfit) }
+    if (params.stopLoss) order.stopLossOnFill = { price: String(params.stopLoss) }
+    const res = await oandaWrite(conn, 'POST', `/v3/accounts/${accountId}/orders`, { order })
+    return mapOandaOrderResult(res)
+  },
+  async closePosition(params, conn) {
+    if (!conn) throw new Error('Connect OANDA to trade')
+    const accountId = conn.meta?.accountId
+    if (!accountId) throw new Error('OANDA account not resolved — reconnect the provider')
+    const instrument = oandaInstrument(params.symbol)
+    const reqBody: Record<string, string> = {}
+    if (!params.side || params.side === 'long') reqBody.longUnits = 'ALL'
+    if (!params.side || params.side === 'short') reqBody.shortUnits = 'ALL'
+    const res = await oandaWrite(conn, 'PUT', `/v3/accounts/${accountId}/positions/${instrument}/close`, reqBody)
+    // Close responses carry long/short order-fill transactions; surface the first fill.
+    const fill = (res.longOrderFillTransaction || res.shortOrderFillTransaction) as OandaTxn | undefined
+    return {
+      provider: 'oanda',
+      status: fill ? 'filled' : 'unknown',
+      tradeId: fill?.tradeOpened?.tradeID,
+      instrument,
+      units: Number(fill?.units ?? 0),
+      price: fill?.price != null ? Number(fill.price) : undefined
+    }
   },
   subscribe(params, conn, cb) {
     if (!conn) throw new Error('Connect OANDA to use this data')
