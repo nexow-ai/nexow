@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { DataParams, WidgetTheme } from '~/utils/widgetContract'
+import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
 
@@ -20,22 +20,24 @@ function resolve(params: DataParams): { provider: (typeof PROVIDERS)[string]; co
   return { provider, conn }
 }
 
-// Account/positions: when no provider is named, pick the first connected broker
+// Account / trading: when no provider is named, pick the first connected broker
 // that exposes the requested capability (currently OANDA).
-function resolveAccount(
+type BrokerCapability = 'fetchAccount' | 'fetchPositions' | 'placeOrder' | 'closePosition'
+
+function resolveCapable(
   params: { provider?: string } | undefined,
-  capability: 'fetchAccount' | 'fetchPositions'
+  capability: BrokerCapability
 ): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
   if (params?.provider) {
     const { provider, conn } = resolve({ symbol: '', provider: params.provider })
-    if (!provider[capability]) throw new Error(`${provider.name} does not provide account data`)
+    if (!provider[capability]) throw new Error(`${provider.name} does not support this operation`)
     return { provider, conn }
   }
   for (const id of Object.keys(connections.value)) {
     const provider = PROVIDERS[id]
     if (provider?.[capability]) return { provider, conn: connections.value[id] ?? null }
   }
-  throw new Error('Connect a broker (e.g. OANDA) to read account data')
+  throw new Error('Connect a broker (e.g. OANDA) for this operation')
 }
 
 const colorMode = useColorMode()
@@ -100,11 +102,24 @@ function onMessage(e: MessageEvent) {
     Promise.resolve()
       .then((): Promise<unknown> => {
         if (m.method === 'account') {
-          const { provider, conn } = resolveAccount(params, 'fetchAccount')
+          const { provider, conn } = resolveCapable(params, 'fetchAccount')
           return provider.fetchAccount!(conn)
         }
-        const { provider, conn } = resolveAccount(params, 'fetchPositions')
+        const { provider, conn } = resolveCapable(params, 'fetchPositions')
         return provider.fetchPositions!(conn)
+      })
+      .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+      .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+  } else if (m.type === 'data:request' && (m.method === 'order' || m.method === 'closePosition')) {
+    const params = m.params as (OrderParams & ClosePositionParams) | undefined
+    Promise.resolve()
+      .then((): Promise<unknown> => {
+        if (m.method === 'order') {
+          const { provider, conn } = resolveCapable(params, 'placeOrder')
+          return provider.placeOrder!(params as OrderParams, conn)
+        }
+        const { provider, conn } = resolveCapable(params, 'closePosition')
+        return provider.closePosition!(params as ClosePositionParams, conn)
       })
       .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
       .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
@@ -149,6 +164,12 @@ onBeforeUnmount(() => {
 const srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden}
   #root{width:100%;height:100%}
+  *{scrollbar-width:thin;scrollbar-color:rgba(128,128,128,0.35) transparent}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.35);border-radius:9999px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.55)}
+  ::-webkit-scrollbar-corner{background:transparent}
 </style></head><body><div id="root"></div>
 <script type="module">
 const pending = new Map(); let reqSeq = 0;
@@ -164,6 +185,8 @@ const data = {
   history: (params) => request('history', params),
   account: (params) => request('account', params),
   positions: (params) => request('positions', params),
+  order: (params) => request('order', params),
+  closePosition: (params) => request('closePosition', params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
