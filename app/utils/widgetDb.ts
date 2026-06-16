@@ -115,6 +115,21 @@ export async function addVersion(
   return version
 }
 
+/** Overwrite an existing version's code in place — no new version is appended. */
+export async function updateVersionCode(
+  widgetId: string,
+  versionId: string,
+  code: string
+): Promise<void> {
+  const database = await db()
+  const record: WidgetRecord | undefined = await database.get(STORE, widgetId)
+  if (!record) return
+  const version = record.versions.find((v) => v.id === versionId)
+  if (!version) return
+  version.code = code
+  await database.put(STORE, record)
+}
+
 /** Restore a previous version (version-control rollback). */
 export async function setActiveVersion(widgetId: string, versionId: string): Promise<void> {
   const database = await db()
