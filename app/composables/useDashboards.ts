@@ -9,6 +9,11 @@ export interface Widget {
   fw: number
   fh: number
   title: string
+  // Per-widget read-only lock (independent of the dashboard-wide lock): blocks
+  // dragging and resizing of just this widget.
+  locked?: boolean
+  // Hide the title/drag header to reclaim the space for the widget content.
+  headerHidden?: boolean
 }
 
 export interface Dashboard {
@@ -414,6 +419,20 @@ export function useDashboards() {
     if (d) d.locked = !d.locked
   }
 
+  /**
+   * Toggle a per-widget flag (lock or header visibility). These are widget-level
+   * preferences, so they stay editable even while the dashboard itself is locked.
+   */
+  function toggleWidgetLock(dashboardId: string, widgetId: string) {
+    const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
+    if (w) w.locked = !w.locked
+  }
+
+  function toggleWidgetHeader(dashboardId: string, widgetId: string) {
+    const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
+    if (w) w.headerHidden = !w.headerHidden
+  }
+
   /** Remove every widget from a dashboard (no-op when locked). */
   function clearWidgets(dashboardId?: string) {
     const d = getDashboard(dashboardId)
@@ -484,6 +503,8 @@ export function useDashboards() {
     addWidget,
     removeWidget,
     toggleLock,
+    toggleWidgetLock,
+    toggleWidgetHeader,
     clearWidgets,
     updateWidget,
     startResize,
