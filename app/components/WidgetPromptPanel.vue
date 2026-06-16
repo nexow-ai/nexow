@@ -14,13 +14,16 @@ import {
 const props = withDefaults(defineProps<{ widgetId: string; logs?: WidgetLogEntry[] }>(), {
   logs: () => []
 })
-const emit = defineEmits<{ generated: []; clearLogs: [] }>()
+// `savedVersion` distinguishes a real code change (new version) from a plain
+// restore, so the host only snapshots the widget to the library when it changed.
+const emit = defineEmits<{ generated: [opts?: { savedVersion?: boolean }]; clearLogs: [] }>()
 
 const { generating, streamedCode, error, generate } = useWidgetAI()
 const { ensureLoaded, providerInfo } = useConnectors()
 
 const record = ref<WidgetRecord | null>(null)
 const tab = ref<'prompt' | 'code' | 'logs'>('prompt')
+const codeMode = ref<'view' | 'edit'>('view')
 const promptText = ref('')
 const codeDraft = ref('')
 
@@ -62,7 +65,7 @@ async function onGenerate() {
     })
     promptText.value = ''
     await refresh()
-    emit('generated')
+    emit('generated', { savedVersion: true })
   } catch {
     // error surfaced via `error`
   }
@@ -82,7 +85,7 @@ async function saveCode() {
     parentId: record.value?.activeVersionId ?? undefined
   })
   await refresh()
-  emit('generated')
+  emit('generated', { savedVersion: true })
 }
 
 function shortTime(ts: number): string {
@@ -144,11 +147,10 @@ function shortTime(ts: number): string {
 
       <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>
 
-      <!-- Live stream preview while generating -->
-      <pre
-        v-if="generating"
-        class="min-h-0 flex-1 overflow-auto rounded-lg border border-default bg-default/40 p-2 text-[11px] leading-relaxed text-dimmed"
-      >{{ streamedCode || 'Generating…' }}</pre>
+      <!-- Live stream preview while generating: beautified as it streams in. -->
+      <div v-if="generating" class="min-h-0 flex-1 overflow-auto">
+        <CodeBlock :code="streamedCode || '// Generating…'" />
+      </div>
 
       <!-- Version history -->
       <div v-else class="flex min-h-0 flex-1 flex-col">
@@ -173,22 +175,52 @@ function shortTime(ts: number): string {
 
     <!-- Code tab -->
     <template v-else-if="tab === 'code'">
-      <textarea
-        v-model="codeDraft"
-        spellcheck="false"
-        placeholder="Generate a widget first, or write the module here."
-        class="min-h-0 flex-1 resize-none rounded-lg border border-default bg-default/40 p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-primary/60"
-      />
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 items-center gap-1">
         <UButton
           size="xs"
-          color="primary"
-          icon="i-lucide-save"
-          label="Save as new version"
-          :disabled="!codeDraft.trim()"
-          @click="saveCode"
+          icon="i-lucide-eye"
+          :variant="codeMode === 'view' ? 'soft' : 'ghost'"
+          :color="codeMode === 'view' ? 'primary' : 'neutral'"
+          label="View"
+          @click="codeMode = 'view'"
+        />
+        <UButton
+          size="xs"
+          icon="i-lucide-pencil"
+          :variant="codeMode === 'edit' ? 'soft' : 'ghost'"
+          :color="codeMode === 'edit' ? 'primary' : 'neutral'"
+          label="Edit"
+          @click="codeMode = 'edit'"
         />
       </div>
+
+      <!-- View: beautified, read-only -->
+      <div v-if="codeMode === 'view'" class="min-h-0 flex-1 overflow-auto">
+        <CodeBlock v-if="codeDraft.trim()" :code="codeDraft" />
+        <p v-else class="text-xs text-dimmed">
+          No code yet. Generate a widget, or switch to Edit to write the module.
+        </p>
+      </div>
+
+      <!-- Edit: raw textarea + save -->
+      <template v-else>
+        <textarea
+          v-model="codeDraft"
+          spellcheck="false"
+          placeholder="Generate a widget first, or write the module here."
+          class="min-h-0 flex-1 resize-none rounded-lg border border-default bg-default/40 p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-primary/60"
+        />
+        <div class="flex shrink-0 items-center gap-2">
+          <UButton
+            size="xs"
+            color="primary"
+            icon="i-lucide-save"
+            label="Save as new version"
+            :disabled="!codeDraft.trim()"
+            @click="saveCode"
+          />
+        </div>
+      </template>
     </template>
 
     <!-- Logs tab -->

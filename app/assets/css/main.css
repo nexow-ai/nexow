@@ -54,6 +54,17 @@ body {
   transform: scale(0) rotate(-90deg);
 }
 
+/* Shiki dual-theme colours: highlight.ts emits per-span `--shiki-light` /
+   `--shiki-dark` CSS variables (defaultColor: false) so one render serves both
+   modes. Pick the right one based on Nuxt UI's `.dark` color-mode class. */
+.shiki span {
+  color: var(--shiki-light);
+}
+
+.dark .shiki span {
+  color: var(--shiki-dark);
+}
+
 /* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens. */
 .canvas-grid {
   background-color: var(--ui-bg);
