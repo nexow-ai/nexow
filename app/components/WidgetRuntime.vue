@@ -6,6 +6,11 @@ import { useConnectors } from '~/composables/useConnectors'
 
 const props = defineProps<{ code: string }>()
 
+// Right-clicks land inside the sandboxed iframe document, so they can't reach
+// the host's DOM. The iframe forwards them and we re-emit in viewport
+// coordinates for WidgetBox to open its context menu.
+const emit = defineEmits<{ contextmenu: [{ x: number; y: number }]; dblclick: [] }>()
+
 const { connections, ensureLoaded } = useConnectors()
 onMounted(ensureLoaded)
 
@@ -84,7 +89,12 @@ function onMessage(e: MessageEvent) {
   const m = e.data
   if (!m || m.__nexow !== true) return
 
-  if (m.type === 'ready') {
+  if (m.type === 'contextmenu') {
+    const rect = iframeEl.value?.getBoundingClientRect()
+    emit('contextmenu', { x: (rect?.left ?? 0) + Number(m.x), y: (rect?.top ?? 0) + Number(m.y) })
+  } else if (m.type === 'dblclick') {
+    emit('dblclick')
+  } else if (m.type === 'ready') {
     // Fresh document — drop any stale subscriptions and boot the widget.
     clearSubs()
     post({ type: 'init', code: props.code, theme: theme.value })
@@ -219,6 +229,13 @@ window.addEventListener('message', (e) => {
   if (m.type === 'init') boot(m.code, m.theme);
   else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(cb) cb(m.candle); }
+});
+window.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  parent.postMessage({ __nexow:true, type:'contextmenu', x: e.clientX, y: e.clientY }, '*');
+});
+window.addEventListener('dblclick', () => {
+  parent.postMessage({ __nexow:true, type:'dblclick' }, '*');
 });
 parent.postMessage({ __nexow:true, type:'ready' }, '*');
 <\/script></body></html>`
