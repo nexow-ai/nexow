@@ -6,6 +6,7 @@ import {
   addVersion,
   getWidgetRecord,
   setActiveVersion,
+  updateVersionCode,
   type WidgetRecord,
   type WidgetVersion,
   type WidgetLogEntry
@@ -37,6 +38,9 @@ const activeVersion = computed<WidgetVersion | null>(() => {
 const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
 
 const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)
+
+// The editor has unsaved changes vs. the active version's stored code.
+const isModified = computed(() => codeDraft.value !== (activeVersion.value?.code ?? ''))
 
 async function refresh() {
   record.value = (await getWidgetRecord(props.widgetId)) ?? null
@@ -78,12 +82,21 @@ async function restore(versionId: string) {
 }
 
 async function saveCode() {
-  if (!codeDraft.value.trim()) return
+  if (!codeDraft.value.trim() || !isModified.value) return
   await addVersion(props.widgetId, {
     prompt: activeVersion.value?.prompt ?? '(manual edit)',
     code: codeDraft.value,
     parentId: record.value?.activeVersionId ?? undefined
   })
+  await refresh()
+  emit('generated', { savedVersion: true })
+}
+
+// Overwrite the active version's code in place (no new history entry).
+async function updateCurrent() {
+  const versionId = record.value?.activeVersionId
+  if (!versionId || !codeDraft.value.trim() || !isModified.value) return
+  await updateVersionCode(props.widgetId, versionId, codeDraft.value)
   await refresh()
   emit('generated', { savedVersion: true })
 }
@@ -202,24 +215,36 @@ function shortTime(ts: number): string {
         </p>
       </div>
 
-      <!-- Edit: raw textarea + save -->
+      <!-- Edit: CodeMirror editor (highlighting, search, undo) + save -->
       <template v-else>
-        <textarea
-          v-model="codeDraft"
-          spellcheck="false"
-          placeholder="Generate a widget first, or write the module here."
-          class="min-h-0 flex-1 resize-none rounded-lg border border-default bg-default/40 p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-primary/60"
-        />
-        <div class="flex shrink-0 items-center gap-2">
-          <UButton
-            size="xs"
-            color="primary"
-            icon="i-lucide-save"
-            label="Save as new version"
-            :disabled="!codeDraft.trim()"
-            @click="saveCode"
-          />
-        </div>
+        <CodeEditor v-model="codeDraft" />
+        <!-- Save actions only surface — smoothly — when there are edits. -->
+        <Transition
+          enter-active-class="transition duration-200 ease-out"
+          enter-from-class="opacity-0 translate-y-1"
+          leave-active-class="transition duration-150 ease-in"
+          leave-to-class="opacity-0 translate-y-1"
+        >
+          <div v-if="isModified" class="flex shrink-0 items-center gap-2">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-pencil-line"
+              label="Update current version"
+              :disabled="!activeVersion || !codeDraft.trim()"
+              @click="updateCurrent"
+            />
+            <UButton
+              size="xs"
+              color="primary"
+              icon="i-lucide-save"
+              label="Save as new version"
+              :disabled="!codeDraft.trim()"
+              @click="saveCode"
+            />
+          </div>
+        </Transition>
       </template>
     </template>
 
