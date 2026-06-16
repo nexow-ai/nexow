@@ -22,7 +22,12 @@ const emit = defineEmits<{
   resizeEnd: []
   remove: []
   focus: []
+  toggleLock: []
+  toggleHeader: []
 }>()
+
+// Read-only when either the dashboard or this individual widget is locked.
+const isLocked = computed(() => props.locked || !!props.widget.locked)
 
 // Pixel geometry derived from fractional storage + the live canvas size.
 const px = computed(() => ({
@@ -75,7 +80,9 @@ let origW = 0
 let origH = 0
 
 function start(e: PointerEvent, next: 'drag' | 'resize') {
-  if (props.locked || maximized.value) return
+  // Ignore secondary buttons so a right-click opens the menu instead of dragging.
+  if (e.button !== 0) return
+  if (isLocked.value || maximized.value) return
   mode = next
   interacting.value = true
   emit('focus')
@@ -150,7 +157,7 @@ const draftTitle = ref(props.widget.title)
 const titleInput = ref<HTMLInputElement | null>(null)
 
 function startEditing() {
-  if (props.locked) return
+  if (isLocked.value) return
   draftTitle.value = props.widget.title
   editing.value = true
   nextTick(() => titleInput.value?.focus())
@@ -180,6 +187,43 @@ async function onGenerated() {
 
 onMounted(loadCode)
 watch(() => props.widget.id, loadCode)
+
+// Right-click context menu (lock/unlock, show/hide header). Rendered in a
+// fixed-position overlay so the widget's `overflow-hidden` can't clip it.
+const menuOpen = ref(false)
+const menuX = ref(0)
+const menuY = ref(0)
+
+function openMenu(clientX: number, clientY: number) {
+  emit('focus')
+  // Keep the menu (~176×88px) inside the viewport.
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  menuX.value = Math.min(clientX, vw - 184)
+  menuY.value = Math.min(clientY, vh - 96)
+  menuOpen.value = true
+}
+
+function onContextMenu(e: MouseEvent) {
+  openMenu(e.clientX, e.clientY)
+}
+
+function runMenu(action: 'lock' | 'header') {
+  menuOpen.value = false
+  if (action === 'lock') emit('toggleLock')
+  else emit('toggleHeader')
+}
+
+function onMenuKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') menuOpen.value = false
+}
+
+watch(menuOpen, (open) => {
+  if (open) window.addEventListener('keydown', onMenuKey)
+  else window.removeEventListener('keydown', onMenuKey)
+})
+
+onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
 </script>
 
 <template>
@@ -197,12 +241,14 @@ watch(() => props.widget.id, loadCode)
       zIndex: raised ? 40 : active ? 30 : 10
     }"
     @pointerdown="emit('focus')"
+    @contextmenu.prevent.stop="onContextMenu"
     @transitionend.self="onSettled"
   >
     <!-- Drag handle / header -->
     <div
+      v-if="!widget.headerHidden"
       class="flex h-9 shrink-0 touch-none items-center justify-between gap-1 border-b border-default/70 bg-default/40 px-2"
-      :class="locked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'"
+      :class="isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'"
       @pointerdown="start($event, 'drag')"
     >
       <input
@@ -243,7 +289,7 @@ watch(() => props.widget.id, loadCode)
           @click="toggleMaximize"
         />
         <UButton
-          v-if="!locked"
+          v-if="!isLocked"
           icon="i-lucide-x"
           color="neutral"
           variant="ghost"
@@ -264,7 +310,12 @@ watch(() => props.widget.id, loadCode)
         :widget-id="widget.id"
         @generated="onGenerated"
       />
-      <WidgetRuntime v-else-if="activeCode" :code="activeCode" />
+      <WidgetRuntime
+        v-else-if="activeCode"
+        :code="activeCode"
+        @contextmenu="openMenu($event.x, $event.y)"
+        @dblclick="toggleMaximize"
+      />
       <button
         v-else
         class="flex h-full w-full flex-col items-center justify-center gap-2 select-none text-xs text-dimmed transition-colors hover:text-muted"
@@ -277,7 +328,7 @@ watch(() => props.widget.id, loadCode)
 
     <!-- Resize handle (bottom-right corner) -->
     <div
-      v-if="!locked && !maximized"
+      v-if="!isLocked && !maximized"
       class="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize touch-none"
       @pointerdown="start($event, 'resize')"
     >
@@ -291,5 +342,38 @@ watch(() => props.widget.id, loadCode)
         <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
       </svg>
     </div>
+
+    <!-- Right-click context menu. Teleported + fixed so it escapes overflow
+         clipping and is positioned in viewport coordinates. -->
+    <Teleport to="body">
+      <div
+        v-if="menuOpen"
+        class="fixed inset-0 z-[100]"
+        @pointerdown="menuOpen = false"
+        @contextmenu.prevent="menuOpen = false"
+      >
+        <div
+          class="absolute min-w-44 rounded-lg border border-default bg-elevated p-1 shadow-lg backdrop-blur-sm"
+          :style="{ left: `${menuX}px`, top: `${menuY}px` }"
+          @pointerdown.stop
+          @contextmenu.prevent.stop
+        >
+          <button
+            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted transition-colors hover:bg-default/60"
+            @click="runMenu('lock')"
+          >
+            <UIcon :name="widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock'" class="size-4 text-muted" />
+            {{ widget.locked ? 'Unlock widget' : 'Lock widget' }}
+          </button>
+          <button
+            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted transition-colors hover:bg-default/60"
+            @click="runMenu('header')"
+          >
+            <UIcon :name="widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed'" class="size-4 text-muted" />
+            {{ widget.headerHidden ? 'Show header' : 'Hide header' }}
+          </button>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

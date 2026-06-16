@@ -13,6 +13,8 @@ const {
   endResize,
   setCanvasSize,
   toggleLock,
+  toggleWidgetLock,
+  toggleWidgetHeader,
   clearWidgets
 } = useDashboards()
 
@@ -124,6 +126,8 @@ function confirmClear() {
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h)"
         @resize-end="endResize()"
         @remove="removeWidget(props.dashboard.id, w.id)"
+        @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
+        @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
       />
     </div>
 
