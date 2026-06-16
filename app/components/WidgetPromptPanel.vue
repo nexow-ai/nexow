@@ -7,17 +7,20 @@ import {
   getWidgetRecord,
   setActiveVersion,
   type WidgetRecord,
-  type WidgetVersion
+  type WidgetVersion,
+  type WidgetLogEntry
 } from '~/utils/widgetDb'
 
-const props = defineProps<{ widgetId: string }>()
-const emit = defineEmits<{ generated: [] }>()
+const props = withDefaults(defineProps<{ widgetId: string; logs?: WidgetLogEntry[] }>(), {
+  logs: () => []
+})
+const emit = defineEmits<{ generated: []; clearLogs: [] }>()
 
 const { generating, streamedCode, error, generate } = useWidgetAI()
 const { ensureLoaded, providerInfo } = useConnectors()
 
 const record = ref<WidgetRecord | null>(null)
-const tab = ref<'prompt' | 'code'>('prompt')
+const tab = ref<'prompt' | 'code' | 'logs'>('prompt')
 const promptText = ref('')
 const codeDraft = ref('')
 
@@ -29,6 +32,8 @@ const activeVersion = computed<WidgetVersion | null>(() => {
 
 // Newest first for display.
 const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
+
+const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)
 
 async function refresh() {
   record.value = (await getWidgetRecord(props.widgetId)) ?? null
@@ -103,6 +108,15 @@ function shortTime(ts: number): string {
         label="Code"
         @click="tab = 'code'"
       />
+      <UChip :show="logErrorCount > 0" color="error" size="sm" :inset="true">
+        <UButton
+          size="xs"
+          :variant="tab === 'logs' ? 'soft' : 'ghost'"
+          :color="tab === 'logs' ? 'primary' : 'neutral'"
+          label="Logs"
+          @click="tab = 'logs'"
+        />
+      </UChip>
     </div>
 
     <!-- Prompt tab -->
@@ -158,7 +172,7 @@ function shortTime(ts: number): string {
     </template>
 
     <!-- Code tab -->
-    <template v-else>
+    <template v-else-if="tab === 'code'">
       <textarea
         v-model="codeDraft"
         spellcheck="false"
@@ -176,5 +190,10 @@ function shortTime(ts: number): string {
         />
       </div>
     </template>
+
+    <!-- Logs tab -->
+    <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+      <WidgetLogPanel :entries="logs" @clear="emit('clearLogs')" />
+    </div>
   </div>
 </template>
