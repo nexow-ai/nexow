@@ -59,6 +59,43 @@ export interface Position {
   marginUsed: number
 }
 
+/** Parameters for placing an order on a connected broker. */
+export interface OrderParams {
+  provider?: string
+  symbol: string
+  /** Signed quantity: positive = buy / long, negative = sell / short. */
+  units: number
+  /** 'market' (default) or 'limit'. */
+  type?: 'market' | 'limit'
+  /** Required for limit orders. */
+  price?: number
+  /** Time-in-force override (e.g. 'FOK', 'IOC', 'GTC'). Sensible default per type. */
+  tif?: string
+  /** Optional protective exits, as absolute prices. */
+  takeProfit?: number
+  stopLoss?: number
+}
+
+/** Parameters for closing an open position. */
+export interface ClosePositionParams {
+  provider?: string
+  symbol: string
+  /** Which side to close; omit to close the whole position. */
+  side?: 'long' | 'short'
+}
+
+/** Normalized result of an order / close request. */
+export interface OrderResult {
+  provider: string
+  status: 'filled' | 'pending' | 'cancelled' | 'rejected' | 'unknown'
+  orderId?: string
+  tradeId?: string
+  instrument: string
+  units: number
+  price?: number
+  reason?: string
+}
+
 /** The data surface handed to a widget; all calls are mediated by the host. */
 export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
@@ -67,6 +104,10 @@ export interface WidgetDataApi {
   account(params?: { provider?: string }): Promise<AccountSummary>
   /** Open positions for a connected broker. */
   positions(params?: { provider?: string }): Promise<Position[]>
+  /** Place a real order on a connected broker. */
+  order(params: OrderParams): Promise<OrderResult>
+  /** Close an open position on a connected broker. */
+  closePosition(params: ClosePositionParams): Promise<OrderResult>
 }
 
 export interface WidgetTheme {
@@ -117,6 +158,8 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.subscribe({ symbol, interval, provider }, candle => {...}) -> unsubscribe()  // live updates; the latest candle (may repeat the last history candle as it updates).
 - ctx.data.account({ provider }) -> Promise<AccountSummary>  // { provider, accountId, currency, balance, nav, unrealizedPL, realizedPL, marginUsed, marginAvailable, openPositionCount, openTradeCount }. provider optional — defaults to the connected broker.
 - ctx.data.positions({ provider }) -> Promise<Position[]>  // open positions: [{ provider, symbol, units, side, averagePrice, unrealizedPL, realizedPL, marginUsed }]. provider optional.
+- ctx.data.order({ symbol, units, type, price, tif, takeProfit, stopLoss, provider }) -> Promise<OrderResult>  // PLACES A REAL ORDER. units: positive = buy/long, negative = sell/short. type 'market' (default) or 'limit' (needs price). Returns { status:'filled'|'pending'|'cancelled'|'rejected', orderId, tradeId, price, units, reason }.
+- ctx.data.closePosition({ symbol, side, provider }) -> Promise<OrderResult>  // closes an open position (side omitted = whole position).
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
 
@@ -131,6 +174,12 @@ ACCOUNT DATA (IMPORTANT)
 - NEVER refuse, and NEVER render "locked"/"not accessible"/"for security" placeholders for account fields. The user owns this data and has connected their broker on purpose. Just request it with ctx.data and display it.
 - Account data comes from connected brokers (currently 'oanda'). Binance here is public market data only (no account). If the broker is not connected the call rejects — catch it and show a small "Connect <provider>" prompt instead.
 - For live account/position updates, poll ctx.data.account()/ctx.data.positions() on an interval (e.g. every 3-5s) and clear the timer in ctx.onCleanup.
+
+TRADING / ORDER EXECUTION (IMPORTANT)
+- When the user asks for buy/sell or order tickets, you CAN place real orders via ctx.data.order(...) and close positions via ctx.data.closePosition(...). These execute on the user's connected broker.
+- NEVER "stage" an order, fake it, or claim execution is "not exposed". Order execution IS available. On the user's click, actually call ctx.data.order(...).
+- Because orders move real money, render a small inline confirmation step before sending (e.g. the button shows ticket details, a second "Confirm" click triggers ctx.data.order). After it resolves, display the returned status/price/reason (handle 'filled', 'pending', 'cancelled', 'rejected'). Catch errors and show the message.
+- Trading is only available for brokers that support it (currently 'oanda'). If not connected, the call rejects — show "Connect <provider>".
 
 REQUIREMENTS
 - Default to a sensible symbol/interval if the prompt does not specify one (e.g. BTCUSDT, 1h).
