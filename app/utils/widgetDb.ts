@@ -21,6 +21,21 @@ export interface WidgetRecord {
   activeVersionId: string | null
 }
 
+/**
+ * A saved, reusable widget in the global library. Closing a non-empty widget
+ * archives a snapshot of it here (rather than deleting it), and it can be
+ * deployed back onto any screen as an independent copy. Library entries carry
+ * no logs — they're keyed by their own id, separate from any canvas instance.
+ */
+export interface LibraryEntry {
+  id: string
+  title: string
+  versions: WidgetVersion[]
+  activeVersionId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
 /** A single console line / runtime error captured from a widget's sandbox. */
 export interface WidgetLogEntry {
   level: 'log' | 'warn' | 'error'
@@ -29,12 +44,14 @@ export interface WidgetLogEntry {
 }
 
 const DB_NAME = 'nexow-widgets'
-const DB_VERSION = 2
+const DB_VERSION = 3
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
 // own log history.
 const LOG_STORE = 'logs'
+// Saved/reusable widgets, keyed by their own entry id (see LibraryEntry).
+const LIBRARY_STORE = 'library'
 const MAX_LOGS = 500
 
 let dbPromise: Promise<IDBPDatabase> | null = null
@@ -51,6 +68,9 @@ function db(): Promise<IDBPDatabase> {
         }
         if (!database.objectStoreNames.contains(LOG_STORE)) {
           database.createObjectStore(LOG_STORE, { keyPath: 'versionId' })
+        }
+        if (!database.objectStoreNames.contains(LIBRARY_STORE)) {
+          database.createObjectStore(LIBRARY_STORE, { keyPath: 'id' })
         }
       }
     })
@@ -138,4 +158,72 @@ export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry
 /** Forget a version's logs (used by the Logs tab's clear button). */
 export async function clearVersionLogs(versionId: string): Promise<void> {
   await (await db()).delete(LOG_STORE, versionId)
+}
+
+// ---------------------------------------------------------------------------
+// Widget library — saved, reusable widgets
+// ---------------------------------------------------------------------------
+
+/** Archive a snapshot of a widget's version history into the library. */
+export async function saveToLibrary(input: {
+  title: string
+  versions: WidgetVersion[]
+  activeVersionId: string | null
+}): Promise<LibraryEntry> {
+  const now = Date.now()
+  const entry: LibraryEntry = {
+    id: uid(),
+    title: input.title,
+    versions: input.versions,
+    activeVersionId: input.activeVersionId,
+    createdAt: now,
+    updatedAt: now
+  }
+  await (await db()).put(LIBRARY_STORE, entry)
+  return entry
+}
+
+/** Every saved widget, most recently updated first. */
+export async function getLibrary(): Promise<LibraryEntry[]> {
+  const entries: LibraryEntry[] = await (await db()).getAll(LIBRARY_STORE)
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function renameLibraryEntry(id: string, title: string): Promise<void> {
+  const database = await db()
+  const entry: LibraryEntry | undefined = await database.get(LIBRARY_STORE, id)
+  if (!entry) return
+  entry.title = title
+  entry.updatedAt = Date.now()
+  await database.put(LIBRARY_STORE, entry)
+}
+
+export async function deleteLibraryEntry(id: string): Promise<void> {
+  await (await db()).delete(LIBRARY_STORE, id)
+}
+
+/**
+ * Materialise a fresh widget record for `newWidgetId` by cloning a version
+ * history (from a library entry or another widget's live record), giving every
+ * version a new id — and re-linking parent chains — so the copy's logs, which
+ * are keyed by version id, never collide with the source's.
+ */
+export async function createWidgetRecord(
+  newWidgetId: string,
+  versions: WidgetVersion[],
+  activeVersionId: string | null
+): Promise<void> {
+  const idMap = new Map<string, string>()
+  for (const v of versions) idMap.set(v.id, uid())
+  const cloned: WidgetVersion[] = versions.map((v) => ({
+    ...v,
+    id: idMap.get(v.id)!,
+    parentId: v.parentId ? idMap.get(v.parentId) : undefined
+  }))
+  const record: WidgetRecord = {
+    widgetId: newWidgetId,
+    versions: cloned,
+    activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null
+  }
+  await (await db()).put(STORE, record)
 }
