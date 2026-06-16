@@ -11,7 +11,8 @@ const {
   renameDashboard,
   moveDashboard,
   toggleLock,
-  addWidget
+  addWidget,
+  libraryOpen
 } = useDashboards()
 
 const colorMode = useColorMode()
@@ -96,11 +97,12 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
     class="relative z-50 flex h-10 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
   >
     <!-- Brand -->
-    <div class="flex items-center gap-2 pr-1">
-      <div class="flex size-7 items-center justify-center rounded-lg bg-primary text-inverted">
-        <UIcon name="i-lucide-layout-grid" class="size-4" />
-      </div>
-      <span class="hidden text-sm font-semibold tracking-tight text-highlighted sm:inline">Nexow</span>
+    <div class="flex shrink-0 items-center pr-1">
+      <img
+        :src="isDark ? '/logo-white.png' : '/logo-black.png'"
+        alt="Nexow"
+        class="h-6 w-auto"
+      >
     </div>
 
     <div class="h-6 w-px bg-default" />
@@ -206,6 +208,16 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         square
         aria-label="Toggle color mode"
         @click="isDark = !isDark"
+      />
+      <UButton
+        icon="i-lucide-library"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        square
+        aria-label="Widget library"
+        :class="libraryOpen ? 'bg-elevated' : ''"
+        @click="libraryOpen = !libraryOpen"
       />
     </div>
 

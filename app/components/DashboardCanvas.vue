@@ -15,7 +15,10 @@ const {
   toggleLock,
   toggleWidgetLock,
   toggleWidgetHeader,
-  clearWidgets
+  clearWidgets,
+  library,
+  deployFromLibrary,
+  deployFromWidget
 } = useDashboards()
 
 const focusedId = ref<string | null>(null)
@@ -48,6 +51,32 @@ onBeforeUnmount(() => {
 })
 
 const locked = computed(() => !!props.dashboard.locked)
+
+// Show the copy cursor while a library widget hovers the canvas (and, by calling
+// preventDefault, mark the canvas as a valid drop target).
+function onDragOver(e: DragEvent) {
+  if (e.dataTransfer) e.dataTransfer.dropEffect = locked.value ? 'none' : 'copy'
+}
+
+// Drop a widget dragged from the library panel — a saved entry (`library:<id>`)
+// or an open widget (`open:<id>`) — deploying a copy centred on the drop point.
+function onDrop(e: DragEvent) {
+  if (locked.value) return
+  const raw = e.dataTransfer?.getData('application/x-nexow-widget')
+  const el = canvasEl.value
+  if (!raw || !el) return
+  const sep = raw.indexOf(':')
+  const kind = raw.slice(0, sep)
+  const id = raw.slice(sep + 1)
+  const rect = el.getBoundingClientRect()
+  const at = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  if (kind === 'library') {
+    const entry = library.value.find((x) => x.id === id)
+    if (entry) void deployFromLibrary(entry, at)
+  } else if (kind === 'open') {
+    void deployFromWidget(id, at)
+  }
+}
 
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
@@ -92,6 +121,9 @@ function confirmClear() {
       ref="canvasEl"
       class="canvas-grid relative h-full w-full overflow-hidden"
       @pointerdown.self="focusedId = null"
+      @dragenter.prevent
+      @dragover.prevent="onDragOver"
+      @drop.prevent="onDrop"
     >
       <!-- Empty state -->
       <div

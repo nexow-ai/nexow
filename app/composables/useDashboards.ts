@@ -1,4 +1,14 @@
-import { deleteWidgetRecord } from '~/utils/widgetDb'
+import {
+  deleteWidgetRecord,
+  getWidgetRecord,
+  saveToLibrary,
+  getLibrary,
+  renameLibraryEntry,
+  deleteLibraryEntry,
+  createWidgetRecord,
+  type LibraryEntry,
+  type WidgetVersion
+} from '~/utils/widgetDb'
 
 export interface Widget {
   id: string
@@ -72,6 +82,43 @@ function findFreeSlot(rects: Rect[], size: { w: number; h: number }, bounds: { w
     }
   }
   return null
+}
+
+/**
+ * Pick where a new widget should go on `d`: prefer an empty slot (default then
+ * minimum size); if the board is full, make room by splitting the largest
+ * widget in half — so placement never fails. Returns the fractional geometry
+ * and, in the split case, shrinks the largest widget as a side effect.
+ */
+function nextSlotGeometry(d: Dashboard, b: { w: number; h: number }): {
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+} {
+  const rects = toPxRects(d.widgets, b)
+  let size = { ...DEFAULT_PX }
+  let slot = findFreeSlot(rects, size, b)
+  if (!slot) {
+    size = { ...MIN_PX }
+    slot = findFreeSlot(rects, size, b)
+  }
+  if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+
+  if (!d.widgets.length) return { fx: 0.04, fy: 0.06, fw: DEFAULT_PX.w / b.w, fh: DEFAULT_PX.h / b.h }
+
+  let largest = d.widgets[0]!
+  for (const w of d.widgets) if (w.fw * w.fh > largest.fw * largest.fh) largest = w
+  if (largest.fw * b.w >= largest.fh * b.h) {
+    const half = largest.fw / 2
+    const geom = { fx: largest.fx + half, fy: largest.fy, fw: half, fh: largest.fh }
+    largest.fw = half
+    return geom
+  }
+  const half = largest.fh / 2
+  const geom = { fx: largest.fx, fy: largest.fy + half, fw: largest.fw, fh: half }
+  largest.fh = half
+  return geom
 }
 
 // ---------------------------------------------------------------------------
@@ -368,39 +415,56 @@ export function useDashboards() {
   function addWidget(dashboardId?: string): boolean {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return false
-
-    const b = bounds()
-    const rects = toPxRects(d.widgets, b)
     const title = `Widget ${d.widgets.length + 1}`
-
-    let size = { ...DEFAULT_PX }
-    let slot = findFreeSlot(rects, size, b)
-    if (!slot) {
-      size = { ...MIN_PX }
-      slot = findFreeSlot(rects, size, b)
-    }
-    if (slot) {
-      d.widgets.push({ id: uid(), fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h, title })
-      return true
-    }
-
-    // Full board: split the largest widget to make space.
-    if (!d.widgets.length) {
-      d.widgets.push({ id: uid(), fx: 0.04, fy: 0.06, fw: DEFAULT_PX.w / b.w, fh: DEFAULT_PX.h / b.h, title })
-      return true
-    }
-    let largest = d.widgets[0]!
-    for (const w of d.widgets) if (w.fw * w.fh > largest.fw * largest.fh) largest = w
-    if (largest.fw * b.w >= largest.fh * b.h) {
-      const half = largest.fw / 2
-      d.widgets.push({ id: uid(), fx: largest.fx + half, fy: largest.fy, fw: half, fh: largest.fh, title })
-      largest.fw = half
-    } else {
-      const half = largest.fh / 2
-      d.widgets.push({ id: uid(), fx: largest.fx, fy: largest.fy + half, fw: largest.fw, fh: half, title })
-      largest.fh = half
-    }
+    d.widgets.push({ id: uid(), title, ...nextSlotGeometry(d, bounds()) })
     return true
+  }
+
+  /** Reactive mirror of the persisted widget library (loaded on demand). */
+  const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
+  // Whether the side panel is expanded. Shared state so the header button and
+  // the in-flow panel (which shrinks the whole app) stay in sync.
+  const libraryOpen = useState<boolean>('nexow-library-open', () => false)
+
+  async function loadLibrary() {
+    if (import.meta.client) library.value = await getLibrary()
+  }
+
+  /** Active version's code in a version list (used to dedupe library snapshots). */
+  function activeCodeOf(versions: WidgetVersion[], activeVersionId: string | null): string | undefined {
+    return (versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1])?.code
+  }
+
+  /**
+   * Save a snapshot of a widget's version history into the library, refreshing
+   * the reactive list. Skips when an identical snapshot (same active code)
+   * already exists, so re-saving or closing an unchanged widget never piles up
+   * duplicates.
+   */
+  async function snapshotToLibrary(title: string, versions: WidgetVersion[], activeVersionId: string | null) {
+    if (!import.meta.client || !versions.length) return
+    const code = activeCodeOf(versions, activeVersionId)
+    const current = await getLibrary()
+    const dup = current.some((e) => activeCodeOf(e.versions, e.activeVersionId) === code)
+    if (!dup) await saveToLibrary({ title, versions, activeVersionId })
+    library.value = await getLibrary()
+  }
+
+  /** Snapshot a live widget (by id) into the library — called after each edit. */
+  async function saveWidgetToLibrary(widgetId: string, title: string) {
+    const rec = await getWidgetRecord(widgetId)
+    if (rec) await snapshotToLibrary(title, rec.versions, rec.activeVersionId)
+  }
+
+  /**
+   * Archive a closed widget into the library (instead of losing it), then drop
+   * its now-orphaned instance record. Empty widgets carry nothing worth saving,
+   * so they're just deleted.
+   */
+  async function archiveWidget(widget: Widget) {
+    const rec = await getWidgetRecord(widget.id)
+    if (rec && rec.versions.length) await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId)
+    await deleteWidgetRecord(widget.id)
   }
 
   function removeWidget(dashboardId: string, widgetId: string) {
@@ -408,9 +472,75 @@ export function useDashboards() {
     if (!d || d.locked) return
     const idx = d.widgets.findIndex((w) => w.id === widgetId)
     if (idx !== -1) {
-      d.widgets.splice(idx, 1)
-      if (import.meta.client) void deleteWidgetRecord(widgetId)
+      const [removed] = d.widgets.splice(idx, 1)
+      if (import.meta.client && removed) void archiveWidget(removed)
     }
+  }
+
+  /** Fractional geometry for a copy dropped at canvas pixel point `at`. */
+  function dropGeometry(at: { x: number; y: number }, b: { w: number; h: number }) {
+    const w = DEFAULT_PX.w
+    const h = DEFAULT_PX.h
+    const x = Math.max(0, Math.min(at.x - w / 2, b.w - w))
+    const y = Math.max(0, Math.min(at.y - h / 2, b.h - h))
+    return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }
+  }
+
+  /**
+   * Place a fresh copy on the active screen. Writes the cloned record FIRST
+   * (WidgetBox reads its code on mount), then drops it at `at` or the next slot.
+   */
+  async function placeCopy(title: string, versions: WidgetVersion[], activeVersionId: string | null, at?: { x: number; y: number }) {
+    const d = activeDashboard.value
+    if (!d || d.locked) return
+    const newId = uid()
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId)
+    const b = bounds()
+    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(d, b)
+    d.widgets.push({ id: newId, title, ...geom })
+  }
+
+  /** Deploy a saved library widget as a fresh, independent copy. */
+  async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
+    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at)
+  }
+
+  /** Deploy a copy of an already-open widget (dragged from the panel). */
+  async function deployFromWidget(widgetId: string, at?: { x: number; y: number }) {
+    const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
+    if (!src) return
+    const rec = await getWidgetRecord(widgetId)
+    await placeCopy(src.title, rec?.versions ?? [], rec?.activeVersionId ?? null, at)
+  }
+
+  async function renameLibrary(id: string, title: string) {
+    const next = title.trim()
+    if (!next) return
+    await renameLibraryEntry(id, next)
+    const e = library.value.find((x) => x.id === id)
+    if (e) e.title = next
+  }
+
+  async function removeFromLibrary(id: string) {
+    await deleteLibraryEntry(id)
+    const idx = library.value.findIndex((x) => x.id === id)
+    if (idx !== -1) library.value.splice(idx, 1)
+  }
+
+  // Widget id currently highlighted from the side panel (hover, or a "locate"
+  // click) — the matching canvas widget shows a highlight ring while it's set.
+  const highlightWidgetId = useState<string | null>('nexow-highlight-widget', () => null)
+  let highlightTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** Jump to a widget's screen and briefly highlight it so it's easy to spot. */
+  function focusWidget(dashboardId: string, widgetId: string) {
+    setActive(dashboardId)
+    highlightWidgetId.value = widgetId
+    if (highlightTimer) clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => {
+      if (highlightWidgetId.value === widgetId) highlightWidgetId.value = null
+      highlightTimer = null
+    }, 1500)
   }
 
   /** Toggle the read-only lock on a dashboard. */
@@ -437,7 +567,7 @@ export function useDashboards() {
   function clearWidgets(dashboardId?: string) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
-    if (import.meta.client) for (const w of d.widgets) void deleteWidgetRecord(w.id)
+    if (import.meta.client) for (const w of d.widgets) void archiveWidget(w)
     d.widgets = []
   }
 
@@ -509,6 +639,16 @@ export function useDashboards() {
     updateWidget,
     startResize,
     endResize,
-    resizeWidget
+    resizeWidget,
+    library,
+    libraryOpen,
+    loadLibrary,
+    deployFromLibrary,
+    deployFromWidget,
+    saveWidgetToLibrary,
+    renameLibrary,
+    removeFromLibrary,
+    highlightWidgetId,
+    focusWidget
   }
 }

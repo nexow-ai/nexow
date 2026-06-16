@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Widget } from '~/composables/useDashboards'
-import { rectsOverlap } from '~/composables/useDashboards'
+import { rectsOverlap, useDashboards } from '~/composables/useDashboards'
 import {
   getActiveVersion,
   getVersionLogs,
@@ -34,6 +34,10 @@ const emit = defineEmits<{
 
 // Read-only when either the dashboard or this individual widget is locked.
 const isLocked = computed(() => props.locked || !!props.widget.locked)
+
+// Highlight this widget while its row is hovered in the library panel.
+const { highlightWidgetId, saveWidgetToLibrary } = useDashboards()
+const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
 
 // Pixel geometry derived from fractional storage + the live canvas size.
 const px = computed(() => ({
@@ -229,10 +233,12 @@ async function loadCode() {
   logs.value = v ? await getVersionLogs(v.id, INITIAL_LOG_LIMIT) : []
 }
 
-// After generating or restoring a version, show the result in UI mode.
-async function onGenerated() {
+// After generating or restoring a version, show the result in UI mode. A real
+// code change (not a plain restore) is also snapshotted into the widget library.
+async function onGenerated(opts?: { savedVersion?: boolean }) {
   await loadCode()
   viewMode.value = 'ui'
+  if (opts?.savedVersion) void saveWidgetToLibrary(props.widget.id, props.widget.title)
 }
 
 onMounted(loadCode)
@@ -261,17 +267,10 @@ function onContextMenu(e: MouseEvent) {
   openMenu(e.clientX, e.clientY)
 }
 
-// Removing a widget that holds generated code is destructive, so confirm first
-// (mirrors the dashboard's "Clean dashboard" flow). An empty widget just goes.
-const confirmRemoveOpen = ref(false)
-
+// Closing is non-destructive: a widget with generated code is archived into the
+// widget library (browse/restore it from the header's library panel), so there's
+// nothing to confirm — it just closes.
 function requestRemove() {
-  if (activeCode.value) confirmRemoveOpen.value = true
-  else emit('remove')
-}
-
-function confirmRemove() {
-  confirmRemoveOpen.value = false
   emit('remove')
 }
 
@@ -349,7 +348,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
   <div
     class="group absolute flex flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm"
     :class="[
-      active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md',
+      highlighting
+        ? 'border-primary ring-2 ring-primary shadow-lg'
+        : active
+          ? 'border-primary/60 shadow-lg ring-1 ring-primary/30'
+          : 'border-default hover:shadow-md',
       interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
     ]"
     :style="{
@@ -517,19 +520,5 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
         </div>
       </div>
     </Teleport>
-
-    <!-- Confirm before discarding a widget that holds generated code. -->
-    <UModal
-      v-model:open="confirmRemoveOpen"
-      title="Remove widget?"
-      :description="`This permanently deletes “${widget.title}” and its generated code. This can't be undone.`"
-    >
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="soft" @click="confirmRemoveOpen = false" />
-          <UButton label="Remove" color="error" icon="i-lucide-trash-2" @click="confirmRemove" />
-        </div>
-      </template>
-    </UModal>
   </div>
 </template>
