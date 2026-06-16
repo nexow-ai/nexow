@@ -131,14 +131,13 @@ async function confirmDelete() {
                 >{{ w.title }}</span>
                 <span class="truncate text-[11px] text-dimmed">{{ d.name }}</span>
               </div>
-              <div class="flex shrink-0 items-center gap-0.5">
+              <div class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                 <UButton
                   icon="i-lucide-pencil"
                   color="neutral"
                   variant="ghost"
                   size="xs"
                   square
-                  class="opacity-0 transition-opacity group-hover:opacity-100"
                   aria-label="Rename widget"
                   @click="startRename(`open:${w.id}`, w.title)"
                 />
