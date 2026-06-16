@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import type { Widget } from '~/composables/useDashboards'
 import { rectsOverlap } from '~/composables/useDashboards'
-import { getActiveVersion } from '~/utils/widgetDb'
+import {
+  getActiveVersion,
+  getVersionLogs,
+  saveVersionLogs,
+  clearVersionLogs,
+  type WidgetLogEntry
+} from '~/utils/widgetDb'
 
 const props = withDefaults(
   defineProps<{
@@ -170,13 +176,57 @@ function commitTitle() {
 }
 
 // Agentic widget: 'ui' renders the active generated code, 'prompt' shows the
-// codegen / version-history panel. The active code lives in IndexedDB.
+// codegen / version-history / logs editor. The active code lives in IndexedDB.
 const viewMode = ref<'ui' | 'prompt'>('ui')
 const activeCode = ref('')
 
+// Console output / runtime errors streamed up from WidgetRuntime. Kept here (not
+// in the runtime) so they survive when the editor unmounts the iframe; the
+// editor's Logs tab reads them via a prop. Each version owns its log history,
+// persisted in IndexedDB and reloaded when that version becomes active.
+const logs = ref<WidgetLogEntry[]>([])
+const activeVersionId = ref<string | null>(null)
+// How many recent log lines to hydrate when the widget (re)loads, so a refresh
+// keeps recent history without pulling a potentially huge backlog.
+const INITIAL_LOG_LIMIT = 100
+
+// Writes are batched: a chatty widget can emit many lines per second, so we
+// debounce the IndexedDB flush rather than persisting on every entry.
+let persistTimer: ReturnType<typeof setTimeout> | null = null
+
+async function flushLogs() {
+  if (persistTimer) {
+    clearTimeout(persistTimer)
+    persistTimer = null
+  }
+  if (activeVersionId.value) await saveVersionLogs(activeVersionId.value, logs.value)
+}
+
+function onLog(entry: WidgetLogEntry) {
+  logs.value.push(entry)
+  // Cap retained history so a chatty widget can't grow the array unbounded.
+  if (logs.value.length > 500) logs.value.splice(0, logs.value.length - 500)
+  if (!persistTimer) persistTimer = setTimeout(flushLogs, 800)
+}
+
+async function clearLogs() {
+  logs.value = []
+  if (persistTimer) {
+    clearTimeout(persistTimer)
+    persistTimer = null
+  }
+  if (activeVersionId.value) await clearVersionLogs(activeVersionId.value)
+}
+
 async function loadCode() {
+  // Persist the outgoing version's buffered logs before switching away.
+  await flushLogs()
   const v = await getActiveVersion(props.widget.id)
   activeCode.value = v?.code ?? ''
+  activeVersionId.value = v?.id ?? null
+  // Hydrate the most recent logs for this version so a refresh keeps history;
+  // the running iframe appends new lines on top.
+  logs.value = v ? await getVersionLogs(v.id, INITIAL_LOG_LIMIT) : []
 }
 
 // After generating or restoring a version, show the result in UI mode.
@@ -187,6 +237,9 @@ async function onGenerated() {
 
 onMounted(loadCode)
 watch(() => props.widget.id, loadCode)
+
+// Don't lose logs buffered since the last debounced flush when the widget unmounts.
+onBeforeUnmount(flushLogs)
 
 // Right-click context menu (lock/unlock, show/hide header). Rendered in a
 // fixed-position overlay so the widget's `overflow-hidden` can't clip it.
@@ -208,10 +261,76 @@ function onContextMenu(e: MouseEvent) {
   openMenu(e.clientX, e.clientY)
 }
 
-function runMenu(action: 'lock' | 'header') {
+// Removing a widget that holds generated code is destructive, so confirm first
+// (mirrors the dashboard's "Clean dashboard" flow). An empty widget just goes.
+const confirmRemoveOpen = ref(false)
+
+function requestRemove() {
+  if (activeCode.value) confirmRemoveOpen.value = true
+  else emit('remove')
+}
+
+function confirmRemove() {
+  confirmRemoveOpen.value = false
+  emit('remove')
+}
+
+// Full action list for the right-click menu — mirrors every header control plus
+// the per-widget lock / header toggles.
+interface MenuItem {
+  key: string
+  label: string
+  icon: string
+  danger?: boolean
+  separated?: boolean
+  run: () => void
+}
+
+const menuItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = [
+    {
+      key: 'view',
+      label: viewMode.value === 'prompt' ? 'Show widget' : 'Edit prompt',
+      icon: viewMode.value === 'prompt' ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
+      run: () => {
+        viewMode.value = viewMode.value === 'prompt' ? 'ui' : 'prompt'
+      }
+    },
+    {
+      key: 'maximize',
+      label: maximized.value ? 'Restore' : 'Maximize',
+      icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
+      run: toggleMaximize
+    },
+    {
+      key: 'lock',
+      label: props.widget.locked ? 'Unlock widget' : 'Lock widget',
+      icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+      run: () => emit('toggleLock')
+    },
+    {
+      key: 'header',
+      label: props.widget.headerHidden ? 'Show header' : 'Hide header',
+      icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
+      run: () => emit('toggleHeader')
+    }
+  ]
+  if (!isLocked.value) {
+    items.push({
+      key: 'remove',
+      label: 'Remove widget',
+      icon: 'i-lucide-x',
+      danger: true,
+      separated: true,
+      run: requestRemove
+    })
+  }
+  return items
+})
+
+function runItem(item: MenuItem) {
   menuOpen.value = false
-  if (action === 'lock') emit('toggleLock')
-  else emit('toggleHeader')
+  item.run()
 }
 
 function onMenuKey(e: KeyboardEvent) {
@@ -244,11 +363,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
     @contextmenu.prevent.stop="onContextMenu"
     @transitionend.self="onSettled"
   >
-    <!-- Drag handle / header -->
+    <!-- Drag handle / header. Collapses to zero height (rather than unmounting)
+         so showing/hiding it animates smoothly while the body grows to fill. -->
     <div
-      v-if="!widget.headerHidden"
-      class="flex h-9 shrink-0 touch-none items-center justify-between gap-1 border-b border-default/70 bg-default/40 px-2"
-      :class="isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'"
+      class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
+      :class="[
+        widget.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-9 border-default/70 opacity-100',
+        isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      ]"
       @pointerdown="start($event, 'drag')"
     >
       <input
@@ -267,8 +389,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
         @dblclick.stop="startEditing"
       >{{ widget.title }}</span>
 
-      <div class="flex items-center gap-1">
+      <!-- Controls fade in only while the widget is hovered (matching the close
+           cross), keeping the header clean at rest. -->
+      <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <!-- The editor toggle is meaningless on a locked widget, so it's hidden. -->
         <UButton
+          v-if="!isLocked"
           :icon="viewMode === 'prompt' ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
           color="neutral"
           variant="ghost"
@@ -288,33 +414,52 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
           @pointerdown.stop
           @click="toggleMaximize"
         />
-        <UButton
-          v-if="!isLocked"
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          class="opacity-0 transition-opacity group-hover:opacity-100"
-          aria-label="Remove widget"
-          @pointerdown.stop
-          @click="emit('remove')"
-        />
+        <!-- The cross and the (locked) unlock button swap with the same icon-pop
+             animation as the screen tabs: unlocking morphs the lock into the cross. -->
+        <Transition name="icon-pop" mode="out-in">
+          <UButton
+            v-if="!isLocked"
+            key="close"
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            aria-label="Remove widget"
+            @pointerdown.stop
+            @click="requestRemove"
+          />
+          <UButton
+            v-else-if="widget.locked"
+            key="unlock"
+            icon="i-lucide-lock"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            aria-label="Unlock widget"
+            @pointerdown.stop
+            @click="emit('toggleLock')"
+          />
+        </Transition>
       </div>
     </div>
 
-    <!-- Body: agentic widget runtime, or the prompt / codegen panel -->
+    <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
     <div class="relative min-h-0 flex-1">
       <WidgetPromptPanel
         v-if="viewMode === 'prompt'"
         :widget-id="widget.id"
+        :logs="logs"
         @generated="onGenerated"
+        @clear-logs="clearLogs"
       />
       <WidgetRuntime
         v-else-if="activeCode"
         :code="activeCode"
         @contextmenu="openMenu($event.x, $event.y)"
         @dblclick="toggleMaximize"
+        @log="onLog"
       />
       <button
         v-else
@@ -358,22 +503,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
           @pointerdown.stop
           @contextmenu.prevent.stop
         >
-          <button
-            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted transition-colors hover:bg-default/60"
-            @click="runMenu('lock')"
-          >
-            <UIcon :name="widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock'" class="size-4 text-muted" />
-            {{ widget.locked ? 'Unlock widget' : 'Lock widget' }}
-          </button>
-          <button
-            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted transition-colors hover:bg-default/60"
-            @click="runMenu('header')"
-          >
-            <UIcon :name="widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed'" class="size-4 text-muted" />
-            {{ widget.headerHidden ? 'Show header' : 'Hide header' }}
-          </button>
+          <template v-for="item in menuItems" :key="item.key">
+            <div v-if="item.separated" class="my-1 border-t border-default/60" />
+            <button
+              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+              :class="item.danger ? 'text-error hover:bg-error/10' : 'text-highlighted hover:bg-default/60'"
+              @click="runItem(item)"
+            >
+              <UIcon :name="item.icon" class="size-4" :class="item.danger ? 'text-error' : 'text-muted'" />
+              {{ item.label }}
+            </button>
+          </template>
         </div>
       </div>
     </Teleport>
+
+    <!-- Confirm before discarding a widget that holds generated code. -->
+    <UModal
+      v-model:open="confirmRemoveOpen"
+      title="Remove widget?"
+      :description="`This permanently deletes “${widget.title}” and its generated code. This can't be undone.`"
+    >
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Cancel" color="neutral" variant="soft" @click="confirmRemoveOpen = false" />
+          <UButton label="Remove" color="error" icon="i-lucide-trash-2" @click="confirmRemove" />
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>
