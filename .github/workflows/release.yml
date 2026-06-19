@@ -1,0 +1,49 @@
+name: Release
+
+# Commit-driven releases: on every push to main, semantic-release reads the
+# Conventional Commits since the last release, determines the next version,
+# regenerates CHANGELOG.md, tags, and creates a GitHub Release. The "[skip ci]"
+# in its release commit prevents this workflow from re-triggering itself.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # tag, push the release commit, create the GitHub Release
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # semantic-release needs full history + tags
+
+      - uses: oven-sh/setup-bun@v2
+
+      # semantic-release is a Node tool (its @semantic-release/npm plugin shells
+      # out to npm to bump the version), so run it under Node while deps/tests
+      # use bun. The ubuntu runner ships npm with this Node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Test
+        run: bun run test:ci
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Release
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
