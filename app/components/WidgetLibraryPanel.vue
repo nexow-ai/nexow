@@ -3,59 +3,26 @@ import type { LibraryEntry } from '~/utils/widgetDb'
 
 const {
   dashboards,
-  library,
-  libraryOpen,
-  loadLibrary,
   deployFromLibrary,
-  renameLibrary,
-  removeFromLibrary,
   updateWidget,
   highlightWidgetId,
   focusWidget
 } = useDashboards()
 
+const {
+  library,
+  libraryOpen,
+  loadLibrary,
+  renameLibrary,
+  removeFromLibrary
+} = useWidgetLibrary()
+
+const { startDrag } = useWidgetDnD()
+
 // Refresh the persisted library whenever the panel is opened.
 watch(libraryOpen, (v) => {
   if (v) void loadLibrary()
 })
-
-// Inline rename — a single editing slot keyed by row so only one input shows.
-const editingKey = ref<string | null>(null)
-const draft = ref('')
-// Refs inside a v-for collect into an array; only one input is ever rendered
-// (single editing slot), so we focus the first present element.
-const renameInput = ref<HTMLInputElement[] | HTMLInputElement | null>(null)
-
-function startRename(key: string, current: string) {
-  editingKey.value = key
-  draft.value = current
-  nextTick(() => {
-    const el = Array.isArray(renameInput.value) ? renameInput.value[0] : renameInput.value
-    el?.focus()
-    el?.select()
-  })
-}
-
-function commitOpenRename(dashboardId: string, widgetId: string) {
-  const next = draft.value.trim()
-  if (next) updateWidget(dashboardId, widgetId, { title: next })
-  editingKey.value = null
-}
-
-async function commitLibraryRename(id: string) {
-  await renameLibrary(id, draft.value)
-  editingKey.value = null
-}
-
-// Drag any row onto the canvas to deploy a copy where it's dropped. `payload`
-// is `library:<id>` or `open:<widgetId>`; the canvas reads it on drop.
-function startDrag(payload: string, label: string, e: DragEvent) {
-  if (!e.dataTransfer) return
-  e.dataTransfer.effectAllowed = 'copy'
-  e.dataTransfer.setData('application/x-nexow-widget', payload)
-  // Firefox needs some data on text/plain for the drag to initiate.
-  e.dataTransfer.setData('text/plain', label)
-}
 
 // Total open widgets across every screen, for the section count + empty state.
 const openCount = computed(() => dashboards.value.reduce((n, d) => n + d.widgets.length, 0))
@@ -65,7 +32,6 @@ const pendingDelete = ref<LibraryEntry | null>(null)
 
 async function confirmDelete() {
   if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id)
-  pendingDelete.value = null
 }
 </script>
 
@@ -104,54 +70,29 @@ async function confirmDelete() {
         </p>
         <div v-else class="flex flex-col gap-1">
           <template v-for="d in dashboards" :key="d.id">
-            <div
+            <LibraryRow
               v-for="w in d.widgets"
               :key="w.id"
-              :draggable="editingKey !== `open:${w.id}`"
-              class="group flex cursor-grab select-none items-center gap-2 rounded-lg border border-default px-2 py-1.5 active:cursor-grabbing"
+              :title="w.title"
+              :subtitle="d.name"
+              @rename="updateWidget(d.id, w.id, { title: $event })"
+              @dragstart="startDrag($event, 'open', w.id, w.title)"
               @mouseenter="highlightWidgetId = w.id"
               @mouseleave="highlightWidgetId = null"
-              @dragstart="startDrag(`open:${w.id}`, w.title, $event)"
             >
-              <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
-              <div class="min-w-0 flex-1">
-                <input
-                  v-if="editingKey === `open:${w.id}`"
-                  ref="renameInput"
-                  v-model="draft"
-                  class="w-full bg-transparent text-sm font-medium text-highlighted outline-none"
-                  @keydown.enter.prevent="commitOpenRename(d.id, w.id)"
-                  @keydown.esc.prevent="editingKey = null"
-                  @blur="commitOpenRename(d.id, w.id)"
-                >
-                <span
-                  v-else
-                  class="block truncate text-sm font-medium text-highlighted"
-                  @dblclick="startRename(`open:${w.id}`, w.title)"
-                >{{ w.title }}</span>
-                <span class="truncate text-[11px] text-dimmed">{{ d.name }}</span>
-              </div>
-              <div class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                <UButton
-                  icon="i-lucide-pencil"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  square
-                  aria-label="Rename widget"
-                  @click="startRename(`open:${w.id}`, w.title)"
-                />
+              <template #actions>
                 <UButton
                   icon="i-lucide-crosshair"
                   color="neutral"
                   variant="ghost"
                   size="xs"
                   square
+                  class="opacity-0 transition-opacity group-hover:opacity-100"
                   aria-label="Locate widget"
                   @click="focusWidget(d.id, w.id)"
                 />
-              </div>
-            </div>
+              </template>
+            </LibraryRow>
           </template>
         </div>
 
@@ -163,44 +104,15 @@ async function confirmDelete() {
           Edit a widget's code and it's saved here. Drag any widget onto the canvas to add a copy.
         </p>
         <div v-else class="flex flex-col gap-1">
-          <div
+          <LibraryRow
             v-for="entry in library"
             :key="entry.id"
-            :draggable="editingKey !== `lib:${entry.id}`"
-            class="group flex cursor-grab select-none items-center gap-2 rounded-lg border border-default px-2 py-1.5 active:cursor-grabbing"
-            @dragstart="startDrag(`library:${entry.id}`, entry.title, $event)"
+            :title="entry.title"
+            :subtitle="`${entry.versions.length} version${entry.versions.length === 1 ? '' : 's'}`"
+            @rename="renameLibrary(entry.id, $event)"
+            @dragstart="startDrag($event, 'library', entry.id, entry.title)"
           >
-            <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
-            <div class="min-w-0 flex-1">
-              <input
-                v-if="editingKey === `lib:${entry.id}`"
-                ref="renameInput"
-                v-model="draft"
-                class="w-full bg-transparent text-sm font-medium text-highlighted outline-none"
-                @keydown.enter.prevent="commitLibraryRename(entry.id)"
-                @keydown.esc.prevent="editingKey = null"
-                @blur="commitLibraryRename(entry.id)"
-              >
-              <span
-                v-else
-                class="block truncate text-sm font-medium text-highlighted"
-                @dblclick="startRename(`lib:${entry.id}`, entry.title)"
-              >{{ entry.title }}</span>
-              <span class="truncate text-[11px] text-dimmed">
-                {{ entry.versions.length }} version{{ entry.versions.length === 1 ? '' : 's' }}
-              </span>
-            </div>
-            <div class="flex shrink-0 items-center gap-0.5">
-              <UButton
-                icon="i-lucide-pencil"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                class="opacity-0 transition-opacity group-hover:opacity-100"
-                aria-label="Rename saved widget"
-                @click="startRename(`lib:${entry.id}`, entry.title)"
-              />
+            <template #actions>
               <UButton
                 icon="i-lucide-trash-2"
                 color="error"
@@ -220,27 +132,22 @@ async function confirmDelete() {
                 aria-label="Add copy to canvas"
                 @click="deployFromLibrary(entry)"
               />
-            </div>
-          </div>
+            </template>
+          </LibraryRow>
         </div>
       </div>
     </div>
 
     <!-- Confirm before permanently deleting a saved widget. -->
-    <UModal
+    <ConfirmModal
       :open="!!pendingDelete"
       title="Delete saved widget?"
       :description="pendingDelete
         ? `This permanently removes “${pendingDelete.title}” from your library. This can't be undone.`
         : ''"
+      confirm-label="Delete"
       @update:open="(v) => { if (!v) pendingDelete = null }"
-    >
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="soft" @click="pendingDelete = null" />
-          <UButton label="Delete" color="error" icon="i-lucide-trash-2" @click="confirmDelete" />
-        </div>
-      </template>
-    </UModal>
+      @confirm="confirmDelete"
+    />
   </aside>
 </template>

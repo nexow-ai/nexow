@@ -2,15 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useWidgetAI } from '~/composables/useWidgetAI'
 import { useConnectors } from '~/composables/useConnectors'
-import {
-  addVersion,
-  getWidgetRecord,
-  setActiveVersion,
-  updateVersionCode,
-  type WidgetRecord,
-  type WidgetVersion,
-  type WidgetLogEntry
-} from '~/utils/widgetDb'
+import { useWidgetVersions } from '~/composables/useWidgetVersions'
+import { type WidgetLogEntry } from '~/utils/widgetDb'
 
 const props = withDefaults(defineProps<{ widgetId: string; logs?: WidgetLogEntry[] }>(), {
   logs: () => []
@@ -20,31 +13,32 @@ const props = withDefaults(defineProps<{ widgetId: string; logs?: WidgetLogEntry
 const emit = defineEmits<{ generated: [opts?: { savedVersion?: boolean }]; clearLogs: [] }>()
 
 const { generating, streamedCode, error, generate } = useWidgetAI()
-const { ensureLoaded, providerInfo } = useConnectors()
+const { ensureLoaded } = useConnectors()
 
-const record = ref<WidgetRecord | null>(null)
+// Version state + actions live in the composable; the panel keeps the UI refs
+// (active tab, code-mode, prompt text, editor draft) and does the emitting.
+const versions = useWidgetVersions(() => props.widgetId)
+const { record, activeVersion, history } = versions
+
 const tab = ref<'prompt' | 'code' | 'logs'>('prompt')
 const codeMode = ref<'view' | 'edit'>('view')
 const promptText = ref('')
 const codeDraft = ref('')
 
-const activeVersion = computed<WidgetVersion | null>(() => {
-  const r = record.value
-  if (!r || !r.activeVersionId) return null
-  return r.versions.find((v) => v.id === r.activeVersionId) ?? null
-})
-
-// Newest first for display.
-const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
+// Prompt/Code tab buttons (Logs is rendered separately so it can carry the
+// error-count chip).
+const tabItems = [
+  { value: 'prompt', label: 'Prompt' },
+  { value: 'code', label: 'Code' }
+]
 
 const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)
 
 // The editor has unsaved changes vs. the active version's stored code.
-const isModified = computed(() => codeDraft.value !== (activeVersion.value?.code ?? ''))
+const isModified = computed(() => versions.isModified(codeDraft.value))
 
 async function refresh() {
-  record.value = (await getWidgetRecord(props.widgetId)) ?? null
-  codeDraft.value = activeVersion.value?.code ?? ''
+  codeDraft.value = await versions.refresh()
 }
 
 onMounted(() => {
@@ -53,56 +47,32 @@ onMounted(() => {
 })
 
 async function onGenerate() {
-  const text = promptText.value.trim()
-  if (!text || generating.value) return
-  try {
-    const code = await generate({
-      prompt: text,
-      previousCode: activeVersion.value?.code,
-      history: record.value?.versions.map((v) => ({ prompt: v.prompt })),
-      providers: providerInfo()
-    })
-    await addVersion(props.widgetId, {
-      prompt: text,
-      code,
-      parentId: record.value?.activeVersionId ?? undefined
-    })
-    promptText.value = ''
-    await refresh()
-    emit('generated', { savedVersion: true })
-  } catch {
-    // error surfaced via `error`
-  }
+  if (generating.value) return
+  const result = await versions.generate(promptText.value)
+  if (!result) return
+  promptText.value = ''
+  codeDraft.value = activeVersion.value?.code ?? ''
+  emit('generated', { savedVersion: result.savedVersion })
 }
 
-async function restore(versionId: string) {
-  await setActiveVersion(props.widgetId, versionId)
-  await refresh()
+async function onRestore(versionId: string) {
+  await versions.restore(versionId)
+  codeDraft.value = activeVersion.value?.code ?? ''
   emit('generated')
 }
 
-async function saveCode() {
-  if (!codeDraft.value.trim() || !isModified.value) return
-  await addVersion(props.widgetId, {
-    prompt: activeVersion.value?.prompt ?? '(manual edit)',
-    code: codeDraft.value,
-    parentId: record.value?.activeVersionId ?? undefined
-  })
-  await refresh()
-  emit('generated', { savedVersion: true })
+async function onSaveCode() {
+  const result = await versions.saveCode(codeDraft.value)
+  if (!result) return
+  codeDraft.value = activeVersion.value?.code ?? ''
+  emit('generated', { savedVersion: result.savedVersion })
 }
 
-// Overwrite the active version's code in place (no new history entry).
-async function updateCurrent() {
-  const versionId = record.value?.activeVersionId
-  if (!versionId || !codeDraft.value.trim() || !isModified.value) return
-  await updateVersionCode(props.widgetId, versionId, codeDraft.value)
-  await refresh()
-  emit('generated', { savedVersion: true })
-}
-
-function shortTime(ts: number): string {
-  return new Date(ts).toLocaleString()
+async function onUpdateCurrent() {
+  const result = await versions.updateCurrent(codeDraft.value)
+  if (!result) return
+  codeDraft.value = activeVersion.value?.code ?? ''
+  emit('generated', { savedVersion: result.savedVersion })
 }
 </script>
 
@@ -110,19 +80,10 @@ function shortTime(ts: number): string {
   <div class="flex h-full min-h-0 flex-col gap-2 p-2 text-sm">
     <!-- Tabs -->
     <div class="flex shrink-0 gap-1">
-      <UButton
-        size="xs"
-        :variant="tab === 'prompt' ? 'soft' : 'ghost'"
-        :color="tab === 'prompt' ? 'primary' : 'neutral'"
-        label="Prompt"
-        @click="tab = 'prompt'"
-      />
-      <UButton
-        size="xs"
-        :variant="tab === 'code' ? 'soft' : 'ghost'"
-        :color="tab === 'code' ? 'primary' : 'neutral'"
-        label="Code"
-        @click="tab = 'code'"
+      <SegmentedControl
+        :model-value="tab"
+        :items="tabItems"
+        @update:model-value="tab = $event as 'prompt' | 'code'"
       />
       <UChip :show="logErrorCount > 0" color="error" size="sm" :inset="true">
         <UButton
@@ -166,87 +127,24 @@ function shortTime(ts: number): string {
       </div>
 
       <!-- Version history -->
-      <div v-else class="flex min-h-0 flex-1 flex-col">
-        <div class="mb-1 shrink-0 text-xs font-medium text-muted">History</div>
-        <div class="min-h-0 flex-1 overflow-auto">
-          <p v-if="!history.length" class="text-xs text-dimmed">No versions yet.</p>
-          <button
-            v-for="v in history"
-            :key="v.id"
-            class="mb-1 w-full rounded-md border px-2 py-1.5 text-left transition-colors"
-            :class="v.id === record?.activeVersionId
-              ? 'border-primary/60 bg-primary/10'
-              : 'border-default hover:bg-default/50'"
-            @click="restore(v.id)"
-          >
-            <div class="truncate text-xs text-highlighted">{{ v.prompt }}</div>
-            <div class="text-[10px] text-dimmed">{{ shortTime(v.createdAt) }}</div>
-          </button>
-        </div>
-      </div>
+      <VersionHistory
+        v-else
+        :history="history"
+        :active-version-id="record?.activeVersionId ?? null"
+        @restore="onRestore"
+      />
     </template>
 
     <!-- Code tab -->
-    <template v-else-if="tab === 'code'">
-      <div class="flex shrink-0 items-center gap-1">
-        <UButton
-          size="xs"
-          icon="i-lucide-eye"
-          :variant="codeMode === 'view' ? 'soft' : 'ghost'"
-          :color="codeMode === 'view' ? 'primary' : 'neutral'"
-          label="View"
-          @click="codeMode = 'view'"
-        />
-        <UButton
-          size="xs"
-          icon="i-lucide-pencil"
-          :variant="codeMode === 'edit' ? 'soft' : 'ghost'"
-          :color="codeMode === 'edit' ? 'primary' : 'neutral'"
-          label="Edit"
-          @click="codeMode = 'edit'"
-        />
-      </div>
-
-      <!-- View: beautified, read-only -->
-      <div v-if="codeMode === 'view'" class="min-h-0 flex-1 overflow-auto">
-        <CodeBlock v-if="codeDraft.trim()" :code="codeDraft" />
-        <p v-else class="text-xs text-dimmed">
-          No code yet. Generate a widget, or switch to Edit to write the module.
-        </p>
-      </div>
-
-      <!-- Edit: CodeMirror editor (highlighting, search, undo) + save -->
-      <template v-else>
-        <CodeEditor v-model="codeDraft" />
-        <!-- Save actions only surface — smoothly — when there are edits. -->
-        <Transition
-          enter-active-class="transition duration-200 ease-out"
-          enter-from-class="opacity-0 translate-y-1"
-          leave-active-class="transition duration-150 ease-in"
-          leave-to-class="opacity-0 translate-y-1"
-        >
-          <div v-if="isModified" class="flex shrink-0 items-center gap-2">
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-pencil-line"
-              label="Update current version"
-              :disabled="!activeVersion || !codeDraft.trim()"
-              @click="updateCurrent"
-            />
-            <UButton
-              size="xs"
-              color="primary"
-              icon="i-lucide-save"
-              label="Save as new version"
-              :disabled="!codeDraft.trim()"
-              @click="saveCode"
-            />
-          </div>
-        </Transition>
-      </template>
-    </template>
+    <CodeTab
+      v-else-if="tab === 'code'"
+      v-model="codeDraft"
+      v-model:code-mode="codeMode"
+      :active-version="activeVersion"
+      :is-modified="isModified"
+      @save="onSaveCode"
+      @update-current="onUpdateCurrent"
+    />
 
     <!-- Logs tab -->
     <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">

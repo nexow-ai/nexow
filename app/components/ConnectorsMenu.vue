@@ -7,8 +7,6 @@ const { connections, ensureLoaded, isConnected, connect, disconnect } = useConne
 
 onMounted(ensureLoaded)
 
-const open = ref(false)
-
 interface FormState {
   apiKey: string
   meta: Record<string, string>
@@ -64,25 +62,20 @@ const connectedCount = computed(() => Object.keys(connections.value).length)
 </script>
 
 <template>
-  <div class="relative">
+  <!-- Popover handles open state, outside-click dismissal and positioning -->
+  <UPopover :content="{ align: 'end', side: 'bottom', sideOffset: 4 }">
     <UButton
       icon="i-lucide-plug"
       color="neutral"
       variant="ghost"
       size="sm"
       :label="connectedCount ? `Connectors · ${connectedCount}` : 'Connectors'"
-      @click="open = !open"
     />
 
-    <!-- Backdrop closes the panel -->
-    <div v-if="open" class="fixed inset-0 z-40" @click="open = false" />
-
     <!-- Panel -->
-    <div
-      v-if="open"
-      class="absolute right-0 top-full z-50 mt-1 w-80 rounded-xl border border-default bg-default p-2 shadow-lg"
-    >
-      <div class="px-1 pb-2 pt-1 text-xs font-medium text-muted">Data providers</div>
+    <template #content>
+      <div class="w-80 rounded-xl border border-default bg-default p-2 shadow-lg">
+        <div class="px-1 pb-2 pt-1 text-xs font-medium text-muted">Data providers</div>
 
       <div class="flex flex-col gap-1.5">
         <div
@@ -165,6 +158,7 @@ const connectedCount = computed(() => Object.keys(connections.value).length)
           </div>
         </div>
       </div>
-    </div>
-  </div>
+      </div>
+    </template>
+  </UPopover>
 </template>

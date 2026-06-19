@@ -16,10 +16,12 @@ const {
   toggleWidgetLock,
   toggleWidgetHeader,
   clearWidgets,
-  library,
   deployFromLibrary,
   deployFromWidget
 } = useDashboards()
+
+const { library } = useWidgetLibrary()
+const { readDrop } = useWidgetDnD()
 
 const focusedId = ref<string | null>(null)
 
@@ -62,19 +64,16 @@ function onDragOver(e: DragEvent) {
 // or an open widget (`open:<id>`) — deploying a copy centred on the drop point.
 function onDrop(e: DragEvent) {
   if (locked.value) return
-  const raw = e.dataTransfer?.getData('application/x-nexow-widget')
+  const payload = readDrop(e)
   const el = canvasEl.value
-  if (!raw || !el) return
-  const sep = raw.indexOf(':')
-  const kind = raw.slice(0, sep)
-  const id = raw.slice(sep + 1)
+  if (!payload || !el) return
   const rect = el.getBoundingClientRect()
   const at = { x: e.clientX - rect.left, y: e.clientY - rect.top }
-  if (kind === 'library') {
-    const entry = library.value.find((x) => x.id === id)
+  if (payload.kind === 'library') {
+    const entry = library.value.find((x) => x.id === payload.id)
     if (entry) void deployFromLibrary(entry, at)
-  } else if (kind === 'open') {
-    void deployFromWidget(id, at)
+  } else {
+    void deployFromWidget(payload.id, at)
   }
 }
 
@@ -111,7 +110,6 @@ const confirmClearOpen = ref(false)
 
 function confirmClear() {
   clearWidgets(props.dashboard.id)
-  confirmClearOpen.value = false
 }
 </script>
 
@@ -163,17 +161,12 @@ function confirmClear() {
       />
     </div>
 
-    <UModal
+    <ConfirmModal
       v-model:open="confirmClearOpen"
       title="Clean dashboard?"
       :description="`This removes all ${props.dashboard.widgets.length} widget(s) from “${props.dashboard.name}”. This can't be undone.`"
-    >
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="soft" @click="confirmClearOpen = false" />
-          <UButton label="Remove all" color="error" icon="i-lucide-trash-2" @click="confirmClear" />
-        </div>
-      </template>
-    </UModal>
+      confirm-label="Remove all"
+      @confirm="confirmClear"
+    />
   </UContextMenu>
 </template>

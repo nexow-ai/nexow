@@ -41,26 +41,16 @@ function shortTime(ts: number): string {
   <div class="flex h-full min-h-0 flex-col text-sm">
     <!-- Toolbar -->
     <div class="flex shrink-0 items-center gap-1 border-b border-default/70 px-2 py-1">
-      <UButton
+      <!-- Level filter — null shows everything; `error`/`warn` narrow the list. -->
+      <SegmentedControl
         size="xs"
-        :variant="filter === null ? 'soft' : 'ghost'"
-        :color="filter === null ? 'primary' : 'neutral'"
-        :label="`All ${entries.length}`"
-        @click="filter = null"
-      />
-      <UButton
-        size="xs"
-        :variant="filter === 'error' ? 'soft' : 'ghost'"
-        :color="filter === 'error' ? 'error' : 'neutral'"
-        :label="`Errors ${errorCount}`"
-        @click="filter = 'error'"
-      />
-      <UButton
-        size="xs"
-        :variant="filter === 'warn' ? 'soft' : 'ghost'"
-        :color="filter === 'warn' ? 'warning' : 'neutral'"
-        :label="`Warnings ${warnCount}`"
-        @click="filter = 'warn'"
+        :model-value="filter"
+        :items="[
+          { value: null, label: `All ${entries.length}` },
+          { value: 'error', label: `Errors ${errorCount}`, color: 'error' },
+          { value: 'warn', label: `Warnings ${warnCount}`, color: 'warning' },
+        ]"
+        @update:model-value="filter = $event as 'error' | 'warn' | null"
       />
       <UButton
         class="ml-auto"
