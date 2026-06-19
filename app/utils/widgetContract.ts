@@ -122,16 +122,18 @@ export interface WidgetTheme {
   }
 }
 
-/** The context object passed to a widget's exported `render` function. */
-export interface RenderCtx {
-  mount: HTMLElement
-  data: WidgetDataApi
-  theme: WidgetTheme
-  onCleanup: (fn: () => void) => void
-}
+// The runtime contract types that depend on the DOM (RenderCtx, WidgetModule)
+// live in ~/utils/widgetSandbox so this file stays DOM-free and safe to import
+// from the Nitro server route (which only needs the prompt + builder below).
 
-export type WidgetModule = {
-  render: (ctx: RenderCtx) => void | Promise<void>
+/** The app theme palette handed to a widget so it matches light/dark mode. */
+export function widgetTheme(dark: boolean): WidgetTheme {
+  return {
+    dark,
+    colors: dark
+      ? { background: '#0a0a0a', text: '#e5e5e5', grid: '#262626', up: '#22c55e', down: '#ef4444', accent: '#3b82f6' }
+      : { background: '#ffffff', text: '#171717', grid: '#e5e5e5', up: '#16a34a', down: '#dc2626', accent: '#2563eb' }
+  }
 }
 
 // ---------------------------------------------------------------------------

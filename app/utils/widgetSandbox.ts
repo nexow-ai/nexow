@@ -1,0 +1,115 @@
+// The widget sandbox: the static HTML document that runs generated (untrusted)
+// widget code inside an opaque-origin `sandbox="allow-scripts"` iframe. It can't
+// reach the parent document, cookies, localStorage, or IndexedDB — all market
+// data and trading flows over the postMessage bridge (see useWidgetBridge).
+//
+// Kept here, framework-free, so the iframe glue is lintable / testable and
+// WidgetRuntime.vue stays thin.
+
+import type { WidgetDataApi, WidgetTheme } from './widgetContract'
+
+/** The context object passed to a widget's exported `render` function. */
+export interface RenderCtx {
+  mount: HTMLElement
+  data: WidgetDataApi
+  theme: WidgetTheme
+  onCleanup: (fn: () => void) => void
+}
+
+export type WidgetModule = {
+  render: (ctx: RenderCtx) => void | Promise<void>
+}
+
+/** Stable per-(code, theme) string so Vue recreates the iframe on either change. */
+export function hash(s: string): string {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0
+  return String(h)
+}
+
+/** Key that changes whenever the widget code or the light/dark theme changes. */
+export function frameKey(code: string, dark: boolean): string {
+  return `${dark ? 'd' : 'l'}:${hash(code)}`
+}
+
+// The sandbox document. Loaded as the iframe `srcdoc`. The inline module sets up
+// the host bridge (console forwarding, data requests, subscriptions), then boots
+// the widget code it receives via the 'init' message. `<\/script>` stays escaped
+// so it survives both SFC and bundler parsing.
+export const SANDBOX_SRCDOC = `<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+  #root{width:100%;height:100%}
+  *{scrollbar-width:thin;scrollbar-color:rgba(128,128,128,0.35) transparent}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.35);border-radius:9999px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.55)}
+  ::-webkit-scrollbar-corner{background:transparent}
+</style></head><body><div id="root"></div>
+<script type="module">
+const pending = new Map(); let reqSeq = 0;
+const subs = new Map(); let subSeq = 0;
+let cleanups = [];
+// Forward console output + uncaught errors to the host so it can show a log view.
+function fmt(a){ if (typeof a === 'string') return a; if (a instanceof Error) return a.stack || a.message; try { return JSON.stringify(a); } catch(e){ return String(a); } }
+function sendLog(level, args){ try { parent.postMessage({ __nexow:true, type:'log', level, message: Array.prototype.map.call(args, fmt).join(' ') }, '*'); } catch(e){} }
+['log','info','debug','warn','error'].forEach((name) => {
+  const orig = console[name] ? console[name].bind(console) : function(){};
+  console[name] = function(){ sendLog(name === 'warn' || name === 'error' ? name : 'log', arguments); orig.apply(null, arguments); };
+});
+window.addEventListener('error', (e) => { sendLog('error', [e.message + (e.filename ? ' (' + e.filename + ':' + e.lineno + ')' : '')]); });
+window.addEventListener('unhandledrejection', (e) => { sendLog('error', ['Unhandled rejection: ' + fmt(e.reason)]); });
+function request(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'data:request', reqId, method, params }, '*');
+  });
+}
+const data = {
+  history: (params) => request('history', params),
+  account: (params) => request('account', params),
+  positions: (params) => request('positions', params),
+  order: (params) => request('order', params),
+  closePosition: (params) => request('closePosition', params),
+  subscribe: (params, cb) => {
+    const subId = ++subSeq; subs.set(subId, cb);
+    parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
+    return () => { subs.delete(subId); parent.postMessage({ __nexow:true, type:'data:unsubscribe', subId }, '*'); };
+  }
+};
+function showError(err){
+  const root = document.getElementById('root'); root.innerHTML='';
+  const pre = document.createElement('pre');
+  pre.textContent = 'Widget error: ' + (err && err.message ? err.message : String(err));
+  pre.style.cssText = 'color:#f87171;font:12px/1.4 ui-monospace,monospace;padding:8px;white-space:pre-wrap;';
+  root.appendChild(pre);
+  parent.postMessage({ __nexow:true, type:'error', message: String(err && err.message || err) }, '*');
+}
+async function boot(code, theme){
+  cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
+  const root = document.getElementById('root'); root.innerHTML='';
+  const ctx = { mount: root, data, theme, onCleanup: (fn) => cleanups.push(fn) };
+  try {
+    // data: URL module import — works inside an opaque-origin sandboxed iframe
+    // (blob: URLs are unreliable there). The module may still import() CDN libs.
+    const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(code);
+    const mod = await import(url);
+    if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
+    await mod.render(ctx);
+  } catch(err){ showError(err); }
+}
+window.addEventListener('message', (e) => {
+  const m = e.data; if(!m || m.__nexow !== true) return;
+  if (m.type === 'init') boot(m.code, m.theme);
+  else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(cb) cb(m.candle); }
+});
+window.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  parent.postMessage({ __nexow:true, type:'contextmenu', x: e.clientX, y: e.clientY }, '*');
+});
+window.addEventListener('dblclick', () => {
+  parent.postMessage({ __nexow:true, type:'dblclick' }, '*');
+});
+parent.postMessage({ __nexow:true, type:'ready' }, '*');
+<\/script></body></html>`

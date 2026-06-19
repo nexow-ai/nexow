@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import type { ContextMenuItem } from '@nuxt/ui'
+import type { Dashboard } from '~/composables/useDashboards'
+
+const {
+  dashboards,
+  activeId,
+  setActive,
+  addDashboard,
+  removeDashboard,
+  renameDashboard,
+  moveDashboard,
+  toggleLock
+} = useDashboards()
+
+// Drag-to-reorder screen tabs. Reordering happens live as the dragged tab
+// enters another, so the row rearranges under the pointer.
+const draggingId = ref<string | null>(null)
+
+function onDragStart(id: string, e: DragEvent) {
+  draggingId.value = id
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    // Firefox needs data set for the drag to initiate.
+    e.dataTransfer.setData('text/plain', id)
+  }
+}
+
+function onDragEnter(id: string) {
+  if (draggingId.value && draggingId.value !== id) {
+    moveDashboard(draggingId.value, id)
+  }
+}
+
+function onDragEnd() {
+  draggingId.value = null
+}
+
+// Closing a screen is destructive, so confirm first — unless it's already empty,
+// in which case there's nothing to lose.
+const pendingRemove = ref<Dashboard | null>(null)
+
+function requestRemove(d: Dashboard) {
+  if (d.widgets.length) pendingRemove.value = d
+  else removeDashboard(d.id)
+}
+
+function confirmRemove() {
+  if (pendingRemove.value) removeDashboard(pendingRemove.value.id)
+}
+
+// Right-click menu for a screen tab.
+function tabMenu(d: Dashboard): ContextMenuItem[][] {
+  return [
+    [
+      {
+        label: d.locked ? 'Unlock dashboard' : 'Lock dashboard',
+        icon: d.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+        onSelect: () => toggleLock(d.id)
+      }
+    ]
+  ]
+}
+</script>
+
+<template>
+  <nav class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+    <UContextMenu
+      v-for="d in dashboards"
+      :key="d.id"
+      :items="tabMenu(d)"
+      :ui="{ content: 'w-48' }"
+    >
+      <div
+        draggable="true"
+        class="group flex shrink-0 items-center gap-1 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
+        :class="[
+          d.id === activeId
+            ? 'border-primary/50 bg-primary/10 text-highlighted'
+            : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+          draggingId === d.id ? 'opacity-50' : '',
+          'cursor-grab active:cursor-grabbing'
+        ]"
+        @dragstart="onDragStart(d.id, $event)"
+        @dragenter.prevent="onDragEnter(d.id)"
+        @dragover.prevent
+        @dragend="onDragEnd"
+      >
+        <div class="cursor-pointer py-1.5" @click="setActive(d.id)">
+          <EditableLabel
+            :model-value="d.name"
+            :editable="!d.locked"
+            label-class="text-xs font-medium text-highlighted"
+            input-class="w-24 bg-transparent py-1 text-xs outline-none"
+            @update:model-value="renameDashboard(d.id, $event)"
+          />
+        </div>
+
+        <!-- Trailing control: lock (while locked, click to unlock) or close,
+             hover-revealed and animated with the icon-pop swap. -->
+        <span class="opacity-0 transition-opacity group-hover:opacity-100">
+          <LockCloseButton
+            :locked="d.locked"
+            :closable="dashboards.length > 1"
+            :close-label="`Remove ${d.name}`"
+            :unlock-label="`Unlock ${d.name}`"
+            @unlock="toggleLock(d.id)"
+            @close="requestRemove(d)"
+          />
+        </span>
+      </div>
+    </UContextMenu>
+
+    <UButton
+      icon="i-lucide-plus"
+      color="neutral"
+      variant="ghost"
+      size="xs"
+      square
+      class="shrink-0"
+      aria-label="Add screen"
+      @click="addDashboard()"
+    />
+
+    <!-- Confirm before closing a screen that still holds widgets. -->
+    <ConfirmModal
+      :open="!!pendingRemove"
+      title="Close screen?"
+      :description="pendingRemove
+        ? `This permanently deletes “${pendingRemove.name}” and its ${pendingRemove.widgets.length} widget(s). This can't be undone.`
+        : ''"
+      confirm-label="Close screen"
+      @update:open="(v) => { if (!v) pendingRemove = null }"
+      @confirm="confirmRemove"
+    />
+  </nav>
+</template>

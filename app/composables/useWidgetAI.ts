@@ -10,7 +10,7 @@ export interface GenerateInput {
 }
 
 /** Strip accidental markdown fences the model might add despite instructions. */
-function sanitizeCode(raw: string): string {
+export function sanitizeCode(raw: string): string {
   let code = raw.trim()
   const fence = /^```(?:[a-zA-Z]+)?\n([\s\S]*?)\n```$/
   const m = code.match(fence)
