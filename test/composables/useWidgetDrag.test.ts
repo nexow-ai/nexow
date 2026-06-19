@@ -1,0 +1,132 @@
+import { describe, it, expect, vi } from 'vitest'
+import { h } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { useWidgetDrag } from '~/composables/useWidgetDrag'
+
+// useWidgetDrag registers onBeforeUnmount, so it must run inside a component setup.
+// Mount a host that wires configurable getters + spy callbacks and exposes the API.
+async function mountDrag(overrides: Partial<Parameters<typeof useWidgetDrag>[0]> = {}) {
+  const spies = {
+    onUpdate: vi.fn(),
+    onResize: vi.fn(),
+    onResizeStart: vi.fn(),
+    onResizeEnd: vi.fn(),
+    onFocus: vi.fn()
+  }
+  const blocked = vi.fn(() => false)
+  let api!: ReturnType<typeof useWidgetDrag>
+  const wrapper = await mountSuspended({
+    setup() {
+      api = useWidgetDrag({
+        widgetId: () => 'w-1',
+        canvasW: () => 1000,
+        canvasH: () => 800,
+        siblings: () => [],
+        blocked,
+        px: () => ({ x: 0, y: 0, w: 200, h: 200 }),
+        ...spies,
+        ...overrides
+      })
+      return () => h('div')
+    }
+  })
+  return { wrapper, api: () => api, spies, blocked }
+}
+
+// A PointerEvent-like with the bits the composable touches.
+function pointerDown(extra: Partial<PointerEvent> = {}): PointerEvent {
+  return {
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
+    ...extra
+  } as unknown as PointerEvent
+}
+
+function fireMove(clientX: number, clientY: number) {
+  window.dispatchEvent(Object.assign(new Event('pointermove'), { clientX, clientY }))
+}
+
+function fireUp() {
+  window.dispatchEvent(new Event('pointerup'))
+}
+
+describe('useWidgetDrag', () => {
+  it('start(drag) focuses, marks interacting, and a move reports fractional coords', async () => {
+    const { api, spies } = await mountDrag()
+    const e = pointerDown({ clientX: 10, clientY: 10 })
+
+    api().start(e, 'drag')
+
+    expect(api().interacting.value).toBe(true)
+    expect(spies.onFocus).toHaveBeenCalled()
+    expect(spies.onResizeStart).not.toHaveBeenCalled()
+    expect(e.preventDefault).toHaveBeenCalled()
+
+    // Drag 100px right / 50px down from origin (0,0) on a 1000x800 canvas.
+    fireMove(110, 60)
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 100 / 1000, fy: 50 / 800 })
+
+    fireUp()
+    expect(api().interacting.value).toBe(false)
+  })
+
+  it('start(resize) fires onResizeStart and reports origW/origH + delta on move', async () => {
+    const { api, spies } = await mountDrag()
+    const e = pointerDown({ clientX: 0, clientY: 0 })
+
+    api().start(e, 'resize')
+    expect(spies.onResizeStart).toHaveBeenCalled()
+
+    fireMove(30, 40)
+    expect(spies.onResize).toHaveBeenCalledWith({ w: 230, h: 240 })
+
+    fireUp()
+    expect(spies.onResizeEnd).toHaveBeenCalled()
+    expect(api().interacting.value).toBe(false)
+  })
+
+  it('drag onResizeEnd is not called on pointerup (only resize finishes the cascade)', async () => {
+    const { api, spies } = await mountDrag()
+    api().start(pointerDown(), 'drag')
+    fireUp()
+    expect(spies.onResizeEnd).not.toHaveBeenCalled()
+  })
+
+  it('ignores a secondary (non-left) button', async () => {
+    const { api, spies } = await mountDrag()
+    api().start(pointerDown({ button: 2 }), 'drag')
+
+    expect(api().interacting.value).toBe(false)
+    expect(spies.onFocus).not.toHaveBeenCalled()
+    // No global listener was attached, so a move does nothing.
+    fireMove(50, 50)
+    expect(spies.onUpdate).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when blocked (locked / maximized)', async () => {
+    const { api, spies } = await mountDrag({ blocked: () => true })
+    api().start(pointerDown(), 'drag')
+
+    expect(api().interacting.value).toBe(false)
+    expect(spies.onFocus).not.toHaveBeenCalled()
+    fireMove(50, 50)
+    expect(spies.onUpdate).not.toHaveBeenCalled()
+  })
+
+  it('does not move past a blocking sibling but can still slide along its edge', async () => {
+    // A sibling occupying the right half: dragging right is blocked on x, but the
+    // y move alone is still allowed (slide along the neighbour's edge).
+    const sibling = { id: 's-2', fx: 0.5, fy: 0, fw: 0.5, fh: 1 } as never
+    const { api, spies } = await mountDrag({ siblings: () => [sibling] })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+    // Try to move fully into the sibling (far right) and down.
+    fireMove(600, 80)
+
+    // Combined move overlaps the sibling, so only the vertical axis is applied.
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fy: 80 / 800 })
+  })
+})
