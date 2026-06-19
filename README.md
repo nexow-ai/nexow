@@ -1,75 +1,61 @@
-# Nuxt Minimal Starter
+# Nexow
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+An AI-native dashboard builder. Describe a widget in natural language and Nexow
+generates its source, runs it in a sandboxed iframe, and lays it out on a
+free-form canvas — with live data routed through pluggable market-data
+connectors (OANDA, …).
+
+Built with [Nuxt 4](https://nuxt.com), Vue 3, [@nuxt/ui](https://ui.nuxt.com),
+Tailwind CSS, and the Anthropic SDK. State is held in Nuxt `useState`;
+per-widget code, versions, logs, and the widget library are persisted in
+IndexedDB.
+
+## Requirements
+
+- Node.js ≥ 22
+- [bun](https://bun.sh) (the package manager for this project)
 
 ## Setup
 
-Make sure to install dependencies:
-
 ```bash
-# npm
-npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
 bun install
 ```
 
-## Development Server
-
-Start the development server on `http://localhost:3000`:
+Provide an Anthropic API key for widget codegen (server-only):
 
 ```bash
-# npm
-npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
+# .env
+NUXT_ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-## Production
-
-Build the application for production:
+## Development
 
 ```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
+bun run dev        # start the dev server on http://localhost:3000
+bun run build      # production build
+bun run preview    # preview the production build
 ```
 
-Locally preview production build:
+## Testing
 
 ```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
+bun run test            # watch mode
+bun run test:ci         # single run (CI)
+bun run test:coverage   # with coverage
+bun run typecheck       # nuxt typecheck
 ```
 
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+## Releasing
+
+Releases are **commit-driven** via
+[semantic-release](https://semantic-release.gitbook.io/) — there is no manual
+changelog or version bump. Commit messages follow
+[Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`,
+`refactor:`, …); on every push to `main`, the **Release** GitHub Action:
+
+1. determines the next version from the commits since the last release,
+2. regenerates `CHANGELOG.md`,
+3. updates `package.json`, tags, and creates a GitHub Release.
+
+So the changelog always reflects the commit history — never edit `CHANGELOG.md`
+by hand. `feat:` → minor, `fix:` → patch, `feat!:` / `BREAKING CHANGE:` → major.
