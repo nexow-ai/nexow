@@ -29,8 +29,16 @@ export default defineNuxtConfig({
   vite: {
     optimizeDeps: {
       include: [
+        '@codemirror/commands',
+        '@codemirror/lang-javascript',
+        '@codemirror/state',
+        '@codemirror/theme-one-dark',
+        '@codemirror/view',
         '@vue/devtools-core',
         '@vue/devtools-kit',
+        'codemirror',
+        'idb',
+        'shiki'
       ]
     }
   }
