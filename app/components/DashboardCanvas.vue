@@ -105,7 +105,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
   ]
 ])
 
-// Confirmation before wiping every widget.
+// Right-click context menu for empty canvas areas (widgets handle their own).
+const {
+  open: canvasMenuOpen,
+  x: canvasMenuX,
+  y: canvasMenuY,
+  show: showCanvasMenu,
+  close: closeCanvasMenu
+} = useScopedOverlayContextMenu(`canvas:${props.dashboard.id}`)
+
+function onCanvasContextMenu(e: MouseEvent) {
+  showCanvasMenu(e.clientX, e.clientY)
+}
+
 const confirmClearOpen = ref(false)
 
 function confirmClear() {
@@ -114,15 +126,15 @@ function confirmClear() {
 </script>
 
 <template>
-  <UContextMenu :items="menuItems" :ui="{ content: 'w-52' }">
-    <div
-      ref="canvasEl"
-      class="canvas-grid relative h-full w-full overflow-hidden"
-      @pointerdown.self="focusedId = null"
-      @dragenter.prevent
-      @dragover.prevent="onDragOver"
-      @drop.prevent="onDrop"
-    >
+  <div
+    ref="canvasEl"
+    class="canvas-grid relative h-full w-full overflow-hidden"
+    @pointerdown.self="focusedId = null"
+    @contextmenu.self.prevent="onCanvasContextMenu"
+    @dragenter.prevent
+    @dragover.prevent="onDragOver"
+    @drop.prevent="onDrop"
+  >
       <!-- Empty state -->
       <div
         v-if="!props.dashboard.widgets.length"
@@ -161,12 +173,19 @@ function confirmClear() {
       />
     </div>
 
-    <ConfirmModal
-      v-model:open="confirmClearOpen"
-      title="Clean dashboard?"
-      :description="`This removes all ${props.dashboard.widgets.length} widget(s) from “${props.dashboard.name}”. This can't be undone.`"
-      confirm-label="Remove all"
-      @confirm="confirmClear"
-    />
-  </UContextMenu>
+  <WidgetContextMenu
+    :open="canvasMenuOpen"
+    :x="canvasMenuX"
+    :y="canvasMenuY"
+    :items="menuItems"
+    @close="closeCanvasMenu"
+  />
+
+  <ConfirmModal
+    v-model:open="confirmClearOpen"
+    title="Clean dashboard?"
+    :description="`This removes all ${props.dashboard.widgets.length} widget(s) from “${props.dashboard.name}”. This can't be undone.`"
+    confirm-label="Remove all"
+    @confirm="confirmClear"
+  />
 </template>

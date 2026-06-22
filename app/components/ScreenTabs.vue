@@ -61,31 +61,54 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
     ]
   ]
 }
+
+const {
+  openKey: tabOpenKey,
+  x: tabMenuX,
+  y: tabMenuY,
+  show: showTabMenu,
+  close: closeTabMenu
+} = useOverlayContextMenu()
+
+const openTabId = computed(() => {
+  const key = tabOpenKey.value
+  return key?.startsWith('tab:') ? key.slice(4) : null
+})
+
+const tabMenuOpen = computed(() => openTabId.value !== null)
+
+const tabMenuItems = computed<ContextMenuItem[][]>(() => {
+  const id = openTabId.value
+  if (!id) return []
+  const d = dashboards.value.find((x) => x.id === id)
+  return d ? tabMenu(d) : []
+})
+
+function onTabContextMenu(e: MouseEvent, d: Dashboard) {
+  showTabMenu(`tab:${d.id}`, e.clientX, e.clientY)
+}
 </script>
 
 <template>
   <nav class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-    <UContextMenu
+    <div
       v-for="d in dashboards"
       :key="d.id"
-      :items="tabMenu(d)"
-      :ui="{ content: 'w-48' }"
+      draggable="true"
+      class="group flex shrink-0 items-center gap-1 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
+      :class="[
+        d.id === activeId
+          ? 'border-primary/50 bg-primary/10 text-highlighted'
+          : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+        draggingId === d.id ? 'opacity-50' : '',
+        'cursor-grab active:cursor-grabbing'
+      ]"
+      @contextmenu.prevent.stop="onTabContextMenu($event, d)"
+      @dragstart="onDragStart(d.id, $event)"
+      @dragenter.prevent="onDragEnter(d.id)"
+      @dragover.prevent
+      @dragend="onDragEnd"
     >
-      <div
-        draggable="true"
-        class="group flex shrink-0 items-center gap-1 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
-        :class="[
-          d.id === activeId
-            ? 'border-primary/50 bg-primary/10 text-highlighted'
-            : 'border-transparent text-muted hover:bg-elevated hover:text-default',
-          draggingId === d.id ? 'opacity-50' : '',
-          'cursor-grab active:cursor-grabbing'
-        ]"
-        @dragstart="onDragStart(d.id, $event)"
-        @dragenter.prevent="onDragEnter(d.id)"
-        @dragover.prevent
-        @dragend="onDragEnd"
-      >
         <div class="cursor-pointer py-1.5" @click="setActive(d.id)">
           <EditableLabel
             :model-value="d.name"
@@ -108,8 +131,15 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
             @close="requestRemove(d)"
           />
         </span>
-      </div>
-    </UContextMenu>
+    </div>
+
+    <WidgetContextMenu
+      :open="tabMenuOpen"
+      :x="tabMenuX"
+      :y="tabMenuY"
+      :items="tabMenuItems"
+      @close="closeTabMenu"
+    />
 
     <UButton
       icon="i-lucide-plus"

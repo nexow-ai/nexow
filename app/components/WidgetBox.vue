@@ -121,19 +121,22 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
 onMounted(loadCode)
 watch(() => props.widget.id, loadCode)
 
-// UContextMenu trigger — also used to replay iframe right-clicks as synthetic
-// contextmenu events (the sandbox can't bubble to the host DOM).
-const widgetEl = ref<HTMLElement | null>(null)
+// Right-click context menu — one overlay open at a time (see useOverlayContextMenu).
+const { open: menuOpen, x: menuX, y: menuY, show: showMenu, close: closeMenu } = useWidgetContextMenu(props.widget.id)
+const { close: closeAnyOverlayMenu } = useOverlayContextMenu()
 
-function openMenuFromIframe(x: number, y: number) {
+function onWidgetPointerDown() {
+  closeAnyOverlayMenu()
   emit('focus')
-  widgetEl.value?.dispatchEvent(
-    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })
-  )
 }
 
-function onMenuOpen(open: boolean) {
-  if (open) emit('focus')
+function openMenu(clientX: number, clientY: number) {
+  emit('focus')
+  showMenu(clientX, clientY)
+}
+
+function onContextMenu(e: MouseEvent) {
+  openMenu(e.clientX, e.clientY)
 }
 
 // Closing is non-destructive: a widget with generated code is archived into the
@@ -145,7 +148,7 @@ function requestRemove() {
 
 // Full action list for the right-click menu — mirrors every header control plus
 // the per-widget lock / header toggles. Separate groups get a divider via
-// UContextMenu's viewport (same pattern as DashboardCanvas).
+// WidgetContextMenu's viewport (same pattern as the canvas menu).
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
@@ -189,29 +192,27 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 </script>
 
 <template>
-  <UContextMenu :items="menuItems" :ui="{ content: 'min-w-44' }" @update:open="onMenuOpen">
-    <div
-      ref="widgetEl"
-      class="group absolute flex flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm"
-      :class="[
-        highlighting
-          ? 'border-primary ring-2 ring-primary shadow-lg'
-          : active
-            ? 'border-primary/60 shadow-lg ring-1 ring-primary/30'
-            : 'border-default hover:shadow-md',
-        interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
-      ]"
-      :style="{
-        left: `${box.x}px`,
-        top: `${box.y}px`,
-        width: `${box.w}px`,
-        height: `${box.h}px`,
-        zIndex: raised ? 40 : active ? 30 : 10
-      }"
-      @pointerdown="emit('focus')"
-      @contextmenu.stop
-      @transitionend.self="onSettled"
-    >
+  <div
+    class="group absolute flex flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm"
+    :class="[
+      highlighting
+        ? 'border-primary ring-2 ring-primary shadow-lg'
+        : active
+          ? 'border-primary/60 shadow-lg ring-1 ring-primary/30'
+          : 'border-default hover:shadow-md',
+      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
+    ]"
+    :style="{
+      left: `${box.x}px`,
+      top: `${box.y}px`,
+      width: `${box.w}px`,
+      height: `${box.h}px`,
+      zIndex: raised ? 40 : active ? 30 : 10
+    }"
+    @pointerdown="onWidgetPointerDown"
+    @contextmenu.prevent.stop="onContextMenu"
+    @transitionend.self="onSettled"
+  >
     <!-- Drag handle / header. Collapses to zero height (rather than unmounting)
          so showing/hiding it animates smoothly while the body grows to fill. -->
     <div
@@ -282,7 +283,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <WidgetRuntime
         v-else-if="activeCode"
         :code="activeCode"
-        @contextmenu="openMenuFromIframe($event.x, $event.y)"
+        @contextmenu="openMenu($event.x, $event.y)"
         @dblclick="toggleMaximize"
         @log="onLog"
       />
@@ -313,6 +314,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       </svg>
     </div>
 
-    </div>
-  </UContextMenu>
+    <WidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+  </div>
 </template>
