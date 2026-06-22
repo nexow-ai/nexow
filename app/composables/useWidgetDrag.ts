@@ -19,6 +19,8 @@ export function useWidgetDrag(opts: {
   px: () => { x: number; y: number; w: number; h: number }
   onUpdate: (patch: Partial<Widget>) => void
   onResize: (size: { w: number; h: number }) => void
+  onDragStart?: () => void
+  onDragEnd?: () => void
   onResizeStart: () => void
   onResizeEnd: () => void
   onFocus: () => void
@@ -34,12 +36,13 @@ export function useWidgetDrag(opts: {
   let origY = 0
   let origW = 0
   let origH = 0
+  let hasMoved = false
 
   function start(e: PointerEvent, next: 'drag' | 'resize') {
-    // Ignore secondary buttons so a right-click opens the menu instead of dragging.
     if (e.button !== 0) return
     if (opts.blocked()) return
     mode = next
+    hasMoved = false
     interacting.value = true
     opts.onFocus()
     if (next === 'resize') opts.onResizeStart()
@@ -74,6 +77,11 @@ export function useWidgetDrag(opts: {
     const ch = opts.canvasH()
     if (!cw || !ch) return
 
+    if (!hasMoved) {
+      hasMoved = true
+      if (mode === 'drag') opts.onDragStart?.()
+    }
+
     const dx = e.clientX - startX
     const dy = e.clientY - startY
 
@@ -100,6 +108,7 @@ export function useWidgetDrag(opts: {
 
   function onUp() {
     if (mode === 'resize') opts.onResizeEnd()
+    else if (mode === 'drag' && hasMoved) opts.onDragEnd?.()
     mode = null
     interacting.value = false
     window.removeEventListener('pointermove', onMove)

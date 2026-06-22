@@ -46,6 +46,13 @@ let persistenceBound = false
 // frame's cascade is computed against the gesture's origin (no drift).
 let resizeSnapshot: { dashboardId: string; widgetId: string; widgets: Widget[] } | null = null
 
+// ---- Undo / redo (client-only, module-level) ----
+const _undoStack: string[] = []
+const _redoStack: string[] = []
+let _inGesture = false
+let _gestureSnap: string | null = null
+const _MAX_UNDO = 50
+
 function uid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
   return Math.random().toString(36).slice(2, 11)
@@ -94,6 +101,66 @@ export function useDashboards() {
   const activeId = useState<string>('nexow-active-id', () => load().activeId)
   // Live pixel size of the visible canvas, reported by DashboardCanvas.
   const canvasSize = useState('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+
+  // ---- Undo / redo ----
+  const undoLen = useState('nexow-undo-len', () => 0)
+  const redoLen = useState('nexow-redo-len', () => 0)
+  const canUndo = computed(() => undoLen.value > 0)
+  const canRedo = computed(() => redoLen.value > 0)
+
+  function _snap(): string {
+    return JSON.stringify({ dashboards: dashboards.value, activeId: activeId.value })
+  }
+
+  function _pushUndo(serialized: string) {
+    _undoStack.push(serialized)
+    if (_undoStack.length > _MAX_UNDO) _undoStack.shift()
+    _redoStack.length = 0
+    undoLen.value = _undoStack.length
+    redoLen.value = 0
+  }
+
+  function snapshot() {
+    if (_inGesture) return
+    _pushUndo(_snap())
+  }
+
+  function beginGesture() {
+    if (!_inGesture) {
+      _gestureSnap = _snap()
+      _inGesture = true
+    }
+  }
+
+  function endGesture() {
+    if (_inGesture && _gestureSnap) {
+      _pushUndo(_gestureSnap)
+      _gestureSnap = null
+    }
+    _inGesture = false
+  }
+
+  function undo(): boolean {
+    if (!_undoStack.length) return false
+    _redoStack.push(_snap())
+    const prev = JSON.parse(_undoStack.pop()!) as PersistedState
+    dashboards.value = prev.dashboards
+    activeId.value = prev.activeId
+    undoLen.value = _undoStack.length
+    redoLen.value = _redoStack.length
+    return true
+  }
+
+  function redo(): boolean {
+    if (!_redoStack.length) return false
+    _undoStack.push(_snap())
+    const next = JSON.parse(_redoStack.pop()!) as PersistedState
+    dashboards.value = next.dashboards
+    activeId.value = next.activeId
+    undoLen.value = _undoStack.length
+    redoLen.value = _redoStack.length
+    return true
+  }
 
   // Persist on any change (client only), registered a single time.
   if (import.meta.client && !persistenceBound) {
@@ -146,6 +213,7 @@ export function useDashboards() {
   }
 
   function addDashboard() {
+    snapshot()
     const d = createDashboard(`Screen ${dashboards.value.length + 1}`)
     dashboards.value.push(d)
     activeId.value = d.id
@@ -156,6 +224,7 @@ export function useDashboards() {
     if (dashboards.value.length <= 1) return
     const idx = dashboards.value.findIndex((d) => d.id === id)
     if (idx === -1) return
+    snapshot()
     dashboards.value.splice(idx, 1)
     if (activeId.value === id) {
       const next = dashboards.value[Math.max(0, idx - 1)]
@@ -165,7 +234,11 @@ export function useDashboards() {
 
   function renameDashboard(id: string, name: string) {
     const d = dashboards.value.find((d) => d.id === id)
-    if (d) d.name = name.trim() || d.name
+    if (!d) return
+    const trimmed = name.trim() || d.name
+    if (trimmed === d.name) return
+    snapshot()
+    d.name = trimmed
   }
 
   /** Reorder screens by moving `fromId` to the slot currently held by `toId`. */
@@ -185,6 +258,7 @@ export function useDashboards() {
   function addWidget(dashboardId?: string): boolean {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return false
+    snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
     d.widgets.push({ id: uid(), title, ...nextSlotGeometry(d.widgets, bounds()) })
     return true
@@ -199,6 +273,7 @@ export function useDashboards() {
     if (!d || d.locked) return
     const idx = d.widgets.findIndex((w) => w.id === widgetId)
     if (idx !== -1) {
+      snapshot()
       const [removed] = d.widgets.splice(idx, 1)
       if (import.meta.client && removed) void archiveWidget(removed)
     }
@@ -211,6 +286,7 @@ export function useDashboards() {
   async function placeCopy(title: string, versions: WidgetVersion[], activeVersionId: string | null, at?: { x: number; y: number }) {
     const d = activeDashboard.value
     if (!d || d.locked) return
+    snapshot()
     const newId = uid()
     if (versions.length) await createWidgetRecord(newId, versions, activeVersionId)
     const b = bounds()
@@ -250,7 +326,9 @@ export function useDashboards() {
   /** Toggle the read-only lock on a dashboard. */
   function toggleLock(dashboardId?: string) {
     const d = getDashboard(dashboardId)
-    if (d) d.locked = !d.locked
+    if (!d) return
+    snapshot()
+    d.locked = !d.locked
   }
 
   /**
@@ -259,18 +337,23 @@ export function useDashboards() {
    */
   function toggleWidgetLock(dashboardId: string, widgetId: string) {
     const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
-    if (w) w.locked = !w.locked
+    if (!w) return
+    snapshot()
+    w.locked = !w.locked
   }
 
   function toggleWidgetHeader(dashboardId: string, widgetId: string) {
     const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
-    if (w) w.headerHidden = !w.headerHidden
+    if (!w) return
+    snapshot()
+    w.headerHidden = !w.headerHidden
   }
 
   /** Remove every widget from a dashboard (no-op when locked). */
   function clearWidgets(dashboardId?: string) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
+    snapshot()
     if (import.meta.client) for (const w of d.widgets) void archiveWidget(w)
     d.widgets = []
   }
@@ -279,16 +362,20 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     const w = d.widgets.find((w) => w.id === widgetId)
-    if (w) Object.assign(w, patch)
+    if (!w) return
+    snapshot()
+    Object.assign(w, patch)
   }
 
   function startResize(dashboardId: string, widgetId: string) {
+    beginGesture()
     const d = getDashboard(dashboardId)
     if (!d) return
     resizeSnapshot = { dashboardId, widgetId, widgets: d.widgets.map((w) => ({ ...w })) }
   }
 
   function endResize() {
+    endGesture()
     resizeSnapshot = null
   }
 
@@ -347,6 +434,13 @@ export function useDashboards() {
     deployFromLibrary,
     deployFromWidget,
     highlightWidgetId,
-    focusWidget
+    focusWidget,
+    snapshot,
+    beginGesture,
+    endGesture,
+    undo,
+    redo,
+    canUndo,
+    canRedo
   }
 }
