@@ -84,6 +84,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
                   :class="item.color === 'error' ? 'text-error' : 'text-dimmed'"
                 />
                 {{ item.label }}
+                <span v-if="(item as any).kbds?.length" class="ml-auto flex items-center gap-0.5 pl-3">
+                  <UKbd v-for="(key, ki) in (item as any).kbds" :key="ki" :value="key" size="sm" />
+                </span>
               </button>
             </template>
           </div>

@@ -2,6 +2,8 @@
 const { dashboards, activeIndex } = useDashboards()
 
 const count = computed(() => dashboards.value.length)
+
+useAppShortcuts()
 </script>
 
 <template>
@@ -32,8 +34,9 @@ const count = computed(() => dashboards.value.length)
         </main>
       </div>
 
-      <!-- In-flow side panel (pushes the app column, no overlay). -->
+      <!-- In-flow side panels (push the app column, no overlay). -->
       <WidgetLibraryPanel />
+      <SettingsPanel />
     </div>
   </UApp>
 </template>

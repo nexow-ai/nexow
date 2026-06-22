@@ -1,0 +1,167 @@
+<script setup lang="ts">
+const { settingsOpen } = useSettings()
+const { recording, kbdsFor, isCustomized, resetOne, resetAll } = useShortcutConfig()
+
+const tab = ref<'general' | 'appearance' | 'shortcuts'>('general')
+
+const tabItems = [
+  { value: 'general', label: 'General', icon: 'i-lucide-sliders-horizontal' },
+  { value: 'appearance', label: 'Appearance', icon: 'i-lucide-palette' },
+  { value: 'shortcuts', label: 'Shortcuts', icon: 'i-lucide-keyboard' }
+]
+
+interface ShortcutRow {
+  id: string
+  label: string
+  configurable: boolean
+  kbds: string[]
+}
+
+interface ShortcutGroupDisplay {
+  title: string
+  items: ShortcutRow[]
+}
+
+const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
+  const groups: ShortcutGroupDisplay[] = []
+
+  for (const groupName of SHORTCUT_GROUPS) {
+    const items: ShortcutRow[] = []
+
+    for (const def of SHORTCUT_DEFS) {
+      if (def.group === groupName) {
+        items.push({ id: def.id, label: def.label, configurable: true, kbds: kbdsFor(def.id) })
+      }
+    }
+
+    for (const fixed of FIXED_SHORTCUTS) {
+      if (fixed.group === groupName) {
+        items.push({ id: `fixed-${fixed.label}`, label: fixed.label, configurable: false, kbds: [...fixed.kbds] })
+      }
+    }
+
+    if (items.length) groups.push({ title: groupName, items })
+  }
+
+  return groups
+})
+
+const hasAnyOverride = computed(() => SHORTCUT_DEFS.some(d => isCustomized(d.id)))
+
+watch(settingsOpen, (v) => { if (!v) recording.value = null })
+watch(tab, () => { recording.value = null })
+</script>
+
+<template>
+  <aside
+    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
+    :class="settingsOpen ? 'w-80 border-l border-default' : 'w-0'"
+  >
+    <div class="flex h-full w-80 flex-col">
+      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-settings" class="size-4 text-muted" />
+          <span class="text-sm font-semibold text-highlighted">Settings</span>
+        </div>
+        <UButton
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          aria-label="Close settings"
+          @click="settingsOpen = false"
+        />
+      </header>
+
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <SegmentedControl
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="tab = $event as typeof tab"
+        />
+      </div>
+
+      <!-- Tab content -->
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <!-- General -->
+        <div v-if="tab === 'general'" class="flex flex-col items-center justify-center gap-2 p-6 text-center">
+          <UIcon name="i-lucide-sliders-horizontal" class="size-8 text-dimmed" />
+          <p class="text-sm text-muted">General settings coming soon.</p>
+        </div>
+
+        <!-- Appearance -->
+        <div v-else-if="tab === 'appearance'" class="flex flex-col items-center justify-center gap-2 p-6 text-center">
+          <UIcon name="i-lucide-palette" class="size-8 text-dimmed" />
+          <p class="text-sm text-muted">Appearance settings coming soon.</p>
+        </div>
+
+        <!-- Shortcuts -->
+        <div v-else class="p-2">
+          <div v-if="hasAnyOverride" class="mb-2 flex justify-end px-1">
+            <UButton
+              label="Reset all"
+              icon="i-lucide-rotate-ccw"
+              size="2xs"
+              color="neutral"
+              variant="ghost"
+              @click="resetAll()"
+            />
+          </div>
+
+          <div v-for="group in shortcutGroups" :key="group.title" class="mb-3">
+            <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
+              {{ group.title }}
+            </div>
+            <div class="flex flex-col">
+              <div
+                v-for="s in group.items"
+                :key="s.id"
+                class="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm text-highlighted"
+              >
+                <span :class="{ 'text-muted': !s.configurable }">{{ s.label }}</span>
+                <span class="flex items-center gap-1">
+                  <!-- Reset button for customized shortcuts -->
+                  <UButton
+                    v-if="s.configurable && isCustomized(s.id) && recording !== s.id"
+                    icon="i-lucide-rotate-ccw"
+                    size="2xs"
+                    color="neutral"
+                    variant="ghost"
+                    square
+                    aria-label="Reset to default"
+                    @click.stop="resetOne(s.id)"
+                  />
+
+                  <!-- Clickable key display for configurable shortcuts -->
+                  <button
+                    v-if="s.configurable"
+                    class="flex items-center gap-0.5 rounded px-1.5 py-0.5 transition-colors"
+                    :class="recording === s.id ? 'ring-2 ring-primary bg-elevated' : 'hover:bg-elevated'"
+                    @click="recording = s.id"
+                  >
+                    <template v-if="recording === s.id">
+                      <span class="text-xs text-primary animate-pulse">Press keys…</span>
+                    </template>
+                    <template v-else-if="s.kbds.length">
+                      <UKbd v-for="(key, i) in s.kbds" :key="i" :value="key" size="sm" />
+                    </template>
+                    <template v-else>
+                      <span class="text-xs text-dimmed italic">Not set</span>
+                    </template>
+                  </button>
+
+                  <!-- Fixed shortcut display -->
+                  <span v-else class="flex items-center gap-0.5 px-1.5 py-0.5">
+                    <UKbd v-for="(key, i) in s.kbds" :key="i" :value="key" size="sm" />
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</template>

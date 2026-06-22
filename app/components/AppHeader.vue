@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const { addWidget } = useDashboards()
 const { libraryOpen } = useWidgetLibrary()
+const { settingsOpen } = useSettings()
+const { kbdsFor } = useShortcutConfig()
 
 const colorMode = useColorMode()
 const isDark = computed({
@@ -31,31 +33,49 @@ const isDark = computed({
     <!-- Actions -->
     <div class="flex shrink-0 items-center gap-2">
       <ConnectorsMenu />
-      <UButton
-        icon="i-lucide-plus"
-        size="xs"
-        label="Add widget"
-        @click="addWidget()"
-      />
-      <UButton
-        :icon="isDark ? 'i-lucide-moon' : 'i-lucide-sun'"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        square
-        aria-label="Toggle color mode"
-        @click="isDark = !isDark"
-      />
-      <UButton
-        icon="i-lucide-library"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        square
-        aria-label="Widget library"
-        :class="libraryOpen ? 'bg-elevated' : ''"
-        @click="libraryOpen = !libraryOpen"
-      />
+      <UTooltip text="Add widget" :kbds="kbdsFor('add-widget')">
+        <UButton
+          icon="i-lucide-plus"
+          size="xs"
+          label="Add widget"
+          @click="addWidget()"
+        />
+      </UTooltip>
+      <UTooltip text="Toggle color mode" :kbds="kbdsFor('toggle-color-mode')">
+        <UButton
+          :icon="isDark ? 'i-lucide-moon' : 'i-lucide-sun'"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          aria-label="Toggle color mode"
+          @click="isDark = !isDark"
+        />
+      </UTooltip>
+      <UTooltip text="Widget library" :kbds="kbdsFor('toggle-library')">
+        <UButton
+          icon="i-lucide-library"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          aria-label="Widget library"
+          :class="libraryOpen ? 'bg-elevated' : ''"
+          @click="libraryOpen = !libraryOpen"
+        />
+      </UTooltip>
+      <UTooltip text="Settings" :kbds="kbdsFor('toggle-settings')">
+        <UButton
+          icon="i-lucide-settings"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          aria-label="Settings"
+          :class="settingsOpen ? 'bg-elevated' : ''"
+          @click="settingsOpen = !settingsOpen"
+        />
+      </UTooltip>
     </div>
   </header>
 </template>
