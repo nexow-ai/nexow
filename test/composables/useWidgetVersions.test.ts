@@ -1,0 +1,164 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+  getWidgetRecord,
+  addVersion,
+  setActiveVersion,
+  updateVersionCode,
+  type WidgetRecord
+} from '~/utils/widgetDb'
+import { useWidgetAI } from '~/composables/useWidgetAI'
+import { useConnectors } from '~/composables/useConnectors'
+import { useWidgetVersions } from '~/composables/useWidgetVersions'
+
+// Persistence + AI + connectors are external boundaries; stub them so the tests
+// assert the composable's orchestration deterministically.
+vi.mock('~/utils/widgetDb', () => ({
+  getWidgetRecord: vi.fn(),
+  addVersion: vi.fn(),
+  setActiveVersion: vi.fn(),
+  updateVersionCode: vi.fn()
+}))
+
+const generateCode = vi.fn()
+const generateTitle = vi.fn()
+vi.mock('~/composables/useWidgetAI', () => ({
+  useWidgetAI: () => ({ generate: generateCode, generateTitle })
+}))
+
+const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
+vi.mock('~/composables/useConnectors', () => ({
+  useConnectors: () => ({ providerInfo })
+}))
+
+const mockGetRecord = vi.mocked(getWidgetRecord)
+const mockAddVersion = vi.mocked(addVersion)
+const mockSetActive = vi.mocked(setActiveVersion)
+const mockUpdateCode = vi.mocked(updateVersionCode)
+
+function record(): WidgetRecord {
+  return {
+    widgetId: 'w-1',
+    activeVersionId: 'v-1',
+    versions: [
+      { id: 'v-0', prompt: 'first', code: 'A', createdAt: 1 },
+      { id: 'v-1', prompt: 'second', code: 'B', createdAt: 2 }
+    ]
+  }
+}
+
+describe('useWidgetVersions', () => {
+  beforeEach(() => {
+    mockGetRecord.mockReset().mockResolvedValue(record())
+    mockAddVersion.mockReset().mockResolvedValue(undefined as never)
+    mockSetActive.mockReset().mockResolvedValue(undefined)
+    mockUpdateCode.mockReset().mockResolvedValue(undefined)
+    generateCode.mockReset().mockResolvedValue('GENERATED')
+    generateTitle.mockReset().mockResolvedValue('Some Title')
+    providerInfo.mockClear()
+  })
+
+  it('exposes generateTitle from the AI composable', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+    const title = await v.generateTitle('a btc chart')
+    expect(generateTitle).toHaveBeenCalledWith('a btc chart')
+    expect(title).toBe('Some Title')
+  })
+
+  it('isFirstPrompt is true only before any version exists', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    // Before loading a record there are no versions yet.
+    expect(v.isFirstPrompt.value).toBe(true)
+    await v.refresh()
+    expect(v.isFirstPrompt.value).toBe(false)
+  })
+
+  it('refresh loads the record and exposes the active version + reversed history', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+
+    const code = await v.refresh()
+
+    expect(mockGetRecord).toHaveBeenCalledWith('w-1')
+    expect(code).toBe('B')
+    expect(v.record.value?.activeVersionId).toBe('v-1')
+    expect(v.activeVersion.value?.id).toBe('v-1')
+    // history is newest-first
+    expect(v.history.value.map((h) => h.id)).toEqual(['v-1', 'v-0'])
+  })
+
+  it('isModified compares the draft against the active version code', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    expect(v.isModified('B')).toBe(false)
+    expect(v.isModified('B-changed')).toBe(true)
+  })
+
+  it('restore sets the version active and refreshes', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+    mockGetRecord.mockClear()
+
+    await v.restore('v-0')
+
+    expect(mockSetActive).toHaveBeenCalledWith('w-1', 'v-0')
+    expect(mockGetRecord).toHaveBeenCalledWith('w-1')
+  })
+
+  it('saveCode adds a new version only when the draft differs', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    // Same as active code -> no save.
+    expect(await v.saveCode('B')).toBeNull()
+    expect(mockAddVersion).not.toHaveBeenCalled()
+
+    // Changed -> appends a version.
+    const res = await v.saveCode('B-new')
+    expect(res).toEqual({ savedVersion: true })
+    expect(mockAddVersion).toHaveBeenCalledWith(
+      'w-1',
+      expect.objectContaining({ code: 'B-new', parentId: 'v-1' })
+    )
+  })
+
+  it('generate calls the AI with prior context and saves the returned code', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    const res = await v.generate('  make a chart  ')
+
+    expect(res).toEqual({ savedVersion: true })
+    expect(generateCode).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: 'make a chart', previousCode: 'B' })
+    )
+    expect(providerInfo).toHaveBeenCalled()
+    expect(mockAddVersion).toHaveBeenCalledWith(
+      'w-1',
+      expect.objectContaining({ prompt: 'make a chart', code: 'GENERATED' })
+    )
+  })
+
+  it('generate returns null for empty prompts and on AI failure', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    expect(await v.generate('   ')).toBeNull()
+    expect(generateCode).not.toHaveBeenCalled()
+
+    generateCode.mockRejectedValueOnce(new Error('boom'))
+    expect(await v.generate('try')).toBeNull()
+  })
+
+  it('updateCurrent overwrites the active version in place when changed', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    expect(await v.updateCurrent('B')).toBeNull() // unchanged
+    expect(mockUpdateCode).not.toHaveBeenCalled()
+
+    const res = await v.updateCurrent('B-edited')
+    expect(res).toEqual({ savedVersion: true })
+    expect(mockUpdateCode).toHaveBeenCalledWith('w-1', 'v-1', 'B-edited')
+  })
+})

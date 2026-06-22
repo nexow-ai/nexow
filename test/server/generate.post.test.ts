@@ -1,0 +1,225 @@
+// @vitest-environment node
+//
+// Unit tests for the AI codegen proxy `server/api/widgets/generate.post.ts`.
+//
+// The handler is a Nitro h3 `defineEventHandler` that relies on auto-imported
+// helpers (`defineEventHandler`, `useRuntimeConfig`, `readBody`, `createError`,
+// `setHeader`). Nitro/Nuxt inject these via unimport at build time; in a bare
+// node test they don't exist, so the module would throw at evaluation. We bridge
+// the two ways Vitest sees them:
+//   - `useRuntimeConfig` is rewritten by the Nuxt unimport transform into an
+//     *import* from `#app/nuxt`, whose real implementation needs a live Nuxt app
+//     ("[nuxt] instance unavailable"). A `globalThis` stub can't intercept an
+//     imported binding, so we `vi.mock('#app/nuxt')` and feed it a mutable
+//     `runtimeConfig` (via `vi.hoisted`) that tests reset per case.
+//   - `defineEventHandler`, `readBody`, `createError`, `setHeader` are *not*
+//     rewritten in this node env, so the handler reads them off `globalThis`. We
+//     install them before importing the handler: `defineEventHandler` /
+//     `createError` come straight from `h3` so error shapes (statusCode/
+//     statusMessage on a real H3Error) are authentic; `readBody` / `setHeader`
+//     are test-controlled stubs we reset per test to drive branches and assert
+//     calls.
+// `@anthropic-ai/sdk` is mocked so no API key / network is needed and we can
+// assert exactly how the streaming request is built and consumed.
+
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
+import { createError, defineEventHandler } from 'h3'
+import { WIDGET_CONTRACT_PROMPT } from '~/utils/widgetContract'
+
+// ---- Nuxt runtime-config mock -----------------------------------------------
+// `useRuntimeConfig` is auto-imported from `#app/nuxt`; replace it with a stub
+// that returns a mutable config the tests control. `vi.hoisted` lets the hoisted
+// `vi.mock` factory close over the same object the tests mutate per case.
+const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
+vi.mock('#app/nuxt', () => ({
+  useRuntimeConfig: () => cfgState.runtimeConfig
+}))
+
+// ---- Anthropic SDK mock -----------------------------------------------------
+// Captures the most recent constructor args and stream() call so tests can make
+// assertions about how the request was built.
+//
+// CONTROL-FLOW NOTE: the handler's stream `start()` does, in order,
+// `messages.stream(...)` -> `.on('text', cb)` -> `await finalMessage()` ->
+// `controller.close()`. Because `finalMessage()` resolves and the controller
+// closes immediately, deltas must be delivered *synchronously while `on('text')`
+// is registering* — pushing them after `finalMessage()` resolves would enqueue
+// into an already-closed controller. So the mock replays `streamState.deltas`
+// during `on('text', cb)`.
+const streamState: {
+  ctorArgs: unknown
+  streamArgs: unknown
+  deltas: string[]
+  finalMessage: () => Promise<unknown>
+} = {
+  ctorArgs: undefined,
+  streamArgs: undefined,
+  deltas: [],
+  finalMessage: vi.fn(async () => ({ id: 'msg_1' }))
+}
+
+const streamFn = vi.fn((args: unknown) => {
+  streamState.streamArgs = args
+  return {
+    on(event: string, cb: (delta: string) => void) {
+      if (event === 'text') for (const d of streamState.deltas) cb(d)
+      return this
+    },
+    finalMessage: () => streamState.finalMessage()
+  }
+})
+
+vi.mock('@anthropic-ai/sdk', () => {
+  class FakeAnthropic {
+    messages: { stream: typeof streamFn }
+    constructor(args: unknown) {
+      streamState.ctorArgs = args
+      this.messages = { stream: streamFn }
+    }
+  }
+  return { default: FakeAnthropic }
+})
+
+// ---- Nitro auto-import shims -------------------------------------------------
+// These helpers are read off `globalThis` by the handler in this node env (they
+// are not rewritten by the unimport transform), so we install them directly.
+let bodyToReturn: unknown
+const setHeaderMock = vi.fn()
+
+beforeAll(() => {
+  const g = globalThis as Record<string, unknown>
+  g.defineEventHandler = defineEventHandler
+  g.createError = createError
+  g.readBody = vi.fn(async () => bodyToReturn)
+  g.setHeader = setHeaderMock
+})
+
+// Imported dynamically *after* the globals exist.
+type Handler = (event: unknown) => Promise<ReadableStream>
+let handler: Handler
+
+beforeAll(async () => {
+  const mod = await import('~~/server/api/widgets/generate.post')
+  handler = mod.default as unknown as Handler
+})
+
+beforeEach(() => {
+  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
+  bodyToReturn = { prompt: 'a BTC chart' }
+  streamState.ctorArgs = undefined
+  streamState.streamArgs = undefined
+  streamState.deltas = []
+  streamState.finalMessage = vi.fn(async () => ({ id: 'msg_1' }))
+  streamFn.mockClear()
+  streamFn.mockImplementation((args: unknown) => {
+    streamState.streamArgs = args
+    return {
+      on(event: string, cb: (delta: string) => void) {
+        if (event === 'text') for (const d of streamState.deltas) cb(d)
+        return this
+      },
+      finalMessage: () => streamState.finalMessage()
+    }
+  })
+  setHeaderMock.mockClear()
+  delete process.env.ANTHROPIC_API_KEY
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
+
+// Drains a ReadableStream<Uint8Array> into a decoded string.
+async function drain(stream: ReadableStream): Promise<string> {
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  let out = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (value) out += decoder.decode(value as Uint8Array)
+  }
+  return out
+}
+
+const fakeEvent = () => ({}) as unknown
+
+describe('POST /api/widgets/generate', () => {
+  it('rejects with 500 when no API key is configured', async () => {
+    cfgState.runtimeConfig = {}
+    delete process.env.ANTHROPIC_API_KEY
+    await expect(handler(fakeEvent())).rejects.toMatchObject({
+      statusCode: 500
+    })
+  })
+
+  it('rejects with 400 when the prompt is missing or blank', async () => {
+    bodyToReturn = { prompt: '   ' }
+    await expect(handler(fakeEvent())).rejects.toMatchObject({
+      statusCode: 400,
+      statusMessage: 'Missing prompt'
+    })
+    expect(streamFn).not.toHaveBeenCalled()
+  })
+
+  it('builds the generation request and streams Anthropic text deltas back', async () => {
+    bodyToReturn = {
+      prompt: 'a candlestick chart for ETH',
+      providers: [{ id: 'oanda', name: 'OANDA', connected: true }]
+    }
+    streamState.deltas = ['export ', 'async function render(){}']
+
+    const result = await handler(fakeEvent())
+    expect(result).toBeInstanceOf(ReadableStream)
+
+    // Plain-text streaming headers are set before returning the stream.
+    expect(setHeaderMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'content-type',
+      'text/plain; charset=utf-8'
+    )
+
+    // Draining the stream is what drives the handler's start() and invokes the
+    // mocked Anthropic client.
+    const streamed = await drain(result)
+
+    // Client constructed with the configured key.
+    expect(streamState.ctorArgs).toMatchObject({ apiKey: 'sk-test-key' })
+
+    // Request carries the contract as the system prompt + the built user message.
+    const args = streamState.streamArgs as {
+      model: string
+      system: string
+      messages: { role: string; content: string }[]
+    }
+    expect(args.model).toBe('claude-opus-4-8')
+    expect(args.system).toBe(WIDGET_CONTRACT_PROMPT)
+    expect(args.messages[0]!.role).toBe('user')
+    // buildGenerationPrompt output: provider listing + the new request.
+    expect(args.messages[0]!.content).toContain('oanda (OANDA) — connected')
+    expect(args.messages[0]!.content).toContain('a candlestick chart for ETH')
+
+    // The deltas emitted by the stream reached the consumer in order.
+    expect(streamed).toBe('export async function render(){}')
+    expect(streamState.finalMessage).toHaveBeenCalled()
+  })
+
+  it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {
+    cfgState.runtimeConfig = {}
+    process.env.ANTHROPIC_API_KEY = 'sk-env-key'
+    const result = await handler(fakeEvent())
+    await drain(result)
+    expect(streamState.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
+  })
+
+  it('surfaces an Anthropic failure as a stream error', async () => {
+    streamFn.mockImplementationOnce(() => ({
+      on() {
+        return this
+      },
+      finalMessage: () => Promise.reject(new Error('upstream boom'))
+    }))
+    const result = await handler(fakeEvent())
+    await expect(drain(result)).rejects.toThrow('upstream boom')
+  })
+})

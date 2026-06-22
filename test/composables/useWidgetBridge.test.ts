@@ -1,0 +1,71 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { useWidgetBridge } from '~/composables/useWidgetBridge'
+import { widgetTheme } from '~/utils/widgetContract'
+
+// The bridge resolves data requests through useConnectors; stub it so the tests
+// stay focused on the message dispatch + host handshake (no real providers).
+vi.mock('~/composables/useConnectors', () => ({
+  useConnectors: () => ({ connections: { value: {} } })
+}))
+
+function makeBridge() {
+  const win = { postMessage: vi.fn() }
+  const iframe = {
+    contentWindow: win,
+    getBoundingClientRect: () => ({ left: 10, top: 20 })
+  } as unknown as HTMLIFrameElement
+  const cb = {
+    onContextMenu: vi.fn(),
+    onDblClick: vi.fn(),
+    onLog: vi.fn()
+  }
+  const bridge = useWidgetBridge({
+    iframe: () => iframe,
+    code: () => 'CODE',
+    theme: () => widgetTheme(false),
+    ...cb
+  })
+  const evt = (data: unknown) => ({ source: win, data }) as MessageEvent
+  return { bridge, win, cb, evt }
+}
+
+describe('useWidgetBridge', () => {
+  let h: ReturnType<typeof makeBridge>
+  beforeEach(() => {
+    h = makeBridge()
+  })
+
+  it('ignores messages from a foreign source', () => {
+    h.bridge.onMessage({ source: {}, data: { __nexow: true, type: 'dblclick' } } as MessageEvent)
+    expect(h.cb.onDblClick).not.toHaveBeenCalled()
+  })
+
+  it('ignores non-nexow messages', () => {
+    h.bridge.onMessage(h.evt({ type: 'dblclick' }))
+    expect(h.cb.onDblClick).not.toHaveBeenCalled()
+  })
+
+  it('boots the widget on the ready handshake', () => {
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'init', code: 'CODE', theme: widgetTheme(false) }),
+      '*'
+    )
+  })
+
+  it('offsets forwarded contextmenu coords by the iframe rect', () => {
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'contextmenu', x: 5, y: 6 }))
+    expect(h.cb.onContextMenu).toHaveBeenCalledWith({ x: 15, y: 26 })
+  })
+
+  it('forwards dblclick and log/error', () => {
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'dblclick' }))
+    expect(h.cb.onDblClick).toHaveBeenCalled()
+
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'log', level: 'warn', message: 'hi' }))
+    expect(h.cb.onLog).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: 'hi' }))
+
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'error', message: 'boom' }))
+    expect(h.cb.onLog).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', message: 'boom' }))
+  })
+})

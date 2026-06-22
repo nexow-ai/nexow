@@ -1,0 +1,142 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { useWidgetAI } from '~/composables/useWidgetAI'
+
+// Build a fake Response whose body streams the given string chunks, mirroring the
+// ReadableStream reader API generate() consumes (getReader().read()).
+function streamingResponse(chunks: string[], init: { ok?: boolean; status?: number } = {}) {
+  const enc = new TextEncoder()
+  const queue = chunks.map((c) => enc.encode(c))
+  let i = 0
+  return {
+    ok: init.ok ?? true,
+    status: init.status ?? 200,
+    body: {
+      getReader() {
+        return {
+          read: async () =>
+            i < queue.length
+              ? { value: queue[i++], done: false }
+              : { value: undefined, done: true }
+        }
+      }
+    },
+    text: async () => ''
+  }
+}
+
+describe('useWidgetAI.generate', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('resolves with the sanitized concatenation of streamed chunks', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => streamingResponse(['```js\nconst a', ' = 1\n```']))
+    )
+    const { generate, streamedCode, generating, error } = useWidgetAI()
+
+    const code = await generate({ prompt: 'make a widget' })
+
+    expect(code).toBe('const a = 1')
+    expect(streamedCode.value).toBe('const a = 1')
+    expect(generating.value).toBe(false)
+    expect(error.value).toBeNull()
+  })
+
+  it('streams partial output into streamedCode before resolving', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['foo', 'bar'])))
+    const { generate, streamedCode } = useWidgetAI()
+
+    const code = await generate({ prompt: 'x' })
+
+    // Un-fenced text passes through; final value is the full concatenation.
+    expect(code).toBe('foobar')
+    expect(streamedCode.value).toBe('foobar')
+  })
+
+  it('throws and records the error on a non-ok response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 500,
+        body: null,
+        text: async () => 'boom'
+      }))
+    )
+    const { generate, error, generating } = useWidgetAI()
+
+    await expect(generate({ prompt: 'x' })).rejects.toThrow('boom')
+    expect(error.value).toBe('boom')
+    expect(generating.value).toBe(false)
+  })
+
+  it('clears prior error/state at the start of a new generate call', async () => {
+    // First call fails and sets error.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'first fail' }))
+    )
+    const ai = useWidgetAI()
+    await expect(ai.generate({ prompt: 'x' })).rejects.toThrow('first fail')
+    expect(ai.error.value).toBe('first fail')
+
+    // Second call succeeds and resets error + streamedCode.
+    vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['ok()'])))
+    const code = await ai.generate({ prompt: 'y' })
+    expect(code).toBe('ok()')
+    expect(ai.error.value).toBeNull()
+  })
+})
+
+describe('useWidgetAI.generateTitle', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('posts the prompt and returns the trimmed title from the JSON response', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ title: '  BTC Candles  ' })
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { generateTitle } = useWidgetAI()
+
+    const title = await generateTitle('a btc candlestick chart')
+
+    expect(title).toBe('BTC Candles')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/widgets/title',
+      expect.objectContaining({ method: 'POST' })
+    )
+    const body = JSON.parse((fetchMock.mock.calls[0]![1] as any).body)
+    expect(body).toEqual({ prompt: 'a btc candlestick chart' })
+  })
+
+  it('returns an empty string without fetching when the prompt is blank', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { generateTitle } = useWidgetAI()
+
+    expect(await generateTitle('   ')).toBe('')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns an empty string on a non-ok response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })))
+    const { generateTitle } = useWidgetAI()
+    expect(await generateTitle('x')).toBe('')
+  })
+
+  it('returns an empty string when the request throws', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('network down')
+      })
+    )
+    const { generateTitle } = useWidgetAI()
+    expect(await generateTitle('x')).toBe('')
+  })
+})

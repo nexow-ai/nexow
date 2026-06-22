@@ -1,0 +1,106 @@
+// @vitest-environment node
+//
+// Unit tests for the auto-naming proxy `server/api/widgets/title.post.ts`.
+// Mirrors the harness in generate.post.test.ts: the handler relies on Nitro
+// auto-imports we shim onto globalThis, `useRuntimeConfig` is imported from
+// `#app/nuxt` (mocked), and `@anthropic-ai/sdk` is mocked so no key/network is
+// needed.
+
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
+import { createError, defineEventHandler } from 'h3'
+
+// ---- Nuxt runtime-config mock -----------------------------------------------
+const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
+vi.mock('#app/nuxt', () => ({
+  useRuntimeConfig: () => cfgState.runtimeConfig
+}))
+
+// ---- Anthropic SDK mock -----------------------------------------------------
+const sdkState = vi.hoisted(() => ({
+  ctorArgs: undefined as unknown,
+  createArgs: undefined as unknown,
+  // Default reply; tests override per case.
+  response: { content: [{ type: 'text', text: 'BTC Candles' }] } as unknown
+}))
+
+const createFn = vi.fn(async (args: unknown) => {
+  sdkState.createArgs = args
+  return sdkState.response
+})
+
+vi.mock('@anthropic-ai/sdk', () => {
+  class FakeAnthropic {
+    messages: { create: typeof createFn }
+    constructor(args: unknown) {
+      sdkState.ctorArgs = args
+      this.messages = { create: createFn }
+    }
+  }
+  return { default: FakeAnthropic }
+})
+
+// ---- Nitro auto-import shims -------------------------------------------------
+let bodyToReturn: unknown
+beforeAll(() => {
+  const g = globalThis as Record<string, unknown>
+  g.defineEventHandler = defineEventHandler
+  g.createError = createError
+  g.readBody = vi.fn(async () => bodyToReturn)
+})
+
+type Handler = (event: unknown) => Promise<{ title: string }>
+let handler: Handler
+beforeAll(async () => {
+  const mod = await import('~~/server/api/widgets/title.post')
+  handler = mod.default as unknown as Handler
+})
+
+beforeEach(() => {
+  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
+  bodyToReturn = { prompt: 'a btc candlestick chart' }
+  sdkState.ctorArgs = undefined
+  sdkState.createArgs = undefined
+  sdkState.response = { content: [{ type: 'text', text: 'BTC Candles' }] }
+  createFn.mockClear()
+  delete process.env.ANTHROPIC_API_KEY
+})
+
+const fakeEvent = () => ({}) as unknown
+
+describe('POST /api/widgets/title', () => {
+  it('rejects with 500 when no API key is configured', async () => {
+    cfgState.runtimeConfig = {}
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 500 })
+  })
+
+  it('rejects with 400 when the prompt is missing or blank', async () => {
+    bodyToReturn = { prompt: '   ' }
+    await expect(handler(fakeEvent())).rejects.toMatchObject({
+      statusCode: 400,
+      statusMessage: 'Missing prompt'
+    })
+    expect(createFn).not.toHaveBeenCalled()
+  })
+
+  it('builds a small-model request and returns the title text', async () => {
+    const result = await handler(fakeEvent())
+    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-test-key' })
+    const args = sdkState.createArgs as { model: string; messages: { role: string; content: string }[] }
+    expect(args.model).toBe('claude-haiku-4-5-20251001')
+    expect(args.messages[0]).toMatchObject({ role: 'user', content: 'a btc candlestick chart' })
+    expect(result).toEqual({ title: 'BTC Candles' })
+  })
+
+  it('sanitizes surrounding quotes, extra lines, and trailing punctuation', async () => {
+    sdkState.response = { content: [{ type: 'text', text: '"BTC Price Chart."\nignored second line' }] }
+    const result = await handler(fakeEvent())
+    expect(result).toEqual({ title: 'BTC Price Chart' })
+  })
+
+  it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {
+    cfgState.runtimeConfig = {}
+    process.env.ANTHROPIC_API_KEY = 'sk-env-key'
+    await handler(fakeEvent())
+    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
+  })
+})

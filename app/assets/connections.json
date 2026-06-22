@@ -1,0 +1,12 @@
+{
+  "alpaca": {
+    "name": "Alpaca",
+    "description": "Alpaca is a trading platform that allows you to trade stocks, options, and futures.",
+    "url": "https://alpaca.io",
+    "assets": [
+      "stocks",
+      "options",
+      "futures"
+    ]
+  },
+}

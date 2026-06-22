@@ -1,0 +1,280 @@
+// Pure, framework-free layout geometry for the free-canvas dashboard.
+//
+// Widgets are stored as fractions of the canvas (0..1) so the layout scales
+// proportionally with the screen. Everything here works on plain rectangles and
+// has no Vue / Nuxt / DOM dependency, so it is unit-testable in isolation — the
+// store (useDashboards) projects widgets into these shapes and writes the
+// results back.
+
+/** A pixel-space axis-aligned rectangle. */
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** A pixel rectangle tagged with the widget id it belongs to. */
+export interface PxRect extends Rect {
+  id: string
+}
+
+/** Fractional canvas geometry (0..1 on each axis). */
+export interface FracGeom {
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+}
+
+/** Minimal mutable widget shape the placement helpers need. */
+export interface LayoutItem extends FracGeom {}
+
+/** Pixel size of the visible canvas. */
+export interface Bounds {
+  w: number
+  h: number
+}
+
+// Preferred / minimum widget sizes, in pixels, converted to fractions against
+// the live canvas when a widget is created.
+export const DEFAULT_PX = { w: 280, h: 200 }
+export const MIN_PX = { w: 140, h: 100 }
+
+/** Axis-aligned rectangle intersection test (shared by drag/resize/placement). */
+export function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+/** Like {@link rectsOverlap} but tolerant of sub-pixel touching (final guard). */
+export function overlapEps(a: PxRect, b: PxRect, eps = 0.5): boolean {
+  return a.x < b.x + b.w - eps && a.x + a.w - eps > b.x && a.y < b.y + b.h - eps && a.y + a.h - eps > b.y
+}
+
+/** Project fractional widget geometry into pixel rectangles for a given canvas. */
+export function toPxRects(widgets: FracGeom[], bounds: Bounds): Rect[] {
+  return widgets.map((w) => ({
+    x: w.fx * bounds.w,
+    y: w.fy * bounds.h,
+    w: w.fw * bounds.w,
+    h: w.fh * bounds.h
+  }))
+}
+
+/** Scan the canvas for the first pixel position where `size` fits without overlap. */
+export function findFreeSlot(rects: Rect[], size: { w: number; h: number }, bounds: Bounds) {
+  const margin = 24
+  const step = 20
+  for (let y = margin; y + size.h <= bounds.h - margin; y += step) {
+    for (let x = margin; x + size.w <= bounds.w - margin; x += step) {
+      const rect = { x, y, w: size.w, h: size.h }
+      if (!rects.some((o) => rectsOverlap(rect, o))) return { x, y }
+    }
+  }
+  return null
+}
+
+/**
+ * Pick where a new widget should go among `widgets`: prefer an empty slot
+ * (default then minimum size); if the board is full, make room by splitting the
+ * largest widget in half — so placement never fails. Returns the fractional
+ * geometry and, in the split case, shrinks the largest widget in place.
+ */
+export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
+  const rects = toPxRects(widgets, b)
+  let size = { ...DEFAULT_PX }
+  let slot = findFreeSlot(rects, size, b)
+  if (!slot) {
+    size = { ...MIN_PX }
+    slot = findFreeSlot(rects, size, b)
+  }
+  if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+
+  if (!widgets.length) return { fx: 0.04, fy: 0.06, fw: DEFAULT_PX.w / b.w, fh: DEFAULT_PX.h / b.h }
+
+  let largest = widgets[0]!
+  for (const w of widgets) if (w.fw * w.fh > largest.fw * largest.fh) largest = w
+  if (largest.fw * b.w >= largest.fh * b.h) {
+    const half = largest.fw / 2
+    const geom = { fx: largest.fx + half, fy: largest.fy, fw: half, fh: largest.fh }
+    largest.fw = half
+    return geom
+  }
+  const half = largest.fh / 2
+  const geom = { fx: largest.fx, fy: largest.fy + half, fw: largest.fw, fh: half }
+  largest.fh = half
+  return geom
+}
+
+/** Fractional geometry for a copy dropped at canvas pixel point `at`. */
+export function dropGeometry(at: { x: number; y: number }, b: Bounds): FracGeom {
+  const w = DEFAULT_PX.w
+  const h = DEFAULT_PX.h
+  const x = Math.max(0, Math.min(at.x - w / 2, b.w - w))
+  const y = Math.max(0, Math.min(at.y - h / 2, b.h - h))
+  return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }
+}
+
+// ---------------------------------------------------------------------------
+// Cascade resize engine
+//
+// Resizing widget A (top-left fixed, bottom-right handle) pushes the chain of
+// widgets its growing edges run into. Each pushed widget shrinks (far edge
+// fixed); once at minimum size it is displaced, pushing whatever IT touches —
+// the push cascades until it hits the screen edge, at which point A is capped.
+// The right and bottom edges are solved independently then merged.
+// ---------------------------------------------------------------------------
+
+export function cascadeResize(
+  rects: PxRect[],
+  id: string,
+  desiredW: number,
+  desiredH: number,
+  screen: Bounds
+): Map<string, PxRect> | null {
+  const orig = new Map(rects.map((r) => [r.id, { ...r }]))
+  const A = orig.get(id)
+  if (!A) return null
+  const ax = A.x
+  const ay = A.y
+  // Capture A's original dimensions so the closures below don't re-read `A`
+  // (TypeScript can't narrow a captured binding inside nested functions).
+  const aW = A.w
+  const aH = A.h
+  const newW = Math.max(MIN_PX.w, Math.min(desiredW, screen.w - ax))
+  const newH = Math.max(MIN_PX.h, Math.min(desiredH, screen.h - ay))
+
+  // Resolve the horizontal cascade for a candidate right edge `R`.
+  // Returns the resulting rects, or null if a widget is pushed off-screen.
+  function resolveRight(R: number): Map<string, PxRect> | null {
+    const work = new Map<string, PxRect>([...orig].map(([k, v]) => [k, { ...v }]))
+    const a = work.get(id)!
+    a.w = R - ax
+    // Keep A's ORIGINAL height here: the horizontal cascade must only touch
+    // widgets that share A's original rows. Using newH would let a widened-and-
+    // taller A catch a pure right-neighbour and push it down in the merge.
+    a.h = aH
+    const others = [...orig.values()].filter((r) => r.id !== id).sort((p, q) => p.x - q.x)
+    const placed: PxRect[] = [a]
+    for (const o of others) {
+      // A neighbour touching the pusher's edge is GLUED to it (follows both ways,
+      // so it grows when the pusher retreats); one with a gap is only pushed.
+      let gapMax = o.x
+      let glued: number | null = null
+      for (const p of placed) {
+        const op = orig.get(p.id)!
+        if (op.x > o.x + 0.01) continue // p must originate to the left
+        const vOverlap = o.y < p.y + p.h && o.y + o.h > p.y
+        if (!vOverlap) continue
+        const cand = p.x + p.w
+        if (Math.abs(o.x - (op.x + op.w)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
+        else if (cand > gapMax) gapMax = cand
+      }
+      const req = glued !== null ? (gapMax > o.x + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const wi = work.get(o.id)!
+      if (Math.abs(req - o.x) > 0.01) {
+        const right = o.x + o.w // far edge fixed
+        if (right - req >= MIN_PX.w - 0.01) {
+          wi.x = req
+          wi.w = right - req // shrink (or grow when glued and req < o.x)
+        } else {
+          wi.x = req
+          wi.w = MIN_PX.w // at minimum: displace
+          if (req + MIN_PX.w > screen.w + 0.5) return null
+        }
+      }
+      placed.push(wi)
+    }
+    return work
+  }
+
+  function resolveBottom(B: number): Map<string, PxRect> | null {
+    const work = new Map<string, PxRect>([...orig].map(([k, v]) => [k, { ...v }]))
+    const a = work.get(id)!
+    a.h = B - ay
+    // Keep A's ORIGINAL width here (mirror of resolveRight): the vertical cascade
+    // must only touch widgets sharing A's original columns, never a right-neighbour.
+    a.w = aW
+    const others = [...orig.values()].filter((r) => r.id !== id).sort((p, q) => p.y - q.y)
+    const placed: PxRect[] = [a]
+    for (const o of others) {
+      let gapMax = o.y
+      let glued: number | null = null
+      for (const p of placed) {
+        const op = orig.get(p.id)!
+        if (op.y > o.y + 0.01) continue
+        const hOverlap = o.x < p.x + p.w && o.x + o.w > p.x
+        if (!hOverlap) continue
+        const cand = p.y + p.h
+        if (Math.abs(o.y - (op.y + op.h)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
+        else if (cand > gapMax) gapMax = cand
+      }
+      const req = glued !== null ? (gapMax > o.y + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const wi = work.get(o.id)!
+      if (Math.abs(req - o.y) > 0.01) {
+        const bottom = o.y + o.h
+        if (bottom - req >= MIN_PX.h - 0.01) {
+          wi.y = req
+          wi.h = bottom - req
+        } else {
+          wi.y = req
+          wi.h = MIN_PX.h
+          if (req + MIN_PX.h > screen.h + 0.5) return null
+        }
+      }
+      placed.push(wi)
+    }
+    return work
+  }
+
+  // Binary-search the furthest feasible edge (feasibility is monotonic).
+  function maxFeasible(resolve: (v: number) => Map<string, PxRect> | null, lo: number, hi: number) {
+    if (resolve(hi)) return hi
+    let l = lo
+    let h = hi
+    for (let i = 0; i < 22; i++) {
+      const mid = (l + h) / 2
+      if (resolve(mid)) l = mid
+      else h = mid
+    }
+    return l
+  }
+
+  const horiz = resolveRight(maxFeasible(resolveRight, ax + MIN_PX.w, ax + newW))
+  const vert = resolveBottom(maxFeasible(resolveBottom, ay + MIN_PX.h, ay + newH))
+  if (!horiz || !vert) return null
+
+  // Merge: A takes its width from the horizontal pass, height from the vertical
+  // pass; right-pushed widgets from horiz, bottom-pushed widgets from vert.
+  const result = new Map<string, PxRect>([...orig].map(([k, v]) => [k, { ...v }]))
+  const aRes = result.get(id)!
+  aRes.w = horiz.get(id)!.w
+  aRes.h = vert.get(id)!.h
+  for (const [k, r] of horiz) {
+    if (k === id) continue
+    const o = orig.get(k)!
+    if (Math.abs(r.x - o.x) > 0.01 || Math.abs(r.w - o.w) > 0.01) {
+      const rr = result.get(k)!
+      rr.x = r.x
+      rr.w = r.w
+    }
+  }
+  for (const [k, r] of vert) {
+    if (k === id) continue
+    const o = orig.get(k)!
+    if (Math.abs(r.y - o.y) > 0.01 || Math.abs(r.h - o.h) > 0.01) {
+      const rr = result.get(k)!
+      rr.y = r.y
+      rr.h = r.h
+    }
+  }
+
+  // Final guard: reject if the merged layout overlaps anywhere.
+  const arr = [...result.values()]
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      if (overlapEps(arr[i]!, arr[j]!)) return null
+    }
+  }
+  return result
+}

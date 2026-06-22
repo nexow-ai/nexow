@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import type { Widget } from '~/composables/useDashboards'
-import { rectsOverlap, useDashboards } from '~/composables/useDashboards'
-import {
-  getActiveVersion,
-  getVersionLogs,
-  saveVersionLogs,
-  clearVersionLogs,
-  type WidgetLogEntry
-} from '~/utils/widgetDb'
+import { useDashboards } from '~/composables/useDashboards'
+import { useWidgetDrag } from '~/composables/useWidgetDrag'
+import { useWidgetLogs } from '~/composables/useWidgetLogs'
+import { useWidgetCode } from '~/composables/useWidgetCode'
+import type { MenuItem } from '~/components/ui/WidgetContextMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -36,7 +33,8 @@ const emit = defineEmits<{
 const isLocked = computed(() => props.locked || !!props.widget.locked)
 
 // Highlight this widget while its row is hovered in the library panel.
-const { highlightWidgetId, saveWidgetToLibrary } = useDashboards()
+const { highlightWidgetId } = useDashboards()
+const { saveWidgetToLibrary } = useWidgetLibrary()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
 
 // Pixel geometry derived from fractional storage + the live canvas size.
@@ -77,160 +75,39 @@ const box = computed(() =>
   maximized.value ? { x: 0, y: 0, w: props.canvasW, h: props.canvasH } : px.value
 )
 
-// True only while the user is actively dragging/resizing, so we can animate the
-// maximize/minimize toggle without the geometry transition lagging live moves.
-const interacting = ref(false)
-
-let mode: 'drag' | 'resize' | null = null
-let startX = 0
-let startY = 0
-let origX = 0
-let origY = 0
-let origW = 0
-let origH = 0
-
-function start(e: PointerEvent, next: 'drag' | 'resize') {
-  // Ignore secondary buttons so a right-click opens the menu instead of dragging.
-  if (e.button !== 0) return
-  if (isLocked.value || maximized.value) return
-  mode = next
-  interacting.value = true
-  emit('focus')
-  if (next === 'resize') emit('resizeStart')
-  startX = e.clientX
-  startY = e.clientY
-  const p = px.value
-  origX = p.x
-  origY = p.y
-  origW = p.w
-  origH = p.h
-  window.addEventListener('pointermove', onMove)
-  window.addEventListener('pointerup', onUp)
-  e.preventDefault()
-  e.stopPropagation()
-}
-
-// Other widgets as pixel rectangles (for drag collision).
-function otherRects() {
-  return props.siblings
-    .filter((s) => s.id !== props.widget.id)
-    .map((s) => ({
-      x: s.fx * props.canvasW,
-      y: s.fy * props.canvasH,
-      w: s.fw * props.canvasW,
-      h: s.fh * props.canvasH
-    }))
-}
-
-function onMove(e: PointerEvent) {
-  const cw = props.canvasW
-  const ch = props.canvasH
-  if (!cw || !ch) return
-
-  const dx = e.clientX - startX
-  const dy = e.clientY - startY
-
-  if (mode === 'drag') {
-    const others = otherRects()
-    const hits = (r: { x: number; y: number; w: number; h: number }) =>
-      others.some((o) => rectsOverlap(r, o))
-    const cur = px.value
-    const w = cur.w
-    const h = cur.h
-    // Lock inside the canvas.
-    const x = Math.min(Math.max(0, origX + dx), Math.max(0, cw - w))
-    const y = Math.min(Math.max(0, origY + dy), Math.max(0, ch - h))
-    // Prevent overlap; allow sliding along a neighbour's edge by trying each axis.
-    if (!hits({ x, y, w, h })) emit('update', { fx: x / cw, fy: y / ch })
-    else if (!hits({ x, y: cur.y, w, h })) emit('update', { fx: x / cw })
-    else if (!hits({ x: cur.x, y, w, h })) emit('update', { fy: y / ch })
-    // else: fully blocked — keep the current position.
-  } else if (mode === 'resize') {
-    // Hand the desired size to the cascade engine (which pushes neighbours).
-    emit('resize', { w: origW + dx, h: origH + dy })
-  }
-}
-
-function onUp() {
-  if (mode === 'resize') emit('resizeEnd')
-  mode = null
-  interacting.value = false
-  window.removeEventListener('pointermove', onMove)
-  window.removeEventListener('pointerup', onUp)
-}
-
-onBeforeUnmount(onUp)
-
-// Inline title editing.
-const editing = ref(false)
-const draftTitle = ref(props.widget.title)
-const titleInput = ref<HTMLInputElement | null>(null)
-
-function startEditing() {
-  if (isLocked.value) return
-  draftTitle.value = props.widget.title
-  editing.value = true
-  nextTick(() => titleInput.value?.focus())
-}
-
-function commitTitle() {
-  editing.value = false
-  const next = draftTitle.value.trim()
-  if (next && next !== props.widget.title) emit('update', { title: next })
-}
+// Pointer drag/resize interaction (collision/clamp + cascade resize live in the
+// composable). `interacting` toggles the geometry transition while moving.
+const { interacting, start } = useWidgetDrag({
+  widgetId: () => props.widget.id,
+  canvasW: () => props.canvasW,
+  canvasH: () => props.canvasH,
+  siblings: () => props.siblings,
+  blocked: () => isLocked.value || maximized.value,
+  px: () => px.value,
+  onUpdate: (patch) => emit('update', patch),
+  onResize: (size) => emit('resize', size),
+  onResizeStart: () => emit('resizeStart'),
+  onResizeEnd: () => emit('resizeEnd'),
+  onFocus: () => emit('focus')
+})
 
 // Agentic widget: 'ui' renders the active generated code, 'prompt' shows the
 // codegen / version-history / logs editor. The active code lives in IndexedDB.
 const viewMode = ref<'ui' | 'prompt'>('ui')
-const activeCode = ref('')
+const code = useWidgetCode()
+const activeCode = code.activeCode
 
-// Console output / runtime errors streamed up from WidgetRuntime. Kept here (not
-// in the runtime) so they survive when the editor unmounts the iframe; the
-// editor's Logs tab reads them via a prop. Each version owns its log history,
-// persisted in IndexedDB and reloaded when that version becomes active.
-const logs = ref<WidgetLogEntry[]>([])
-const activeVersionId = ref<string | null>(null)
-// How many recent log lines to hydrate when the widget (re)loads, so a refresh
-// keeps recent history without pulling a potentially huge backlog.
-const INITIAL_LOG_LIMIT = 100
-
-// Writes are batched: a chatty widget can emit many lines per second, so we
-// debounce the IndexedDB flush rather than persisting on every entry.
-let persistTimer: ReturnType<typeof setTimeout> | null = null
-
-async function flushLogs() {
-  if (persistTimer) {
-    clearTimeout(persistTimer)
-    persistTimer = null
-  }
-  if (activeVersionId.value) await saveVersionLogs(activeVersionId.value, logs.value)
-}
-
-function onLog(entry: WidgetLogEntry) {
-  logs.value.push(entry)
-  // Cap retained history so a chatty widget can't grow the array unbounded.
-  if (logs.value.length > 500) logs.value.splice(0, logs.value.length - 500)
-  if (!persistTimer) persistTimer = setTimeout(flushLogs, 800)
-}
-
-async function clearLogs() {
-  logs.value = []
-  if (persistTimer) {
-    clearTimeout(persistTimer)
-    persistTimer = null
-  }
-  if (activeVersionId.value) await clearVersionLogs(activeVersionId.value)
-}
+// Console output / runtime errors streamed up from WidgetRuntime, buffered + each
+// version's history persisted to IndexedDB.
+const { logs, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
 
 async function loadCode() {
   // Persist the outgoing version's buffered logs before switching away.
   await flushLogs()
-  const v = await getActiveVersion(props.widget.id)
-  activeCode.value = v?.code ?? ''
-  activeVersionId.value = v?.id ?? null
+  const vid = await code.loadCode(props.widget.id)
   // Hydrate the most recent logs for this version so a refresh keeps history;
   // the running iframe appends new lines on top.
-  logs.value = v ? await getVersionLogs(v.id, INITIAL_LOG_LIMIT) : []
+  await hydrateFor(vid)
 }
 
 // After generating or restoring a version, show the result in UI mode. A real
@@ -243,9 +120,6 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
 
 onMounted(loadCode)
 watch(() => props.widget.id, loadCode)
-
-// Don't lose logs buffered since the last debounced flush when the widget unmounts.
-onBeforeUnmount(flushLogs)
 
 // Right-click context menu (lock/unlock, show/hide header). Rendered in a
 // fixed-position overlay so the widget's `overflow-hidden` can't clip it.
@@ -276,15 +150,6 @@ function requestRemove() {
 
 // Full action list for the right-click menu — mirrors every header control plus
 // the per-widget lock / header toggles.
-interface MenuItem {
-  key: string
-  label: string
-  icon: string
-  danger?: boolean
-  separated?: boolean
-  run: () => void
-}
-
 const menuItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = [
     {
@@ -326,22 +191,6 @@ const menuItems = computed<MenuItem[]>(() => {
   }
   return items
 })
-
-function runItem(item: MenuItem) {
-  menuOpen.value = false
-  item.run()
-}
-
-function onMenuKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') menuOpen.value = false
-}
-
-watch(menuOpen, (open) => {
-  if (open) window.addEventListener('keydown', onMenuKey)
-  else window.removeEventListener('keydown', onMenuKey)
-})
-
-onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
 </script>
 
 <template>
@@ -376,21 +225,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
       ]"
       @pointerdown="start($event, 'drag')"
     >
-      <input
-        v-if="editing"
-        ref="titleInput"
-        v-model="draftTitle"
-        class="w-full bg-transparent text-sm font-medium text-highlighted outline-none"
-        @pointerdown.stop
-        @keydown.enter.prevent="commitTitle"
-        @keydown.esc.prevent="editing = false"
-        @blur="commitTitle"
-      >
-      <span
-        v-else
-        class="truncate text-sm font-medium text-highlighted"
-        @dblclick.stop="startEditing"
-      >{{ widget.title }}</span>
+      <EditableLabel
+        :model-value="widget.title"
+        :editable="!isLocked"
+        @update:model-value="emit('update', { title: $event })"
+      />
 
       <!-- Controls fade in only while the widget is hovered (matching the close
            cross), keeping the header clean at rest. -->
@@ -417,34 +256,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
           @pointerdown.stop
           @click="toggleMaximize"
         />
-        <!-- The cross and the (locked) unlock button swap with the same icon-pop
-             animation as the screen tabs: unlocking morphs the lock into the cross. -->
-        <Transition name="icon-pop" mode="out-in">
-          <UButton
-            v-if="!isLocked"
-            key="close"
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            aria-label="Remove widget"
-            @pointerdown.stop
-            @click="requestRemove"
-          />
-          <UButton
-            v-else-if="widget.locked"
-            key="unlock"
-            icon="i-lucide-lock"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            aria-label="Unlock widget"
-            @pointerdown.stop
-            @click="emit('toggleLock')"
-          />
-        </Transition>
+        <!-- The cross (remove) and the per-widget unlock button swap with the
+             icon-pop animation: shows close when unlocked, the lock when this
+             widget is individually locked. -->
+        <LockCloseButton
+          v-if="!isLocked || widget.locked"
+          :locked="!!widget.locked"
+          :closable="!isLocked"
+          close-label="Remove widget"
+          unlock-label="Unlock widget"
+          @close="requestRemove"
+          @unlock="emit('toggleLock')"
+        />
       </div>
     </div>
 
@@ -453,8 +276,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
       <WidgetPromptPanel
         v-if="viewMode === 'prompt'"
         :widget-id="widget.id"
+        :widget-title="widget.title"
         :logs="logs"
         @generated="onGenerated"
+        @rename="emit('update', { title: $event })"
         @clear-logs="clearLogs"
       />
       <WidgetRuntime
@@ -491,34 +316,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
       </svg>
     </div>
 
-    <!-- Right-click context menu. Teleported + fixed so it escapes overflow
-         clipping and is positioned in viewport coordinates. -->
-    <Teleport to="body">
-      <div
-        v-if="menuOpen"
-        class="fixed inset-0 z-[100]"
-        @pointerdown="menuOpen = false"
-        @contextmenu.prevent="menuOpen = false"
-      >
-        <div
-          class="absolute min-w-44 rounded-lg border border-default bg-elevated p-1 shadow-lg backdrop-blur-sm"
-          :style="{ left: `${menuX}px`, top: `${menuY}px` }"
-          @pointerdown.stop
-          @contextmenu.prevent.stop
-        >
-          <template v-for="item in menuItems" :key="item.key">
-            <div v-if="item.separated" class="my-1 border-t border-default/60" />
-            <button
-              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
-              :class="item.danger ? 'text-error hover:bg-error/10' : 'text-highlighted hover:bg-default/60'"
-              @click="runItem(item)"
-            >
-              <UIcon :name="item.icon" class="size-4" :class="item.danger ? 'text-error' : 'text-muted'" />
-              {{ item.label }}
-            </button>
-          </template>
-        </div>
-      </div>
-    </Teleport>
+    <!-- Right-click context menu (teleported + fixed). -->
+    <WidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="menuOpen = false" />
   </div>
 </template>

@@ -1,0 +1,177 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import {
+  cascadeResize,
+  dropGeometry,
+  findFreeSlot,
+  nextSlotGeometry,
+  overlapEps,
+  rectsOverlap,
+  toPxRects,
+  DEFAULT_PX,
+  MIN_PX,
+  type PxRect
+} from '~/utils/layout'
+
+const r = (x: number, y: number, w: number, h: number) => ({ x, y, w, h })
+const pr = (id: string, x: number, y: number, w: number, h: number): PxRect => ({ id, x, y, w, h })
+
+/** Assert no two rectangles in a cascade result overlap. */
+function expectNoOverlaps(result: Map<string, PxRect>) {
+  const arr = [...result.values()]
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      expect(overlapEps(arr[i]!, arr[j]!), `${arr[i]!.id} overlaps ${arr[j]!.id}`).toBe(false)
+    }
+  }
+}
+
+describe('rectsOverlap', () => {
+  it('detects overlap, separation, and treats touching edges as non-overlapping', () => {
+    expect(rectsOverlap(r(0, 0, 10, 10), r(5, 5, 10, 10))).toBe(true)
+    expect(rectsOverlap(r(0, 0, 10, 10), r(20, 0, 10, 10))).toBe(false)
+    expect(rectsOverlap(r(0, 0, 10, 10), r(10, 0, 10, 10))).toBe(false) // shared edge
+    expect(rectsOverlap(r(0, 0, 100, 100), r(40, 40, 10, 10))).toBe(true) // containment
+  })
+
+  it('is symmetric', () => {
+    const a = r(0, 0, 10, 10)
+    const b = r(5, 5, 10, 10)
+    expect(rectsOverlap(a, b)).toBe(rectsOverlap(b, a))
+  })
+})
+
+describe('overlapEps', () => {
+  it('ignores sub-pixel touching within the epsilon', () => {
+    // 0.3px overlap is within the default 0.5 epsilon → treated as not overlapping.
+    expect(overlapEps(pr('a', 0, 0, 10, 10), pr('b', 9.7, 0, 10, 10))).toBe(false)
+    // 1px overlap exceeds epsilon → overlapping.
+    expect(overlapEps(pr('a', 0, 0, 10, 10), pr('b', 9, 0, 10, 10))).toBe(true)
+  })
+})
+
+describe('toPxRects', () => {
+  it('projects fractional geometry into pixels against the bounds', () => {
+    const out = toPxRects([{ fx: 0.5, fy: 0.25, fw: 0.5, fh: 0.5 }], { w: 1000, h: 800 })
+    expect(out[0]).toEqual({ x: 500, y: 200, w: 500, h: 400 })
+  })
+})
+
+describe('findFreeSlot', () => {
+  it('returns the first margin position on an empty canvas', () => {
+    expect(findFreeSlot([], { w: 400, h: 300 }, { w: 1000, h: 800 })).toEqual({ x: 24, y: 24 })
+  })
+
+  it('skips occupied space and finds the next free slot', () => {
+    // Block the top-left so the default scan must move past it.
+    const occupied = [r(0, 0, 400, 400)]
+    const slot = findFreeSlot(occupied, { w: 200, h: 100 }, { w: 1000, h: 800 })
+    expect(slot).not.toBeNull()
+    expect(rectsOverlap({ ...slot!, w: 200, h: 100 }, occupied[0]!)).toBe(false)
+  })
+
+  it('returns null when nothing fits', () => {
+    const occupied = [r(0, 0, 1000, 800)]
+    expect(findFreeSlot(occupied, { w: 200, h: 100 }, { w: 1000, h: 800 })).toBeNull()
+  })
+})
+
+describe('dropGeometry', () => {
+  it('centers a default-sized widget on the drop point', () => {
+    const g = dropGeometry({ x: 500, y: 400 }, { w: 1000, h: 800 })
+    expect(g.fx * 1000).toBeCloseTo(500 - DEFAULT_PX.w / 2)
+    expect(g.fy * 800).toBeCloseTo(400 - DEFAULT_PX.h / 2)
+    expect(g.fw * 1000).toBeCloseTo(DEFAULT_PX.w)
+  })
+
+  it('clamps so the widget stays fully inside the canvas', () => {
+    const g = dropGeometry({ x: 0, y: 0 }, { w: 1000, h: 800 })
+    expect(g.fx).toBe(0)
+    expect(g.fy).toBe(0)
+    const g2 = dropGeometry({ x: 9999, y: 9999 }, { w: 1000, h: 800 })
+    expect(g2.fx * 1000).toBeCloseTo(1000 - DEFAULT_PX.w)
+    expect(g2.fy * 800).toBeCloseTo(800 - DEFAULT_PX.h)
+  })
+})
+
+describe('nextSlotGeometry', () => {
+  const bounds = { w: 1000, h: 800 }
+
+  it('places a default-sized widget in the first free slot', () => {
+    const g = nextSlotGeometry([], bounds)
+    expect(g.fx * bounds.w).toBeCloseTo(24)
+    expect(g.fw * bounds.w).toBeCloseTo(DEFAULT_PX.w)
+    expect(g.fh * bounds.h).toBeCloseTo(DEFAULT_PX.h)
+  })
+
+  it('splits the largest widget in half horizontally when the board is full', () => {
+    // One widget fills the whole canvas: no free slot at default or min size.
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    const g = nextSlotGeometry(full, bounds)
+    // Largest is wider-than-tall in px (1000 >= 800) → split on the X axis.
+    expect(g).toEqual({ fx: 0.5, fy: 0, fw: 0.5, fh: 1 })
+    // The largest widget is shrunk in place to make room.
+    expect(full[0]!.fw).toBe(0.5)
+  })
+
+  it('splits vertically when the largest widget is taller than wide', () => {
+    // Portrait canvas: a full widget is 600px wide × 800px tall (taller than
+    // wide) so the split goes on the Y axis.
+    const portrait = { w: 600, h: 800 }
+    const widgets = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    const g = nextSlotGeometry(widgets, portrait)
+    expect(g).toEqual({ fx: 0, fy: 0.5, fw: 1, fh: 0.5 })
+    expect(widgets[0]!.fh).toBe(0.5)
+  })
+})
+
+describe('cascadeResize', () => {
+  const screen = { w: 1000, h: 800 }
+
+  it('grows a lone widget toward the desired size', () => {
+    const rects = [pr('A', 0, 0, MIN_PX.w, MIN_PX.h)]
+    const out = cascadeResize(rects, 'A', 400, 300, screen)!
+    expect(out).not.toBeNull()
+    expect(out.get('A')!.w).toBeCloseTo(400)
+    expect(out.get('A')!.h).toBeCloseTo(300)
+  })
+
+  it('caps growth at the screen edge', () => {
+    const rects = [pr('A', 800, 600, MIN_PX.w, MIN_PX.h)]
+    const out = cascadeResize(rects, 'A', 5000, 5000, screen)!
+    expect(out.get('A')!.x + out.get('A')!.w).toBeLessThanOrEqual(screen.w + 0.5)
+    expect(out.get('A')!.y + out.get('A')!.h).toBeLessThanOrEqual(screen.h + 0.5)
+  })
+
+  it('pushes and shrinks a glued right-neighbour, leaving no overlap', () => {
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 200, 0, 200, 200)]
+    const out = cascadeResize(rects, 'A', 300, 200, screen)!
+    expect(out).not.toBeNull()
+    expect(out.get('A')!.w).toBeGreaterThan(200) // A grew
+    expect(out.get('B')!.x).toBeGreaterThan(200) // B was pushed right
+    expect(out.get('B')!.w).toBeGreaterThanOrEqual(MIN_PX.w) // never below minimum
+    expectNoOverlaps(out)
+  })
+
+  it('leaves a widget in a different row untouched', () => {
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 0, 400, 200, 200)]
+    const out = cascadeResize(rects, 'A', 300, 250, screen)!
+    expect(out.get('B')).toEqual(rects[1]) // B unchanged
+    expectNoOverlaps(out)
+  })
+
+  it('returns null for an unknown widget id', () => {
+    expect(cascadeResize([pr('A', 0, 0, 200, 200)], 'missing', 300, 300, screen)).toBeNull()
+  })
+
+  it('never produces overlaps across a denser layout', () => {
+    const rects = [
+      pr('A', 0, 0, 200, 200),
+      pr('B', 200, 0, 200, 200),
+      pr('C', 400, 0, 200, 200),
+      pr('D', 0, 200, 200, 200)
+    ]
+    const out = cascadeResize(rects, 'A', 360, 360, screen)
+    if (out) expectNoOverlaps(out)
+  })
+})

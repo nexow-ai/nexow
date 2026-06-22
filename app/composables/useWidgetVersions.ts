@@ -1,0 +1,150 @@
+// useWidgetVersions — owns a widget's prompt/code version state and the actions
+// that mutate it (generate / restore / save / update). Extracted verbatim from
+// WidgetPromptPanel.vue so the panel can stay focused on layout.
+//
+// The composable deliberately does NOT emit: actions return small result flags
+// (e.g. `{ savedVersion }`) and the host component maps those onto its own
+// `generated` / `clearLogs` emits. The host still owns the editor draft
+// (`codeDraft`) and passes it into the actions that need it, so the modified
+// check and saves operate on the live editor contents.
+
+import type { ComputedRef, Ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useWidgetAI } from '~/composables/useWidgetAI'
+import { useConnectors } from '~/composables/useConnectors'
+import {
+  addVersion,
+  getWidgetRecord,
+  setActiveVersion,
+  updateVersionCode,
+  type WidgetRecord,
+  type WidgetVersion
+} from '~/utils/widgetDb'
+
+export interface UseWidgetVersions {
+  /** Raw record (versions + activeVersionId) for the current widget, or null. */
+  record: Ref<WidgetRecord | null>
+  /** The currently active version, or null if none generated yet. */
+  activeVersion: ComputedRef<WidgetVersion | null>
+  /** True before the widget has any generated version (its first prompt). */
+  isFirstPrompt: ComputedRef<boolean>
+  /** Versions newest-first, for history display. */
+  history: ComputedRef<WidgetVersion[]>
+  /** True while a generation request is streaming. */
+  generating: Ref<boolean>
+  /** The generated code as it streams in (for a live preview). */
+  streamedCode: Ref<string>
+  /** The last generation error message, or null. */
+  error: Ref<string | null>
+  /** Whether the given editor draft differs from the active version's code. */
+  isModified(codeDraft: string): boolean
+  /** Reload the record from IndexedDB; returns the active version's code. */
+  refresh(): Promise<string>
+  /** Generate a new version from a prompt; resolves to a result flag or null on failure. */
+  generate(promptText: string): Promise<{ savedVersion: boolean } | null>
+  /** Derive a short title from a prompt (empty string on failure). */
+  generateTitle(promptText: string): Promise<string>
+  /** Roll back to a previous version (sets it active). */
+  restore(versionId: string): Promise<void>
+  /** Append the draft as a new version (if changed). Returns whether it saved. */
+  saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null>
+  /** Overwrite the active version's code in place (no new history entry). */
+  updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null>
+}
+
+export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
+  // One AI instance owns the whole generation lifecycle; the panel reads its
+  // streaming state (generating / streamedCode / error) through this composable
+  // so the live preview reflects the request this composable actually drives.
+  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI()
+  const { providerInfo } = useConnectors()
+
+  const record = ref<WidgetRecord | null>(null)
+
+  const activeVersion = computed<WidgetVersion | null>(() => {
+    const r = record.value
+    if (!r || !r.activeVersionId) return null
+    return r.versions.find((v) => v.id === r.activeVersionId) ?? null
+  })
+
+  // No versions yet → this is the widget's very first prompt.
+  const isFirstPrompt = computed(() => !record.value?.versions.length)
+
+  // Newest first for display.
+  const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
+
+  // The editor has unsaved changes vs. the active version's stored code.
+  function isModified(codeDraft: string): boolean {
+    return codeDraft !== (activeVersion.value?.code ?? '')
+  }
+
+  async function refresh(): Promise<string> {
+    record.value = (await getWidgetRecord(widgetId())) ?? null
+    return activeVersion.value?.code ?? ''
+  }
+
+  async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
+    const text = promptText.trim()
+    if (!text) return null
+    try {
+      const code = await generateCode({
+        prompt: text,
+        previousCode: activeVersion.value?.code,
+        history: record.value?.versions.map((v) => ({ prompt: v.prompt })),
+        providers: providerInfo()
+      })
+      await addVersion(widgetId(), {
+        prompt: text,
+        code,
+        parentId: record.value?.activeVersionId ?? undefined
+      })
+      await refresh()
+      return { savedVersion: true }
+    } catch {
+      // error surfaced via useWidgetAI().error in the host
+      return null
+    }
+  }
+
+  async function restore(versionId: string): Promise<void> {
+    await setActiveVersion(widgetId(), versionId)
+    await refresh()
+  }
+
+  async function saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
+    if (!codeDraft.trim() || !isModified(codeDraft)) return null
+    await addVersion(widgetId(), {
+      prompt: activeVersion.value?.prompt ?? '(manual edit)',
+      code: codeDraft,
+      parentId: record.value?.activeVersionId ?? undefined
+    })
+    await refresh()
+    return { savedVersion: true }
+  }
+
+  // Overwrite the active version's code in place (no new history entry).
+  async function updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
+    const versionId = record.value?.activeVersionId
+    if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
+    await updateVersionCode(widgetId(), versionId, codeDraft)
+    await refresh()
+    return { savedVersion: true }
+  }
+
+  return {
+    record,
+    activeVersion,
+    isFirstPrompt,
+    history,
+    generating,
+    streamedCode,
+    error,
+    isModified,
+    refresh,
+    generate,
+    generateTitle,
+    restore,
+    saveCode,
+    updateCurrent
+  }
+}
