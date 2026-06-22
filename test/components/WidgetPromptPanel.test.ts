@@ -9,33 +9,41 @@ import WidgetPromptPanel from '~/components/WidgetPromptPanel.vue'
 // stand-in so we can assert which actions fire without touching IndexedDB.
 const record = ref<any>(null)
 const activeVersion = ref<any>(null)
+const isFirstPrompt = ref(false)
 const history = ref<any[]>([])
 const refresh = vi.fn(async () => '')
 const generate = vi.fn(async () => ({ savedVersion: true }))
+const generateTitle = vi.fn(async () => 'BTC Candles')
 const restore = vi.fn(async () => {})
 const saveCode = vi.fn(async () => ({ savedVersion: true }))
 const updateCurrent = vi.fn(async () => ({ savedVersion: true }))
 const isModified = vi.fn(() => false)
 
+// AI streaming state — the panel reads generating/streamedCode/error through
+// useWidgetVersions (which re-exposes them); the live-preview branch keys off them.
+const generating = ref(false)
+const streamedCode = ref('')
+const error = ref<string | null>(null)
+
 vi.mock('~/composables/useWidgetVersions', () => ({
   useWidgetVersions: vi.fn(() => ({
     record,
     activeVersion: computed(() => activeVersion.value),
+    isFirstPrompt: computed(() => isFirstPrompt.value),
     history: computed(() => history.value),
+    generating,
+    streamedCode,
+    error,
     isModified,
     refresh,
     generate,
+    generateTitle,
     restore,
     saveCode,
     updateCurrent
   }))
 }))
 
-// AI streaming state — the panel reads generating/streamedCode/error for the
-// live-preview branch; the actual generation goes through useWidgetVersions.
-const generating = ref(false)
-const streamedCode = ref('')
-const error = ref<string | null>(null)
 vi.mock('~/composables/useWidgetAI', () => ({
   useWidgetAI: vi.fn(() => ({ generating, streamedCode, error, generate: vi.fn() }))
 }))
@@ -57,17 +65,19 @@ const stubs = {
 beforeEach(() => {
   record.value = null
   activeVersion.value = null
+  isFirstPrompt.value = false
   history.value = []
   generating.value = false
   streamedCode.value = ''
   error.value = null
   vi.clearAllMocks()
+  generateTitle.mockResolvedValue('BTC Candles')
   isModified.mockReturnValue(false)
 })
 
-async function mount() {
+async function mount(props: Record<string, unknown> = {}) {
   return mountSuspended(WidgetPromptPanel, {
-    props: { widgetId: 'w1', logs: [] },
+    props: { widgetId: 'w1', widgetTitle: 'Widget 1', logs: [], ...props },
     global: { stubs }
   })
 }
@@ -92,6 +102,44 @@ describe('WidgetPromptPanel', () => {
     expect(genBtn).toBeTruthy()
     await genBtn!.trigger('click')
     expect(generate).toHaveBeenCalledWith('btc candlestick chart')
+  })
+
+  it('auto-names on the first prompt when the title is still the default, before generating', async () => {
+    isFirstPrompt.value = true
+    const wrapper = await mount({ widgetTitle: 'Widget 1' })
+    await wrapper.find('textarea').setValue('btc candlestick chart')
+    const genBtn = wrapper.findAll('button').find((b) => /generate/i.test(b.text()))
+    await genBtn!.trigger('click')
+    await new Promise((r) => setTimeout(r))
+
+    expect(generateTitle).toHaveBeenCalledWith('btc candlestick chart')
+    expect(wrapper.emitted('rename')?.[0]).toEqual(['BTC Candles'])
+    expect(generate).toHaveBeenCalledWith('btc candlestick chart')
+  })
+
+  it('does not auto-name when the widget already has a custom title', async () => {
+    isFirstPrompt.value = true
+    const wrapper = await mount({ widgetTitle: 'My Custom Name' })
+    await wrapper.find('textarea').setValue('btc candlestick chart')
+    const genBtn = wrapper.findAll('button').find((b) => /generate/i.test(b.text()))
+    await genBtn!.trigger('click')
+    await new Promise((r) => setTimeout(r))
+
+    expect(generateTitle).not.toHaveBeenCalled()
+    expect(wrapper.emitted('rename')).toBeFalsy()
+    expect(generate).toHaveBeenCalledWith('btc candlestick chart')
+  })
+
+  it('does not auto-name on later prompts even with a default title', async () => {
+    isFirstPrompt.value = false
+    const wrapper = await mount({ widgetTitle: 'Widget 1' })
+    await wrapper.find('textarea').setValue('add a moving average')
+    const genBtn = wrapper.findAll('button').find((b) => /generate/i.test(b.text()))
+    await genBtn!.trigger('click')
+    await new Promise((r) => setTimeout(r))
+
+    expect(generateTitle).not.toHaveBeenCalled()
+    expect(wrapper.emitted('rename')).toBeFalsy()
   })
 
   it('switching to the Logs tab renders the log panel and bubbles clear as clearLogs', async () => {

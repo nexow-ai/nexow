@@ -276,8 +276,10 @@ const menuItems = computed<MenuItem[]>(() => {
       <WidgetPromptPanel
         v-if="viewMode === 'prompt'"
         :widget-id="widget.id"
+        :widget-title="widget.title"
         :logs="logs"
         @generated="onGenerated"
+        @rename="emit('update', { title: $event })"
         @clear-logs="clearLogs"
       />
       <WidgetRuntime

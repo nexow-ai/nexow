@@ -20,8 +20,9 @@ vi.mock('~/utils/widgetDb', () => ({
 }))
 
 const generateCode = vi.fn()
+const generateTitle = vi.fn()
 vi.mock('~/composables/useWidgetAI', () => ({
-  useWidgetAI: () => ({ generate: generateCode })
+  useWidgetAI: () => ({ generate: generateCode, generateTitle })
 }))
 
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
@@ -52,7 +53,24 @@ describe('useWidgetVersions', () => {
     mockSetActive.mockReset().mockResolvedValue(undefined)
     mockUpdateCode.mockReset().mockResolvedValue(undefined)
     generateCode.mockReset().mockResolvedValue('GENERATED')
+    generateTitle.mockReset().mockResolvedValue('Some Title')
     providerInfo.mockClear()
+  })
+
+  it('exposes generateTitle from the AI composable', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+    const title = await v.generateTitle('a btc chart')
+    expect(generateTitle).toHaveBeenCalledWith('a btc chart')
+    expect(title).toBe('Some Title')
+  })
+
+  it('isFirstPrompt is true only before any version exists', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    // Before loading a record there are no versions yet.
+    expect(v.isFirstPrompt.value).toBe(true)
+    await v.refresh()
+    expect(v.isFirstPrompt.value).toBe(false)
   })
 
   it('refresh loads the record and exposes the active version + reversed history', async () => {

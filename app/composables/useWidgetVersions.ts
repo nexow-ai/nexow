@@ -26,14 +26,24 @@ export interface UseWidgetVersions {
   record: Ref<WidgetRecord | null>
   /** The currently active version, or null if none generated yet. */
   activeVersion: ComputedRef<WidgetVersion | null>
+  /** True before the widget has any generated version (its first prompt). */
+  isFirstPrompt: ComputedRef<boolean>
   /** Versions newest-first, for history display. */
   history: ComputedRef<WidgetVersion[]>
+  /** True while a generation request is streaming. */
+  generating: Ref<boolean>
+  /** The generated code as it streams in (for a live preview). */
+  streamedCode: Ref<string>
+  /** The last generation error message, or null. */
+  error: Ref<string | null>
   /** Whether the given editor draft differs from the active version's code. */
   isModified(codeDraft: string): boolean
   /** Reload the record from IndexedDB; returns the active version's code. */
   refresh(): Promise<string>
   /** Generate a new version from a prompt; resolves to a result flag or null on failure. */
   generate(promptText: string): Promise<{ savedVersion: boolean } | null>
+  /** Derive a short title from a prompt (empty string on failure). */
+  generateTitle(promptText: string): Promise<string>
   /** Roll back to a previous version (sets it active). */
   restore(versionId: string): Promise<void>
   /** Append the draft as a new version (if changed). Returns whether it saved. */
@@ -43,7 +53,10 @@ export interface UseWidgetVersions {
 }
 
 export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
-  const { generate: generateCode } = useWidgetAI()
+  // One AI instance owns the whole generation lifecycle; the panel reads its
+  // streaming state (generating / streamedCode / error) through this composable
+  // so the live preview reflects the request this composable actually drives.
+  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI()
   const { providerInfo } = useConnectors()
 
   const record = ref<WidgetRecord | null>(null)
@@ -53,6 +66,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     if (!r || !r.activeVersionId) return null
     return r.versions.find((v) => v.id === r.activeVersionId) ?? null
   })
+
+  // No versions yet → this is the widget's very first prompt.
+  const isFirstPrompt = computed(() => !record.value?.versions.length)
 
   // Newest first for display.
   const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
@@ -118,10 +134,15 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   return {
     record,
     activeVersion,
+    isFirstPrompt,
     history,
+    generating,
+    streamedCode,
+    error,
     isModified,
     refresh,
     generate,
+    generateTitle,
     restore,
     saveCode,
     updateCurrent

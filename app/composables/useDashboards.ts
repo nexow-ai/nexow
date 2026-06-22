@@ -51,6 +51,19 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 11)
 }
 
+/** The placeholder name a freshly-added widget gets (e.g. "Widget 3"). */
+function defaultWidgetTitle(index: number): string {
+  return `Widget ${index}`
+}
+
+/**
+ * True when a title is still the auto-assigned "Widget N" placeholder — i.e. the
+ * user hasn't named it. Used to decide whether to auto-name on the first prompt.
+ */
+export function isDefaultWidgetTitle(title: string): boolean {
+  return /^Widget \d+$/.test(title.trim())
+}
+
 function createDashboard(name: string): Dashboard {
   return { id: uid(), name, widgets: [] }
 }
@@ -172,7 +185,7 @@ export function useDashboards() {
   function addWidget(dashboardId?: string): boolean {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return false
-    const title = `Widget ${d.widgets.length + 1}`
+    const title = defaultWidgetTitle(d.widgets.length + 1)
     d.widgets.push({ id: uid(), title, ...nextSlotGeometry(d.widgets, bounds()) })
     return true
   }

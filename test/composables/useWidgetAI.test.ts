@@ -89,3 +89,54 @@ describe('useWidgetAI.generate', () => {
     expect(ai.error.value).toBeNull()
   })
 })
+
+describe('useWidgetAI.generateTitle', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('posts the prompt and returns the trimmed title from the JSON response', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ title: '  BTC Candles  ' })
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { generateTitle } = useWidgetAI()
+
+    const title = await generateTitle('a btc candlestick chart')
+
+    expect(title).toBe('BTC Candles')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/widgets/title',
+      expect.objectContaining({ method: 'POST' })
+    )
+    const body = JSON.parse((fetchMock.mock.calls[0]![1] as any).body)
+    expect(body).toEqual({ prompt: 'a btc candlestick chart' })
+  })
+
+  it('returns an empty string without fetching when the prompt is blank', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { generateTitle } = useWidgetAI()
+
+    expect(await generateTitle('   ')).toBe('')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns an empty string on a non-ok response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })))
+    const { generateTitle } = useWidgetAI()
+    expect(await generateTitle('x')).toBe('')
+  })
+
+  it('returns an empty string when the request throws', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('network down')
+      })
+    )
+    const { generateTitle } = useWidgetAI()
+    expect(await generateTitle('x')).toBe('')
+  })
+})

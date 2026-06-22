@@ -1,29 +1,41 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useWidgetAI } from '~/composables/useWidgetAI'
 import { useConnectors } from '~/composables/useConnectors'
+import { isDefaultWidgetTitle } from '~/composables/useDashboards'
 import { useWidgetVersions } from '~/composables/useWidgetVersions'
 import { type WidgetLogEntry } from '~/utils/widgetDb'
 
-const props = withDefaults(defineProps<{ widgetId: string; logs?: WidgetLogEntry[] }>(), {
-  logs: () => []
-})
+const props = withDefaults(
+  defineProps<{ widgetId: string; widgetTitle: string; logs?: WidgetLogEntry[] }>(),
+  { logs: () => [] }
+)
 // `savedVersion` distinguishes a real code change (new version) from a plain
 // restore, so the host only snapshots the widget to the library when it changed.
-const emit = defineEmits<{ generated: [opts?: { savedVersion?: boolean }]; clearLogs: [] }>()
+// `rename` carries an auto-generated title back to the host on the first prompt.
+const emit = defineEmits<{
+  generated: [opts?: { savedVersion?: boolean }]
+  rename: [title: string]
+  clearLogs: []
+}>()
 
-const { generating, streamedCode, error, generate } = useWidgetAI()
 const { ensureLoaded } = useConnectors()
 
 // Version state + actions live in the composable; the panel keeps the UI refs
 // (active tab, code-mode, prompt text, editor draft) and does the emitting.
+// generating / streamedCode / error come from the SAME composable that runs the
+// generation, so the loader + live streaming preview stay wired to it.
 const versions = useWidgetVersions(() => props.widgetId)
-const { record, activeVersion, history } = versions
+const { record, activeVersion, isFirstPrompt, history, generating, streamedCode, error } = versions
 
 const tab = ref<'prompt' | 'code' | 'logs'>('prompt')
 const codeMode = ref<'view' | 'edit'>('view')
 const promptText = ref('')
 const codeDraft = ref('')
+
+// True while we're deriving an automatic title (before code generation starts),
+// so the button keeps its loading state across both async steps.
+const naming = ref(false)
+const busy = computed(() => generating.value || naming.value)
 
 // Prompt/Code tab buttons (Logs is rendered separately so it can carry the
 // error-count chip).
@@ -47,8 +59,25 @@ onMounted(() => {
 })
 
 async function onGenerate() {
-  if (generating.value) return
-  const result = await versions.generate(promptText.value)
+  if (busy.value) return
+  const text = promptText.value.trim()
+  if (!text) return
+
+  // On the widget's first prompt, if it still carries the default "Widget N"
+  // name, derive a short title from the prompt and apply it BEFORE codegen — so
+  // the rename is visible while the code streams in. The user can rename anytime;
+  // a custom name is left untouched, and later prompts never auto-rename.
+  if (isFirstPrompt.value && isDefaultWidgetTitle(props.widgetTitle)) {
+    naming.value = true
+    try {
+      const title = await versions.generateTitle(text)
+      if (title) emit('rename', title)
+    } finally {
+      naming.value = false
+    }
+  }
+
+  const result = await versions.generate(text)
   if (!result) return
   promptText.value = ''
   codeDraft.value = activeVersion.value?.code ?? ''
@@ -100,7 +129,7 @@ async function onUpdateCurrent() {
     <template v-if="tab === 'prompt'">
       <textarea
         v-model="promptText"
-        :disabled="generating"
+        :disabled="busy"
         placeholder="Describe the widget — e.g. 'BTC/USDT 1h candlestick chart with a 20-period moving average'"
         class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
         @keydown.enter.meta.prevent="onGenerate"
@@ -110,7 +139,7 @@ async function onUpdateCurrent() {
         <UButton
           size="xs"
           color="primary"
-          :loading="generating"
+          :loading="busy"
           :disabled="!promptText.trim()"
           :label="activeVersion ? 'Regenerate' : 'Generate'"
           icon="i-lucide-wand-sparkles"
