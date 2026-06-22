@@ -5,6 +5,7 @@ import { useDashboards } from '~/composables/useDashboards'
 import { useWidgetDrag } from '~/composables/useWidgetDrag'
 import { useWidgetLogs } from '~/composables/useWidgetLogs'
 import { useWidgetCode } from '~/composables/useWidgetCode'
+import { useLinkPick } from '~/composables/useLinkPick'
 
 const props = withDefaults(
   defineProps<{
@@ -23,6 +24,8 @@ const emit = defineEmits<{
   resize: [size: { w: number; h: number }]
   resizeStart: []
   resizeEnd: []
+  dragStart: []
+  dragEnd: []
   remove: []
   focus: []
   toggleLock: []
@@ -35,6 +38,7 @@ const isLocked = computed(() => props.locked || !!props.widget.locked)
 // Highlight this widget while its row is hovered in the library panel.
 const { highlightWidgetId } = useDashboards()
 const { saveWidgetToLibrary } = useWidgetLibrary()
+const { kbdsFor } = useShortcutConfig()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
 
 // Pixel geometry derived from fractional storage + the live canvas size.
@@ -86,6 +90,8 @@ const { interacting, start } = useWidgetDrag({
   px: () => px.value,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
+  onDragStart: () => emit('dragStart'),
+  onDragEnd: () => emit('dragEnd'),
   onResizeStart: () => emit('resizeStart'),
   onResizeEnd: () => emit('resizeEnd'),
   onFocus: () => emit('focus')
@@ -96,6 +102,42 @@ const { interacting, start } = useWidgetDrag({
 const viewMode = ref<'ui' | 'prompt'>('ui')
 const code = useWidgetCode()
 const activeCode = code.activeCode
+
+// ---- Linking gestures (context-menu "Link to…" + drag from the link handle) ----
+// Both pick a target widget on the canvas; when THIS widget is the source and a
+// target is chosen, open its Links tab prefilled with that target.
+const linkPick = useLinkPick()
+const isPickSource = computed(() => linkPick.sourceId.value === props.widget.id)
+const pickTargetable = computed(
+  () => !!linkPick.sourceId.value && !isPickSource.value && !isLocked.value
+)
+// True while THIS widget is the one being dragged from (for the port highlight).
+const linkDragging = computed(() => linkPick.dragging.value && isPickSource.value)
+const linkTargetId = ref<string | undefined>(undefined)
+
+watch(
+  () => linkPick.targetId.value,
+  (tid) => {
+    if (tid && isPickSource.value) {
+      linkTargetId.value = tid
+      viewMode.value = 'prompt'
+      linkPick.reset()
+    }
+  }
+)
+
+function startLinking() {
+  linkPick.start(props.widget.id)
+}
+// Drag from the bottom rhombus port: just start the drag. The canvas takes over
+// from here — it shows a pointer-capturing overlay (so widget iframes can't
+// swallow the move/up events) and resolves the drop target by geometry.
+function onLinkPortDown(e: PointerEvent) {
+  if (isLocked.value) return
+  e.preventDefault()
+  e.stopPropagation()
+  linkPick.startDrag(props.widget.id, e.clientX, e.clientY)
+}
 
 // Console output / runtime errors streamed up from WidgetRuntime, buffered + each
 // version's history persisted to IndexedDB.
@@ -120,6 +162,33 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
 
 onMounted(loadCode)
 watch(() => props.widget.id, loadCode)
+
+// Keyboard shortcut actions dispatched by useAppShortcuts.
+const { registerHandler, unregisterHandler } = useWidgetFocus()
+
+function handleShortcutAction(action: import('~/composables/useWidgetFocus').WidgetAction) {
+  switch (action) {
+    case 'toggle-edit':
+      if (!isLocked.value) viewMode.value = viewMode.value === 'prompt' ? 'ui' : 'prompt'
+      break
+    case 'toggle-maximize':
+      toggleMaximize()
+      break
+    case 'toggle-header':
+      emit('toggleHeader')
+      break
+    case 'remove':
+      if (!isLocked.value) requestRemove()
+      break
+  }
+}
+
+onMounted(() => registerHandler(props.widget.id, handleShortcutAction))
+onBeforeUnmount(() => unregisterHandler(props.widget.id))
+watch(() => props.widget.id, (newId, oldId) => {
+  unregisterHandler(oldId)
+  registerHandler(newId, handleShortcutAction)
+})
 
 // Right-click context menu — one overlay open at a time (see useOverlayContextMenu).
 const { open: menuOpen, x: menuX, y: menuY, show: showMenu, close: closeMenu } = useWidgetContextMenu(props.widget.id)
@@ -154,6 +223,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     {
       label: viewMode.value === 'prompt' ? 'Show widget' : 'Edit prompt',
       icon: viewMode.value === 'prompt' ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
+      kbds: kbdsFor('toggle-edit'),
       onSelect: () => {
         viewMode.value = viewMode.value === 'prompt' ? 'ui' : 'prompt'
       }
@@ -161,6 +231,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     {
       label: maximized.value ? 'Restore' : 'Maximize',
       icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
+      kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
     },
     {
@@ -171,9 +242,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     {
       label: props.widget.headerHidden ? 'Show header' : 'Hide header',
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
+      kbds: kbdsFor('toggle-header'),
       onSelect: () => emit('toggleHeader')
     }
   ]
+
+  if (!isLocked.value && props.siblings.length > 1) {
+    main.splice(1, 0, { label: 'Link to…', icon: 'i-lucide-link', onSelect: startLinking })
+  }
 
   if (isLocked.value) return [main]
 
@@ -184,6 +260,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         label: 'Remove widget',
         icon: 'i-lucide-x',
         color: 'error',
+        kbds: kbdsFor('remove-widget'),
         onSelect: requestRemove
       }
     ]
@@ -193,13 +270,18 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
 <template>
   <div
+    :data-widget-id="widget.id"
     class="group absolute flex flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm"
     :class="[
-      highlighting
-        ? 'border-primary ring-2 ring-primary shadow-lg'
-        : active
-          ? 'border-primary/60 shadow-lg ring-1 ring-primary/30'
-          : 'border-default hover:shadow-md',
+      pickTargetable
+        ? 'cursor-copy border-primary/60 ring-2 ring-primary/60'
+        : isPickSource
+          ? 'border-primary ring-2 ring-primary'
+          : highlighting
+            ? 'border-primary ring-2 ring-primary shadow-lg'
+            : active
+              ? 'border-primary/60 shadow-lg ring-1 ring-primary/30'
+              : 'border-default hover:shadow-md',
       interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
     ]"
     :style="{
@@ -232,40 +314,44 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <!-- Controls fade in only while the widget is hovered (matching the close
            cross), keeping the header clean at rest. -->
       <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-        <!-- The editor toggle is meaningless on a locked widget, so it's hidden. -->
-        <UButton
-          v-if="!isLocked"
-          :icon="viewMode === 'prompt' ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="viewMode === 'prompt' ? 'Show widget' : 'Edit widget prompt'"
-          @pointerdown.stop
-          @click="viewMode = viewMode === 'prompt' ? 'ui' : 'prompt'"
-        />
-        <UButton
-          :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="maximized ? 'Restore widget' : 'Maximize widget'"
-          @pointerdown.stop
-          @click="toggleMaximize"
-        />
-        <!-- The cross (remove) and the per-widget unlock button swap with the
-             icon-pop animation: shows close when unlocked, the lock when this
-             widget is individually locked. -->
-        <LockCloseButton
+        <UTooltip v-if="!isLocked" :text="viewMode === 'prompt' ? 'Show widget' : 'Edit prompt'" :kbds="kbdsFor('toggle-edit')">
+          <UButton
+            :icon="viewMode === 'prompt' ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="viewMode === 'prompt' ? 'Show widget' : 'Edit widget prompt'"
+            @pointerdown.stop
+            @click="viewMode = viewMode === 'prompt' ? 'ui' : 'prompt'"
+          />
+        </UTooltip>
+        <UTooltip :text="maximized ? 'Restore' : 'Maximize'" :kbds="kbdsFor('toggle-maximize')">
+          <UButton
+            :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="maximized ? 'Restore widget' : 'Maximize widget'"
+            @pointerdown.stop
+            @click="toggleMaximize"
+          />
+        </UTooltip>
+        <UTooltip
           v-if="!isLocked || widget.locked"
-          :locked="!!widget.locked"
-          :closable="!isLocked"
-          close-label="Remove widget"
-          unlock-label="Unlock widget"
-          @close="requestRemove"
-          @unlock="emit('toggleLock')"
-        />
+          :text="widget.locked ? 'Unlock widget' : 'Remove widget'"
+          :kbds="widget.locked ? undefined : kbdsFor('remove-widget')"
+        >
+          <LockCloseButton
+            :locked="!!widget.locked"
+            :closable="!isLocked"
+            close-label="Remove widget"
+            unlock-label="Unlock widget"
+            @close="requestRemove"
+            @unlock="emit('toggleLock')"
+          />
+        </UTooltip>
       </div>
     </div>
 
@@ -276,13 +362,18 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         :widget-id="widget.id"
         :widget-title="widget.title"
         :logs="logs"
+        :siblings="siblings"
+        :link-target-id="linkTargetId"
         @generated="onGenerated"
         @rename="emit('update', { title: $event })"
         @clear-logs="clearLogs"
+        @link-consumed="linkTargetId = undefined"
+        @link-generated="viewMode = 'ui'"
       />
       <WidgetRuntime
         v-else-if="activeCode"
         :code="activeCode"
+        :widget-id="widget.id"
         @contextmenu="openMenu($event.x, $event.y)"
         @dblclick="toggleMaximize"
         @log="onLog"
@@ -296,6 +387,20 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         <span>Describe this widget</span>
       </button>
     </div>
+
+    <!-- Link port: a small rhombus at the bottom-centre (kept fully inside the
+         widget, which clips its overflow). Drag it onto another widget to connect
+         them. Fades in on hover; stays lit while this widget is the active drag
+         source. Hidden when only one widget exists. -->
+    <div
+      v-if="!isLocked && !maximized && siblings.length > 1"
+      class="absolute bottom-1 left-1/2 z-20 size-3 -translate-x-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
+      :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100'"
+      aria-label="Drag to link to another widget"
+      title="Drag to link to another widget"
+      @pointerdown="onLinkPortDown"
+      @click.stop
+    />
 
     <!-- Resize handle (bottom-right corner) -->
     <div

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/useDashboards'
+import { activeLinkCode } from '~/utils/linkDb'
 
 const props = defineProps<{ dashboard: Dashboard }>()
 
@@ -17,13 +18,100 @@ const {
   toggleWidgetHeader,
   clearWidgets,
   deployFromLibrary,
-  deployFromWidget
+  deployFromWidget,
+  beginGesture,
+  endGesture
 } = useDashboards()
 
 const { library } = useWidgetLibrary()
 const { readDrop } = useWidgetDnD()
+const { links } = useLinks()
+const linkPick = useLinkPick()
+const { focusedWidgetId } = useWidgetFocus()
+const { kbdsFor } = useShortcutConfig()
 
-const focusedId = ref<string | null>(null)
+// Clicking empty canvas (or Escape) cancels an in-progress "Link to…" pick.
+function onCanvasPointerDown() {
+  focusedWidgetId.value = null
+  linkPick.reset()
+}
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && linkPick.sourceId.value) linkPick.reset()
+}
+
+// While a pick is active (drag from a port OR the "Link to…" menu), a full-canvas
+// overlay captures pointer events — without it, a widget's sandboxed iframe would
+// swallow the move/release and the link would never resolve. The target is found
+// by geometry (which widget's box contains the pointer), not elementFromPoint.
+const linkPicking = computed(() => !!linkPick.sourceId.value)
+const linkDragging = computed(() => linkPick.dragging.value)
+
+function widgetAt(clientX: number, clientY: number): string | null {
+  const el = canvasEl.value
+  if (!el || !size.value.w || !size.value.h) return null
+  const rect = el.getBoundingClientRect()
+  const fx = (clientX - rect.left) / size.value.w
+  const fy = (clientY - rect.top) / size.value.h
+  const ws = props.dashboard.widgets
+  // Reverse so a widget drawn on top wins when boxes overlap.
+  for (let i = ws.length - 1; i >= 0; i--) {
+    const w = ws[i]
+    if (w && fx >= w.fx && fx <= w.fx + w.fw && fy >= w.fy && fy <= w.fy + w.fh) return w.id
+  }
+  return null
+}
+
+function onPickMove(e: PointerEvent) {
+  if (linkPick.dragging.value) linkPick.movePointer(e.clientX, e.clientY)
+}
+function onPickUp(e: PointerEvent) {
+  const tid = widgetAt(e.clientX, e.clientY)
+  if (tid && tid !== linkPick.sourceId.value) linkPick.choose(tid)
+  else linkPick.reset()
+  linkPick.endDrag()
+}
+
+// Subtle lines between linked widgets (both endpoints on this screen). Drawn
+// behind the widgets; purely cosmetic, no interaction.
+const linkLines = computed(() => {
+  const w = size.value.w
+  const h = size.value.h
+  if (!w || !h) return []
+  const byId = new Map(props.dashboard.widgets.map((x) => [x.id, x]))
+  const out: { id: string; live: boolean; x1: number; y1: number; x2: number; y2: number }[] = []
+  for (const l of links.value) {
+    const a = byId.get(l.sourceWidgetId)
+    const b = byId.get(l.targetWidgetId)
+    if (!a || !b) continue
+    out.push({
+      id: l.id,
+      // "Live" = actually wiring events: enabled AND has generated code. A just-
+      // created, not-yet-described link is drawn faint/dashed until it does.
+      live: l.enabled && !!activeLinkCode(l),
+      x1: (a.fx + a.fw / 2) * w,
+      y1: (a.fy + a.fh / 2) * h,
+      x2: (b.fx + b.fw / 2) * w,
+      y2: (b.fy + b.fh / 2) * h
+    })
+  }
+  return out
+})
+
+// The live line drawn while dragging from a widget's rhombus port: from the
+// source widget's bottom-centre to the current cursor (mapped to canvas coords).
+const dragLine = computed(() => {
+  if (!linkPick.dragging.value || !linkPick.sourceId.value) return null
+  const src = props.dashboard.widgets.find((w) => w.id === linkPick.sourceId.value)
+  const el = canvasEl.value
+  if (!src || !el) return null
+  const rect = el.getBoundingClientRect()
+  return {
+    x1: (src.fx + src.fw / 2) * size.value.w,
+    y1: (src.fy + src.fh) * size.value.h,
+    x2: linkPick.pointer.value.x - rect.left,
+    y2: linkPick.pointer.value.y - rect.top
+  }
+})
 
 const canvasEl = ref<HTMLElement | null>(null)
 // Live canvas size; widgets derive their pixel geometry from these + fractions,
@@ -45,11 +133,13 @@ onMounted(() => {
     observer = new ResizeObserver(() => measure())
     observer.observe(canvasEl.value)
   }
+  window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
+  window.removeEventListener('keydown', onKeydown)
 })
 
 const locked = computed(() => !!props.dashboard.locked)
@@ -83,12 +173,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     {
       label: 'Add widget',
       icon: 'i-lucide-plus',
+      kbds: kbdsFor('add-widget'),
       disabled: locked.value,
       onSelect: () => addWidget(props.dashboard.id)
     },
     {
       label: locked.value ? 'Unlock dashboard' : 'Lock dashboard',
       icon: locked.value ? 'i-lucide-lock-open' : 'i-lucide-lock',
+      kbds: kbdsFor('toggle-lock'),
       onSelect: () => toggleLock(props.dashboard.id)
     }
   ],
@@ -129,12 +221,49 @@ function confirmClear() {
   <div
     ref="canvasEl"
     class="canvas-grid relative h-full w-full overflow-hidden"
-    @pointerdown.self="focusedId = null"
+    @pointerdown.self="onCanvasPointerDown"
     @contextmenu.self.prevent="onCanvasContextMenu"
     @dragenter.prevent
     @dragover.prevent="onDragOver"
     @drop.prevent="onDrop"
   >
+      <!-- Link lines between connected widgets + the live drag line. The live
+           line sits above widgets (z-30) so it's visible over them; the resting
+           connections sit behind (z-0). -->
+      <svg
+        v-if="linkLines.length"
+        class="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible text-primary"
+      >
+        <line
+          v-for="ln in linkLines"
+          :key="ln.id"
+          :x1="ln.x1"
+          :y1="ln.y1"
+          :x2="ln.x2"
+          :y2="ln.y2"
+          stroke="currentColor"
+          :stroke-width="1.5"
+          :stroke-opacity="ln.live ? 0.35 : 0.15"
+          :stroke-dasharray="ln.live ? '0' : '4 4'"
+        />
+      </svg>
+      <svg
+        v-if="dragLine"
+        class="pointer-events-none absolute inset-0 z-40 h-full w-full overflow-visible text-primary"
+      >
+        <line
+          :x1="dragLine.x1"
+          :y1="dragLine.y1"
+          :x2="dragLine.x2"
+          :y2="dragLine.y2"
+          stroke="currentColor"
+          :stroke-width="2"
+          :stroke-opacity="0.7"
+          stroke-dasharray="5 4"
+          stroke-linecap="round"
+        />
+        <circle :cx="dragLine.x2" :cy="dragLine.y2" r="3.5" fill="currentColor" />
+      </svg>
       <!-- Empty state -->
       <div
         v-if="!props.dashboard.widgets.length"
@@ -160,16 +289,32 @@ function confirmClear() {
         :siblings="props.dashboard.widgets"
         :canvas-w="size.w"
         :canvas-h="size.h"
-        :active="focusedId === w.id"
+        :active="focusedWidgetId === w.id"
         :locked="locked"
-        @focus="focusedId = w.id"
+        @focus="focusedWidgetId = w.id"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
+        @drag-start="beginGesture()"
+        @drag-end="endGesture()"
         @resize-start="startResize(props.dashboard.id, w.id)"
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h)"
         @resize-end="endResize()"
         @remove="removeWidget(props.dashboard.id, w.id)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
+      />
+
+      <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
+      <LinksHost />
+
+      <!-- Pointer-capturing shield while creating a link (drag or "Link to…").
+           Sits above widgets/iframes so the move/release reaches the host; the
+           drop target is resolved by geometry in onPickUp. -->
+      <div
+        v-if="linkPicking"
+        class="absolute inset-0 z-50"
+        :class="linkDragging ? 'cursor-crosshair' : 'cursor-pointer'"
+        @pointermove="onPickMove"
+        @pointerup="onPickUp"
       />
     </div>
 

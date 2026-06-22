@@ -10,8 +10,12 @@ const {
   removeDashboard,
   renameDashboard,
   moveDashboard,
-  toggleLock
+  toggleLock,
+  beginGesture,
+  endGesture
 } = useDashboards()
+
+const { kbdsFor } = useShortcutConfig()
 
 // Drag-to-reorder screen tabs. Reordering happens live as the dragged tab
 // enters another, so the row rearranges under the pointer.
@@ -19,9 +23,9 @@ const draggingId = ref<string | null>(null)
 
 function onDragStart(id: string, e: DragEvent) {
   draggingId.value = id
+  beginGesture()
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'move'
-    // Firefox needs data set for the drag to initiate.
     e.dataTransfer.setData('text/plain', id)
   }
 }
@@ -34,6 +38,7 @@ function onDragEnter(id: string) {
 
 function onDragEnd() {
   draggingId.value = null
+  endGesture()
 }
 
 // Closing a screen is destructive, so confirm first — unless it's already empty,
@@ -56,6 +61,7 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
       {
         label: d.locked ? 'Unlock dashboard' : 'Lock dashboard',
         icon: d.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+        kbds: kbdsFor('toggle-lock'),
         onSelect: () => toggleLock(d.id)
       }
     ]
@@ -141,16 +147,18 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
       @close="closeTabMenu"
     />
 
-    <UButton
-      icon="i-lucide-plus"
-      color="neutral"
-      variant="ghost"
-      size="xs"
-      square
-      class="shrink-0"
-      aria-label="Add screen"
-      @click="addDashboard()"
-    />
+    <UTooltip text="Add screen" :kbds="kbdsFor('add-screen')">
+      <UButton
+        icon="i-lucide-plus"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        square
+        class="shrink-0"
+        aria-label="Add screen"
+        @click="addDashboard()"
+      />
+    </UTooltip>
 
     <!-- Confirm before closing a screen that still holds widgets. -->
     <ConfirmModal
