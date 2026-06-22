@@ -2,7 +2,7 @@
 
 Local reference for the [OANDA ForexLabs](https://developer.oanda.com/docs/jp/v1/forex-labs/) (`labs/v1/`) endpoints. Derived from the official documentation (primarily published in Japanese) and cleaned for offline use in Nexow.
 
-ForexLabs is a **separate API surface** from the v20 trading API documented in [OANDA.md](../OANDA.md). It provides market analytics, sentiment, economic calendar data, and third-party signals — not order execution.
+ForexLabs is a **separate API surface** from the v20 trading API documented in [V20.md](../v20/V20.md). It provides market analytics, sentiment, economic calendar data, and third-party signals — not order execution.
 
 ## Overview
 
@@ -58,6 +58,7 @@ HTTP operations with request parameters, response schemas, and curl examples. Se
 ## External references
 
 - [Official ForexLabs documentation (Japanese)](https://developer.oanda.com/docs/jp/v1/forex-labs/)
-- [OANDA v20 REST API](../OANDA.md)
+- [OANDA v20 REST API](../v20/V20.md)
+- [OANDA provider index](../OANDA.md)
 - [OANDA v20 authentication](https://developer.oanda.com/rest-live-v20/authentication/)
 - [OANDA FX Labs product page](https://www.oanda.com/forex-trading/analysis/forex-labs)
