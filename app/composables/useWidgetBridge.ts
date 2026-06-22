@@ -8,6 +8,7 @@ import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '
 import type { WidgetLogEntry } from '~/utils/widgetDb'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
+import { useWidgetBus } from '~/composables/useWidgetBus'
 
 // Account / trading: when no provider is named, pick the first connected broker
 // that exposes the requested capability (currently OANDA).
@@ -15,13 +16,15 @@ type BrokerCapability = 'fetchAccount' | 'fetchPositions' | 'placeOrder' | 'clos
 
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
+  widgetId: () => string
   code: () => string
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
   onLog: (e: WidgetLogEntry) => void
-}): { onMessage(e: MessageEvent): void; clearSubs(): void } {
+}): { onMessage(e: MessageEvent): void; clearSubs(): void; dispose(): void } {
   const { connections } = useConnectors()
+  const bus = useWidgetBus()
 
   // Resolve a data request to its provider + the user's connection (if any). The
   // host holds the keys; the iframe only ever sees the resulting candles.
@@ -90,7 +93,16 @@ export function useWidgetBridge(opts: {
     ready() {
       // Fresh document — drop any stale subscriptions and boot the widget.
       clearSubs()
+      // (Re)register this widget with the routing hub so Links can deliver into
+      // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
+      bus.registerBridge(opts.widgetId(), (topic, payload) =>
+        post({ type: 'bus:deliver', topic, payload })
+      )
       post({ type: 'init', code: opts.code(), theme: opts.theme() })
+    },
+    'bus:emit'(m) {
+      // The widget broadcast a semantic event — route it through any Links.
+      bus.publish(opts.widgetId(), String(m.topic), m.payload)
     },
     'data:request'(m) {
       if (m.method === 'history') {
@@ -160,5 +172,12 @@ export function useWidgetBridge(opts: {
     handlers[m.type]?.(m)
   }
 
-  return { onMessage, clearSubs }
+  // Full teardown on widget unmount: drop subscriptions and deregister from the
+  // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
+  function dispose() {
+    clearSubs()
+    bus.unregisterBridge(opts.widgetId())
+  }
+
+  return { onMessage, clearSubs, dispose }
 }

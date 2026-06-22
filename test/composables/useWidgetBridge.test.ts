@@ -8,6 +8,19 @@ vi.mock('~/composables/useConnectors', () => ({
   useConnectors: () => ({ connections: { value: {} } })
 }))
 
+// The bridge also registers with the inter-widget routing hub; stub it so these
+// tests don't pull in the Links store / fetch.
+vi.mock('~/composables/useWidgetBus', () => ({
+  useWidgetBus: () => ({
+    registerBridge: vi.fn(),
+    unregisterBridge: vi.fn(),
+    registerLink: vi.fn(),
+    unregisterLink: vi.fn(),
+    publish: vi.fn(),
+    emitFromLink: vi.fn()
+  })
+}))
+
 function makeBridge() {
   const win = { postMessage: vi.fn() }
   const iframe = {
@@ -21,6 +34,7 @@ function makeBridge() {
   }
   const bridge = useWidgetBridge({
     iframe: () => iframe,
+    widgetId: () => 'w1',
     code: () => 'CODE',
     theme: () => widgetTheme(false),
     ...cb

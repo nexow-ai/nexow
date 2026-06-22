@@ -143,6 +143,8 @@ describe('WidgetPromptPanel', () => {
   })
 
   it('switching to the Logs tab renders the log panel and bubbles clear as clearLogs', async () => {
+    // Logs (like Links) only appears once the widget has generated code.
+    activeVersion.value = { id: 'v1', prompt: 'p', code: 'export function render(){}', createdAt: 0 }
     const wrapper = await mount()
     // Click the dedicated Logs button (carries the error chip, rendered outside
     // the SegmentedControl).

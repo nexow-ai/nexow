@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useConnectors } from '~/composables/useConnectors'
-import { isDefaultWidgetTitle } from '~/composables/useDashboards'
+import { isDefaultWidgetTitle, type Widget } from '~/composables/useDashboards'
 import { useWidgetVersions } from '~/composables/useWidgetVersions'
 import { type WidgetLogEntry } from '~/utils/widgetDb'
 
 const props = withDefaults(
-  defineProps<{ widgetId: string; widgetTitle: string; logs?: WidgetLogEntry[] }>(),
-  { logs: () => [] }
+  defineProps<{
+    widgetId: string
+    widgetTitle: string
+    logs?: WidgetLogEntry[]
+    siblings?: Widget[]
+    /** Prefill the Links tab's new-link target (canvas "Link to…" gesture). */
+    linkTargetId?: string
+  }>(),
+  { logs: () => [], siblings: () => [] }
 )
 // `savedVersion` distinguishes a real code change (new version) from a plain
 // restore, so the host only snapshots the widget to the library when it changed.
@@ -16,6 +23,8 @@ const emit = defineEmits<{
   generated: [opts?: { savedVersion?: boolean }]
   rename: [title: string]
   clearLogs: []
+  linkConsumed: []
+  linkGenerated: []
 }>()
 
 const { ensureLoaded } = useConnectors()
@@ -27,22 +36,39 @@ const { ensureLoaded } = useConnectors()
 const versions = useWidgetVersions(() => props.widgetId)
 const { record, activeVersion, isFirstPrompt, history, generating, streamedCode, error } = versions
 
-const tab = ref<'prompt' | 'code' | 'logs'>('prompt')
+const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
 const codeMode = ref<'view' | 'edit'>('view')
 const promptText = ref('')
 const codeDraft = ref('')
+
+// Jump straight to the Links tab when the canvas requests a link to a target.
+watch(
+  () => props.linkTargetId,
+  (id) => {
+    if (id) tab.value = 'links'
+  },
+  { immediate: true }
+)
 
 // True while we're deriving an automatic title (before code generation starts),
 // so the button keeps its loading state across both async steps.
 const naming = ref(false)
 const busy = computed(() => generating.value || naming.value)
 
+// A brand-new widget has no generated code yet — show only Prompt + Code and
+// hide Links/Logs until there's something to link to or log.
+const hasCode = computed(() => !!activeVersion.value)
+
 // Prompt/Code tab buttons (Logs is rendered separately so it can carry the
 // error-count chip).
-const tabItems = [
-  { value: 'prompt', label: 'Prompt' },
-  { value: 'code', label: 'Code' }
-]
+const tabItems = computed(() => {
+  const items = [
+    { value: 'prompt', label: 'Prompt' },
+    { value: 'code', label: 'Code' }
+  ]
+  if (hasCode.value) items.push({ value: 'links', label: 'Links' })
+  return items
+})
 
 const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)
 
@@ -106,15 +132,15 @@ async function onUpdateCurrent() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2 p-2 text-sm">
+  <div class="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
     <!-- Tabs -->
     <div class="flex shrink-0 gap-1">
       <SegmentedControl
         :model-value="tab"
         :items="tabItems"
-        @update:model-value="tab = $event as 'prompt' | 'code'"
+        @update:model-value="tab = $event as 'prompt' | 'code' | 'links'"
       />
-      <UChip :show="logErrorCount > 0" color="error" size="sm" :inset="true">
+      <UChip v-if="hasCode" :show="logErrorCount > 0" color="error" size="sm" :inset="true">
         <UButton
           size="xs"
           :variant="tab === 'logs' ? 'soft' : 'ghost'"
@@ -145,13 +171,16 @@ async function onUpdateCurrent() {
           icon="i-lucide-wand-sparkles"
           @click="onGenerate"
         />
-        <span class="text-xs text-dimmed">⌘/Ctrl+Enter</span>
+        <span class="flex items-center gap-0.5">
+          <UKbd value="meta" size="sm" />
+          <UKbd value="enter" size="sm" />
+        </span>
       </div>
 
       <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>
 
       <!-- Live stream preview while generating: beautified as it streams in. -->
-      <div v-if="generating" class="min-h-0 flex-1 overflow-auto">
+      <div v-if="generating" class="min-h-40 flex-1 overflow-auto">
         <CodeBlock :code="streamedCode || '// Generating…'" />
       </div>
 
@@ -175,8 +204,19 @@ async function onUpdateCurrent() {
       @update-current="onUpdateCurrent"
     />
 
+    <!-- Links tab -->
+    <LinksTab
+      v-else-if="tab === 'links'"
+      :widget-id="widgetId"
+      :widget-title="widgetTitle"
+      :siblings="siblings"
+      :prefill-target-id="linkTargetId"
+      @consumed="emit('linkConsumed')"
+      @generated="emit('linkGenerated')"
+    />
+
     <!-- Logs tab -->
-    <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+    <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
       <WidgetLogPanel :entries="logs" @clear="emit('clearLogs')" />
     </div>
   </div>

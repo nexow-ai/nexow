@@ -1,0 +1,163 @@
+// IndexedDB persistence for Links — AI-generated glue that wires two widgets so
+// an event in one drives the other. Stored in the shared 'nexow-widgets' DB (the
+// `links` store, see widgetDb.getDb) so cascade-delete on widget removal runs
+// against the same connection.
+//
+// A Link's code carries a full prompt/code version history identical in shape to
+// a widget's (WidgetVersion), so the editor reuses VersionHistory.vue / CodeTab.
+
+import { getDb, newId, type WidgetVersion } from '~/utils/widgetDb'
+
+/** One prompt/code revision of a Link. Mirrors WidgetVersion so UI is reusable. */
+export type LinkVersion = WidgetVersion
+
+export interface Link {
+  id: string
+  /** Endpoint widgets. A = source, B = target (matters for one-way links). */
+  sourceWidgetId: string
+  targetWidgetId: string
+  /** Short human label, auto-named from the first prompt like widgets. */
+  title: string
+  /** Disabled links stay stored but stop routing events. */
+  enabled: boolean
+  /** When true, events also flow B -> A (the connect() fromB/toA wires). */
+  bidirectional: boolean
+  versions: LinkVersion[]
+  activeVersionId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+const LINK_STORE = 'links'
+
+/** The active version's code, or '' if the Link has no generated code yet. */
+export function activeLinkCode(link: Link): string {
+  if (!link.activeVersionId) return ''
+  return link.versions.find((v) => v.id === link.activeVersionId)?.code ?? ''
+}
+
+export async function getAllLinks(): Promise<Link[]> {
+  const links: Link[] = await (await getDb()).getAll(LINK_STORE)
+  return links.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function getLink(id: string): Promise<Link | undefined> {
+  return (await getDb()).get(LINK_STORE, id)
+}
+
+/** Links where the widget is either endpoint (source or target). */
+export async function getLinksForWidget(widgetId: string): Promise<Link[]> {
+  return (await getAllLinks()).filter(
+    (l) => l.sourceWidgetId === widgetId || l.targetWidgetId === widgetId
+  )
+}
+
+/** Create an empty Link (no code yet) between two widgets. */
+export async function addLink(input: {
+  sourceWidgetId: string
+  targetWidgetId: string
+  title?: string
+  bidirectional?: boolean
+}): Promise<Link> {
+  const now = Date.now()
+  const link: Link = {
+    id: newId(),
+    sourceWidgetId: input.sourceWidgetId,
+    targetWidgetId: input.targetWidgetId,
+    title: input.title ?? 'New link',
+    enabled: true,
+    bidirectional: input.bidirectional ?? false,
+    versions: [],
+    activeVersionId: null,
+    createdAt: now,
+    updatedAt: now
+  }
+  await (await getDb()).put(LINK_STORE, link)
+  return link
+}
+
+/** Append a new code version and make it active. */
+export async function addLinkVersion(
+  id: string,
+  input: { prompt: string; code: string; parentId?: string }
+): Promise<LinkVersion | null> {
+  const database = await getDb()
+  const link: Link | undefined = await database.get(LINK_STORE, id)
+  if (!link) return null
+  const version: LinkVersion = {
+    id: newId(),
+    prompt: input.prompt,
+    code: input.code,
+    createdAt: Date.now(),
+    parentId: input.parentId
+  }
+  link.versions = [...link.versions, version]
+  link.activeVersionId = version.id
+  link.updatedAt = Date.now()
+  await database.put(LINK_STORE, link)
+  return version
+}
+
+/** Overwrite a version's code in place (no new history entry). */
+export async function updateLinkVersionCode(id: string, versionId: string, code: string): Promise<void> {
+  const database = await getDb()
+  const link: Link | undefined = await database.get(LINK_STORE, id)
+  if (!link) return
+  const version = link.versions.find((v) => v.id === versionId)
+  if (!version) return
+  version.code = code
+  link.updatedAt = Date.now()
+  await database.put(LINK_STORE, link)
+}
+
+/** Roll back to a previous version. */
+export async function setActiveLinkVersion(id: string, versionId: string): Promise<void> {
+  const database = await getDb()
+  const link: Link | undefined = await database.get(LINK_STORE, id)
+  if (!link || !link.versions.some((v) => v.id === versionId)) return
+  link.activeVersionId = versionId
+  link.updatedAt = Date.now()
+  await database.put(LINK_STORE, link)
+}
+
+export async function setLinkEnabled(id: string, enabled: boolean): Promise<void> {
+  const database = await getDb()
+  const link: Link | undefined = await database.get(LINK_STORE, id)
+  if (!link) return
+  link.enabled = enabled
+  link.updatedAt = Date.now()
+  await database.put(LINK_STORE, link)
+}
+
+export async function setLinkBidirectional(id: string, bidirectional: boolean): Promise<void> {
+  const database = await getDb()
+  const link: Link | undefined = await database.get(LINK_STORE, id)
+  if (!link) return
+  link.bidirectional = bidirectional
+  link.updatedAt = Date.now()
+  await database.put(LINK_STORE, link)
+}
+
+export async function renameLink(id: string, title: string): Promise<void> {
+  const database = await getDb()
+  const link: Link | undefined = await database.get(LINK_STORE, id)
+  if (!link) return
+  link.title = title
+  link.updatedAt = Date.now()
+  await database.put(LINK_STORE, link)
+}
+
+export async function deleteLink(id: string): Promise<void> {
+  await (await getDb()).delete(LINK_STORE, id)
+}
+
+/** Cascade helper (also done inline in widgetDb.deleteWidgetRecord). */
+export async function deleteLinksForWidget(widgetId: string): Promise<void> {
+  const database = await getDb()
+  const links: Link[] = await database.getAll(LINK_STORE)
+  await Promise.all(
+    links
+      .filter((l) => l.sourceWidgetId === widgetId || l.targetWidgetId === widgetId)
+      .map((l) => database.delete(LINK_STORE, l.id))
+  )
+}

@@ -6,7 +6,7 @@ import type { WidgetLogEntry } from '~/utils/widgetDb'
 import { useConnectors } from '~/composables/useConnectors'
 import { useWidgetBridge } from '~/composables/useWidgetBridge'
 
-const props = defineProps<{ code: string }>()
+const props = defineProps<{ code: string; widgetId: string }>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
 // the host's DOM. The iframe forwards them and we re-emit in viewport
@@ -36,6 +36,7 @@ const frameKey = computed(() => buildFrameKey(props.code, dark.value))
 // callbacks straight to our emits.
 const bridge = useWidgetBridge({
   iframe: () => iframeEl.value,
+  widgetId: () => props.widgetId,
   code: () => props.code,
   theme: () => theme.value,
   onContextMenu: (p) => emit('contextmenu', p),
@@ -52,7 +53,7 @@ if (import.meta.client) {
 watch(frameKey, () => bridge.clearSubs())
 
 onBeforeUnmount(() => {
-  bridge.clearSubs()
+  bridge.dispose()
   if (import.meta.client) window.removeEventListener('message', bridge.onMessage)
 })
 

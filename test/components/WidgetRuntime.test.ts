@@ -8,8 +8,9 @@ import WidgetRuntime from '~/components/WidgetRuntime.vue'
 // sandbox iframe and wires the bridge in.
 const onMessage = vi.fn()
 const clearSubs = vi.fn()
+const dispose = vi.fn()
 vi.mock('~/composables/useWidgetBridge', () => ({
-  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs }))
+  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, dispose }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
@@ -21,7 +22,7 @@ vi.mock('~/composables/useConnectors', () => ({
 describe('WidgetRuntime', () => {
   it('renders a sandboxed iframe with a non-empty srcdoc', async () => {
     const wrapper = await mountSuspended(WidgetRuntime, {
-      props: { code: 'export function render(){}' }
+      props: { code: 'export function render(){}', widgetId: 'w1' }
     })
     const iframe = wrapper.find('iframe')
     expect(iframe.exists()).toBe(true)
@@ -36,7 +37,7 @@ describe('WidgetRuntime', () => {
 
   it('wires the bridge: registers its message handler and exposes clearSubs', async () => {
     const { useWidgetBridge } = await import('~/composables/useWidgetBridge')
-    await mountSuspended(WidgetRuntime, { props: { code: 'export function render(){}' } })
+    await mountSuspended(WidgetRuntime, { props: { code: 'export function render(){}', widgetId: 'w1' } })
     // The component constructs the bridge with the accessor/callback options.
     expect(vi.mocked(useWidgetBridge)).toHaveBeenCalled()
     const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
@@ -47,10 +48,11 @@ describe('WidgetRuntime', () => {
   })
 
   it('mounts and unmounts without error for empty code', async () => {
-    const wrapper = await mountSuspended(WidgetRuntime, { props: { code: '' } })
+    const wrapper = await mountSuspended(WidgetRuntime, { props: { code: '', widgetId: 'w1' } })
     expect(wrapper.find('iframe').exists()).toBe(true)
-    // Unmount clears subscriptions (and removes the message listener).
+    // Unmount disposes the bridge (clears subscriptions, deregisters from the hub,
+    // and removes the message listener).
     wrapper.unmount()
-    expect(clearSubs).toHaveBeenCalled()
+    expect(dispose).toHaveBeenCalled()
   })
 })

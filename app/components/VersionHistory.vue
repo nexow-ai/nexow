@@ -16,7 +16,7 @@ function shortTime(ts: number): string {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div class="flex min-h-40 flex-1 flex-col">
     <div class="mb-1 shrink-0 text-xs font-medium text-muted">History</div>
     <div class="min-h-0 flex-1 overflow-auto">
       <p v-if="!history.length" class="text-xs text-dimmed">No versions yet.</p>

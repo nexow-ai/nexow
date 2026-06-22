@@ -44,7 +44,7 @@ export interface WidgetLogEntry {
 }
 
 const DB_NAME = 'nexow-widgets'
-const DB_VERSION = 3
+const DB_VERSION = 4
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -52,11 +52,16 @@ const STORE = 'widgets'
 const LOG_STORE = 'logs'
 // Saved/reusable widgets, keyed by their own entry id (see LibraryEntry).
 const LIBRARY_STORE = 'library'
+// Inter-widget Links, keyed by their own id (see linkDb.ts). Co-located in this
+// DB so cascade-deleting a widget's links happens against the same connection.
+const LINK_STORE = 'links'
 const MAX_LOGS = 500
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
-function db(): Promise<IDBPDatabase> {
+/** Shared client-only connection. linkDb.ts reuses this so there's a single
+ *  schema owner (the upgrade below) and one open handle. */
+export function getDb(): Promise<IDBPDatabase> {
   if (!import.meta.client) {
     return Promise.reject(new Error('widgetDb is client-only'))
   }
@@ -72,16 +77,25 @@ function db(): Promise<IDBPDatabase> {
         if (!database.objectStoreNames.contains(LIBRARY_STORE)) {
           database.createObjectStore(LIBRARY_STORE, { keyPath: 'id' })
         }
+        if (!database.objectStoreNames.contains(LINK_STORE)) {
+          database.createObjectStore(LINK_STORE, { keyPath: 'id' })
+        }
       }
     })
   }
   return dbPromise
 }
 
-function uid(): string {
+// Local alias keeps the rest of this file unchanged.
+const db = getDb
+
+/** Random id (UUID where available). Shared with linkDb.ts. */
+export function newId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
   return Math.random().toString(36).slice(2, 11)
 }
+
+const uid = newId
 
 export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | undefined> {
   return (await db()).get(STORE, widgetId)
@@ -146,6 +160,16 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   await database.delete(STORE, widgetId)
   // Drop each version's logs so deleting a widget leaves nothing orphaned.
   if (record) await Promise.all(record.versions.map((v) => database.delete(LOG_STORE, v.id)))
+  // Cascade: any Link with this widget as an endpoint is meaningless now. Done
+  // inline (rather than importing linkDb) to keep this the single DB-schema owner
+  // and avoid a module cycle. Every widget-removal path funnels through here.
+  const links: { id: string; sourceWidgetId: string; targetWidgetId: string }[] =
+    await database.getAll(LINK_STORE)
+  await Promise.all(
+    links
+      .filter((l) => l.sourceWidgetId === widgetId || l.targetWidgetId === widgetId)
+      .map((l) => database.delete(LINK_STORE, l.id))
+  )
 }
 
 interface LogRecord {

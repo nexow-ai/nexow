@@ -1,0 +1,70 @@
+// AI codegen proxy for Links. Keeps the Anthropic key server-side and streams the
+// generated Link module source (exports connect(ctx)) back to the browser as plain
+// text. Mirrors server/api/widgets/generate.post.ts.
+
+import Anthropic from '@anthropic-ai/sdk'
+import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/utils/linkContract'
+
+interface Endpoint {
+  code?: string
+  history?: { prompt: string }[]
+}
+
+interface GenerateBody {
+  prompt?: string
+  bidirectional?: boolean
+  previousCode?: string
+  history?: { prompt: string }[]
+  source?: Endpoint
+  target?: Endpoint
+}
+
+export default defineEventHandler(async (event) => {
+  const config = useRuntimeConfig()
+  const apiKey = config.anthropicApiKey || process.env.ANTHROPIC_API_KEY
+  if (!apiKey) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)'
+    })
+  }
+
+  const body = await readBody<GenerateBody>(event)
+  const prompt = (body?.prompt ?? '').trim()
+  if (!prompt) {
+    throw createError({ statusCode: 400, statusMessage: 'Missing prompt' })
+  }
+
+  const client = new Anthropic({ apiKey })
+  const userContent = buildLinkPrompt({
+    prompt,
+    bidirectional: !!body?.bidirectional,
+    previousCode: body?.previousCode,
+    history: body?.history,
+    source: { code: body?.source?.code ?? '', history: body?.source?.history },
+    target: { code: body?.target?.code ?? '', history: body?.target?.history }
+  })
+
+  setHeader(event, 'content-type', 'text/plain; charset=utf-8')
+  setHeader(event, 'cache-control', 'no-cache, no-transform')
+
+  const encoder = new TextEncoder()
+  return new ReadableStream({
+    async start(controller) {
+      try {
+        const ms = client.messages.stream({
+          model: 'claude-opus-4-8',
+          max_tokens: 64000,
+          thinking: { type: 'adaptive' },
+          system: LINK_CONTRACT_PROMPT,
+          messages: [{ role: 'user', content: userContent }]
+        })
+        ms.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
+        await ms.finalMessage()
+        controller.close()
+      } catch (err) {
+        controller.error(err)
+      }
+    }
+  })
+})
