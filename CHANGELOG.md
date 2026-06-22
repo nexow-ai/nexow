@@ -2,6 +2,69 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.1.0](https://github.com/nexow-ai/nexow/compare/v0.0.0...v0.1.0) (2026-06-22)
+
+
+### Bug Fixes
+
+* **vite:** pre-bundle CodeMirror, idb, and shiki deps ([6885a5f](https://github.com/nexow-ai/nexow/commit/6885a5f6043326258f87d73fca7fde74e068b304))
+* **widgets:** keep raised z-index during minimize animation ([768ef62](https://github.com/nexow-ai/nexow/commit/768ef62038907bcc0494e36fcfad5570bc71bd32))
+
+
+### Features
+
+* **api:** add OANDA REST proxy for connector requests ([a2fc726](https://github.com/nexow-ai/nexow/commit/a2fc7262e75b60cb75b59dc85613756076f8efb7))
+* **api:** add streaming widget codegen proxy ([6c488e7](https://github.com/nexow-ai/nexow/commit/6c488e7568eedf0ad10d213d03a5e721048bf6a4))
+* **api:** add widget title generation endpoint ([e002e25](https://github.com/nexow-ai/nexow/commit/e002e25bd2bdd1c48a84b89d57f20cd8d229ffd6))
+* **api:** support OANDA write methods in proxy ([99c1e19](https://github.com/nexow-ai/nexow/commit/99c1e19ccf6e6888dfbecc73668542b6d08caeae))
+* **app:** wire multi-screen sliding dashboard shell ([35d39bf](https://github.com/nexow-ai/nexow/commit/35d39bf5ea21fbfb769e2d81bb4c6bbc30ece5d0))
+* **canvas:** add context menu with lock and clear actions ([837d17c](https://github.com/nexow-ai/nexow/commit/837d17c81f1b80b912b702748893d1bf9e5200f3))
+* **canvas:** add dashboard canvas with widget layout ([24dd2c8](https://github.com/nexow-ai/nexow/commit/24dd2c8d3d8a90bb08c0fa4b3e2d0dccde9c13a9))
+* **connections:** add provider assets catalog ([caa1759](https://github.com/nexow-ai/nexow/commit/caa175994c49c68b34971e9212d00b5be916110d))
+* **connectors:** add connector menu in header ([f658d8d](https://github.com/nexow-ai/nexow/commit/f658d8df51dfb1420eed54dd477fee6ebaa3c6b4))
+* **connectors:** add OANDA account and positions fetching ([bf66b63](https://github.com/nexow-ai/nexow/commit/bf66b63dbd580f4e634362b0f53a5f6cdb10103e))
+* **connectors:** add OANDA order execution ([df39f24](https://github.com/nexow-ai/nexow/commit/df39f24af7edfdaeb8dee428fd9dc07d99904462))
+* **connectors:** add provider registry and connection store ([f1452fd](https://github.com/nexow-ai/nexow/commit/f1452fdaa3aa5e3026d490726d673dab139fe2f2))
+* **dashboards:** add lock, cascade resize, and split-on-full add ([461b02c](https://github.com/nexow-ai/nexow/commit/461b02cd883ae5bf0ed5c8d79f7289897bac7333))
+* **dashboards:** add moveDashboard for screen reordering ([c518f01](https://github.com/nexow-ai/nexow/commit/c518f01aa0be6931420cb5f3d2604a9f8deab5c2))
+* **dashboards:** add per-widget lock and header visibility ([7728feb](https://github.com/nexow-ai/nexow/commit/7728febb06e2c8e5cf79929befb8bdbe06ca8fb2))
+* **dashboards:** add state composable with localStorage persistence ([6a72924](https://github.com/nexow-ai/nexow/commit/6a72924e9d525a2b2301e635f860a9f23fb108bb))
+* **dashboards:** store widget geometry as canvas fractions ([805a463](https://github.com/nexow-ai/nexow/commit/805a463da8b9932ac266426496d2e7e8af581c30))
+* **header:** add screen tabs with rename and theme toggle ([980e740](https://github.com/nexow-ai/nexow/commit/980e7408d9ede3594ee0bc34ddf62d761b679304))
+* **header:** add tab context menu and close confirmation ([16e06f5](https://github.com/nexow-ai/nexow/commit/16e06f55d2378393feb4d4b3e072c83498f2fb8f))
+* **header:** disable add widget when screen is full ([3334bea](https://github.com/nexow-ai/nexow/commit/3334bea92964e346c194bdaa1afd0a68ce0c58f6))
+* **header:** drag-to-reorder screen tabs ([431f9c3](https://github.com/nexow-ai/nexow/commit/431f9c32875a079177a54d61de53731c9f1401d1))
+* **header:** polish tab bar and theme-aware logo ([6b6280c](https://github.com/nexow-ai/nexow/commit/6b6280ce2337a6083928ca9b5826bfa9e73d4e47))
+* **ui:** configure theme and canvas grid styling ([7736ad7](https://github.com/nexow-ai/nexow/commit/7736ad7a4736b617177955e608687cd46b4b7bc9))
+* **widget:** add account and position types to contract ([1ac86a5](https://github.com/nexow-ai/nexow/commit/1ac86a5ee1889f7994a21fa016cadc2fe49de278))
+* **widget:** add client AI streaming composable ([c24f99c](https://github.com/nexow-ai/nexow/commit/c24f99c76ca4850712d3993849e7e1f987c6ac9b))
+* **widget:** add CodeMirror editor with save actions ([95c2e69](https://github.com/nexow-ai/nexow/commit/95c2e69835d4c714e79ead824e1e023ff0049cc3))
+* **widget:** add in-place version code update ([9c2729b](https://github.com/nexow-ai/nexow/commit/9c2729b9182a0181dc459ef0b46d79b38366a1db))
+* **widget:** add logs panel and editor tab ([62c9c31](https://github.com/nexow-ai/nexow/commit/62c9c31c80313834822729e058161f3684de13f1))
+* **widget:** add market data adapter and IndexedDB version store ([92de1d4](https://github.com/nexow-ai/nexow/commit/92de1d490fa5d34b7fa45b8bacae37f29b49a2dc))
+* **widget:** add prompt panel with version history ([90056ec](https://github.com/nexow-ai/nexow/commit/90056ec987e27f1276b20ff67ab465cea7f92d27))
+* **widget:** add sandboxed iframe runtime ([808675f](https://github.com/nexow-ai/nexow/commit/808675ff55739d52f41be433ba5df21211d62ac1))
+* **widget:** add Shiki syntax highlighting for code editor ([f792d29](https://github.com/nexow-ai/nexow/commit/f792d29579b3ef4c6b96a605414628a916b84761))
+* **widget:** add trading types to widget contract ([092d0a0](https://github.com/nexow-ai/nexow/commit/092d0a0678e83607365f04fb2f9c7087ee8127ed))
+* **widget:** add widget contract and codegen prompt ([1f03152](https://github.com/nexow-ai/nexow/commit/1f0315202c56828372a48c47a0e12d6910fe3737))
+* **widget:** add widget library IndexedDB store ([ec5057b](https://github.com/nexow-ai/nexow/commit/ec5057b65a08a6f0a5b8e1eef37202f6ed50d0ab))
+* **widget:** auto-name widgets on first prompt ([2c98829](https://github.com/nexow-ai/nexow/commit/2c98829ba46801ca112393d240d7e2be7f97072c))
+* **widget:** capture sandbox console output ([a2a6709](https://github.com/nexow-ai/nexow/commit/a2a67091cf7a001ae3b9fdd13ea33255e2f6be6f))
+* **widget:** expose account and positions in runtime bridge ([495a5db](https://github.com/nexow-ai/nexow/commit/495a5db8cd8457427cdc0ba490508be419d0c102))
+* **widget:** expose trading in runtime bridge ([6c22cbd](https://github.com/nexow-ai/nexow/commit/6c22cbde42c3350334efabba024f2678bce651ff))
+* **widget:** extend codegen for multi-provider data ([34ebcde](https://github.com/nexow-ai/nexow/commit/34ebcde02fc9773fd5e19b604f62192afe04d675))
+* **widget:** forward context menu and dblclick from iframe ([8fc1023](https://github.com/nexow-ai/nexow/commit/8fc10237a2d928940182ad6f336222f5b4a4eebc))
+* **widget:** persist per-version logs in IndexedDB ([c209839](https://github.com/nexow-ai/nexow/commit/c209839610380fbc8e68518ba15e43b1fe8d941e))
+* **widget:** route runtime data through connected providers ([1a45929](https://github.com/nexow-ai/nexow/commit/1a45929b546e756a366727afa0f8abb414afaac6))
+* **widgets:** add collision-aware drag and resize ([4dcdc8a](https://github.com/nexow-ai/nexow/commit/4dcdc8a79cc21f568b16f342f56ac9d041287fef))
+* **widgets:** add draggable and resizable widget box ([8b8e9e9](https://github.com/nexow-ai/nexow/commit/8b8e9e914fe62a831c1e02b32cf7fef64ca1d673))
+* **widgets:** add library panel with drag-and-drop deploy ([58f8504](https://github.com/nexow-ai/nexow/commit/58f850497f41b2ae23b5c454869cdf9d8d2f0446))
+* **widgets:** add maximize and restore for widget boxes ([9b0958b](https://github.com/nexow-ai/nexow/commit/9b0958bc9a5eb90505c00b89523dfc9de5a55dc3))
+* **widgets:** add right-click context menu for lock and header ([cfbce99](https://github.com/nexow-ai/nexow/commit/cfbce9922e28f393726c5ec9e21e25aad5c20174))
+* **widgets:** integrate agentic codegen UI into widget boxes ([148c7d1](https://github.com/nexow-ai/nexow/commit/148c7d1cf78b1ab99b4133ad64aa4dd8f4a6d2c7))
+* **widgets:** push neighbouring widgets when resizing ([a461ae6](https://github.com/nexow-ai/nexow/commit/a461ae62e38efe3b6a08f690147329ae6ea0ba04))
+* **widgets:** wire logs, expand menu, and polish widget chrome ([4e07a56](https://github.com/nexow-ai/nexow/commit/4e07a56b8ced317a56afd21ed7bb5b808aa1a928))
+
 # 1.0.0 (2026-06-22)
 
 
