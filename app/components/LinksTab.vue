@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Widget } from '~/composables/useDashboards'
 import { useLinks } from '~/composables/useLinks'
+import { useLinkLogs } from '~/composables/useLinkLogs'
 import { getWidgetRecord } from '~/utils/widgetDb'
 import { activeLinkCode, type Link } from '~/utils/linkDb'
 
@@ -29,6 +30,7 @@ const emit = defineEmits<{ consumed: []; generated: [] }>()
 
 const links = useLinks()
 const { generating, streamedCode, error } = links
+const linkLogs = useLinkLogs()
 
 onMounted(links.load)
 
@@ -97,8 +99,15 @@ watch(
 
 // edit form
 const promptText = ref('')
+// The edit screen shows either the link's code (+ history) or its runtime logs.
+const editTab = ref<'code' | 'logs'>('code')
 const codeMode = ref<'view' | 'edit'>('view')
 const codeDraft = ref('')
+
+// Runtime console output / errors captured from this link's hidden iframe
+// (see useLinkLogs / LinkRuntime), shown so a misbehaving link is debuggable.
+const linkLogEntries = computed(() => (editingId.value ? linkLogs.get(editingId.value) : []))
+const linkLogErrorCount = computed(() => linkLogEntries.value.filter((l) => l.level === 'error').length)
 const endpointsNeedEvents = ref(false)
 // True the instant Generate is clicked — covers the (slow) title step that runs
 // before `generating` flips, so the button shows a loading state right away and a
@@ -136,6 +145,7 @@ function openEdit(id: string) {
   editingId.value = id
   view.value = 'edit'
   promptText.value = ''
+  editTab.value = 'code'
   codeMode.value = 'view'
   syncDraft()
   const l = links.links.value.find((x) => x.id === id)
@@ -353,21 +363,51 @@ async function removeLink(id: string) {
       <CodeBlock :code="streamedCode || '// Generating…'" />
     </div>
 
-    <!-- Code (view/edit) + history -->
+    <!-- Code (view/edit) + history, or the link's runtime logs -->
     <template v-else>
-      <CodeTab
-        v-model="codeDraft"
-        v-model:code-mode="codeMode"
-        :active-version="activeVersion"
-        :is-modified="isModified"
-        @save="onSaveCode"
-        @update-current="onUpdateCurrent"
-      />
-      <VersionHistory
-        :history="history"
-        :active-version-id="editing?.activeVersionId ?? null"
-        @restore="onRestore"
-      />
+      <!-- Code / Logs switch. Logs carry an error-count chip like the widget panel. -->
+      <div class="flex shrink-0 gap-1">
+        <UButton
+          size="xs"
+          :variant="editTab === 'code' ? 'soft' : 'ghost'"
+          :color="editTab === 'code' ? 'primary' : 'neutral'"
+          label="Code"
+          @click="editTab = 'code'"
+        />
+        <UChip :show="linkLogErrorCount > 0" color="error" size="sm" :inset="true">
+          <UButton
+            size="xs"
+            :variant="editTab === 'logs' ? 'soft' : 'ghost'"
+            :color="editTab === 'logs' ? 'primary' : 'neutral'"
+            label="Logs"
+            @click="editTab = 'logs'"
+          />
+        </UChip>
+      </div>
+
+      <template v-if="editTab === 'code'">
+        <CodeTab
+          v-model="codeDraft"
+          v-model:code-mode="codeMode"
+          :active-version="activeVersion"
+          :is-modified="isModified"
+          @save="onSaveCode"
+          @update-current="onUpdateCurrent"
+        />
+        <VersionHistory
+          :history="history"
+          :active-version-id="editing?.activeVersionId ?? null"
+          @restore="onRestore"
+        />
+      </template>
+
+      <!-- Logs tab -->
+      <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+        <WidgetLogPanel
+          :entries="linkLogEntries"
+          @clear="editingId && linkLogs.clear(editingId)"
+        />
+      </div>
     </template>
   </div>
 </template>

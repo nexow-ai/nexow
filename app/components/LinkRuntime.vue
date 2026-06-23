@@ -7,10 +7,12 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { SANDBOX_SRCDOC, hash } from '~/utils/widgetSandbox'
 import { useWidgetBus } from '~/composables/useWidgetBus'
+import { useLinkLogs } from '~/composables/useLinkLogs'
 
 const props = defineProps<{ linkId: string; code: string }>()
 
 const bus = useWidgetBus()
+const linkLogs = useLinkLogs()
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 
 // Recreate the iframe whenever the Link code changes (fresh, clean document).
@@ -36,8 +38,10 @@ function onMessage(e: MessageEvent) {
   } else if (m.type === 'link:out') {
     bus.emitFromLink(props.linkId, m.to === 'B' ? 'B' : 'A', String(m.topic), m.payload)
   } else if (m.type === 'log' || m.type === 'error') {
-    // Surface Link runtime issues for debugging without a dedicated panel.
-    console.warn(`[link ${props.linkId}]`, m.message)
+    // Capture the Link's console output / runtime errors so its editor (LinksTab)
+    // can show them — the iframe is hidden, so this is the only way to see them.
+    const level = m.type === 'error' ? 'error' : m.level === 'warn' || m.level === 'error' ? m.level : 'log'
+    linkLogs.append(props.linkId, { level, message: String(m.message ?? ''), time: Date.now() })
   }
 }
 
