@@ -99,11 +99,11 @@ watch(tab, () => { recording.value = null })
 
         <!-- Shortcuts -->
         <div v-else class="p-2">
-          <div v-if="hasAnyOverride" class="mb-2 flex justify-end px-1">
+          <div v-if="hasAnyOverride" class="mb-1 fixed right-1 px-1">
             <UButton
               label="Reset all"
               icon="i-lucide-rotate-ccw"
-              size="2xs"
+              size="xs"
               color="neutral"
               variant="ghost"
               @click="resetAll()"
@@ -126,7 +126,7 @@ watch(tab, () => { recording.value = null })
                   <UButton
                     v-if="s.configurable && isCustomized(s.id) && recording !== s.id"
                     icon="i-lucide-rotate-ccw"
-                    size="2xs"
+                    :size="('4xs' as any)"
                     color="neutral"
                     variant="ghost"
                     square

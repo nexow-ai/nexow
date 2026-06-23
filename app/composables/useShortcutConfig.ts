@@ -29,7 +29,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 ]
 
 export const FIXED_SHORTCUTS = [
-  { label: 'Go to screen 1–9', group: 'Screens', kbds: ['1'] },
+  { label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
   { label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
 ] as const
 
@@ -61,7 +61,7 @@ export function useShortcutConfig() {
   }
 
   function getCombo(id: string): string {
-    if (id in overrides.value) return overrides.value[id]
+    if (id in overrides.value) return overrides.value[id] ?? ''
     return SHORTCUT_DEFS.find(d => d.id === id)?.defaultCombo ?? ''
   }
 
