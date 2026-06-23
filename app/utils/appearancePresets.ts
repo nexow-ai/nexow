@@ -1,0 +1,102 @@
+// Built-in appearance presets + import/export helpers.
+//
+// A preset is a deep-partial patch merged onto the current prefs (see
+// mergePrefs in useAppearance). Selecting one stamps `activePreset`; any manual
+// edit clears it back to null ("Custom"). Export/import round-trips the full,
+// resolved prefs as JSON so a user can share a theme.
+
+import {
+  defaultAppearance, mergePrefs, type AppearancePrefs, type ThemeDef
+} from '~/composables/useAppearance'
+
+export interface AppearancePreset {
+  id: string
+  label: string
+  patch: () => Partial<AppearancePrefs>
+}
+
+function theme(accent: ThemeDef['accent'], neutral: ThemeDef['neutral'], surfaces?: Partial<ThemeDef['surfaces']>): Partial<ThemeDef> {
+  return {
+    accent,
+    neutral,
+    surfaces: { bg: null, elevated: null, border: null, text: null, ...surfaces }
+  }
+}
+
+export const PRESETS: AppearancePreset[] = [
+  {
+    id: 'nexow',
+    label: 'Nexow',
+    patch: () => ({
+      themes: {
+        light: theme({ type: 'palette', name: 'indigo' }, 'zinc'),
+        dark: theme({ type: 'palette', name: 'indigo' }, 'zinc')
+      } as AppearancePrefs['themes'],
+      radius: 'md',
+      density: 'comfortable'
+    })
+  },
+  {
+    id: 'terminal',
+    label: 'Terminal',
+    patch: () => ({
+      themes: {
+        light: theme({ type: 'palette', name: 'green' }, 'gray'),
+        dark: theme({ type: 'palette', name: 'green' }, 'neutral', { bg: '#0a0a0a' })
+      } as AppearancePrefs['themes'],
+      radius: 'none',
+      density: 'compact',
+      fonts: { sans: 'default', mono: 'jetbrains-mono' }
+    })
+  },
+  {
+    id: 'solarized',
+    label: 'Solarized',
+    patch: () => ({
+      themes: {
+        light: theme({ type: 'custom', hex: '#268bd2' }, 'stone', { bg: '#fdf6e3' }),
+        dark: theme({ type: 'custom', hex: '#268bd2' }, 'slate', { bg: '#002b36' })
+      } as AppearancePrefs['themes'],
+      radius: 'lg',
+      density: 'comfortable'
+    })
+  },
+  {
+    id: 'rosewater',
+    label: 'Rosé',
+    patch: () => ({
+      themes: {
+        light: theme({ type: 'palette', name: 'rose' }, 'stone'),
+        dark: theme({ type: 'palette', name: 'rose' }, 'zinc')
+      } as AppearancePrefs['themes'],
+      radius: 'xl',
+      density: 'spacious'
+    })
+  }
+]
+
+export function applyPreset(current: AppearancePrefs, id: string): AppearancePrefs {
+  const preset = PRESETS.find(p => p.id === id)
+  if (!preset) return current
+  const next = mergePrefs(current, preset.patch())
+  next.activePreset = id
+  return next
+}
+
+export function exportAppearance(prefs: AppearancePrefs): string {
+  return JSON.stringify(prefs, null, 2)
+}
+
+/** Parse + sanitise imported JSON by merging it over the defaults. Returns null
+ *  when the text isn't valid JSON. */
+export function importAppearance(text: string): AppearancePrefs | null {
+  try {
+    const parsed = JSON.parse(text)
+    const next = mergePrefs(defaultAppearance(), parsed)
+    next.activePreset = null
+    return next
+  }
+  catch {
+    return null
+  }
+}
