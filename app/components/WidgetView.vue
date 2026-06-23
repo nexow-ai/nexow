@@ -41,6 +41,15 @@ const { saveWidgetToLibrary } = useWidgetLibrary()
 const code = useWidgetCode()
 const activeCode = code.activeCode
 
+// Locking forces the widget back to its running view, so unlocking later doesn't
+// drop the user straight into the prompt editor they were in when they locked.
+watch(
+  () => props.isLocked,
+  (locked) => {
+    if (locked && viewMode.value === 'prompt') view.set(props.widget.id, 'ui')
+  }
+)
+
 // ---- Linking gestures (context-menu "Link to…" + drag from the link handle) ----
 // The host's context menu calls linkPick.start(widget.id); we watch for this
 // widget becoming the source with a chosen target, then open its Links tab.
@@ -118,7 +127,7 @@ watch(
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
   <div class="relative min-h-0 flex-1">
     <WidgetPromptPanel
-      v-if="viewMode === 'prompt'"
+      v-if="viewMode === 'prompt' && !isLocked"
       :widget-id="widget.id"
       :widget-title="widget.title"
       :logs="logs"
@@ -140,11 +149,12 @@ watch(
     />
     <button
       v-else
-      class="flex h-full w-full flex-col items-center justify-center gap-2 select-none text-xs text-dimmed transition-colors hover:text-muted"
+      :disabled="isLocked"
+      class="flex h-full w-full flex-col items-center justify-center gap-2 select-none text-xs text-dimmed transition-colors enabled:hover:text-muted disabled:cursor-default"
       @click="view.set(widget.id, 'prompt')"
     >
       <UIcon name="i-lucide-wand-sparkles" class="size-5" />
-      <span>Describe this widget</span>
+      <span>{{ isLocked ? 'Locked' : 'Describe this widget' }}</span>
     </button>
   </div>
 </template>

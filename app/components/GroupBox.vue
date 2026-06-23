@@ -115,9 +115,17 @@ function onGroupPointerDown() {
   closeAnyOverlayMenu()
   emit('focus')
 }
-function onHeaderContextMenu(e: MouseEvent) {
+// Single group menu, reachable by right-clicking ANYWHERE in the group box —
+// header or any member. This is what keeps a hidden header recoverable: a member
+// right-click still opens this menu (which has "Show header").
+function onGroupContextMenu(e: MouseEvent) {
   emit('focus')
   showMenu(e.clientX, e.clientY)
+}
+// Same menu, opened from a member's forwarded (iframe) right-click coordinates.
+function showGroupMenuAt(p: { x: number; y: number }) {
+  emit('focus')
+  showMenu(p.x, p.y)
 }
 
 const isJoin = computed(() => props.group.layout === 'tabs' || props.group.layout === 'mosaic')
@@ -125,38 +133,44 @@ const isJoin = computed(() => props.group.layout === 'tabs' || props.group.layou
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
-      label: allPrompt.value ? 'Show widgets' : 'Edit prompt',
-      icon: allPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
-      onSelect: toggleAllPrompt
-    },
-    // Layout switch only for a Join (tabs ↔ mosaic); a frozen Group has none.
-    ...(isJoin.value
-      ? [
-          {
-            label: props.group.layout === 'tabs' ? 'Mosaic layout' : 'Tabs layout',
-            icon: props.group.layout === 'tabs' ? 'i-lucide-layout-grid' : 'i-lucide-panels-top-left',
-            onSelect: () =>
-              setGroupLayout(props.group.id, props.group.layout === 'tabs' ? 'mosaic' : 'tabs', props.dashboardId)
-          }
-        ]
-      : []),
-    {
       label: maximized.value ? 'Restore' : 'Maximize',
       icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
       onSelect: toggleMaximize
     },
-    {
-      label: props.group.locked ? 'Unlock group' : 'Lock group',
-      icon: props.group.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
-      onSelect: () => toggleGroupLock(props.group.id, props.dashboardId)
-    },
+    // Hidden while the dashboard owns the lock — unlock the dashboard first.
+    ...(props.locked
+      ? []
+      : [
+          {
+            label: props.group.locked ? 'Unlock group' : 'Lock group',
+            icon: props.group.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+            onSelect: () => toggleGroupLock(props.group.id, props.dashboardId)
+          }
+        ]),
     {
       label: props.group.headerHidden ? 'Show header' : 'Hide header',
       icon: props.group.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       onSelect: () => toggleGroupHeader(props.group.id, props.dashboardId)
     }
   ]
+  // A locked group is read-only: no prompt editing, layout changes or ungrouping.
   if (isLocked.value) return [main]
+
+  // Layout switch only for a Join (tabs ↔ mosaic); a frozen Group has none.
+  if (isJoin.value) {
+    main.unshift({
+      label: props.group.layout === 'tabs' ? 'Mosaic layout' : 'Tabs layout',
+      icon: props.group.layout === 'tabs' ? 'i-lucide-layout-grid' : 'i-lucide-panels-top-left',
+      onSelect: () =>
+        setGroupLayout(props.group.id, props.group.layout === 'tabs' ? 'mosaic' : 'tabs', props.dashboardId)
+    })
+  }
+  main.unshift({
+    label: allPrompt.value ? 'Show widgets' : 'Edit prompt',
+    icon: allPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
+    onSelect: toggleAllPrompt
+  })
+
   return [
     main,
     [
@@ -175,39 +189,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   ]
 })
 
-// ---- Per-member context menu (mosaic tiles + runtime right-click) ----
-const memberMenu = useScopedOverlayContextMenu(computed(() => `gmember:${props.group.id}`))
-const menuMemberId = ref<string | null>(null)
-function openMemberMenu(memberId: string, clientX: number, clientY: number) {
-  emit('focus')
-  menuMemberId.value = memberId
-  memberMenu.show(clientX, clientY)
-}
-const memberMenuItems = computed<ContextMenuItem[][]>(() => {
-  const id = menuMemberId.value
-  if (!id) return []
-  const isPrompt = view.get(id) === 'prompt'
-  const main: ContextMenuItem[] = [
-    {
-      label: isPrompt ? 'Show widget' : 'Edit prompt',
-      icon: isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
-      onSelect: () => view.toggle(id)
-    }
-  ]
-  if (isLocked.value) return [main]
-  // No per-member extraction (it left widgets overlapping/blocked) — dissolve the
-  // whole group instead; every widget becomes independent again.
-  return [
-    main,
-    [
-      {
-        label: 'Ungroup',
-        icon: 'i-lucide-ungroup',
-        onSelect: () => ungroup(props.group.id, props.dashboardId)
-      }
-    ]
-  ]
-})
 </script>
 
 <template>
@@ -226,7 +207,7 @@ const memberMenuItems = computed<ContextMenuItem[][]>(() => {
       zIndex: raised ? 40 : active ? 30 : 9
     }"
     @pointerdown="onGroupPointerDown"
-    @contextmenu.prevent.stop="onHeaderContextMenu"
+    @contextmenu.prevent.stop="onGroupContextMenu"
   >
     <!-- Shared header (drag handle): title + fan-out controls -->
     <div
@@ -266,16 +247,18 @@ const memberMenuItems = computed<ContextMenuItem[][]>(() => {
       </div>
 
       <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
-        <SegmentedControl
-          v-if="!isLocked && isJoin"
-          :model-value="group.layout"
-          :items="[
-            { value: 'tabs', icon: 'i-lucide-panels-top-left' },
-            { value: 'mosaic', icon: 'i-lucide-layout-grid' }
-          ]"
-          @update:model-value="(v) => setGroupLayout(group.id, (v as 'tabs' | 'mosaic'), dashboardId)"
-          @pointerdown.stop
-        />
+        <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? 'Switch to tabs' : 'Mosaic'">
+          <UButton
+            icon="i-lucide-layout-grid"
+            :color="group.layout === 'mosaic' ? 'primary' : 'neutral'"
+            :variant="group.layout === 'mosaic' ? 'soft' : 'ghost'"
+            size="xs"
+            square
+            :aria-label="group.layout === 'mosaic' ? 'Switch to tabs layout' : 'Switch to mosaic layout'"
+            @pointerdown.stop
+            @click="setGroupLayout(group.id, group.layout === 'mosaic' ? 'tabs' : 'mosaic', dashboardId)"
+          />
+        </UTooltip>
         <UTooltip v-if="!isLocked" :text="allPrompt ? 'Show widgets' : 'Edit prompt'">
           <UButton
             :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
@@ -300,7 +283,7 @@ const memberMenuItems = computed<ContextMenuItem[][]>(() => {
             @click="toggleMaximize"
           />
         </UTooltip>
-        <UTooltip v-if="!isLocked || group.locked" :text="group.locked ? 'Unlock group' : 'Remove group'">
+        <UTooltip v-if="!isLocked || (group.locked && !locked)" :text="group.locked ? 'Unlock group' : 'Remove group'">
           <LockCloseButton
             :locked="!!group.locked"
             :closable="!isLocked"
@@ -324,7 +307,7 @@ const memberMenuItems = computed<ContextMenuItem[][]>(() => {
             :is-locked="memberLocked(activeMember)"
             :siblings="members"
             @request-maximize="toggleMaximize"
-            @contextmenu="openMemberMenu(activeMember!.id, $event.x, $event.y)"
+            @contextmenu="showGroupMenuAt($event)"
           />
         </div>
       </template>
@@ -343,14 +326,14 @@ const memberMenuItems = computed<ContextMenuItem[][]>(() => {
             width: `${m.fw * 100}%`,
             height: `${m.fh * 100}%`
           }"
-          @contextmenu.prevent.stop="openMemberMenu(m.id, $event.clientX, $event.clientY)"
+          @contextmenu.prevent.stop="onGroupContextMenu($event)"
         >
           <WidgetView
             :widget="m"
             :is-locked="memberLocked(m)"
             :siblings="members"
             @request-maximize="toggleMaximize"
-            @contextmenu="openMemberMenu(m.id, $event.x, $event.y)"
+            @contextmenu="showGroupMenuAt($event)"
           />
         </div>
       </template>
@@ -368,12 +351,5 @@ const memberMenuItems = computed<ContextMenuItem[][]>(() => {
     </div>
 
     <WidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
-    <WidgetContextMenu
-      :open="memberMenu.open.value"
-      :x="memberMenu.x.value"
-      :y="memberMenu.y.value"
-      :items="memberMenuItems"
-      @close="memberMenu.close"
-    />
   </div>
 </template>
