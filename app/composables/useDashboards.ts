@@ -117,6 +117,23 @@ function defaultWidgetTitle(index: number): string {
   return `Widget ${index}`
 }
 
+/**
+ * Next available "Group N" / "Join N" title. The two sequences are counted
+ * independently (frozen Groups vs tab/mosaic Joins) and derived from the highest
+ * existing number rather than the group count, so the numbering stays correct
+ * even after groups are removed or the two kinds are mixed.
+ */
+function nextGroupTitle(d: Dashboard, kind: 'group' | 'join'): string {
+  const prefix = kind === 'group' ? 'Group' : 'Join'
+  const re = new RegExp(`^${prefix} (\\d+)$`)
+  let max = 0
+  for (const g of d.groups ?? []) {
+    const m = re.exec(g.title)
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return `${prefix} ${max + 1}`
+}
+
 /** Project a member's content-relative geometry back onto the canvas using its
  *  group's box, so a released member appears where it sat in the mosaic. */
 function projectMemberToCanvas(group: Group, member: Widget): FracGeom {
@@ -447,20 +464,29 @@ export function useDashboards() {
     }, 1500)
   }
 
-  /** Toggle the read-only lock on a dashboard. */
+  /**
+   * Toggle the read-only lock on a dashboard. The lock cascades to every widget
+   * and group: locking the dashboard locks them all, and unlocking it unlocks
+   * them all — so the per-widget lock state always mirrors the dashboard.
+   */
   function toggleLock(dashboardId?: string) {
     const d = getDashboard(dashboardId)
     if (!d) return
     snapshot()
     d.locked = !d.locked
+    for (const w of d.widgets) w.locked = d.locked
+    if (d.groups) for (const g of d.groups) g.locked = d.locked
   }
 
   /**
-   * Toggle a per-widget flag (lock or header visibility). These are widget-level
-   * preferences, so they stay editable even while the dashboard itself is locked.
+   * Toggle the per-widget lock. No-op while the dashboard is locked: the
+   * dashboard lock owns every widget, so per-widget locking only applies once
+   * the dashboard itself is unlocked.
    */
   function toggleWidgetLock(dashboardId: string, widgetId: string) {
-    const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const w = d.widgets.find((w) => w.id === widgetId)
     if (!w) return
     snapshot()
     w.locked = !w.locked
@@ -598,7 +624,7 @@ export function useDashboards() {
       fy: minY,
       fw: gw,
       fh: gh,
-      title: `Group ${(d.groups?.length ?? 0) + 1}`,
+      title: nextGroupTitle(d, layout === 'group' ? 'group' : 'join'),
       layout,
       memberIds: members.map((m) => m.id),
       activeWidgetId: members[0]!.id
@@ -720,9 +746,11 @@ export function useDashboards() {
     group.activeWidgetId = widgetId
   }
 
-  /** Toggle a group's read-only lock (stays editable while the dashboard locks). */
+  /** Toggle a group's read-only lock. No-op while the dashboard lock owns it. */
   function toggleGroupLock(groupId: string, dashboardId?: string) {
-    const group = (getDashboard(dashboardId)?.groups ?? []).find((g) => g.id === groupId)
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const group = (d.groups ?? []).find((g) => g.id === groupId)
     if (!group) return
     snapshot()
     group.locked = !group.locked
@@ -785,7 +813,7 @@ export function useDashboards() {
     const group: Group = {
       id: uid(),
       ...boxGeom,
-      title: `Group ${(d.groups?.length ?? 0) + 1}`,
+      title: nextGroupTitle(d, entry.layout === 'group' ? 'group' : 'join'),
       layout: entry.layout,
       memberIds: []
     }
