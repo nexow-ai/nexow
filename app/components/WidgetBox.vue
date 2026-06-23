@@ -266,7 +266,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Clipping shell: rounded corners + border clip the header/body. The link
          port (below) lives OUTSIDE this so it can straddle the bottom edge. -->
     <div
-      class="relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
+      style="border-radius: var(--nexow-widget-radius, 0.75rem)"
+      class="relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
         pickTargetable
           ? 'cursor-copy border-primary/60 ring-2 ring-primary/60'

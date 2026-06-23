@@ -194,7 +194,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 <template>
   <div
     :data-group-id="group.id"
-    class="group/box absolute flex flex-col overflow-hidden rounded-xl border-2 bg-elevated/40 shadow-sm backdrop-blur-sm"
+    style="border-radius: var(--nexow-widget-radius, 0.75rem)"
+    class="group/box absolute flex flex-col overflow-hidden border-2 bg-elevated/40 shadow-sm backdrop-blur-sm"
     :class="[
       active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-dashed border-default hover:shadow-md',
       interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'

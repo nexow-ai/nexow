@@ -24,12 +24,28 @@ onMounted(ensureLoaded)
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
 
-const theme = computed(() => widgetTheme(dark.value))
+// Tint the widget palette from the active appearance theme: explicit widget
+// colors win, and any per-mode surface bg/text carries through so widgets sit on
+// the same background as the app. Omitted fields fall back to widgetTheme's
+// built-in light/dark defaults.
+const { activeTheme } = useAppearance()
+const theme = computed(() => {
+  const w = activeTheme.value.widgets
+  const sf = activeTheme.value.surfaces
+  return widgetTheme(dark.value, {
+    up: w.up ?? undefined,
+    down: w.down ?? undefined,
+    grid: w.grid ?? undefined,
+    accent: w.accent ?? undefined,
+    background: sf.bg ?? undefined,
+    text: sf.text ?? undefined
+  })
+})
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 
 // Recreate the iframe (fresh, clean document) whenever the code or theme changes.
-const frameKey = computed(() => buildFrameKey(props.code, dark.value))
+const frameKey = computed(() => buildFrameKey(props.code, dark.value, theme.value.colors))
 
 // Bridge owns the postMessage protocol (data requests, subscriptions, the ready
 // handshake). We hand it accessors for the live iframe/code/theme and wire its

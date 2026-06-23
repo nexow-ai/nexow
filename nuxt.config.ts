@@ -1,6 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui'],
+  modules: ['@nuxt/ui', '@nuxt/fonts'],
   css: ['~/assets/css/main.css'],
   // Keep flat component names even when files are grouped into subfolders
   // (e.g. components/ui/SegmentedControl.vue -> <SegmentedControl>).

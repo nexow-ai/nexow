@@ -3,6 +3,10 @@ const { dashboards, activeIndex } = useDashboards()
 
 const count = computed(() => dashboards.value.length)
 
+// Mount the appearance apply layer at boot so the saved theme is written to the
+// managed <style> during setup (before first paint), avoiding a flash of the
+// default theme on reload.
+useAppearance()
 useAppShortcuts()
 </script>
 

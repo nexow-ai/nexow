@@ -85,20 +85,20 @@ watch(tab, () => { recording.value = null })
 
       <!-- Tab content -->
       <div class="min-h-0 flex-1 overflow-y-auto">
+        <!-- Tabs stay mounted and toggle with v-show: the Appearance tab hosts a
+             UModal (Teleport) whose unmount mid-switch crashes Vue, and keeping
+             them mounted also preserves scroll position. -->
         <!-- General -->
-        <div v-if="tab === 'general'" class="flex flex-col items-center justify-center gap-2 p-6 text-center">
+        <div v-show="tab === 'general'" class="flex flex-col items-center justify-center gap-2 p-6 text-center">
           <UIcon name="i-lucide-sliders-horizontal" class="size-8 text-dimmed" />
           <p class="text-sm text-muted">General settings coming soon.</p>
         </div>
 
         <!-- Appearance -->
-        <div v-else-if="tab === 'appearance'" class="flex flex-col items-center justify-center gap-2 p-6 text-center">
-          <UIcon name="i-lucide-palette" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">Appearance settings coming soon.</p>
-        </div>
+        <AppearanceSettings v-show="tab === 'appearance'" />
 
         <!-- Shortcuts -->
-        <div v-else class="p-2">
+        <div v-show="tab === 'shortcuts'" class="p-2">
           <div v-if="hasAnyOverride" class="mb-1 fixed right-1 px-1">
             <UButton
               label="Reset all"

@@ -56,9 +56,12 @@ export function hash(s: string): string {
   return String(h)
 }
 
-/** Key that changes whenever the widget code or the light/dark theme changes. */
-export function frameKey(code: string, dark: boolean): string {
-  return `${dark ? 'd' : 'l'}:${hash(code)}`
+/** Key that changes whenever the widget code, the light/dark mode, or the
+ *  resolved theme colors change — so a recolor from the Appearance settings
+ *  rebuilds the iframe with the new `ctx.theme`. */
+export function frameKey(code: string, dark: boolean, themeColors?: WidgetTheme['colors']): string {
+  const c = themeColors ? hash(JSON.stringify(themeColors)) : ''
+  return `${dark ? 'd' : 'l'}:${hash(code)}${c ? ':' + c : ''}`
 }
 
 // The sandbox document. Loaded as the iframe `srcdoc`. The inline module sets up

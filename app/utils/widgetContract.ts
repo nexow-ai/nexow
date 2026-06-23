@@ -126,14 +126,20 @@ export interface WidgetTheme {
 // live in ~/utils/widgetSandbox so this file stays DOM-free and safe to import
 // from the Nitro server route (which only needs the prompt + builder below).
 
-/** The app theme palette handed to a widget so it matches light/dark mode. */
-export function widgetTheme(dark: boolean): WidgetTheme {
-  return {
-    dark,
-    colors: dark
-      ? { background: '#0a0a0a', text: '#e5e5e5', grid: '#262626', up: '#22c55e', down: '#ef4444', accent: '#3b82f6' }
-      : { background: '#ffffff', text: '#171717', grid: '#e5e5e5', up: '#16a34a', down: '#dc2626', accent: '#2563eb' }
+/** The app theme palette handed to a widget so it matches light/dark mode.
+ *  `overrides` lets the Appearance settings tint individual colors (any omitted
+ *  field falls back to the built-in light/dark default). */
+export function widgetTheme(dark: boolean, overrides?: Partial<WidgetTheme['colors']>): WidgetTheme {
+  const base = dark
+    ? { background: '#0a0a0a', text: '#e5e5e5', grid: '#262626', up: '#22c55e', down: '#ef4444', accent: '#3b82f6' }
+    : { background: '#ffffff', text: '#171717', grid: '#e5e5e5', up: '#16a34a', down: '#dc2626', accent: '#2563eb' }
+  if (overrides) {
+    for (const k of Object.keys(overrides) as (keyof WidgetTheme['colors'])[]) {
+      const v = overrides[k]
+      if (v) base[k] = v
+    }
   }
+  return { dark, colors: base }
 }
 
 // ---------------------------------------------------------------------------

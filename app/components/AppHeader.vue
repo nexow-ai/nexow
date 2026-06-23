@@ -5,10 +5,8 @@ const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 
 const colorMode = useColorMode()
-const isDark = computed({
-  get: () => colorMode.value === 'dark',
-  set: (v) => (colorMode.preference = v ? 'dark' : 'light')
-})
+const { toggleMode } = useAppearance()
+const isDark = computed(() => colorMode.value === 'dark')
 </script>
 
 <template>
@@ -49,7 +47,7 @@ const isDark = computed({
           size="sm"
           square
           aria-label="Toggle color mode"
-          @click="isDark = !isDark"
+          @click="toggleMode()"
         />
       </UTooltip>
       <UTooltip text="Widget library" :kbds="kbdsFor('toggle-library')">

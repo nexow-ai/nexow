@@ -13,7 +13,7 @@ export function useAppShortcuts() {
   const { libraryOpen } = useWidgetLibrary()
   const { settingsOpen } = useSettings()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
-  const colorMode = useColorMode()
+  const { toggleMode } = useAppearance()
   const { getCombo, recording, setCombo } = useShortcutConfig()
 
   watch(activeId, () => {
@@ -23,9 +23,7 @@ export function useAppShortcuts() {
   const actions: Record<string, () => void> = {
     'undo': () => undo(),
     'redo': () => redo(),
-    'toggle-color-mode': () => {
-      colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
-    },
+    'toggle-color-mode': () => toggleMode(),
     'toggle-lock': () => toggleLock(),
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
