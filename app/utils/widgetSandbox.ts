@@ -13,6 +13,12 @@ export interface RenderCtx {
   mount: HTMLElement
   data: WidgetDataApi
   theme: WidgetTheme
+  /** Persisted runtime state for this widget, restored across reloads. `{}` on
+   *  first run. Read it to restore the last selection; write via setState. */
+  state: Record<string, unknown>
+  /** Shallow-merge `patch` into ctx.state and persist it (debounced host-side).
+   *  Call whenever a runtime selection should survive a refresh. */
+  setState: (patch: Record<string, unknown>) => void
   onCleanup: (fn: () => void) => void
   /** Broadcast a semantic event so linked widgets can react (see Links). */
   emit: (topic: string, payload?: unknown) => void
@@ -125,9 +131,15 @@ function showError(err){
   root.appendChild(pre);
   parent.postMessage({ __nexow:true, type:'error', message: String(err && err.message || err) }, '*');
 }
-async function boot(code, theme, mode){
+// Persisted runtime state. boot() seeds it from the init message; setState merges
+// in place (so ctx.state never goes stale) and forwards the whole object up to the
+// host, which debounces the write to IndexedDB.
+let widgetState = {};
+function setState(patch){ if(patch && typeof patch === 'object'){ Object.assign(widgetState, patch); parent.postMessage({ __nexow:true, type:'state:set', state: widgetState }, '*'); } }
+async function boot(code, theme, mode, state){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
+  widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
   try {
     // data: URL module import — works inside an opaque-origin sandboxed iframe
@@ -144,14 +156,14 @@ async function boot(code, theme, mode){
       await mod.connect(ctx);
     } else {
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
-      const ctx = { mount: root, data, theme, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const ctx = { mount: root, data, theme, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
 }
 window.addEventListener('message', (e) => {
   const m = e.data; if(!m || m.__nexow !== true) return;
-  if (m.type === 'init') boot(m.code, m.theme, m.mode);
+  if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
   else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(cb) cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }

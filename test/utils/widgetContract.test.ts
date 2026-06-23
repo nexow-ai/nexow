@@ -1,8 +1,15 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { buildGenerationPrompt, widgetTheme } from '~/utils/widgetContract'
+import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, widgetTheme } from '~/utils/widgetContract'
 
 const SEP = '\n\n---\n\n'
+
+describe('WIDGET_CONTRACT_PROMPT', () => {
+  it('documents the persisted-state API so generated widgets restore selections', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.state')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.setState')
+  })
+})
 
 describe('widgetTheme', () => {
   it('returns a dark palette when dark', () => {

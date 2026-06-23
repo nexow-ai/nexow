@@ -14,7 +14,14 @@ import {
   saveToLibrary,
   getLibrary,
   renameLibraryEntry,
-  deleteLibraryEntry
+  deleteLibraryEntry,
+  getWidgetState,
+  setWidgetState,
+  deleteWidgetState,
+  saveGroupToLibrary,
+  getGroupLibrary,
+  renameGroupLibraryEntry,
+  deleteGroupLibraryEntry
 } from '~/utils/widgetDb'
 
 // Unique ids per test so the module's cached IndexedDB connection (which isn't
@@ -75,6 +82,28 @@ describe('widgetDb — logs', () => {
   })
 })
 
+describe('widgetDb — state', () => {
+  it('returns {} when none, round-trips, and clears on widget delete', async () => {
+    const id = wid()
+    expect(await getWidgetState(id)).toEqual({})
+    await setWidgetState(id, { symbol: 'BTCUSDT', tf: '1h' })
+    expect(await getWidgetState(id)).toEqual({ symbol: 'BTCUSDT', tf: '1h' })
+    // setWidgetState replaces (not merges).
+    await setWidgetState(id, { symbol: 'ETHUSDT' })
+    expect(await getWidgetState(id)).toEqual({ symbol: 'ETHUSDT' })
+    await deleteWidgetState(id)
+    expect(await getWidgetState(id)).toEqual({})
+  })
+
+  it('deleteWidgetRecord cascades to the widget state', async () => {
+    const id = wid()
+    await addVersion(id, { prompt: 'a', code: 'A' })
+    await setWidgetState(id, { x: 1 })
+    await deleteWidgetRecord(id)
+    expect(await getWidgetState(id)).toEqual({})
+  })
+})
+
 describe('widgetDb — library', () => {
   it('saves, lists, renames, and deletes entries', async () => {
     const v = { id: 'lv1', prompt: 'p', code: 'C', createdAt: 1 }
@@ -87,5 +116,31 @@ describe('widgetDb — library', () => {
 
     await deleteLibraryEntry(entry.id)
     expect((await getLibrary()).some((e) => e.id === entry.id)).toBe(false)
+  })
+})
+
+describe('widgetDb — group library', () => {
+  it('saves, lists, renames, and deletes group entries', async () => {
+    const member = {
+      title: 'M',
+      versions: [{ id: 'gv1', prompt: 'p', code: 'C', createdAt: 1 }],
+      activeVersionId: 'gv1',
+      fx: 0,
+      fy: 0,
+      fw: 0.5,
+      fh: 1
+    }
+    const entry = await saveGroupToLibrary({ title: 'My group', layout: 'group', members: [member] })
+    const list = await getGroupLibrary()
+    const found = list.find((e) => e.id === entry.id)
+    expect(found?.title).toBe('My group')
+    expect(found?.layout).toBe('group')
+    expect(found?.members).toHaveLength(1)
+
+    await renameGroupLibraryEntry(entry.id, 'Renamed group')
+    expect((await getGroupLibrary()).find((e) => e.id === entry.id)?.title).toBe('Renamed group')
+
+    await deleteGroupLibraryEntry(entry.id)
+    expect((await getGroupLibrary()).some((e) => e.id === entry.id)).toBe(false)
   })
 })

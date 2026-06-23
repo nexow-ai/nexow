@@ -5,7 +5,7 @@
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
 import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
-import type { WidgetLogEntry } from '~/utils/widgetDb'
+import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/utils/widgetDb'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
 import { useWidgetBus } from '~/composables/useWidgetBus'
@@ -56,6 +56,21 @@ export function useWidgetBridge(opts: {
   // Host-side subscriptions for the live iframe, keyed by the iframe's subId.
   const hostSubs = new Map<number, () => void>()
 
+  // Persisted runtime state: the widget posts the whole object on each setState;
+  // we debounce the IndexedDB write so a flurry of updates collapses into one.
+  let stateTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingState: Record<string, unknown> | null = null
+  function flushState() {
+    if (stateTimer) {
+      clearTimeout(stateTimer)
+      stateTimer = null
+    }
+    if (pendingState) {
+      void setWidgetState(opts.widgetId(), pendingState)
+      pendingState = null
+    }
+  }
+
   function clearSubs() {
     for (const unsub of hostSubs.values()) {
       try {
@@ -98,11 +113,30 @@ export function useWidgetBridge(opts: {
       bus.registerBridge(opts.widgetId(), (topic, payload) =>
         post({ type: 'bus:deliver', topic, payload })
       )
-      post({ type: 'init', code: opts.code(), theme: opts.theme() })
+      // Load persisted runtime state BEFORE booting so the widget's first render
+      // can restore its last selection. registerBridge above stays synchronous;
+      // only the init post is deferred by the (fast) state read. Failures fall
+      // back to empty state so the widget always boots. A frame swap re-fires
+      // 'ready', re-reading the same widgetId — that's the best-effort restore
+      // across code regenerations.
+      Promise.resolve()
+        .then(() => getWidgetState(opts.widgetId()))
+        .catch(() => ({}))
+        .then((state) => post({ type: 'init', code: opts.code(), theme: opts.theme(), state }))
     },
     'bus:emit'(m) {
       // The widget broadcast a semantic event — route it through any Links.
       bus.publish(opts.widgetId(), String(m.topic), m.payload)
+    },
+    'state:set'(m) {
+      // The widget called ctx.setState — debounce the persist (~300ms) so rapid
+      // updates collapse into a single IndexedDB write.
+      pendingState = (m.state && typeof m.state === 'object' ? m.state : {}) as Record<string, unknown>
+      if (stateTimer) clearTimeout(stateTimer)
+      stateTimer = setTimeout(() => {
+        stateTimer = null
+        flushState()
+      }, 300)
     },
     'data:request'(m) {
       if (m.method === 'history') {
@@ -176,6 +210,9 @@ export function useWidgetBridge(opts: {
   // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
   function dispose() {
     clearSubs()
+    // Persist any state still in the debounce window so a fast close/unmount
+    // never drops the widget's last setState.
+    flushState()
     bus.unregisterBridge(opts.widgetId())
   }
 

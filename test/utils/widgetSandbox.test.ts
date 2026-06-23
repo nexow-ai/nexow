@@ -35,4 +35,10 @@ describe('SANDBOX_SRCDOC', () => {
   it('closes its inline module script tag', () => {
     expect(SANDBOX_SRCDOC).toContain('</script></body></html>')
   })
+
+  it('wires the persisted-state channel (setState + state:set + ctx.state)', () => {
+    expect(SANDBOX_SRCDOC).toContain("type:'state:set'") // setState forwards to host
+    expect(SANDBOX_SRCDOC).toContain('function setState') // exposed on ctx
+    expect(SANDBOX_SRCDOC).toContain('state: widgetState') // seeded into render ctx
+  })
 })

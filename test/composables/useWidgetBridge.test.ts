@@ -59,12 +59,29 @@ describe('useWidgetBridge', () => {
     expect(h.cb.onDblClick).not.toHaveBeenCalled()
   })
 
-  it('boots the widget on the ready handshake', () => {
+  it('boots the widget on the ready handshake (with restored state)', async () => {
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
-    expect(h.win.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ __nexow: true, type: 'init', code: 'CODE', theme: widgetTheme(false) }),
-      '*'
+    // The init post is deferred by the (async) persisted-state read.
+    await vi.waitFor(() =>
+      expect(h.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __nexow: true,
+          type: 'init',
+          code: 'CODE',
+          theme: widgetTheme(false),
+          state: {}
+        }),
+        '*'
+      )
     )
+  })
+
+  it('persists widget state from a state:set message (flushed on dispose)', async () => {
+    const { getWidgetState } = await import('~/utils/widgetDb')
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'state:set', state: { symbol: 'ETHUSDT' } }))
+    // Debounced — flush it immediately by disposing the bridge.
+    h.bridge.dispose()
+    await vi.waitFor(async () => expect(await getWidgetState('w1')).toEqual({ symbol: 'ETHUSDT' }))
   })
 
   it('offsets forwarded contextmenu coords by the iframe rect', () => {
