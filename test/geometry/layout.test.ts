@@ -5,13 +5,62 @@ import {
   dropGeometry,
   findFreeSlot,
   nextSlotGeometry,
+  fillGaps,
   overlapEps,
   rectsOverlap,
+  tileMembers,
   toPxRects,
   DEFAULT_PX,
   MIN_PX,
   type PxRect
 } from '~/utils/layout'
+
+describe('tileMembers', () => {
+  it('returns [] for non-positive counts', () => {
+    expect(tileMembers(0)).toEqual([])
+    expect(tileMembers(-2)).toEqual([])
+  })
+
+  it('lays out a proportional grid of content-relative fractions', () => {
+    // 4 → 2×2 grid of quarter tiles.
+    const four = tileMembers(4)
+    expect(four).toHaveLength(4)
+    for (const t of four) {
+      expect(t.fw).toBeCloseTo(0.5)
+      expect(t.fh).toBeCloseTo(0.5)
+      expect(t.fx + t.fw).toBeLessThanOrEqual(1.0001)
+      expect(t.fy + t.fh).toBeLessThanOrEqual(1.0001)
+    }
+    // Distinct cells (no two tiles share a top-left corner).
+    expect(new Set(four.map((t) => `${t.fx},${t.fy}`)).size).toBe(4)
+  })
+
+  it('a single member fills the whole content area', () => {
+    expect(tileMembers(1)).toEqual([{ fx: 0, fy: 0, fw: 1, fh: 1 }])
+  })
+})
+
+describe('fillGaps', () => {
+  it('expands a lone rect to cover the whole box', () => {
+    const [r] = fillGaps([{ fx: 0.2, fy: 0.2, fw: 0.3, fh: 0.3 }])
+    expect(r).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+  })
+
+  it('two side-by-side rects with a gap grow to meet at the midpoint, covering the box', () => {
+    const [a, b] = fillGaps([
+      { fx: 0, fy: 0, fw: 0.3, fh: 1 },
+      { fx: 0.6, fy: 0, fw: 0.4, fh: 1 }
+    ])
+    // A's right and B's left both reach the gap midpoint (0.3+0.6)/2 = 0.45.
+    expect(a!.fx).toBeCloseTo(0)
+    expect(a!.fx + a!.fw).toBeCloseTo(0.45)
+    expect(b!.fx).toBeCloseTo(0.45)
+    expect(b!.fx + b!.fw).toBeCloseTo(1)
+    // Full vertical coverage and no horizontal gap between them.
+    expect(a!.fh).toBeCloseTo(1)
+    expect(b!.fh).toBeCloseTo(1)
+  })
+})
 
 const r = (x: number, y: number, w: number, h: number) => ({ x, y, w, h })
 const pr = (id: string, x: number, y: number, w: number, h: number): PxRect => ({ id, x, y, w, h })

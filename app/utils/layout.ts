@@ -106,6 +106,69 @@ export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
   return geom
 }
 
+/**
+ * Lay `count` group members out as a proportional grid, returning each tile's
+ * geometry as fractions of the GROUP'S content area (0..1) — independent of any
+ * pixel size, so it works for an arbitrarily small group box (unlike
+ * {@link nextSlotGeometry}, whose absolute min/default sizes don't fit a small
+ * group). Row-major; a short final row is left-aligned.
+ */
+export function tileMembers(count: number): FracGeom[] {
+  if (count <= 0) return []
+  const cols = Math.ceil(Math.sqrt(count))
+  const rows = Math.ceil(count / cols)
+  const fw = 1 / cols
+  const fh = 1 / rows
+  const out: FracGeom[] = []
+  for (let i = 0; i < count; i++) {
+    out.push({ fx: (i % cols) * fw, fy: Math.floor(i / cols) * fh, fw, fh })
+  }
+  return out
+}
+
+/**
+ * Expand a set of (content-relative, 0..1) member rectangles so they COVER the
+ * whole box with no gaps, preserving their arrangement: each side grows to the
+ * midpoint of the gap to its nearest overlapping neighbour, or to the box edge
+ * when there's none. Adjacent members meet exactly (both reach the midpoint), so
+ * a clean grid fills perfectly and irregular layouts get a sensible best-effort.
+ */
+export function fillGaps(rects: FracGeom[]): FracGeom[] {
+  const eps = 1e-4
+  const R = rects.map((r) => ({ l: r.fx, t: r.fy, r: r.fx + r.fw, b: r.fy + r.fh }))
+  const vOverlap = (i: number, j: number) => R[i]!.t < R[j]!.b - eps && R[i]!.b > R[j]!.t + eps
+  const hOverlap = (i: number, j: number) => R[i]!.l < R[j]!.r - eps && R[i]!.r > R[j]!.l + eps
+  return rects.map((_, i) => {
+    const a = R[i]!
+    let nl = 0
+    let nr = 1
+    let nt = 0
+    let nb = 1
+    for (let j = 0; j < R.length; j++) {
+      if (j === i) continue
+      const o = R[j]!
+      if (vOverlap(i, j)) {
+        if (o.r <= a.l + eps) nl = Math.max(nl, (a.l + o.r) / 2)
+        if (o.l >= a.r - eps) nr = Math.min(nr, (a.r + o.l) / 2)
+      }
+      if (hOverlap(i, j)) {
+        if (o.b <= a.t + eps) nt = Math.max(nt, (a.t + o.b) / 2)
+        if (o.t >= a.b - eps) nb = Math.min(nb, (a.b + o.t) / 2)
+      }
+    }
+    // Never invert (pathological overlapping inputs): fall back to the original.
+    if (nr <= nl) {
+      nl = a.l
+      nr = a.r
+    }
+    if (nb <= nt) {
+      nt = a.t
+      nb = a.b
+    }
+    return { fx: nl, fy: nt, fw: nr - nl, fh: nb - nt }
+  })
+}
+
 /** Fractional geometry for a copy dropped at canvas pixel point `at`. */
 export function dropGeometry(at: { x: number; y: number }, b: Bounds): FracGeom {
   const w = DEFAULT_PX.w

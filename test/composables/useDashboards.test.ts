@@ -111,3 +111,126 @@ describe('useDashboards', () => {
     expect(d.widgets.length).toBe(0)
   })
 })
+
+describe('useDashboards — groups', () => {
+  beforeEach(() => localStorage.clear())
+
+  function screenWithWidgets(n: number) {
+    const api = useDashboards()
+    api.setCanvasSize(1000, 800)
+    const d = api.addDashboard()
+    for (let i = 0; i < n; i++) api.addWidget(d.id)
+    return { api, d }
+  }
+
+  it('createGroup bundles ≥2 widgets, tags them, and seeds a group box', () => {
+    const { api, d } = screenWithWidgets(2)
+    const ids = d.widgets.map((w) => w.id)
+    const gid = api.createGroup(ids, d.id)
+    expect(gid).toBeTruthy()
+    expect(d.groups?.length).toBe(1)
+    const g = d.groups![0]!
+    expect(g.memberIds).toEqual(ids)
+    expect(g.layout).toBe('tabs')
+    expect(g.activeWidgetId).toBe(ids[0])
+    // Members are tagged and given content-relative tile geometry (0..1).
+    for (const w of d.widgets) {
+      expect(w.groupId).toBe(gid)
+      expect(w.fw).toBeGreaterThan(0)
+      expect(w.fw).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('refuses to group fewer than two widgets', () => {
+    const { api, d } = screenWithWidgets(1)
+    expect(api.createGroup([d.widgets[0]!.id], d.id)).toBeNull()
+    expect(d.groups?.length ?? 0).toBe(0)
+  })
+
+  it('addWidget after grouping ignores members for placement and stays in-bounds', () => {
+    const { api, d } = screenWithWidgets(2)
+    api.createGroup(d.widgets.map((w) => w.id), d.id)
+    api.addWidget(d.id)
+    const free = d.widgets.find((w) => !w.groupId)!
+    expect(free).toBeTruthy()
+    expect(free.fx).toBeGreaterThanOrEqual(0)
+    expect(free.fx + free.fw).toBeLessThanOrEqual(1.0001)
+  })
+
+  it('addToGroup adds a free widget; removeFromGroup releases it back to the canvas', () => {
+    const { api, d } = screenWithWidgets(3)
+    const [a, b, c] = d.widgets.map((w) => w.id)
+    const gid = api.createGroup([a!, b!], d.id)!
+    api.addToGroup(gid, c!, d.id)
+    expect(d.groups![0]!.memberIds).toContain(c)
+    expect(d.widgets.find((w) => w.id === c)!.groupId).toBe(gid)
+
+    api.removeFromGroup(gid, c!, d.id)
+    const released = d.widgets.find((w) => w.id === c)!
+    expect(released.groupId).toBeUndefined()
+    expect(d.groups![0]!.memberIds).not.toContain(c)
+  })
+
+  it('removeFromGroup auto-ungroups when only one member would remain', () => {
+    const { api, d } = screenWithWidgets(2)
+    const [a, b] = d.widgets.map((w) => w.id)
+    const gid = api.createGroup([a!, b!], d.id)!
+    api.removeFromGroup(gid, a!, d.id)
+    // Group dissolved; both widgets back on the canvas, none grouped.
+    expect(d.groups?.length ?? 0).toBe(0)
+    expect(d.widgets.every((w) => !w.groupId)).toBe(true)
+  })
+
+  it('ungroup dissolves the group but keeps the widgets', () => {
+    const { api, d } = screenWithWidgets(2)
+    const gid = api.createGroup(d.widgets.map((w) => w.id), d.id)!
+    api.ungroup(gid, d.id)
+    expect(d.groups?.length ?? 0).toBe(0)
+    expect(d.widgets.length).toBe(2)
+    expect(d.widgets.every((w) => !w.groupId)).toBe(true)
+  })
+
+  it("createGroup with layout 'group' preserves each member's relative position", () => {
+    const { api, d } = screenWithWidgets(2)
+    const [a, b] = d.widgets
+    // Put them at known canvas positions side by side.
+    a!.fx = 0.1; a!.fy = 0.1; a!.fw = 0.2; a!.fh = 0.2
+    b!.fx = 0.3; b!.fy = 0.1; b!.fw = 0.2; b!.fh = 0.2
+    const gid = api.createGroup([a!.id, b!.id], d.id, 'group')!
+    const g = d.groups!.find((x) => x.id === gid)!
+    expect(g.layout).toBe('group')
+    // Group box = bounding box (x:0.1..0.5, y:0.1..0.3).
+    expect(g.fx).toBeCloseTo(0.1)
+    expect(g.fw).toBeCloseTo(0.4)
+    // Member A is at the box's left edge; B starts halfway across (0.2/0.4).
+    expect(a!.fx).toBeCloseTo(0)
+    expect(b!.fx).toBeCloseTo(0.5)
+    expect(a!.fw).toBeCloseTo(0.5)
+  })
+
+  it('setGroupLayout switches a Join between tabs and mosaic', () => {
+    const { api, d } = screenWithWidgets(2)
+    const gid = api.createGroup(d.widgets.map((w) => w.id), d.id, 'tabs')!
+    api.setGroupLayout(gid, 'mosaic', d.id)
+    expect(d.groups![0]!.layout).toBe('mosaic')
+  })
+
+  it('removeGroup drops the group and its member widgets', () => {
+    const { api, d } = screenWithWidgets(2)
+    const gid = api.createGroup(d.widgets.map((w) => w.id), d.id)!
+    api.removeGroup(gid, d.id)
+    expect(d.groups?.length ?? 0).toBe(0)
+    expect(d.widgets.length).toBe(0)
+  })
+
+  it('removeWidget on a member updates the group (auto-ungroup at one)', () => {
+    const { api, d } = screenWithWidgets(3)
+    const ids = d.widgets.map((w) => w.id)
+    const gid = api.createGroup(ids, d.id)!
+    api.removeWidget(d.id, ids[0]!)
+    expect(d.groups![0]!.memberIds).toEqual([ids[1], ids[2]])
+    // Down to two members → remove another → auto-ungroup.
+    api.removeWidget(d.id, ids[1]!)
+    expect(d.groups?.length ?? 0).toBe(0)
+  })
+})

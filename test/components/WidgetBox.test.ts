@@ -90,4 +90,13 @@ describe('WidgetBox', () => {
     expect(document.body.textContent).toContain('Maximize')
     expect(document.body.textContent).toContain('Edit prompt')
   })
+
+  it('shows the drag-to-link port only with other siblings', async () => {
+    const sel = '[aria-label="Drag to link to another widget"]'
+    const alone = await mount()
+    expect(alone.find(sel).exists()).toBe(false)
+
+    const withPeers = await mount({ siblings: [widget, { ...widget, id: 'w2' }] })
+    expect(withPeers.find(sel).exists()).toBe(true)
+  })
 })

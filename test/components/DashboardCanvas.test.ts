@@ -38,6 +38,36 @@ describe('DashboardCanvas', () => {
     expect(wrapper.text()).not.toContain('This screen is empty')
   })
 
+  it('renders free widgets as WidgetBoxes and grouped widgets inside a GroupBox', async () => {
+    const dashboard = makeDashboard({
+      widgets: [
+        { id: 'free', fx: 0, fy: 0, fw: 0.4, fh: 0.4, title: 'Free' },
+        { id: 'm1', fx: 0, fy: 0, fw: 0.5, fh: 1, title: 'M1', groupId: 'g1' },
+        { id: 'm2', fx: 0.5, fy: 0, fw: 0.5, fh: 1, title: 'M2', groupId: 'g1' }
+      ],
+      groups: [
+        {
+          id: 'g1',
+          fx: 0.5,
+          fy: 0,
+          fw: 0.5,
+          fh: 0.5,
+          title: 'Group 1',
+          layout: 'tabs',
+          memberIds: ['m1', 'm2'],
+          activeWidgetId: 'm1'
+        }
+      ]
+    })
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { WidgetBox: true, GroupBox: true } }
+    })
+    // Only the free widget is a top-level WidgetBox; members are not.
+    expect(wrapper.findAllComponents({ name: 'WidgetBox' }).length).toBe(1)
+    expect(wrapper.findAllComponents({ name: 'GroupBox' }).length).toBe(1)
+  })
+
   it('does not render the add button in the empty state when the dashboard is locked', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard({ locked: true }) },
