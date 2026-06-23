@@ -139,8 +139,11 @@ async function confirmDeleteGroup() {
     :class="libraryOpen ? 'w-80 border-l border-default' : 'w-0'"
   >
     <div class="flex h-full w-80 flex-col">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-2">
-        <SegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-library" class="size-4 text-muted" />
+          <span class="text-sm font-semibold text-highlighted">Library</span>
+        </div>
         <UButton
           icon="i-lucide-x"
           color="neutral"
@@ -151,6 +154,11 @@ async function confirmDeleteGroup() {
           @click="libraryOpen = false"
         />
       </header>
+
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <SegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+      </div>
 
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
         <!-- ============================ Widgets ============================ -->
