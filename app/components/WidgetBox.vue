@@ -5,8 +5,8 @@ import { useDashboards } from '~/composables/useDashboards'
 import { useWidgetDrag } from '~/composables/useWidgetDrag'
 import { useWidgetView } from '~/composables/useWidgetView'
 import { useLinkPick } from '~/composables/useLinkPick'
-import { useGroupPick } from '~/composables/useGroupPick'
 import { useWidgetSelection } from '~/composables/useWidgetSelection'
+import { useShortcutConfig } from '~/composables/useShortcutConfig'
 
 const props = withDefaults(
   defineProps<{
@@ -45,6 +45,10 @@ const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
 // menu label and toggle it on click.
 const view = useWidgetView()
 const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
+
+// Shortcut hints for menu items / tooltips, read reactively so they reflect
+// any custom rebinding done in the settings panel.
+const { kbdsFor } = useShortcutConfig()
 
 // Pixel geometry derived from fractional storage + the live canvas size.
 const px = computed(() => ({
@@ -104,7 +108,6 @@ const { interacting, start } = useWidgetDrag({
 
 // ---- Linking + grouping gestures (the box owns the visual ring + the starts) ----
 const linkPick = useLinkPick()
-const groupPick = useGroupPick()
 const selection = useWidgetSelection()
 
 const isPickSource = computed(() => linkPick.sourceId.value === props.widget.id)
@@ -124,29 +127,23 @@ function onLinkPortDown(e: PointerEvent) {
   e.stopPropagation()
   linkPick.startDrag(props.widget.id, e.clientX, e.clientY)
 }
-const isGroupSource = computed(() => groupPick.sourceId.value === props.widget.id)
-const groupTargetable = computed(
-  () => !!groupPick.sourceId.value && !isGroupSource.value && !isLocked.value
-)
 const selected = computed(() => selection.has(props.widget.id))
 
 // The gestures are mutually exclusive — starting one clears the others.
 function startLinking() {
-  groupPick.reset()
   selection.clear()
   linkPick.start(props.widget.id)
 }
-// "Group with…" → multi-select mode (pick several, confirm via the canvas toast).
+// "Group with…" → multi-select mode that builds a frozen-layout Group (pick
+// several, confirm via the canvas toast).
 function startGroupSelect() {
   linkPick.reset()
-  groupPick.reset()
-  selection.start(props.widget.id)
+  selection.start(props.widget.id, 'group')
 }
-// "Join with…" → single-target pick (merge into a tabs box).
+// "Join with…" → the same multi-select gesture, but it builds a tabs Join.
 function startJoining() {
   linkPick.reset()
-  selection.clear()
-  groupPick.start(props.widget.id)
+  selection.start(props.widget.id, 'join')
 }
 
 // Shift-click toggles this widget's membership in the multi-select (for "Group
@@ -195,37 +192,45 @@ function requestRemove() {
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
-      label: isPrompt.value ? 'Show widget' : 'Edit prompt',
-      icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
-      kbds: ['E'],
-      onSelect: () => view.toggle(props.widget.id)
-    },
-    {
       label: maximized.value ? 'Restore' : 'Maximize',
       icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
-      kbds: ['F'],
+      kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
     },
-    {
-      label: props.widget.locked ? 'Unlock widget' : 'Lock widget',
-      icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
-      onSelect: () => emit('toggleLock')
-    },
+    // The lock toggle is hidden while the dashboard owns the lock — the whole
+    // dashboard must be unlocked before individual widgets can be unlocked.
+    ...(props.locked
+      ? []
+      : [
+          {
+            label: props.widget.locked ? 'Unlock widget' : 'Lock widget',
+            icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+            onSelect: () => emit('toggleLock')
+          }
+        ]),
     {
       label: props.widget.headerHidden ? 'Show header' : 'Hide header',
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
-      kbds: ['H'],
+      kbds: kbdsFor('toggle-header'),
       onSelect: () => emit('toggleHeader')
     }
   ]
 
-  if (!isLocked.value && props.siblings.length > 1) {
+  // A locked widget is read-only: no prompt editing, linking, grouping or removal.
+  if (isLocked.value) return [main]
+
+  main.unshift({
+    label: isPrompt.value ? 'Show widget' : 'Edit prompt',
+    icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
+    kbds: kbdsFor('toggle-edit'),
+    onSelect: () => view.toggle(props.widget.id)
+  })
+
+  if (props.siblings.length > 1) {
     main.splice(1, 0, { label: 'Link to…', icon: 'i-lucide-link', onSelect: startLinking })
     main.splice(2, 0, { label: 'Group with…', icon: 'i-lucide-group', onSelect: startGroupSelect })
     main.splice(3, 0, { label: 'Join with…', icon: 'i-lucide-columns-3', onSelect: startJoining })
   }
-
-  if (isLocked.value) return [main]
 
   return [
     main,
@@ -234,7 +239,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         label: 'Remove widget',
         icon: 'i-lucide-x',
         color: 'error',
-        kbds: ['⌫'],
+        kbds: kbdsFor('remove-widget'),
         onSelect: requestRemove
       }
     ]
@@ -263,9 +268,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <div
       class="relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
-        pickTargetable || groupTargetable
+        pickTargetable
           ? 'cursor-copy border-primary/60 ring-2 ring-primary/60'
-          : isPickSource || isGroupSource
+          : isPickSource
             ? 'border-primary ring-2 ring-primary'
             : selected
               ? 'border-primary ring-2 ring-primary/70'
@@ -295,7 +300,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <!-- Controls fade in only while the widget is hovered, keeping the header
            clean at rest. -->
       <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-        <UTooltip v-if="!isLocked" :text="isPrompt ? 'Show widget' : 'Edit prompt'" :kbds="['E']">
+        <UTooltip v-if="!isLocked" :text="isPrompt ? 'Show widget' : 'Edit prompt'" :kbds="kbdsFor('toggle-edit')">
           <UButton
             :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
             color="neutral"
@@ -307,7 +312,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
             @click="view.toggle(widget.id)"
           />
         </UTooltip>
-        <UTooltip :text="maximized ? 'Restore' : 'Maximize'" :kbds="['F']">
+        <UTooltip :text="maximized ? 'Restore' : 'Maximize'" :kbds="kbdsFor('toggle-maximize')">
           <UButton
             :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
             color="neutral"
@@ -320,9 +325,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           />
         </UTooltip>
         <UTooltip
-          v-if="!isLocked || widget.locked"
+          v-if="!isLocked || (widget.locked && !locked)"
           :text="widget.locked ? 'Unlock widget' : 'Remove widget'"
-          :kbds="widget.locked ? undefined : ['⌫']"
+          :kbds="widget.locked ? undefined : kbdsFor('remove-widget')"
         >
           <LockCloseButton
             :locked="!!widget.locked"

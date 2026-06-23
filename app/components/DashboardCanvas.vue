@@ -21,15 +21,13 @@ const {
   deployFromWidget,
   beginGesture,
   endGesture,
-  createGroup,
-  addToGroup
+  createGroup
 } = useDashboards()
 
 const { library } = useWidgetLibrary()
 const { readDrop } = useWidgetDnD()
 const { links } = useLinks()
 const linkPick = useLinkPick()
-const groupPick = useGroupPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
 const { kbdsFor } = useShortcutConfig()
@@ -58,13 +56,11 @@ function membersOf(group: { memberIds: string[] }): Widget[] {
 function onCanvasPointerDown() {
   focusedWidgetId.value = null
   linkPick.reset()
-  groupPick.reset()
   selection.clear()
 }
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
   if (linkPick.sourceId.value) linkPick.reset()
-  if (groupPick.sourceId.value) groupPick.reset()
   selection.clear()
 }
 
@@ -73,10 +69,9 @@ function onKeydown(e: KeyboardEvent) {
 // the move/release and the pick would never resolve. The target is found by
 // geometry (which box contains the pointer), not elementFromPoint.
 const linkPicking = computed(() => !!linkPick.sourceId.value)
-const groupPicking = computed(() => !!groupPick.sourceId.value)
-// The shield is also up during "Group with…" multi-select so clicks anywhere on a
-// widget (even over its iframe) toggle selection.
-const picking = computed(() => linkPicking.value || groupPicking.value || selection.selecting.value)
+// The shield is also up during the "Group with…" / "Join with…" multi-select so
+// clicks anywhere on a widget (even over its iframe) toggle selection.
+const picking = computed(() => linkPicking.value || selection.selecting.value)
 const linkDragging = computed(() => linkPick.dragging.value)
 
 // The canvas point as fractions (0..1), or null when unmeasured / off-canvas.
@@ -100,45 +95,16 @@ function widgetAt(clientX: number, clientY: number): string | null {
   return null
 }
 
-// Canvas-level item (free widget OR group) under the pointer. Used by the
-// group-pick gesture, which can target either a widget or an existing group.
-function itemAt(clientX: number, clientY: number): { kind: 'widget' | 'group'; id: string } | null {
-  const p = pointFrac(clientX, clientY)
-  if (!p) return null
-  const inside = (b: { fx: number; fy: number; fw: number; fh: number }) =>
-    p.fx >= b.fx && p.fx <= b.fx + b.fw && p.fy >= b.fy && p.fy <= b.fy + b.fh
-  for (let i = groups.value.length - 1; i >= 0; i--) {
-    const g = groups.value[i]
-    if (g && inside(g)) return { kind: 'group', id: g.id }
-  }
-  for (let i = freeWidgets.value.length - 1; i >= 0; i--) {
-    const w = freeWidgets.value[i]
-    if (w && inside(w)) return { kind: 'widget', id: w.id }
-  }
-  return null
-}
-
 function onPickMove(e: PointerEvent) {
   if (linkPick.dragging.value) linkPick.movePointer(e.clientX, e.clientY)
 }
 function onPickUp(e: PointerEvent) {
-  // "Group with…" multi-select mode: each click toggles a widget's membership in
-  // the pending selection; the bottom-right toast confirms. Stay in the mode.
+  // Multi-select mode ("Group with…" / "Join with…"): each click toggles a
+  // widget's membership in the pending selection; the bottom-right toast
+  // confirms. Stay in the mode.
   if (selection.selecting.value) {
     const wid = widgetAt(e.clientX, e.clientY)
     if (wid) selection.toggle(wid)
-    return
-  }
-  // "Join with…" pick: another widget creates a new tabs Join of the two; an
-  // existing group gains the source as a member (keeping that group's layout).
-  if (groupPick.sourceId.value) {
-    const src = groupPick.sourceId.value
-    const hit = itemAt(e.clientX, e.clientY)
-    if (hit && hit.id !== src) {
-      if (hit.kind === 'group') addToGroup(hit.id, src, props.dashboard.id)
-      else createGroup([src, hit.id], props.dashboard.id, 'tabs')
-    }
-    groupPick.reset()
     return
   }
   // Link pick.
@@ -148,10 +114,12 @@ function onPickUp(e: PointerEvent) {
   linkPick.endDrag()
 }
 
-/** Wrap the current multi-selection in a new frozen-layout "Group", then clear it. */
+/** Wrap the current multi-selection in a new container, then clear it. A 'group'
+ *  selection freezes the layout; a 'join' selection builds a tabs Join. */
 function createGroupFromSelection() {
   if (!selection.isMulti.value) return
-  createGroup([...selection.selectedIds.value], props.dashboard.id, 'group')
+  const layout = selection.mode.value === 'join' ? 'tabs' : 'group'
+  createGroup([...selection.selectedIds.value], props.dashboard.id, layout)
   selection.clear()
 }
 
@@ -416,8 +384,9 @@ function confirmClear() {
       <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
       <LinksHost />
 
-      <!-- Bottom-right confirmation toast during a Group selection (shift-click or
-           "Group with…"). Sits above the selection shield so its buttons work. -->
+      <!-- Bottom-right confirmation toast during a selection (shift-click,
+           "Group with…" or "Join with…"). Sits above the selection shield so its
+           buttons work; the label/action follow the selection mode. -->
       <div
         v-if="selection.active.value && !locked"
         class="absolute bottom-4 right-4 z-[60] flex items-center gap-3 rounded-xl border border-default bg-elevated/95 px-3 py-2 shadow-lg backdrop-blur-sm"
@@ -431,8 +400,8 @@ function confirmClear() {
             size="xs"
             color="primary"
             variant="solid"
-            icon="i-lucide-group"
-            label="Create Group"
+            :icon="selection.mode.value === 'join' ? 'i-lucide-columns-3' : 'i-lucide-group'"
+            :label="selection.mode.value === 'join' ? 'Create Join' : 'Create Group'"
             :disabled="!selection.isMulti.value"
             @click="createGroupFromSelection"
           />
