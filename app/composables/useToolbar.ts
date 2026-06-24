@@ -1,0 +1,66 @@
+// Header toolbar: the configurable strip of fast actions that sits between the
+// screen tabs and the sidebar panel buttons (add widget, undo/redo, lock, clean,
+// color mode). Each action can be hidden/shown from the toolbar's right-click
+// menu; the wiring (handlers, dynamic icons, disabled state) lives in AppHeader,
+// while this composable owns only the action catalogue + per-action visibility.
+//
+// Persistence mirrors useShortcutConfig: useState + a module-level guard +
+// localStorage load on the client + a deep watch that writes back.
+
+export interface ToolbarActionDef {
+  id: string
+  /** i18n key under `header.toolbar.<labelKey>` — the action's name in the menu. */
+  labelKey: string
+}
+
+// Order here is the order the actions appear in the toolbar AND in the
+// show/hide menu, so the menu always reads top-to-bottom like the toolbar.
+export const TOOLBAR_ACTIONS: ToolbarActionDef[] = [
+  { id: 'add-widget', labelKey: 'addWidget' },
+  { id: 'undo', labelKey: 'undo' },
+  { id: 'redo', labelKey: 'redo' },
+  { id: 'toggle-lock', labelKey: 'lock' },
+  { id: 'clear-widgets', labelKey: 'clean' },
+  { id: 'toggle-color-mode', labelKey: 'colorMode' }
+]
+
+const STORAGE_KEY = 'nexow-toolbar-hidden'
+let _initialized = false
+
+export function useToolbar() {
+  // Map of hidden action ids → true. Default empty = every action visible, so a
+  // fresh install shows the full toolbar.
+  const hidden = useState<Record<string, boolean>>(STORAGE_KEY, () => ({}))
+
+  if (import.meta.client && !_initialized) {
+    _initialized = true
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) hidden.value = JSON.parse(saved)
+    }
+    catch {}
+
+    watch(hidden, (v) => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)) }
+      catch {}
+    }, { deep: true })
+  }
+
+  function isVisible(id: string): boolean {
+    return !hidden.value[id]
+  }
+
+  // Toggle a single action's visibility. We replace the object (rather than
+  // mutate a key) so the watch fires and any deleted keys don't linger.
+  function toggle(id: string) {
+    const next = { ...hidden.value }
+    if (next[id]) delete next[id]
+    else next[id] = true
+    hidden.value = next
+  }
+
+  /** Action defs currently visible, in toolbar order. */
+  const visibleActions = computed(() => TOOLBAR_ACTIONS.filter(a => isVisible(a.id)))
+
+  return { hidden, isVisible, toggle, visibleActions }
+}

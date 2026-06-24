@@ -29,12 +29,10 @@ describe('AppHeader', () => {
     const before = activeDashboard.value?.widgets.length ?? 0
 
     const wrapper = await mountSuspended(AppHeader)
-    const addBtn = wrapper
-      .findAll('button')
-      .find((b) => b.text().includes('Add widget'))
-    expect(addBtn).toBeTruthy()
+    const addBtn = wrapper.find('button[aria-label="Add widget"]')
+    expect(addBtn.exists()).toBe(true)
 
-    await addBtn!.trigger('click')
+    await addBtn.trigger('click')
     expect(activeDashboard.value?.widgets.length).toBe(before + 1)
   })
 
