@@ -25,10 +25,10 @@ const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
 
 // Tint the widget palette from the active appearance theme: explicit widget
-// colors win, then per-mode surfaces carry through so widgets match the app — bg
-// and text directly, and the surface border as the grid color (grid lines read as
-// borders) unless the widget sets its own grid. Omitted fields fall back to
-// widgetTheme's built-in light/dark defaults.
+// colors win, then per-mode surfaces/text carry through so widgets match the app
+// — bg and body text directly, and the surface border as the grid color (grid
+// lines read as borders) unless the widget sets its own grid. Omitted fields fall
+// back to widgetTheme's built-in light/dark defaults.
 const { activeTheme } = useAppearance()
 const theme = computed(() => {
   const w = activeTheme.value.widgets
@@ -39,7 +39,7 @@ const theme = computed(() => {
     grid: w.grid ?? sf.border ?? undefined,
     accent: w.accent ?? undefined,
     background: sf.bg ?? undefined,
-    text: sf.text ?? undefined
+    text: activeTheme.value.text.body ?? undefined
   })
 })
 

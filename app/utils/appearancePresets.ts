@@ -19,7 +19,9 @@ function theme(accent: ThemeDef['accent'], neutral: ThemeDef['neutral'], surface
   return {
     accent,
     neutral,
-    surfaces: { bg: null, elevated: null, border: null, text: null, ...surfaces }
+    neutralCustom: null,
+    surfaces: { bg: null, elevated: null, border: null, ...surfaces },
+    text: { heading: null, body: null, muted: null }
   }
 }
 
@@ -33,6 +35,7 @@ export const PRESETS: AppearancePreset[] = [
         dark: theme({ type: 'palette', name: 'indigo' }, 'zinc')
       } as AppearancePrefs['themes'],
       radius: 'md',
+      widgetRadius: 'md',
       density: 'comfortable'
     })
   },
@@ -45,6 +48,7 @@ export const PRESETS: AppearancePreset[] = [
         dark: theme({ type: 'palette', name: 'green' }, 'neutral', { bg: '#0a0a0a' })
       } as AppearancePrefs['themes'],
       radius: 'none',
+      widgetRadius: 'none',
       density: 'compact',
       fonts: { sans: 'default', mono: 'jetbrains-mono' }
     })
@@ -58,6 +62,7 @@ export const PRESETS: AppearancePreset[] = [
         dark: theme({ type: 'custom', hex: '#268bd2' }, 'slate', { bg: '#002b36' })
       } as AppearancePrefs['themes'],
       radius: 'lg',
+      widgetRadius: 'md',
       density: 'comfortable'
     })
   },
@@ -70,6 +75,7 @@ export const PRESETS: AppearancePreset[] = [
         dark: theme({ type: 'palette', name: 'rose' }, 'zinc')
       } as AppearancePrefs['themes'],
       radius: 'xl',
+      widgetRadius: 'lg',
       density: 'spacious'
     })
   }

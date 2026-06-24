@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { rampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/colorRamp'
+import { rampFromHex, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/colorRamp'
 
 describe('paletteRamp', () => {
   it('maps every shade to the Tailwind color variable', () => {
@@ -44,6 +44,23 @@ describe('rampFromHex', () => {
       expect(JSON.stringify(ramp)).not.toContain('NaN')
       for (const s of SHADES) expect(ramp[s]).toMatch(/^oklch\([\d.]+ [\d.]+ [\d.]+\)$/)
     }
+  })
+})
+
+describe('neutralRampFromHex', () => {
+  const chroma = (v: string) => Number(v.slice('oklch('.length).split(' ')[1])
+
+  it('clamps chroma low so a vivid pick still reads as a tinted gray', () => {
+    const ramp = neutralRampFromHex('#0000ff') // pure blue — high chroma source
+    for (const s of SHADES) expect(chroma(ramp[s])).toBeLessThanOrEqual(0.035)
+  })
+
+  it('keeps the source hue and never produces NaN (incl. bad input)', () => {
+    const { h } = hexToChromaHue('#268bd2')
+    const ramp = neutralRampFromHex('#268bd2')
+    const hue = (v: string) => Number(v.split(' ')[2]!.replace(')', ''))
+    for (const s of SHADES) expect(hue(ramp[s])).toBeCloseTo(h, 1)
+    expect(JSON.stringify(neutralRampFromHex('nope'))).not.toContain('NaN')
   })
 })
 

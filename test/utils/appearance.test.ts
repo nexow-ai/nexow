@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
+import { reactive } from 'vue'
 import { buildAppearanceCss, mergePrefs, defaultAppearance } from '~/composables/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearancePresets'
 
@@ -27,6 +28,16 @@ describe('buildAppearanceCss', () => {
     expect(buildAppearanceCss(defaultAppearance(), 'light')).toBe('')
     p.themes.light.surfaces.bg = '#fdf6e3'
     expect(buildAppearanceCss(p, 'light')).not.toContain('var(--ui-color-neutral-50)')
+  })
+
+  it('injects a desaturated neutral ramp + derives the light bg for a custom gray', () => {
+    const p = defaultAppearance()
+    p.themes.light.neutralCustom = '#268bd2'
+    const css = buildAppearanceCss(p, 'light')
+    expect(css).toContain('--ui-color-neutral-500:oklch(')
+    expect(css).toContain('--ui-bg:var(--ui-color-neutral-50);')
+    // No custom gray on the dark theme → that mode emits nothing.
+    expect(buildAppearanceCss(p, 'dark')).toBe('')
   })
 
   it('synthesises an oklch ramp for a custom-hex accent in the active mode', () => {
@@ -99,6 +110,16 @@ describe('presets', () => {
     }
   })
 
+  it('applies onto a reactive prefs (structuredClone would throw on the proxy)', () => {
+    // At runtime the selector calls applyPreset(prefs.value, …) where prefs.value
+    // is a Vue reactive proxy — structuredClone() throws DataCloneError on those.
+    const live = reactive(defaultAppearance())
+    const next = applyPreset(live, 'terminal')
+    expect(next.activePreset).toBe('terminal')
+    expect(next.themes.light.accent).toEqual({ type: 'palette', name: 'green' })
+    expect(next.radius).toBe('none')
+  })
+
   it('round-trips through export/import', () => {
     const p = applyPreset(defaultAppearance(), 'solarized')
     // A custom-accent preset over the (palette) default must leave a clean union
@@ -141,9 +162,10 @@ describe('importAppearance sanitization', () => {
     // Unknown palette name / neutral fall back to the defaults.
     expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'indigo' })
     expect(p.themes.light.neutral).toBe('zinc')
-    // A non-string surface is rejected to null; a valid string is kept.
+    // A non-string surface is rejected to null.
     expect(p.themes.light.surfaces.bg).toBeNull()
-    expect(p.themes.light.surfaces.text).toBe('#111111')
+    // A legacy `surfaces.text` migrates into the new text.body rung.
+    expect(p.themes.light.text.body).toBe('#111111')
     // A non-hex custom accent can't reach the ramp → default accent instead.
     expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'indigo' })
     // Valid widget color kept; empty string normalised to null (Auto).

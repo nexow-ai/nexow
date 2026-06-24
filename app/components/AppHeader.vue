@@ -5,7 +5,7 @@ const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 
 const colorMode = useColorMode()
-const { toggleMode } = useAppearance()
+const { prefs, toggleMode } = useAppearance()
 const isDark = computed(() => colorMode.value === 'dark')
 </script>
 
@@ -13,17 +13,21 @@ const isDark = computed(() => colorMode.value === 'dark')
   <header
     class="relative z-50 flex h-9 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
   >
-    <!-- Brand -->
-    <div class="flex shrink-0 items-center pr-1">
-      <UColorModeImage
-        light="/logo-black.png"
-        dark="/logo-white.png"
-        alt="Nexow"
-        class="h-7 w-auto"
-      />
-    </div>
+    <!-- Brand (full wordmark / square icon / hidden, per Appearance settings) -->
+    <template v-if="prefs.logo !== 'none'">
+      <div class="flex shrink-0 items-center pr-1">
+        <UColorModeImage
+          v-if="prefs.logo === 'full'"
+          light="/logo-black.png"
+          dark="/logo-white.png"
+          alt="Nexow"
+          class="h-7 w-auto"
+        />
+        <img v-else src="/favicon.png" alt="Nexow" class="h-7 w-auto">
+      </div>
 
-    <div class="h-6 w-px bg-default" />
+      <div class="h-6 w-px bg-default" />
+    </template>
 
     <!-- Screen tabs -->
     <ScreenTabs />

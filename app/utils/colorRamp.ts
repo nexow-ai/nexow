@@ -74,6 +74,23 @@ export function rampFromHex(hex: string): Ramp {
   return out
 }
 
+// Custom neutrals keep the hue of the picked color but clamp chroma low, so the
+// result reads as a tinted gray (cool/warm) rather than a saturated color —
+// matching how Tailwind's slate/zinc/stone families carry only a faint tint.
+const NEUTRAL_MAX_CHROMA = 0.035
+
+/** Synthesise a desaturated (near-gray) 11-stop ramp from a single hex. */
+export function neutralRampFromHex(hex: string): Ramp {
+  const { c, h } = hexToChromaHue(isHex(hex) ? hex : FALLBACK_HEX)
+  const base = Math.min(c, NEUTRAL_MAX_CHROMA)
+  const out = {} as Ramp
+  for (const shade of SHADES) {
+    const chroma = +(base * C_SCALE[shade]).toFixed(4)
+    out[shade] = `oklch(${L_LADDER[shade]} ${chroma} ${h.toFixed(2)})`
+  }
+  return out
+}
+
 /** Map each stop to Tailwind's own `--color-<name>-<shade>` variable. */
 export function paletteRamp(name: string): Ramp {
   const out = {} as Ramp
