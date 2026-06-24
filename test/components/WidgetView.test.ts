@@ -1,0 +1,58 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import WidgetView from '~/components/WidgetView.vue'
+import { useWidgetView } from '~/composables/useWidgetView'
+
+// Keep the IndexedDB-backed composables light + deterministic (mirrors the
+// WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
+// against useState, which is fine in the nuxt test env.
+const activeCode = ref('')
+const loadCode = vi.fn(async () => null)
+vi.mock('~/composables/useWidgetCode', () => ({
+  useWidgetCode: vi.fn(() => ({ activeCode, activeVersionId: ref<string | null>(null), loadCode }))
+}))
+vi.mock('~/composables/useWidgetLogs', () => ({
+  useWidgetLogs: vi.fn(() => ({
+    logs: ref<any[]>([]),
+    activeVersionId: ref<string | null>(null),
+    onLog: vi.fn(),
+    clearLogs: vi.fn(async () => {}),
+    flushLogs: vi.fn(async () => {}),
+    hydrateFor: vi.fn(async () => {})
+  }))
+}))
+
+const stubs = { WidgetPromptPanel: true, WidgetRuntime: true }
+const widget = { id: 'wv1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
+
+beforeEach(() => {
+  activeCode.value = ''
+  vi.clearAllMocks()
+})
+
+async function mount(props: Record<string, unknown> = {}) {
+  return mountSuspended(WidgetView, {
+    props: { widget: { ...widget }, ...props },
+    global: { stubs }
+  })
+}
+
+describe('WidgetView', () => {
+  it('shows the empty state when there is no code, then switches to the prompt editor on click', async () => {
+    const wrapper = await mount({ widget: { ...widget, id: 'empty1' } })
+    expect(wrapper.text()).toContain('Describe this widget')
+    expect(wrapper.findComponent({ name: 'WidgetPromptPanel' }).exists()).toBe(false)
+
+    await wrapper.find('button').trigger('click')
+    expect(useWidgetView().get('empty1')).toBe('prompt')
+    expect(wrapper.findComponent({ name: 'WidgetPromptPanel' }).exists()).toBe(true)
+  })
+
+  it('renders the runtime when active code exists', async () => {
+    activeCode.value = 'export function render(){}'
+    const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
+    expect(wrapper.findComponent({ name: 'WidgetRuntime' }).exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Describe this widget')
+  })
+})

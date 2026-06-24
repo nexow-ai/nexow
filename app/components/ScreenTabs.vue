@@ -10,8 +10,12 @@ const {
   removeDashboard,
   renameDashboard,
   moveDashboard,
-  toggleLock
+  toggleLock,
+  beginGesture,
+  endGesture
 } = useDashboards()
+
+const { kbdsFor } = useShortcutConfig()
 
 // Drag-to-reorder screen tabs. Reordering happens live as the dragged tab
 // enters another, so the row rearranges under the pointer.
@@ -19,9 +23,9 @@ const draggingId = ref<string | null>(null)
 
 function onDragStart(id: string, e: DragEvent) {
   draggingId.value = id
+  beginGesture()
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'move'
-    // Firefox needs data set for the drag to initiate.
     e.dataTransfer.setData('text/plain', id)
   }
 }
@@ -34,6 +38,7 @@ function onDragEnter(id: string) {
 
 function onDragEnd() {
   draggingId.value = null
+  endGesture()
 }
 
 // Closing a screen is destructive, so confirm first — unless it's already empty,
@@ -56,37 +61,61 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
       {
         label: d.locked ? 'Unlock dashboard' : 'Lock dashboard',
         icon: d.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+        kbds: kbdsFor('toggle-lock'),
         onSelect: () => toggleLock(d.id)
       }
     ]
   ]
 }
+
+const {
+  openKey: tabOpenKey,
+  x: tabMenuX,
+  y: tabMenuY,
+  show: showTabMenu,
+  close: closeTabMenu
+} = useOverlayContextMenu()
+
+const openTabId = computed(() => {
+  const key = tabOpenKey.value
+  return key?.startsWith('tab:') ? key.slice(4) : null
+})
+
+const tabMenuOpen = computed(() => openTabId.value !== null)
+
+const tabMenuItems = computed<ContextMenuItem[][]>(() => {
+  const id = openTabId.value
+  if (!id) return []
+  const d = dashboards.value.find((x) => x.id === id)
+  return d ? tabMenu(d) : []
+})
+
+function onTabContextMenu(e: MouseEvent, d: Dashboard) {
+  showTabMenu(`tab:${d.id}`, e.clientX, e.clientY)
+}
 </script>
 
 <template>
   <nav class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-    <UContextMenu
+    <div
       v-for="d in dashboards"
       :key="d.id"
-      :items="tabMenu(d)"
-      :ui="{ content: 'w-48' }"
+      draggable="true"
+      class="group flex shrink-0 items-center gap-0.5 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
+      :class="[
+        d.id === activeId
+          ? 'border-primary/50 bg-primary/10 text-highlighted'
+          : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+        draggingId === d.id ? 'opacity-50' : '',
+        'cursor-grab active:cursor-grabbing'
+      ]"
+      @contextmenu.prevent.stop="onTabContextMenu($event, d)"
+      @dragstart="onDragStart(d.id, $event)"
+      @dragenter.prevent="onDragEnter(d.id)"
+      @dragover.prevent
+      @dragend="onDragEnd"
     >
-      <div
-        draggable="true"
-        class="group flex shrink-0 items-center gap-1 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
-        :class="[
-          d.id === activeId
-            ? 'border-primary/50 bg-primary/10 text-highlighted'
-            : 'border-transparent text-muted hover:bg-elevated hover:text-default',
-          draggingId === d.id ? 'opacity-50' : '',
-          'cursor-grab active:cursor-grabbing'
-        ]"
-        @dragstart="onDragStart(d.id, $event)"
-        @dragenter.prevent="onDragEnter(d.id)"
-        @dragover.prevent
-        @dragend="onDragEnd"
-      >
-        <div class="cursor-pointer py-1.5" @click="setActive(d.id)">
+        <div class="cursor-pointer py-0.5" @click="setActive(d.id)">
           <EditableLabel
             :model-value="d.name"
             :editable="!d.locked"
@@ -108,19 +137,28 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
             @close="requestRemove(d)"
           />
         </span>
-      </div>
-    </UContextMenu>
+    </div>
 
-    <UButton
-      icon="i-lucide-plus"
-      color="neutral"
-      variant="ghost"
-      size="xs"
-      square
-      class="shrink-0"
-      aria-label="Add screen"
-      @click="addDashboard()"
+    <WidgetContextMenu
+      :open="tabMenuOpen"
+      :x="tabMenuX"
+      :y="tabMenuY"
+      :items="tabMenuItems"
+      @close="closeTabMenu"
     />
+
+    <UTooltip text="Add screen" :kbds="kbdsFor('add-screen')">
+      <UButton
+        icon="i-lucide-plus"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        square
+        class="shrink-0"
+        aria-label="Add screen"
+        @click="addDashboard()"
+      />
+    </UTooltip>
 
     <!-- Confirm before closing a screen that still holds widgets. -->
     <ConfirmModal

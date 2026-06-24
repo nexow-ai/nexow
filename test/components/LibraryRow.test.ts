@@ -3,8 +3,8 @@ import { h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LibraryRow from '~/components/ui/LibraryRow.vue'
 
-// LibraryRow wraps EditableLabel + a grip handle + a hover rename pencil + an
-// #actions slot. It emits 'rename' (the committed title) and 'dragstart'.
+// LibraryRow wraps EditableLabel + a grip handle + an #actions slot. It emits
+// 'rename' (the committed title, via double-click) and 'dragstart'.
 describe('LibraryRow', () => {
   it('renders the title and the optional subtitle', async () => {
     const wrapper = await mountSuspended(LibraryRow, {
@@ -43,19 +43,6 @@ describe('LibraryRow', () => {
     await input.trigger('keydown.enter')
 
     expect(wrapper.emitted('rename')).toEqual([['New name']])
-  })
-
-  it('the rename pencil button starts editing the title', async () => {
-    const wrapper = await mountSuspended(LibraryRow, {
-      props: { title: 'Pencil me' }
-    })
-    expect(wrapper.find('input').exists()).toBe(false)
-
-    const rename = wrapper.find('button[aria-label="Rename"]')
-    expect(rename.exists()).toBe(true)
-    await rename.trigger('click')
-
-    expect(wrapper.find('input').exists()).toBe(true)
   })
 
   it('renders slotted #actions', async () => {

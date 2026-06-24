@@ -13,11 +13,40 @@ export interface RenderCtx {
   mount: HTMLElement
   data: WidgetDataApi
   theme: WidgetTheme
+  /** Persisted runtime state for this widget, restored across reloads. `{}` on
+   *  first run. Read it to restore the last selection; write via setState. */
+  state: Record<string, unknown>
+  /** Shallow-merge `patch` into ctx.state and persist it (debounced host-side).
+   *  Call whenever a runtime selection should survive a refresh. */
+  setState: (patch: Record<string, unknown>) => void
   onCleanup: (fn: () => void) => void
+  /** Broadcast a semantic event so linked widgets can react (see Links). */
+  emit: (topic: string, payload?: unknown) => void
+  /** Subscribe to events delivered from a linked widget. Returns an unsubscribe. */
+  on: (topic: string, handler: (payload: unknown) => void) => () => void
 }
 
 export type WidgetModule = {
   render: (ctx: RenderCtx) => void | Promise<void>
+}
+
+/** The context object passed to a Link's exported `connect` function. A Link is
+ *  AI-generated glue that translates events between two widgets (A = source,
+ *  B = target). It has no DOM, no data access — only the four wires below. */
+export interface LinkCtx {
+  /** Subscribe to events emitted by widget A. */
+  fromA: (topic: string, handler: (payload: unknown) => void) => () => void
+  /** Subscribe to events emitted by widget B (only fires when bidirectional). */
+  fromB: (topic: string, handler: (payload: unknown) => void) => () => void
+  /** Deliver an event into widget A. */
+  toA: (topic: string, payload?: unknown) => void
+  /** Deliver an event into widget B. */
+  toB: (topic: string, payload?: unknown) => void
+  onCleanup: (fn: () => void) => void
+}
+
+export type LinkModule = {
+  connect: (ctx: LinkCtx) => void | Promise<void>
 }
 
 /** Stable per-(code, theme) string so Vue recreates the iframe on either change. */
@@ -27,9 +56,12 @@ export function hash(s: string): string {
   return String(h)
 }
 
-/** Key that changes whenever the widget code or the light/dark theme changes. */
-export function frameKey(code: string, dark: boolean): string {
-  return `${dark ? 'd' : 'l'}:${hash(code)}`
+/** Key that changes whenever the widget code, the light/dark mode, or the
+ *  resolved theme colors change — so a recolor from the Appearance settings
+ *  rebuilds the iframe with the new `ctx.theme`. */
+export function frameKey(code: string, dark: boolean, themeColors?: WidgetTheme['colors']): string {
+  const c = themeColors ? hash(JSON.stringify(themeColors)) : ''
+  return `${dark ? 'd' : 'l'}:${hash(code)}${c ? ':' + c : ''}`
 }
 
 // The sandbox document. Loaded as the iframe `srcdoc`. The inline module sets up
@@ -77,6 +109,23 @@ const data = {
     return () => { subs.delete(subId); parent.postMessage({ __nexow:true, type:'data:unsubscribe', subId }, '*'); };
   }
 };
+// Inter-widget event bus (widget mode). emit() forwards to the host, which routes
+// it through any Links; deliveries from the host fan out to local on() handlers.
+const busHandlers = new Map();
+function busOn(topic, cb){
+  let set = busHandlers.get(topic); if(!set){ set = new Set(); busHandlers.set(topic, set); }
+  set.add(cb); return () => { const s = busHandlers.get(topic); if(s) s.delete(cb); };
+}
+function busEmit(topic, payload){ parent.postMessage({ __nexow:true, type:'bus:emit', topic, payload }, '*'); }
+function busDeliver(topic, payload){ const set = busHandlers.get(topic); if(set) set.forEach(cb => { try{ cb(payload); }catch(e){ console.error(e); } }); }
+// Link mode: handlers keyed by which side (A/B) the event comes from.
+const linkHandlers = { A: new Map(), B: new Map() };
+function linkOn(side, topic, cb){
+  const map = linkHandlers[side]; let set = map.get(topic); if(!set){ set = new Set(); map.set(topic, set); }
+  set.add(cb); return () => { const s = map.get(topic); if(s) s.delete(cb); };
+}
+function linkSend(to, topic, payload){ parent.postMessage({ __nexow:true, type:'link:out', to, topic, payload }, '*'); }
+function linkIn(from, topic, payload){ const map = linkHandlers[from]; const set = map && map.get(topic); if(set) set.forEach(cb => { try{ cb(payload); }catch(e){ console.error(e); } }); }
 function showError(err){
   const root = document.getElementById('root'); root.innerHTML='';
   const pre = document.createElement('pre');
@@ -85,24 +134,43 @@ function showError(err){
   root.appendChild(pre);
   parent.postMessage({ __nexow:true, type:'error', message: String(err && err.message || err) }, '*');
 }
-async function boot(code, theme){
+// Persisted runtime state. boot() seeds it from the init message; setState merges
+// in place (so ctx.state never goes stale) and forwards the whole object up to the
+// host, which debounces the write to IndexedDB.
+let widgetState = {};
+function setState(patch){ if(patch && typeof patch === 'object'){ Object.assign(widgetState, patch); parent.postMessage({ __nexow:true, type:'state:set', state: widgetState }, '*'); } }
+async function boot(code, theme, mode, state){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
+  busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
+  widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
-  const ctx = { mount: root, data, theme, onCleanup: (fn) => cleanups.push(fn) };
   try {
     // data: URL module import — works inside an opaque-origin sandboxed iframe
     // (blob: URLs are unreliable there). The module may still import() CDN libs.
     const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(code);
     const mod = await import(url);
-    if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
-    await mod.render(ctx);
+    if (mode === 'link') {
+      if (typeof mod.connect !== 'function') throw new Error('Link module has no connect() export');
+      const ctx = {
+        fromA: (t, cb) => linkOn('A', t, cb), fromB: (t, cb) => linkOn('B', t, cb),
+        toA: (t, p) => linkSend('A', t, p), toB: (t, p) => linkSend('B', t, p),
+        onCleanup: (fn) => cleanups.push(fn)
+      };
+      await mod.connect(ctx);
+    } else {
+      if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
+      const ctx = { mount: root, data, theme, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      await mod.render(ctx);
+    }
   } catch(err){ showError(err); }
 }
 window.addEventListener('message', (e) => {
   const m = e.data; if(!m || m.__nexow !== true) return;
-  if (m.type === 'init') boot(m.code, m.theme);
+  if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
   else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(cb) cb(m.candle); }
+  else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
+  else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
 });
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();

@@ -69,6 +69,7 @@ function onConfirm() {
           :label="props.confirmLabel"
           :color="props.confirmColor"
           :icon="props.confirmIcon"
+          :ui="{ leadingIcon: 'size-4' }"
           @click="onConfirm"
         />
       </div>

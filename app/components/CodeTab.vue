@@ -6,7 +6,7 @@ import type { WidgetVersion } from '~/utils/widgetDb'
 // `modelValue` is the live editor draft (two-way bound back to the host); the
 // host still owns the draft + the version actions and just wires `save`/
 // `updateCurrent` to its composable.
-defineProps<{
+const props = defineProps<{
   modelValue: string
   codeMode: 'view' | 'edit'
   activeVersion: WidgetVersion | null
@@ -25,10 +25,15 @@ const modeItems = [
   { value: 'view', label: 'View', icon: 'i-lucide-eye' },
   { value: 'edit', label: 'Edit', icon: 'i-lucide-pencil' }
 ]
+
+// A brand-new widget has no version yet — there's nothing to "view", so skip the
+// toggle and drop straight into the editor.
+const editOnly = computed(() => !props.activeVersion)
+const showEditor = computed(() => editOnly.value || props.codeMode === 'edit')
 </script>
 
 <template>
-  <div class="flex shrink-0 items-center gap-1">
+  <div v-if="!editOnly" class="flex shrink-0 items-center gap-1">
     <SegmentedControl
       :model-value="codeMode"
       :items="modeItems"
@@ -37,7 +42,7 @@ const modeItems = [
   </div>
 
   <!-- View: beautified, read-only -->
-  <div v-if="codeMode === 'view'" class="min-h-0 flex-1 overflow-auto">
+  <div v-if="!showEditor" class="min-h-40 flex-1 overflow-auto">
     <CodeBlock v-if="modelValue.trim()" :code="modelValue" />
     <p v-else class="text-xs text-dimmed">
       No code yet. Generate a widget, or switch to Edit to write the module.

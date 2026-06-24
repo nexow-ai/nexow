@@ -7,6 +7,17 @@ import 'fake-indexeddb/auto'
 
 import { afterEach, beforeEach } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
+import { config } from '@vue/test-utils'
+
+// @nuxt/ui's UTooltip injects reka-ui's TooltipProviderContext, which is only
+// provided by <UApp>. Component tests mount widgets/headers directly (no UApp),
+// so a real UTooltip throws "must be used within TooltipProvider". Stub it to a
+// transparent wrapper that just renders its trigger slot — tooltip internals are
+// not under test, and this keeps every component suite mountable.
+config.global.stubs = {
+  ...(config.global.stubs as Record<string, unknown>),
+  UTooltip: { template: '<div><slot /></div>' }
+}
 
 // Give each test a clean IndexedDB so persisted widgets/library/connectors from
 // one test never leak into the next.

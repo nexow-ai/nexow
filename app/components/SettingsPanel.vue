@@ -1,0 +1,196 @@
+<script setup lang="ts">
+const { settingsOpen } = useSettings()
+const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
+const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
+
+const tab = ref<'general' | 'appearance' | 'shortcuts'>('general')
+
+const tabItems = [
+  { value: 'general', label: 'General', icon: 'i-lucide-sliders-horizontal' },
+  { value: 'appearance', label: 'Appearance', icon: 'i-lucide-palette' },
+  { value: 'shortcuts', label: 'Shortcuts', icon: 'i-lucide-keyboard' }
+]
+
+interface ShortcutRow {
+  id: string
+  label: string
+  configurable: boolean
+  kbds: string[]
+}
+
+interface ShortcutGroupDisplay {
+  title: string
+  items: ShortcutRow[]
+}
+
+const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
+  const groups: ShortcutGroupDisplay[] = []
+
+  for (const groupName of SHORTCUT_GROUPS) {
+    const items: ShortcutRow[] = []
+
+    for (const def of SHORTCUT_DEFS) {
+      if (def.group === groupName) {
+        items.push({ id: def.id, label: def.label, configurable: true, kbds: kbdsFor(def.id) })
+      }
+    }
+
+    for (const fixed of FIXED_SHORTCUTS) {
+      if (fixed.group === groupName) {
+        items.push({ id: `fixed-${fixed.label}`, label: fixed.label, configurable: false, kbds: [...fixed.kbds] })
+      }
+    }
+
+    if (items.length) groups.push({ title: groupName, items })
+  }
+
+  return groups
+})
+
+const hasAnyOverride = computed(() => SHORTCUT_DEFS.some(d => isCustomized(d.id)))
+
+// The reset control lives in the header (not floating over the scroll area) and
+// acts on whichever tab is active, behind a confirmation modal.
+const canReset = computed(() =>
+  (tab.value === 'shortcuts' && hasAnyOverride.value)
+  || (tab.value === 'appearance' && !appearanceIsDefault.value)
+)
+const resetLabel = computed(() => (tab.value === 'shortcuts' ? 'Reset shortcuts' : 'Reset appearance'))
+const resetDescription = computed(() =>
+  tab.value === 'shortcuts'
+    ? 'Restore all keyboard shortcuts to their defaults. This can’t be undone.'
+    : 'Restore all appearance settings to their defaults. This can’t be undone.'
+)
+const resetOpen = ref(false)
+function resetActiveTab() {
+  if (tab.value === 'shortcuts') resetShortcuts()
+  else if (tab.value === 'appearance') resetAppearance()
+}
+
+watch(settingsOpen, (v) => { if (!v) recording.value = null })
+watch(tab, () => { recording.value = null })
+</script>
+
+<template>
+  <aside
+    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
+    :class="settingsOpen ? 'w-80 border-l border-default' : 'w-0'"
+  >
+    <div class="flex h-full w-80 flex-col">
+      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-settings" class="size-4 text-muted" />
+          <span class="text-sm font-semibold text-highlighted">Settings</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <UButton
+            v-if="canReset"
+            :label="resetLabel"
+            icon="i-lucide-rotate-ccw"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            :ui="{ leadingIcon: 'size-3' }"
+            @click="resetOpen = true"
+          />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            aria-label="Close settings"
+            @click="settingsOpen = false"
+          />
+        </div>
+      </header>
+
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <SegmentedControl
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="tab = $event as typeof tab"
+        />
+      </div>
+
+      <!-- Tab content -->
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <!-- Tabs stay mounted and toggle with v-show: the Appearance tab hosts a
+             UModal (Teleport) whose unmount mid-switch crashes Vue, and keeping
+             them mounted also preserves scroll position. -->
+        <!-- General -->
+        <div v-show="tab === 'general'" class="flex flex-col items-center justify-center gap-2 p-6 text-center">
+          <UIcon name="i-lucide-sliders-horizontal" class="size-8 text-dimmed" />
+          <p class="text-sm text-muted">General settings coming soon.</p>
+        </div>
+
+        <!-- Appearance -->
+        <AppearanceSettings v-show="tab === 'appearance'" />
+
+        <!-- Shortcuts -->
+        <div v-show="tab === 'shortcuts'" class="p-2">
+          <div v-for="group in shortcutGroups" :key="group.title" class="mb-3">
+            <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
+              {{ group.title }}
+            </div>
+            <div class="flex flex-col">
+              <div
+                v-for="s in group.items"
+                :key="s.id"
+                class="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm text-highlighted"
+              >
+                <span :class="{ 'text-muted': !s.configurable }">{{ s.label }}</span>
+                <span class="flex items-center gap-1">
+                  <!-- Reset button for customized shortcuts -->
+                  <UButton
+                    v-if="s.configurable && isCustomized(s.id) && recording !== s.id"
+                    icon="i-lucide-rotate-ccw"
+                    size="3xs"
+                    color="neutral"
+                    variant="ghost"
+                    square
+                    aria-label="Reset to default"
+                    @click.stop="resetOne(s.id)"
+                  />
+
+                  <!-- Clickable key display for configurable shortcuts -->
+                  <button
+                    v-if="s.configurable"
+                    class="flex items-center gap-0.5 rounded px-1.5 py-0.5 transition-colors"
+                    :class="recording === s.id ? 'ring-2 ring-primary bg-elevated' : 'hover:bg-elevated'"
+                    @click="recording = s.id"
+                  >
+                    <template v-if="recording === s.id">
+                      <span class="text-xs text-primary animate-pulse">Press keys…</span>
+                    </template>
+                    <template v-else-if="s.kbds.length">
+                      <UKbd v-for="(key, i) in s.kbds" :key="i" :value="key" size="sm" />
+                    </template>
+                    <template v-else>
+                      <span class="text-xs text-dimmed italic">Not set</span>
+                    </template>
+                  </button>
+
+                  <!-- Fixed shortcut display -->
+                  <span v-else class="flex items-center gap-0.5 px-1.5 py-0.5">
+                    <UKbd v-for="(key, i) in s.kbds" :key="i" :value="key" size="sm" />
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ConfirmModal
+      v-model:open="resetOpen"
+      :title="`${resetLabel}?`"
+      :description="resetDescription"
+      confirm-label="Reset"
+      confirm-icon="i-lucide-rotate-ccw"
+      @confirm="resetActiveTab()"
+    />
+  </aside>
+</template>

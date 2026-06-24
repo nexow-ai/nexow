@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { Widget } from '~/composables/useDashboards'
+import { useWidgetLogs } from '~/composables/useWidgetLogs'
+import { useWidgetCode } from '~/composables/useWidgetCode'
+import { useWidgetView } from '~/composables/useWidgetView'
+import { useLinkPick } from '~/composables/useLinkPick'
+import { useWidgetFocus } from '~/composables/useWidgetFocus'
+
+// The widget BODY: the agentic runtime (active generated code) or the codegen /
+// version-history / logs editor. Extracted from WidgetBox so it can be hosted in
+// two places — standalone inside a WidgetBox (with its own drag header), and as a
+// member inside a GroupBox (tab or mosaic tile, no own header). The frame around
+// it (geometry, drag, header, resize handle, context menu) lives in the host.
+const props = withDefaults(
+  defineProps<{
+    widget: Widget
+    isLocked?: boolean
+    maximized?: boolean
+    siblings?: Widget[]
+  }>(),
+  { isLocked: false, maximized: false, siblings: () => [] }
+)
+
+const emit = defineEmits<{
+  update: [patch: Partial<Widget>]
+  toggleHeader: []
+  remove: []
+  requestMaximize: []
+  contextmenu: [{ x: number; y: number }]
+}>()
+
+// View mode lives in shared state so the host header button / context menu and a
+// Group's fan-out toggle can all drive it without prop-drilling.
+const view = useWidgetView()
+const viewMode = computed(() => view.get(props.widget.id))
+
+const { saveWidgetToLibrary } = useWidgetLibrary()
+
+// The active generated code lives in IndexedDB (keyed by widget id).
+const code = useWidgetCode()
+const activeCode = code.activeCode
+
+// Locking forces the widget back to its running view, so unlocking later doesn't
+// drop the user straight into the prompt editor they were in when they locked.
+watch(
+  () => props.isLocked,
+  (locked) => {
+    if (locked && viewMode.value === 'prompt') view.set(props.widget.id, 'ui')
+  }
+)
+
+// ---- Linking gestures (context-menu "Link to…" + drag from the link handle) ----
+// The host's context menu calls linkPick.start(widget.id); we watch for this
+// widget becoming the source with a chosen target, then open its Links tab.
+const linkPick = useLinkPick()
+const isPickSource = computed(() => linkPick.sourceId.value === props.widget.id)
+const linkTargetId = ref<string | undefined>(undefined)
+
+watch(
+  () => linkPick.targetId.value,
+  (tid) => {
+    if (tid && isPickSource.value) {
+      linkTargetId.value = tid
+      view.set(props.widget.id, 'prompt')
+      linkPick.reset()
+    }
+  }
+)
+
+// Console output / runtime errors streamed up from WidgetRuntime, buffered + each
+// version's history persisted to IndexedDB.
+const { logs, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
+
+async function loadCode() {
+  // Persist the outgoing version's buffered logs before switching away.
+  await flushLogs()
+  const vid = await code.loadCode(props.widget.id)
+  // Hydrate the most recent logs for this version so a refresh keeps history;
+  // the running iframe appends new lines on top.
+  await hydrateFor(vid)
+}
+
+// After generating or restoring a version, show the result in UI mode. A real
+// code change (not a plain restore) is also snapshotted into the widget library.
+async function onGenerated(opts?: { savedVersion?: boolean }) {
+  await loadCode()
+  view.set(props.widget.id, 'ui')
+  if (opts?.savedVersion) void saveWidgetToLibrary(props.widget.id, props.widget.title)
+}
+
+onMounted(loadCode)
+watch(() => props.widget.id, loadCode)
+
+// Keyboard shortcut actions dispatched by useAppShortcuts (one handler per id).
+const { registerHandler, unregisterHandler } = useWidgetFocus()
+
+function handleShortcutAction(action: import('~/composables/useWidgetFocus').WidgetAction) {
+  switch (action) {
+    case 'toggle-edit':
+      if (!props.isLocked) view.toggle(props.widget.id)
+      break
+    case 'toggle-maximize':
+      emit('requestMaximize')
+      break
+    case 'toggle-header':
+      emit('toggleHeader')
+      break
+    case 'remove':
+      if (!props.isLocked) emit('remove')
+      break
+  }
+}
+
+onMounted(() => registerHandler(props.widget.id, handleShortcutAction))
+onBeforeUnmount(() => unregisterHandler(props.widget.id))
+watch(
+  () => props.widget.id,
+  (newId, oldId) => {
+    unregisterHandler(oldId)
+    registerHandler(newId, handleShortcutAction)
+  }
+)
+</script>
+
+<template>
+  <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
+  <div class="relative min-h-0 flex-1">
+    <WidgetPromptPanel
+      v-if="viewMode === 'prompt' && !isLocked"
+      :widget-id="widget.id"
+      :widget-title="widget.title"
+      :logs="logs"
+      :siblings="siblings"
+      :link-target-id="linkTargetId"
+      @generated="onGenerated"
+      @rename="emit('update', { title: $event })"
+      @clear-logs="clearLogs"
+      @link-consumed="linkTargetId = undefined"
+      @link-generated="view.set(widget.id, 'ui')"
+    />
+    <WidgetRuntime
+      v-else-if="activeCode"
+      :code="activeCode"
+      :widget-id="widget.id"
+      @contextmenu="emit('contextmenu', $event)"
+      @dblclick="emit('requestMaximize')"
+      @log="onLog"
+    />
+    <button
+      v-else
+      :disabled="isLocked"
+      class="flex h-full w-full flex-col items-center justify-center gap-2 select-none text-xs text-dimmed transition-colors enabled:hover:text-muted disabled:cursor-default"
+      @click="view.set(widget.id, 'prompt')"
+    >
+      <UIcon name="i-lucide-wand-sparkles" class="size-5" />
+      <span>{{ isLocked ? 'Locked' : 'Describe this widget' }}</span>
+    </button>
+  </div>
+</template>

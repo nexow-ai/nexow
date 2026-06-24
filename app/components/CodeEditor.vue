@@ -66,6 +66,6 @@ onBeforeUnmount(() => view.value?.destroy())
 <template>
   <div
     ref="host"
-    class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40"
+    class="min-h-48 flex-1 overflow-hidden rounded-lg border border-default bg-default/40"
   />
 </template>

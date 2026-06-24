@@ -1,53 +1,148 @@
 <script setup lang="ts">
-import type { LibraryEntry } from '~/utils/widgetDb'
+import type { GroupLibraryEntry, LibraryEntry } from '~/utils/widgetDb'
 
 const {
   dashboards,
+  activeId,
   deployFromLibrary,
+  deployGroup,
   updateWidget,
+  updateGroup,
   highlightWidgetId,
-  focusWidget
+  focusWidget,
+  setActive
 } = useDashboards()
 
-const {
-  library,
-  libraryOpen,
-  loadLibrary,
-  renameLibrary,
-  removeFromLibrary
-} = useWidgetLibrary()
+interface WidgetInstance {
+  dashboardId: string
+  dashboardName: string
+  widgetId: string
+}
+interface WidgetGroup {
+  title: string
+  instances: WidgetInstance[]
+}
+
+// Group every on-canvas widget by title so a widget that lives on more than one
+// screen shows as a single row whose subtitle lists all the screens it's on.
+// Grouped widgets are excluded — they show under the Groups tab via their group.
+const openGroups = computed<WidgetGroup[]>(() => {
+  const groups = new Map<string, WidgetGroup>()
+  for (const d of dashboards.value) {
+    for (const w of d.widgets) {
+      if (w.groupId) continue
+      let g = groups.get(w.title)
+      if (!g) {
+        g = { title: w.title, instances: [] }
+        groups.set(w.title, g)
+      }
+      g.instances.push({ dashboardId: d.id, dashboardName: d.name, widgetId: w.id })
+    }
+  }
+  return [...groups.values()]
+})
+
+/** Distinct screen names a widget group spans, for the row subtitle. */
+function groupScreens(g: WidgetGroup): string {
+  return [...new Set(g.instances.map((i) => i.dashboardName))].join(', ')
+}
+
+/** Cycle the locate target to the next screen the widget is on. */
+function locateGroup(g: WidgetGroup) {
+  const current = g.instances.findIndex((i) => i.dashboardId === activeId.value)
+  const next = g.instances[(current + 1) % g.instances.length]
+  if (next) focusWidget(next.dashboardId, next.widgetId)
+}
+
+/** Renaming a grouped widget renames every copy so they stay grouped. */
+function renameGroup(g: WidgetGroup, title: string) {
+  for (const i of g.instances) updateWidget(i.dashboardId, i.widgetId, { title })
+}
+
+/** Highlight the copy on the active screen if present, else the first one. */
+function highlightGroup(g: WidgetGroup) {
+  const onActive = g.instances.find((i) => i.dashboardId === activeId.value)
+  highlightWidgetId.value = (onActive ?? g.instances[0])?.widgetId ?? null
+}
+
+// ---- Groups currently on the canvas ----
+interface GroupInstance {
+  dashboardId: string
+  dashboardName: string
+  groupId: string
+  title: string
+  memberCount: number
+}
+const canvasGroups = computed<GroupInstance[]>(() =>
+  dashboards.value.flatMap((d) =>
+    (d.groups ?? []).map((g) => ({
+      dashboardId: d.id,
+      dashboardName: d.name,
+      groupId: g.id,
+      title: g.title,
+      memberCount: g.memberIds.length
+    }))
+  )
+)
+
+// ---- Links: title lookup for the source ↔ target subtitle ----
+const widgetTitleById = computed(() => {
+  const m = new Map<string, string>()
+  for (const d of dashboards.value) for (const w of d.widgets) m.set(w.id, w.title)
+  return m
+})
+function linkSubtitle(l: { sourceWidgetId: string; targetWidgetId: string; bidirectional: boolean }): string {
+  const s = widgetTitleById.value.get(l.sourceWidgetId) ?? '—'
+  const t = widgetTitleById.value.get(l.targetWidgetId) ?? '—'
+  return `${s} ${l.bidirectional ? '↔' : '→'} ${t}`
+}
+
+const { library, libraryOpen, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
+const { groupLibrary, loadGroupLibrary, renameGroupLibrary, removeFromGroupLibrary } = useGroupLibrary()
+const { links, load: loadLinks, rename: renameLink, remove: removeLink, toggle: toggleLink } = useLinks()
 
 const { startDrag } = useWidgetDnD()
 
-// Refresh the persisted library whenever the panel is opened.
+const tab = ref<'widgets' | 'groups' | 'links'>('widgets')
+const tabItems = [
+  { value: 'widgets', label: 'Widgets' },
+  { value: 'groups', label: 'Groups' },
+  { value: 'links', label: 'Links' }
+]
+
+// Refresh every persisted store whenever the panel is opened.
 watch(libraryOpen, (v) => {
-  if (v) void loadLibrary()
+  if (v) {
+    void loadLibrary()
+    void loadGroupLibrary()
+    void loadLinks()
+  }
 })
 
-// Total open widgets across every screen, for the section count + empty state.
-const openCount = computed(() => dashboards.value.reduce((n, d) => n + d.widgets.length, 0))
+const openCount = computed(() => openGroups.value.length)
 
-// Confirm before permanently deleting a saved widget.
+// Confirm before permanently deleting saved library entries.
 const pendingDelete = ref<LibraryEntry | null>(null)
+const pendingDeleteGroup = ref<GroupLibraryEntry | null>(null)
 
 async function confirmDelete() {
   if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id)
 }
+async function confirmDeleteGroup() {
+  if (pendingDeleteGroup.value) await removeFromGroupLibrary(pendingDeleteGroup.value.id)
+}
 </script>
 
 <template>
-  <!-- In-flow column: animates its width so the rest of the app reflows. The
-       inner wrapper keeps a fixed width so content clips rather than squishing
-       during the open/close animation. -->
   <aside
     class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
     :class="libraryOpen ? 'w-80 border-l border-default' : 'w-0'"
   >
     <div class="flex h-full w-80 flex-col">
-      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-default px-3 py-2">
+      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-library" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">Widgets</span>
+          <span class="text-sm font-semibold text-highlighted">Library</span>
         </div>
         <UButton
           icon="i-lucide-x"
@@ -55,30 +150,99 @@ async function confirmDelete() {
           variant="ghost"
           size="xs"
           square
-          aria-label="Close widget library"
+          aria-label="Close library"
           @click="libraryOpen = false"
         />
       </header>
 
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <SegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+      </div>
+
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
-        <!-- On canvas -------------------------------------------------------->
-        <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
-          On canvas · {{ openCount }}
-        </div>
-        <p v-if="!openCount" class="px-1 pb-3 text-[11px] text-dimmed">
-          No widgets on any screen yet.
-        </p>
-        <div v-else class="flex flex-col gap-1">
-          <template v-for="d in dashboards" :key="d.id">
+        <!-- ============================ Widgets ============================ -->
+        <template v-if="tab === 'widgets'">
+          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">On canvas · {{ openCount }}</div>
+          <p v-if="!openCount" class="px-1 pb-3 text-[11px] text-dimmed">No widgets on any screen yet.</p>
+          <div v-else class="flex flex-col gap-1">
             <LibraryRow
-              v-for="w in d.widgets"
-              :key="w.id"
-              :title="w.title"
-              :subtitle="d.name"
-              @rename="updateWidget(d.id, w.id, { title: $event })"
-              @dragstart="startDrag($event, 'open', w.id, w.title)"
-              @mouseenter="highlightWidgetId = w.id"
+              v-for="g in openGroups"
+              :key="g.title"
+              :title="g.title"
+              :subtitle="groupScreens(g)"
+              @rename="renameGroup(g, $event)"
+              @dragstart="startDrag($event, 'open', g.instances[0]!.widgetId, g.title)"
+              @mouseenter="highlightGroup(g)"
               @mouseleave="highlightWidgetId = null"
+            >
+              <template #actions>
+                <UButton
+                  :icon="g.instances.length > 1 ? 'i-lucide-locate-fixed' : 'i-lucide-crosshair'"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  class="opacity-0 transition-opacity group-hover:opacity-100"
+                  :aria-label="g.instances.length > 1 ? 'Cycle through screens' : 'Locate widget'"
+                  @click="locateGroup(g)"
+                />
+              </template>
+            </LibraryRow>
+          </div>
+
+          <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">Saved widgets · {{ library.length }}</div>
+          <p v-if="!library.length" class="px-1 text-[11px] text-dimmed">
+            Edit a widget's code and it's saved here. Drag any widget onto the canvas to add a copy.
+          </p>
+          <div v-else class="flex flex-col gap-1">
+            <LibraryRow
+              v-for="entry in library"
+              :key="entry.id"
+              :title="entry.title"
+              :subtitle="`${entry.versions.length} version${entry.versions.length === 1 ? '' : 's'}`"
+              @rename="renameLibrary(entry.id, $event)"
+              @dragstart="startDrag($event, 'library', entry.id, entry.title)"
+            >
+              <template #actions>
+                <UButton
+                  icon="i-lucide-trash-2"
+                  color="error"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  class="opacity-0 transition-opacity group-hover:opacity-100"
+                  aria-label="Delete saved widget"
+                  @click="pendingDelete = entry"
+                />
+                <UButton
+                  icon="i-lucide-plus"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                  square
+                  aria-label="Add copy to canvas"
+                  @click="deployFromLibrary(entry)"
+                />
+              </template>
+            </LibraryRow>
+          </div>
+        </template>
+
+        <!-- ============================ Groups ============================= -->
+        <template v-else-if="tab === 'groups'">
+          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">On canvas · {{ canvasGroups.length }}</div>
+          <p v-if="!canvasGroups.length" class="px-1 pb-3 text-[11px] text-dimmed">
+            No groups yet. Shift-click widgets and choose “Group selected”, or right-click a widget → “Group with…”.
+          </p>
+          <div v-else class="flex flex-col gap-1">
+            <LibraryRow
+              v-for="g in canvasGroups"
+              :key="g.groupId"
+              :draggable="false"
+              :title="g.title"
+              :subtitle="`${g.memberCount} widget${g.memberCount === 1 ? '' : 's'} · ${g.dashboardName}`"
+              @rename="updateGroup(g.groupId, { title: $event }, g.dashboardId)"
             >
               <template #actions>
                 <UButton
@@ -88,57 +252,93 @@ async function confirmDelete() {
                   size="xs"
                   square
                   class="opacity-0 transition-opacity group-hover:opacity-100"
-                  aria-label="Locate widget"
-                  @click="focusWidget(d.id, w.id)"
+                  aria-label="Go to group's screen"
+                  @click="setActive(g.dashboardId)"
                 />
               </template>
             </LibraryRow>
-          </template>
-        </div>
+          </div>
 
-        <!-- Saved widgets ---------------------------------------------------->
-        <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">
-          Saved widgets · {{ library.length }}
-        </div>
-        <p v-if="!library.length" class="px-1 text-[11px] text-dimmed">
-          Edit a widget's code and it's saved here. Drag any widget onto the canvas to add a copy.
-        </p>
-        <div v-else class="flex flex-col gap-1">
-          <LibraryRow
-            v-for="entry in library"
-            :key="entry.id"
-            :title="entry.title"
-            :subtitle="`${entry.versions.length} version${entry.versions.length === 1 ? '' : 's'}`"
-            @rename="renameLibrary(entry.id, $event)"
-            @dragstart="startDrag($event, 'library', entry.id, entry.title)"
-          >
-            <template #actions>
-              <UButton
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
-                size="xs"
-                square
-                class="opacity-0 transition-opacity group-hover:opacity-100"
-                aria-label="Delete saved widget"
-                @click="pendingDelete = entry"
-              />
-              <UButton
-                icon="i-lucide-plus"
-                color="neutral"
-                variant="soft"
-                size="xs"
-                square
-                aria-label="Add copy to canvas"
-                @click="deployFromLibrary(entry)"
-              />
-            </template>
-          </LibraryRow>
-        </div>
+          <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">Saved groups · {{ groupLibrary.length }}</div>
+          <p v-if="!groupLibrary.length" class="px-1 text-[11px] text-dimmed">
+            Close a group and it's archived here. Add it back to recreate its widgets.
+          </p>
+          <div v-else class="flex flex-col gap-1">
+            <LibraryRow
+              v-for="entry in groupLibrary"
+              :key="entry.id"
+              :draggable="false"
+              :title="entry.title"
+              :subtitle="`${entry.members.length} widget${entry.members.length === 1 ? '' : 's'} · ${entry.layout}`"
+              @rename="renameGroupLibrary(entry.id, $event)"
+            >
+              <template #actions>
+                <UButton
+                  icon="i-lucide-trash-2"
+                  color="error"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  class="opacity-0 transition-opacity group-hover:opacity-100"
+                  aria-label="Delete saved group"
+                  @click="pendingDeleteGroup = entry"
+                />
+                <UButton
+                  icon="i-lucide-plus"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                  square
+                  aria-label="Add group to canvas"
+                  @click="deployGroup(entry)"
+                />
+              </template>
+            </LibraryRow>
+          </div>
+        </template>
+
+        <!-- ============================= Links ============================= -->
+        <template v-else>
+          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">Links · {{ links.length }}</div>
+          <p v-if="!links.length" class="px-1 text-[11px] text-dimmed">
+            No links yet. Right-click a widget → “Link to…”, or drag from a widget's bottom port onto another.
+          </p>
+          <div v-else class="flex flex-col gap-1">
+            <LibraryRow
+              v-for="l in links"
+              :key="l.id"
+              :draggable="false"
+              :title="l.title"
+              :subtitle="linkSubtitle(l)"
+              @rename="renameLink(l.id, $event)"
+            >
+              <template #actions>
+                <UButton
+                  :icon="l.enabled ? 'i-lucide-zap' : 'i-lucide-zap-off'"
+                  :color="l.enabled ? 'primary' : 'neutral'"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :aria-label="l.enabled ? 'Disable link' : 'Enable link'"
+                  @click="toggleLink(l.id, !l.enabled)"
+                />
+                <UButton
+                  icon="i-lucide-trash-2"
+                  color="error"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  class="opacity-0 transition-opacity group-hover:opacity-100"
+                  aria-label="Delete link"
+                  @click="removeLink(l.id)"
+                />
+              </template>
+            </LibraryRow>
+          </div>
+        </template>
       </div>
     </div>
 
-    <!-- Confirm before permanently deleting a saved widget. -->
     <ConfirmModal
       :open="!!pendingDelete"
       title="Delete saved widget?"
@@ -148,6 +348,16 @@ async function confirmDelete() {
       confirm-label="Delete"
       @update:open="(v) => { if (!v) pendingDelete = null }"
       @confirm="confirmDelete"
+    />
+    <ConfirmModal
+      :open="!!pendingDeleteGroup"
+      title="Delete saved group?"
+      :description="pendingDeleteGroup
+        ? `This permanently removes “${pendingDeleteGroup.title}” from your library. This can't be undone.`
+        : ''"
+      confirm-label="Delete"
+      @update:open="(v) => { if (!v) pendingDeleteGroup = null }"
+      @confirm="confirmDeleteGroup"
     />
   </aside>
 </template>

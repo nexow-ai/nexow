@@ -2,6 +2,12 @@
 const { dashboards, activeIndex } = useDashboards()
 
 const count = computed(() => dashboards.value.length)
+
+// Mount the appearance apply layer at boot so the saved theme is written to the
+// managed <style> during setup (before first paint), avoiding a flash of the
+// default theme on reload.
+useAppearance()
+useAppShortcuts()
 </script>
 
 <template>
@@ -32,8 +38,9 @@ const count = computed(() => dashboards.value.length)
         </main>
       </div>
 
-      <!-- In-flow side panel (pushes the app column, no overlay). -->
+      <!-- In-flow side panels (push the app column, no overlay). -->
       <WidgetLibraryPanel />
+      <SettingsPanel />
     </div>
   </UApp>
 </template>

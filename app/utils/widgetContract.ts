@@ -126,14 +126,20 @@ export interface WidgetTheme {
 // live in ~/utils/widgetSandbox so this file stays DOM-free and safe to import
 // from the Nitro server route (which only needs the prompt + builder below).
 
-/** The app theme palette handed to a widget so it matches light/dark mode. */
-export function widgetTheme(dark: boolean): WidgetTheme {
-  return {
-    dark,
-    colors: dark
-      ? { background: '#0a0a0a', text: '#e5e5e5', grid: '#262626', up: '#22c55e', down: '#ef4444', accent: '#3b82f6' }
-      : { background: '#ffffff', text: '#171717', grid: '#e5e5e5', up: '#16a34a', down: '#dc2626', accent: '#2563eb' }
+/** The app theme palette handed to a widget so it matches light/dark mode.
+ *  `overrides` lets the Appearance settings tint individual colors (any omitted
+ *  field falls back to the built-in light/dark default). */
+export function widgetTheme(dark: boolean, overrides?: Partial<WidgetTheme['colors']>): WidgetTheme {
+  const base = dark
+    ? { background: '#0a0a0a', text: '#e5e5e5', grid: '#262626', up: '#22c55e', down: '#ef4444', accent: '#3b82f6' }
+    : { background: '#ffffff', text: '#171717', grid: '#e5e5e5', up: '#16a34a', down: '#dc2626', accent: '#2563eb' }
+  if (overrides) {
+    for (const k of Object.keys(overrides) as (keyof WidgetTheme['colors'])[]) {
+      const v = overrides[k]
+      if (v) base[k] = v
+    }
   }
+  return { dark, colors: base }
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +169,10 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.order({ symbol, units, type, price, tif, takeProfit, stopLoss, provider }) -> Promise<OrderResult>  // PLACES A REAL ORDER. units: positive = buy/long, negative = sell/short. type 'market' (default) or 'limit' (needs price). Returns { status:'filled'|'pending'|'cancelled'|'rejected', orderId, tradeId, price, units, reason }.
 - ctx.data.closePosition({ symbol, side, provider }) -> Promise<OrderResult>  // closes an open position (side omitted = whole position).
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
+- ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
+- ctx.setState(patch): shallow-merge \`patch\` into ctx.state and persist it (debounced). Call it whenever the user changes a runtime selection you want to survive a refresh — e.g. the chosen symbol, the active timeframe, a toggled view. Keep the object small and JSON-safe (strings, numbers, plain objects/arrays). Example: on a symbol change do \`ctx.setState({ symbol })\`, and initialise from \`ctx.state.symbol || 'BTCUSDT'\`.
+- ctx.emit(topic, payload): broadcast a semantic event so other widgets LINKED to this one can react. See INTER-WIDGET EVENTS below.
+- ctx.on(topic, handler) -> unsubscribe: react to an event delivered from a linked widget. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
 
 DATA PROVIDERS (the optional \`provider\` field on every data request)
@@ -182,6 +192,19 @@ TRADING / ORDER EXECUTION (IMPORTANT)
 - NEVER "stage" an order, fake it, or claim execution is "not exposed". Order execution IS available. On the user's click, actually call ctx.data.order(...).
 - Because orders move real money, render a small inline confirmation step before sending (e.g. the button shows ticket details, a second "Confirm" click triggers ctx.data.order). After it resolves, display the returned status/price/reason (handle 'filled', 'pending', 'cancelled', 'rejected'). Catch errors and show the message.
 - Trading is only available for brokers that support it (currently 'oanda'). If not connected, the call rejects — show "Connect <provider>".
+
+INTER-WIDGET EVENTS (LINKS)
+- Widgets can be LINKED so an interaction in one drives another. You make a widget linkable by emitting events on user-driven changes and reacting to incoming events — even if no link exists yet (emitting is harmless when nothing listens).
+- EMIT on real user changes using these STANDARD topics so independently-built widgets line up:
+    'symbol'    -> the instrument string, e.g. ctx.emit('symbol', 'BTCUSDT')   (use the provider's own format: 'BTCUSDT' for binance, 'EUR_USD' for oanda)
+    'timeframe' -> the interval string, e.g. ctx.emit('timeframe', '1h')
+    'selection' -> a plain object describing what the user picked/hovered
+    'click:<name>' -> a named action; payload is action-specific
+- REACT to incoming events with ctx.on, and unsubscribe in ctx.onCleanup:
+    const off = ctx.on('symbol', (s) => { if (s && s !== currentSymbol) { currentSymbol = s; reload(); } }); ctx.onCleanup(off)
+- Subscribe defensively: ignore unknown/empty payloads, and only act on a genuine change (guard against re-applying the value you just emitted) to avoid feedback loops.
+- Always emit when the user changes state in your widget, even if you also update your own UI — that is what lets a link mirror it elsewhere. Payloads must be JSON-safe (strings, numbers, plain objects/arrays).
+- If the prompt doesn't mention links, still wire emit/on for any obvious symbol/timeframe controls you build — it's free and makes the widget linkable later.
 
 REQUIREMENTS
 - Default to a sensible symbol/interval if the prompt does not specify one (e.g. BTCUSDT, 1h).

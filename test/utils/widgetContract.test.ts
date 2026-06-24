@@ -1,8 +1,15 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { buildGenerationPrompt, widgetTheme } from '~/utils/widgetContract'
+import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, widgetTheme } from '~/utils/widgetContract'
 
 const SEP = '\n\n---\n\n'
+
+describe('WIDGET_CONTRACT_PROMPT', () => {
+  it('documents the persisted-state API so generated widgets restore selections', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.state')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.setState')
+  })
+})
 
 describe('widgetTheme', () => {
   it('returns a dark palette when dark', () => {
@@ -17,6 +24,13 @@ describe('widgetTheme', () => {
     const t = widgetTheme(false)
     expect(t.dark).toBe(false)
     expect(t.colors.background).toBe('#ffffff')
+  })
+
+  it('applies overrides over the mode default, ignoring empty fields', () => {
+    const t = widgetTheme(true, { up: '#00ff00', background: '', accent: undefined })
+    expect(t.colors.up).toBe('#00ff00') // override wins
+    expect(t.colors.background).toBe('#0a0a0a') // empty string ignored -> default
+    expect(t.colors.accent).toBe('#3b82f6') // undefined ignored -> default
   })
 })
 

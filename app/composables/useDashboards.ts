@@ -7,15 +7,25 @@ import {
 import {
   cascadeResize,
   dropGeometry,
+  fillGaps,
   nextSlotGeometry,
+  tileMembers,
+  type FracGeom,
   type PxRect
 } from '~/utils/layout'
 import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
+import { useGroupLibrary } from '~/composables/useGroupLibrary'
+import type { GroupLibraryEntry } from '~/utils/widgetDb'
 
 export interface Widget {
   id: string
   // Geometry stored as fractions of the canvas (0..1) so the layout scales
   // proportionally with the screen and never overflows.
+  //
+  // DUAL MEANING: when `groupId` is set, these fractions are relative to the
+  // owning Group's CONTENT area (mosaic tiling), NOT the canvas. A free widget's
+  // fractions are canvas-relative as usual. All canvas-level placement/collision
+  // therefore operates on FREE widgets + groups only (members are excluded).
   fx: number
   fy: number
   fw: number
@@ -26,12 +36,46 @@ export interface Widget {
   locked?: boolean
   // Hide the title/drag header to reclaim the space for the widget content.
   headerHidden?: boolean
+  // When set, this widget is a member of the Group with this id; it renders
+  // inside the group box (not free on the canvas). See the geometry note above.
+  groupId?: string
+}
+
+/**
+ * A Group bundles several independent widgets into one container box with a
+ * single shared header. Members keep their own code/version-history/links/state;
+ * the group only positions them and fans header actions out to all of them.
+ */
+export interface Group {
+  id: string
+  // Group box geometry, fractions of the canvas (like a free widget).
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+  title: string
+  // Three flavours:
+  //  - 'group'  = "Group with…": a frozen layout box — members keep their
+  //               ORIGINAL relative sizes/positions (single named header).
+  //  - 'tabs'   = "Join with…": one member shown at a time (editable tab header).
+  //  - 'mosaic' = "Join with…" tiled: all members re-tiled in a grid.
+  // 'tabs'/'mosaic' are the two switchable Join layouts; 'group' has no switcher.
+  layout: 'tabs' | 'mosaic' | 'group'
+  // Ordered member widget ids (tab order / mosaic order).
+  memberIds: string[]
+  // Which member is shown in 'tabs' layout.
+  activeWidgetId?: string
+  locked?: boolean
+  headerHidden?: boolean
 }
 
 export interface Dashboard {
   id: string
   name: string
   widgets: Widget[]
+  // Widget groups on this screen. Optional so older persisted payloads (which
+  // predate groups) load unchanged.
+  groups?: Group[]
   // When locked, the dashboard is read-only: no drag, resize, add or remove.
   locked?: boolean
 }
@@ -42,9 +86,26 @@ const STORAGE_KEY = 'nexow:dashboards:v2'
 // no matter how many components call useDashboards().
 let persistenceBound = false
 
-// Snapshot of a widget layout taken when a resize gesture starts, so every
-// frame's cascade is computed against the gesture's origin (no drift).
-let resizeSnapshot: { dashboardId: string; widgetId: string; widgets: Widget[] } | null = null
+// Snapshot of the top-level layout (free widgets + groups) taken when a resize
+// gesture starts, so every frame's cascade is computed against the gesture's
+// origin (no drift). `itemId` is the widget OR group being resized.
+let resizeSnapshot: { dashboardId: string; itemId: string; items: TopGeom[] } | null = null
+
+/** Minimal id+geometry of a canvas-level item (free widget or group). */
+interface TopGeom {
+  id: string
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+}
+
+// ---- Undo / redo (client-only, module-level) ----
+const _undoStack: string[] = []
+const _redoStack: string[] = []
+let _inGesture = false
+let _gestureSnap: string | null = null
+const _MAX_UNDO = 50
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
@@ -54,6 +115,80 @@ function uid(): string {
 /** The placeholder name a freshly-added widget gets (e.g. "Widget 3"). */
 function defaultWidgetTitle(index: number): string {
   return `Widget ${index}`
+}
+
+/**
+ * Next available "Group N" / "Join N" title. The two sequences are counted
+ * independently (frozen Groups vs tab/mosaic Joins) and derived from the highest
+ * existing number rather than the group count, so the numbering stays correct
+ * even after groups are removed or the two kinds are mixed.
+ */
+function nextGroupTitle(d: Dashboard, kind: 'group' | 'join'): string {
+  const prefix = kind === 'group' ? 'Group' : 'Join'
+  const re = new RegExp(`^${prefix} (\\d+)$`)
+  let max = 0
+  for (const g of d.groups ?? []) {
+    const m = re.exec(g.title)
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return `${prefix} ${max + 1}`
+}
+
+/** Project a member's content-relative geometry back onto the canvas using its
+ *  group's box, so a released member appears where it sat in the mosaic. */
+function projectMemberToCanvas(group: Group, member: Widget): FracGeom {
+  return {
+    fx: group.fx + member.fx * group.fw,
+    fy: group.fy + member.fy * group.fh,
+    fw: member.fw * group.fw,
+    fh: member.fh * group.fh
+  }
+}
+
+/** Canvas-level occupancy for placement: free widgets (real, so the "split the
+ *  largest" fallback can shrink one) plus group boxes (copies, never mutated). */
+function occupancy(d: Dashboard): FracGeom[] {
+  return [
+    ...d.widgets.filter((w) => !w.groupId),
+    ...(d.groups ?? []).map((g) => ({ fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
+  ]
+}
+
+/** Id + geometry of every canvas-level item (free widgets + groups) for cascade. */
+function topLevelGeom(d: Dashboard): TopGeom[] {
+  const free = d.widgets.filter((w) => !w.groupId)
+  return [...free, ...(d.groups ?? [])].map((it) => ({
+    id: it.id,
+    fx: it.fx,
+    fy: it.fy,
+    fw: it.fw,
+    fh: it.fh
+  }))
+}
+
+/** Re-tile a group's members into a proportional grid (content-relative). */
+function retileGroup(d: Dashboard, group: Group) {
+  const members = group.memberIds
+    .map((id) => d.widgets.find((w) => w.id === id))
+    .filter((w): w is Widget => !!w)
+  const tiles = tileMembers(members.length)
+  members.forEach((m, i) => {
+    const t = tiles[i]
+    if (t) Object.assign(m, t)
+  })
+}
+
+/** Dissolve a group: project every member back onto the canvas (where it sat in
+ *  the mosaic) and drop the group. Used by ungroup() and the auto-ungroup that
+ *  fires when a group is left with a single member. */
+function releaseGroup(d: Dashboard, group: Group) {
+  for (const id of group.memberIds) {
+    const m = d.widgets.find((w) => w.id === id)
+    if (!m) continue
+    Object.assign(m, projectMemberToCanvas(group, m))
+    m.groupId = undefined
+  }
+  d.groups = (d.groups ?? []).filter((g) => g.id !== group.id)
 }
 
 /**
@@ -94,6 +229,66 @@ export function useDashboards() {
   const activeId = useState<string>('nexow-active-id', () => load().activeId)
   // Live pixel size of the visible canvas, reported by DashboardCanvas.
   const canvasSize = useState('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+
+  // ---- Undo / redo ----
+  const undoLen = useState('nexow-undo-len', () => 0)
+  const redoLen = useState('nexow-redo-len', () => 0)
+  const canUndo = computed(() => undoLen.value > 0)
+  const canRedo = computed(() => redoLen.value > 0)
+
+  function _snap(): string {
+    return JSON.stringify({ dashboards: dashboards.value, activeId: activeId.value })
+  }
+
+  function _pushUndo(serialized: string) {
+    _undoStack.push(serialized)
+    if (_undoStack.length > _MAX_UNDO) _undoStack.shift()
+    _redoStack.length = 0
+    undoLen.value = _undoStack.length
+    redoLen.value = 0
+  }
+
+  function snapshot() {
+    if (_inGesture) return
+    _pushUndo(_snap())
+  }
+
+  function beginGesture() {
+    if (!_inGesture) {
+      _gestureSnap = _snap()
+      _inGesture = true
+    }
+  }
+
+  function endGesture() {
+    if (_inGesture && _gestureSnap) {
+      _pushUndo(_gestureSnap)
+      _gestureSnap = null
+    }
+    _inGesture = false
+  }
+
+  function undo(): boolean {
+    if (!_undoStack.length) return false
+    _redoStack.push(_snap())
+    const prev = JSON.parse(_undoStack.pop()!) as PersistedState
+    dashboards.value = prev.dashboards
+    activeId.value = prev.activeId
+    undoLen.value = _undoStack.length
+    redoLen.value = _redoStack.length
+    return true
+  }
+
+  function redo(): boolean {
+    if (!_redoStack.length) return false
+    _undoStack.push(_snap())
+    const next = JSON.parse(_redoStack.pop()!) as PersistedState
+    dashboards.value = next.dashboards
+    activeId.value = next.activeId
+    undoLen.value = _undoStack.length
+    redoLen.value = _redoStack.length
+    return true
+  }
 
   // Persist on any change (client only), registered a single time.
   if (import.meta.client && !persistenceBound) {
@@ -146,6 +341,7 @@ export function useDashboards() {
   }
 
   function addDashboard() {
+    snapshot()
     const d = createDashboard(`Screen ${dashboards.value.length + 1}`)
     dashboards.value.push(d)
     activeId.value = d.id
@@ -156,6 +352,7 @@ export function useDashboards() {
     if (dashboards.value.length <= 1) return
     const idx = dashboards.value.findIndex((d) => d.id === id)
     if (idx === -1) return
+    snapshot()
     dashboards.value.splice(idx, 1)
     if (activeId.value === id) {
       const next = dashboards.value[Math.max(0, idx - 1)]
@@ -165,7 +362,11 @@ export function useDashboards() {
 
   function renameDashboard(id: string, name: string) {
     const d = dashboards.value.find((d) => d.id === id)
-    if (d) d.name = name.trim() || d.name
+    if (!d) return
+    const trimmed = name.trim() || d.name
+    if (trimmed === d.name) return
+    snapshot()
+    d.name = trimmed
   }
 
   /** Reorder screens by moving `fromId` to the slot currently held by `toId`. */
@@ -185,23 +386,38 @@ export function useDashboards() {
   function addWidget(dashboardId?: string): boolean {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return false
+    snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
-    d.widgets.push({ id: uid(), title, ...nextSlotGeometry(d.widgets, bounds()) })
+    d.widgets.push({ id: uid(), title, ...nextSlotGeometry(occupancy(d), bounds()) })
     return true
   }
 
   // The saved-widget library is its own store; the dashboard store only needs
   // archiveWidget (to archive widgets on close/clear).
   const { archiveWidget } = useWidgetLibrary()
+  // The saved-group library: archive a group's config on close, before its
+  // member widget records are deleted.
+  const { archiveGroup: archiveGroupToLibrary } = useGroupLibrary()
 
   function removeWidget(dashboardId: string, widgetId: string) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     const idx = d.widgets.findIndex((w) => w.id === widgetId)
-    if (idx !== -1) {
-      const [removed] = d.widgets.splice(idx, 1)
-      if (import.meta.client && removed) void archiveWidget(removed)
+    if (idx === -1) return
+    snapshot()
+    const [removed] = d.widgets.splice(idx, 1)
+    // If it was a group member, drop it from the group and auto-ungroup a group
+    // left with a single member (a group of one is just a widget).
+    if (removed?.groupId) {
+      const group = (d.groups ?? []).find((g) => g.id === removed.groupId)
+      if (group) {
+        group.memberIds = group.memberIds.filter((id) => id !== widgetId)
+        if (group.activeWidgetId === widgetId) group.activeWidgetId = group.memberIds[0]
+        if (group.memberIds.length <= 1) releaseGroup(d, group)
+        else retileGroup(d, group)
+      }
     }
+    if (import.meta.client && removed) void archiveWidget(removed)
   }
 
   /**
@@ -211,10 +427,11 @@ export function useDashboards() {
   async function placeCopy(title: string, versions: WidgetVersion[], activeVersionId: string | null, at?: { x: number; y: number }) {
     const d = activeDashboard.value
     if (!d || d.locked) return
+    snapshot()
     const newId = uid()
     if (versions.length) await createWidgetRecord(newId, versions, activeVersionId)
     const b = bounds()
-    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(d.widgets, b)
+    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
     d.widgets.push({ id: newId, title, ...geom })
   }
 
@@ -247,78 +464,368 @@ export function useDashboards() {
     }, 1500)
   }
 
-  /** Toggle the read-only lock on a dashboard. */
+  /**
+   * Toggle the read-only lock on a dashboard. The lock cascades to every widget
+   * and group: locking the dashboard locks them all, and unlocking it unlocks
+   * them all — so the per-widget lock state always mirrors the dashboard.
+   */
   function toggleLock(dashboardId?: string) {
     const d = getDashboard(dashboardId)
-    if (d) d.locked = !d.locked
+    if (!d) return
+    snapshot()
+    d.locked = !d.locked
+    for (const w of d.widgets) w.locked = d.locked
+    if (d.groups) for (const g of d.groups) g.locked = d.locked
   }
 
   /**
-   * Toggle a per-widget flag (lock or header visibility). These are widget-level
-   * preferences, so they stay editable even while the dashboard itself is locked.
+   * Toggle the per-widget lock. No-op while the dashboard is locked: the
+   * dashboard lock owns every widget, so per-widget locking only applies once
+   * the dashboard itself is unlocked.
    */
   function toggleWidgetLock(dashboardId: string, widgetId: string) {
-    const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
-    if (w) w.locked = !w.locked
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const w = d.widgets.find((w) => w.id === widgetId)
+    if (!w) return
+    snapshot()
+    w.locked = !w.locked
   }
 
   function toggleWidgetHeader(dashboardId: string, widgetId: string) {
     const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
-    if (w) w.headerHidden = !w.headerHidden
+    if (!w) return
+    snapshot()
+    w.headerHidden = !w.headerHidden
   }
 
-  /** Remove every widget from a dashboard (no-op when locked). */
+  /** Remove every widget (and group) from a dashboard (no-op when locked). */
   function clearWidgets(dashboardId?: string) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
+    snapshot()
     if (import.meta.client) for (const w of d.widgets) void archiveWidget(w)
     d.widgets = []
+    d.groups = []
   }
 
   function updateWidget(dashboardId: string, widgetId: string, patch: Partial<Widget>) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     const w = d.widgets.find((w) => w.id === widgetId)
-    if (w) Object.assign(w, patch)
+    if (!w) return
+    snapshot()
+    Object.assign(w, patch)
   }
 
-  function startResize(dashboardId: string, widgetId: string) {
+  function startResize(dashboardId: string, itemId: string) {
+    beginGesture()
     const d = getDashboard(dashboardId)
     if (!d) return
-    resizeSnapshot = { dashboardId, widgetId, widgets: d.widgets.map((w) => ({ ...w })) }
+    resizeSnapshot = { dashboardId, itemId, items: topLevelGeom(d) }
   }
 
   function endResize() {
+    endGesture()
     resizeSnapshot = null
   }
 
-  /** Resize a widget with cascading push; writes back A and every pushed widget. */
-  function resizeWidget(dashboardId: string, widgetId: string, desiredW: number, desiredH: number) {
+  /**
+   * Resize a canvas-level item (free widget OR group) with cascading push, then
+   * write the result back to whichever it is. The cascade runs over the
+   * top-level set (free widgets + groups); group members are never part of it.
+   */
+  function resizeItem(dashboardId: string, itemId: string, desiredW: number, desiredH: number) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     const b = bounds()
     if (!b.w || !b.h) return
     // Compute against the gesture's starting layout so the cascade is stable
-    // across frames (the "fixed" far edges don't drift as widgets move).
-    const base =
-      resizeSnapshot && resizeSnapshot.widgetId === widgetId ? resizeSnapshot.widgets : d.widgets
-    const rects: PxRect[] = base.map((w) => ({
-      id: w.id,
-      x: w.fx * b.w,
-      y: w.fy * b.h,
-      w: w.fw * b.w,
-      h: w.fh * b.h
+    // across frames (the "fixed" far edges don't drift as items move).
+    const base = resizeSnapshot && resizeSnapshot.itemId === itemId ? resizeSnapshot.items : topLevelGeom(d)
+    const rects: PxRect[] = base.map((it) => ({
+      id: it.id,
+      x: it.fx * b.w,
+      y: it.fy * b.h,
+      w: it.fw * b.w,
+      h: it.fh * b.h
     }))
-    const result = cascadeResize(rects, widgetId, desiredW, desiredH, b)
+    const result = cascadeResize(rects, itemId, desiredW, desiredH, b)
     if (!result) return
-    for (const w of d.widgets) {
-      const r = result.get(w.id)
-      if (!r) continue
-      w.fx = r.x / b.w
-      w.fy = r.y / b.h
-      w.fw = r.w / b.w
-      w.fh = r.h / b.h
+    const groups = d.groups ?? []
+    for (const [id, r] of result) {
+      const frac = { fx: r.x / b.w, fy: r.y / b.h, fw: r.w / b.w, fh: r.h / b.h }
+      const w = d.widgets.find((x) => x.id === id && !x.groupId)
+      if (w) {
+        Object.assign(w, frac)
+        continue
+      }
+      const g = groups.find((x) => x.id === id)
+      if (g) Object.assign(g, frac)
     }
+  }
+
+  /** Resize a free widget (back-compat name; delegates to the top-level cascade). */
+  function resizeWidget(dashboardId: string, widgetId: string, desiredW: number, desiredH: number) {
+    resizeItem(dashboardId, widgetId, desiredW, desiredH)
+  }
+
+  /** Resize a group box (cascades against other free widgets + groups). */
+  function resizeGroup(dashboardId: string, groupId: string, desiredW: number, desiredH: number) {
+    resizeItem(dashboardId, groupId, desiredW, desiredH)
+  }
+
+  // -------------------------------------------------------------------------
+  // Groups
+  // -------------------------------------------------------------------------
+
+  function getGroup(groupId: string, dashboardId?: string): Group | undefined {
+    return getDashboard(dashboardId)?.groups?.find((g) => g.id === groupId)
+  }
+
+  /** The group a widget belongs to, if any (searched across all screens). */
+  function groupForWidget(widgetId: string): Group | undefined {
+    for (const d of dashboards.value) {
+      const g = (d.groups ?? []).find((x) => x.memberIds.includes(widgetId))
+      if (g) return g
+    }
+    return undefined
+  }
+
+  /**
+   * Bundle `widgetIds` (≥2 free widgets) into a new group whose box is their
+   * bounding rect. `layout`:
+   *  - 'group'  → PRESERVE each member's original size/position (content-relative
+   *               to the bounding box) — a frozen layout container.
+   *  - 'tabs' / 'mosaic' → a Join: members are re-tiled into a grid.
+   * Returns the new group id, or null.
+   */
+  function createGroup(
+    widgetIds: string[],
+    dashboardId?: string,
+    layout: 'tabs' | 'mosaic' | 'group' = 'tabs'
+  ): string | null {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return null
+    const members = widgetIds
+      .map((id) => d.widgets.find((w) => w.id === id))
+      .filter((w): w is Widget => !!w && !w.groupId)
+    if (members.length < 2) return null
+    snapshot()
+    const minX = Math.min(...members.map((m) => m.fx))
+    const minY = Math.min(...members.map((m) => m.fy))
+    const maxX = Math.max(...members.map((m) => m.fx + m.fw))
+    const maxY = Math.max(...members.map((m) => m.fy + m.fh))
+    const gw = maxX - minX
+    const gh = maxY - minY
+    const group: Group = {
+      id: uid(),
+      fx: minX,
+      fy: minY,
+      fw: gw,
+      fh: gh,
+      title: nextGroupTitle(d, layout === 'group' ? 'group' : 'join'),
+      layout,
+      memberIds: members.map((m) => m.id),
+      activeWidgetId: members[0]!.id
+    }
+    for (const m of members) m.groupId = group.id
+    if (layout === 'group') {
+      // Freeze the arrangement: each member's geometry becomes its position
+      // relative to the bounding box…
+      for (const m of members) {
+        m.fx = (m.fx - minX) / gw
+        m.fy = (m.fy - minY) / gh
+        m.fw = m.fw / gw
+        m.fh = m.fh / gh
+      }
+      // …then expand members to cover the whole box (no gaps), keeping arrangement.
+      const filled = fillGaps(members.map((m) => ({ fx: m.fx, fy: m.fy, fw: m.fw, fh: m.fh })))
+      members.forEach((m, i) => Object.assign(m, filled[i]))
+    } else {
+      retileGroup(d, group)
+    }
+    d.groups = [...(d.groups ?? []), group]
+    return group.id
+  }
+
+  /** Add a free widget to an existing group. A 'group' (frozen-layout) container
+   *  grows its box to include the widget at its current position; a Join re-tiles. */
+  function addToGroup(groupId: string, widgetId: string, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const group = (d.groups ?? []).find((g) => g.id === groupId)
+    const widget = d.widgets.find((w) => w.id === widgetId)
+    if (!group || !widget || widget.groupId) return
+    snapshot()
+    if (group.layout === 'group') {
+      // Current canvas rects of existing members + the incoming (free) widget.
+      const existing = group.memberIds
+        .map((id) => d.widgets.find((w) => w.id === id))
+        .filter((w): w is Widget => !!w)
+        .map((m) => ({ m, rect: projectMemberToCanvas(group, m) }))
+      const add = { fx: widget.fx, fy: widget.fy, fw: widget.fw, fh: widget.fh }
+      const all = [...existing.map((e) => e.rect), add]
+      const minX = Math.min(...all.map((r) => r.fx))
+      const minY = Math.min(...all.map((r) => r.fy))
+      const maxX = Math.max(...all.map((r) => r.fx + r.fw))
+      const maxY = Math.max(...all.map((r) => r.fy + r.fh))
+      const gw = maxX - minX
+      const gh = maxY - minY
+      group.fx = minX
+      group.fy = minY
+      group.fw = gw
+      group.fh = gh
+      for (const e of existing) {
+        e.m.fx = (e.rect.fx - minX) / gw
+        e.m.fy = (e.rect.fy - minY) / gh
+        e.m.fw = e.rect.fw / gw
+        e.m.fh = e.rect.fh / gh
+      }
+      widget.fx = (add.fx - minX) / gw
+      widget.fy = (add.fy - minY) / gh
+      widget.fw = add.fw / gw
+      widget.fh = add.fh / gh
+      widget.groupId = groupId
+      group.memberIds.push(widgetId)
+      // Re-expand all members to keep the box gap-free after growing.
+      const allMembers = group.memberIds
+        .map((id) => d.widgets.find((w) => w.id === id))
+        .filter((w): w is Widget => !!w)
+      const filled = fillGaps(allMembers.map((m) => ({ fx: m.fx, fy: m.fy, fw: m.fw, fh: m.fh })))
+      allMembers.forEach((m, i) => Object.assign(m, filled[i]))
+    } else {
+      widget.groupId = groupId
+      group.memberIds.push(widgetId)
+      retileGroup(d, group)
+    }
+    if (!group.activeWidgetId) group.activeWidgetId = widgetId
+  }
+
+  /** Pull one widget out of its group, releasing it to the canvas. Auto-ungroups
+   *  a group left with a single member. */
+  function removeFromGroup(groupId: string, widgetId: string, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const group = (d.groups ?? []).find((g) => g.id === groupId)
+    const widget = d.widgets.find((w) => w.id === widgetId)
+    if (!group || !widget || widget.groupId !== groupId) return
+    snapshot()
+    Object.assign(widget, projectMemberToCanvas(group, widget))
+    widget.groupId = undefined
+    group.memberIds = group.memberIds.filter((id) => id !== widgetId)
+    if (group.activeWidgetId === widgetId) group.activeWidgetId = group.memberIds[0]
+    if (group.memberIds.length <= 1) releaseGroup(d, group)
+    else retileGroup(d, group)
+  }
+
+  /** Dissolve a group, keeping all its widgets on the canvas. */
+  function ungroup(groupId: string, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const group = (d.groups ?? []).find((g) => g.id === groupId)
+    if (!group) return
+    snapshot()
+    releaseGroup(d, group)
+  }
+
+  // The Join layout switcher (tabs ↔ mosaic). Members already carry tiled
+  // content-relative geometry from creation, so no re-tile is needed here.
+  function setGroupLayout(groupId: string, layout: 'tabs' | 'mosaic', dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    const group = (d?.groups ?? []).find((g) => g.id === groupId)
+    if (!d || d.locked || !group || group.layout === layout) return
+    snapshot()
+    group.layout = layout
+  }
+
+  /** Switch the visible member in 'tabs' layout. Ephemeral — no undo entry. */
+  function setGroupActiveTab(groupId: string, widgetId: string, dashboardId?: string) {
+    const group = (getDashboard(dashboardId)?.groups ?? []).find((g) => g.id === groupId)
+    if (!group || !group.memberIds.includes(widgetId)) return
+    group.activeWidgetId = widgetId
+  }
+
+  /** Toggle a group's read-only lock. No-op while the dashboard lock owns it. */
+  function toggleGroupLock(groupId: string, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const group = (d.groups ?? []).find((g) => g.id === groupId)
+    if (!group) return
+    snapshot()
+    group.locked = !group.locked
+  }
+
+  function toggleGroupHeader(groupId: string, dashboardId?: string) {
+    const group = (getDashboard(dashboardId)?.groups ?? []).find((g) => g.id === groupId)
+    if (!group) return
+    snapshot()
+    group.headerHidden = !group.headerHidden
+  }
+
+  /** Patch a group (title, or fx/fy during a drag). */
+  function updateGroup(groupId: string, patch: Partial<Group>, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const group = (d.groups ?? []).find((g) => g.id === groupId)
+    if (!group) return
+    snapshot()
+    Object.assign(group, patch)
+  }
+
+  /** Close a group: archive every member to the widget library, then drop the
+   *  group and its members. Use ungroup() to keep the widgets on the canvas. */
+  function removeGroup(groupId: string, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const group = (d.groups ?? []).find((g) => g.id === groupId)
+    if (!group) return
+    snapshot()
+    const members = d.widgets.filter((w) => group.memberIds.includes(w.id))
+    // Member geometry is content-relative — preserved so a redeploy restores the
+    // exact arrangement.
+    const meta = {
+      title: group.title,
+      layout: group.layout,
+      members: members.map((m) => ({ id: m.id, title: m.title, fx: m.fx, fy: m.fy, fw: m.fw, fh: m.fh }))
+    }
+    d.widgets = d.widgets.filter((w) => !group.memberIds.includes(w.id))
+    d.groups = (d.groups ?? []).filter((g) => g.id !== groupId)
+    // Persist the group to the library, THEN archive + delete each member record
+    // (sequenced so the group archive reads each record before it's deleted).
+    if (import.meta.client) {
+      const widgetMeta = members.map((m) => ({ id: m.id, title: m.title }))
+      void archiveGroupToLibrary(meta).finally(() => {
+        for (const m of widgetMeta) void archiveWidget(m)
+      })
+    }
+  }
+
+  /** Deploy a saved group as fresh, independent widgets bundled into a new group,
+   *  restoring its layout and each member's relative geometry. */
+  async function deployGroup(entry: GroupLibraryEntry, at?: { x: number; y: number }) {
+    const d = activeDashboard.value
+    if (!d || d.locked || !entry.members.length) return
+    beginGesture()
+    snapshot()
+    const b = bounds()
+    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
+    const group: Group = {
+      id: uid(),
+      ...boxGeom,
+      title: nextGroupTitle(d, entry.layout === 'group' ? 'group' : 'join'),
+      layout: entry.layout,
+      memberIds: []
+    }
+    for (const m of entry.members) {
+      const newId = uid()
+      if (m.versions.length) await createWidgetRecord(newId, m.versions, m.activeVersionId)
+      d.widgets.push({ id: newId, title: m.title, groupId: group.id, fx: m.fx, fy: m.fy, fw: m.fw, fh: m.fh })
+      group.memberIds.push(newId)
+    }
+    group.activeWidgetId = group.memberIds[0]
+    d.groups = [...(d.groups ?? []), group]
+    endGesture()
   }
 
   return {
@@ -344,9 +851,30 @@ export function useDashboards() {
     startResize,
     endResize,
     resizeWidget,
+    resizeGroup,
+    getGroup,
+    groupForWidget,
+    createGroup,
+    addToGroup,
+    removeFromGroup,
+    ungroup,
+    setGroupLayout,
+    setGroupActiveTab,
+    toggleGroupLock,
+    toggleGroupHeader,
+    updateGroup,
+    removeGroup,
+    deployGroup,
     deployFromLibrary,
     deployFromWidget,
     highlightWidgetId,
-    focusWidget
+    focusWidget,
+    snapshot,
+    beginGesture,
+    endGesture,
+    undo,
+    redo,
+    canUndo,
+    canRedo
   }
 }
