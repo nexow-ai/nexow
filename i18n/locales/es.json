@@ -45,7 +45,6 @@
       "appearanceDescription": "Restaura todos los ajustes de apariencia a sus valores predeterminados. No se puede deshacer."
     },
     "appearance": {
-      "comingSoon": "Ajustes de apariencia próximamente.",
       "mode": "Modo",
       "theme": "Tema",
       "light": "Claro",
@@ -162,7 +161,6 @@
       },
       "ai": {
         "title": "Proveedor de IA",
-        "modeLabel": "Cómo se genera el código",
         "modePrivate": "Privado — tu clave de API",
         "modePrivateHint": "Se ejecuta en tu navegador. Tu clave va directamente a Anthropic y nunca pasa por nuestros servidores.",
         "modePlatform": "Claves de la plataforma",
@@ -316,7 +314,6 @@
   },
   "connectors": {
     "title": "Conectores",
-    "titleWithCount": "Conectores · {count}",
     "close": "Cerrar conectores",
     "dataProviders": "Proveedores de datos",
     "connected": "Conectado",

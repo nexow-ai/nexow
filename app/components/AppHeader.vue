@@ -125,9 +125,10 @@ const toolbarButtons = computed(() =>
     .filter((b): b is ToolbarButton => b !== null)
 )
 
-// Right-click menu on the toolbar: an eye / eye-off toggle per action that
-// hides or shows it. Uses the app's shared single-overlay menu system so it
-// dismisses any other open context menu, exactly like the tab/canvas menus.
+// Right-click menu on the toolbar: a checkbox per action that hides or shows it.
+// Checkbox items keep the menu open (toggle several at once) and dismiss only on
+// an outside click. Uses the app's shared single-overlay menu system so it also
+// closes any other open context menu, exactly like the tab/canvas menus.
 const {
   open: toolbarMenuOpen,
   x: toolbarMenuX,
@@ -139,7 +140,9 @@ const {
 const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
   TOOLBAR_ACTIONS.map(a => ({
     label: t(`header.toolbar.${a.labelKey}`),
-    icon: isVisible(a.id) ? 'i-lucide-eye' : 'i-lucide-eye-off',
+    icon: a.icon,
+    type: 'checkbox' as const,
+    checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
   }))
 ])
@@ -159,28 +162,24 @@ function confirmClear() {
   <header
     class="relative z-50 flex h-9 shrink-0 items-center gap-3 border-b border-default bg-default/80 px-3 backdrop-blur"
   >
-    <!-- Left zone: brand + screen tabs. Grows to fill (tabs scroll within it) so
-         the centered toolbar balances against an equal-width right zone. -->
-    <div class="flex min-w-0 flex-1 items-center gap-3">
-      <!-- 1. Brand (full wordmark / square icon / hidden, per Appearance settings) -->
-      <template v-if="prefs.logo !== 'none'">
-        <div class="flex shrink-0 items-center pr-1">
-          <UColorModeImage
-            v-if="prefs.logo === 'full'"
-            light="/logo-black.png"
-            dark="/logo-white.png"
-            alt="Nexow"
-            class="h-7 w-auto"
-          />
-          <img v-else src="/favicon.png" alt="Nexow" class="h-7 w-auto">
-        </div>
+    <!-- 1. Brand (full wordmark / square icon / hidden, per Appearance settings) -->
+    <template v-if="prefs.logo !== 'none'">
+      <div class="flex shrink-0 items-center pr-1">
+        <UColorModeImage
+          v-if="prefs.logo === 'full'"
+          light="/logo-black.png"
+          dark="/logo-white.png"
+          alt="Nexow"
+          class="h-7 w-auto"
+        />
+        <img v-else src="/favicon.png" alt="Nexow" class="h-7 w-auto">
+      </div>
 
-        <div class="h-6 w-px bg-default" />
-      </template>
+      <div class="h-6 w-px bg-default" />
+    </template>
 
-      <!-- 2. Screen tabs -->
-      <ScreenTabs />
-    </div>
+    <!-- 2. Screen tabs -->
+    <ScreenTabs />
 
     <!-- 3. Toolbar — configurable fast actions, set off as its own filled group
          (no flanking dividers needed). Right-click to hide/show them. -->
@@ -225,22 +224,22 @@ function confirmClear() {
       </UTooltip>
     </div>
 
-    <!-- 4. Sidebar panel buttons (right zone: mirrors the left zone's flex-1 so
-         the toolbar stays centered, with the buttons pinned to the far edge). -->
-    <div class="flex flex-1 items-center justify-end gap-1">
+    <!-- Divider: toolbar | sidebar buttons -->
+    <div class="h-full w-px shrink-0 bg-border" />
+
+    <!-- 4. Sidebar panel buttons -->
+    <div class="flex shrink-0 items-center gap-1">
       <UTooltip :text="$t('header.connectors')" :kbds="kbdsFor('toggle-connectors')">
-        <UChip :text="connectedCount" :show="connectedCount > 0" color="primary" size="sm">
-          <UButton
-            icon="i-lucide-plug"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            square
-            :aria-label="$t('header.connectors')"
-            :class="connectorsOpen ? 'bg-elevated' : ''"
-            @click="connectorsOpen = !connectorsOpen"
-          />
-        </UChip>
+        <UButton
+          icon="i-lucide-plug"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="$t('header.connectors')"
+          :class="connectorsOpen ? 'bg-elevated' : ''"
+          @click="connectorsOpen = !connectorsOpen"
+        />
       </UTooltip>
       <UTooltip :text="$t('header.library')" :kbds="kbdsFor('toggle-library')">
         <UButton
@@ -300,6 +299,9 @@ function confirmClear() {
       :items="toolbarMenuItems"
       @close="closeToolbarMenu"
     />
+
+    <!-- Divider: screen tabs | toolbar -->
+    <div class="h-full w-px shrink-0 bg-border" />
 
     <!-- Confirm before clearing the active screen. -->
     <ConfirmModal

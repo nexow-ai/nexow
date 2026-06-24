@@ -45,7 +45,6 @@
       "appearanceDescription": "Restore all appearance settings to their defaults. This can’t be undone."
     },
     "appearance": {
-      "comingSoon": "Appearance settings coming soon.",
       "mode": "Mode",
       "theme": "Theme",
       "light": "Light",
@@ -162,7 +161,6 @@
       },
       "ai": {
         "title": "AI provider",
-        "modeLabel": "How code is generated",
         "modePrivate": "Private — your API key",
         "modePrivateHint": "Runs in your browser. Your key goes straight to Anthropic and never touches our servers.",
         "modePlatform": "Platform keys",
@@ -316,7 +314,6 @@
   },
   "connectors": {
     "title": "Connectors",
-    "titleWithCount": "Connectors · {count}",
     "close": "Close connectors",
     "dataProviders": "Data providers",
     "connected": "Connected",

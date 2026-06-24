@@ -11,17 +11,20 @@ export interface ToolbarActionDef {
   id: string
   /** i18n key under `header.toolbar.<labelKey>` — the action's name in the menu. */
   labelKey: string
+  /** Representative icon for the show/hide menu (the live toolbar button may use
+   *  a state-dependent icon, e.g. lock/unlock). */
+  icon: string
 }
 
 // Order here is the order the actions appear in the toolbar AND in the
 // show/hide menu, so the menu always reads top-to-bottom like the toolbar.
 export const TOOLBAR_ACTIONS: ToolbarActionDef[] = [
-  { id: 'add-widget', labelKey: 'addWidget' },
-  { id: 'undo', labelKey: 'undo' },
-  { id: 'redo', labelKey: 'redo' },
-  { id: 'toggle-lock', labelKey: 'lock' },
-  { id: 'clear-widgets', labelKey: 'clean' },
-  { id: 'toggle-color-mode', labelKey: 'colorMode' }
+  { id: 'add-widget', labelKey: 'addWidget', icon: 'i-lucide-plus' },
+  { id: 'undo', labelKey: 'undo', icon: 'i-lucide-undo-2' },
+  { id: 'redo', labelKey: 'redo', icon: 'i-lucide-redo-2' },
+  { id: 'toggle-lock', labelKey: 'lock', icon: 'i-lucide-lock' },
+  { id: 'clear-widgets', labelKey: 'clean', icon: 'i-lucide-trash-2' },
+  { id: 'toggle-color-mode', labelKey: 'colorMode', icon: 'i-lucide-sun-moon' }
 ]
 
 const STORAGE_KEY = 'nexow-toolbar-hidden'
