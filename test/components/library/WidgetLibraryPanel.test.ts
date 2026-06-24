@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import WidgetLibraryPanel from '~/components/WidgetLibraryPanel.vue'
+import WidgetLibraryPanel from '~/components/library/WidgetLibraryPanel.vue'
 import { useDashboards } from '~/composables/useDashboards'
 import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
 

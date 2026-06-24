@@ -109,7 +109,7 @@ watch(tab, () => { recording.value = null })
 
       <!-- Tabs -->
       <div class="shrink-0 border-b border-default px-3 py-1.5">
-        <SegmentedControl
+        <UiSegmentedControl
           :model-value="tab"
           :items="tabItems"
           @update:model-value="tab = $event as typeof tab"
@@ -122,10 +122,10 @@ watch(tab, () => { recording.value = null })
              UModal (Teleport) whose unmount mid-switch crashes Vue, and keeping
              them mounted also preserves scroll position. -->
         <!-- General -->
-        <GeneralSettings v-show="tab === 'general'" />
+        <SettingsGeneralSettings v-show="tab === 'general'" />
 
         <!-- Appearance -->
-        <AppearanceSettings v-show="tab === 'appearance'" />
+        <SettingsAppearanceSettings v-show="tab === 'appearance'" />
 
         <!-- Shortcuts -->
         <div v-show="tab === 'shortcuts'" class="p-2">
@@ -183,7 +183,7 @@ watch(tab, () => { recording.value = null })
       </div>
     </div>
 
-    <ConfirmModal
+    <UiConfirmModal
       v-model:open="resetOpen"
       :title="resetTitle"
       :description="resetDescription"

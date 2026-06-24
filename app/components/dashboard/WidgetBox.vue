@@ -294,7 +294,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       ]"
       @pointerdown="onHeaderPointerDown"
     >
-      <EditableLabel
+      <UiEditableLabel
         :model-value="widget.title"
         :editable="!isLocked"
         @update:model-value="emit('update', { title: $event })"
@@ -332,7 +332,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           :text="widget.locked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
           :kbds="widget.locked ? undefined : kbdsFor('remove-widget')"
         >
-          <LockCloseButton
+          <UiLockCloseButton
             :locked="!!widget.locked"
             :closable="!isLocked"
             :close-label="$t('widget.removeWidget')"
@@ -345,7 +345,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </div>
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
-    <WidgetView
+    <DashboardWidgetView
       :widget="widget"
       :is-locked="isLocked"
       :maximized="maximized"
@@ -388,6 +388,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @click.stop
     />
 
-    <WidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiWidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
   </div>
 </template>

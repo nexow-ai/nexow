@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import LibraryRow from '~/components/ui/LibraryRow.vue'
+import LibraryRow from '~/components/library/LibraryRow.vue'
 
 // LibraryRow wraps EditableLabel + a grip handle + an #actions slot. It emits
 // 'rename' (the committed title, via double-click) and 'dragstart'.

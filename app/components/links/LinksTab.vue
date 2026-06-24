@@ -309,7 +309,7 @@ async function removeLink(id: string) {
         :aria-label="$t('links.backToLinks')"
         @click="backToList"
       />
-      <EditableLabel
+      <UiEditableLabel
         v-if="editing"
         :model-value="editing.title"
         :editable="true"
@@ -396,7 +396,7 @@ async function removeLink(id: string) {
           @save="onSaveCode"
           @update-current="onUpdateCurrent"
         />
-        <VersionHistory
+        <DashboardVersionHistory
           :history="history"
           :active-version-id="editing?.activeVersionId ?? null"
           @restore="onRestore"
@@ -405,7 +405,7 @@ async function removeLink(id: string) {
 
       <!-- Logs tab -->
       <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-        <WidgetLogPanel
+        <DashboardWidgetLogPanel
           :entries="linkLogEntries"
           @clear="editingId && linkLogs.clear(editingId)"
         />

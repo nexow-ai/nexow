@@ -92,19 +92,6 @@ function toolbarButton(id: string): ToolbarButton | null {
         onClick: () => toggleLock()
       }
     }
-    case 'clear-widgets': {
-      const d = activeDashboard.value
-      return {
-        id,
-        icon: 'i-lucide-trash-2',
-        tooltip: t('widget.cleanDashboard'),
-        kbds: [],
-        color: 'neutral',
-        variant: 'ghost',
-        disabled: !d || !!d.locked || !d.widgets.length,
-        onClick: () => { confirmClearOpen.value = true }
-      }
-    }
     case 'toggle-color-mode':
       return {
         id,
@@ -179,12 +166,15 @@ function confirmClear() {
     </template>
 
     <!-- 2. Screen tabs -->
-    <ScreenTabs />
+    <HeaderScreenTabs />
+
+    <!-- Divider: screen tabs | toolbar -->
+    <div class="h-full w-px shrink-0 bg-border" />
 
     <!-- 3. Toolbar — configurable fast actions, set off as its own filled group
          (no flanking dividers needed). Right-click to hide/show them. -->
     <div
-      class="flex shrink-0 items-center gap-1 rounded-lg bg-elevated/60 px-1 py-0.5"
+      class="flex shrink-0 items-center gap-1 rounded-lg px-1 py-0.5"
       @contextmenu.prevent.stop="onToolbarContextMenu"
     >
       <template v-if="toolbarButtons.length">
@@ -292,7 +282,7 @@ function confirmClear() {
     </div>
 
     <!-- Toolbar show/hide menu -->
-    <WidgetContextMenu
+    <UiWidgetContextMenu
       :open="toolbarMenuOpen"
       :x="toolbarMenuX"
       :y="toolbarMenuY"
@@ -300,11 +290,8 @@ function confirmClear() {
       @close="closeToolbarMenu"
     />
 
-    <!-- Divider: screen tabs | toolbar -->
-    <div class="h-full w-px shrink-0 bg-border" />
-
     <!-- Confirm before clearing the active screen. -->
-    <ConfirmModal
+    <UiConfirmModal
       :open="confirmClearOpen"
       :title="$t('widget.cleanDashboardConfirm')"
       :description="activeDashboard

@@ -237,8 +237,8 @@ function customized(section: ResettableSection): boolean {
 <template>
   <div class="p-2">
     <!-- Mode -->
-    <AppearanceSection :title="$t('settings.appearance.mode')">
-      <SegmentedControl
+    <SettingsAppearanceSection :title="$t('settings.appearance.mode')">
+      <UiSegmentedControl
         :model-value="prefs.mode"
         :items="modeItems"
         @update:model-value="setMode($event as 'light' | 'dark' | 'system')"
@@ -250,10 +250,10 @@ function customized(section: ResettableSection): boolean {
           </template>
         </i18n-t>
       </p>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Theme preset -->
-    <AppearanceSection :title="$t('settings.appearance.theme')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.theme')">
       <div class="flex items-center gap-1.5 px-1">
         <USelect v-model="presetModel" :items="presetItems" size="xs" class="flex-1" />
         <UButton
@@ -276,10 +276,10 @@ function customized(section: ResettableSection): boolean {
           @click="openExport()"
         />
       </div>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Accent -->
-    <AppearanceSection :title="$t('settings.appearance.accent')" :customized="customized('accent')" @reset="resetSection('accent')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.accent')" :customized="customized('accent')" @reset="resetSection('accent')">
       <div class="flex flex-wrap gap-1.5 px-1">
         <UTooltip v-for="name in PALETTES" :key="name" :text="name">
           <button
@@ -313,10 +313,10 @@ function customized(section: ResettableSection): boolean {
           </template>
         </UPopover>
       </div>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Neutral (page background, surfaces, borders and text tone) -->
-    <AppearanceSection :title="$t('settings.appearance.neutral')" :customized="customized('neutral')" @reset="resetSection('neutral')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.neutral')" :customized="customized('neutral')" @reset="resetSection('neutral')">
       <div class="flex gap-1.5 px-1">
         <UTooltip v-for="name in NEUTRALS" :key="name" :text="name">
           <button
@@ -357,49 +357,49 @@ function customized(section: ResettableSection): boolean {
           </template>
         </i18n-t>
       </p>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Surfaces -->
-    <AppearanceSection :title="$t('settings.appearance.surfaces.title')" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.surfaces.title')" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
       <div
         v-for="f in surfaceFields"
         :key="f.key"
         class="flex items-center justify-between gap-2 px-1 py-1 text-sm text-highlighted"
       >
         <span>{{ f.label }}</span>
-        <ColorPopover
+        <SettingsAppearanceColorPopover
           :model-value="activeTheme.surfaces[f.key]"
           :fallback="surfaceFallback(f)"
           clearable
           @update:model-value="setColor(activeTheme.surfaces, f.key, $event)"
         />
       </div>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Text (Heading / Body / Muted → Nuxt UI's text scale) -->
-    <AppearanceSection :title="$t('settings.appearance.text.title')" :customized="customized('text')" @reset="resetSection('text')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.text.title')" :customized="customized('text')" @reset="resetSection('text')">
       <div
         v-for="f in textFields"
         :key="f.key"
         class="flex items-center justify-between gap-2 px-1 py-1 text-sm text-highlighted"
       >
         <span>{{ f.label }}</span>
-        <ColorPopover
+        <SettingsAppearanceColorPopover
           :model-value="activeTheme.text[f.key]"
           :fallback="surfaceFallback(f)"
           clearable
           @update:model-value="setColor(activeTheme.text, f.key, $event)"
         />
       </div>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Radius (app chrome + widgets, independent) -->
-    <AppearanceSection :title="$t('settings.appearance.radius')" :customized="customized('radius')" @reset="resetSection('radius')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.radius')" :customized="customized('radius')" @reset="resetSection('radius')">
       <div class="flex flex-col gap-2 px-1">
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm text-highlighted">{{ $t('settings.appearance.app') }}</span>
           <div class="flex items-center gap-2">
-            <SegmentedControl
+            <UiSegmentedControl
               :model-value="prefs.radius"
               :items="radiusItems"
               @update:model-value="prefs.radius = $event as keyof typeof RADII; touched()"
@@ -410,7 +410,7 @@ function customized(section: ResettableSection): boolean {
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm text-highlighted">{{ $t('settings.appearance.widgetsLabel') }}</span>
           <div class="flex items-center gap-2">
-            <SegmentedControl
+            <UiSegmentedControl
               :model-value="prefs.widgetRadius"
               :items="widgetRadiusItems"
               @update:model-value="prefs.widgetRadius = $event as keyof typeof WIDGET_RADII; touched()"
@@ -419,29 +419,29 @@ function customized(section: ResettableSection): boolean {
           </div>
         </div>
       </div>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Density -->
-    <AppearanceSection :title="$t('settings.appearance.densityTitle')" :customized="customized('density')" @reset="resetSection('density')">
-      <SegmentedControl
+    <SettingsAppearanceSection :title="$t('settings.appearance.densityTitle')" :customized="customized('density')" @reset="resetSection('density')">
+      <UiSegmentedControl
         :model-value="prefs.density"
         :items="densityItems"
         @update:model-value="prefs.density = $event as keyof typeof DENSITIES; touched()"
       />
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Logo (header brand: full wordmark / square icon / hidden) -->
-    <AppearanceSection :title="$t('settings.appearance.logoTitle')" :customized="customized('logo')" @reset="resetSection('logo')">
-      <SegmentedControl
+    <SettingsAppearanceSection :title="$t('settings.appearance.logoTitle')" :customized="customized('logo')" @reset="resetSection('logo')">
+      <UiSegmentedControl
         :model-value="prefs.logo"
         :items="logoItems"
         @update:model-value="prefs.logo = $event as keyof typeof LOGOS; touched()"
       />
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). The
          preview lines use font-sans / font-mono so they reflect the live pick. -->
-    <AppearanceSection :title="$t('settings.appearance.fonts.title')" :customized="customized('fonts')" @reset="resetSection('fonts')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.fonts.title')" :customized="customized('fonts')" @reset="resetSection('fonts')">
       <div class="flex flex-col gap-2.5 px-1">
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between gap-2">
@@ -464,24 +464,24 @@ function customized(section: ResettableSection): boolean {
           </div>
         </div>
       </div>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Widgets -->
-    <AppearanceSection :title="$t('settings.appearance.internalWidgets')" :customized="customized('widgets')" @reset="resetSection('widgets')">
+    <SettingsAppearanceSection :title="$t('settings.appearance.internalWidgets')" :customized="customized('widgets')" @reset="resetSection('widgets')">
       <div
         v-for="f in widgetFields"
         :key="f.key"
         class="flex items-center justify-between gap-2 px-1 py-1 text-sm text-highlighted"
       >
         <span>{{ f.label }}</span>
-        <ColorPopover
+        <SettingsAppearanceColorPopover
           :model-value="activeTheme.widgets[f.key]"
           :fallback="widgetFallback(f.key)"
           clearable
           @update:model-value="setColor(activeTheme.widgets, f.key, $event)"
         />
       </div>
-    </AppearanceSection>
+    </SettingsAppearanceSection>
 
     <!-- Import / export -->
     <UModal v-model:open="ioOpen" :title="$t('settings.appearance.importExportTheme')">

@@ -42,7 +42,7 @@ function shortTime(ts: number): string {
     <!-- Toolbar -->
     <div class="flex shrink-0 items-center gap-1 border-b border-default/70 px-2 py-1">
       <!-- Level filter — null shows everything; `error`/`warn` narrow the list. -->
-      <SegmentedControl
+      <UiSegmentedControl
         size="xs"
         :model-value="filter"
         :items="[

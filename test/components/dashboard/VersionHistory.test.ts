@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import VersionHistory from '~/components/VersionHistory.vue'
+import VersionHistory from '~/components/dashboard/VersionHistory.vue'
 import type { WidgetVersion } from '~/utils/widgetDb'
 
 function makeVersion(over: Partial<WidgetVersion> = {}): WidgetVersion {

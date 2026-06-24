@@ -36,7 +36,7 @@ const showEditor = computed(() => editOnly.value || props.codeMode === 'edit')
 
 <template>
   <div v-if="!editOnly" class="flex shrink-0 items-center gap-1">
-    <SegmentedControl
+    <UiSegmentedControl
       :model-value="codeMode"
       :items="modeItems"
       @update:model-value="emit('update:codeMode', $event as 'view' | 'edit')"

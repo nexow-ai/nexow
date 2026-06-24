@@ -137,7 +137,7 @@ async function onUpdateCurrent() {
   <div class="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
     <!-- Tabs -->
     <div class="flex shrink-0 gap-1">
-      <SegmentedControl
+      <UiSegmentedControl
         :model-value="tab"
         :items="tabItems"
         @update:model-value="tab = $event as 'prompt' | 'code' | 'links'"
@@ -187,7 +187,7 @@ async function onUpdateCurrent() {
       </div>
 
       <!-- Version history -->
-      <VersionHistory
+      <DashboardVersionHistory
         v-else
         :history="history"
         :active-version-id="record?.activeVersionId ?? null"
@@ -219,7 +219,7 @@ async function onUpdateCurrent() {
 
     <!-- Logs tab -->
     <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-      <WidgetLogPanel :entries="logs" @clear="emit('clearLogs')" />
+      <DashboardWidgetLogPanel :entries="logs" @clear="emit('clearLogs')" />
     </div>
   </div>
 </template>

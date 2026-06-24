@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import AppHeader from '~/components/AppHeader.vue'
+import AppHeader from '~/components/header/AppHeader.vue'
 import { useDashboards } from '~/composables/useDashboards'
 import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
 

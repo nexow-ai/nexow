@@ -347,7 +347,7 @@ function confirmClear() {
         />
       </div>
 
-      <WidgetBox
+      <DashboardWidgetBox
         v-for="w in freeWidgets"
         :key="w.id"
         :widget="w"
@@ -369,7 +369,7 @@ function confirmClear() {
       />
 
       <!-- Grouped widgets render inside their group container. -->
-      <GroupBox
+      <DashboardGroupBox
         v-for="g in groups"
         :key="g.id"
         :group="g"
@@ -422,7 +422,7 @@ function confirmClear() {
       />
     </div>
 
-  <WidgetContextMenu
+  <UiWidgetContextMenu
     :open="canvasMenuOpen"
     :x="canvasMenuX"
     :y="canvasMenuY"
@@ -430,7 +430,7 @@ function confirmClear() {
     @close="closeCanvasMenu"
   />
 
-  <ConfirmModal
+  <UiConfirmModal
     v-model:open="confirmClearOpen"
     :title="$t('widget.cleanDashboardConfirm')"
     :description="$t('widget.cleanDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"

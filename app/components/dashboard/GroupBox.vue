@@ -197,9 +197,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   <div
     :data-group-id="group.id"
     style="border-radius: var(--nexow-widget-radius, 0.75rem)"
-    class="group/box absolute flex flex-col overflow-hidden border-2 bg-elevated/40 shadow-sm backdrop-blur-sm"
+    class="group/box absolute flex flex-col overflow-hidden border bg-elevated/40 shadow-sm backdrop-blur-sm"
     :class="[
-      active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-dashed border-default hover:shadow-md',
+      active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md',
       interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
     ]"
     :style="{
@@ -226,7 +226,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
            double-click to rename). Group / mosaic: one named header. -->
       <div v-if="group.layout !== 'tabs'" class="flex min-w-0 items-center gap-1.5">
         <UIcon name="i-lucide-group" class="size-3.5 shrink-0 text-muted" />
-        <EditableLabel
+        <UiEditableLabel
           :model-value="group.title"
           :editable="!isLocked"
           @update:model-value="updateGroup(group.id, { title: $event }, dashboardId)"
@@ -241,7 +241,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           @pointerdown.stop
           @click="setGroupActiveTab(group.id, m.id, dashboardId)"
         >
-          <EditableLabel
+          <UiEditableLabel
             :model-value="m.title"
             :editable="!isLocked"
             @update:model-value="updateWidget(dashboardId, m.id, { title: $event })"
@@ -287,7 +287,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           />
         </UTooltip>
         <UTooltip v-if="!isLocked || (group.locked && !locked)" :text="group.locked ? $t('widget.unlockGroup') : $t('widget.removeGroup')">
-          <LockCloseButton
+          <UiLockCloseButton
             :locked="!!group.locked"
             :closable="!isLocked"
             :close-label="$t('widget.removeGroup')"
@@ -304,7 +304,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <!-- Tabs: only the active member is mounted/visible. -->
       <template v-if="group.layout === 'tabs'">
         <div v-if="activeMember" class="absolute inset-0 flex flex-col">
-          <WidgetView
+          <DashboardWidgetView
             :key="activeMember.id"
             :widget="activeMember"
             :is-locked="memberLocked(activeMember)"
@@ -322,7 +322,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         <div
           v-for="m in members"
           :key="m.id"
-          class="group/tile absolute flex flex-col overflow-hidden rounded-lg border border-default bg-elevated/60"
+          class="absolute p-0.5"
           :style="{
             left: `${m.fx * 100}%`,
             top: `${m.fy * 100}%`,
@@ -331,13 +331,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           }"
           @contextmenu.prevent.stop="onGroupContextMenu($event)"
         >
-          <WidgetView
-            :widget="m"
-            :is-locked="memberLocked(m)"
-            :siblings="members"
-            @request-maximize="toggleMaximize"
-            @contextmenu="showGroupMenuAt($event)"
-          />
+          <div class="group/tile flex h-full w-full flex-col overflow-hidden rounded-lg bg-elevated/60">
+            <DashboardWidgetView
+              :widget="m"
+              :is-locked="memberLocked(m)"
+              :siblings="members"
+              @request-maximize="toggleMaximize"
+              @contextmenu="showGroupMenuAt($event)"
+            />
+          </div>
         </div>
       </template>
     </div>
@@ -353,6 +355,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       </svg>
     </div>
 
-    <WidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiWidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
   </div>
 </template>

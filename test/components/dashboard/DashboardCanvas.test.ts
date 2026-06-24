@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import DashboardCanvas from '~/components/DashboardCanvas.vue'
+import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 import type { Dashboard } from '~/composables/useDashboards'
 
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
@@ -14,7 +14,7 @@ describe('DashboardCanvas', () => {
   it('shows the empty state and an add button when the dashboard has no widgets', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard() },
-      global: { stubs: { WidgetBox: true } }
+      global: { stubs: { DashboardWidgetBox: true } }
     })
     expect(wrapper.text()).toContain('This screen is empty')
     const addBtn = wrapper
@@ -32,9 +32,9 @@ describe('DashboardCanvas', () => {
     })
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard },
-      global: { stubs: { WidgetBox: true } }
+      global: { stubs: { DashboardWidgetBox: true } }
     })
-    expect(wrapper.findAllComponents({ name: 'WidgetBox' }).length).toBe(2)
+    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(2)
     expect(wrapper.text()).not.toContain('This screen is empty')
   })
 
@@ -61,17 +61,17 @@ describe('DashboardCanvas', () => {
     })
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard },
-      global: { stubs: { WidgetBox: true, GroupBox: true } }
+      global: { stubs: { DashboardWidgetBox: true, DashboardGroupBox: true } }
     })
     // Only the free widget is a top-level WidgetBox; members are not.
-    expect(wrapper.findAllComponents({ name: 'WidgetBox' }).length).toBe(1)
-    expect(wrapper.findAllComponents({ name: 'GroupBox' }).length).toBe(1)
+    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(1)
+    expect(wrapper.findAllComponents({ name: 'DashboardGroupBox' }).length).toBe(1)
   })
 
   it('does not render the add button in the empty state when the dashboard is locked', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard({ locked: true }) },
-      global: { stubs: { WidgetBox: true } }
+      global: { stubs: { DashboardWidgetBox: true } }
     })
     expect(wrapper.text()).toContain('This screen is empty')
     const addBtn = wrapper
@@ -83,7 +83,7 @@ describe('DashboardCanvas', () => {
   it('handles a drop with a malformed payload without throwing', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard() },
-      global: { stubs: { WidgetBox: true } }
+      global: { stubs: { DashboardWidgetBox: true } }
     })
     const canvas = wrapper.find('.canvas-grid')
     expect(canvas.exists()).toBe(true)

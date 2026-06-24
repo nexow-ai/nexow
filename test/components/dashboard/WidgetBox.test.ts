@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import WidgetBox from '~/components/WidgetBox.vue'
+import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -30,7 +30,7 @@ vi.mock('~/composables/useWidgetLogs', () => ({
 
 // The body panels are exercised in their own suites; stub them so WidgetBox's
 // own behaviour (geometry, header, context menu, focus, rename) is isolated.
-const stubs = { WidgetPromptPanel: true, WidgetRuntime: true }
+const stubs = { DashboardWidgetPromptPanel: true, DashboardWidgetRuntime: true }
 
 const widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 

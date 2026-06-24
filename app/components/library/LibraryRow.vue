@@ -24,7 +24,7 @@ const canDrag = computed(() => props.draggable && !label.value?.editing)
   >
     <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
     <div class="min-w-0 flex-1">
-      <EditableLabel
+      <UiEditableLabel
         ref="label"
         :model-value="title"
         label-class="block truncate text-sm font-medium text-highlighted"

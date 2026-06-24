@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import GroupBox from '~/components/GroupBox.vue'
+import GroupBox from '~/components/dashboard/GroupBox.vue'
 import { useWidgetView } from '~/composables/useWidgetView'
 
 // Spy on the store actions; GroupBox calls them directly. useWidgetView stays
@@ -27,7 +27,7 @@ vi.mock('~/composables/useWidgetDrag', () => ({
   useWidgetDrag: () => ({ interacting: ref(false), start: vi.fn() })
 }))
 
-const stubs = { WidgetView: true, WidgetContextMenu: true }
+const stubs = { DashboardWidgetView: true, UiWidgetContextMenu: true }
 
 function member(id: string, title: string, fx = 0, fy = 0, fw = 1, fh = 1) {
   return { id, title, fx, fy, fw, fh }
@@ -80,10 +80,10 @@ describe('GroupBox', () => {
 
   it('renders only the active member in tabs layout, all members in mosaic', async () => {
     const tabsWrap = await mount(makeGroup('tabs'))
-    expect(tabsWrap.findAllComponents({ name: 'WidgetView' })).toHaveLength(1)
+    expect(tabsWrap.findAllComponents({ name: 'DashboardWidgetView' })).toHaveLength(1)
 
     const mosaicWrap = await mount(makeGroup('mosaic'))
-    expect(mosaicWrap.findAllComponents({ name: 'WidgetView' })).toHaveLength(2)
+    expect(mosaicWrap.findAllComponents({ name: 'DashboardWidgetView' })).toHaveLength(2)
   })
 
   it('the edit-prompt control fans the view mode out to every member', async () => {

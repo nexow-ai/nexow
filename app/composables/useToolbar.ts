@@ -23,7 +23,6 @@ export const TOOLBAR_ACTIONS: ToolbarActionDef[] = [
   { id: 'undo', labelKey: 'undo', icon: 'i-lucide-undo-2' },
   { id: 'redo', labelKey: 'redo', icon: 'i-lucide-redo-2' },
   { id: 'toggle-lock', labelKey: 'lock', icon: 'i-lucide-lock' },
-  { id: 'clear-widgets', labelKey: 'clean', icon: 'i-lucide-trash-2' },
   { id: 'toggle-color-mode', labelKey: 'colorMode', icon: 'i-lucide-sun-moon' }
 ]
 

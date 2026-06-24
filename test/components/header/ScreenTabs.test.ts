@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import ScreenTabs from '~/components/ScreenTabs.vue'
+import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/useDashboards'
 
 // ScreenTabs reads the shared useDashboards store. With a fresh in-memory

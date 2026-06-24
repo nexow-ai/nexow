@@ -159,7 +159,7 @@ async function confirmDeleteGroup() {
 
       <!-- Tabs -->
       <div class="shrink-0 border-b border-default px-3 py-1.5">
-        <SegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+        <UiSegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
       </div>
 
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
@@ -341,7 +341,7 @@ async function confirmDeleteGroup() {
       </div>
     </div>
 
-    <ConfirmModal
+    <UiConfirmModal
       :open="!!pendingDelete"
       :title="$t('library.deleteSavedWidgetTitle')"
       :description="pendingDelete
@@ -351,7 +351,7 @@ async function confirmDeleteGroup() {
       @update:open="(v) => { if (!v) pendingDelete = null }"
       @confirm="confirmDelete"
     />
-    <ConfirmModal
+    <UiConfirmModal
       :open="!!pendingDeleteGroup"
       :title="$t('library.deleteSavedGroupTitle')"
       :description="pendingDeleteGroup

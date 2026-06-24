@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import CodeTab from '~/components/CodeTab.vue'
+import CodeTab from '~/components/code/CodeTab.vue'
 import type { WidgetVersion } from '~/utils/widgetDb'
 
 // Stub the heavy children (CodeBlock = Shiki, CodeEditor = CodeMirror) so the

@@ -71,7 +71,7 @@ vi.mock('@codemirror/theme-one-dark', () => ({
 }))
 
 // Import AFTER the mocks are registered.
-const { default: CodeEditor } = await import('~/components/CodeEditor.vue')
+const { default: CodeEditor } = await import('~/components/code/CodeEditor.vue')
 
 describe('CodeEditor', () => {
   it('mounts without error and renders its host container', async () => {

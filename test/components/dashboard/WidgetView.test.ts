@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import WidgetView from '~/components/WidgetView.vue'
+import WidgetView from '~/components/dashboard/WidgetView.vue'
 import { useWidgetView } from '~/composables/useWidgetView'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
@@ -23,7 +23,7 @@ vi.mock('~/composables/useWidgetLogs', () => ({
   }))
 }))
 
-const stubs = { WidgetPromptPanel: true, WidgetRuntime: true }
+const stubs = { DashboardWidgetPromptPanel: true, DashboardWidgetRuntime: true }
 const widget = { id: 'wv1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 
 beforeEach(() => {
@@ -42,17 +42,17 @@ describe('WidgetView', () => {
   it('shows the empty state when there is no code, then switches to the prompt editor on click', async () => {
     const wrapper = await mount({ widget: { ...widget, id: 'empty1' } })
     expect(wrapper.text()).toContain('Describe this widget')
-    expect(wrapper.findComponent({ name: 'WidgetPromptPanel' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'DashboardWidgetPromptPanel' }).exists()).toBe(false)
 
     await wrapper.find('button').trigger('click')
     expect(useWidgetView().get('empty1')).toBe('prompt')
-    expect(wrapper.findComponent({ name: 'WidgetPromptPanel' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'DashboardWidgetPromptPanel' }).exists()).toBe(true)
   })
 
   it('renders the runtime when active code exists', async () => {
     activeCode.value = 'export function render(){}'
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
-    expect(wrapper.findComponent({ name: 'WidgetRuntime' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'DashboardWidgetRuntime' }).exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Describe this widget')
   })
 })

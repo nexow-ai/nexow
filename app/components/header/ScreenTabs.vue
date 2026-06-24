@@ -117,7 +117,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
       @dragend="onDragEnd"
     >
         <div class="cursor-pointer py-0.5" @click="setActive(d.id)">
-          <EditableLabel
+          <UiEditableLabel
             :model-value="d.name"
             :editable="!d.locked"
             label-class="text-xs font-medium text-highlighted"
@@ -129,7 +129,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
         <!-- Trailing control: lock (while locked, click to unlock) or close,
              hover-revealed and animated with the icon-pop swap. -->
         <span class="opacity-0 transition-opacity group-hover:opacity-100">
-          <LockCloseButton
+          <UiLockCloseButton
             :locked="d.locked"
             :closable="dashboards.length > 1"
             :close-label="$t('screens.remove', { name: d.name })"
@@ -140,7 +140,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
         </span>
     </div>
 
-    <WidgetContextMenu
+    <UiWidgetContextMenu
       :open="tabMenuOpen"
       :x="tabMenuX"
       :y="tabMenuY"
@@ -162,7 +162,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
     </UTooltip>
 
     <!-- Confirm before closing a screen that still holds widgets. -->
-    <ConfirmModal
+    <UiConfirmModal
       :open="!!pendingRemove"
       :title="$t('screens.closeTitle')"
       :description="pendingRemove

@@ -2,9 +2,12 @@
 export default defineNuxtConfig({
   modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n'],
   css: ['~/assets/css/main.css'],
-  // Keep flat component names even when files are grouped into subfolders
-  // (e.g. components/ui/SegmentedControl.vue -> <SegmentedControl>).
-  components: [{ path: '~/components', pathPrefix: false }],
+  // Path-prefixed component names: the folder a component lives in becomes part
+  // of its auto-import name (e.g. components/ui/SegmentedControl.vue ->
+  // <UiSegmentedControl>, components/dashboard/WidgetBox.vue -> <DashboardWidgetBox>).
+  // This is Nuxt's default; folders namespace components and keep call sites
+  // self-documenting about where a component comes from.
+  components: ['~/components'],
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
   // files live in i18n/locales/*.json; the chosen language persists in a cookie
   // and is switched from Settings → General.

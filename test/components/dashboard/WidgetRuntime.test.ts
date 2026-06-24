@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import WidgetRuntime from '~/components/WidgetRuntime.vue'
+import WidgetRuntime from '~/components/dashboard/WidgetRuntime.vue'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
 // stub it so the mount stays inert and deterministic (no real protocol, no

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import CodeBlock from '~/components/CodeBlock.vue'
+import CodeBlock from '~/components/code/CodeBlock.vue'
 
 // Shiki is heavy and async; stub the highlighter so the mount test stays fast
 // and deterministic. We only assert CodeBlock wires the result into the DOM.

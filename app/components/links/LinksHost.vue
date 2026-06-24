@@ -21,6 +21,6 @@ const runnable = computed(() =>
 
 <template>
   <div class="hidden">
-    <LinkRuntime v-for="l in runnable" :key="l.id" :link-id="l.id" :code="l.code" />
+    <LinksLinkRuntime v-for="l in runnable" :key="l.id" :link-id="l.id" :code="l.code" />
   </div>
 </template>
