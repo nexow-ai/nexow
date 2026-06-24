@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { settingsOpen } = useSettings()
-const { recording, kbdsFor, isCustomized, resetOne, resetAll } = useShortcutConfig()
+const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
+const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
 
 const tab = ref<'general' | 'appearance' | 'shortcuts'>('general')
 
@@ -48,6 +49,24 @@ const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
 
 const hasAnyOverride = computed(() => SHORTCUT_DEFS.some(d => isCustomized(d.id)))
 
+// The reset control lives in the header (not floating over the scroll area) and
+// acts on whichever tab is active, behind a confirmation modal.
+const canReset = computed(() =>
+  (tab.value === 'shortcuts' && hasAnyOverride.value)
+  || (tab.value === 'appearance' && !appearanceIsDefault.value)
+)
+const resetLabel = computed(() => (tab.value === 'shortcuts' ? 'Reset shortcuts' : 'Reset appearance'))
+const resetDescription = computed(() =>
+  tab.value === 'shortcuts'
+    ? 'Restore all keyboard shortcuts to their defaults. This can’t be undone.'
+    : 'Restore all appearance settings to their defaults. This can’t be undone.'
+)
+const resetOpen = ref(false)
+function resetActiveTab() {
+  if (tab.value === 'shortcuts') resetShortcuts()
+  else if (tab.value === 'appearance') resetAppearance()
+}
+
 watch(settingsOpen, (v) => { if (!v) recording.value = null })
 watch(tab, () => { recording.value = null })
 </script>
@@ -63,15 +82,27 @@ watch(tab, () => { recording.value = null })
           <UIcon name="i-lucide-settings" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">Settings</span>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          aria-label="Close settings"
-          @click="settingsOpen = false"
-        />
+        <div class="flex items-center gap-1">
+          <UButton
+            v-if="canReset"
+            label="Reset all"
+            icon="i-lucide-rotate-ccw"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            :ui="{ leadingIcon: 'size-3' }"
+            @click="resetActiveTab()"
+          />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            aria-label="Close settings"
+            @click="settingsOpen = false"
+          />
+        </div>
       </header>
 
       <!-- Tabs -->
@@ -99,18 +130,6 @@ watch(tab, () => { recording.value = null })
 
         <!-- Shortcuts -->
         <div v-show="tab === 'shortcuts'" class="p-2">
-          <div v-if="hasAnyOverride" class="mb-1 fixed right-1 px-1">
-            <UButton
-              label="Reset all"
-              icon="i-lucide-rotate-ccw"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              :ui="{ leadingIcon: 'size-3' }"
-              @click="resetAll()"
-            />
-          </div>
-
           <div v-for="group in shortcutGroups" :key="group.title" class="mb-3">
             <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
               {{ group.title }}
