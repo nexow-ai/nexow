@@ -101,7 +101,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
       v-for="d in dashboards"
       :key="d.id"
       draggable="true"
-      class="group flex shrink-0 items-center gap-1 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
+      class="group flex shrink-0 items-center gap-0.5 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
       :class="[
         d.id === activeId
           ? 'border-primary/50 bg-primary/10 text-highlighted'
@@ -115,7 +115,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
       @dragover.prevent
       @dragend="onDragEnd"
     >
-        <div class="cursor-pointer py-1.5" @click="setActive(d.id)">
+        <div class="cursor-pointer py-0.5" @click="setActive(d.id)">
           <EditableLabel
             :model-value="d.name"
             :editable="!d.locked"
