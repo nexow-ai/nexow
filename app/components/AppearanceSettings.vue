@@ -3,15 +3,16 @@
 // changes preview live; flip the Mode control to edit the other theme. All state
 // + the apply layer live in useAppearance; this file is pure presentation.
 import {
-  useAppearance, defaultAppearance, PALETTES, NEUTRALS, RADII, WIDGET_RADII, DENSITIES,
+  useAppearance, defaultAppearance, PALETTES, NEUTRALS, RADII, WIDGET_RADII, DENSITIES, LOGOS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
-  type Surfaces, type WidgetColors, type ResettableSection
+  type Surfaces, type TextColors, type WidgetColors, type ResettableSection
 } from '~/composables/useAppearance'
 import { PRESETS, applyPreset, exportAppearance, importAppearance } from '~/utils/appearancePresets'
 import { widgetTheme } from '~/utils/widgetContract'
 import { isHex } from '~/utils/colorRamp'
 
-const { prefs, activeKey, activeTheme, setMode, resetSection, resetAll, isDefault, touched } = useAppearance()
+const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
+  userThemes, applyUserTheme, addUserTheme, deleteUserTheme } = useAppearance()
 
 const modeItems = [
   { value: 'light', label: 'Light', icon: 'i-lucide-sun' },
@@ -23,15 +24,18 @@ const widgetRadiusItems = (Object.keys(WIDGET_RADII) as (keyof typeof WIDGET_RAD
 const densityItems = (Object.keys(DENSITIES) as (keyof typeof DENSITIES)[]).map(value => ({
   value, label: value.charAt(0).toUpperCase() + value.slice(1)
 }))
-const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label }))
-const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label }))
+const logoItems = (Object.entries(LOGOS) as [keyof typeof LOGOS, string][]).map(([value, label]) => ({ value, label }))
+// `font` carries the family stack so each option can render in its own typeface.
+const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
+const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
 // Reka UI's Select reserves the empty string for "no selection", so the
 // unsaved/edited state needs a real sentinel value.
 const CUSTOM = '__custom__'
-const presetItems = [
+const presetItems = computed(() => [
   { value: CUSTOM, label: 'Custom' },
-  ...PRESETS.map(p => ({ value: p.id, label: p.label }))
-]
+  ...PRESETS.map(p => ({ value: p.id, label: p.label })),
+  ...userThemes.value.map(t => ({ value: t.id, label: t.name }))
+])
 
 // "Auto" seeds the picker from the value actually on screen for the theme being
 // edited, so starting an override doesn't jump to an unrelated color. Surfaces
@@ -40,8 +44,14 @@ const presetItems = [
 const surfaceFields: { key: keyof Surfaces, label: string, light: string, dark: string }[] = [
   { key: 'bg', label: 'Background', light: '#ffffff', dark: '#0a0a0a' },
   { key: 'elevated', label: 'Elevated', light: '#fafafa', dark: '#171717' },
-  { key: 'border', label: 'Border', light: '#e5e5e5', dark: '#262626' },
-  { key: 'text', label: 'Text', light: '#171717', dark: '#e5e5e5' }
+  { key: 'border', label: 'Border', light: '#e5e5e5', dark: '#262626' }
+]
+// Text by role → Nuxt UI's text scale. Auto seeds from the per-mode default
+// token color (zinc-900/700/500 light, white/zinc-200/400 dark).
+const textFields: { key: keyof TextColors, label: string, light: string, dark: string }[] = [
+  { key: 'heading', label: 'Heading', light: '#18181b', dark: '#ffffff' },
+  { key: 'body', label: 'Body', light: '#3f3f46', dark: '#e4e4e7' },
+  { key: 'muted', label: 'Muted', light: '#71717a', dark: '#a1a1aa' }
 ]
 const widgetFields: { key: keyof WidgetColors, label: string }[] = [
   { key: 'up', label: 'Up / bullish' },
@@ -73,11 +83,17 @@ const isCustomAccent = computed(() => activeTheme.value.accent.type === 'custom'
 
 function pickNeutral(name: typeof NEUTRALS[number]) {
   activeTheme.value.neutral = name
+  activeTheme.value.neutralCustom = null // selecting a palette clears any custom gray
   touched()
 }
+const isCustomNeutral = computed(() => activeTheme.value.neutralCustom != null)
+const neutralCustomHex = computed({
+  get: () => activeTheme.value.neutralCustom ?? '#71717a', // seed from zinc-500
+  set: (hex: string) => { activeTheme.value.neutralCustom = hex; touched() }
+})
 
-// --- nullable color rows (surfaces + widgets) ---
-function setColor<T extends Surfaces | WidgetColors>(obj: T, key: keyof T, val: string | null) {
+// --- nullable color rows (surfaces + text + widgets) ---
+function setColor<T extends Surfaces | TextColors | WidgetColors>(obj: T, key: keyof T, val: string | null) {
   (obj as unknown as Record<string, string | null>)[key as string] = val
   touched()
 }
@@ -85,32 +101,87 @@ function setColor<T extends Surfaces | WidgetColors>(obj: T, key: keyof T, val: 
 // --- presets / import-export ---
 const presetModel = computed({
   get: () => prefs.value.activePreset ?? CUSTOM,
-  set: (id: string) => { if (id && id !== CUSTOM) prefs.value = applyPreset(prefs.value, id) }
+  set: (id: string) => {
+    if (!id || id === CUSTOM) return
+    if (PRESETS.some(p => p.id === id)) prefs.value = applyPreset(prefs.value, id)
+    else applyUserTheme(id)
+  }
 })
+const activeUserTheme = computed(() => userThemes.value.find(t => t.id === prefs.value.activePreset) ?? null)
 
 const ioOpen = ref(false)
 const ioText = ref('')
+const ioName = ref('')
 const ioError = ref('')
 const ioNote = ref('')
+const copied = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
 function openExport() {
   ioText.value = exportAppearance(prefs.value)
+  ioName.value = activeUserTheme.value?.name ?? ''
   ioError.value = ''
   ioNote.value = ''
+  copied.value = false
   ioOpen.value = true
 }
-function doImport() {
+async function copyJson() {
+  try {
+    await navigator.clipboard.writeText(ioText.value)
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 1500)
+  }
+  catch { ioError.value = 'Clipboard unavailable' }
+}
+function downloadJson() {
+  const safe = (ioName.value.trim() || 'nexow-theme').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+  const url = URL.createObjectURL(new Blob([ioText.value], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${safe}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+// Parse + sanitise the JSON in the box. Sets ioError on failure, and ioNote with
+// the count of fields the importer had to repair (so nothing is dropped silently).
+function parseText() {
   let parsed: unknown
   try { parsed = JSON.parse(ioText.value) }
-  catch { ioError.value = 'Invalid JSON'; ioNote.value = ''; return }
+  catch { ioError.value = 'Invalid JSON'; ioNote.value = ''; return null }
   const next = importAppearance(ioText.value)
-  if (!next) { ioError.value = 'Invalid JSON'; ioNote.value = ''; return }
+  if (!next) { ioError.value = 'Invalid JSON'; ioNote.value = ''; return null }
   ioError.value = ''
-  prefs.value = next
-  // The importer silently repairs invalid fields — report how many so a bad or
-  // outdated file doesn't quietly lose settings. Stay open to show the note.
   const bad = countInvalid(parsed)
-  if (bad > 0) ioNote.value = `Imported — ${bad} invalid setting${bad === 1 ? ' was' : 's were'} reset to default.`
-  else ioOpen.value = false
+  ioNote.value = bad > 0 ? `${bad} invalid setting${bad === 1 ? ' was' : 's were'} reset to default.` : ''
+  return next
+}
+// Commit the JSON in the box: with a name, save it as a named theme (shown in the
+// selector) and apply it; without one, just apply it as "Custom". Either way the
+// current light/dark mode is kept — a theme is a look, not a mode preference.
+function saveOrApply() {
+  const next = parseText()
+  if (!next) return
+  const name = ioName.value.trim()
+  if (name) applyUserTheme(addUserTheme(name, next).id)
+  else { next.mode = prefs.value.mode; prefs.value = next }
+  if (!ioNote.value) ioOpen.value = false
+}
+function pickFile() { fileInput.value?.click() }
+// Import a .json from the filesystem: load it into the editor and apply it. Give
+// it a name and hit Save to keep it in the selector.
+async function importFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // let the same file be re-picked later
+  if (!file) return
+  let text: string
+  try { text = await file.text() }
+  catch { ioError.value = 'Could not read file'; return }
+  ioText.value = text
+  if (!ioName.value.trim()) ioName.value = file.name.replace(/\.json$/i, '')
+  const next = parseText()
+  if (!next) return
+  next.mode = prefs.value.mode
+  prefs.value = next // applied live; stays open so it can be named + saved
 }
 
 function isValidAccent(a: any): boolean {
@@ -128,6 +199,7 @@ function countInvalid(parsed: any): number {
   if (bad(parsed.radius, RADII)) n++
   if (bad(parsed.widgetRadius, WIDGET_RADII)) n++
   if (bad(parsed.density, DENSITIES)) n++
+  if (bad(parsed.logo, LOGOS)) n++
   if (bad(parsed.fonts?.sans, SANS_FONTS)) n++
   if (bad(parsed.fonts?.mono, MONO_FONTS)) n++
   for (const k of ['light', 'dark'] as const) {
@@ -135,6 +207,7 @@ function countInvalid(parsed: any): number {
     if (!t || typeof t !== 'object') continue
     if (t.accent !== undefined && !isValidAccent(t.accent)) n++
     if (t.neutral !== undefined && !(NEUTRALS as readonly string[]).includes(t.neutral)) n++
+    if (t.neutralCustom != null && !isHex(t.neutralCustom)) n++
   }
   return n
 }
@@ -147,11 +220,13 @@ function customized(section: ResettableSection): boolean {
   switch (section) {
     case 'radius': return p.radius !== d.radius || p.widgetRadius !== d.widgetRadius
     case 'density': return p.density !== d.density
+    case 'logo': return p.logo !== d.logo
     case 'fonts': return JSON.stringify(p.fonts) !== JSON.stringify(d.fonts)
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
-    case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral
+    case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom
     case 'surfaces': return JSON.stringify(p.themes[k].surfaces) !== JSON.stringify(d.themes[k].surfaces)
+    case 'text': return JSON.stringify(p.themes[k].text) !== JSON.stringify(d.themes[k].text)
     case 'widgets': return JSON.stringify(p.themes[k].widgets) !== JSON.stringify(d.themes[k].widgets)
     default: return false
   }
@@ -160,19 +235,6 @@ function customized(section: ResettableSection): boolean {
 
 <template>
   <div class="p-2">
-    <!-- Reset all (fixed top-right of the panel, matching the Shortcuts tab) -->
-    <div v-if="!isDefault" class="mb-1 fixed right-1 px-1">
-      <UButton
-        label="Reset all"
-        icon="i-lucide-rotate-ccw"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        :ui="{ leadingIcon: 'size-3' }"
-        @click="resetAll()"
-      />
-    </div>
-
     <!-- Mode -->
     <AppearanceSection title="Mode">
       <SegmentedControl
@@ -190,6 +252,16 @@ function customized(section: ResettableSection): boolean {
       <div class="flex items-center gap-1.5 px-1">
         <USelect v-model="presetModel" :items="presetItems" size="xs" class="flex-1" />
         <UButton
+          v-if="activeUserTheme"
+          icon="i-lucide-trash-2"
+          size="xs"
+          color="neutral"
+          variant="subtle"
+          square
+          :aria-label="`Delete saved theme ${activeUserTheme.name}`"
+          @click="deleteUserTheme(activeUserTheme.id)"
+        />
+        <UButton
           icon="i-lucide-arrow-down-up"
           size="xs"
           color="neutral"
@@ -203,31 +275,31 @@ function customized(section: ResettableSection): boolean {
 
     <!-- Accent -->
     <AppearanceSection title="Accent" :customized="customized('accent')" @reset="resetSection('accent')">
-      <div class="grid grid-cols-9 gap-1 px-1">
-        <button
-          v-for="name in PALETTES"
-          :key="name"
-          type="button"
-          class="size-5 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          :class="isPalette(name) ? 'ring-2 ring-primary' : 'hover:scale-110'"
-          :style="{ backgroundColor: PALETTE_HEX[name] }"
-          :title="name"
-          :aria-label="name"
-          :aria-pressed="isPalette(name)"
-          @click="pickPalette(name)"
-        />
-        <UPopover>
+      <div class="flex flex-wrap gap-1.5 px-1">
+        <UTooltip v-for="name in PALETTES" :key="name" :text="name">
           <button
             type="button"
-            class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            :class="isCustomAccent ? 'ring-2 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
-            title="Custom color"
-            aria-label="Custom accent color"
-            :aria-pressed="isCustomAccent"
-            :style="isCustomAccent ? { backgroundColor: customHex } : undefined"
-          >
-            <UIcon v-if="!isCustomAccent" name="i-lucide-plus" class="size-3" />
-          </button>
+            class="size-5 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            :class="isPalette(name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
+            :style="{ backgroundColor: PALETTE_HEX[name] }"
+            :aria-label="name"
+            :aria-pressed="isPalette(name)"
+            @click="pickPalette(name)"
+          />
+        </UTooltip>
+        <UPopover>
+          <UTooltip text="Custom color">
+            <button
+              type="button"
+              class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+              :class="isCustomAccent ? 'ring-1 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
+              aria-label="Custom accent color"
+              :aria-pressed="isCustomAccent"
+              :style="isCustomAccent ? { backgroundColor: customHex } : undefined"
+            >
+              <UIcon v-if="!isCustomAccent" name="i-lucide-plus" class="size-3" />
+            </button>
+          </UTooltip>
           <template #content>
             <div class="flex flex-col gap-2 p-2">
               <UColorPicker v-model="customHex" size="md" />
@@ -241,18 +313,37 @@ function customized(section: ResettableSection): boolean {
     <!-- Neutral (page background, surfaces, borders and text tone) -->
     <AppearanceSection title="Neutral" :customized="customized('neutral')" @reset="resetSection('neutral')">
       <div class="flex gap-1.5 px-1">
-        <button
-          v-for="name in NEUTRALS"
-          :key="name"
-          type="button"
-          class="size-5 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          :class="activeTheme.neutral === name ? 'ring-2 ring-primary' : 'hover:scale-110'"
-          :style="{ backgroundColor: NEUTRAL_HEX[name] }"
-          :title="name"
-          :aria-label="name"
-          :aria-pressed="activeTheme.neutral === name"
-          @click="pickNeutral(name)"
-        />
+        <UTooltip v-for="name in NEUTRALS" :key="name" :text="name">
+          <button
+            type="button"
+            class="size-5 rounded-full border border-default ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            :class="(!isCustomNeutral && activeTheme.neutral === name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
+            :style="{ backgroundColor: NEUTRAL_HEX[name][activeKey] }"
+            :aria-label="name"
+            :aria-pressed="!isCustomNeutral && activeTheme.neutral === name"
+            @click="pickNeutral(name)"
+          />
+        </UTooltip>
+        <UPopover>
+          <UTooltip text="Custom neutral">
+            <button
+              type="button"
+              class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+              :class="isCustomNeutral ? 'ring-1 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
+              aria-label="Custom neutral"
+              :aria-pressed="isCustomNeutral"
+              :style="isCustomNeutral ? { backgroundColor: neutralCustomHex } : undefined"
+            >
+              <UIcon v-if="!isCustomNeutral" name="i-lucide-plus" class="size-3" />
+            </button>
+          </UTooltip>
+          <template #content>
+            <div class="flex flex-col gap-2 p-2">
+              <UColorPicker v-model="neutralCustomHex" size="md" />
+              <UInput v-model="neutralCustomHex" size="xs" class="w-full font-mono" />
+            </div>
+          </template>
+        </UPopover>
       </div>
       <p class="px-1 pt-1.5 text-xs text-dimmed">
         Sets the page background, panels, borders and text tone. Override the
@@ -273,6 +364,23 @@ function customized(section: ResettableSection): boolean {
           :fallback="surfaceFallback(f)"
           clearable
           @update:model-value="setColor(activeTheme.surfaces, f.key, $event)"
+        />
+      </div>
+    </AppearanceSection>
+
+    <!-- Text (Heading / Body / Muted → Nuxt UI's text scale) -->
+    <AppearanceSection title="Text" :customized="customized('text')" @reset="resetSection('text')">
+      <div
+        v-for="f in textFields"
+        :key="f.key"
+        class="flex items-center justify-between gap-2 px-1 py-1 text-sm text-highlighted"
+      >
+        <span>{{ f.label }}</span>
+        <ColorPopover
+          :model-value="activeTheme.text[f.key]"
+          :fallback="surfaceFallback(f)"
+          clearable
+          @update:model-value="setColor(activeTheme.text, f.key, $event)"
         />
       </div>
     </AppearanceSection>
@@ -314,16 +422,38 @@ function customized(section: ResettableSection): boolean {
       />
     </AppearanceSection>
 
-    <!-- Fonts -->
+    <!-- Logo (header brand: full wordmark / square icon / hidden) -->
+    <AppearanceSection title="Logo" :customized="customized('logo')" @reset="resetSection('logo')">
+      <SegmentedControl
+        :model-value="prefs.logo"
+        :items="logoItems"
+        @update:model-value="prefs.logo = $event as keyof typeof LOGOS; touched()"
+      />
+    </AppearanceSection>
+
+    <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). The
+         preview lines use font-sans / font-mono so they reflect the live pick. -->
     <AppearanceSection title="Fonts" :customized="customized('fonts')" @reset="resetSection('fonts')">
-      <div class="flex flex-col gap-1.5 px-1">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-sm text-highlighted">Sans</span>
-          <USelect v-model="prefs.fonts.sans" :items="sansItems" size="xs" class="w-40" @update:model-value="touched()" />
+      <div class="flex flex-col gap-2.5 px-1">
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm text-highlighted">Sans</span>
+            <USelect v-model="prefs.fonts.sans" :items="sansItems" size="xs" class="w-40" @update:model-value="touched()">
+              <template #item-label="{ item }">
+                <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
+              </template>
+            </USelect>
+          </div>
         </div>
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-sm text-highlighted">Mono</span>
-          <USelect v-model="prefs.fonts.mono" :items="monoItems" size="xs" class="w-40" @update:model-value="touched()" />
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm text-highlighted">Mono</span>
+            <USelect v-model="prefs.fonts.mono" :items="monoItems" size="xs" class="w-40" @update:model-value="touched()">
+              <template #item-label="{ item }">
+                <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
+              </template>
+            </USelect>
+          </div>
         </div>
       </div>
     </AppearanceSection>
@@ -348,19 +478,67 @@ function customized(section: ResettableSection): boolean {
     <!-- Import / export -->
     <UModal v-model:open="ioOpen" title="Import / export theme">
       <template #body>
-        <UTextarea
-          v-model="ioText"
-          :rows="12"
-          class="w-full font-mono text-xs"
-          autoresize
-        />
-        <p v-if="ioError" class="pt-1 text-xs text-error">{{ ioError }}</p>
-        <p v-else-if="ioNote" class="pt-1 text-xs text-warning">{{ ioNote }}</p>
+        <div class="flex flex-col gap-2">
+          <UInput
+            v-model="ioName"
+            size="sm"
+            icon="i-lucide-tag"
+            placeholder="Name to save this theme (optional)"
+          />
+          <div class="relative">
+            <UTextarea
+              v-model="ioText"
+              :rows="12"
+              class="w-full font-mono text-xs"
+              autoresize
+            />
+            <!-- Export actions sit with the JSON they act on. -->
+            <div class="absolute right-1.5 top-1.5 flex gap-1">
+              <UButton
+                :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+                size="xs"
+                color="neutral"
+                variant="subtle"
+                square
+                :aria-label="copied ? 'Copied' : 'Copy JSON'"
+                @click="copyJson()"
+              />
+              <UButton
+                icon="i-lucide-download"
+                size="xs"
+                color="neutral"
+                variant="subtle"
+                square
+                aria-label="Download JSON file"
+                @click="downloadJson()"
+              />
+            </div>
+          </div>
+          <p v-if="ioError" class="text-xs text-error">{{ ioError }}</p>
+          <p v-else-if="ioNote" class="text-xs text-warning">Applied — {{ ioNote }}</p>
+        </div>
       </template>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton label="Close" color="neutral" variant="ghost" @click="ioOpen = false" />
-          <UButton label="Import" color="primary" @click="doImport()" />
+        <div class="flex w-full items-center justify-between gap-2">
+          <UButton
+            label="Import file"
+            icon="i-lucide-upload"
+            color="neutral"
+            variant="subtle"
+            size="sm"
+            @click="pickFile()"
+          />
+          <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" @change="importFile">
+          <div class="flex gap-2">
+            <UButton label="Close" color="neutral" variant="ghost" size="sm" @click="ioOpen = false" />
+            <UButton
+              :label="ioName.trim() ? 'Save' : 'Apply'"
+              :icon="ioName.trim() ? 'i-lucide-save' : 'i-lucide-check'"
+              color="primary"
+              size="sm"
+              @click="saveOrApply()"
+            />
+          </div>
         </div>
       </template>
     </UModal>

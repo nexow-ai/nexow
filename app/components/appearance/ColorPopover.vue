@@ -44,16 +44,17 @@ function revertHex() { if (!isHex(hexText.value)) hexText.value = seed() }
 <template>
   <div class="flex items-center gap-1.5">
     <UPopover v-model:open="open">
-      <button
-        type="button"
-        class="grid size-5 place-items-center rounded border border-default"
-        :class="swatchClass"
-        :style="{ backgroundColor: modelValue ?? 'transparent' }"
-        :aria-label="modelValue ? 'Change color' : 'Set color'"
-        :title="modelValue ?? 'Auto'"
-      >
-        <UIcon v-if="!modelValue" name="i-lucide-plus" class="size-3 text-dimmed" />
-      </button>
+      <UTooltip :text="modelValue ?? 'Auto'">
+        <button
+          type="button"
+          class="grid size-5 place-items-center rounded border border-default"
+          :class="swatchClass"
+          :style="{ backgroundColor: modelValue ?? 'transparent' }"
+          :aria-label="modelValue ? 'Change color' : 'Set color'"
+        >
+          <UIcon v-if="!modelValue" name="i-lucide-plus" class="size-3 text-dimmed" />
+        </button>
+      </UTooltip>
       <template #content>
         <div class="flex flex-col gap-2 p-2">
           <UColorPicker v-model="pickerModel" size="md" />
