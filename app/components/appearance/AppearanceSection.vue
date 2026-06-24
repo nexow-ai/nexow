@@ -13,7 +13,7 @@ defineEmits<{ reset: [] }>()
       <UButton
         v-if="customized"
         icon="i-lucide-rotate-ccw"
-        :size="('4xs' as any)"
+        size="3xs"
         color="neutral"
         variant="ghost"
         square

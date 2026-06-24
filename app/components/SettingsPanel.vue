@@ -106,6 +106,7 @@ watch(tab, () => { recording.value = null })
               size="xs"
               color="neutral"
               variant="ghost"
+              :ui="{ leadingIcon: 'size-3' }"
               @click="resetAll()"
             />
           </div>
@@ -126,7 +127,7 @@ watch(tab, () => { recording.value = null })
                   <UButton
                     v-if="s.configurable && isCustomized(s.id) && recording !== s.id"
                     icon="i-lucide-rotate-ccw"
-                    :size="('4xs' as any)"
+                    size="3xs"
                     color="neutral"
                     variant="ghost"
                     square
