@@ -47,6 +47,21 @@ describe('WidgetContextMenu', () => {
     expect(wrapper.emitted('close')).toBeTruthy()
   })
 
+  it('keeps the menu open when a checkbox item is toggled', async () => {
+    const onSelect = vi.fn()
+    const items: ContextMenuItem[][] = [
+      [{ label: 'Add widget', icon: 'i-lucide-plus', type: 'checkbox', checked: true, onSelect }]
+    ]
+    const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })
+    const button = document.body.querySelector('button') as HTMLButtonElement
+    button.click()
+    await wrapper.vm.$nextTick()
+
+    expect(onSelect).toHaveBeenCalledTimes(1)
+    // Checkbox toggles are sticky — only an outside click dismisses the menu.
+    expect(wrapper.emitted('close')).toBeFalsy()
+  })
+
   it('emits close on a backdrop pointerdown', async () => {
     const items = makeItems()
     const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })

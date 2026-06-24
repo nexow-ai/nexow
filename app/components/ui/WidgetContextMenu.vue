@@ -23,7 +23,9 @@ const groups = computed(() => props.items.filter((group) => group.length))
 function runItem(item: ContextMenuItem) {
   if (item.disabled) return
   item.onSelect?.(new Event('select'))
-  emit('close')
+  // Checkbox items are toggles: keep the menu open so several can be flipped in
+  // one go — it dismisses only on an outside click. Every other item closes.
+  if (item.type !== 'checkbox') emit('close')
 }
 
 function onMenuKey(e: KeyboardEvent) {
@@ -87,6 +89,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
                 <span v-if="(item as any).kbds?.length" class="ml-auto flex items-center gap-0.5 pl-3">
                   <UKbd v-for="(key, ki) in (item as any).kbds" :key="ki" :value="key" size="sm" />
                 </span>
+                <!-- Checkbox items show a trailing tick; the reserved space keeps
+                     checked and unchecked rows aligned. -->
+                <UIcon
+                  v-if="item.type === 'checkbox'"
+                  name="i-lucide-check"
+                  class="ml-auto size-4 shrink-0 transition-opacity"
+                  :class="item.checked ? 'text-primary opacity-100' : 'opacity-0'"
+                />
               </button>
             </template>
           </div>
