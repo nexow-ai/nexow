@@ -37,7 +37,6 @@ const isDark = computed(() => colorMode.value === 'dark')
 
     <!-- Actions -->
     <div class="flex shrink-0 items-center gap-2">
-      <ConnectorsMenu />
       <UTooltip :text="$t('header.addWidget')" :kbds="kbdsFor('add-widget')">
         <UButton
           icon="i-lucide-plus"
