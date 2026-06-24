@@ -25,9 +25,10 @@ const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
 
 // Tint the widget palette from the active appearance theme: explicit widget
-// colors win, and any per-mode surface bg/text carries through so widgets sit on
-// the same background as the app. Omitted fields fall back to widgetTheme's
-// built-in light/dark defaults.
+// colors win, then per-mode surfaces carry through so widgets match the app — bg
+// and text directly, and the surface border as the grid color (grid lines read as
+// borders) unless the widget sets its own grid. Omitted fields fall back to
+// widgetTheme's built-in light/dark defaults.
 const { activeTheme } = useAppearance()
 const theme = computed(() => {
   const w = activeTheme.value.widgets
@@ -35,7 +36,7 @@ const theme = computed(() => {
   return widgetTheme(dark.value, {
     up: w.up ?? undefined,
     down: w.down ?? undefined,
-    grid: w.grid ?? undefined,
+    grid: w.grid ?? sf.border ?? undefined,
     accent: w.accent ?? undefined,
     background: sf.bg ?? undefined,
     text: sf.text ?? undefined
@@ -45,7 +46,27 @@ const theme = computed(() => {
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 
 // Recreate the iframe (fresh, clean document) whenever the code or theme changes.
-const frameKey = computed(() => buildFrameKey(props.code, dark.value, theme.value.colors))
+// The theme-color part is debounced: editing a color in Appearance arrives as a
+// rapid stream (picker drag), and each intermediate value would otherwise tear
+// down and rebuild the iframe — re-importing the module, refetching CDN libs and
+// re-subscribing data every frame. Coalesce so the rebuild lands once the color
+// settles. Mode (dark) and code changes bypass the debounce — they're discrete
+// and should apply at once — and flush any pending color change so we never
+// rebuild twice for one toggle. The bridge still reads the live `theme` on init,
+// so a rebuild always carries the latest colors.
+const debouncedColors = ref(theme.value.colors)
+let colorsTimer: ReturnType<typeof setTimeout> | null = null
+function flushColors() {
+  if (colorsTimer) { clearTimeout(colorsTimer); colorsTimer = null }
+  debouncedColors.value = theme.value.colors
+}
+watch(() => theme.value.colors, () => {
+  if (colorsTimer) clearTimeout(colorsTimer)
+  colorsTimer = setTimeout(flushColors, 150)
+})
+watch(dark, flushColors)
+
+const frameKey = computed(() => buildFrameKey(props.code, dark.value, debouncedColors.value))
 
 // Bridge owns the postMessage protocol (data requests, subscriptions, the ready
 // handshake). We hand it accessors for the live iframe/code/theme and wire its
@@ -69,6 +90,7 @@ if (import.meta.client) {
 watch(frameKey, () => bridge.clearSubs())
 
 onBeforeUnmount(() => {
+  if (colorsTimer) clearTimeout(colorsTimer)
   bridge.dispose()
   if (import.meta.client) window.removeEventListener('message', bridge.onMessage)
 })
