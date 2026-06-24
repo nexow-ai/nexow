@@ -1,15 +1,16 @@
 <script setup lang="ts">
+const { t } = useI18n()
 const { settingsOpen } = useSettings()
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
 const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
 
 const tab = ref<'general' | 'appearance' | 'shortcuts'>('general')
 
-const tabItems = [
-  { value: 'general', label: 'General', icon: 'i-lucide-sliders-horizontal' },
-  { value: 'appearance', label: 'Appearance', icon: 'i-lucide-palette' },
-  { value: 'shortcuts', label: 'Shortcuts', icon: 'i-lucide-keyboard' }
-]
+const tabItems = computed(() => [
+  { value: 'general', label: t('settings.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
+  { value: 'appearance', label: t('settings.tabs.appearance'), icon: 'i-lucide-palette' },
+  { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' }
+])
 
 interface ShortcutRow {
   id: string
@@ -31,17 +32,17 @@ const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
 
     for (const def of SHORTCUT_DEFS) {
       if (def.group === groupName) {
-        items.push({ id: def.id, label: def.label, configurable: true, kbds: kbdsFor(def.id) })
+        items.push({ id: def.id, label: t(`settings.shortcuts.defs.${def.id}`), configurable: true, kbds: kbdsFor(def.id) })
       }
     }
 
     for (const fixed of FIXED_SHORTCUTS) {
       if (fixed.group === groupName) {
-        items.push({ id: `fixed-${fixed.label}`, label: fixed.label, configurable: false, kbds: [...fixed.kbds] })
+        items.push({ id: `fixed-${fixed.key}`, label: t(`settings.shortcuts.fixed.${fixed.key}`), configurable: false, kbds: [...fixed.kbds] })
       }
     }
 
-    if (items.length) groups.push({ title: groupName, items })
+    if (items.length) groups.push({ title: t(`settings.shortcuts.groups.${groupName}`), items })
   }
 
   return groups
@@ -55,11 +56,12 @@ const canReset = computed(() =>
   (tab.value === 'shortcuts' && hasAnyOverride.value)
   || (tab.value === 'appearance' && !appearanceIsDefault.value)
 )
-const resetLabel = computed(() => (tab.value === 'shortcuts' ? 'Reset shortcuts' : 'Reset appearance'))
+const resetLabel = computed(() => (tab.value === 'shortcuts' ? t('settings.reset.shortcuts') : t('settings.reset.appearance')))
+const resetTitle = computed(() => (tab.value === 'shortcuts' ? t('settings.reset.shortcutsTitle') : t('settings.reset.appearanceTitle')))
 const resetDescription = computed(() =>
   tab.value === 'shortcuts'
-    ? 'Restore all keyboard shortcuts to their defaults. This can’t be undone.'
-    : 'Restore all appearance settings to their defaults. This can’t be undone.'
+    ? t('settings.reset.shortcutsDescription')
+    : t('settings.reset.appearanceDescription')
 )
 const resetOpen = ref(false)
 function resetActiveTab() {
@@ -80,7 +82,7 @@ watch(tab, () => { recording.value = null })
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-settings" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">Settings</span>
+          <span class="text-sm font-semibold text-highlighted">{{ $t('settings.title') }}</span>
         </div>
         <div class="flex items-center gap-1">
           <UButton
@@ -99,7 +101,7 @@ watch(tab, () => { recording.value = null })
             variant="ghost"
             size="xs"
             square
-            aria-label="Close settings"
+            :aria-label="$t('settings.close')"
             @click="settingsOpen = false"
           />
         </div>
@@ -120,10 +122,7 @@ watch(tab, () => { recording.value = null })
              UModal (Teleport) whose unmount mid-switch crashes Vue, and keeping
              them mounted also preserves scroll position. -->
         <!-- General -->
-        <div v-show="tab === 'general'" class="flex flex-col items-center justify-center gap-2 p-6 text-center">
-          <UIcon name="i-lucide-sliders-horizontal" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">General settings coming soon.</p>
-        </div>
+        <GeneralSettings v-show="tab === 'general'" />
 
         <!-- Appearance -->
         <AppearanceSettings v-show="tab === 'appearance'" />
@@ -150,7 +149,7 @@ watch(tab, () => { recording.value = null })
                     color="neutral"
                     variant="ghost"
                     square
-                    aria-label="Reset to default"
+                    :aria-label="$t('settings.shortcuts.resetToDefault')"
                     @click.stop="resetOne(s.id)"
                   />
 
@@ -162,13 +161,13 @@ watch(tab, () => { recording.value = null })
                     @click="recording = s.id"
                   >
                     <template v-if="recording === s.id">
-                      <span class="text-xs text-primary animate-pulse">Press keys…</span>
+                      <span class="text-xs text-primary animate-pulse">{{ $t('settings.shortcuts.pressKeys') }}</span>
                     </template>
                     <template v-else-if="s.kbds.length">
                       <UKbd v-for="(key, i) in s.kbds" :key="i" :value="key" size="sm" />
                     </template>
                     <template v-else>
-                      <span class="text-xs text-dimmed italic">Not set</span>
+                      <span class="text-xs text-dimmed italic">{{ $t('settings.shortcuts.notSet') }}</span>
                     </template>
                   </button>
 
@@ -186,9 +185,9 @@ watch(tab, () => { recording.value = null })
 
     <ConfirmModal
       v-model:open="resetOpen"
-      :title="`${resetLabel}?`"
+      :title="resetTitle"
       :description="resetDescription"
-      confirm-label="Reset"
+      :confirm-label="$t('settings.reset.confirm')"
       confirm-icon="i-lucide-rotate-ccw"
       @confirm="resetActiveTab()"
     />
