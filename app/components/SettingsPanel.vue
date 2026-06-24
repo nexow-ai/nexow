@@ -85,13 +85,13 @@ watch(tab, () => { recording.value = null })
         <div class="flex items-center gap-1">
           <UButton
             v-if="canReset"
-            label="Reset all"
+            :label="resetLabel"
             icon="i-lucide-rotate-ccw"
             color="neutral"
             variant="ghost"
             size="xs"
             :ui="{ leadingIcon: 'size-3' }"
-            @click="resetActiveTab()"
+            @click="resetOpen = true"
           />
           <UButton
             icon="i-lucide-x"
@@ -183,5 +183,14 @@ watch(tab, () => { recording.value = null })
         </div>
       </div>
     </div>
+
+    <ConfirmModal
+      v-model:open="resetOpen"
+      :title="`${resetLabel}?`"
+      :description="resetDescription"
+      confirm-label="Reset"
+      confirm-icon="i-lucide-rotate-ccw"
+      @confirm="resetActiveTab()"
+    />
   </aside>
 </template>
