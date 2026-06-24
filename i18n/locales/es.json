@@ -1,0 +1,102 @@
+{
+  "header": {
+    "addWidget": "Añadir widget",
+    "toggleColorMode": "Cambiar modo de color",
+    "connectors": "Conectores",
+    "library": "Biblioteca",
+    "account": "Cuenta",
+    "community": "Comunidad",
+    "settings": "Ajustes"
+  },
+  "screens": {
+    "lock": "Bloquear panel",
+    "unlock": "Desbloquear panel",
+    "remove": "Eliminar {name}",
+    "unlockNamed": "Desbloquear {name}",
+    "addScreen": "Añadir pantalla",
+    "closeTitle": "¿Cerrar pantalla?",
+    "closeDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s). No se puede deshacer.",
+    "closeConfirm": "Cerrar pantalla"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "close": "Cerrar ajustes",
+    "tabs": {
+      "general": "General",
+      "appearance": "Apariencia",
+      "shortcuts": "Atajos"
+    },
+    "reset": {
+      "shortcuts": "Restablecer atajos",
+      "appearance": "Restablecer apariencia",
+      "confirm": "Restablecer",
+      "shortcutsTitle": "¿Restablecer atajos?",
+      "appearanceTitle": "¿Restablecer apariencia?",
+      "shortcutsDescription": "Restaura todos los atajos de teclado a sus valores predeterminados. No se puede deshacer.",
+      "appearanceDescription": "Restaura todos los ajustes de apariencia a sus valores predeterminados. No se puede deshacer."
+    },
+    "appearance": {
+      "comingSoon": "Ajustes de apariencia próximamente."
+    },
+    "shortcuts": {
+      "pressKeys": "Pulsa teclas…",
+      "notSet": "Sin asignar",
+      "resetToDefault": "Restablecer al valor predeterminado",
+      "groups": {
+        "General": "General",
+        "Widgets": "Widgets",
+        "Screens": "Pantallas",
+        "Panels": "Paneles"
+      },
+      "defs": {
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "toggle-color-mode": "Cambiar modo de color",
+        "toggle-lock": "Bloquear / desbloquear panel",
+        "add-widget": "Añadir widget",
+        "toggle-edit": "Alternar editor de prompts",
+        "toggle-maximize": "Maximizar / restaurar",
+        "toggle-header": "Alternar cabecera",
+        "remove-widget": "Eliminar widget",
+        "deselect-widget": "Deseleccionar widget",
+        "add-screen": "Añadir pantalla",
+        "prev-screen": "Pantalla anterior",
+        "next-screen": "Pantalla siguiente",
+        "toggle-connectors": "Conectores",
+        "toggle-library": "Biblioteca de widgets",
+        "toggle-account": "Cuenta",
+        "toggle-community": "Comunidad",
+        "toggle-settings": "Ajustes"
+      },
+      "fixed": {
+        "screen-1-9": "Ir a la pantalla 1–9",
+        "submit-prompt": "Enviar prompt"
+      }
+    },
+    "general": {
+      "language": {
+        "title": "Idioma",
+        "hint": "Cambia el idioma de la aplicación. Pronto habrá más idiomas."
+      },
+      "ai": {
+        "title": "Proveedor de IA",
+        "modeLabel": "Cómo se genera el código",
+        "modePrivate": "Privado — tu clave de API",
+        "modePrivateHint": "Se ejecuta en tu navegador. Tu clave va directamente a Anthropic y nunca pasa por nuestros servidores.",
+        "modePlatform": "Claves de la plataforma",
+        "modePlatformSoon": "Iniciar sesión — próximamente",
+        "keyLabel": "Clave de API de Anthropic",
+        "keyPlaceholder": "sk-ant-…",
+        "save": "Guardar",
+        "test": "Probar",
+        "clear": "Borrar",
+        "saved": "Guardada",
+        "testOk": "La clave funciona",
+        "testFail": "Falló la comprobación de la clave",
+        "stored": "Hay una clave guardada en este navegador.",
+        "privacyNote": "Tu clave se guarda solo en este navegador (IndexedDB) y se envía directamente a Anthropic. Nunca llega a nuestros servidores.",
+        "getKey": "Conseguir una clave de API de Anthropic"
+      }
+    }
+  }
+}

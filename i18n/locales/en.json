@@ -1,0 +1,102 @@
+{
+  "header": {
+    "addWidget": "Add widget",
+    "toggleColorMode": "Toggle color mode",
+    "connectors": "Connectors",
+    "library": "Library",
+    "account": "Account",
+    "community": "Community",
+    "settings": "Settings"
+  },
+  "screens": {
+    "lock": "Lock dashboard",
+    "unlock": "Unlock dashboard",
+    "remove": "Remove {name}",
+    "unlockNamed": "Unlock {name}",
+    "addScreen": "Add screen",
+    "closeTitle": "Close screen?",
+    "closeDescription": "This permanently deletes “{name}” and its {count} widget(s). This can't be undone.",
+    "closeConfirm": "Close screen"
+  },
+  "settings": {
+    "title": "Settings",
+    "close": "Close settings",
+    "tabs": {
+      "general": "General",
+      "appearance": "Appearance",
+      "shortcuts": "Shortcuts"
+    },
+    "reset": {
+      "shortcuts": "Reset shortcuts",
+      "appearance": "Reset appearance",
+      "confirm": "Reset",
+      "shortcutsTitle": "Reset shortcuts?",
+      "appearanceTitle": "Reset appearance?",
+      "shortcutsDescription": "Restore all keyboard shortcuts to their defaults. This can’t be undone.",
+      "appearanceDescription": "Restore all appearance settings to their defaults. This can’t be undone."
+    },
+    "appearance": {
+      "comingSoon": "Appearance settings coming soon."
+    },
+    "shortcuts": {
+      "pressKeys": "Press keys…",
+      "notSet": "Not set",
+      "resetToDefault": "Reset to default",
+      "groups": {
+        "General": "General",
+        "Widgets": "Widgets",
+        "Screens": "Screens",
+        "Panels": "Panels"
+      },
+      "defs": {
+        "undo": "Undo",
+        "redo": "Redo",
+        "toggle-color-mode": "Toggle color mode",
+        "toggle-lock": "Lock / unlock dashboard",
+        "add-widget": "Add widget",
+        "toggle-edit": "Toggle prompt editor",
+        "toggle-maximize": "Maximize / restore",
+        "toggle-header": "Toggle header",
+        "remove-widget": "Remove widget",
+        "deselect-widget": "Deselect widget",
+        "add-screen": "Add screen",
+        "prev-screen": "Previous screen",
+        "next-screen": "Next screen",
+        "toggle-connectors": "Connectors",
+        "toggle-library": "Widget library",
+        "toggle-account": "Account",
+        "toggle-community": "Community",
+        "toggle-settings": "Settings"
+      },
+      "fixed": {
+        "screen-1-9": "Go to screen 1–9",
+        "submit-prompt": "Submit prompt"
+      }
+    },
+    "general": {
+      "language": {
+        "title": "Language",
+        "hint": "Changes the app language. More languages coming soon."
+      },
+      "ai": {
+        "title": "AI provider",
+        "modeLabel": "How code is generated",
+        "modePrivate": "Private — your API key",
+        "modePrivateHint": "Runs in your browser. Your key goes straight to Anthropic and never touches our servers.",
+        "modePlatform": "Platform keys",
+        "modePlatformSoon": "Sign in — coming soon",
+        "keyLabel": "Anthropic API key",
+        "keyPlaceholder": "sk-ant-…",
+        "save": "Save",
+        "test": "Test",
+        "clear": "Clear",
+        "saved": "Saved",
+        "testOk": "Key works",
+        "testFail": "Key check failed",
+        "stored": "A key is saved in this browser.",
+        "privacyNote": "Your key is stored only in this browser (IndexedDB) and is sent directly to Anthropic. It never reaches our servers.",
+        "getKey": "Get an Anthropic API key"
+      }
+    }
+  }
+}
