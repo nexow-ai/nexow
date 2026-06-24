@@ -8,6 +8,8 @@ import {
   type Surfaces, type WidgetColors, type ResettableSection
 } from '~/composables/useAppearance'
 import { PRESETS, applyPreset, exportAppearance, importAppearance } from '~/utils/appearancePresets'
+import { widgetTheme } from '~/utils/widgetContract'
+import { isHex } from '~/utils/colorRamp'
 
 const { prefs, activeKey, activeTheme, setMode, resetSection, resetAll, isDefault, touched } = useAppearance()
 
@@ -31,18 +33,29 @@ const presetItems = [
   ...PRESETS.map(p => ({ value: p.id, label: p.label }))
 ]
 
-const surfaceFields: { key: keyof Surfaces, label: string, fallback: string }[] = [
-  { key: 'bg', label: 'Background', fallback: '#0a0a0a' },
-  { key: 'elevated', label: 'Elevated', fallback: '#171717' },
-  { key: 'border', label: 'Border', fallback: '#262626' },
-  { key: 'text', label: 'Text', fallback: '#e5e5e5' }
+// "Auto" seeds the picker from the value actually on screen for the theme being
+// edited, so starting an override doesn't jump to an unrelated color. Surfaces
+// carry per-mode Nuxt UI defaults; widget colors reuse widgetTheme()'s built-in
+// light/dark defaults so the seed never drifts from what widgets actually get.
+const surfaceFields: { key: keyof Surfaces, label: string, light: string, dark: string }[] = [
+  { key: 'bg', label: 'Background', light: '#ffffff', dark: '#0a0a0a' },
+  { key: 'elevated', label: 'Elevated', light: '#fafafa', dark: '#171717' },
+  { key: 'border', label: 'Border', light: '#e5e5e5', dark: '#262626' },
+  { key: 'text', label: 'Text', light: '#171717', dark: '#e5e5e5' }
 ]
-const widgetFields: { key: keyof WidgetColors, label: string, fallback: string }[] = [
-  { key: 'up', label: 'Up / bullish', fallback: '#22c55e' },
-  { key: 'down', label: 'Down / bearish', fallback: '#ef4444' },
-  { key: 'grid', label: 'Grid', fallback: '#262626' },
-  { key: 'accent', label: 'Accent', fallback: '#3b82f6' }
+const widgetFields: { key: keyof WidgetColors, label: string }[] = [
+  { key: 'up', label: 'Up / bullish' },
+  { key: 'down', label: 'Down / bearish' },
+  { key: 'grid', label: 'Grid' },
+  { key: 'accent', label: 'Accent' }
 ]
+const widgetDefaults = { light: widgetTheme(false).colors, dark: widgetTheme(true).colors }
+function surfaceFallback(f: { light: string, dark: string }): string {
+  return activeKey.value === 'dark' ? f.dark : f.light
+}
+function widgetFallback(key: keyof WidgetColors): string {
+  return widgetDefaults[activeKey.value][key]
+}
 
 // --- accent / neutral ---
 function pickPalette(name: typeof PALETTES[number]) {
@@ -78,16 +91,52 @@ const presetModel = computed({
 const ioOpen = ref(false)
 const ioText = ref('')
 const ioError = ref('')
+const ioNote = ref('')
 function openExport() {
   ioText.value = exportAppearance(prefs.value)
   ioError.value = ''
+  ioNote.value = ''
   ioOpen.value = true
 }
 function doImport() {
+  let parsed: unknown
+  try { parsed = JSON.parse(ioText.value) }
+  catch { ioError.value = 'Invalid JSON'; ioNote.value = ''; return }
   const next = importAppearance(ioText.value)
-  if (!next) { ioError.value = 'Invalid JSON'; return }
+  if (!next) { ioError.value = 'Invalid JSON'; ioNote.value = ''; return }
+  ioError.value = ''
   prefs.value = next
-  ioOpen.value = false
+  // The importer silently repairs invalid fields — report how many so a bad or
+  // outdated file doesn't quietly lose settings. Stay open to show the note.
+  const bad = countInvalid(parsed)
+  if (bad > 0) ioNote.value = `Imported — ${bad} invalid setting${bad === 1 ? ' was' : 's were'} reset to default.`
+  else ioOpen.value = false
+}
+
+function isValidAccent(a: any): boolean {
+  return !!a && typeof a === 'object'
+    && ((a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name))
+      || (a.type === 'custom' && isHex(a.hex)))
+}
+// Count fields present in the file but not a legal value (what the importer had
+// to drop), so the note above is honest about what changed.
+function countInvalid(parsed: any): number {
+  if (!parsed || typeof parsed !== 'object') return 0
+  let n = 0
+  const bad = (v: any, members: object) => v !== undefined && !(typeof v === 'string' && v in members)
+  if (parsed.mode !== undefined && !['light', 'dark', 'system'].includes(parsed.mode)) n++
+  if (bad(parsed.radius, RADII)) n++
+  if (bad(parsed.widgetRadius, WIDGET_RADII)) n++
+  if (bad(parsed.density, DENSITIES)) n++
+  if (bad(parsed.fonts?.sans, SANS_FONTS)) n++
+  if (bad(parsed.fonts?.mono, MONO_FONTS)) n++
+  for (const k of ['light', 'dark'] as const) {
+    const t = parsed.themes?.[k]
+    if (!t || typeof t !== 'object') continue
+    if (t.accent !== undefined && !isValidAccent(t.accent)) n++
+    if (t.neutral !== undefined && !(NEUTRALS as readonly string[]).includes(t.neutral)) n++
+  }
+  return n
 }
 
 // --- per-section "customized" flags drive the reset icons ---
@@ -96,13 +145,12 @@ function customized(section: ResettableSection): boolean {
   const p = prefs.value
   const k = activeKey.value
   switch (section) {
-    case 'mode': return p.mode !== d.mode
     case 'radius': return p.radius !== d.radius || p.widgetRadius !== d.widgetRadius
     case 'density': return p.density !== d.density
     case 'fonts': return JSON.stringify(p.fonts) !== JSON.stringify(d.fonts)
-    case 'colors':
+    case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
-        || p.themes[k].neutral !== d.themes[k].neutral
+    case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral
     case 'surfaces': return JSON.stringify(p.themes[k].surfaces) !== JSON.stringify(d.themes[k].surfaces)
     case 'widgets': return JSON.stringify(p.themes[k].widgets) !== JSON.stringify(d.themes[k].widgets)
     default: return false
@@ -112,24 +160,25 @@ function customized(section: ResettableSection): boolean {
 
 <template>
   <div class="p-2">
-    <!-- Reset all -->
-    <div v-if="!isDefault" class="mb-1 flex justify-end px-1">
+    <!-- Reset all (fixed top-right of the panel, matching the Shortcuts tab) -->
+    <div v-if="!isDefault" class="mb-1 fixed right-1 px-1">
       <UButton
         label="Reset all"
         icon="i-lucide-rotate-ccw"
         size="xs"
         color="neutral"
         variant="ghost"
+        :ui="{ leadingIcon: 'size-3' }"
         @click="resetAll()"
       />
     </div>
 
     <!-- Mode -->
-    <AppearanceSection title="Mode" :customized="customized('mode')" @reset="resetSection('mode')">
+    <AppearanceSection title="Mode">
       <SegmentedControl
         :model-value="prefs.mode"
         :items="modeItems"
-        @update:model-value="setMode($event as any)"
+        @update:model-value="setMode($event as 'light' | 'dark' | 'system')"
       />
       <p class="px-1 pt-1.5 text-xs text-dimmed">
         Editing the <span class="font-medium text-muted">{{ activeKey }}</span> theme.
@@ -153,51 +202,62 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Accent -->
-    <AppearanceSection title="Accent" :customized="customized('colors')" @reset="resetSection('colors')">
+    <AppearanceSection title="Accent" :customized="customized('accent')" @reset="resetSection('accent')">
       <div class="grid grid-cols-9 gap-1 px-1">
         <button
           v-for="name in PALETTES"
           :key="name"
-          class="size-5 rounded-full ring-offset-2 ring-offset-default transition"
+          type="button"
+          class="size-5 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           :class="isPalette(name) ? 'ring-2 ring-primary' : 'hover:scale-110'"
           :style="{ backgroundColor: PALETTE_HEX[name] }"
           :title="name"
+          :aria-label="name"
+          :aria-pressed="isPalette(name)"
           @click="pickPalette(name)"
         />
-        <label
-          class="relative size-5 cursor-pointer overflow-hidden rounded-full ring-offset-2 ring-offset-default transition"
-          :class="isCustomAccent ? 'ring-2 ring-primary' : 'hover:scale-110'"
-          title="Custom color"
-          :style="isCustomAccent ? { backgroundColor: customHex } : undefined"
-        >
-          <UIcon
-            v-if="!isCustomAccent"
-            name="i-lucide-pipette"
-            class="absolute inset-0 m-auto size-3 text-dimmed"
-          />
-          <input
-            type="color"
-            :value="customHex"
-            class="absolute inset-0 cursor-pointer opacity-0"
-            @input="customHex = ($event.target as HTMLInputElement).value"
+        <UPopover>
+          <button
+            type="button"
+            class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            :class="isCustomAccent ? 'ring-2 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
+            title="Custom color"
+            aria-label="Custom accent color"
+            :aria-pressed="isCustomAccent"
+            :style="isCustomAccent ? { backgroundColor: customHex } : undefined"
           >
-        </label>
+            <UIcon v-if="!isCustomAccent" name="i-lucide-plus" class="size-3" />
+          </button>
+          <template #content>
+            <div class="flex flex-col gap-2 p-2">
+              <UColorPicker v-model="customHex" size="md" />
+              <UInput v-model="customHex" size="xs" class="w-full font-mono" />
+            </div>
+          </template>
+        </UPopover>
       </div>
     </AppearanceSection>
 
-    <!-- Neutral -->
-    <AppearanceSection title="Neutral" :customized="false">
+    <!-- Neutral (page background, surfaces, borders and text tone) -->
+    <AppearanceSection title="Neutral" :customized="customized('neutral')" @reset="resetSection('neutral')">
       <div class="flex gap-1.5 px-1">
         <button
           v-for="name in NEUTRALS"
           :key="name"
-          class="size-5 rounded-full ring-offset-2 ring-offset-default transition"
+          type="button"
+          class="size-5 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           :class="activeTheme.neutral === name ? 'ring-2 ring-primary' : 'hover:scale-110'"
           :style="{ backgroundColor: NEUTRAL_HEX[name] }"
           :title="name"
+          :aria-label="name"
+          :aria-pressed="activeTheme.neutral === name"
           @click="pickNeutral(name)"
         />
       </div>
+      <p class="px-1 pt-1.5 text-xs text-dimmed">
+        Sets the page background, panels, borders and text tone. Override the
+        background explicitly in <span class="text-muted">Surfaces → Background</span>.
+      </p>
     </AppearanceSection>
 
     <!-- Surfaces -->
@@ -208,32 +268,12 @@ function customized(section: ResettableSection): boolean {
         class="flex items-center justify-between gap-2 px-1 py-1 text-sm text-highlighted"
       >
         <span>{{ f.label }}</span>
-        <div class="flex items-center gap-1.5">
-          <button
-            v-if="activeTheme.surfaces[f.key] === null"
-            class="rounded px-1.5 py-0.5 text-xs text-dimmed hover:bg-elevated"
-            @click="setColor(activeTheme.surfaces, f.key, f.fallback)"
-          >
-            Auto
-          </button>
-          <template v-else>
-            <input
-              type="color"
-              :value="activeTheme.surfaces[f.key] as string"
-              class="size-5 cursor-pointer rounded border border-default bg-transparent p-0"
-              @input="setColor(activeTheme.surfaces, f.key, ($event.target as HTMLInputElement).value)"
-            >
-            <UButton
-              icon="i-lucide-x"
-              :size="('4xs' as any)"
-              color="neutral"
-              variant="ghost"
-              square
-              aria-label="Reset to auto"
-              @click="setColor(activeTheme.surfaces, f.key, null)"
-            />
-          </template>
-        </div>
+        <ColorPopover
+          :model-value="activeTheme.surfaces[f.key]"
+          :fallback="surfaceFallback(f)"
+          clearable
+          @update:model-value="setColor(activeTheme.surfaces, f.key, $event)"
+        />
       </div>
     </AppearanceSection>
 
@@ -246,7 +286,7 @@ function customized(section: ResettableSection): boolean {
             <SegmentedControl
               :model-value="prefs.radius"
               :items="radiusItems"
-              @update:model-value="prefs.radius = $event as any; touched()"
+              @update:model-value="prefs.radius = $event as keyof typeof RADII; touched()"
             />
             <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: RADII[prefs.radius] }" />
           </div>
@@ -257,7 +297,7 @@ function customized(section: ResettableSection): boolean {
             <SegmentedControl
               :model-value="prefs.widgetRadius"
               :items="widgetRadiusItems"
-              @update:model-value="prefs.widgetRadius = $event as any; touched()"
+              @update:model-value="prefs.widgetRadius = $event as keyof typeof WIDGET_RADII; touched()"
             />
             <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: WIDGET_RADII[prefs.widgetRadius] }" />
           </div>
@@ -270,7 +310,7 @@ function customized(section: ResettableSection): boolean {
       <SegmentedControl
         :model-value="prefs.density"
         :items="densityItems"
-        @update:model-value="prefs.density = $event as any; touched()"
+        @update:model-value="prefs.density = $event as keyof typeof DENSITIES; touched()"
       />
     </AppearanceSection>
 
@@ -289,39 +329,19 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Widgets -->
-    <AppearanceSection title="Widgets" :customized="customized('widgets')" @reset="resetSection('widgets')">
+    <AppearanceSection title="Internal Widgets" :customized="customized('widgets')" @reset="resetSection('widgets')">
       <div
         v-for="f in widgetFields"
         :key="f.key"
         class="flex items-center justify-between gap-2 px-1 py-1 text-sm text-highlighted"
       >
         <span>{{ f.label }}</span>
-        <div class="flex items-center gap-1.5">
-          <button
-            v-if="activeTheme.widgets[f.key] === null"
-            class="rounded px-1.5 py-0.5 text-xs text-dimmed hover:bg-elevated"
-            @click="setColor(activeTheme.widgets, f.key, f.fallback)"
-          >
-            Auto
-          </button>
-          <template v-else>
-            <input
-              type="color"
-              :value="activeTheme.widgets[f.key] as string"
-              class="size-5 cursor-pointer rounded border border-default bg-transparent p-0"
-              @input="setColor(activeTheme.widgets, f.key, ($event.target as HTMLInputElement).value)"
-            >
-            <UButton
-              icon="i-lucide-x"
-              :size="('4xs' as any)"
-              color="neutral"
-              variant="ghost"
-              square
-              aria-label="Reset to auto"
-              @click="setColor(activeTheme.widgets, f.key, null)"
-            />
-          </template>
-        </div>
+        <ColorPopover
+          :model-value="activeTheme.widgets[f.key]"
+          :fallback="widgetFallback(f.key)"
+          clearable
+          @update:model-value="setColor(activeTheme.widgets, f.key, $event)"
+        />
       </div>
     </AppearanceSection>
 
@@ -335,6 +355,7 @@ function customized(section: ResettableSection): boolean {
           autoresize
         />
         <p v-if="ioError" class="pt-1 text-xs text-error">{{ ioError }}</p>
+        <p v-else-if="ioNote" class="pt-1 text-xs text-warning">{{ ioNote }}</p>
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
