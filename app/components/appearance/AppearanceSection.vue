@@ -17,7 +17,7 @@ defineEmits<{ reset: [] }>()
         color="neutral"
         variant="ghost"
         square
-        aria-label="Reset to default"
+        :aria-label="$t('appearance.resetToDefault')"
         @click="$emit('reset')"
       />
     </div>

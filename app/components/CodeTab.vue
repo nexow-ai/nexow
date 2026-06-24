@@ -20,11 +20,13 @@ const emit = defineEmits<{
   updateCurrent: []
 }>()
 
+const { t } = useI18n()
+
 // View/Edit toggle items for the SegmentedControl.
-const modeItems = [
-  { value: 'view', label: 'View', icon: 'i-lucide-eye' },
-  { value: 'edit', label: 'Edit', icon: 'i-lucide-pencil' }
-]
+const modeItems = computed(() => [
+  { value: 'view', label: t('widget.code.view'), icon: 'i-lucide-eye' },
+  { value: 'edit', label: t('widget.code.edit'), icon: 'i-lucide-pencil' }
+])
 
 // A brand-new widget has no version yet — there's nothing to "view", so skip the
 // toggle and drop straight into the editor.
@@ -45,7 +47,7 @@ const showEditor = computed(() => editOnly.value || props.codeMode === 'edit')
   <div v-if="!showEditor" class="min-h-40 flex-1 overflow-auto">
     <CodeBlock v-if="modelValue.trim()" :code="modelValue" />
     <p v-else class="text-xs text-dimmed">
-      No code yet. Generate a widget, or switch to Edit to write the module.
+      {{ $t('widget.code.noCode') }}
     </p>
   </div>
 
@@ -68,7 +70,7 @@ const showEditor = computed(() => editOnly.value || props.codeMode === 'edit')
           color="neutral"
           variant="outline"
           icon="i-lucide-pencil-line"
-          label="Update current version"
+          :label="$t('widget.code.updateCurrentVersion')"
           :disabled="!activeVersion || !modelValue.trim()"
           @click="emit('updateCurrent')"
         />
@@ -76,7 +78,7 @@ const showEditor = computed(() => editOnly.value || props.codeMode === 'edit')
           size="xs"
           color="primary"
           icon="i-lucide-save"
-          label="Save as new version"
+          :label="$t('widget.code.saveAsNewVersion')"
           :disabled="!modelValue.trim()"
           @click="emit('save')"
         />

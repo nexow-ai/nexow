@@ -11,7 +11,7 @@ const { accountOpen } = useAccount()
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-circle-user" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">Account</span>
+          <span class="text-sm font-semibold text-highlighted">{{ $t('account.title') }}</span>
         </div>
         <UButton
           icon="i-lucide-x"
@@ -19,7 +19,7 @@ const { accountOpen } = useAccount()
           variant="ghost"
           size="xs"
           square
-          aria-label="Close account"
+          :aria-label="$t('account.close')"
           @click="accountOpen = false"
         />
       </header>
@@ -27,7 +27,7 @@ const { accountOpen } = useAccount()
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="flex flex-col items-center justify-center gap-2 p-6 text-center">
           <UIcon name="i-lucide-circle-user" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">Account coming soon.</p>
+          <p class="text-sm text-muted">{{ $t('account.comingSoon') }}</p>
         </div>
       </div>
     </div>

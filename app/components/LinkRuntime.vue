@@ -63,6 +63,6 @@ onBeforeUnmount(() => {
     :srcdoc="SANDBOX_SRCDOC"
     sandbox="allow-scripts"
     class="hidden"
-    title="link"
+    :title="$t('links.iframeTitle')"
   />
 </template>

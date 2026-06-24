@@ -154,7 +154,7 @@ watch(
       @click="view.set(widget.id, 'prompt')"
     >
       <UIcon name="i-lucide-wand-sparkles" class="size-5" />
-      <span>{{ isLocked ? 'Locked' : 'Describe this widget' }}</span>
+      <span>{{ isLocked ? $t('widget.locked') : $t('widget.describeThisWidget') }}</span>
     </button>
   </div>
 </template>

@@ -103,12 +103,14 @@ const { links, load: loadLinks, rename: renameLink, remove: removeLink, toggle: 
 
 const { startDrag } = useWidgetDnD()
 
+const { t } = useI18n()
+
 const tab = ref<'widgets' | 'groups' | 'links'>('widgets')
-const tabItems = [
-  { value: 'widgets', label: 'Widgets' },
-  { value: 'groups', label: 'Groups' },
-  { value: 'links', label: 'Links' }
-]
+const tabItems = computed(() => [
+  { value: 'widgets', label: t('library.tabWidgets') },
+  { value: 'groups', label: t('library.tabGroups') },
+  { value: 'links', label: t('library.tabLinks') }
+])
 
 // Refresh every persisted store whenever the panel is opened.
 watch(libraryOpen, (v) => {
@@ -142,7 +144,7 @@ async function confirmDeleteGroup() {
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-library" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">Library</span>
+          <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>
         </div>
         <UButton
           icon="i-lucide-x"
@@ -150,7 +152,7 @@ async function confirmDeleteGroup() {
           variant="ghost"
           size="xs"
           square
-          aria-label="Close library"
+          :aria-label="$t('library.close')"
           @click="libraryOpen = false"
         />
       </header>
@@ -163,8 +165,8 @@ async function confirmDeleteGroup() {
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
         <!-- ============================ Widgets ============================ -->
         <template v-if="tab === 'widgets'">
-          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">On canvas · {{ openCount }}</div>
-          <p v-if="!openCount" class="px-1 pb-3 text-[11px] text-dimmed">No widgets on any screen yet.</p>
+          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('library.onCanvas', { count: openCount }) }}</div>
+          <p v-if="!openCount" class="px-1 pb-3 text-[11px] text-dimmed">{{ $t('library.noWidgetsOnScreen') }}</p>
           <div v-else class="flex flex-col gap-1">
             <LibraryRow
               v-for="g in openGroups"
@@ -184,23 +186,23 @@ async function confirmDeleteGroup() {
                   size="xs"
                   square
                   class="opacity-0 transition-opacity group-hover:opacity-100"
-                  :aria-label="g.instances.length > 1 ? 'Cycle through screens' : 'Locate widget'"
+                  :aria-label="g.instances.length > 1 ? $t('library.cycleScreens') : $t('library.locateWidget')"
                   @click="locateGroup(g)"
                 />
               </template>
             </LibraryRow>
           </div>
 
-          <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">Saved widgets · {{ library.length }}</div>
+          <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">{{ $t('library.savedWidgets', { count: library.length }) }}</div>
           <p v-if="!library.length" class="px-1 text-[11px] text-dimmed">
-            Edit a widget's code and it's saved here. Drag any widget onto the canvas to add a copy.
+            {{ $t('library.savedWidgetsEmpty') }}
           </p>
           <div v-else class="flex flex-col gap-1">
             <LibraryRow
               v-for="entry in library"
               :key="entry.id"
               :title="entry.title"
-              :subtitle="`${entry.versions.length} version${entry.versions.length === 1 ? '' : 's'}`"
+              :subtitle="$t('library.versionCount', { count: entry.versions.length }, entry.versions.length)"
               @rename="renameLibrary(entry.id, $event)"
               @dragstart="startDrag($event, 'library', entry.id, entry.title)"
             >
@@ -212,7 +214,7 @@ async function confirmDeleteGroup() {
                   size="xs"
                   square
                   class="opacity-0 transition-opacity group-hover:opacity-100"
-                  aria-label="Delete saved widget"
+                  :aria-label="$t('library.deleteSavedWidget')"
                   @click="pendingDelete = entry"
                 />
                 <UButton
@@ -221,7 +223,7 @@ async function confirmDeleteGroup() {
                   variant="soft"
                   size="xs"
                   square
-                  aria-label="Add copy to canvas"
+                  :aria-label="$t('library.addCopyToCanvas')"
                   @click="deployFromLibrary(entry)"
                 />
               </template>
@@ -231,9 +233,9 @@ async function confirmDeleteGroup() {
 
         <!-- ============================ Groups ============================= -->
         <template v-else-if="tab === 'groups'">
-          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">On canvas · {{ canvasGroups.length }}</div>
+          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('library.onCanvas', { count: canvasGroups.length }) }}</div>
           <p v-if="!canvasGroups.length" class="px-1 pb-3 text-[11px] text-dimmed">
-            No groups yet. Shift-click widgets and choose “Group selected”, or right-click a widget → “Group with…”.
+            {{ $t('library.noGroups') }}
           </p>
           <div v-else class="flex flex-col gap-1">
             <LibraryRow
@@ -241,7 +243,7 @@ async function confirmDeleteGroup() {
               :key="g.groupId"
               :draggable="false"
               :title="g.title"
-              :subtitle="`${g.memberCount} widget${g.memberCount === 1 ? '' : 's'} · ${g.dashboardName}`"
+              :subtitle="$t('library.groupWidgetsOnScreen', { count: g.memberCount, name: g.dashboardName }, g.memberCount)"
               @rename="updateGroup(g.groupId, { title: $event }, g.dashboardId)"
             >
               <template #actions>
@@ -252,16 +254,16 @@ async function confirmDeleteGroup() {
                   size="xs"
                   square
                   class="opacity-0 transition-opacity group-hover:opacity-100"
-                  aria-label="Go to group's screen"
+                  :aria-label="$t('library.goToGroupScreen')"
                   @click="setActive(g.dashboardId)"
                 />
               </template>
             </LibraryRow>
           </div>
 
-          <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">Saved groups · {{ groupLibrary.length }}</div>
+          <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">{{ $t('library.savedGroups', { count: groupLibrary.length }) }}</div>
           <p v-if="!groupLibrary.length" class="px-1 text-[11px] text-dimmed">
-            Close a group and it's archived here. Add it back to recreate its widgets.
+            {{ $t('library.savedGroupsEmpty') }}
           </p>
           <div v-else class="flex flex-col gap-1">
             <LibraryRow
@@ -269,7 +271,7 @@ async function confirmDeleteGroup() {
               :key="entry.id"
               :draggable="false"
               :title="entry.title"
-              :subtitle="`${entry.members.length} widget${entry.members.length === 1 ? '' : 's'} · ${entry.layout}`"
+              :subtitle="$t('library.groupWidgetsLayout', { count: entry.members.length, layout: entry.layout }, entry.members.length)"
               @rename="renameGroupLibrary(entry.id, $event)"
             >
               <template #actions>
@@ -280,7 +282,7 @@ async function confirmDeleteGroup() {
                   size="xs"
                   square
                   class="opacity-0 transition-opacity group-hover:opacity-100"
-                  aria-label="Delete saved group"
+                  :aria-label="$t('library.deleteSavedGroup')"
                   @click="pendingDeleteGroup = entry"
                 />
                 <UButton
@@ -289,7 +291,7 @@ async function confirmDeleteGroup() {
                   variant="soft"
                   size="xs"
                   square
-                  aria-label="Add group to canvas"
+                  :aria-label="$t('library.addGroupToCanvas')"
                   @click="deployGroup(entry)"
                 />
               </template>
@@ -299,9 +301,9 @@ async function confirmDeleteGroup() {
 
         <!-- ============================= Links ============================= -->
         <template v-else>
-          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">Links · {{ links.length }}</div>
+          <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('library.linksCount', { count: links.length }) }}</div>
           <p v-if="!links.length" class="px-1 text-[11px] text-dimmed">
-            No links yet. Right-click a widget → “Link to…”, or drag from a widget's bottom port onto another.
+            {{ $t('library.noLinks') }}
           </p>
           <div v-else class="flex flex-col gap-1">
             <LibraryRow
@@ -319,7 +321,7 @@ async function confirmDeleteGroup() {
                   variant="ghost"
                   size="xs"
                   square
-                  :aria-label="l.enabled ? 'Disable link' : 'Enable link'"
+                  :aria-label="l.enabled ? $t('library.disableLink') : $t('library.enableLink')"
                   @click="toggleLink(l.id, !l.enabled)"
                 />
                 <UButton
@@ -329,7 +331,7 @@ async function confirmDeleteGroup() {
                   size="xs"
                   square
                   class="opacity-0 transition-opacity group-hover:opacity-100"
-                  aria-label="Delete link"
+                  :aria-label="$t('library.deleteLink')"
                   @click="removeLink(l.id)"
                 />
               </template>
@@ -341,21 +343,21 @@ async function confirmDeleteGroup() {
 
     <ConfirmModal
       :open="!!pendingDelete"
-      title="Delete saved widget?"
+      :title="$t('library.deleteSavedWidgetTitle')"
       :description="pendingDelete
-        ? `This permanently removes “${pendingDelete.title}” from your library. This can't be undone.`
+        ? $t('library.deleteSavedWidgetDesc', { title: pendingDelete.title })
         : ''"
-      confirm-label="Delete"
+      :confirm-label="$t('library.delete')"
       @update:open="(v) => { if (!v) pendingDelete = null }"
       @confirm="confirmDelete"
     />
     <ConfirmModal
       :open="!!pendingDeleteGroup"
-      title="Delete saved group?"
+      :title="$t('library.deleteSavedGroupTitle')"
       :description="pendingDeleteGroup
-        ? `This permanently removes “${pendingDeleteGroup.title}” from your library. This can't be undone.`
+        ? $t('library.deleteSavedGroupDesc', { title: pendingDeleteGroup.title })
         : ''"
-      confirm-label="Delete"
+      :confirm-label="$t('library.delete')"
       @update:open="(v) => { if (!v) pendingDeleteGroup = null }"
       @confirm="confirmDeleteGroup"
     />

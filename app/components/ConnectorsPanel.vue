@@ -11,7 +11,7 @@ const { connectorsOpen } = useConnectorsPanel()
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-plug" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">Connectors</span>
+          <span class="text-sm font-semibold text-highlighted">{{ $t('connectors.title') }}</span>
         </div>
         <UButton
           icon="i-lucide-x"
@@ -19,7 +19,7 @@ const { connectorsOpen } = useConnectorsPanel()
           variant="ghost"
           size="xs"
           square
-          aria-label="Close connectors"
+          :aria-label="$t('connectors.close')"
           @click="connectorsOpen = false"
         />
       </header>

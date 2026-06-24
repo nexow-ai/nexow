@@ -5,6 +5,8 @@ import { activeLinkCode } from '~/utils/linkDb'
 
 const props = defineProps<{ dashboard: Dashboard }>()
 
+const { t } = useI18n()
+
 const {
   updateWidget,
   removeWidget,
@@ -234,14 +236,14 @@ function onDrop(e: DragEvent) {
 const menuItems = computed<ContextMenuItem[][]>(() => [
   [
     {
-      label: 'Add widget',
+      label: t('widget.addWidget'),
       icon: 'i-lucide-plus',
       kbds: kbdsFor('add-widget'),
       disabled: locked.value,
       onSelect: () => addWidget(props.dashboard.id)
     },
     {
-      label: locked.value ? 'Unlock dashboard' : 'Lock dashboard',
+      label: locked.value ? t('widget.unlockDashboard') : t('widget.lockDashboard'),
       icon: locked.value ? 'i-lucide-lock-open' : 'i-lucide-lock',
       kbds: kbdsFor('toggle-lock'),
       onSelect: () => toggleLock(props.dashboard.id)
@@ -249,7 +251,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
   ],
   [
     {
-      label: 'Clean dashboard',
+      label: t('widget.cleanDashboard'),
       icon: 'i-lucide-trash-2',
       color: 'error',
       disabled: locked.value || !props.dashboard.widgets.length,
@@ -333,14 +335,14 @@ function confirmClear() {
         class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center"
       >
         <UIcon name="i-lucide-layout-dashboard" class="size-10 text-dimmed" />
-        <p class="text-sm text-muted">This screen is empty</p>
+        <p class="text-sm text-muted">{{ $t('widget.screenEmpty') }}</p>
         <UButton
           v-if="!locked"
           class="pointer-events-auto"
           icon="i-lucide-plus"
           size="sm"
           variant="soft"
-          label="Add a widget"
+          :label="$t('widget.addAWidget')"
           @click="addWidget(props.dashboard.id)"
         />
       </div>
@@ -392,16 +394,16 @@ function confirmClear() {
         class="absolute bottom-4 right-4 z-[60] flex items-center gap-3 rounded-xl border border-default bg-elevated/95 px-3 py-2 shadow-lg backdrop-blur-sm"
       >
         <span class="text-sm text-highlighted">
-          {{ selection.selectedIds.value.length }} selected
+          {{ $t('widget.selectedCount', { count: selection.selectedIds.value.length }) }}
         </span>
         <div class="flex items-center gap-1.5">
-          <UButton size="xs" color="neutral" variant="ghost" label="Cancel" @click="selection.clear()" />
+          <UButton size="xs" color="neutral" variant="ghost" :label="$t('widget.cancel')" @click="selection.clear()" />
           <UButton
             size="xs"
             color="primary"
             variant="solid"
             :icon="selection.mode.value === 'join' ? 'i-lucide-columns-3' : 'i-lucide-group'"
-            :label="selection.mode.value === 'join' ? 'Create Join' : 'Create Group'"
+            :label="selection.mode.value === 'join' ? $t('widget.createJoin') : $t('widget.createGroup')"
             :disabled="!selection.isMulti.value"
             @click="createGroupFromSelection"
           />
@@ -430,9 +432,9 @@ function confirmClear() {
 
   <ConfirmModal
     v-model:open="confirmClearOpen"
-    title="Clean dashboard?"
-    :description="`This removes all ${props.dashboard.widgets.length} widget(s) from “${props.dashboard.name}”. This can't be undone.`"
-    confirm-label="Remove all"
+    :title="$t('widget.cleanDashboardConfirm')"
+    :description="$t('widget.cleanDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
+    :confirm-label="$t('widget.removeAll')"
     @confirm="confirmClear"
   />
 </template>

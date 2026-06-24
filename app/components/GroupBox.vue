@@ -5,6 +5,8 @@ import { useDashboards } from '~/composables/useDashboards'
 import { useWidgetDrag } from '~/composables/useWidgetDrag'
 import { useWidgetView } from '~/composables/useWidgetView'
 
+const { t } = useI18n()
+
 const props = withDefaults(
   defineProps<{
     group: Group
@@ -133,7 +135,7 @@ const isJoin = computed(() => props.group.layout === 'tabs' || props.group.layou
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
-      label: maximized.value ? 'Restore' : 'Maximize',
+      label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
       onSelect: toggleMaximize
     },
@@ -142,13 +144,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       ? []
       : [
           {
-            label: props.group.locked ? 'Unlock group' : 'Lock group',
+            label: props.group.locked ? t('widget.unlockGroup') : t('widget.lockGroup'),
             icon: props.group.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
             onSelect: () => toggleGroupLock(props.group.id, props.dashboardId)
           }
         ]),
     {
-      label: props.group.headerHidden ? 'Show header' : 'Hide header',
+      label: props.group.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.group.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       onSelect: () => toggleGroupHeader(props.group.id, props.dashboardId)
     }
@@ -159,14 +161,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   // Layout switch only for a Join (tabs ↔ mosaic); a frozen Group has none.
   if (isJoin.value) {
     main.unshift({
-      label: props.group.layout === 'tabs' ? 'Mosaic layout' : 'Tabs layout',
+      label: props.group.layout === 'tabs' ? t('widget.mosaicLayout') : t('widget.tabsLayout'),
       icon: props.group.layout === 'tabs' ? 'i-lucide-layout-grid' : 'i-lucide-panels-top-left',
       onSelect: () =>
         setGroupLayout(props.group.id, props.group.layout === 'tabs' ? 'mosaic' : 'tabs', props.dashboardId)
     })
   }
   main.unshift({
-    label: allPrompt.value ? 'Show widgets' : 'Edit prompt',
+    label: allPrompt.value ? t('widget.showWidgets') : t('widget.editPrompt'),
     icon: allPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
     onSelect: toggleAllPrompt
   })
@@ -175,12 +177,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     main,
     [
       {
-        label: 'Ungroup',
+        label: t('widget.ungroup'),
         icon: 'i-lucide-ungroup',
         onSelect: () => ungroup(props.group.id, props.dashboardId)
       },
       {
-        label: 'Remove group',
+        label: t('widget.removeGroup'),
         icon: 'i-lucide-x',
         color: 'error',
         onSelect: () => removeGroup(props.group.id, props.dashboardId)
@@ -248,48 +250,48 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       </div>
 
       <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
-        <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? 'Switch to tabs' : 'Mosaic'">
+        <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
           <UButton
             icon="i-lucide-layout-grid"
             :color="group.layout === 'mosaic' ? 'primary' : 'neutral'"
             :variant="group.layout === 'mosaic' ? 'soft' : 'ghost'"
             size="xs"
             square
-            :aria-label="group.layout === 'mosaic' ? 'Switch to tabs layout' : 'Switch to mosaic layout'"
+            :aria-label="group.layout === 'mosaic' ? $t('widget.switchToTabsLayout') : $t('widget.switchToMosaicLayout')"
             @pointerdown.stop
             @click="setGroupLayout(group.id, group.layout === 'mosaic' ? 'tabs' : 'mosaic', dashboardId)"
           />
         </UTooltip>
-        <UTooltip v-if="!isLocked" :text="allPrompt ? 'Show widgets' : 'Edit prompt'">
+        <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editPrompt')">
           <UButton
             :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
             color="neutral"
             variant="ghost"
             size="xs"
             square
-            :aria-label="allPrompt ? 'Show all widgets' : 'Edit all prompts'"
+            :aria-label="allPrompt ? $t('widget.showAllWidgets') : $t('widget.editAllPrompts')"
             @pointerdown.stop
             @click="toggleAllPrompt"
           />
         </UTooltip>
-        <UTooltip :text="maximized ? 'Restore' : 'Maximize'">
+        <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')">
           <UButton
             :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
             color="neutral"
             variant="ghost"
             size="xs"
             square
-            :aria-label="maximized ? 'Restore group' : 'Maximize group'"
+            :aria-label="maximized ? $t('widget.restoreGroup') : $t('widget.maximizeGroup')"
             @pointerdown.stop
             @click="toggleMaximize"
           />
         </UTooltip>
-        <UTooltip v-if="!isLocked || (group.locked && !locked)" :text="group.locked ? 'Unlock group' : 'Remove group'">
+        <UTooltip v-if="!isLocked || (group.locked && !locked)" :text="group.locked ? $t('widget.unlockGroup') : $t('widget.removeGroup')">
           <LockCloseButton
             :locked="!!group.locked"
             :closable="!isLocked"
-            close-label="Remove group"
-            unlock-label="Unlock group"
+            :close-label="$t('widget.removeGroup')"
+            :unlock-label="$t('widget.unlockGroup')"
             @close="removeGroup(group.id, dashboardId)"
             @unlock="toggleGroupLock(group.id, dashboardId)"
           />

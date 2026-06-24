@@ -27,8 +27,8 @@ const props = withDefaults(
     locked: false,
     closable: true,
     size: 'xs',
-    closeLabel: 'Close',
-    unlockLabel: 'Unlock',
+    closeLabel: undefined,
+    unlockLabel: undefined,
   },
 )
 
@@ -36,6 +36,11 @@ const emit = defineEmits<{
   close: []
   unlock: []
 }>()
+
+const { t } = useI18n()
+
+const closeAria = computed(() => props.closeLabel ?? t('widget.close'))
+const unlockAria = computed(() => props.unlockLabel ?? t('widget.unlock'))
 </script>
 
 <template>
@@ -49,7 +54,7 @@ const emit = defineEmits<{
       variant="ghost"
       :size="props.size"
       square
-      :aria-label="props.closeLabel"
+      :aria-label="closeAria"
       @pointerdown.stop
       @click="emit('close')"
     />
@@ -62,7 +67,7 @@ const emit = defineEmits<{
       variant="ghost"
       :size="props.size"
       square
-      :aria-label="props.unlockLabel"
+      :aria-label="unlockAria"
       @pointerdown.stop
       @click="emit('unlock')"
     />

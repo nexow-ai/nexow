@@ -11,7 +11,7 @@ const { communityOpen } = useCommunity()
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">Community</span>
+          <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
         </div>
         <UButton
           icon="i-lucide-x"
@@ -19,7 +19,7 @@ const { communityOpen } = useCommunity()
           variant="ghost"
           size="xs"
           square
-          aria-label="Close community"
+          :aria-label="$t('community.close')"
           @click="communityOpen = false"
         />
       </header>
@@ -27,7 +27,7 @@ const { communityOpen } = useCommunity()
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="flex flex-col items-center justify-center gap-2 p-6 text-center">
           <UIcon name="i-lucide-users" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">Community coming soon.</p>
+          <p class="text-sm text-muted">{{ $t('community.comingSoon') }}</p>
         </div>
       </div>
     </div>

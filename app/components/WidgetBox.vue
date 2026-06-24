@@ -8,6 +8,8 @@ import { useLinkPick } from '~/composables/useLinkPick'
 import { useWidgetSelection } from '~/composables/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/useShortcutConfig'
 
+const { t } = useI18n()
+
 const props = withDefaults(
   defineProps<{
     widget: Widget
@@ -192,7 +194,7 @@ function requestRemove() {
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
-      label: maximized.value ? 'Restore' : 'Maximize',
+      label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
@@ -203,13 +205,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       ? []
       : [
           {
-            label: props.widget.locked ? 'Unlock widget' : 'Lock widget',
+            label: props.widget.locked ? t('widget.unlockWidget') : t('widget.lockWidget'),
             icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
             onSelect: () => emit('toggleLock')
           }
         ]),
     {
-      label: props.widget.headerHidden ? 'Show header' : 'Hide header',
+      label: props.widget.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       kbds: kbdsFor('toggle-header'),
       onSelect: () => emit('toggleHeader')
@@ -220,23 +222,23 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   if (isLocked.value) return [main]
 
   main.unshift({
-    label: isPrompt.value ? 'Show widget' : 'Edit prompt',
+    label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
     icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
     kbds: kbdsFor('toggle-edit'),
     onSelect: () => view.toggle(props.widget.id)
   })
 
   if (props.siblings.length > 1) {
-    main.splice(1, 0, { label: 'Link to…', icon: 'i-lucide-link', onSelect: startLinking })
-    main.splice(2, 0, { label: 'Group with…', icon: 'i-lucide-group', onSelect: startGroupSelect })
-    main.splice(3, 0, { label: 'Join with…', icon: 'i-lucide-columns-3', onSelect: startJoining })
+    main.splice(1, 0, { label: t('widget.linkTo'), icon: 'i-lucide-link', onSelect: startLinking })
+    main.splice(2, 0, { label: t('widget.groupWith'), icon: 'i-lucide-group', onSelect: startGroupSelect })
+    main.splice(3, 0, { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining })
   }
 
   return [
     main,
     [
       {
-        label: 'Remove widget',
+        label: t('widget.removeWidget'),
         icon: 'i-lucide-x',
         color: 'error',
         kbds: kbdsFor('remove-widget'),
@@ -301,40 +303,40 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <!-- Controls fade in only while the widget is hovered, keeping the header
            clean at rest. -->
       <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-        <UTooltip v-if="!isLocked" :text="isPrompt ? 'Show widget' : 'Edit prompt'" :kbds="kbdsFor('toggle-edit')">
+        <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
           <UButton
             :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
             color="neutral"
             variant="ghost"
             size="xs"
             square
-            :aria-label="isPrompt ? 'Show widget' : 'Edit widget prompt'"
+            :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
             @pointerdown.stop
             @click="view.toggle(widget.id)"
           />
         </UTooltip>
-        <UTooltip :text="maximized ? 'Restore' : 'Maximize'" :kbds="kbdsFor('toggle-maximize')">
+        <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
           <UButton
             :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
             color="neutral"
             variant="ghost"
             size="xs"
             square
-            :aria-label="maximized ? 'Restore widget' : 'Maximize widget'"
+            :aria-label="maximized ? $t('widget.restoreWidget') : $t('widget.maximizeWidget')"
             @pointerdown.stop
             @click="toggleMaximize"
           />
         </UTooltip>
         <UTooltip
           v-if="!isLocked || (widget.locked && !locked)"
-          :text="widget.locked ? 'Unlock widget' : 'Remove widget'"
+          :text="widget.locked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
           :kbds="widget.locked ? undefined : kbdsFor('remove-widget')"
         >
           <LockCloseButton
             :locked="!!widget.locked"
             :closable="!isLocked"
-            close-label="Remove widget"
-            unlock-label="Unlock widget"
+            :close-label="$t('widget.removeWidget')"
+            :unlock-label="$t('widget.unlockWidget')"
             @close="requestRemove"
             @unlock="emit('toggleLock')"
           />
@@ -380,8 +382,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       v-if="canLink"
       class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
       :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100'"
-      aria-label="Drag to link to another widget"
-      title="Drag to link to another widget"
+      :aria-label="$t('widget.dragToLink')"
+      :title="$t('widget.dragToLink')"
       @pointerdown="onLinkPortDown"
       @click.stop
     />

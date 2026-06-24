@@ -16,6 +16,8 @@ const props = withDefaults(
   }>(),
   { logs: () => [], siblings: () => [] }
 )
+
+const { t } = useI18n()
 // `savedVersion` distinguishes a real code change (new version) from a plain
 // restore, so the host only snapshots the widget to the library when it changed.
 // `rename` carries an auto-generated title back to the host on the first prompt.
@@ -63,10 +65,10 @@ const hasCode = computed(() => !!activeVersion.value)
 // error-count chip).
 const tabItems = computed(() => {
   const items = [
-    { value: 'prompt', label: 'Prompt' },
-    { value: 'code', label: 'Code' }
+    { value: 'prompt', label: t('widget.tabs.prompt') },
+    { value: 'code', label: t('widget.tabs.code') }
   ]
-  if (hasCode.value) items.push({ value: 'links', label: 'Links' })
+  if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links') })
   return items
 })
 
@@ -145,7 +147,7 @@ async function onUpdateCurrent() {
           size="xs"
           :variant="tab === 'logs' ? 'soft' : 'ghost'"
           :color="tab === 'logs' ? 'primary' : 'neutral'"
-          label="Logs"
+          :label="$t('widget.tabs.logs')"
           @click="tab = 'logs'"
         />
       </UChip>
@@ -156,7 +158,7 @@ async function onUpdateCurrent() {
       <textarea
         v-model="promptText"
         :disabled="busy"
-        placeholder="Describe the widget — e.g. 'BTC/USDT 1h candlestick chart with a 20-period moving average'"
+        :placeholder="$t('widget.promptPlaceholder')"
         class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
         @keydown.enter.meta.prevent="onGenerate"
         @keydown.enter.ctrl.prevent="onGenerate"
@@ -167,7 +169,7 @@ async function onUpdateCurrent() {
           color="primary"
           :loading="busy"
           :disabled="!promptText.trim()"
-          :label="activeVersion ? 'Regenerate' : 'Generate'"
+          :label="activeVersion ? $t('widget.regenerate') : $t('widget.generate')"
           icon="i-lucide-wand-sparkles"
           @click="onGenerate"
         />
@@ -181,7 +183,7 @@ async function onUpdateCurrent() {
 
       <!-- Live stream preview while generating: beautified as it streams in. -->
       <div v-if="generating" class="min-h-40 flex-1 overflow-auto">
-        <CodeBlock :code="streamedCode || '// Generating…'" />
+        <CodeBlock :code="streamedCode || $t('widget.generatingComment')" />
       </div>
 
       <!-- Version history -->

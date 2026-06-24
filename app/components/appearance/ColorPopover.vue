@@ -44,13 +44,13 @@ function revertHex() { if (!isHex(hexText.value)) hexText.value = seed() }
 <template>
   <div class="flex items-center gap-1.5">
     <UPopover v-model:open="open">
-      <UTooltip :text="modelValue ?? 'Auto'">
+      <UTooltip :text="modelValue ?? $t('appearance.auto')">
         <button
           type="button"
           class="grid size-5 place-items-center rounded border border-default"
           :class="swatchClass"
           :style="{ backgroundColor: modelValue ?? 'transparent' }"
-          :aria-label="modelValue ? 'Change color' : 'Set color'"
+          :aria-label="modelValue ? $t('appearance.changeColor') : $t('appearance.setColor')"
         >
           <UIcon v-if="!modelValue" name="i-lucide-plus" class="size-3 text-dimmed" />
         </button>
@@ -75,7 +75,7 @@ function revertHex() { if (!isHex(hexText.value)) hexText.value = seed() }
       color="neutral"
       variant="ghost"
       square
-      aria-label="Reset to auto"
+      :aria-label="$t('appearance.resetToAuto')"
       @click="emit('update:modelValue', null)"
     />
   </div>

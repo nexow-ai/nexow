@@ -28,6 +28,8 @@ const props = withDefaults(
 // widget view so the wiring is live immediately.
 const emit = defineEmits<{ consumed: []; generated: [] }>()
 
+const { t } = useI18n()
+
 const links = useLinks()
 const { generating, streamedCode, error } = links
 const linkLogs = useLinkLogs()
@@ -50,7 +52,7 @@ const myLinks = computed(() =>
 // The other endpoint + a direction glyph, from THIS widget's point of view.
 function other(link: Link) {
   const id = link.sourceWidgetId === props.widgetId ? link.targetWidgetId : link.sourceWidgetId
-  return { id, title: titleById.value.get(id) ?? 'Unknown widget' }
+  return { id, title: titleById.value.get(id) ?? t('links.unknownWidget') }
 }
 function arrow(link: Link): string {
   if (link.bidirectional) return '↔'
@@ -235,24 +237,24 @@ async function removeLink(id: string) {
   <div v-if="view === 'list'" class="flex min-h-0 flex-1 flex-col gap-3">
     <!-- New link -->
     <div class="shrink-0 rounded-lg border border-default bg-default/40 p-2">
-      <div class="mb-1.5 text-xs font-medium text-muted">New link</div>
+      <div class="mb-1.5 text-xs font-medium text-muted">{{ $t('links.newLink') }}</div>
       <p v-if="!linkable.length" class="text-xs text-dimmed">
-        Add another widget to this screen to link with.
+        {{ $t('links.addWidgetToLink') }}
       </p>
       <div v-else class="flex flex-col gap-2">
         <USelect
           v-model="newTargetId"
           :items="selectItems"
           size="xs"
-          placeholder="Link to widget…"
+          :placeholder="$t('links.linkToWidget')"
         />
         <div class="flex items-center justify-between gap-2">
-          <USwitch v-model="newBidirectional" size="xs" label="Two-way" />
+          <USwitch v-model="newBidirectional" size="xs" :label="$t('links.twoWay')" />
           <UButton
             size="xs"
             color="primary"
             icon="i-lucide-link"
-            label="Create"
+            :label="$t('links.create')"
             :disabled="!newTargetId"
             @click="createLink"
           />
@@ -263,7 +265,7 @@ async function removeLink(id: string) {
     <!-- Existing links -->
     <div class="min-h-40 flex-1 overflow-auto">
       <p v-if="!myLinks.length" class="text-xs text-dimmed">
-        No links yet. Link this widget to another so they react to each other.
+        {{ $t('links.noLinksForWidget') }}
       </p>
       <div
         v-for="l in myLinks"
@@ -279,7 +281,7 @@ async function removeLink(id: string) {
         <USwitch
           :model-value="l.enabled"
           size="xs"
-          :aria-label="l.enabled ? 'Disable link' : 'Enable link'"
+          :aria-label="l.enabled ? $t('links.disableLink') : $t('links.enableLink')"
           @update:model-value="links.toggle(l.id, $event)"
         />
         <UButton
@@ -288,7 +290,7 @@ async function removeLink(id: string) {
           variant="ghost"
           size="xs"
           square
-          aria-label="Delete link"
+          :aria-label="$t('links.deleteLink')"
           @click="removeLink(l.id)"
         />
       </div>
@@ -304,7 +306,7 @@ async function removeLink(id: string) {
         variant="ghost"
         size="xs"
         square
-        aria-label="Back to links"
+        :aria-label="$t('links.backToLinks')"
         @click="backToList"
       />
       <EditableLabel
@@ -319,13 +321,13 @@ async function removeLink(id: string) {
     </div>
 
     <p v-if="endpointsNeedEvents" class="shrink-0 rounded-md bg-warning/10 px-2 py-1 text-[11px] text-warning">
-      One of these widgets may not emit/react to events yet. Re-prompt it (e.g. “emit symbol changes”) to make the link work.
+      {{ $t('links.endpointsNeedEvents') }}
     </p>
 
     <textarea
       v-model="promptText"
       :disabled="busy"
-      placeholder="Describe the link — e.g. 'when I change the symbol here, change it in the other widget, and vice-versa'"
+      :placeholder="$t('links.describePlaceholder')"
       class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
       @keydown.enter.meta.prevent="onGenerate"
       @keydown.enter.ctrl.prevent="onGenerate"
@@ -336,7 +338,7 @@ async function removeLink(id: string) {
         color="primary"
         :loading="busy"
         :disabled="!promptText.trim()"
-        :label="activeVersion ? 'Regenerate' : 'Generate'"
+        :label="activeVersion ? $t('links.regenerate') : $t('links.generate')"
         icon="i-lucide-wand-sparkles"
         @click="onGenerate"
       />
@@ -344,14 +346,14 @@ async function removeLink(id: string) {
         v-if="editing"
         :model-value="editing.bidirectional"
         size="xs"
-        label="Two-way"
+        :label="$t('links.twoWay')"
         @update:model-value="links.setBidirectional(editing!.id, $event)"
       />
       <USwitch
         v-if="editing"
         :model-value="editing.enabled"
         size="xs"
-        label="Enabled"
+        :label="$t('links.enabled')"
         @update:model-value="links.toggle(editing!.id, $event)"
       />
     </div>
@@ -360,7 +362,7 @@ async function removeLink(id: string) {
 
     <!-- Live stream while generating (busy also covers the title step). -->
     <div v-if="busy" class="min-h-40 flex-1 overflow-auto">
-      <CodeBlock :code="streamedCode || '// Generating…'" />
+      <CodeBlock :code="streamedCode || $t('links.generatingComment')" />
     </div>
 
     <!-- Code (view/edit) + history, or the link's runtime logs -->
@@ -371,7 +373,7 @@ async function removeLink(id: string) {
           size="xs"
           :variant="editTab === 'code' ? 'soft' : 'ghost'"
           :color="editTab === 'code' ? 'primary' : 'neutral'"
-          label="Code"
+          :label="$t('links.code')"
           @click="editTab = 'code'"
         />
         <UChip :show="linkLogErrorCount > 0" color="error" size="sm" :inset="true">
@@ -379,7 +381,7 @@ async function removeLink(id: string) {
             size="xs"
             :variant="editTab === 'logs' ? 'soft' : 'ghost'"
             :color="editTab === 'logs' ? 'primary' : 'neutral'"
-            label="Logs"
+            :label="$t('links.logs')"
             @click="editTab = 'logs'"
           />
         </UChip>

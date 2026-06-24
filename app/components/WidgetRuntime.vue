@@ -104,6 +104,6 @@ onBeforeUnmount(() => {
     :srcdoc="SANDBOX_SRCDOC"
     sandbox="allow-scripts"
     class="h-full w-full border-0 bg-transparent"
-    title="widget"
+    :title="$t('widget.iframeTitle')"
   />
 </template>

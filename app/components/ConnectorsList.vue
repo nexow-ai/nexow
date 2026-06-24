@@ -4,6 +4,7 @@ import { PROVIDER_LIST, type MarketProvider } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
 
 const { connections, ensureLoaded, isConnected, connect, disconnect } = useConnectors()
+const { t } = useI18n()
 
 onMounted(ensureLoaded)
 
@@ -33,7 +34,7 @@ function formFor(p: MarketProvider): FormState {
 async function onConnect(p: MarketProvider) {
   const form = formFor(p)
   if (p.requiresKey && !form.apiKey.trim()) {
-    errors[p.id] = 'API key required'
+    errors[p.id] = t('connectors.apiKeyRequired')
     return
   }
   busy.value = p.id
@@ -59,7 +60,7 @@ async function onDisconnect(p: MarketProvider) {
 </script>
 
 <template>
-  <div class="px-1 pb-2 pt-1 text-xs font-medium text-muted">Data providers</div>
+  <div class="px-1 pb-2 pt-1 text-xs font-medium text-muted">{{ $t('connectors.dataProviders') }}</div>
 
   <div class="flex flex-col gap-1.5">
     <div
@@ -74,11 +75,11 @@ async function onDisconnect(p: MarketProvider) {
             <span
               v-if="isConnected(p.id)"
               class="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary"
-            >Connected</span>
+            >{{ $t('connectors.connected') }}</span>
             <span
               v-else-if="!p.requiresKey"
               class="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted"
-            >Public</span>
+            >{{ $t('connectors.public') }}</span>
           </div>
           <p class="mt-0.5 truncate text-[11px] text-dimmed">{{ p.description }}</p>
         </div>
@@ -87,7 +88,7 @@ async function onDisconnect(p: MarketProvider) {
           size="xs"
           color="neutral"
           variant="soft"
-          label="Disconnect"
+          :label="$t('connectors.disconnect')"
           :loading="busy === p.id"
           @click="onDisconnect(p)"
         />
@@ -110,7 +111,7 @@ async function onDisconnect(p: MarketProvider) {
         <input
           v-model="formFor(p).apiKey"
           type="password"
-          placeholder="Paste API key / token"
+          :placeholder="$t('connectors.pasteApiKey')"
           autocomplete="off"
           class="w-full rounded-md border border-default bg-default/40 px-2 py-1 text-xs outline-none focus:border-primary/60"
         >
@@ -134,7 +135,7 @@ async function onDisconnect(p: MarketProvider) {
           size="xs"
           color="primary"
           class="self-start"
-          label="Connect"
+          :label="$t('connectors.connect')"
           :loading="busy === p.id"
           @click="onConnect(p)"
         />

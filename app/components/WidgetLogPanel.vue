@@ -46,9 +46,9 @@ function shortTime(ts: number): string {
         size="xs"
         :model-value="filter"
         :items="[
-          { value: null, label: `All ${entries.length}` },
-          { value: 'error', label: `Errors ${errorCount}`, color: 'error' },
-          { value: 'warn', label: `Warnings ${warnCount}`, color: 'warning' },
+          { value: null, label: $t('widget.logs.all', { count: entries.length }) },
+          { value: 'error', label: $t('widget.logs.errors', { count: errorCount }), color: 'error' },
+          { value: 'warn', label: $t('widget.logs.warnings', { count: warnCount }), color: 'warning' },
         ]"
         @update:model-value="filter = $event as 'error' | 'warn' | null"
       />
@@ -59,14 +59,14 @@ function shortTime(ts: number): string {
         variant="ghost"
         icon="i-lucide-trash-2"
         :disabled="!entries.length"
-        aria-label="Clear logs"
+        :aria-label="$t('widget.logs.clear')"
         @click="emit('clear')"
       />
     </div>
 
     <!-- Log lines -->
     <div ref="scroller" class="min-h-0 flex-1 overflow-auto p-2 font-mono text-[11px] leading-relaxed">
-      <p v-if="!shown.length" class="text-dimmed">No logs yet.</p>
+      <p v-if="!shown.length" class="text-dimmed">{{ $t('widget.logs.empty') }}</p>
       <div
         v-for="(e, i) in shown"
         :key="i"
