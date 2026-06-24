@@ -16,6 +16,7 @@ const {
 } = useDashboards()
 
 const { kbdsFor } = useShortcutConfig()
+const { t } = useI18n()
 
 // Drag-to-reorder screen tabs. Reordering happens live as the dragged tab
 // enters another, so the row rearranges under the pointer.
@@ -59,7 +60,7 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
   return [
     [
       {
-        label: d.locked ? 'Unlock dashboard' : 'Lock dashboard',
+        label: d.locked ? t('screens.unlock') : t('screens.lock'),
         icon: d.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
         kbds: kbdsFor('toggle-lock'),
         onSelect: () => toggleLock(d.id)
@@ -131,8 +132,8 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
           <LockCloseButton
             :locked="d.locked"
             :closable="dashboards.length > 1"
-            :close-label="`Remove ${d.name}`"
-            :unlock-label="`Unlock ${d.name}`"
+            :close-label="$t('screens.remove', { name: d.name })"
+            :unlock-label="$t('screens.unlockNamed', { name: d.name })"
             @unlock="toggleLock(d.id)"
             @close="requestRemove(d)"
           />
@@ -147,7 +148,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
       @close="closeTabMenu"
     />
 
-    <UTooltip text="Add screen" :kbds="kbdsFor('add-screen')">
+    <UTooltip :text="$t('screens.addScreen')" :kbds="kbdsFor('add-screen')">
       <UButton
         icon="i-lucide-plus"
         color="neutral"
@@ -155,7 +156,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
         size="xs"
         square
         class="shrink-0"
-        aria-label="Add screen"
+        :aria-label="$t('screens.addScreen')"
         @click="addDashboard()"
       />
     </UTooltip>
@@ -163,11 +164,11 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
     <!-- Confirm before closing a screen that still holds widgets. -->
     <ConfirmModal
       :open="!!pendingRemove"
-      title="Close screen?"
+      :title="$t('screens.closeTitle')"
       :description="pendingRemove
-        ? `This permanently deletes “${pendingRemove.name}” and its ${pendingRemove.widgets.length} widget(s). This can't be undone.`
+        ? $t('screens.closeDescription', { name: pendingRemove.name, count: pendingRemove.widgets.length })
         : ''"
-      confirm-label="Close screen"
+      :confirm-label="$t('screens.closeConfirm')"
       @update:open="(v) => { if (!v) pendingRemove = null }"
       @confirm="confirmRemove"
     />

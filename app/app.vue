@@ -39,7 +39,10 @@ useAppShortcuts()
       </div>
 
       <!-- In-flow side panels (push the app column, no overlay). -->
+      <ConnectorsPanel />
       <WidgetLibraryPanel />
+      <AccountPanel />
+      <CommunityPanel />
       <SettingsPanel />
     </div>
   </UApp>

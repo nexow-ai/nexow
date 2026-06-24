@@ -1,6 +1,9 @@
 <script setup lang="ts">
 const { addWidget } = useDashboards()
+const { connectorsOpen } = useConnectorsPanel()
 const { libraryOpen } = useWidgetLibrary()
+const { accountOpen } = useAccount()
+const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 
@@ -35,45 +38,81 @@ const isDark = computed(() => colorMode.value === 'dark')
     <!-- Actions -->
     <div class="flex shrink-0 items-center gap-2">
       <ConnectorsMenu />
-      <UTooltip text="Add widget" :kbds="kbdsFor('add-widget')">
+      <UTooltip :text="$t('header.addWidget')" :kbds="kbdsFor('add-widget')">
         <UButton
           icon="i-lucide-plus"
           size="xs"
-          label="Add widget"
+          :label="$t('header.addWidget')"
           @click="addWidget()"
         />
       </UTooltip>
-      <UTooltip text="Toggle color mode" :kbds="kbdsFor('toggle-color-mode')">
+      <UTooltip :text="$t('header.toggleColorMode')" :kbds="kbdsFor('toggle-color-mode')">
         <UButton
           :icon="isDark ? 'i-lucide-moon' : 'i-lucide-sun'"
           color="neutral"
           variant="ghost"
           size="sm"
           square
-          aria-label="Toggle color mode"
+          :aria-label="$t('header.toggleColorMode')"
           @click="toggleMode()"
         />
       </UTooltip>
-      <UTooltip text="Widget library" :kbds="kbdsFor('toggle-library')">
+      <UTooltip :text="$t('header.connectors')" :kbds="kbdsFor('toggle-connectors')">
+        <UButton
+          icon="i-lucide-plug"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="$t('header.connectors')"
+          :class="connectorsOpen ? 'bg-elevated' : ''"
+          @click="connectorsOpen = !connectorsOpen"
+        />
+      </UTooltip>
+      <UTooltip :text="$t('header.library')" :kbds="kbdsFor('toggle-library')">
         <UButton
           icon="i-lucide-library"
           color="neutral"
           variant="ghost"
           size="sm"
           square
-          aria-label="Widget library"
+          :aria-label="$t('header.library')"
           :class="libraryOpen ? 'bg-elevated' : ''"
           @click="libraryOpen = !libraryOpen"
         />
       </UTooltip>
-      <UTooltip text="Settings" :kbds="kbdsFor('toggle-settings')">
+      <UTooltip :text="$t('header.account')" :kbds="kbdsFor('toggle-account')">
+        <UButton
+          icon="i-lucide-circle-user"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="$t('header.account')"
+          :class="accountOpen ? 'bg-elevated' : ''"
+          @click="accountOpen = !accountOpen"
+        />
+      </UTooltip>
+      <UTooltip :text="$t('header.community')" :kbds="kbdsFor('toggle-community')">
+        <UButton
+          icon="i-lucide-users"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="$t('header.community')"
+          :class="communityOpen ? 'bg-elevated' : ''"
+          @click="communityOpen = !communityOpen"
+        />
+      </UTooltip>
+      <UTooltip :text="$t('header.settings')" :kbds="kbdsFor('toggle-settings')">
         <UButton
           icon="i-lucide-settings"
           color="neutral"
           variant="ghost"
           size="sm"
           square
-          aria-label="Settings"
+          :aria-label="$t('header.settings')"
           :class="settingsOpen ? 'bg-elevated' : ''"
           @click="settingsOpen = !settingsOpen"
         />
