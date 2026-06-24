@@ -6,7 +6,16 @@
     "library": "Library",
     "account": "Account",
     "community": "Community",
-    "settings": "Settings"
+    "settings": "Settings",
+    "toolbar": {
+      "addWidget": "Add widget",
+      "undo": "Undo",
+      "redo": "Redo",
+      "lock": "Lock dashboard",
+      "clean": "Clean dashboard",
+      "colorMode": "Color mode",
+      "empty": "Toolbar — right-click to show actions"
+    }
   },
   "screens": {
     "lock": "Lock dashboard",
@@ -36,7 +45,80 @@
       "appearanceDescription": "Restore all appearance settings to their defaults. This can’t be undone."
     },
     "appearance": {
-      "comingSoon": "Appearance settings coming soon."
+      "comingSoon": "Appearance settings coming soon.",
+      "mode": "Mode",
+      "theme": "Theme",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System",
+      "editingTheme": "Editing the {theme} theme.",
+      "custom": "Custom",
+      "deleteSavedTheme": "Delete saved theme {name}",
+      "importExportTheme": "Import / export theme",
+      "accent": "Accent",
+      "customColor": "Custom color",
+      "customAccentColor": "Custom accent color",
+      "neutral": "Neutral",
+      "customNeutral": "Custom neutral",
+      "neutralHint": "Sets the page background, panels, borders and text tone. Override the background explicitly in {target}.",
+      "neutralHintTarget": "Surfaces → Background",
+      "radius": "Radius",
+      "app": "App",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Density",
+      "logoTitle": "Logo",
+      "internalWidgets": "Internal Widgets",
+      "nameToSave": "Name to save this theme (optional)",
+      "copied": "Copied",
+      "copyJson": "Copy JSON",
+      "downloadJson": "Download JSON file",
+      "appliedNote": "Applied — {note}",
+      "importFile": "Import file",
+      "close": "Close",
+      "save": "Save",
+      "apply": "Apply",
+      "clipboardUnavailable": "Clipboard unavailable",
+      "invalidJson": "Invalid JSON",
+      "couldNotReadFile": "Could not read file",
+      "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default.",
+      "resetToDefault": "Reset to default",
+      "auto": "Auto",
+      "changeColor": "Change color",
+      "setColor": "Set color",
+      "resetToAuto": "Reset to auto",
+      "density": {
+        "comfortable": "Comfortable",
+        "compact": "Compact",
+        "spacious": "Spacious"
+      },
+      "logo": {
+        "full": "Full",
+        "short": "Icon",
+        "none": "None"
+      },
+      "surfaces": {
+        "title": "Surfaces",
+        "background": "Background",
+        "elevated": "Elevated",
+        "border": "Border"
+      },
+      "text": {
+        "title": "Text",
+        "heading": "Heading",
+        "body": "Body",
+        "muted": "Muted"
+      },
+      "widgets": {
+        "up": "Up / bullish",
+        "down": "Down / bearish",
+        "grid": "Grid",
+        "accent": "Accent"
+      },
+      "fonts": {
+        "title": "Fonts",
+        "sans": "Sans",
+        "mono": "Mono"
+      }
     },
     "shortcuts": {
       "pressKeys": "Press keys…",
@@ -97,81 +179,6 @@
         "privacyNote": "Your key is stored only in this browser (IndexedDB) and is sent directly to Anthropic. It never reaches our servers.",
         "getKey": "Get an Anthropic API key"
       }
-    }
-  },
-  "appearance": {
-    "mode": "Mode",
-    "theme": "Theme",
-    "light": "Light",
-    "dark": "Dark",
-    "system": "System",
-    "editingTheme": "Editing the {theme} theme.",
-    "custom": "Custom",
-    "deleteSavedTheme": "Delete saved theme {name}",
-    "importExportTheme": "Import / export theme",
-    "accent": "Accent",
-    "customColor": "Custom color",
-    "customAccentColor": "Custom accent color",
-    "neutral": "Neutral",
-    "customNeutral": "Custom neutral",
-    "neutralHint": "Sets the page background, panels, borders and text tone. Override the background explicitly in {target}.",
-    "neutralHintTarget": "Surfaces → Background",
-    "radius": "Radius",
-    "app": "App",
-    "widgetsLabel": "Widgets",
-    "densityTitle": "Density",
-    "logoTitle": "Logo",
-    "internalWidgets": "Internal Widgets",
-    "nameToSave": "Name to save this theme (optional)",
-    "copied": "Copied",
-    "copyJson": "Copy JSON",
-    "downloadJson": "Download JSON file",
-    "appliedNote": "Applied — {note}",
-    "importFile": "Import file",
-    "close": "Close",
-    "save": "Save",
-    "apply": "Apply",
-    "clipboardUnavailable": "Clipboard unavailable",
-    "invalidJson": "Invalid JSON",
-    "couldNotReadFile": "Could not read file",
-    "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default.",
-    "resetToDefault": "Reset to default",
-    "auto": "Auto",
-    "changeColor": "Change color",
-    "setColor": "Set color",
-    "resetToAuto": "Reset to auto",
-    "density": {
-      "comfortable": "Comfortable",
-      "compact": "Compact",
-      "spacious": "Spacious"
-    },
-    "logo": {
-      "full": "Full",
-      "short": "Icon",
-      "none": "None"
-    },
-    "surfaces": {
-      "title": "Surfaces",
-      "background": "Background",
-      "elevated": "Elevated",
-      "border": "Border"
-    },
-    "text": {
-      "title": "Text",
-      "heading": "Heading",
-      "body": "Body",
-      "muted": "Muted"
-    },
-    "widgets": {
-      "up": "Up / bullish",
-      "down": "Down / bearish",
-      "grid": "Grid",
-      "accent": "Accent"
-    },
-    "fonts": {
-      "title": "Fonts",
-      "sans": "Sans",
-      "mono": "Mono"
     }
   },
   "library": {

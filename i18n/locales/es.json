@@ -6,7 +6,16 @@
     "library": "Biblioteca",
     "account": "Cuenta",
     "community": "Comunidad",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "toolbar": {
+      "addWidget": "Añadir widget",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "lock": "Bloquear panel",
+      "clean": "Limpiar panel",
+      "colorMode": "Modo de color",
+      "empty": "Barra de herramientas — clic derecho para mostrar acciones"
+    }
   },
   "screens": {
     "lock": "Bloquear panel",
@@ -36,7 +45,80 @@
       "appearanceDescription": "Restaura todos los ajustes de apariencia a sus valores predeterminados. No se puede deshacer."
     },
     "appearance": {
-      "comingSoon": "Ajustes de apariencia próximamente."
+      "comingSoon": "Ajustes de apariencia próximamente.",
+      "mode": "Modo",
+      "theme": "Tema",
+      "light": "Claro",
+      "dark": "Oscuro",
+      "system": "Sistema",
+      "editingTheme": "Editando el tema {theme}.",
+      "custom": "Personalizado",
+      "deleteSavedTheme": "Eliminar el tema guardado {name}",
+      "importExportTheme": "Importar / exportar tema",
+      "accent": "Acento",
+      "customColor": "Color personalizado",
+      "customAccentColor": "Color de acento personalizado",
+      "neutral": "Neutro",
+      "customNeutral": "Neutro personalizado",
+      "neutralHint": "Define el fondo de la página, los paneles, los bordes y el tono del texto. Anula el fondo explícitamente en {target}.",
+      "neutralHintTarget": "Superficies → Fondo",
+      "radius": "Radio",
+      "app": "Aplicación",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Densidad",
+      "logoTitle": "Logotipo",
+      "internalWidgets": "Widgets internos",
+      "nameToSave": "Nombre para guardar este tema (opcional)",
+      "copied": "Copiado",
+      "copyJson": "Copiar JSON",
+      "downloadJson": "Descargar archivo JSON",
+      "appliedNote": "Aplicado — {note}",
+      "importFile": "Importar archivo",
+      "close": "Cerrar",
+      "save": "Guardar",
+      "apply": "Aplicar",
+      "clipboardUnavailable": "Portapapeles no disponible",
+      "invalidJson": "JSON no válido",
+      "couldNotReadFile": "No se pudo leer el archivo",
+      "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado.",
+      "resetToDefault": "Restablecer al valor predeterminado",
+      "auto": "Automático",
+      "changeColor": "Cambiar color",
+      "setColor": "Definir color",
+      "resetToAuto": "Restablecer a automático",
+      "density": {
+        "comfortable": "Cómoda",
+        "compact": "Compacta",
+        "spacious": "Espaciosa"
+      },
+      "logo": {
+        "full": "Completo",
+        "short": "Icono",
+        "none": "Ninguno"
+      },
+      "surfaces": {
+        "title": "Superficies",
+        "background": "Fondo",
+        "elevated": "Elevado",
+        "border": "Borde"
+      },
+      "text": {
+        "title": "Texto",
+        "heading": "Encabezado",
+        "body": "Cuerpo",
+        "muted": "Atenuado"
+      },
+      "widgets": {
+        "up": "Subida / alcista",
+        "down": "Bajada / bajista",
+        "grid": "Cuadrícula",
+        "accent": "Acento"
+      },
+      "fonts": {
+        "title": "Fuentes",
+        "sans": "Sans",
+        "mono": "Mono"
+      }
     },
     "shortcuts": {
       "pressKeys": "Pulsa teclas…",
@@ -97,81 +179,6 @@
         "privacyNote": "Tu clave se guarda solo en este navegador (IndexedDB) y se envía directamente a Anthropic. Nunca llega a nuestros servidores.",
         "getKey": "Conseguir una clave de API de Anthropic"
       }
-    }
-  },
-  "appearance": {
-    "mode": "Modo",
-    "theme": "Tema",
-    "light": "Claro",
-    "dark": "Oscuro",
-    "system": "Sistema",
-    "editingTheme": "Editando el tema {theme}.",
-    "custom": "Personalizado",
-    "deleteSavedTheme": "Eliminar el tema guardado {name}",
-    "importExportTheme": "Importar / exportar tema",
-    "accent": "Acento",
-    "customColor": "Color personalizado",
-    "customAccentColor": "Color de acento personalizado",
-    "neutral": "Neutro",
-    "customNeutral": "Neutro personalizado",
-    "neutralHint": "Define el fondo de la página, los paneles, los bordes y el tono del texto. Anula el fondo explícitamente en {target}.",
-    "neutralHintTarget": "Superficies → Fondo",
-    "radius": "Radio",
-    "app": "Aplicación",
-    "widgetsLabel": "Widgets",
-    "densityTitle": "Densidad",
-    "logoTitle": "Logotipo",
-    "internalWidgets": "Widgets internos",
-    "nameToSave": "Nombre para guardar este tema (opcional)",
-    "copied": "Copiado",
-    "copyJson": "Copiar JSON",
-    "downloadJson": "Descargar archivo JSON",
-    "appliedNote": "Aplicado — {note}",
-    "importFile": "Importar archivo",
-    "close": "Cerrar",
-    "save": "Guardar",
-    "apply": "Aplicar",
-    "clipboardUnavailable": "Portapapeles no disponible",
-    "invalidJson": "JSON no válido",
-    "couldNotReadFile": "No se pudo leer el archivo",
-    "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado.",
-    "resetToDefault": "Restablecer al valor predeterminado",
-    "auto": "Automático",
-    "changeColor": "Cambiar color",
-    "setColor": "Definir color",
-    "resetToAuto": "Restablecer a automático",
-    "density": {
-      "comfortable": "Cómoda",
-      "compact": "Compacta",
-      "spacious": "Espaciosa"
-    },
-    "logo": {
-      "full": "Completo",
-      "short": "Icono",
-      "none": "Ninguno"
-    },
-    "surfaces": {
-      "title": "Superficies",
-      "background": "Fondo",
-      "elevated": "Elevado",
-      "border": "Borde"
-    },
-    "text": {
-      "title": "Texto",
-      "heading": "Encabezado",
-      "body": "Cuerpo",
-      "muted": "Atenuado"
-    },
-    "widgets": {
-      "up": "Subida / alcista",
-      "down": "Bajada / bajista",
-      "grid": "Cuadrícula",
-      "accent": "Acento"
-    },
-    "fonts": {
-      "title": "Fuentes",
-      "sans": "Sans",
-      "mono": "Mono"
     }
   },
   "library": {

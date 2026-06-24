@@ -16,16 +16,16 @@ const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
 const { t } = useI18n()
 
 const modeItems = computed(() => [
-  { value: 'light', label: t('appearance.light'), icon: 'i-lucide-sun' },
-  { value: 'dark', label: t('appearance.dark'), icon: 'i-lucide-moon' },
-  { value: 'system', label: t('appearance.system'), icon: 'i-lucide-monitor' }
+  { value: 'light', label: t('settings.appearance.light'), icon: 'i-lucide-sun' },
+  { value: 'dark', label: t('settings.appearance.dark'), icon: 'i-lucide-moon' },
+  { value: 'system', label: t('settings.appearance.system'), icon: 'i-lucide-monitor' }
 ])
 const radiusItems = (Object.keys(RADII) as (keyof typeof RADII)[]).map(value => ({ value, label: value }))
 const widgetRadiusItems = (Object.keys(WIDGET_RADII) as (keyof typeof WIDGET_RADII)[]).map(value => ({ value, label: value }))
 const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DENSITIES)[]).map(value => ({
-  value, label: t(`appearance.density.${value}`)
+  value, label: t(`settings.appearance.density.${value}`)
 })))
-const logoItems = computed(() => (Object.keys(LOGOS) as (keyof typeof LOGOS)[]).map(value => ({ value, label: t(`appearance.logo.${value}`) })))
+const logoItems = computed(() => (Object.keys(LOGOS) as (keyof typeof LOGOS)[]).map(value => ({ value, label: t(`settings.appearance.logo.${value}`) })))
 // `font` carries the family stack so each option can render in its own typeface.
 const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
 const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
@@ -33,7 +33,7 @@ const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label
 // unsaved/edited state needs a real sentinel value.
 const CUSTOM = '__custom__'
 const presetItems = computed(() => [
-  { value: CUSTOM, label: t('appearance.custom') },
+  { value: CUSTOM, label: t('settings.appearance.custom') },
   ...PRESETS.map(p => ({ value: p.id, label: p.label })),
   ...userThemes.value.map(ut => ({ value: ut.id, label: ut.name }))
 ])
@@ -43,22 +43,22 @@ const presetItems = computed(() => [
 // carry per-mode Nuxt UI defaults; widget colors reuse widgetTheme()'s built-in
 // light/dark defaults so the seed never drifts from what widgets actually get.
 const surfaceFields: { key: keyof Surfaces, label: string, light: string, dark: string }[] = [
-  { key: 'bg', label: t('appearance.surfaces.background'), light: '#ffffff', dark: '#0a0a0a' },
-  { key: 'elevated', label: t('appearance.surfaces.elevated'), light: '#fafafa', dark: '#171717' },
-  { key: 'border', label: t('appearance.surfaces.border'), light: '#e5e5e5', dark: '#262626' }
+  { key: 'bg', label: t('settings.appearance.surfaces.background'), light: '#ffffff', dark: '#0a0a0a' },
+  { key: 'elevated', label: t('settings.appearance.surfaces.elevated'), light: '#fafafa', dark: '#171717' },
+  { key: 'border', label: t('settings.appearance.surfaces.border'), light: '#e5e5e5', dark: '#262626' }
 ]
 // Text by role → Nuxt UI's text scale. Auto seeds from the per-mode default
 // token color (zinc-900/700/500 light, white/zinc-200/400 dark).
 const textFields: { key: keyof TextColors, label: string, light: string, dark: string }[] = [
-  { key: 'heading', label: t('appearance.text.heading'), light: '#18181b', dark: '#ffffff' },
-  { key: 'body', label: t('appearance.text.body'), light: '#3f3f46', dark: '#e4e4e7' },
-  { key: 'muted', label: t('appearance.text.muted'), light: '#71717a', dark: '#a1a1aa' }
+  { key: 'heading', label: t('settings.appearance.text.heading'), light: '#18181b', dark: '#ffffff' },
+  { key: 'body', label: t('settings.appearance.text.body'), light: '#3f3f46', dark: '#e4e4e7' },
+  { key: 'muted', label: t('settings.appearance.text.muted'), light: '#71717a', dark: '#a1a1aa' }
 ]
 const widgetFields: { key: keyof WidgetColors, label: string }[] = [
-  { key: 'up', label: t('appearance.widgets.up') },
-  { key: 'down', label: t('appearance.widgets.down') },
-  { key: 'grid', label: t('appearance.widgets.grid') },
-  { key: 'accent', label: t('appearance.widgets.accent') }
+  { key: 'up', label: t('settings.appearance.widgets.up') },
+  { key: 'down', label: t('settings.appearance.widgets.down') },
+  { key: 'grid', label: t('settings.appearance.widgets.grid') },
+  { key: 'accent', label: t('settings.appearance.widgets.accent') }
 ]
 const widgetDefaults = { light: widgetTheme(false).colors, dark: widgetTheme(true).colors }
 function surfaceFallback(f: { light: string, dark: string }): string {
@@ -131,7 +131,7 @@ async function copyJson() {
     copied.value = true
     setTimeout(() => { copied.value = false }, 1500)
   }
-  catch { ioError.value = t('appearance.clipboardUnavailable') }
+  catch { ioError.value = t('settings.appearance.clipboardUnavailable') }
 }
 function downloadJson() {
   const safe = (ioName.value.trim() || 'nexow-theme').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
@@ -147,12 +147,12 @@ function downloadJson() {
 function parseText() {
   let parsed: unknown
   try { parsed = JSON.parse(ioText.value) }
-  catch { ioError.value = t('appearance.invalidJson'); ioNote.value = ''; return null }
+  catch { ioError.value = t('settings.appearance.invalidJson'); ioNote.value = ''; return null }
   const next = importAppearance(ioText.value)
-  if (!next) { ioError.value = t('appearance.invalidJson'); ioNote.value = ''; return null }
+  if (!next) { ioError.value = t('settings.appearance.invalidJson'); ioNote.value = ''; return null }
   ioError.value = ''
   const bad = countInvalid(parsed)
-  ioNote.value = bad > 0 ? t('appearance.invalidSettingsReset', { count: bad }, bad) : ''
+  ioNote.value = bad > 0 ? t('settings.appearance.invalidSettingsReset', { count: bad }, bad) : ''
   return next
 }
 // Commit the JSON in the box: with a name, save it as a named theme (shown in the
@@ -176,7 +176,7 @@ async function importFile(e: Event) {
   if (!file) return
   let text: string
   try { text = await file.text() }
-  catch { ioError.value = t('appearance.couldNotReadFile'); return }
+  catch { ioError.value = t('settings.appearance.couldNotReadFile'); return }
   ioText.value = text
   if (!ioName.value.trim()) ioName.value = file.name.replace(/\.json$/i, '')
   const next = parseText()
@@ -237,14 +237,14 @@ function customized(section: ResettableSection): boolean {
 <template>
   <div class="p-2">
     <!-- Mode -->
-    <AppearanceSection :title="$t('appearance.mode')">
+    <AppearanceSection :title="$t('settings.appearance.mode')">
       <SegmentedControl
         :model-value="prefs.mode"
         :items="modeItems"
         @update:model-value="setMode($event as 'light' | 'dark' | 'system')"
       />
       <p class="px-1 pt-1.5 text-xs text-dimmed">
-        <i18n-t keypath="appearance.editingTheme" tag="span">
+        <i18n-t keypath="settings.appearance.editingTheme" tag="span">
           <template #theme>
             <span class="font-medium text-muted">{{ activeKey }}</span>
           </template>
@@ -253,7 +253,7 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Theme preset -->
-    <AppearanceSection :title="$t('appearance.theme')">
+    <AppearanceSection :title="$t('settings.appearance.theme')">
       <div class="flex items-center gap-1.5 px-1">
         <USelect v-model="presetModel" :items="presetItems" size="xs" class="flex-1" />
         <UButton
@@ -263,7 +263,7 @@ function customized(section: ResettableSection): boolean {
           color="neutral"
           variant="subtle"
           square
-          :aria-label="$t('appearance.deleteSavedTheme', { name: activeUserTheme.name })"
+          :aria-label="$t('settings.appearance.deleteSavedTheme', { name: activeUserTheme.name })"
           @click="deleteUserTheme(activeUserTheme.id)"
         />
         <UButton
@@ -272,14 +272,14 @@ function customized(section: ResettableSection): boolean {
           color="neutral"
           variant="subtle"
           square
-          :aria-label="$t('appearance.importExportTheme')"
+          :aria-label="$t('settings.appearance.importExportTheme')"
           @click="openExport()"
         />
       </div>
     </AppearanceSection>
 
     <!-- Accent -->
-    <AppearanceSection :title="$t('appearance.accent')" :customized="customized('accent')" @reset="resetSection('accent')">
+    <AppearanceSection :title="$t('settings.appearance.accent')" :customized="customized('accent')" @reset="resetSection('accent')">
       <div class="flex flex-wrap gap-1.5 px-1">
         <UTooltip v-for="name in PALETTES" :key="name" :text="name">
           <button
@@ -293,12 +293,12 @@ function customized(section: ResettableSection): boolean {
           />
         </UTooltip>
         <UPopover>
-          <UTooltip :text="$t('appearance.customColor')">
+          <UTooltip :text="$t('settings.appearance.customColor')">
             <button
               type="button"
               class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
               :class="isCustomAccent ? 'ring-1 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
-              :aria-label="$t('appearance.customAccentColor')"
+              :aria-label="$t('settings.appearance.customAccentColor')"
               :aria-pressed="isCustomAccent"
               :style="isCustomAccent ? { backgroundColor: customHex } : undefined"
             >
@@ -316,7 +316,7 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Neutral (page background, surfaces, borders and text tone) -->
-    <AppearanceSection :title="$t('appearance.neutral')" :customized="customized('neutral')" @reset="resetSection('neutral')">
+    <AppearanceSection :title="$t('settings.appearance.neutral')" :customized="customized('neutral')" @reset="resetSection('neutral')">
       <div class="flex gap-1.5 px-1">
         <UTooltip v-for="name in NEUTRALS" :key="name" :text="name">
           <button
@@ -330,12 +330,12 @@ function customized(section: ResettableSection): boolean {
           />
         </UTooltip>
         <UPopover>
-          <UTooltip :text="$t('appearance.customNeutral')">
+          <UTooltip :text="$t('settings.appearance.customNeutral')">
             <button
               type="button"
               class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
               :class="isCustomNeutral ? 'ring-1 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
-              :aria-label="$t('appearance.customNeutral')"
+              :aria-label="$t('settings.appearance.customNeutral')"
               :aria-pressed="isCustomNeutral"
               :style="isCustomNeutral ? { backgroundColor: neutralCustomHex } : undefined"
             >
@@ -351,16 +351,16 @@ function customized(section: ResettableSection): boolean {
         </UPopover>
       </div>
       <p class="px-1 pt-1.5 text-xs text-dimmed">
-        <i18n-t keypath="appearance.neutralHint" tag="span">
+        <i18n-t keypath="settings.appearance.neutralHint" tag="span">
           <template #target>
-            <span class="text-muted">{{ $t('appearance.neutralHintTarget') }}</span>
+            <span class="text-muted">{{ $t('settings.appearance.neutralHintTarget') }}</span>
           </template>
         </i18n-t>
       </p>
     </AppearanceSection>
 
     <!-- Surfaces -->
-    <AppearanceSection :title="$t('appearance.surfaces.title')" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
+    <AppearanceSection :title="$t('settings.appearance.surfaces.title')" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
       <div
         v-for="f in surfaceFields"
         :key="f.key"
@@ -377,7 +377,7 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Text (Heading / Body / Muted → Nuxt UI's text scale) -->
-    <AppearanceSection :title="$t('appearance.text.title')" :customized="customized('text')" @reset="resetSection('text')">
+    <AppearanceSection :title="$t('settings.appearance.text.title')" :customized="customized('text')" @reset="resetSection('text')">
       <div
         v-for="f in textFields"
         :key="f.key"
@@ -394,10 +394,10 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Radius (app chrome + widgets, independent) -->
-    <AppearanceSection :title="$t('appearance.radius')" :customized="customized('radius')" @reset="resetSection('radius')">
+    <AppearanceSection :title="$t('settings.appearance.radius')" :customized="customized('radius')" @reset="resetSection('radius')">
       <div class="flex flex-col gap-2 px-1">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-sm text-highlighted">{{ $t('appearance.app') }}</span>
+          <span class="text-sm text-highlighted">{{ $t('settings.appearance.app') }}</span>
           <div class="flex items-center gap-2">
             <SegmentedControl
               :model-value="prefs.radius"
@@ -408,7 +408,7 @@ function customized(section: ResettableSection): boolean {
           </div>
         </div>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-sm text-highlighted">{{ $t('appearance.widgetsLabel') }}</span>
+          <span class="text-sm text-highlighted">{{ $t('settings.appearance.widgetsLabel') }}</span>
           <div class="flex items-center gap-2">
             <SegmentedControl
               :model-value="prefs.widgetRadius"
@@ -422,7 +422,7 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Density -->
-    <AppearanceSection :title="$t('appearance.densityTitle')" :customized="customized('density')" @reset="resetSection('density')">
+    <AppearanceSection :title="$t('settings.appearance.densityTitle')" :customized="customized('density')" @reset="resetSection('density')">
       <SegmentedControl
         :model-value="prefs.density"
         :items="densityItems"
@@ -431,7 +431,7 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Logo (header brand: full wordmark / square icon / hidden) -->
-    <AppearanceSection :title="$t('appearance.logoTitle')" :customized="customized('logo')" @reset="resetSection('logo')">
+    <AppearanceSection :title="$t('settings.appearance.logoTitle')" :customized="customized('logo')" @reset="resetSection('logo')">
       <SegmentedControl
         :model-value="prefs.logo"
         :items="logoItems"
@@ -441,11 +441,11 @@ function customized(section: ResettableSection): boolean {
 
     <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). The
          preview lines use font-sans / font-mono so they reflect the live pick. -->
-    <AppearanceSection :title="$t('appearance.fonts.title')" :customized="customized('fonts')" @reset="resetSection('fonts')">
+    <AppearanceSection :title="$t('settings.appearance.fonts.title')" :customized="customized('fonts')" @reset="resetSection('fonts')">
       <div class="flex flex-col gap-2.5 px-1">
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-sm text-highlighted">{{ $t('appearance.fonts.sans') }}</span>
+            <span class="text-sm text-highlighted">{{ $t('settings.appearance.fonts.sans') }}</span>
             <USelect v-model="prefs.fonts.sans" :items="sansItems" size="xs" class="w-40" @update:model-value="touched()">
               <template #item-label="{ item }">
                 <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
@@ -455,7 +455,7 @@ function customized(section: ResettableSection): boolean {
         </div>
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-sm text-highlighted">{{ $t('appearance.fonts.mono') }}</span>
+            <span class="text-sm text-highlighted">{{ $t('settings.appearance.fonts.mono') }}</span>
             <USelect v-model="prefs.fonts.mono" :items="monoItems" size="xs" class="w-40" @update:model-value="touched()">
               <template #item-label="{ item }">
                 <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
@@ -467,7 +467,7 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Widgets -->
-    <AppearanceSection :title="$t('appearance.internalWidgets')" :customized="customized('widgets')" @reset="resetSection('widgets')">
+    <AppearanceSection :title="$t('settings.appearance.internalWidgets')" :customized="customized('widgets')" @reset="resetSection('widgets')">
       <div
         v-for="f in widgetFields"
         :key="f.key"
@@ -484,14 +484,14 @@ function customized(section: ResettableSection): boolean {
     </AppearanceSection>
 
     <!-- Import / export -->
-    <UModal v-model:open="ioOpen" :title="$t('appearance.importExportTheme')">
+    <UModal v-model:open="ioOpen" :title="$t('settings.appearance.importExportTheme')">
       <template #body>
         <div class="flex flex-col gap-2">
           <UInput
             v-model="ioName"
             size="sm"
             icon="i-lucide-tag"
-            :placeholder="$t('appearance.nameToSave')"
+            :placeholder="$t('settings.appearance.nameToSave')"
           />
           <div class="relative">
             <UTextarea
@@ -508,7 +508,7 @@ function customized(section: ResettableSection): boolean {
                 color="neutral"
                 variant="subtle"
                 square
-                :aria-label="copied ? $t('appearance.copied') : $t('appearance.copyJson')"
+                :aria-label="copied ? $t('settings.appearance.copied') : $t('settings.appearance.copyJson')"
                 @click="copyJson()"
               />
               <UButton
@@ -517,19 +517,19 @@ function customized(section: ResettableSection): boolean {
                 color="neutral"
                 variant="subtle"
                 square
-                :aria-label="$t('appearance.downloadJson')"
+                :aria-label="$t('settings.appearance.downloadJson')"
                 @click="downloadJson()"
               />
             </div>
           </div>
           <p v-if="ioError" class="text-xs text-error">{{ ioError }}</p>
-          <p v-else-if="ioNote" class="text-xs text-warning">{{ $t('appearance.appliedNote', { note: ioNote }) }}</p>
+          <p v-else-if="ioNote" class="text-xs text-warning">{{ $t('settings.appearance.appliedNote', { note: ioNote }) }}</p>
         </div>
       </template>
       <template #footer>
         <div class="flex w-full items-center justify-between gap-2">
           <UButton
-            :label="$t('appearance.importFile')"
+            :label="$t('settings.appearance.importFile')"
             icon="i-lucide-upload"
             color="neutral"
             variant="subtle"
@@ -538,9 +538,9 @@ function customized(section: ResettableSection): boolean {
           />
           <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" @change="importFile">
           <div class="flex gap-2">
-            <UButton :label="$t('appearance.close')" color="neutral" variant="ghost" size="sm" @click="ioOpen = false" />
+            <UButton :label="$t('settings.appearance.close')" color="neutral" variant="ghost" size="sm" @click="ioOpen = false" />
             <UButton
-              :label="ioName.trim() ? $t('appearance.save') : $t('appearance.apply')"
+              :label="ioName.trim() ? $t('settings.appearance.save') : $t('settings.appearance.apply')"
               :icon="ioName.trim() ? 'i-lucide-save' : 'i-lucide-check'"
               color="primary"
               size="sm"
