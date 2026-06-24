@@ -29,6 +29,18 @@ function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 }
 
+// Default accent (indigo-500) used when an invalid hex would otherwise poison the
+// OKLCH math. Matches the custom-accent picker's initial value.
+const FALLBACK_HEX = '#6366f1'
+const HEX_RE = /^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
+
+/** Whether `v` is a `#rgb` / `#rrggbb` string we can parse. A half-typed value
+ *  from the hex field or garbage from an imported theme fails this — callers
+ *  reject it before it reaches the ramp math (which would yield `oklch(NaN …)`). */
+export function isHex(v: unknown): v is string {
+  return typeof v === 'string' && HEX_RE.test(v.trim())
+}
+
 /** Convert a `#rrggbb` (or `#rgb`) hex to OKLCH chroma + hue (degrees). */
 export function hexToChromaHue(hex: string): { c: number; h: number } {
   let s = hex.trim().replace(/^#/, '')
@@ -50,9 +62,10 @@ export function hexToChromaHue(hex: string): { c: number; h: number } {
   return { c, h }
 }
 
-/** Synthesise a full 11-stop ramp of `oklch(...)` strings from a single hex. */
+/** Synthesise a full 11-stop ramp of `oklch(...)` strings from a single hex.
+ *  A non-hex input falls back to the default accent so the ramp is never NaN. */
 export function rampFromHex(hex: string): Ramp {
-  const { c, h } = hexToChromaHue(hex)
+  const { c, h } = hexToChromaHue(isHex(hex) ? hex : FALLBACK_HEX)
   const out = {} as Ramp
   for (const shade of SHADES) {
     const chroma = +(c * C_SCALE[shade]).toFixed(4)

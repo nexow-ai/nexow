@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { rampFromHex, paletteRamp, hexToChromaHue, SHADES } from '~/utils/colorRamp'
+import { rampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/colorRamp'
 
 describe('paletteRamp', () => {
   it('maps every shade to the Tailwind color variable', () => {
@@ -36,5 +36,22 @@ describe('rampFromHex', () => {
 
   it('accepts shorthand hex', () => {
     expect(() => rampFromHex('#f00')).not.toThrow()
+  })
+
+  it('falls back to a valid ramp for non-hex input (never NaN)', () => {
+    for (const bad of ['not-a-color', '#zzz', '', '#12']) {
+      const ramp = rampFromHex(bad)
+      expect(JSON.stringify(ramp)).not.toContain('NaN')
+      for (const s of SHADES) expect(ramp[s]).toMatch(/^oklch\([\d.]+ [\d.]+ [\d.]+\)$/)
+    }
+  })
+})
+
+describe('isHex', () => {
+  it('accepts #rgb and #rrggbb (with or without #), rejects everything else', () => {
+    for (const ok of ['#fff', 'fff', '#6366f1', '6366F1']) expect(isHex(ok)).toBe(true)
+    for (const bad of ['#zzz', '#12', 'rgb(0,0,0)', '', '#1234', 42, null, undefined]) {
+      expect(isHex(bad as unknown)).toBe(false)
+    }
   })
 })

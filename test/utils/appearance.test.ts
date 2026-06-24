@@ -18,6 +18,17 @@ describe('buildAppearanceCss', () => {
     expect(buildAppearanceCss(p, 'dark')).not.toContain('var(--color-')
   })
 
+  it('derives the light page background from a non-default neutral (so Neutral applies in light)', () => {
+    const p = defaultAppearance()
+    p.themes.light.neutral = 'stone'
+    const css = buildAppearanceCss(p, 'light')
+    expect(css).toContain('--ui-bg:var(--ui-color-neutral-50);')
+    // Default neutral stays pure white (no derived bg), and an explicit bg wins.
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).toBe('')
+    p.themes.light.surfaces.bg = '#fdf6e3'
+    expect(buildAppearanceCss(p, 'light')).not.toContain('var(--ui-color-neutral-50)')
+  })
+
   it('synthesises an oklch ramp for a custom-hex accent in the active mode', () => {
     const p = defaultAppearance()
     p.themes.dark.accent = { type: 'custom', hex: '#268bd2' }
@@ -65,6 +76,19 @@ describe('mergePrefs', () => {
     expect(merged.themes.light.neutral).toBe('zinc')
     expect(merged.density).toBe('comfortable')
   })
+
+  it('swaps the tagged-union accent wholesale instead of deep-merging it', () => {
+    // palette -> custom must not keep the old `name` alongside the new `hex`.
+    const toCustom = mergePrefs(defaultAppearance(), {
+      themes: { light: { accent: { type: 'custom', hex: '#268bd2' } } }
+    })
+    expect(toCustom.themes.light.accent).toEqual({ type: 'custom', hex: '#268bd2' })
+    // ...and the reverse (custom -> palette) must not keep a stale `hex`.
+    const back = mergePrefs(toCustom, {
+      themes: { light: { accent: { type: 'palette', name: 'green' } } }
+    })
+    expect(back.themes.light.accent).toEqual({ type: 'palette', name: 'green' })
+  })
 })
 
 describe('presets', () => {
@@ -77,6 +101,9 @@ describe('presets', () => {
 
   it('round-trips through export/import', () => {
     const p = applyPreset(defaultAppearance(), 'solarized')
+    // A custom-accent preset over the (palette) default must leave a clean union
+    // — no stale `name` carried over from the default it replaced.
+    expect(p.themes.light.accent).toEqual({ type: 'custom', hex: '#268bd2' })
     const back = importAppearance(exportAppearance(p))
     expect(back).not.toBeNull()
     expect(back!.themes.light.accent).toEqual(p.themes.light.accent)
@@ -86,5 +113,55 @@ describe('presets', () => {
 
   it('returns null for invalid JSON', () => {
     expect(importAppearance('{not json')).toBeNull()
+  })
+})
+
+describe('importAppearance sanitization', () => {
+  it('clamps unknown enums and rejects malformed colors / accent', () => {
+    const dirty = JSON.stringify({
+      version: 99,
+      mode: 'neon',
+      radius: 'huge',
+      widgetRadius: 'chunky',
+      density: 'cozy',
+      fonts: { sans: 'comic', mono: 'wingdings' },
+      themes: {
+        light: { accent: { type: 'palette', name: 'octarine' }, neutral: 'beige', surfaces: { bg: 42, text: '#111111' } },
+        dark: { accent: { type: 'custom', hex: 'not-a-hex' }, widgets: { up: '#00ff00', down: '' } }
+      }
+    })
+    const p = importAppearance(dirty)!
+    expect(p).not.toBeNull()
+    expect(p.version).toBe(1)
+    expect(p.mode).toBe('system')
+    expect(p.radius).toBe('md')
+    expect(p.widgetRadius).toBe('lg')
+    expect(p.density).toBe('comfortable')
+    expect(p.fonts).toEqual({ sans: 'default', mono: 'default' })
+    // Unknown palette name / neutral fall back to the defaults.
+    expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'indigo' })
+    expect(p.themes.light.neutral).toBe('zinc')
+    // A non-string surface is rejected to null; a valid string is kept.
+    expect(p.themes.light.surfaces.bg).toBeNull()
+    expect(p.themes.light.surfaces.text).toBe('#111111')
+    // A non-hex custom accent can't reach the ramp → default accent instead.
+    expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'indigo' })
+    // Valid widget color kept; empty string normalised to null (Auto).
+    expect(p.themes.dark.widgets.up).toBe('#00ff00')
+    expect(p.themes.dark.widgets.down).toBeNull()
+  })
+
+  it('preserves a valid custom-hex accent and known palette / neutral', () => {
+    const clean = JSON.stringify({
+      themes: {
+        light: { accent: { type: 'custom', hex: '#268bd2' }, neutral: 'stone' },
+        dark: { accent: { type: 'palette', name: 'green' }, neutral: 'slate' }
+      }
+    })
+    const p = importAppearance(clean)!
+    expect(p.themes.light.accent).toEqual({ type: 'custom', hex: '#268bd2' })
+    expect(p.themes.light.neutral).toBe('stone')
+    expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
+    expect(p.themes.dark.neutral).toBe('slate')
   })
 })

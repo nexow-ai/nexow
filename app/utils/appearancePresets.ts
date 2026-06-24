@@ -6,7 +6,7 @@
 // resolved prefs as JSON so a user can share a theme.
 
 import {
-  defaultAppearance, mergePrefs, type AppearancePrefs, type ThemeDef
+  mergePrefs, sanitizePrefs, type AppearancePrefs, type ThemeDef
 } from '~/composables/useAppearance'
 
 export interface AppearancePreset {
@@ -87,12 +87,12 @@ export function exportAppearance(prefs: AppearancePrefs): string {
   return JSON.stringify(prefs, null, 2)
 }
 
-/** Parse + sanitise imported JSON by merging it over the defaults. Returns null
- *  when the text isn't valid JSON. */
+/** Parse + sanitise imported JSON. Returns null when the text isn't valid JSON;
+ *  unknown or invalid fields inside are clamped to defaults by sanitizePrefs (so
+ *  e.g. a bad radius can't inject `undefined` into the CSS, nor a bad hex NaN). */
 export function importAppearance(text: string): AppearancePrefs | null {
   try {
-    const parsed = JSON.parse(text)
-    const next = mergePrefs(defaultAppearance(), parsed)
+    const next = sanitizePrefs(JSON.parse(text))
     next.activePreset = null
     return next
   }
