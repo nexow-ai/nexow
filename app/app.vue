@@ -15,7 +15,7 @@ useAppShortcuts()
     <div class="flex h-full bg-default text-default">
       <!-- App column: header + canvas. Shrinks when the side panel expands. -->
       <div class="flex min-w-0 flex-1 flex-col">
-        <HeaderAppHeader />
+        <HeaderBar />
 
         <main class="relative flex-1 overflow-hidden">
           <!-- Horizontal track of screens; slides like OS workspaces. -->
@@ -32,7 +32,7 @@ useAppShortcuts()
               class="h-full shrink-0"
               :style="{ width: `${100 / count}%` }"
             >
-              <DashboardDashboardCanvas :dashboard="d" />
+              <DashboardCanvas :dashboard="d" />
             </section>
           </div>
         </main>
@@ -40,10 +40,10 @@ useAppShortcuts()
 
       <!-- In-flow side panels (push the app column, no overlay). -->
       <SidebarConnectorsPanel />
-      <LibraryWidgetLibraryPanel />
+      <LibraryPanel />
       <SidebarAccountPanel />
       <SidebarCommunityPanel />
-      <SettingsSettingsPanel />
+      <SettingsPanel />
     </div>
   </UApp>
 </template>

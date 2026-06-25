@@ -122,10 +122,10 @@ watch(tab, () => { recording.value = null })
              UModal (Teleport) whose unmount mid-switch crashes Vue, and keeping
              them mounted also preserves scroll position. -->
         <!-- General -->
-        <SettingsGeneralSettings v-show="tab === 'general'" />
+        <SettingsGeneral v-show="tab === 'general'" />
 
         <!-- Appearance -->
-        <SettingsAppearanceSettings v-show="tab === 'appearance'" />
+        <SettingsAppearance v-show="tab === 'appearance'" />
 
         <!-- Shortcuts -->
         <div v-show="tab === 'shortcuts'" class="p-2">

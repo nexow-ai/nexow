@@ -6,8 +6,8 @@ import { useSettings } from '~/composables/useSettings'
 // The tab bodies have their own suites; stub them so this suite covers the
 // panel's header, tab bar and open/close chrome.
 const stubs = {
-  SettingsGeneralSettings: true,
-  SettingsAppearanceSettings: true,
+  SettingsGeneral: true,
+  SettingsAppearance: true,
   UiConfirmModal: true
 }
 
@@ -22,8 +22,8 @@ describe('SettingsPanel', () => {
 
   it('keeps the general and appearance bodies mounted (v-show tabs)', async () => {
     const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
-    expect(wrapper.findComponent({ name: 'SettingsGeneralSettings' }).exists()).toBe(true)
-    expect(wrapper.findComponent({ name: 'SettingsAppearanceSettings' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'SettingsGeneral' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'SettingsAppearance' }).exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {
