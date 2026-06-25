@@ -24,13 +24,18 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'prev-screen', label: 'Previous screen', group: 'Screens', defaultCombo: 'meta_arrowleft' },
   { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
 
+  { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'p' },
   { id: 'toggle-library', label: 'Widget library', group: 'Panels', defaultCombo: 'b' },
+  { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
+  { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
 ]
 
+// `key` is a stable i18n lookup id (settings.shortcuts.fixed.<key>); `label` is
+// the English fallback / inline doc. SettingsPanel renders the translated label.
 export const FIXED_SHORTCUTS = [
-  { label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
-  { label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
+  { key: 'screen-1-9', label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
+  { key: 'submit-prompt', label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
 ] as const
 
 const KEY_DISPLAY: Record<string, string> = {

@@ -1,9 +1,12 @@
-// Client wrapper around the /api/links/generate streaming route. Mirrors
-// useWidgetAI but generates a Link module (exports connect(ctx)) instead of a
-// widget. Reuses sanitizeCode and the /api/widgets/title route.
+// Client wrapper around Link codegen. Mirrors useWidgetAI but generates a Link
+// module (exports connect(ctx)) instead of a widget. Routes through the shared
+// transport (useAnthropicStream) so it honors private vs platform mode too.
 
 import { ref } from 'vue'
 import { sanitizeCode } from '~/composables/useWidgetAI'
+import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/utils/linkContract'
+import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
+import { useApiKey } from '~/composables/useApiKey'
 
 /** Context about one endpoint widget, so the model knows what it emits/accepts. */
 export interface LinkEndpointInfo {
@@ -21,6 +24,7 @@ export interface LinkGenerateInput {
 }
 
 export function useLinkAI() {
+  const { model } = useApiKey()
   const generating = ref(false)
   const streamedCode = ref('')
   const error = ref<string | null>(null)
@@ -30,26 +34,24 @@ export function useLinkAI() {
     streamedCode.value = ''
     error.value = null
     try {
-      const res = await fetch('/api/links/generate', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input)
+      const raw = await streamCompletion({
+        model: model.value,
+        maxTokens: 64000,
+        thinking: true,
+        system: LINK_CONTRACT_PROMPT,
+        userContent: buildLinkPrompt({
+          prompt: input.prompt,
+          bidirectional: input.bidirectional,
+          previousCode: input.previousCode,
+          history: input.history,
+          source: { code: input.source.code, history: input.source.history },
+          target: { code: input.target.code, history: input.target.history }
+        }),
+        endpoint: '/api/links/generate',
+        body: input,
+        onText: (full) => { streamedCode.value = full }
       })
-      if (!res.ok || !res.body) {
-        const text = await res.text().catch(() => '')
-        throw new Error(text || `Generation failed (${res.status})`)
-      }
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        streamedCode.value = buffer
-      }
-      buffer += decoder.decode()
-      const code = sanitizeCode(buffer)
+      const code = sanitizeCode(raw)
       streamedCode.value = code
       return code
     } catch (e) {
@@ -57,24 +59,6 @@ export function useLinkAI() {
       throw e
     } finally {
       generating.value = false
-    }
-  }
-
-  /** Short human title for a Link, derived from its prompt (empty on failure). */
-  async function generateTitle(prompt: string): Promise<string> {
-    const text = prompt.trim()
-    if (!text) return ''
-    try {
-      const res = await fetch('/api/widgets/title', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ prompt: text })
-      })
-      if (!res.ok) return ''
-      const data = (await res.json()) as { title?: string }
-      return (data.title ?? '').trim()
-    } catch {
-      return ''
     }
   }
 

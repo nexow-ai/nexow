@@ -1,8 +1,8 @@
 // useInlineRename — the shared state machine behind the "double-click a label to
 // rename it" interaction. It replaces the hand-rolled editing/draft/inputRef +
 // focus-and-select + commit-on-enter/blur, cancel-on-esc logic that was copied
-// into WidgetBox.vue (widget title), AppHeader.vue (screen tab rename) and
-// WidgetLibraryPanel.vue (row rename).
+// into WidgetBox.vue (widget title), HeaderBar.vue (screen tab rename) and
+// LibraryPanel.vue (row rename).
 //
 // `onCommit` receives the trimmed, non-empty value when the user confirms a
 // rename. Empty/whitespace-only drafts are dropped (no commit), matching the

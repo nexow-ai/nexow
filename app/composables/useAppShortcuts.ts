@@ -10,7 +10,10 @@ export function useAppShortcuts() {
     undo,
     redo
   } = useDashboards()
+  const { connectorsOpen } = useConnectorsPanel()
   const { libraryOpen } = useWidgetLibrary()
+  const { accountOpen } = useAccount()
+  const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
   const { toggleMode } = useAppearance()
@@ -40,7 +43,10 @@ export function useAppShortcuts() {
       const idx = activeIndex.value
       if (idx < dashboards.value.length - 1) goTo(idx + 1)
     },
+    'toggle-connectors': () => { connectorsOpen.value = !connectorsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
+    'toggle-account': () => { accountOpen.value = !accountOpen.value },
+    'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
   }
 

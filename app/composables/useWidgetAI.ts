@@ -1,6 +1,11 @@
-// Client wrapper around the /api/widgets/generate streaming route.
+// Client wrapper around widget codegen. Routes through the shared transport
+// (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
+// straight to Anthropic with the user's own key (private mode).
 
 import { ref } from 'vue'
+import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt } from '~/utils/widgetContract'
+import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
+import { useApiKey } from '~/composables/useApiKey'
 
 export interface GenerateInput {
   prompt: string
@@ -19,6 +24,7 @@ export function sanitizeCode(raw: string): string {
 }
 
 export function useWidgetAI() {
+  const { model } = useApiKey()
   const generating = ref(false)
   const streamedCode = ref('')
   const error = ref<string | null>(null)
@@ -29,26 +35,17 @@ export function useWidgetAI() {
     streamedCode.value = ''
     error.value = null
     try {
-      const res = await fetch('/api/widgets/generate', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input)
+      const raw = await streamCompletion({
+        model: model.value,
+        maxTokens: 64000,
+        thinking: true,
+        system: WIDGET_CONTRACT_PROMPT,
+        userContent: buildGenerationPrompt(input),
+        endpoint: '/api/widgets/generate',
+        body: input,
+        onText: (full) => { streamedCode.value = full }
       })
-      if (!res.ok || !res.body) {
-        const text = await res.text().catch(() => '')
-        throw new Error(text || `Generation failed (${res.status})`)
-      }
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        streamedCode.value = buffer
-      }
-      buffer += decoder.decode()
-      const code = sanitizeCode(buffer)
+      const code = sanitizeCode(raw)
       streamedCode.value = code
       return code
     } catch (e) {
@@ -56,28 +53,6 @@ export function useWidgetAI() {
       throw e
     } finally {
       generating.value = false
-    }
-  }
-
-  /**
-   * Ask the server for a short, human title derived from a widget's prompt.
-   * Returns an empty string (never throws) so auto-naming can fail silently and
-   * leave the default title in place.
-   */
-  async function generateTitle(prompt: string): Promise<string> {
-    const text = prompt.trim()
-    if (!text) return ''
-    try {
-      const res = await fetch('/api/widgets/title', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ prompt: text })
-      })
-      if (!res.ok) return ''
-      const data = (await res.json()) as { title?: string }
-      return (data.title ?? '').trim()
-    } catch {
-      return ''
     }
   }
 

@@ -1,0 +1,220 @@
+<script setup lang="ts">
+// The General tab body: app language (i18n) and the AI provider mode.
+//
+// "Private" mode lets the user run codegen with their own Anthropic key, straight
+// from the browser (see useApiKey / useAnthropicStream). "Platform" mode (use the
+// host's keys) is gated behind sign-in, which doesn't exist yet — shown disabled.
+
+import { CODEGEN_MODELS } from '~/utils/models'
+
+const { locale, locales, setLocale } = useI18n()
+const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
+
+// --- language ---
+const localeItems = computed(() =>
+  (locales.value as { code: string, name?: string }[]).map(l => ({ label: l.name ?? l.code, value: l.code }))
+)
+const selectedLocale = computed({
+  get: () => locale.value,
+  set: (code: string) => { setLocale(code as typeof locale.value) }
+})
+
+// --- model ---
+const modelItems = CODEGEN_MODELS.map(m => ({ label: m.label, value: m.id }))
+const selectedModel = computed({
+  get: () => model.value,
+  set: (id: string) => { setModel(id) }
+})
+const modelHint = computed(() => CODEGEN_MODELS.find(m => m.id === model.value)?.hint ?? '')
+
+// --- AI key ---
+const keyDraft = ref('')
+const busy = ref(false)
+const testState = ref<'idle' | 'ok' | 'fail'>('idle')
+const testError = ref('')
+const justSaved = ref(false)
+
+// Mirror the stored key (it's the user's own, already in this browser's
+// IndexedDB) into the field so a saved key renders as dots instead of looking
+// empty after a refresh. Hydration is async; the !keyDraft guard avoids
+// clobbering anything the user is mid-typing.
+watch(apiKey, (val) => { if (val && !keyDraft.value) keyDraft.value = val }, { immediate: true })
+
+watch(keyDraft, () => { testState.value = 'idle'; testError.value = '' })
+
+// Nothing to save when the field is empty or matches the stored key verbatim.
+const canSave = computed(() => {
+  const v = keyDraft.value.trim()
+  return !!v && v !== apiKey.value
+})
+
+async function save() {
+  busy.value = true
+  try {
+    await setKey(keyDraft.value)
+    // Keep the (trimmed) key in the field so it stays shown as dots.
+    keyDraft.value = keyDraft.value.trim()
+    justSaved.value = true
+    setTimeout(() => { justSaved.value = false }, 1500)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function clear() {
+  busy.value = true
+  try {
+    await clearKey()
+    keyDraft.value = ''
+    testState.value = 'idle'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function test() {
+  busy.value = true
+  testState.value = 'idle'
+  testError.value = ''
+  try {
+    await validateKey(keyDraft.value.trim() || undefined)
+    testState.value = 'ok'
+  } catch (e) {
+    testState.value = 'fail'
+    testError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="p-2">
+    <!-- Language -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.language.title') }}</div>
+      <div class="px-1">
+        <USelect v-model="selectedLocale" :items="localeItems" size="xs" class="w-full" />
+        <p class="pt-1.5 text-xs text-dimmed">{{ $t('settings.general.language.hint') }}</p>
+      </div>
+    </section>
+
+    <!-- AI provider -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.ai.title') }}</div>
+
+      <!-- Mode selector -->
+      <div class="flex flex-col gap-1 px-1">
+        <button
+          type="button"
+          class="flex items-start gap-2 rounded-md border px-2 py-1.5 text-left transition-colors"
+          :class="mode === 'private' ? 'border-primary bg-primary/5' : 'border-default hover:bg-elevated'"
+          @click="setMode('private')"
+        >
+          <UIcon
+            :name="mode === 'private' ? 'i-lucide-circle-check' : 'i-lucide-circle'"
+            class="mt-0.5 size-4 shrink-0"
+            :class="mode === 'private' ? 'text-primary' : 'text-dimmed'"
+          />
+          <span class="flex flex-col">
+            <span class="text-sm text-highlighted">{{ $t('settings.general.ai.modePrivate') }}</span>
+            <span class="text-xs text-muted">{{ $t('settings.general.ai.modePrivateHint') }}</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled
+          class="flex items-start gap-2 rounded-md border border-dashed border-default px-2 py-1.5 text-left opacity-60"
+        >
+          <UIcon name="i-lucide-circle" class="mt-0.5 size-4 shrink-0 text-dimmed" />
+          <span class="flex flex-col">
+            <span class="text-sm text-muted">{{ $t('settings.general.ai.modePlatform') }}</span>
+            <span class="text-xs text-dimmed">{{ $t('settings.general.ai.modePlatformSoon') }}</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- Model + key entry (private mode only) -->
+      <div v-if="mode === 'private'" class="mt-2 flex flex-col gap-2 px-1">
+        <label class="text-xs font-medium text-muted" for="anthropic-model">
+          {{ $t('settings.general.ai.modelLabel') }}
+        </label>
+        <USelect id="anthropic-model" v-model="selectedModel" :items="modelItems" size="xs" class="w-full" />
+        <p class="-mt-1 text-xs text-dimmed">{{ modelHint }}</p>
+
+        <label class="mt-1 text-xs font-medium text-muted" for="anthropic-key">
+          {{ $t('settings.general.ai.keyLabel') }}
+        </label>
+        <UInput
+          id="anthropic-key"
+          v-model="keyDraft"
+          type="password"
+          autocomplete="off"
+          :placeholder="$t('settings.general.ai.keyPlaceholder')"
+          size="xs"
+          class="w-full font-mono"
+        />
+
+        <div class="flex flex-wrap items-center gap-1">
+          <UButton
+            :label="$t('settings.general.ai.save')"
+            icon="i-lucide-check"
+            size="xs"
+            color="primary"
+            variant="solid"
+            :loading="busy"
+            :disabled="!canSave"
+            @click="save"
+          />
+          <UButton
+            :label="$t('settings.general.ai.test')"
+            icon="i-lucide-plug"
+            size="xs"
+            color="neutral"
+            variant="subtle"
+            :loading="busy"
+            :disabled="!keyDraft.trim() && !hasKey"
+            @click="test"
+          />
+          <UButton
+            v-if="hasKey"
+            :label="$t('settings.general.ai.clear')"
+            icon="i-lucide-trash-2"
+            size="xs"
+            color="error"
+            variant="ghost"
+            :disabled="busy"
+            @click="clear"
+          />
+        </div>
+
+        <!-- Status line -->
+        <p v-if="justSaved" class="flex items-center gap-1 text-xs text-primary">
+          <UIcon name="i-lucide-check" class="size-3.5" /> {{ $t('settings.general.ai.saved') }}
+        </p>
+        <p v-else-if="testState === 'ok'" class="flex items-center gap-1 text-xs text-success">
+          <UIcon name="i-lucide-circle-check" class="size-3.5" /> {{ $t('settings.general.ai.testOk') }}
+        </p>
+        <p v-else-if="testState === 'fail'" class="flex items-center gap-1 text-xs text-error">
+          <UIcon name="i-lucide-circle-x" class="size-3.5 shrink-0" />
+          <span>{{ $t('settings.general.ai.testFail') }}<template v-if="testError">: {{ testError }}</template></span>
+        </p>
+        <p v-else-if="hasKey" class="flex items-center gap-1 text-xs text-muted">
+          <UIcon name="i-lucide-key-round" class="size-3.5" /> {{ $t('settings.general.ai.stored') }}
+        </p>
+
+        <p class="text-xs text-dimmed">{{ $t('settings.general.ai.privacyNote') }}</p>
+        <a
+          href="https://console.anthropic.com/settings/keys"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex w-fit items-center gap-1 text-xs text-primary hover:underline"
+        >
+          {{ $t('settings.general.ai.getKey') }}
+          <UIcon name="i-lucide-external-link" class="size-3" />
+        </a>
+      </div>
+    </section>
+  </div>
+</template>

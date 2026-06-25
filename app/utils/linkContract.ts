@@ -1,5 +1,5 @@
 // The Link contract — shared between the AI codegen (server system prompt) and
-// the client runtime loader (LinkRuntime.vue / the sandbox 'link' mode).
+// the client runtime loader (LinksRuntime.vue / the sandbox 'link' mode).
 //
 // A Link is an ES module that exports `connect(ctx)`. It runs in a sandboxed
 // iframe with NO DOM and NO data access — only four wires between two widgets

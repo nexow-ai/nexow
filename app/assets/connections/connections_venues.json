@@ -1,0 +1,268 @@
+{
+
+  "venues": [
+    {
+      "id": "interactive_brokers",
+      "name": "Interactive Brokers",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["global"],
+      "connectivity": ["rest", "fix", "websocket"],
+      "asset_classes": ["equities", "indices", "fixed_income", "fx", "commodities", "crypto", "volatility"],
+      "instrument_types": ["spot", "future", "option", "bond", "etp", "cfd"],
+      "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. TWS/Gateway socket API plus Web API and FIX."
+    },
+    {
+      "id": "alpaca",
+      "name": "Alpaca",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["US", "global"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["equities", "crypto"],
+      "instrument_types": ["spot", "option", "etp"],
+      "instrument_types_notes": "Index exposure only via equity ETFs (etp).",
+      "notes": "API-first; best developer experience and paper-trading sandbox. US equities/options/crypto."
+    },
+    {
+      "id": "tradier",
+      "name": "Tradier",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["US"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["equities"],
+      "instrument_types": ["spot", "option", "etp"],
+      "notes": "Cloud brokerage focused on US equities and options."
+    },
+    {
+      "id": "tastytrade",
+      "name": "tastytrade",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["US"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["equities", "indices", "commodities", "volatility", "crypto"],
+      "instrument_types": ["spot", "option", "future", "etp"],
+      "notes": "Options- and futures-centric. Futures give it commodities/indices/volatility exposure."
+    },
+    {
+      "id": "charles_schwab",
+      "name": "Charles Schwab (Trader API, ex-TD Ameritrade)",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["US"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["equities", "fixed_income"],
+      "instrument_types": ["spot", "option", "bond", "etp"],
+      "notes": "Migrated from the TD Ameritrade API; OAuth 2.0. High third-party developer usage."
+    },
+    {
+      "id": "tradestation",
+      "name": "TradeStation",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["US"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["equities", "indices", "commodities", "crypto", "volatility"],
+      "instrument_types": ["spot", "option", "future", "etp"],
+      "notes": "Equities + listed futures + crypto."
+    },
+    {
+      "id": "tradovate",
+      "name": "Tradovate",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["US"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["commodities", "indices", "fixed_income", "fx", "volatility"],
+      "instrument_types": ["future"],
+      "notes": "Futures-only broker; the underlying class depends on the contract (CME/CBOT/NYMEX/COMEX)."
+    },
+    {
+      "id": "oanda",
+      "name": "OANDA",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["global"],
+      "connectivity": ["rest", "fix", "websocket"],
+      "asset_classes": ["fx", "indices", "commodities", "fixed_income"],
+      "instrument_types": ["spot", "cfd"],
+      "notes": "FX spot plus CFDs on indices/commodities/bonds. High rate limits; strong for FX quants."
+    },
+    {
+      "id": "robinhood",
+      "name": "Robinhood",
+      "venue_type": "broker",
+      "access": "both",
+      "region": ["US"],
+      "connectivity": ["rest"],
+      "asset_classes": ["equities", "crypto"],
+      "instrument_types": ["spot", "option", "etp"],
+      "notes": "Expanding official API (crypto trading API plus equities). Confirm current endpoint scope before relying on it."
+    },
+    {
+      "id": "cme_group",
+      "name": "CME Group",
+      "venue_type": "exchange",
+      "access": "both",
+      "region": ["global"],
+      "connectivity": ["fix", "rest", "websocket"],
+      "asset_classes": ["commodities", "fixed_income", "fx", "indices", "volatility"],
+      "instrument_types": ["future", "option"],
+      "notes": "Direct market data available; execution (iLink/FIX) is intermediated through an FCM/broker, not a retail self-serve key."
+    },
+    {
+      "id": "coinbase",
+      "name": "Coinbase (Advanced Trade)",
+      "venue_type": "exchange",
+      "access": "both",
+      "region": ["US", "global"],
+      "connectivity": ["rest", "websocket", "fix"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["spot"],
+      "notes": "US-regulated spot crypto."
+    },
+    {
+      "id": "kraken",
+      "name": "Kraken",
+      "venue_type": "exchange",
+      "access": "both",
+      "region": ["global"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["spot", "future", "perpetual"],
+      "notes": "Spot plus Kraken Futures (dated + perpetual)."
+    },
+    {
+      "id": "binance",
+      "name": "Binance",
+      "venue_type": "exchange",
+      "access": "both",
+      "region": ["global_ex_us"],
+      "connectivity": ["rest", "websocket", "fix"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["spot", "perpetual", "future", "option"],
+      "notes": "Deepest crypto liquidity. US users restricted; treat region carefully in the filter."
+    },
+    {
+      "id": "bybit",
+      "name": "Bybit",
+      "venue_type": "exchange",
+      "access": "both",
+      "region": ["global_ex_us"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["spot", "perpetual", "future", "option"]
+    },
+    {
+      "id": "okx",
+      "name": "OKX",
+      "venue_type": "exchange",
+      "access": "both",
+      "region": ["global_ex_us"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["spot", "perpetual", "future", "option"]
+    },
+    {
+      "id": "deribit",
+      "name": "Deribit",
+      "venue_type": "exchange",
+      "access": "both",
+      "region": ["global_ex_us"],
+      "connectivity": ["rest", "websocket", "fix"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["option", "perpetual", "future"],
+      "notes": "Dominant venue for crypto options; key for derivatives/vol quants."
+    },
+    {
+      "id": "kalshi",
+      "name": "Kalshi",
+      "venue_type": "prediction_exchange",
+      "access": "both",
+      "region": ["US"],
+      "connectivity": ["rest", "websocket", "fix"],
+      "asset_classes": ["prediction_markets", "crypto"],
+      "instrument_types": ["event_contract", "perpetual"],
+      "notes": "CFTC-regulated. Event contracts via REST/WS/FIX; recently added margin perpetual futures. FIX 4.4 eases integration for firms with existing infra."
+    },
+    {
+      "id": "polymarket",
+      "name": "Polymarket",
+      "venue_type": "dex",
+      "access": "both",
+      "region": ["on_chain", "global_ex_us"],
+      "connectivity": ["rest", "websocket", "on_chain"],
+      "asset_classes": ["prediction_markets"],
+      "instrument_types": ["event_contract"],
+      "notes": "On-chain CLOB (Polygon). Largest prediction volume. WebSocket order/market channels; US access restricted."
+    },
+    {
+      "id": "predictit",
+      "name": "PredictIt",
+      "venue_type": "prediction_exchange",
+      "access": "market_data",
+      "region": ["US"],
+      "connectivity": ["rest"],
+      "asset_classes": ["prediction_markets"],
+      "instrument_types": ["event_contract"],
+      "notes": "Read-only public data API; NO trading endpoint. Political markets."
+    },
+    {
+      "id": "limitless",
+      "name": "Limitless",
+      "venue_type": "dex",
+      "access": "both",
+      "region": ["on_chain"],
+      "connectivity": ["rest", "on_chain"],
+      "asset_classes": ["prediction_markets"],
+      "instrument_types": ["event_contract"],
+      "notes": "Newer on-chain prediction venue with API; smaller but growing. Verify liquidity before integrating."
+    },
+    {
+      "id": "polygon_io",
+      "name": "Polygon.io",
+      "venue_type": "data_provider",
+      "access": "market_data",
+      "region": ["US", "global"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["equities", "indices", "fx", "crypto"],
+      "instrument_types": ["spot", "option", "etp"],
+      "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds."
+    },
+    {
+      "id": "databento",
+      "name": "Databento",
+      "venue_type": "data_provider",
+      "access": "market_data",
+      "region": ["global"],
+      "connectivity": ["rest"],
+      "asset_classes": ["equities", "indices", "commodities", "fixed_income", "fx"],
+      "instrument_types": ["future", "option", "spot"],
+      "notes": "Normalized historical + live market data, incl. full CME depth. Execution not provided."
+    },
+    {
+      "id": "ccxt",
+      "name": "CCXT",
+      "venue_type": "aggregator",
+      "access": "both",
+      "region": ["global"],
+      "connectivity": ["rest", "websocket"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["spot", "perpetual", "future", "option"],
+      "notes": "Open-source unifying library over 100+ crypto exchanges. Consider as an abstraction layer rather than a single venue."
+    },
+    {
+      "id": "dome",
+      "name": "Dome / FinFeedAPI",
+      "venue_type": "aggregator",
+      "access": "market_data",
+      "region": ["global"],
+      "connectivity": ["rest"],
+      "asset_classes": ["prediction_markets"],
+      "instrument_types": ["event_contract"],
+      "notes": "Unified data API across prediction venues (Polymarket, Kalshi, Manifold, Myriad). Useful for a single prediction-markets data feed."
+    }
+  ]
+}

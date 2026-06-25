@@ -1,0 +1,63 @@
+<script setup lang="ts">
+// The library side panel shell: header, the Widgets / Groups / Links tab bar, and
+// the active tab body. Each tab (LibraryWidgetsTab / LibraryGroupsTab /
+// LibraryLinksTab) owns its own data + actions; this file only loads the persisted
+// stores when the panel opens and switches between them.
+const { libraryOpen, loadLibrary } = useWidgetLibrary()
+const { loadGroupLibrary } = useGroupLibrary()
+const { load: loadLinks } = useLinks()
+const { t } = useI18n()
+
+const tab = ref<'widgets' | 'groups' | 'links'>('widgets')
+const tabItems = computed(() => [
+  { value: 'widgets', label: t('library.tabWidgets') },
+  { value: 'groups', label: t('library.tabGroups') },
+  { value: 'links', label: t('library.tabLinks') }
+])
+
+// Refresh every persisted store whenever the panel is opened.
+watch(libraryOpen, (v) => {
+  if (v) {
+    void loadLibrary()
+    void loadGroupLibrary()
+    void loadLinks()
+  }
+})
+</script>
+
+<template>
+  <aside
+    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
+    :class="libraryOpen ? 'w-80 border-l border-default' : 'w-0'"
+  >
+    <div class="flex h-full w-80 flex-col">
+      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-library" class="size-4 text-muted" />
+          <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>
+        </div>
+        <UButton
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('library.close')"
+          @click="libraryOpen = false"
+        />
+      </header>
+
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <UiSegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+      </div>
+
+      <!-- Active tab body. Each tab reads the shared stores loaded above. -->
+      <div class="min-h-0 flex-1 overflow-y-auto p-2">
+        <LibraryWidgetsTab v-if="tab === 'widgets'" />
+        <LibraryGroupsTab v-else-if="tab === 'groups'" />
+        <LibraryLinksTab v-else />
+      </div>
+    </div>
+  </aside>
+</template>
