@@ -44,6 +44,25 @@ describe('useApiKey', () => {
     expect(useApiKey().mode.value).toBe('private')
   })
 
+  it('defaults to Opus and persists valid model changes, ignoring unknown ids', async () => {
+    const { useApiKey } = await freshModule()
+    const api = useApiKey()
+    expect(api.model.value).toBe('claude-opus-4-8')
+
+    api.setModel('claude-sonnet-4-6')
+    expect(api.model.value).toBe('claude-sonnet-4-6')
+    expect(localStorage.getItem('nexow-ai-model')).toBe('claude-sonnet-4-6')
+
+    api.setModel('not-a-real-model')
+    expect(api.model.value).toBe('claude-sonnet-4-6')
+  })
+
+  it('restores a previously saved model on first use', async () => {
+    localStorage.setItem('nexow-ai-model', 'claude-haiku-4-5')
+    const { useApiKey } = await freshModule()
+    expect(useApiKey().model.value).toBe('claude-haiku-4-5')
+  })
+
   it('trims, stores, and clears the key; hasKey tracks state', async () => {
     const { useApiKey } = await freshModule()
     const api = useApiKey()

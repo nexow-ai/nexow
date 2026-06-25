@@ -12,14 +12,17 @@
 
 import { ref, computed } from 'vue'
 import { TITLE_MODEL } from '~/utils/titleContract'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/utils/models'
 import { getSecret, setSecret, deleteSecret } from '~/utils/settingsDb'
 
 export type AiMode = 'platform' | 'private'
 
 const MODE_KEY = 'nexow-ai-mode'
+const MODEL_KEY = 'nexow-ai-model'
 const SECRET_NAME = 'anthropic'
 
 const _mode = ref<AiMode>('platform')
+const _model = ref<string>(DEFAULT_CODEGEN_MODEL)
 const _apiKey = ref('')
 let _initialized = false
 
@@ -35,6 +38,8 @@ export function useApiKey() {
     _initialized = true
     const savedMode = localStorage.getItem(MODE_KEY)
     if (savedMode === 'private' || savedMode === 'platform') _mode.value = savedMode
+    const savedModel = localStorage.getItem(MODEL_KEY)
+    if (savedModel && isCodegenModel(savedModel)) _model.value = savedModel
     getSecret(SECRET_NAME).then((v) => { if (v) _apiKey.value = v }).catch(() => {})
   }
 
@@ -43,6 +48,12 @@ export function useApiKey() {
   function setMode(m: AiMode) {
     _mode.value = m
     if (import.meta.client) localStorage.setItem(MODE_KEY, m)
+  }
+
+  function setModel(m: string) {
+    if (!isCodegenModel(m)) return
+    _model.value = m
+    if (import.meta.client) localStorage.setItem(MODEL_KEY, m)
   }
 
   async function setKey(key: string): Promise<void> {
@@ -70,5 +81,5 @@ export function useApiKey() {
     })
   }
 
-  return { mode: _mode, apiKey: _apiKey, hasKey, setMode, setKey, clearKey, validateKey }
+  return { mode: _mode, model: _model, apiKey: _apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey }
 }

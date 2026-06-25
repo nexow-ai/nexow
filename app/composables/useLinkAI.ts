@@ -6,6 +6,7 @@ import { ref } from 'vue'
 import { sanitizeCode } from '~/composables/useWidgetAI'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/utils/linkContract'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
+import { useApiKey } from '~/composables/useApiKey'
 
 /** Context about one endpoint widget, so the model knows what it emits/accepts. */
 export interface LinkEndpointInfo {
@@ -23,6 +24,7 @@ export interface LinkGenerateInput {
 }
 
 export function useLinkAI() {
+  const { model } = useApiKey()
   const generating = ref(false)
   const streamedCode = ref('')
   const error = ref<string | null>(null)
@@ -33,7 +35,7 @@ export function useLinkAI() {
     error.value = null
     try {
       const raw = await streamCompletion({
-        model: 'claude-opus-4-8',
+        model: model.value,
         maxTokens: 64000,
         thinking: true,
         system: LINK_CONTRACT_PROMPT,

@@ -165,6 +165,8 @@
         "modePrivateHint": "Runs in your browser. Your key goes straight to Anthropic and never touches our servers.",
         "modePlatform": "Platform keys",
         "modePlatformSoon": "Sign in — coming soon",
+        "modelLabel": "Model",
+        "modelHint": "The Claude model used to generate widgets and links.",
         "keyLabel": "Anthropic API key",
         "keyPlaceholder": "sk-ant-…",
         "save": "Save",

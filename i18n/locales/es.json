@@ -165,6 +165,8 @@
         "modePrivateHint": "Se ejecuta en tu navegador. Tu clave va directamente a Anthropic y nunca pasa por nuestros servidores.",
         "modePlatform": "Claves de la plataforma",
         "modePlatformSoon": "Iniciar sesión — próximamente",
+        "modelLabel": "Modelo",
+        "modelHint": "El modelo de Claude usado para generar widgets y enlaces.",
         "keyLabel": "Clave de API de Anthropic",
         "keyPlaceholder": "sk-ant-…",
         "save": "Guardar",

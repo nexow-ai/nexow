@@ -5,6 +5,7 @@
 import { ref } from 'vue'
 import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt } from '~/utils/widgetContract'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
+import { useApiKey } from '~/composables/useApiKey'
 
 export interface GenerateInput {
   prompt: string
@@ -23,6 +24,7 @@ export function sanitizeCode(raw: string): string {
 }
 
 export function useWidgetAI() {
+  const { model } = useApiKey()
   const generating = ref(false)
   const streamedCode = ref('')
   const error = ref<string | null>(null)
@@ -34,7 +36,7 @@ export function useWidgetAI() {
     error.value = null
     try {
       const raw = await streamCompletion({
-        model: 'claude-opus-4-8',
+        model: model.value,
         maxTokens: 64000,
         thinking: true,
         system: WIDGET_CONTRACT_PROMPT,

@@ -5,8 +5,10 @@
 // from the browser (see useApiKey / useAnthropicStream). "Platform" mode (use the
 // host's keys) is gated behind sign-in, which doesn't exist yet — shown disabled.
 
+import { CODEGEN_MODELS } from '~/utils/models'
+
 const { locale, locales, setLocale } = useI18n()
-const { mode, hasKey, setMode, setKey, clearKey, validateKey } = useApiKey()
+const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
 
 // --- language ---
 const localeItems = computed(() =>
@@ -17,6 +19,14 @@ const selectedLocale = computed({
   set: (code: string) => { setLocale(code as typeof locale.value) }
 })
 
+// --- model ---
+const modelItems = CODEGEN_MODELS.map(m => ({ label: m.label, value: m.id }))
+const selectedModel = computed({
+  get: () => model.value,
+  set: (id: string) => { setModel(id) }
+})
+const modelHint = computed(() => CODEGEN_MODELS.find(m => m.id === model.value)?.hint ?? '')
+
 // --- AI key ---
 const keyDraft = ref('')
 const busy = ref(false)
@@ -24,13 +34,26 @@ const testState = ref<'idle' | 'ok' | 'fail'>('idle')
 const testError = ref('')
 const justSaved = ref(false)
 
+// Mirror the stored key (it's the user's own, already in this browser's
+// IndexedDB) into the field so a saved key renders as dots instead of looking
+// empty after a refresh. Hydration is async; the !keyDraft guard avoids
+// clobbering anything the user is mid-typing.
+watch(apiKey, (val) => { if (val && !keyDraft.value) keyDraft.value = val }, { immediate: true })
+
 watch(keyDraft, () => { testState.value = 'idle'; testError.value = '' })
+
+// Nothing to save when the field is empty or matches the stored key verbatim.
+const canSave = computed(() => {
+  const v = keyDraft.value.trim()
+  return !!v && v !== apiKey.value
+})
 
 async function save() {
   busy.value = true
   try {
     await setKey(keyDraft.value)
-    keyDraft.value = ''
+    // Keep the (trimmed) key in the field so it stays shown as dots.
+    keyDraft.value = keyDraft.value.trim()
     justSaved.value = true
     setTimeout(() => { justSaved.value = false }, 1500)
   } finally {
@@ -112,9 +135,15 @@ async function test() {
         </button>
       </div>
 
-      <!-- Key entry (private mode only) -->
+      <!-- Model + key entry (private mode only) -->
       <div v-if="mode === 'private'" class="mt-2 flex flex-col gap-2 px-1">
-        <label class="text-xs font-medium text-muted" for="anthropic-key">
+        <label class="text-xs font-medium text-muted" for="anthropic-model">
+          {{ $t('settings.general.ai.modelLabel') }}
+        </label>
+        <USelect id="anthropic-model" v-model="selectedModel" :items="modelItems" size="xs" class="w-full" />
+        <p class="-mt-1 text-xs text-dimmed">{{ modelHint }}</p>
+
+        <label class="mt-1 text-xs font-medium text-muted" for="anthropic-key">
           {{ $t('settings.general.ai.keyLabel') }}
         </label>
         <UInput
@@ -135,7 +164,7 @@ async function test() {
             color="primary"
             variant="solid"
             :loading="busy"
-            :disabled="!keyDraft.trim()"
+            :disabled="!canSave"
             @click="save"
           />
           <UButton
