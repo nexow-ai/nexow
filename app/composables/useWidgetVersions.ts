@@ -57,7 +57,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // streaming state (generating / streamedCode / error) through this composable
   // so the live preview reflects the request this composable actually drives.
   const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI()
-  const { providerInfo } = useConnectors()
+  const { providerInfo, connectedVenueBriefs } = useConnectors()
 
   const record = ref<WidgetRecord | null>(null)
 
@@ -87,11 +87,16 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     const text = promptText.trim()
     if (!text) return null
     try {
+      // Attach up-to-date API docs for connected venues so the model targets the
+      // right endpoints/symbol formats. Briefs are loaded + capped lazily.
+      const providers = providerInfo()
+      const briefs = await connectedVenueBriefs()
+      const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
       const code = await generateCode({
         prompt: text,
         previousCode: activeVersion.value?.code,
         history: record.value?.versions.map((v) => ({ prompt: v.prompt })),
-        providers: providerInfo()
+        providers: providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
       })
       await addVersion(widgetId(), {
         prompt: text,

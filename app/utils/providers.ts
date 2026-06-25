@@ -17,6 +17,7 @@ import type {
   Position
 } from './widgetContract'
 import { fetchHistory as binanceHistory, subscribe as binanceSubscribe } from './marketData'
+import type { ConnectionScope } from './connectionTypes'
 
 /** A stored connection: the user's key + provider-specific metadata. */
 export interface ProviderConnection {
@@ -43,6 +44,12 @@ export interface MarketProvider {
   requiresKey: boolean
   /** Extra fields (besides the API key) the connect form collects. */
   fields: ConnectField[]
+  /** What a connection to this venue can do. First entry is the default scope. */
+  scopes: ConnectionScope[]
+  /** Demo/live environments this venue supports, if any. */
+  environments?: { value: 'demo' | 'live'; label: string }[]
+  /** Whether the venue supports holding multiple accounts. */
+  multiAccount?: boolean
   /** Validate the key and enrich/normalize the metadata to store (e.g. resolve
    *  the account id). Throws with a human-readable message on invalid input. */
   validate?: (input: { apiKey: string; meta: Record<string, string> }) => Promise<Record<string, string>>
@@ -68,6 +75,8 @@ const binance: MarketProvider = {
   description: 'Crypto spot market data (public, no key required).',
   requiresKey: false,
   fields: [],
+  scopes: ['data'],
+  multiAccount: false,
   fetchHistory: (params) => binanceHistory(params),
   subscribe: (params, _conn, cb) => binanceSubscribe(params, cb)
 }
@@ -246,6 +255,12 @@ const oanda: MarketProvider = {
   name: 'OANDA',
   description: 'Forex, metals and CFD candles via the OANDA v20 API.',
   requiresKey: true,
+  scopes: ['both'],
+  environments: [
+    { value: 'demo', label: 'Practice (fxpractice)' },
+    { value: 'live', label: 'Live (fxtrade)' }
+  ],
+  multiAccount: true,
   fields: [
     {
       key: 'environment',

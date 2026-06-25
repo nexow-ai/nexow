@@ -23,8 +23,12 @@ export function useWidgetBridge(opts: {
   onDblClick: () => void
   onLog: (e: WidgetLogEntry) => void
 }): { onMessage(e: MessageEvent): void; clearSubs(): void; dispose(): void } {
-  const { connections } = useConnectors()
+  const { connections, runtimeConnFor } = useConnectors()
   const bus = useWidgetBus()
+
+  // A request may target a specific account on a venue via connectionId/account;
+  // otherwise it resolves to that venue's default connection.
+  type AccountSelector = { provider?: string; connectionId?: string; account?: string }
 
   // Resolve a data request to its provider + the user's connection (if any). The
   // host holds the keys; the iframe only ever sees the resulting candles.
@@ -32,23 +36,31 @@ export function useWidgetBridge(opts: {
     const id = params.provider || defaultProviderFor(params.symbol)
     const provider = PROVIDERS[id]
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
-    const conn = connections.value[id] ?? null
+    const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
     if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
     return { provider, conn }
   }
 
   function resolveCapable(
-    params: { provider?: string } | undefined,
+    params: AccountSelector | undefined,
     capability: BrokerCapability
   ): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
     if (params?.provider) {
-      const { provider, conn } = resolve({ symbol: '', provider: params.provider })
+      const { provider, conn } = resolve({
+        symbol: '',
+        provider: params.provider,
+        connectionId: params.connectionId,
+        account: params.account
+      })
       if (!provider[capability]) throw new Error(`${provider.name} does not support this operation`)
       return { provider, conn }
     }
-    for (const id of Object.keys(connections.value)) {
+    // No venue named: pick the first venue that has a connection AND the capability,
+    // resolving to that venue's default account.
+    const venueIds = new Set(Object.values(connections.value).map((c) => c.venueId))
+    for (const id of venueIds) {
       const provider = PROVIDERS[id]
-      if (provider?.[capability]) return { provider, conn: connections.value[id] ?? null }
+      if (provider?.[capability]) return { provider, conn: runtimeConnFor(id) }
     }
     throw new Error('Connect a broker (e.g. OANDA) for this operation')
   }
@@ -149,7 +161,7 @@ export function useWidgetBridge(opts: {
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
       } else if (m.method === 'account' || m.method === 'positions') {
-        const params = m.params as { provider?: string } | undefined
+        const params = m.params as AccountSelector | undefined
         Promise.resolve()
           .then((): Promise<unknown> => {
             if (m.method === 'account') {

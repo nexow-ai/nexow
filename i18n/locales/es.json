@@ -323,7 +323,38 @@
     "disconnect": "Desconectar",
     "pasteApiKey": "Pega la clave API / token",
     "connect": "Conectar",
-    "apiKeyRequired": "Se requiere clave API"
+    "apiKeyRequired": "Se requiere clave API",
+    "catalog": {
+      "search": "Buscar plataformas",
+      "assetClass": "Clase de activo",
+      "instrumentType": "Tipo de instrumento",
+      "allAssetClasses": "Todas las clases",
+      "allInstrumentTypes": "Todos los instrumentos",
+      "clearFilters": "Limpiar filtros",
+      "available": "Disponible",
+      "comingSoon": "Próximamente",
+      "accounts": "{count} conectados",
+      "noResults": "Ninguna plataforma coincide con estos filtros."
+    },
+    "detail": {
+      "close": "Cerrar",
+      "documentation": "Documentación",
+      "noDocs": "Aún no hay documentación para esta plataforma.",
+      "comingSoon": "Este conector estará disponible próximamente.",
+      "publicNoKey": "Plataforma pública — no requiere clave API. Úsala directamente desde cualquier widget.",
+      "yourConnections": "Tus cuentas",
+      "noConnections": "Aún no hay cuentas conectadas.",
+      "addAccount": "Añadir cuenta",
+      "label": "Etiqueta",
+      "labelPlaceholder": "p. ej. Cuenta demo principal",
+      "environment": "Entorno",
+      "scope": "Usar para",
+      "remove": "Eliminar",
+      "default": "Predeterminada",
+      "scopeData": "Datos",
+      "scopeTrading": "Trading",
+      "scopeBoth": "Datos y trading"
+    }
   },
   "account": {
     "title": "Cuenta",

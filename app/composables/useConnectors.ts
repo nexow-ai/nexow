@@ -1,53 +1,140 @@
-// Reactive layer over the connector store. Holds the set of provider connections
-// (keyed by provider id) and the connect/disconnect flow. Shared app-wide via
-// useState so the header menu and every widget runtime see the same connections.
+// Reactive layer over the connector store. Holds every saved connection (keyed by
+// its unique id) and the add/remove flow. A venue can hold MANY connections — a
+// demo and a live account, several sub-accounts — so lookups go through
+// connectionsForVenue / defaultConnectionForVenue rather than a per-venue key.
+// Shared app-wide via useState so the header, the catalog UI and every widget
+// runtime see the same connections.
 
 import { PROVIDERS, PROVIDER_LIST, type ProviderConnection } from '~/utils/providers'
-import { deleteConnection, getAllConnections, saveConnection } from '~/utils/connectorDb'
+import {
+  defaultConnectionLabel,
+  toRuntimeConn,
+  type Connection,
+  type ConnectionEnv,
+  type ConnectionScope
+} from '~/utils/connectionTypes'
+import { deleteConnectionById, listConnections, saveConnection } from '~/utils/connectorDb'
+import { getVenue } from '~/utils/connectionCatalog'
+import { loadBrief } from '~/utils/connectionDocs'
+
+/** Form input for adding a connection: credentials (incl. apiKey) + structure. */
+export interface AddConnectionInput {
+  credentials: Record<string, string>
+  environment?: ConnectionEnv
+  scope?: ConnectionScope
+  label?: string
+}
 
 export function useConnectors() {
-  // providerId -> connection (key + meta). Reactive and global.
-  const connections = useState<Record<string, ProviderConnection>>('nexow:connections', () => ({}))
+  // connectionId -> connection. Reactive and global.
+  const connections = useState<Record<string, Connection>>('nexow:connections', () => ({}))
   const loaded = useState<boolean>('nexow:connections:loaded', () => false)
 
   async function ensureLoaded() {
     if (loaded.value || !import.meta.client) return
-    const all = await getAllConnections()
-    const map: Record<string, ProviderConnection> = {}
-    for (const c of all) {
-      map[c.providerId] = { providerId: c.providerId, apiKey: c.apiKey, meta: c.meta }
-    }
+    const all = await listConnections()
+    const map: Record<string, Connection> = {}
+    for (const c of all) map[c.id] = c
     connections.value = map
     loaded.value = true
   }
 
-  function isConnected(providerId: string): boolean {
-    return !!connections.value[providerId]
+  /** All connections for a venue, oldest first (the first is the default). */
+  function connectionsForVenue(venueId: string): Connection[] {
+    return Object.values(connections.value)
+      .filter((c) => c.venueId === venueId)
+      .sort((a, b) => a.connectedAt - b.connectedAt)
   }
 
-  /** Validate (if the provider supports it), persist, and add to reactive state. */
-  async function connect(
-    providerId: string,
-    input: { apiKey: string; meta?: Record<string, string> }
-  ): Promise<void> {
-    const provider = PROVIDERS[providerId]
-    if (!provider) throw new Error(`Unknown provider: ${providerId}`)
+  /** The connection used when a request for this venue names no specific account. */
+  function defaultConnectionForVenue(venueId: string): Connection | null {
+    return connectionsForVenue(venueId)[0] ?? null
+  }
+
+  /** A venue is "connected" if it is keyless (binance) or has ≥1 connection. */
+  function isVenueConnected(venueId: string): boolean {
+    const provider = PROVIDERS[venueId]
+    if (provider && !provider.requiresKey) return true
+    return connectionsForVenue(venueId).length > 0
+  }
+  // Back-compat alias (some callers/tests still say isConnected).
+  const isConnected = isVenueConnected
+
+  /**
+   * Resolve a venue to the runtime connection view a provider adapter expects,
+   * honouring an explicit connectionId/account or falling back to the venue's
+   * default. Returns null when the venue has no stored connection (keyless venues
+   * legitimately resolve to null — the adapter ignores `conn`).
+   */
+  function runtimeConnFor(
+    venueId: string,
+    opts?: { connectionId?: string; account?: string }
+  ): ProviderConnection | null {
+    const list = connectionsForVenue(venueId)
+    if (!list.length) return null
+    let chosen: Connection | undefined
+    if (opts?.connectionId) chosen = list.find((c) => c.id === opts.connectionId)
+    if (!chosen && opts?.account) {
+      chosen = list.find((c) => c.accountId === opts.account || c.label === opts.account)
+    }
+    chosen ??= list[0]
+    return chosen ? toRuntimeConn(chosen) : null
+  }
+
+  /** Validate (if the venue supports it), persist, and add to reactive state. */
+  async function addConnection(venueId: string, input: AddConnectionInput): Promise<Connection> {
+    const provider = PROVIDERS[venueId]
+    if (!provider) throw new Error(`Venue not available yet: ${venueId}`)
+
+    const credentials: Record<string, string> = { ...input.credentials }
     // Trim at the persistence boundary so stray whitespace from a paste never
     // reaches validation or storage — a trailing space silently breaks the key.
-    const apiKey = input.apiKey.trim()
-    let meta = input.meta ?? {}
+    if (credentials.apiKey != null) credentials.apiKey = credentials.apiKey.trim()
+
+    let environment: ConnectionEnv = input.environment ?? null
+    let accountId: string | undefined
+
     if (provider.validate) {
-      meta = await provider.validate({ apiKey, meta })
+      // Provider validators speak the legacy meta view: environment as
+      // 'practice'|'live', plus any structured fields (e.g. accountId).
+      const meta: Record<string, string> = { ...credentials }
+      if (environment) meta.environment = environment === 'demo' ? 'practice' : 'live'
+      const resolved = await provider.validate({ apiKey: credentials.apiKey ?? '', meta })
+      if (resolved.accountId) accountId = resolved.accountId
+      if (resolved.environment) environment = resolved.environment === 'live' ? 'live' : 'demo'
     }
-    const conn: ProviderConnection = { providerId, apiKey, meta }
+    // accountId is structured; don't double-store it as a credential.
+    delete credentials.accountId
+
+    const conn: Connection = {
+      id: crypto.randomUUID(),
+      venueId,
+      label: input.label?.trim() || defaultConnectionLabel(venueId, environment),
+      environment,
+      scope: input.scope ?? provider.scopes?.[0] ?? 'both',
+      credentials,
+      accountId,
+      status: 'active',
+      connectedAt: Date.now()
+    }
     await saveConnection(conn)
-    connections.value = { ...connections.value, [providerId]: conn }
+    connections.value = { ...connections.value, [conn.id]: conn }
+    return conn
   }
 
-  async function disconnect(providerId: string): Promise<void> {
-    await deleteConnection(providerId)
+  /** Patch an existing connection (e.g. relabel) and persist. */
+  async function updateConnection(id: string, patch: Partial<Connection>): Promise<void> {
+    const current = connections.value[id]
+    if (!current) return
+    const next: Connection = { ...current, ...patch, id: current.id }
+    await saveConnection(next)
+    connections.value = { ...connections.value, [id]: next }
+  }
+
+  async function removeConnection(id: string): Promise<void> {
+    await deleteConnectionById(id)
     const next = { ...connections.value }
-    delete next[providerId]
+    delete next[id]
     connections.value = next
   }
 
@@ -56,10 +143,41 @@ export function useConnectors() {
     return PROVIDER_LIST.map((p) => ({
       id: p.id,
       name: p.name,
-      // Keyless providers (binance) are always usable.
-      connected: !p.requiresKey || isConnected(p.id)
+      connected: isVenueConnected(p.id)
     }))
   }
 
-  return { connections, ensureLoaded, isConnected, connect, disconnect, providerInfo }
+  /**
+   * Short per-venue docs for every venue that has a stored connection, to seed
+   * the codegen context. Capped per venue (see loadBrief); venues without a
+   * summary doc are skipped. The deep reference tree is never loaded here.
+   */
+  async function connectedVenueBriefs(): Promise<{ id: string; brief: string }[]> {
+    const out: { id: string; brief: string }[] = []
+    const seen = new Set<string>()
+    for (const conn of Object.values(connections.value)) {
+      if (seen.has(conn.venueId)) continue
+      seen.add(conn.venueId)
+      const docPath = getVenue(conn.venueId)?.docs?.[0]
+      if (!docPath) continue
+      const brief = await loadBrief(docPath, 3000)
+      if (brief) out.push({ id: conn.venueId, brief })
+    }
+    return out
+  }
+
+  return {
+    connections,
+    ensureLoaded,
+    connectionsForVenue,
+    defaultConnectionForVenue,
+    isVenueConnected,
+    isConnected,
+    runtimeConnFor,
+    addConnection,
+    updateConnection,
+    removeConnection,
+    providerInfo,
+    connectedVenueBriefs
+  }
 }

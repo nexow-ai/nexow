@@ -323,7 +323,38 @@
     "disconnect": "Disconnect",
     "pasteApiKey": "Paste API key / token",
     "connect": "Connect",
-    "apiKeyRequired": "API key required"
+    "apiKeyRequired": "API key required",
+    "catalog": {
+      "search": "Search venues",
+      "assetClass": "Asset class",
+      "instrumentType": "Instrument type",
+      "allAssetClasses": "All asset classes",
+      "allInstrumentTypes": "All instruments",
+      "clearFilters": "Clear filters",
+      "available": "Available",
+      "comingSoon": "Coming soon",
+      "accounts": "{count} connected",
+      "noResults": "No venues match these filters."
+    },
+    "detail": {
+      "close": "Close",
+      "documentation": "Documentation",
+      "noDocs": "No documentation yet for this venue.",
+      "comingSoon": "This connector is coming soon.",
+      "publicNoKey": "Public venue — no API key required. Use it directly from any widget.",
+      "yourConnections": "Your accounts",
+      "noConnections": "No accounts connected yet.",
+      "addAccount": "Add account",
+      "label": "Label",
+      "labelPlaceholder": "e.g. Main demo account",
+      "environment": "Environment",
+      "scope": "Use for",
+      "remove": "Remove",
+      "default": "Default",
+      "scopeData": "Data",
+      "scopeTrading": "Trading",
+      "scopeBoth": "Data & trading"
+    }
   },
   "account": {
     "title": "Account",

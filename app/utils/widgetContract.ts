@@ -27,6 +27,11 @@ export interface DataParams {
    *  use 'oanda' for forex/CFD instruments. Mixing providers in one widget is
    *  allowed so widgets can cross-reference data across markets. */
   provider?: string
+  /** Target a specific saved connection/account on the venue. Omit to use the
+   *  venue's default connection. `connectionId` is exact; `account` matches the
+   *  account id or the connection label. */
+  connectionId?: string
+  account?: string
 }
 
 /** Normalized account summary for a connected broker. */
@@ -62,6 +67,9 @@ export interface Position {
 /** Parameters for placing an order on a connected broker. */
 export interface OrderParams {
   provider?: string
+  /** Target a specific saved account; omit to use the venue's default. */
+  connectionId?: string
+  account?: string
   symbol: string
   /** Signed quantity: positive = buy / long, negative = sell / short. */
   units: number
@@ -79,6 +87,9 @@ export interface OrderParams {
 /** Parameters for closing an open position. */
 export interface ClosePositionParams {
   provider?: string
+  /** Target a specific saved account; omit to use the venue's default. */
+  connectionId?: string
+  account?: string
   symbol: string
   /** Which side to close; omit to close the whole position. */
   side?: 'long' | 'short'
@@ -101,9 +112,9 @@ export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
   subscribe(params: DataParams, cb: (candle: Candle) => void): () => void
   /** Account summary (balance, NAV, margin, P/L) for a connected broker. */
-  account(params?: { provider?: string }): Promise<AccountSummary>
+  account(params?: { provider?: string; connectionId?: string; account?: string }): Promise<AccountSummary>
   /** Open positions for a connected broker. */
-  positions(params?: { provider?: string }): Promise<Position[]>
+  positions(params?: { provider?: string; connectionId?: string; account?: string }): Promise<Position[]>
   /** Place a real order on a connected broker. */
   order(params: OrderParams): Promise<OrderResult>
   /** Close an open position on a connected broker. */
@@ -180,6 +191,7 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 - 'oanda': forex / metals / CFD. Instruments use an underscore, e.g. 'EUR_USD', 'GBP_JPY', 'XAU_USD'. Same interval strings (mapped internally). Requires the user to have connected OANDA.
 - You MAY mix providers within one widget to cross-reference markets (e.g. BTC from binance alongside EUR_USD from oanda).
 - The providers currently available to this user are listed in the request. Prefer connected providers. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
+- A user may hold SEVERAL accounts on one venue (e.g. a demo and a live OANDA). Every data/account/order call accepts an optional \`account\` (matches the account id or the connection's label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
 
 ACCOUNT DATA (IMPORTANT)
 - Widgets CAN and SHOULD read the user's connected account when asked: balance, NAV, margin, unrealized/realized P/L and open positions, via ctx.data.account() and ctx.data.positions().
@@ -220,7 +232,7 @@ export function buildGenerationPrompt(opts: {
   prompt: string
   previousCode?: string
   history?: { prompt: string }[]
-  providers?: { id: string; name: string; connected: boolean }[]
+  providers?: { id: string; name: string; connected: boolean; brief?: string }[]
 }): string {
   const parts: string[] = []
   if (opts.providers?.length) {
@@ -230,6 +242,15 @@ export function buildGenerationPrompt(opts: {
           .map((p) => `- ${p.id} (${p.name}) — ${p.connected ? 'connected' : 'NOT connected'}`)
           .join('\n')
     )
+    // Up-to-date API notes for connected venues, so generated code targets the
+    // right endpoints/symbol formats. Kept short upstream (see loadBrief).
+    const briefs = opts.providers.filter((p) => p.brief)
+    if (briefs.length) {
+      parts.push(
+        'Connected venue notes (authoritative — follow these for symbols, intervals and capabilities):\n\n' +
+          briefs.map((p) => `## ${p.id} (${p.name})\n${p.brief}`).join('\n\n')
+      )
+    }
   }
   if (opts.history?.length) {
     parts.push(

@@ -8,7 +8,7 @@ interface GenerateBody {
   prompt?: string
   previousCode?: string
   history?: { prompt: string }[]
-  providers?: { id: string; name: string; connected: boolean }[]
+  providers?: { id: string; name: string; connected: boolean; brief?: string }[]
 }
 
 export default defineEventHandler(async (event) => {
