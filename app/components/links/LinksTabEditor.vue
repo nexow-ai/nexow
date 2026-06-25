@@ -1,0 +1,247 @@
+<script setup lang="ts">
+// The edit view of the Links tab: re-prompt a Link (AI codegen), toggle
+// enable/direction, restore a version, hand-edit the code, or read its runtime
+// logs. Operates on the Link identified by `linkId`; reuses CodeTab /
+// VersionHistory / WidgetLogPanel since a Link's history has the same shape as a
+// widget's. Generation hands control back to the host via the `generated` event.
+import { computed, ref, watch } from 'vue'
+import type { Widget } from '~/composables/useDashboards'
+import { useLinks } from '~/composables/useLinks'
+import { useLinkLogs } from '~/composables/useLinkLogs'
+import { getWidgetRecord } from '~/utils/widgetDb'
+import { activeLinkCode, type Link } from '~/utils/linkDb'
+
+const props = withDefaults(
+  defineProps<{ linkId: string, widgetId: string, siblings?: Widget[] }>(),
+  { siblings: () => [] }
+)
+const emit = defineEmits<{ back: [], generated: [] }>()
+
+const { t } = useI18n()
+const links = useLinks()
+const { generating, streamedCode, error } = links
+const linkLogs = useLinkLogs()
+
+const titleById = computed(() => {
+  const m = new Map<string, string>()
+  for (const w of props.siblings) m.set(w.id, w.title)
+  return m
+})
+const editing = computed(() => links.links.value.find((l) => l.id === props.linkId) ?? null)
+
+// The other endpoint + a direction glyph, from THIS widget's point of view.
+function other(link: Link) {
+  const id = link.sourceWidgetId === props.widgetId ? link.targetWidgetId : link.sourceWidgetId
+  return { id, title: titleById.value.get(id) ?? t('links.unknownWidget') }
+}
+function arrow(link: Link): string {
+  if (link.bidirectional) return '↔'
+  return link.sourceWidgetId === props.widgetId ? '→' : '←'
+}
+
+const promptText = ref('')
+// The edit screen shows either the link's code (+ history) or its runtime logs.
+const editTab = ref<'code' | 'logs'>('code')
+const codeMode = ref<'view' | 'edit'>('view')
+const codeDraft = ref('')
+
+// Runtime console output / errors captured from this link's hidden iframe
+// (see useLinkLogs / LinkRuntime), shown so a misbehaving link is debuggable.
+const linkLogEntries = computed(() => linkLogs.get(props.linkId))
+const linkLogErrorCount = computed(() => linkLogEntries.value.filter((l) => l.level === 'error').length)
+const endpointsNeedEvents = ref(false)
+// True the instant Generate is clicked — covers the (slow) title step that runs
+// before `generating` flips, so the button shows a loading state right away and a
+// second click can't fire a duplicate generation.
+const submitting = ref(false)
+const busy = computed(() => submitting.value || generating.value)
+
+function syncDraft() {
+  const l = editing.value
+  codeDraft.value = l ? activeLinkCode(l) : ''
+}
+
+const activeVersion = computed(() => {
+  const l = editing.value
+  if (!l || !l.activeVersionId) return null
+  return l.versions.find((v) => v.id === l.activeVersionId) ?? null
+})
+const history = computed(() => (editing.value ? [...editing.value.versions].reverse() : []))
+const isModified = computed(() => (editing.value ? codeDraft.value !== activeLinkCode(editing.value) : false))
+
+// Advisory: warn if either endpoint's code doesn't emit/react to events yet.
+async function checkEndpoints(link: Link) {
+  endpointsNeedEvents.value = false
+  const [a, b] = await Promise.all([
+    getWidgetRecord(link.sourceWidgetId),
+    getWidgetRecord(link.targetWidgetId)
+  ])
+  const codeOf = (rec?: { versions: { id: string, code: string }[], activeVersionId: string | null }) =>
+    rec?.versions.find((v) => v.id === rec.activeVersionId)?.code ?? ''
+  const wired = (code: string) => code.includes('ctx.emit(') || code.includes('ctx.on(')
+  endpointsNeedEvents.value = !!a && !!b && (!wired(codeOf(a)) || !wired(codeOf(b)))
+}
+
+// Re-init whenever the edited link changes (covers mount + switching links).
+watch(() => props.linkId, () => {
+  promptText.value = ''
+  editTab.value = 'code'
+  codeMode.value = 'view'
+  syncDraft()
+  const l = editing.value
+  if (l) void checkEndpoints(l)
+}, { immediate: true })
+
+async function onGenerate() {
+  if (busy.value) return
+  const text = promptText.value.trim()
+  if (!text) return
+  submitting.value = true
+  try {
+    const l = editing.value
+    // Auto-name the link from its first prompt.
+    if (l && !l.versions.length) {
+      const title = await links.generateTitle(text)
+      if (title) await links.rename(l.id, title)
+    }
+    const res = await links.generate(props.linkId, text)
+    if (res) {
+      promptText.value = ''
+      syncDraft()
+      // Done — hand control back to the host, which returns to the widget view
+      // (the link is already live via the reactive Links store / LinksHost).
+      emit('generated')
+    }
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function onRestore(versionId: string) {
+  await links.restore(props.linkId, versionId)
+  syncDraft()
+}
+async function onSaveCode() {
+  if (await links.saveCode(props.linkId, codeDraft.value)) syncDraft()
+}
+async function onUpdateCurrent() {
+  if (await links.updateCurrent(props.linkId, codeDraft.value)) syncDraft()
+}
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col gap-2">
+    <div class="flex shrink-0 items-center gap-1">
+      <UButton
+        icon="i-lucide-arrow-left"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        square
+        :aria-label="$t('links.backToLinks')"
+        @click="emit('back')"
+      />
+      <UiEditableLabel
+        v-if="editing"
+        :model-value="editing.title"
+        :editable="true"
+        @update:model-value="links.rename(editing!.id, $event)"
+      />
+      <span v-if="editing" class="ml-auto text-[11px] text-dimmed">
+        {{ arrow(editing) }} {{ other(editing).title }}
+      </span>
+    </div>
+
+    <p v-if="endpointsNeedEvents" class="shrink-0 rounded-md bg-warning/10 px-2 py-1 text-[11px] text-warning">
+      {{ $t('links.endpointsNeedEvents') }}
+    </p>
+
+    <textarea
+      v-model="promptText"
+      :disabled="busy"
+      :placeholder="$t('links.describePlaceholder')"
+      class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
+      @keydown.enter.meta.prevent="onGenerate"
+      @keydown.enter.ctrl.prevent="onGenerate"
+    />
+    <div class="flex shrink-0 items-center gap-2">
+      <UButton
+        size="xs"
+        color="primary"
+        :loading="busy"
+        :disabled="!promptText.trim()"
+        :label="activeVersion ? $t('links.regenerate') : $t('links.generate')"
+        icon="i-lucide-wand-sparkles"
+        @click="onGenerate"
+      />
+      <USwitch
+        v-if="editing"
+        :model-value="editing.bidirectional"
+        size="xs"
+        :label="$t('links.twoWay')"
+        @update:model-value="links.setBidirectional(editing!.id, $event)"
+      />
+      <USwitch
+        v-if="editing"
+        :model-value="editing.enabled"
+        size="xs"
+        :label="$t('links.enabled')"
+        @update:model-value="links.toggle(editing!.id, $event)"
+      />
+    </div>
+
+    <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>
+
+    <!-- Live stream while generating (busy also covers the title step). -->
+    <div v-if="busy" class="min-h-40 flex-1 overflow-auto">
+      <CodeBlock :code="streamedCode || $t('links.generatingComment')" />
+    </div>
+
+    <!-- Code (view/edit) + history, or the link's runtime logs -->
+    <template v-else>
+      <!-- Code / Logs switch. Logs carry an error-count chip like the widget panel. -->
+      <div class="flex shrink-0 gap-1">
+        <UButton
+          size="xs"
+          :variant="editTab === 'code' ? 'soft' : 'ghost'"
+          :color="editTab === 'code' ? 'primary' : 'neutral'"
+          :label="$t('links.code')"
+          @click="editTab = 'code'"
+        />
+        <UChip :show="linkLogErrorCount > 0" color="error" size="sm" :inset="true">
+          <UButton
+            size="xs"
+            :variant="editTab === 'logs' ? 'soft' : 'ghost'"
+            :color="editTab === 'logs' ? 'primary' : 'neutral'"
+            :label="$t('links.logs')"
+            @click="editTab = 'logs'"
+          />
+        </UChip>
+      </div>
+
+      <template v-if="editTab === 'code'">
+        <CodeTab
+          v-model="codeDraft"
+          v-model:code-mode="codeMode"
+          :active-version="activeVersion"
+          :is-modified="isModified"
+          @save="onSaveCode"
+          @update-current="onUpdateCurrent"
+        />
+        <DashboardVersionHistory
+          :history="history"
+          :active-version-id="editing?.activeVersionId ?? null"
+          @restore="onRestore"
+        />
+      </template>
+
+      <!-- Logs tab -->
+      <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+        <DashboardWidgetLogPanel
+          :entries="linkLogEntries"
+          @clear="linkLogs.clear(linkId)"
+        />
+      </div>
+    </template>
+  </div>
+</template>
