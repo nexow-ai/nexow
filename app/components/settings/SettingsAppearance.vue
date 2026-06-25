@@ -7,12 +7,11 @@ import {
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
   type Surfaces, type TextColors, type WidgetColors, type ResettableSection
 } from '~/composables/useAppearance'
-import { PRESETS, applyPreset, exportAppearance, importAppearance } from '~/utils/appearancePresets'
+import { PRESETS, applyPreset } from '~/utils/appearancePresets'
 import { widgetTheme } from '~/utils/widgetContract'
-import { isHex } from '~/utils/colorRamp'
 
 const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
-  userThemes, applyUserTheme, addUserTheme, deleteUserTheme } = useAppearance()
+  userThemes, applyUserTheme, deleteUserTheme } = useAppearance()
 const { t } = useI18n()
 
 const modeItems = computed(() => [
@@ -110,109 +109,6 @@ const presetModel = computed({
 })
 const activeUserTheme = computed(() => userThemes.value.find(t => t.id === prefs.value.activePreset) ?? null)
 
-const ioOpen = ref(false)
-const ioText = ref('')
-const ioName = ref('')
-const ioError = ref('')
-const ioNote = ref('')
-const copied = ref(false)
-const fileInput = ref<HTMLInputElement | null>(null)
-function openExport() {
-  ioText.value = exportAppearance(prefs.value)
-  ioName.value = activeUserTheme.value?.name ?? ''
-  ioError.value = ''
-  ioNote.value = ''
-  copied.value = false
-  ioOpen.value = true
-}
-async function copyJson() {
-  try {
-    await navigator.clipboard.writeText(ioText.value)
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 1500)
-  }
-  catch { ioError.value = t('settings.appearance.clipboardUnavailable') }
-}
-function downloadJson() {
-  const safe = (ioName.value.trim() || 'nexow-theme').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-  const url = URL.createObjectURL(new Blob([ioText.value], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${safe}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-}
-// Parse + sanitise the JSON in the box. Sets ioError on failure, and ioNote with
-// the count of fields the importer had to repair (so nothing is dropped silently).
-function parseText() {
-  let parsed: unknown
-  try { parsed = JSON.parse(ioText.value) }
-  catch { ioError.value = t('settings.appearance.invalidJson'); ioNote.value = ''; return null }
-  const next = importAppearance(ioText.value)
-  if (!next) { ioError.value = t('settings.appearance.invalidJson'); ioNote.value = ''; return null }
-  ioError.value = ''
-  const bad = countInvalid(parsed)
-  ioNote.value = bad > 0 ? t('settings.appearance.invalidSettingsReset', { count: bad }, bad) : ''
-  return next
-}
-// Commit the JSON in the box: with a name, save it as a named theme (shown in the
-// selector) and apply it; without one, just apply it as "Custom". Either way the
-// current light/dark mode is kept — a theme is a look, not a mode preference.
-function saveOrApply() {
-  const next = parseText()
-  if (!next) return
-  const name = ioName.value.trim()
-  if (name) applyUserTheme(addUserTheme(name, next).id)
-  else { next.mode = prefs.value.mode; prefs.value = next }
-  if (!ioNote.value) ioOpen.value = false
-}
-function pickFile() { fileInput.value?.click() }
-// Import a .json from the filesystem: load it into the editor and apply it. Give
-// it a name and hit Save to keep it in the selector.
-async function importFile(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = '' // let the same file be re-picked later
-  if (!file) return
-  let text: string
-  try { text = await file.text() }
-  catch { ioError.value = t('settings.appearance.couldNotReadFile'); return }
-  ioText.value = text
-  if (!ioName.value.trim()) ioName.value = file.name.replace(/\.json$/i, '')
-  const next = parseText()
-  if (!next) return
-  next.mode = prefs.value.mode
-  prefs.value = next // applied live; stays open so it can be named + saved
-}
-
-function isValidAccent(a: any): boolean {
-  return !!a && typeof a === 'object'
-    && ((a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name))
-      || (a.type === 'custom' && isHex(a.hex)))
-}
-// Count fields present in the file but not a legal value (what the importer had
-// to drop), so the note above is honest about what changed.
-function countInvalid(parsed: any): number {
-  if (!parsed || typeof parsed !== 'object') return 0
-  let n = 0
-  const bad = (v: any, members: object) => v !== undefined && !(typeof v === 'string' && v in members)
-  if (parsed.mode !== undefined && !['light', 'dark', 'system'].includes(parsed.mode)) n++
-  if (bad(parsed.radius, RADII)) n++
-  if (bad(parsed.widgetRadius, WIDGET_RADII)) n++
-  if (bad(parsed.density, DENSITIES)) n++
-  if (bad(parsed.logo, LOGOS)) n++
-  if (bad(parsed.fonts?.sans, SANS_FONTS)) n++
-  if (bad(parsed.fonts?.mono, MONO_FONTS)) n++
-  for (const k of ['light', 'dark'] as const) {
-    const t = parsed.themes?.[k]
-    if (!t || typeof t !== 'object') continue
-    if (t.accent !== undefined && !isValidAccent(t.accent)) n++
-    if (t.neutral !== undefined && !(NEUTRALS as readonly string[]).includes(t.neutral)) n++
-    if (t.neutralCustom != null && !isHex(t.neutralCustom)) n++
-  }
-  return n
-}
-
 // --- per-section "customized" flags drive the reset icons ---
 function customized(section: ResettableSection): boolean {
   const d = defaultAppearance()
@@ -266,15 +162,7 @@ function customized(section: ResettableSection): boolean {
           :aria-label="$t('settings.appearance.deleteSavedTheme', { name: activeUserTheme.name })"
           @click="deleteUserTheme(activeUserTheme.id)"
         />
-        <UButton
-          icon="i-lucide-arrow-down-up"
-          size="xs"
-          color="neutral"
-          variant="subtle"
-          square
-          :aria-label="$t('settings.appearance.importExportTheme')"
-          @click="openExport()"
-        />
+        <SettingsAppearanceThemeImportExport />
       </div>
     </SettingsAppearanceSection>
 
@@ -483,72 +371,5 @@ function customized(section: ResettableSection): boolean {
       </div>
     </SettingsAppearanceSection>
 
-    <!-- Import / export -->
-    <UModal v-model:open="ioOpen" :title="$t('settings.appearance.importExportTheme')">
-      <template #body>
-        <div class="flex flex-col gap-2">
-          <UInput
-            v-model="ioName"
-            size="sm"
-            icon="i-lucide-tag"
-            :placeholder="$t('settings.appearance.nameToSave')"
-          />
-          <div class="relative">
-            <UTextarea
-              v-model="ioText"
-              :rows="12"
-              class="w-full font-mono text-xs"
-              autoresize
-            />
-            <!-- Export actions sit with the JSON they act on. -->
-            <div class="absolute right-1.5 top-1.5 flex gap-1">
-              <UButton
-                :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-                size="xs"
-                color="neutral"
-                variant="subtle"
-                square
-                :aria-label="copied ? $t('settings.appearance.copied') : $t('settings.appearance.copyJson')"
-                @click="copyJson()"
-              />
-              <UButton
-                icon="i-lucide-download"
-                size="xs"
-                color="neutral"
-                variant="subtle"
-                square
-                :aria-label="$t('settings.appearance.downloadJson')"
-                @click="downloadJson()"
-              />
-            </div>
-          </div>
-          <p v-if="ioError" class="text-xs text-error">{{ ioError }}</p>
-          <p v-else-if="ioNote" class="text-xs text-warning">{{ $t('settings.appearance.appliedNote', { note: ioNote }) }}</p>
-        </div>
-      </template>
-      <template #footer>
-        <div class="flex w-full items-center justify-between gap-2">
-          <UButton
-            :label="$t('settings.appearance.importFile')"
-            icon="i-lucide-upload"
-            color="neutral"
-            variant="subtle"
-            size="sm"
-            @click="pickFile()"
-          />
-          <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" @change="importFile">
-          <div class="flex gap-2">
-            <UButton :label="$t('settings.appearance.close')" color="neutral" variant="ghost" size="sm" @click="ioOpen = false" />
-            <UButton
-              :label="ioName.trim() ? $t('settings.appearance.save') : $t('settings.appearance.apply')"
-              :icon="ioName.trim() ? 'i-lucide-save' : 'i-lucide-check'"
-              color="primary"
-              size="sm"
-              @click="saveOrApply()"
-            />
-          </div>
-        </div>
-      </template>
-    </UModal>
   </div>
 </template>
