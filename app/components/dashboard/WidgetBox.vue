@@ -284,65 +284,22 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                   : 'border-default hover:shadow-md'
       "
     >
-    <!-- Drag handle / header. Collapses to zero height (rather than unmounting)
-         so showing/hiding it animates smoothly while the body grows to fill. -->
-    <div
-      class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
-      :class="[
-        widget.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-9 border-default/70 opacity-100',
-        isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
-      ]"
+    <!-- Drag handle / header bar (title + hover controls). -->
+    <DashboardWidgetBoxHeader
+      :title="widget.title"
+      :header-hidden="widget.headerHidden"
+      :is-locked="isLocked"
+      :maximized="maximized"
+      :is-prompt="isPrompt"
+      :widget-locked="widget.locked"
+      :dashboard-locked="locked"
       @pointerdown="onHeaderPointerDown"
-    >
-      <UiEditableLabel
-        :model-value="widget.title"
-        :editable="!isLocked"
-        @update:model-value="emit('update', { title: $event })"
-      />
-
-      <!-- Controls fade in only while the widget is hovered, keeping the header
-           clean at rest. -->
-      <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-        <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
-          <UButton
-            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
-            @pointerdown.stop
-            @click="view.toggle(widget.id)"
-          />
-        </UTooltip>
-        <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
-          <UButton
-            :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="maximized ? $t('widget.restoreWidget') : $t('widget.maximizeWidget')"
-            @pointerdown.stop
-            @click="toggleMaximize"
-          />
-        </UTooltip>
-        <UTooltip
-          v-if="!isLocked || (widget.locked && !locked)"
-          :text="widget.locked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
-          :kbds="widget.locked ? undefined : kbdsFor('remove-widget')"
-        >
-          <UiLockCloseButton
-            :locked="!!widget.locked"
-            :closable="!isLocked"
-            :close-label="$t('widget.removeWidget')"
-            :unlock-label="$t('widget.unlockWidget')"
-            @close="requestRemove"
-            @unlock="emit('toggleLock')"
-          />
-        </UTooltip>
-      </div>
-    </div>
+      @rename="emit('update', { title: $event })"
+      @toggle-view="view.toggle(widget.id)"
+      @toggle-maximize="toggleMaximize"
+      @remove="requestRemove"
+      @toggle-lock="emit('toggleLock')"
+    />
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
     <DashboardWidgetView

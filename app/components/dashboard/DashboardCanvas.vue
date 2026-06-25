@@ -22,8 +22,7 @@ const {
   deployFromLibrary,
   deployFromWidget,
   beginGesture,
-  endGesture,
-  createGroup
+  endGesture
 } = useDashboards()
 
 const { library } = useWidgetLibrary()
@@ -114,15 +113,6 @@ function onPickUp(e: PointerEvent) {
   if (tid && tid !== linkPick.sourceId.value) linkPick.choose(tid)
   else linkPick.reset()
   linkPick.endDrag()
-}
-
-/** Wrap the current multi-selection in a new container, then clear it. A 'group'
- *  selection freezes the layout; a 'join' selection builds a tabs Join. */
-function createGroupFromSelection() {
-  if (!selection.isMulti.value) return
-  const layout = selection.mode.value === 'join' ? 'tabs' : 'group'
-  createGroup([...selection.selectedIds.value], props.dashboard.id, layout)
-  selection.clear()
 }
 
 // Subtle lines between linked widgets (both endpoints on this screen). Drawn
@@ -292,43 +282,8 @@ function confirmClear() {
     @dragover.prevent="onDragOver"
     @drop.prevent="onDrop"
   >
-      <!-- Link lines between connected widgets + the live drag line. The live
-           line sits above widgets (z-30) so it's visible over them; the resting
-           connections sit behind (z-0). -->
-      <svg
-        v-if="linkLines.length"
-        class="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible text-primary"
-      >
-        <line
-          v-for="ln in linkLines"
-          :key="ln.id"
-          :x1="ln.x1"
-          :y1="ln.y1"
-          :x2="ln.x2"
-          :y2="ln.y2"
-          stroke="currentColor"
-          :stroke-width="1.5"
-          :stroke-opacity="ln.live ? 0.35 : 0.15"
-          :stroke-dasharray="ln.live ? '0' : '4 4'"
-        />
-      </svg>
-      <svg
-        v-if="dragLine"
-        class="pointer-events-none absolute inset-0 z-40 h-full w-full overflow-visible text-primary"
-      >
-        <line
-          :x1="dragLine.x1"
-          :y1="dragLine.y1"
-          :x2="dragLine.x2"
-          :y2="dragLine.y2"
-          stroke="currentColor"
-          :stroke-width="2"
-          :stroke-opacity="0.7"
-          stroke-dasharray="5 4"
-          stroke-linecap="round"
-        />
-        <circle :cx="dragLine.x2" :cy="dragLine.y2" r="3.5" fill="currentColor" />
-      </svg>
+      <!-- Cosmetic SVG layer: resting connection lines + the live drag line. -->
+      <DashboardLinkLines :lines="linkLines" :drag-line="dragLine" />
       <!-- Empty state -->
       <div
         v-if="!props.dashboard.widgets.length"
@@ -386,29 +341,9 @@ function confirmClear() {
       <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
       <LinksHost />
 
-      <!-- Bottom-right confirmation toast during a selection (shift-click,
-           "Group with…" or "Join with…"). Sits above the selection shield so its
-           buttons work; the label/action follow the selection mode. -->
-      <div
-        v-if="selection.active.value && !locked"
-        class="absolute bottom-4 right-4 z-[60] flex items-center gap-3 rounded-xl border border-default bg-elevated/95 px-3 py-2 shadow-lg backdrop-blur-sm"
-      >
-        <span class="text-sm text-highlighted">
-          {{ $t('widget.selectedCount', { count: selection.selectedIds.value.length }) }}
-        </span>
-        <div class="flex items-center gap-1.5">
-          <UButton size="xs" color="neutral" variant="ghost" :label="$t('widget.cancel')" @click="selection.clear()" />
-          <UButton
-            size="xs"
-            color="primary"
-            variant="solid"
-            :icon="selection.mode.value === 'join' ? 'i-lucide-columns-3' : 'i-lucide-group'"
-            :label="selection.mode.value === 'join' ? $t('widget.createJoin') : $t('widget.createGroup')"
-            :disabled="!selection.isMulti.value"
-            @click="createGroupFromSelection"
-          />
-        </div>
-      </div>
+      <!-- Bottom-right confirmation toast during a "Group with…" / "Join with…"
+           multi-select. Sits above the selection shield so its buttons work. -->
+      <DashboardSelectionToast :dashboard-id="props.dashboard.id" :locked="locked" />
 
       <!-- Pointer-capturing shield while creating a link or a group. Sits above
            widgets/iframes so the move/release reaches the host; the target is

@@ -212,92 +212,27 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     @pointerdown="onGroupPointerDown"
     @contextmenu.prevent.stop="onGroupContextMenu"
   >
-    <!-- Shared header (drag handle): title + fan-out controls -->
-    <div
-      class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
-      :class="[
-        group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-9 border-default/70 opacity-100',
-        isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
-      ]"
+    <!-- Shared header (drag handle): title / tab strip + fan-out controls. -->
+    <DashboardGroupBoxHeader
+      :group="group"
+      :members="members"
+      :active-member-id="activeMember?.id"
+      :is-locked="isLocked"
+      :maximized="maximized"
+      :is-join="isJoin"
+      :all-prompt="allPrompt"
+      :dashboard-locked="locked"
       @pointerdown="start($event, 'drag')"
-      @transitionend.self="onSettled"
-    >
-      <!-- Tabs Join: the header IS the editable widget tabs (click to switch,
-           double-click to rename). Group / mosaic: one named header. -->
-      <div v-if="group.layout !== 'tabs'" class="flex min-w-0 items-center gap-1.5">
-        <UIcon name="i-lucide-group" class="size-3.5 shrink-0 text-muted" />
-        <UiEditableLabel
-          :model-value="group.title"
-          :editable="!isLocked"
-          @update:model-value="updateGroup(group.id, { title: $event }, dashboardId)"
-        />
-      </div>
-      <div v-else class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-        <div
-          v-for="m in members"
-          :key="m.id"
-          class="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium transition-colors"
-          :class="m.id === activeMember?.id ? 'bg-primary/15 text-primary' : 'text-muted hover:bg-default/60 hover:text-highlighted'"
-          @pointerdown.stop
-          @click="setGroupActiveTab(group.id, m.id, dashboardId)"
-        >
-          <UiEditableLabel
-            :model-value="m.title"
-            :editable="!isLocked"
-            @update:model-value="updateWidget(dashboardId, m.id, { title: $event })"
-          />
-        </div>
-      </div>
-
-      <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
-        <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
-          <UButton
-            icon="i-lucide-layout-grid"
-            :color="group.layout === 'mosaic' ? 'primary' : 'neutral'"
-            :variant="group.layout === 'mosaic' ? 'soft' : 'ghost'"
-            size="xs"
-            square
-            :aria-label="group.layout === 'mosaic' ? $t('widget.switchToTabsLayout') : $t('widget.switchToMosaicLayout')"
-            @pointerdown.stop
-            @click="setGroupLayout(group.id, group.layout === 'mosaic' ? 'tabs' : 'mosaic', dashboardId)"
-          />
-        </UTooltip>
-        <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editPrompt')">
-          <UButton
-            :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="allPrompt ? $t('widget.showAllWidgets') : $t('widget.editAllPrompts')"
-            @pointerdown.stop
-            @click="toggleAllPrompt"
-          />
-        </UTooltip>
-        <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')">
-          <UButton
-            :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="maximized ? $t('widget.restoreGroup') : $t('widget.maximizeGroup')"
-            @pointerdown.stop
-            @click="toggleMaximize"
-          />
-        </UTooltip>
-        <UTooltip v-if="!isLocked || (group.locked && !locked)" :text="group.locked ? $t('widget.unlockGroup') : $t('widget.removeGroup')">
-          <UiLockCloseButton
-            :locked="!!group.locked"
-            :closable="!isLocked"
-            :close-label="$t('widget.removeGroup')"
-            :unlock-label="$t('widget.unlockGroup')"
-            @close="removeGroup(group.id, dashboardId)"
-            @unlock="toggleGroupLock(group.id, dashboardId)"
-          />
-        </UTooltip>
-      </div>
-    </div>
+      @settled="onSettled"
+      @rename-group="updateGroup(group.id, { title: $event }, dashboardId)"
+      @rename-member="updateWidget(dashboardId, $event.id, { title: $event.title })"
+      @set-active-tab="setGroupActiveTab(group.id, $event, dashboardId)"
+      @set-layout="setGroupLayout(group.id, $event, dashboardId)"
+      @toggle-all-prompt="toggleAllPrompt"
+      @toggle-maximize="toggleMaximize"
+      @remove="removeGroup(group.id, dashboardId)"
+      @toggle-lock="toggleGroupLock(group.id, dashboardId)"
+    />
 
     <!-- Body -->
     <div class="relative min-h-0 flex-1">
