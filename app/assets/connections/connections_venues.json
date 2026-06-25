@@ -1,4 +1,14 @@
 {
+  "schema": {
+    "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes × instrument_types + venue_type/access/region/connectivity) for filtering, plus connection metadata: status (available|coming_soon), logo filename, summary docs path(s), scope, and a declarative auth spec.",
+    "fields": {
+      "status": "'available' (a registry adapter exists and it is connectable) or 'coming_soon' (browsable only).",
+      "logo": "Filename under assets/connections/logos/, or null (UI shows a monogram placeholder).",
+      "docs": "Path(s) under assets/connections/docs/ to a short summary doc; the first is used as the codegen brief.",
+      "scope": "'data' | 'trading' | 'both' — what a connection to this venue can do.",
+      "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool)."
+    }
+  },
 
   "venues": [
     {
@@ -10,7 +20,12 @@
       "connectivity": ["rest", "fix", "websocket"],
       "asset_classes": ["equities", "indices", "fixed_income", "fx", "commodities", "crypto", "volatility"],
       "instrument_types": ["spot", "future", "option", "bond", "etp", "cfd"],
-      "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. TWS/Gateway socket API plus Web API and FIX."
+      "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. TWS/Gateway socket API plus Web API and FIX.",
+      "status": "coming_soon",
+      "logo": "interactivebrokers.png",
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "alpaca",
@@ -22,7 +37,12 @@
       "asset_classes": ["equities", "crypto"],
       "instrument_types": ["spot", "option", "etp"],
       "instrument_types_notes": "Index exposure only via equity ETFs (etp).",
-      "notes": "API-first; best developer experience and paper-trading sandbox. US equities/options/crypto."
+      "notes": "API-first; best developer experience and paper-trading sandbox. US equities/options/crypto.",
+      "status": "coming_soon",
+      "logo": "alpaca.png",
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "tradier",
@@ -33,7 +53,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["equities"],
       "instrument_types": ["spot", "option", "etp"],
-      "notes": "Cloud brokerage focused on US equities and options."
+      "notes": "Cloud brokerage focused on US equities and options.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "tastytrade",
@@ -44,7 +69,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["equities", "indices", "commodities", "volatility", "crypto"],
       "instrument_types": ["spot", "option", "future", "etp"],
-      "notes": "Options- and futures-centric. Futures give it commodities/indices/volatility exposure."
+      "notes": "Options- and futures-centric. Futures give it commodities/indices/volatility exposure.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "charles_schwab",
@@ -55,7 +85,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["equities", "fixed_income"],
       "instrument_types": ["spot", "option", "bond", "etp"],
-      "notes": "Migrated from the TD Ameritrade API; OAuth 2.0. High third-party developer usage."
+      "notes": "Migrated from the TD Ameritrade API; OAuth 2.0. High third-party developer usage.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "tradestation",
@@ -66,7 +101,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["equities", "indices", "commodities", "crypto", "volatility"],
       "instrument_types": ["spot", "option", "future", "etp"],
-      "notes": "Equities + listed futures + crypto."
+      "notes": "Equities + listed futures + crypto.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "tradovate",
@@ -77,7 +117,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["commodities", "indices", "fixed_income", "fx", "volatility"],
       "instrument_types": ["future"],
-      "notes": "Futures-only broker; the underlying class depends on the contract (CME/CBOT/NYMEX/COMEX)."
+      "notes": "Futures-only broker; the underlying class depends on the contract (CME/CBOT/NYMEX/COMEX).",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "oanda",
@@ -88,7 +133,22 @@
       "connectivity": ["rest", "fix", "websocket"],
       "asset_classes": ["fx", "indices", "commodities", "fixed_income"],
       "instrument_types": ["spot", "cfd"],
-      "notes": "FX spot plus CFDs on indices/commodities/bonds. High rate limits; strong for FX quants."
+      "notes": "FX spot plus CFDs on indices/commodities/bonds. High rate limits; strong for FX quants.",
+      "status": "available",
+      "logo": "oanda.png",
+      "docs": ["oanda/OANDA.md"],
+      "scope": "both",
+      "auth": {
+        "fields": [
+          { "key": "apiKey", "label": "API token", "type": "password", "placeholder": "Paste your OANDA v20 API token" },
+          { "key": "accountId", "label": "Account ID", "type": "text", "placeholder": "Leave blank to auto-detect", "optional": true }
+        ],
+        "environments": [
+          { "value": "demo", "label": "Practice (fxpractice)" },
+          { "value": "live", "label": "Live (fxtrade)" }
+        ],
+        "multiAccount": true
+      }
     },
     {
       "id": "robinhood",
@@ -99,7 +159,12 @@
       "connectivity": ["rest"],
       "asset_classes": ["equities", "crypto"],
       "instrument_types": ["spot", "option", "etp"],
-      "notes": "Expanding official API (crypto trading API plus equities). Confirm current endpoint scope before relying on it."
+      "notes": "Expanding official API (crypto trading API plus equities). Confirm current endpoint scope before relying on it.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "cme_group",
@@ -110,7 +175,12 @@
       "connectivity": ["fix", "rest", "websocket"],
       "asset_classes": ["commodities", "fixed_income", "fx", "indices", "volatility"],
       "instrument_types": ["future", "option"],
-      "notes": "Direct market data available; execution (iLink/FIX) is intermediated through an FCM/broker, not a retail self-serve key."
+      "notes": "Direct market data available; execution (iLink/FIX) is intermediated through an FCM/broker, not a retail self-serve key.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "coinbase",
@@ -121,7 +191,12 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["crypto"],
       "instrument_types": ["spot"],
-      "notes": "US-regulated spot crypto."
+      "notes": "US-regulated spot crypto.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "kraken",
@@ -132,7 +207,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["crypto"],
       "instrument_types": ["spot", "future", "perpetual"],
-      "notes": "Spot plus Kraken Futures (dated + perpetual)."
+      "notes": "Spot plus Kraken Futures (dated + perpetual).",
+      "status": "coming_soon",
+      "logo": "kraken.png",
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "binance",
@@ -143,7 +223,12 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["crypto"],
       "instrument_types": ["spot", "perpetual", "future", "option"],
-      "notes": "Deepest crypto liquidity. US users restricted; treat region carefully in the filter."
+      "notes": "Deepest crypto liquidity. US users restricted; treat region carefully in the filter. Public spot market data is keyless in this app.",
+      "status": "available",
+      "logo": "binance-use.png",
+      "docs": [],
+      "scope": "data",
+      "auth": { "fields": [], "multiAccount": false }
     },
     {
       "id": "bybit",
@@ -153,7 +238,12 @@
       "region": ["global_ex_us"],
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["crypto"],
-      "instrument_types": ["spot", "perpetual", "future", "option"]
+      "instrument_types": ["spot", "perpetual", "future", "option"],
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "okx",
@@ -163,7 +253,12 @@
       "region": ["global_ex_us"],
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["crypto"],
-      "instrument_types": ["spot", "perpetual", "future", "option"]
+      "instrument_types": ["spot", "perpetual", "future", "option"],
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "deribit",
@@ -174,7 +269,12 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["crypto"],
       "instrument_types": ["option", "perpetual", "future"],
-      "notes": "Dominant venue for crypto options; key for derivatives/vol quants."
+      "notes": "Dominant venue for crypto options; key for derivatives/vol quants.",
+      "status": "coming_soon",
+      "logo": "deribit.png",
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "kalshi",
@@ -185,7 +285,12 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["prediction_markets", "crypto"],
       "instrument_types": ["event_contract", "perpetual"],
-      "notes": "CFTC-regulated. Event contracts via REST/WS/FIX; recently added margin perpetual futures. FIX 4.4 eases integration for firms with existing infra."
+      "notes": "CFTC-regulated. Event contracts via REST/WS/FIX; recently added margin perpetual futures. FIX 4.4 eases integration for firms with existing infra.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "polymarket",
@@ -196,7 +301,12 @@
       "connectivity": ["rest", "websocket", "on_chain"],
       "asset_classes": ["prediction_markets"],
       "instrument_types": ["event_contract"],
-      "notes": "On-chain CLOB (Polygon). Largest prediction volume. WebSocket order/market channels; US access restricted."
+      "notes": "On-chain CLOB (Polygon). Largest prediction volume. WebSocket order/market channels; US access restricted.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "predictit",
@@ -207,7 +317,12 @@
       "connectivity": ["rest"],
       "asset_classes": ["prediction_markets"],
       "instrument_types": ["event_contract"],
-      "notes": "Read-only public data API; NO trading endpoint. Political markets."
+      "notes": "Read-only public data API; NO trading endpoint. Political markets.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "data",
+      "auth": { "fields": [] }
     },
     {
       "id": "limitless",
@@ -218,7 +333,12 @@
       "connectivity": ["rest", "on_chain"],
       "asset_classes": ["prediction_markets"],
       "instrument_types": ["event_contract"],
-      "notes": "Newer on-chain prediction venue with API; smaller but growing. Verify liquidity before integrating."
+      "notes": "Newer on-chain prediction venue with API; smaller but growing. Verify liquidity before integrating.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "polygon_io",
@@ -229,7 +349,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["equities", "indices", "fx", "crypto"],
       "instrument_types": ["spot", "option", "etp"],
-      "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds."
+      "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds.",
+      "status": "coming_soon",
+      "logo": "polygon.png",
+      "docs": [],
+      "scope": "data",
+      "auth": { "fields": [] }
     },
     {
       "id": "databento",
@@ -240,7 +365,12 @@
       "connectivity": ["rest"],
       "asset_classes": ["equities", "indices", "commodities", "fixed_income", "fx"],
       "instrument_types": ["future", "option", "spot"],
-      "notes": "Normalized historical + live market data, incl. full CME depth. Execution not provided."
+      "notes": "Normalized historical + live market data, incl. full CME depth. Execution not provided.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "data",
+      "auth": { "fields": [] }
     },
     {
       "id": "ccxt",
@@ -251,7 +381,12 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["crypto"],
       "instrument_types": ["spot", "perpetual", "future", "option"],
-      "notes": "Open-source unifying library over 100+ crypto exchanges. Consider as an abstraction layer rather than a single venue."
+      "notes": "Open-source unifying library over 100+ crypto exchanges. Consider as an abstraction layer rather than a single venue.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "both",
+      "auth": { "fields": [] }
     },
     {
       "id": "dome",
@@ -262,7 +397,12 @@
       "connectivity": ["rest"],
       "asset_classes": ["prediction_markets"],
       "instrument_types": ["event_contract"],
-      "notes": "Unified data API across prediction venues (Polymarket, Kalshi, Manifold, Myriad). Useful for a single prediction-markets data feed."
+      "notes": "Unified data API across prediction venues (Polymarket, Kalshi, Manifold, Myriad). Useful for a single prediction-markets data feed.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "scope": "data",
+      "auth": { "fields": [] }
     }
   ]
 }
