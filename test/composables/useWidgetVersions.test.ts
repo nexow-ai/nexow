@@ -26,8 +26,9 @@ vi.mock('~/composables/useWidgetAI', () => ({
 }))
 
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
+const connectedVenueBriefs = vi.fn(async () => [] as { id: string; brief: string }[])
 vi.mock('~/composables/useConnectors', () => ({
-  useConnectors: () => ({ providerInfo })
+  useConnectors: () => ({ providerInfo, connectedVenueBriefs })
 }))
 
 const mockGetRecord = vi.mocked(getWidgetRecord)

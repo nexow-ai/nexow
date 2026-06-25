@@ -1,59 +1,73 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-// Stub the IndexedDB-backed connector store so connect/disconnect persistence is
+// Stub the IndexedDB-backed connector store so add/remove persistence is
 // observable without touching real storage.
 vi.mock('~/utils/connectorDb', () => ({
-  getAllConnections: vi.fn(async () => []),
-  saveConnection: vi.fn(async () => {}),
-  deleteConnection: vi.fn(async () => {})
+  listConnections: vi.fn(async () => []),
+  saveConnection: vi.fn(async (c: unknown) => c),
+  deleteConnectionById: vi.fn(async () => {})
 }))
 
+// The docs/catalog helpers are only used by connectedVenueBriefs (not exercised
+// here); stub them so importing the composable doesn't pull in the asset globs.
+vi.mock('~/utils/connectionCatalog', () => ({ getVenue: vi.fn(() => undefined) }))
+vi.mock('~/utils/connectionDocs', () => ({ loadBrief: vi.fn(async () => null) }))
+
 import { useConnectors } from '~/composables/useConnectors'
-import { saveConnection, deleteConnection } from '~/utils/connectorDb'
+import { saveConnection, deleteConnectionById } from '~/utils/connectorDb'
 
 describe('useConnectors', () => {
-  it('connect() adds a keyless provider and persists it', async () => {
-    const { connect, isConnected, connections } = useConnectors()
-    expect(isConnected('binance')).toBe(false)
-
-    await connect('binance', { apiKey: '' })
-
-    expect(isConnected('binance')).toBe(true)
-    expect(connections.value.binance).toMatchObject({ providerId: 'binance' })
-    expect(saveConnection).toHaveBeenCalledWith(
-      expect.objectContaining({ providerId: 'binance' })
-    )
+  beforeEach(() => {
+    // Reset the shared (useState) connection map between tests.
+    useConnectors().connections.value = {}
+    vi.clearAllMocks()
   })
 
-  it('disconnect() removes the provider from reactive state and persistence', async () => {
-    const { connect, disconnect, isConnected } = useConnectors()
-    await connect('binance', { apiKey: '' })
-    expect(isConnected('binance')).toBe(true)
+  it('addConnection stores a connection and persists it', async () => {
+    const { addConnection, connectionsForVenue, isVenueConnected } = useConnectors()
+    const c = await addConnection('binance', { credentials: { apiKey: 'k1' }, label: 'A' })
 
-    await disconnect('binance')
-
-    expect(isConnected('binance')).toBe(false)
-    expect(deleteConnection).toHaveBeenCalledWith('binance')
+    expect(c.venueId).toBe('binance')
+    expect(connectionsForVenue('binance')).toHaveLength(1)
+    expect(isVenueConnected('binance')).toBe(true)
+    expect(saveConnection).toHaveBeenCalledWith(expect.objectContaining({ venueId: 'binance', label: 'A' }))
   })
 
-  it('connect() throws on an unknown provider', async () => {
-    const { connect } = useConnectors()
-    await expect(connect('nope', { apiKey: 'x' })).rejects.toThrow(/Unknown provider/)
+  it('supports multiple accounts per venue and resolves by id / account / default', async () => {
+    const { addConnection, connectionsForVenue, defaultConnectionForVenue, runtimeConnFor } = useConnectors()
+    const a = await addConnection('binance', { credentials: { apiKey: 'k1' }, label: 'first' })
+    const b = await addConnection('binance', { credentials: { apiKey: 'k2' }, label: 'second' })
+
+    expect(connectionsForVenue('binance')).toHaveLength(2)
+    // Earliest connection is the default.
+    expect(defaultConnectionForVenue('binance')?.id).toBe(a.id)
+    expect(runtimeConnFor('binance')?.apiKey).toBe('k1')
+    // Explicit selection by connectionId and by label.
+    expect(runtimeConnFor('binance', { connectionId: b.id })?.apiKey).toBe('k2')
+    expect(runtimeConnFor('binance', { account: 'second' })?.apiKey).toBe('k2')
   })
 
-  it('providerInfo() marks keyless providers connected and key-required ones disconnected', async () => {
-    const { disconnect, providerInfo } = useConnectors()
-    // Ensure OANDA (requiresKey) is not connected for this assertion.
-    await disconnect('oanda')
+  it('removeConnection drops it from state and persistence', async () => {
+    const { addConnection, removeConnection, connectionsForVenue } = useConnectors()
+    const c = await addConnection('binance', { credentials: { apiKey: 'k' } })
 
+    await removeConnection(c.id)
+
+    expect(connectionsForVenue('binance')).toHaveLength(0)
+    expect(deleteConnectionById).toHaveBeenCalledWith(c.id)
+  })
+
+  it('addConnection rejects a venue with no registry adapter', async () => {
+    const { addConnection } = useConnectors()
+    await expect(addConnection('nope', { credentials: {} })).rejects.toThrow(/not available/)
+  })
+
+  it('providerInfo marks keyless venues connected and key-required ones not', () => {
+    const { providerInfo } = useConnectors()
     const info = providerInfo()
-    const binance = info.find((p) => p.id === 'binance')!
-    const oanda = info.find((p) => p.id === 'oanda')!
-
-    // Keyless providers are always usable regardless of a stored connection.
-    expect(binance.connected).toBe(true)
-    // Key-required providers are only "connected" once a connection exists.
-    expect(oanda.connected).toBe(false)
-    expect(oanda).toMatchObject({ id: 'oanda', name: 'OANDA' })
+    // Keyless providers (binance) are always usable.
+    expect(info.find((p) => p.id === 'binance')?.connected).toBe(true)
+    // Key-required providers (oanda) are only connected once an account exists.
+    expect(info.find((p) => p.id === 'oanda')?.connected).toBe(false)
   })
 })
