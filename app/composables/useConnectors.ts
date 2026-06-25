@@ -32,11 +32,14 @@ export function useConnectors() {
   ): Promise<void> {
     const provider = PROVIDERS[providerId]
     if (!provider) throw new Error(`Unknown provider: ${providerId}`)
+    // Trim at the persistence boundary so stray whitespace from a paste never
+    // reaches validation or storage — a trailing space silently breaks the key.
+    const apiKey = input.apiKey.trim()
     let meta = input.meta ?? {}
     if (provider.validate) {
-      meta = await provider.validate({ apiKey: input.apiKey, meta })
+      meta = await provider.validate({ apiKey, meta })
     }
-    const conn: ProviderConnection = { providerId, apiKey: input.apiKey, meta }
+    const conn: ProviderConnection = { providerId, apiKey, meta }
     await saveConnection(conn)
     connections.value = { ...connections.value, [providerId]: conn }
   }
