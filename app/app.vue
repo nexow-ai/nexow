@@ -13,34 +13,37 @@ useAppShortcuts()
 <template>
   <UApp>
     <div class="flex h-full bg-default text-default">
-      <!-- Far-left rail: switch / add workspaces (the vertical axis). -->
-      <WorkspaceRail />
-
-      <!-- App column: header + canvas. Shrinks when the side panel expands.
-           `relative` anchors the header's top-edge reveal strip in auto-hide mode. -->
+      <!-- App column: header on top (full width), then [rail | canvas] below it.
+           Shrinks when a side panel expands. `relative` anchors the header's
+           top-edge reveal strip in auto-hide mode. -->
       <div class="relative flex min-w-0 flex-1 flex-col">
         <HeaderBar />
 
-        <main class="relative flex-1 overflow-hidden">
-          <!-- Vertical track of workspaces; slides between them. Each workspace
-               pane is itself a horizontal track of its screens. -->
-          <div
-            class="flex h-full w-full flex-col transition-transform duration-500 ease-out"
-            :style="{
-              height: `${wsCount * 100}%`,
-              transform: `translateY(-${activeWorkspaceIndex * (100 / wsCount)}%)`
-            }"
-          >
-            <section
-              v-for="ws in workspaces"
-              :key="ws.id"
-              class="w-full shrink-0"
-              :style="{ height: `${100 / wsCount}%` }"
+        <!-- Under-header row: the workspace rail sits below the header. -->
+        <div class="flex min-h-0 flex-1">
+          <WorkspaceRail />
+
+          <main class="relative min-w-0 flex-1 overflow-hidden">
+            <!-- Vertical track of workspaces; slides between them. Each workspace
+                 pane is itself a horizontal track of its screens. -->
+            <div
+              class="flex h-full w-full flex-col transition-transform duration-500 ease-out"
+              :style="{
+                height: `${wsCount * 100}%`,
+                transform: `translateY(-${activeWorkspaceIndex * (100 / wsCount)}%)`
+              }"
             >
-              <WorkspacePane :workspace="ws" />
-            </section>
-          </div>
-        </main>
+              <section
+                v-for="ws in workspaces"
+                :key="ws.id"
+                class="w-full shrink-0"
+                :style="{ height: `${100 / wsCount}%` }"
+              >
+                <WorkspacePane :workspace="ws" />
+              </section>
+            </div>
+          </main>
+        </div>
       </div>
 
       <!-- In-flow side panels (push the app column, no overlay). -->

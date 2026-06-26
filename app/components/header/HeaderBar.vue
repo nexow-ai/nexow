@@ -29,6 +29,7 @@ const isDark = computed(() => colorMode.value === 'dark')
 
 // ---- Toolbar (configurable fast actions) -----------------------------------
 const { isVisible, toggle, visibleActions } = useToolbar()
+const { railOpen, toggleRail } = useWorkspaceRail()
 
 interface ToolbarButton {
   id: string
@@ -131,7 +132,17 @@ const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
     type: 'checkbox' as const,
     checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
-  }))
+  })),
+  // Panels group: show/hide the workspace rail, same checkbox style.
+  [
+    {
+      label: t('header.toolbar.workspaceSidebar'),
+      icon: 'i-lucide-panel-left',
+      type: 'checkbox' as const,
+      checked: railOpen.value,
+      onSelect: () => toggleRail()
+    }
+  ]
 ])
 
 function onToolbarContextMenu(e: MouseEvent) {

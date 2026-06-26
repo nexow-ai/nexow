@@ -2,44 +2,82 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Workspace } from '~/composables/useDashboards'
 
-// Compact icon rail on the far left. Each workspace is a square showing its
-// initial (full name on hover); active one is highlighted. Right-click to
-// rename or remove; the + at the bottom adds a new workspace.
+// Compact icon rail under the header (its width matches the header height). Each
+// workspace is a square showing its letter (full name on hover); the active one
+// is highlighted. The + sits right after the last workspace. Adding or renaming
+// opens a small popover next to the square to set the name + letter.
 const {
   workspaces,
   activeWorkspaceId,
   setActiveWorkspace,
   addWorkspace,
   removeWorkspace,
-  renameWorkspace
+  updateWorkspace
 } = useDashboards()
 
+const { railOpen } = useWorkspaceRail()
 const { t } = useI18n()
 
 function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?'
 }
 
+function letter(ws: Workspace): string {
+  return ws.icon || initial(ws.name)
+}
+
 function widgetCount(ws: Workspace): number {
   return ws.dashboards.reduce((n, d) => n + d.widgets.length, 0)
 }
 
-// ---- Rename (modal prompt; the rail only shows an initial, so inline editing
-// would hide the full name) ----
-const renaming = ref<Workspace | null>(null)
-const renameValue = ref('')
+// ---- Inline naming popover (shared by add + rename) ------------------------
+const editingId = ref<string | null>(null)
+const editName = ref('')
+const editIcon = ref('')
+// Tracks whether the user has overridden the letter; until then it auto-follows
+// the name's first letter.
+const iconTouched = ref(false)
 
-function startRename(ws: Workspace) {
-  renaming.value = ws
-  renameValue.value = ws.name
+watch(editName, (n) => {
+  if (!iconTouched.value) editIcon.value = initial(n)
+})
+
+function openEditor(ws: Workspace) {
+  editingId.value = ws.id
+  iconTouched.value = !!ws.icon
+  editName.value = ws.name
+  editIcon.value = ws.icon || initial(ws.name)
 }
 
-function commitRename() {
-  if (renaming.value) renameWorkspace(renaming.value.id, renameValue.value)
-  renaming.value = null
+function onAdd() {
+  const ws = addWorkspace()
+  // Fresh workspace: empty name so typing auto-fills the letter; a blank save
+  // keeps the default "Workspace N".
+  editingId.value = ws.id
+  iconTouched.value = false
+  editName.value = ''
+  editIcon.value = ''
 }
 
-// ---- Remove (confirm only when it still holds widgets) ----
+function commitEdit() {
+  const id = editingId.value
+  if (!id) return
+  const name = editName.value.trim()
+  updateWorkspace(id, {
+    name: name || undefined,
+    icon: iconTouched.value ? editIcon.value : undefined
+  })
+  cancelEdit()
+}
+
+function cancelEdit() {
+  editingId.value = null
+  editName.value = ''
+  editIcon.value = ''
+  iconTouched.value = false
+}
+
+// ---- Remove (confirm only when it still holds widgets) ---------------------
 const pendingRemove = ref<Workspace | null>(null)
 
 function requestRemove(ws: Workspace) {
@@ -58,7 +96,6 @@ const openWsId = computed(() => {
   const key = openKey.value
   return key?.startsWith('ws:') ? key.slice(3) : null
 })
-
 const menuOpen = computed(() => openWsId.value !== null)
 
 const menuItems = computed<ContextMenuItem[][]>(() => {
@@ -68,11 +105,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   if (!ws) return []
   return [
     [
-      {
-        label: t('workspaces.rename'),
-        icon: 'i-lucide-pencil',
-        onSelect: () => startRename(ws)
-      },
+      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => openEditor(ws) },
       {
         label: t('workspaces.remove'),
         icon: 'i-lucide-trash-2',
@@ -90,72 +123,79 @@ function onContextMenu(e: MouseEvent, ws: Workspace) {
 
 <template>
   <aside
-    class="flex h-full w-14 shrink-0 flex-col items-center gap-2 border-r border-default bg-default py-2"
+    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
+    :class="railOpen ? 'w-9 border-r border-default' : 'w-0'"
   >
-    <div class="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
-      <UTooltip
+    <div class="flex h-full w-9 flex-col">
+      <div class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto py-1.5">
+      <UPopover
         v-for="ws in workspaces"
         :key="ws.id"
-        :text="ws.name"
-        :content="{ side: 'right' }"
+        :open="editingId === ws.id"
+        :content="{ side: 'right', align: 'center' }"
+        @update:open="(v: boolean) => { if (!v) cancelEdit() }"
       >
+        <template #anchor>
+          <UTooltip :text="ws.name" :content="{ side: 'right' }" :disabled="editingId === ws.id">
+            <button
+              type="button"
+              class="flex size-8 shrink-0 items-center justify-center rounded-md border text-xs font-semibold uppercase transition-colors"
+              :class="ws.id === activeWorkspaceId
+                ? 'border-primary/50 bg-primary/10 text-highlighted'
+                : 'border-transparent text-muted hover:bg-elevated hover:text-default'"
+              :aria-label="ws.name"
+              @click="setActiveWorkspace(ws.id)"
+              @contextmenu.prevent.stop="onContextMenu($event, ws)"
+            >
+              {{ letter(ws) }}
+            </button>
+          </UTooltip>
+        </template>
+
+        <template #content>
+          <div class="flex items-center gap-1.5 p-1.5">
+            <input
+              v-model="editIcon"
+              maxlength="2"
+              :aria-label="$t('workspaces.iconLabel')"
+              class="size-8 shrink-0 rounded-md border border-default bg-default text-center text-sm font-semibold uppercase outline-none focus:border-primary"
+              @input="iconTouched = true"
+            >
+            <UInput
+              v-model="editName"
+              autofocus
+              size="sm"
+              :placeholder="$t('workspaces.namePlaceholder')"
+              @keydown.enter="commitEdit"
+              @keydown.escape="cancelEdit"
+            />
+            <UButton
+              icon="i-lucide-check"
+              color="primary"
+              size="sm"
+              square
+              :aria-label="$t('workspaces.renameConfirm')"
+              @click="commitEdit"
+            />
+          </div>
+        </template>
+      </UPopover>
+
+      <!-- Add button, right after the last workspace. -->
+      <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
         <button
           type="button"
-          class="flex size-9 shrink-0 items-center justify-center rounded-lg border text-sm font-semibold transition-colors"
-          :class="ws.id === activeWorkspaceId
-            ? 'border-primary/50 bg-primary/10 text-highlighted'
-            : 'border-transparent text-muted hover:bg-elevated hover:text-default'"
-          :aria-label="ws.name"
-          @click="setActiveWorkspace(ws.id)"
-          @contextmenu.prevent.stop="onContextMenu($event, ws)"
+          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          :aria-label="$t('workspaces.add')"
+          @click="onAdd"
         >
-          {{ initial(ws.name) }}
+          <UIcon name="i-lucide-plus" class="size-4" />
         </button>
       </UTooltip>
+      </div>
     </div>
 
-    <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
-      <UButton
-        icon="i-lucide-plus"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        square
-        class="shrink-0"
-        :aria-label="$t('workspaces.add')"
-        @click="addWorkspace()"
-      />
-    </UTooltip>
-
     <UiWidgetContextMenu :open="menuOpen" :x="x" :y="y" :items="menuItems" @close="close" />
-
-    <!-- Rename prompt -->
-    <UModal
-      :open="!!renaming"
-      :title="$t('workspaces.renameTitle')"
-      @update:open="(v: boolean) => { if (!v) renaming = null }"
-    >
-      <template #body>
-        <UInput
-          v-model="renameValue"
-          autofocus
-          class="w-full"
-          @keydown.enter="commitRename"
-          @keydown.escape="renaming = null"
-        />
-      </template>
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton
-            :label="$t('workspaces.cancel')"
-            color="neutral"
-            variant="soft"
-            @click="renaming = null"
-          />
-          <UButton :label="$t('workspaces.renameConfirm')" color="primary" @click="commitRename" />
-        </div>
-      </template>
-    </UModal>
 
     <!-- Confirm before removing a workspace that still holds widgets. -->
     <UiConfirmModal

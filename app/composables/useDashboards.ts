@@ -95,6 +95,9 @@ export interface Workspace {
   name: string
   dashboards: Dashboard[]
   activeDashboardId: string
+  // Optional 1–2 char label shown in the rail. When unset, the rail derives it
+  // from the name's first letter; setting it lets the user override that.
+  icon?: string
 }
 
 // v1 of the workspace-shaped payload. The previous flat-dashboards payload
@@ -458,6 +461,20 @@ export function useDashboards() {
     if (trimmed === ws.name) return
     snapshot()
     ws.name = trimmed
+  }
+
+  /** Update a workspace's name and/or rail icon. A blank name keeps the old one;
+   *  passing `icon` (including undefined) replaces the override, undefined clears
+   *  it back to the auto-derived initial. */
+  function updateWorkspace(id: string, patch: { name?: string; icon?: string }) {
+    const ws = workspaces.value.find((w) => w.id === id)
+    if (!ws) return
+    const nextName = patch.name !== undefined && patch.name.trim() ? patch.name.trim() : ws.name
+    const nextIcon = 'icon' in patch ? patch.icon?.trim() || undefined : ws.icon
+    if (nextName === ws.name && nextIcon === ws.icon) return
+    snapshot()
+    ws.name = nextName
+    ws.icon = nextIcon
   }
 
   /** Reorder workspaces by moving `fromId` to the slot currently held by `toId`. */
@@ -967,6 +984,7 @@ export function useDashboards() {
     addWorkspace,
     removeWorkspace,
     renameWorkspace,
+    updateWorkspace,
     moveWorkspace,
     dashboards,
     activeId,
