@@ -88,9 +88,11 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     if (!text) return null
     try {
       // Attach up-to-date API docs for connected venues so the model targets the
-      // right endpoints/symbol formats. Briefs are loaded + capped lazily.
+      // right endpoints/symbol formats. Briefs are loaded + capped lazily, and
+      // scoped to the venues this prompt (and the code we're iterating on)
+      // plausibly targets — the capability cards already cover every venue.
       const providers = providerInfo()
-      const briefs = await connectedVenueBriefs()
+      const briefs = await connectedVenueBriefs(`${text}\n${activeVersion.value?.code ?? ''}`)
       const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
       const code = await generateCode({
         prompt: text,

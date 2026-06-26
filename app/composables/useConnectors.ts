@@ -15,7 +15,7 @@ import {
   type ConnectionScope
 } from '~/utils/connectionTypes'
 import { deleteConnectionById, listConnections, saveConnection } from '~/utils/connectorDb'
-import { getVenue } from '~/utils/connectionCatalog'
+import { getVenue, venueMatchesQuery } from '~/utils/connectionCatalog'
 import { loadBrief } from '~/utils/connectionDocs'
 import type { GenProvider } from '~/utils/widgetContract'
 
@@ -184,16 +184,22 @@ export function useConnectors() {
   }
 
   /**
-   * Short per-venue docs for every venue that has a stored connection, to seed
-   * the codegen context. Capped per venue (see loadBrief); venues without a
-   * summary doc are skipped. The deep reference tree is never loaded here.
+   * Short per-venue docs for venues with a stored connection, to seed the codegen
+   * context. Capped per venue (see loadBrief); venues without a summary doc are
+   * skipped, and the deep reference tree is never loaded here.
+   *
+   * When `relevantTo` (the prompt + code being generated) is given, a venue's brief
+   * is attached only if that text plausibly targets it — the always-on capability
+   * card already covers every connected venue, so this just keeps the heavy API
+   * notes out of unrelated requests. Omit `relevantTo` to load every brief.
    */
-  async function connectedVenueBriefs(): Promise<{ id: string; brief: string }[]> {
+  async function connectedVenueBriefs(relevantTo?: string): Promise<{ id: string; brief: string }[]> {
     const out: { id: string; brief: string }[] = []
     const seen = new Set<string>()
     for (const conn of Object.values(connections.value)) {
       if (seen.has(conn.venueId)) continue
       seen.add(conn.venueId)
+      if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
       const docPath = getVenue(conn.venueId)?.docs?.[0]
       if (!docPath) continue
       const brief = await loadBrief(docPath, 3000)

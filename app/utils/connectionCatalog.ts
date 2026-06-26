@@ -138,6 +138,44 @@ export function getVenue(id: string): CatalogVenue | undefined {
   return catalogById.get(id)
 }
 
+// --- Codegen brief relevance -----------------------------------------------
+// Stage 2 of the widget-builder scaling: the compact capability card is sent for
+// every connected venue, but a venue's full API brief (docs[0]) is heavy — so it
+// is attached only when the prompt plausibly targets that venue. Relevance is a
+// cheap, deterministic lexical match (no extra model call): the query naming the
+// venue, one of its symbol examples, or one of its asset-class words.
+
+/** Asset-class id -> words a user is likely to type for it. Whole-word matched, so
+ *  short tokens (fx, btc, eth) are safe from substring false positives. */
+const ASSET_CLASS_SYNONYMS: Record<string, string[]> = {
+  equities: ['equity', 'equities', 'stock', 'stocks', 'shares', 'ticker'],
+  indices: ['index', 'indices'],
+  fixed_income: ['bond', 'bonds', 'rates', 'treasury', 'treasuries', 'yield', 'fixed income'],
+  fx: ['fx', 'forex', 'currency', 'currencies'],
+  commodities: ['commodity', 'commodities', 'metal', 'metals', 'gold', 'silver', 'oil'],
+  crypto: ['crypto', 'cryptocurrency', 'bitcoin', 'ethereum', 'btc', 'eth', 'sol', 'solana', 'altcoin'],
+  volatility: ['volatility', 'vix'],
+  prediction_markets: ['prediction', 'predictions', 'event contract']
+}
+
+/** Does `query` plausibly target this venue? Matches the venue id or name, any of
+ *  its provider symbol examples, or an asset-class keyword — case-insensitive and
+ *  whole-word (keeping `_` and `/` so EUR_USD / BTC/USD stay intact; multi-word
+ *  phrases fall back to a substring test). Gates whether the venue's deep codegen
+ *  brief is attached — the capability card is sent regardless. Empty query or
+ *  unknown venue => false. */
+export function venueMatchesQuery(venueId: string, query: string): boolean {
+  const q = query.toLowerCase()
+  if (!q.trim()) return false
+  const venue = getVenue(venueId)
+  if (!venue) return false
+  const needles = [venueId.toLowerCase(), venue.name.toLowerCase()]
+  for (const s of PROVIDERS[venueId]?.spec?.symbolExamples ?? []) needles.push(s.toLowerCase())
+  for (const ac of venue.asset_classes) for (const w of ASSET_CLASS_SYNONYMS[ac] ?? [ac]) needles.push(w)
+  const words = new Set(q.split(/[^a-z0-9/_]+/).filter(Boolean))
+  return needles.some((n) => (n.includes(' ') ? q.includes(n) : words.has(n)))
+}
+
 // --- Facets, from connections_meta.json ------------------------------------
 
 export const ASSET_CLASSES: AssetClass[] = (metaData as { asset_classes: AssetClass[] }).asset_classes
