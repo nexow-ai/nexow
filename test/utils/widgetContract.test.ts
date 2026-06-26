@@ -39,17 +39,44 @@ describe('buildGenerationPrompt', () => {
     expect(buildGenerationPrompt({ prompt: 'a gauge' })).toBe('New request:\na gauge')
   })
 
-  it('lists providers with their connection state', () => {
+  it('renders a capability card per provider (symbols, intervals, capabilities)', () => {
     const out = buildGenerationPrompt({
       prompt: 'p',
       providers: [
-        { id: 'oanda', name: 'OANDA', connected: true },
-        { id: 'binance', name: 'Binance', connected: false }
+        {
+          id: 'alpaca',
+          name: 'Alpaca',
+          connected: true,
+          description: 'US equities and crypto.',
+          requiresKey: true,
+          capabilities: { data: true, account: true, trading: true },
+          environments: ['demo', 'live'],
+          multiAccount: false,
+          spec: {
+            symbolFormat: 'plain ticker for equities, BASE/QUOTE for crypto',
+            symbolExamples: ['AAPL', 'BTC/USD'],
+            intervals: ['1m', '1h', '1d']
+          }
+        },
+        { id: 'oanda', name: 'OANDA', connected: false }
       ]
     })
-    expect(out).toContain('Data providers available to this user:')
-    expect(out).toContain('- oanda (OANDA) — connected')
-    expect(out).toContain('- binance (Binance) — NOT connected')
+    expect(out).toContain('Data providers available to this user')
+    expect(out).toContain('### alpaca (Alpaca) — CONNECTED')
+    expect(out).toContain('symbols: AAPL, BTC/USD (plain ticker for equities, BASE/QUOTE for crypto)')
+    expect(out).toContain('intervals: 1m, 1h, 1d')
+    expect(out).toContain('can: data, account, trading')
+    // A bare card (no spec) still renders and shows the not-connected state.
+    expect(out).toContain('### oanda (OANDA) — not connected')
+  })
+
+  it('attaches connected-venue briefs as a separate authoritative section', () => {
+    const out = buildGenerationPrompt({
+      prompt: 'p',
+      providers: [{ id: 'oanda', name: 'OANDA', connected: true, brief: 'Use EUR_USD.' }]
+    })
+    expect(out).toContain('Connected venue notes (authoritative')
+    expect(out).toContain('## oanda (OANDA)\nUse EUR_USD.')
   })
 
   it('numbers prior prompts oldest-first', () => {

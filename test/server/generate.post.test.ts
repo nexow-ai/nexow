@@ -195,8 +195,8 @@ describe('POST /api/widgets/generate', () => {
     expect(args.model).toBe('claude-opus-4-8')
     expect(args.system).toBe(WIDGET_CONTRACT_PROMPT)
     expect(args.messages[0]!.role).toBe('user')
-    // buildGenerationPrompt output: provider listing + the new request.
-    expect(args.messages[0]!.content).toContain('oanda (OANDA) — connected')
+    // buildGenerationPrompt output: provider capability card + the new request.
+    expect(args.messages[0]!.content).toContain('oanda (OANDA) — CONNECTED')
     expect(args.messages[0]!.content).toContain('a candlestick chart for ETH')
 
     // The deltas emitted by the stream reached the consumer in order.
