@@ -21,11 +21,14 @@ describe('useConnectors', () => {
     // Reset the shared (useState) connection map between tests.
     useConnectors().connections.value = {}
     vi.clearAllMocks()
+    // Binance's validate() probes the proxy via $fetch; resolve it so account
+    // discovery succeeds without a server. Each market verify returns {}.
+    vi.stubGlobal('$fetch', vi.fn(async () => ({})))
   })
 
   it('addConnection stores a connection and persists it', async () => {
     const { addConnection, connectionsForVenue, isVenueConnected } = useConnectors()
-    const c = await addConnection('binance', { credentials: { apiKey: 'k1' }, label: 'A' })
+    const c = await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'A' })
 
     expect(c.venueId).toBe('binance')
     expect(connectionsForVenue('binance')).toHaveLength(1)
@@ -35,8 +38,8 @@ describe('useConnectors', () => {
 
   it('supports multiple accounts per venue and resolves by id / account / default', async () => {
     const { addConnection, connectionsForVenue, defaultConnectionForVenue, runtimeConnFor } = useConnectors()
-    const a = await addConnection('binance', { credentials: { apiKey: 'k1' }, label: 'first' })
-    const b = await addConnection('binance', { credentials: { apiKey: 'k2' }, label: 'second' })
+    const a = await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'first' })
+    const b = await addConnection('binance', { credentials: { apiKey: 'k2', secret: 's2' }, label: 'second' })
 
     expect(connectionsForVenue('binance')).toHaveLength(2)
     // Earliest connection is the default.
@@ -45,6 +48,29 @@ describe('useConnectors', () => {
     // Explicit selection by connectionId and by label.
     expect(runtimeConnFor('binance', { connectionId: b.id })?.apiKey).toBe('k2')
     expect(runtimeConnFor('binance', { account: 'second' })?.apiKey).toBe('k2')
+  })
+
+  it('discovers Binance spot + usdm markets as accounts and routes by market', async () => {
+    const { addConnection, runtimeConnFor } = useConnectors()
+    const c = await addConnection('binance', {
+      credentials: { apiKey: 'spotK', secret: 'spotS', futuresApiKey: 'futK', futuresSecret: 'futS' },
+      environment: 'demo',
+      label: 'BN testnet'
+    })
+    // Both markets the keys reach become selectable accounts; spot is the default.
+    expect(c.accounts?.map((a) => a.id)).toEqual(['spot', 'usdm'])
+    expect(c.defaultAccountId).toBe('spot')
+
+    // Default -> spot; meta carries the secret and the demo->practice environment.
+    const def = runtimeConnFor('binance')
+    expect(def?.meta?.accountId).toBe('spot')
+    expect(def?.meta?.environment).toBe('practice')
+    expect(def?.meta?.secret).toBe('spotS')
+    expect(def?.meta?.futuresApiKey).toBe('futK')
+
+    // Target USD-M futures by account id or by label.
+    expect(runtimeConnFor('binance', { account: 'usdm' })?.meta?.accountId).toBe('usdm')
+    expect(runtimeConnFor('binance', { account: 'USD-M Futures' })?.meta?.accountId).toBe('usdm')
   })
 
   it('resolves a specific account within a single multi-account connection', () => {
@@ -78,7 +104,7 @@ describe('useConnectors', () => {
 
   it('removeConnection drops it from state and persistence', async () => {
     const { addConnection, removeConnection, connectionsForVenue } = useConnectors()
-    const c = await addConnection('binance', { credentials: { apiKey: 'k' } })
+    const c = await addConnection('binance', { credentials: { apiKey: 'k', secret: 's' } })
 
     await removeConnection(c.id)
 

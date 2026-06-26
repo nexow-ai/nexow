@@ -20,6 +20,24 @@ describe('connectionCatalog', () => {
     expect(pg?.available).toBe(false)
   })
 
+  it('marks Alpaca available with a trading capability', () => {
+    const alpaca = getVenue('alpaca')
+    // A 'both' scope broker with a registered provider adapter is connectable.
+    expect(alpaca?.available).toBe(true)
+    expect(alpaca?.capabilities).toEqual(['trading'])
+  })
+
+  it('exposes Binance trading auth: testnet/live environments and key fields', () => {
+    const binance = getVenue('binance')
+    expect(binance?.available).toBe(true)
+    // Demo (testnet) + live, mirroring OANDA's environment split.
+    expect(binance?.auth.environments?.map((e) => e.value)).toEqual(['demo', 'live'])
+    // Holds a Spot key-pair plus an optional Futures key-pair in one connection.
+    const fieldKeys = binance?.auth.fields.map((f) => f.key)
+    expect(fieldKeys).toEqual(['apiKey', 'secret', 'futuresApiKey', 'futuresSecret'])
+    expect(binance?.auth.multiAccount).toBe(true)
+  })
+
   it('the Data filter shows only data-only venues, excluding trading venues', () => {
     const data = filterCatalog({ capabilities: ['data'] })
     expect(data.some((v) => v.id === 'polygon_io')).toBe(true)
