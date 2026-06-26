@@ -2,13 +2,13 @@
 // widget module source back to the browser as plain text.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt } from '../../../app/utils/widgetContract'
+import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/utils/widgetContract'
 
 interface GenerateBody {
   prompt?: string
   previousCode?: string
   history?: { prompt: string }[]
-  providers?: { id: string; name: string; connected: boolean; brief?: string }[]
+  providers?: GenProvider[]
 }
 
 export default defineEventHandler(async (event) => {

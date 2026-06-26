@@ -3,7 +3,7 @@
 // straight to Anthropic with the user's own key (private mode).
 
 import { ref } from 'vue'
-import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt } from '~/utils/widgetContract'
+import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '~/utils/widgetContract'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
 import { useApiKey } from '~/composables/useApiKey'
 
@@ -11,7 +11,7 @@ export interface GenerateInput {
   prompt: string
   previousCode?: string
   history?: { prompt: string }[]
-  providers?: { id: string; name: string; connected: boolean; brief?: string }[]
+  providers?: GenProvider[]
 }
 
 /** Strip accidental markdown fences the model might add despite instructions. */

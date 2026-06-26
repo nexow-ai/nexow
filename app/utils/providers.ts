@@ -14,7 +14,8 @@ import type {
   DataParams,
   OrderParams,
   OrderResult,
-  Position
+  Position,
+  ProviderSpec
 } from './widgetContract'
 import { fetchHistory as binanceHistory, subscribe as binanceSubscribe } from './marketData'
 import {
@@ -56,6 +57,9 @@ export interface MarketProvider {
   id: string
   name: string
   description: string
+  /** Declarative, model-facing addressing spec (symbol format, intervals) used to
+   *  build the codegen capability card. Omit for keyless/internal-only providers. */
+  spec?: ProviderSpec
   /** Whether an API key is required before the provider can serve data. */
   requiresKey: boolean
   /** Extra fields (besides the API key) the connect form collects. */
@@ -178,6 +182,11 @@ const binance: MarketProvider = {
   id: 'binance',
   name: 'Binance',
   description: 'Crypto spot + USD-M futures. Public market data is keyless; trading needs an API key.',
+  spec: {
+    symbolFormat: 'concatenated, no separator',
+    symbolExamples: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
+    intervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d']
+  },
   // Data stays keyless; a key is only needed to trade / read account data.
   requiresKey: false,
   fields: [],
@@ -523,6 +532,11 @@ const oanda: MarketProvider = {
   id: 'oanda',
   name: 'OANDA',
   description: 'Forex, metals and CFD candles via the OANDA v20 API.',
+  spec: {
+    symbolFormat: 'underscored pairs',
+    symbolExamples: ['EUR_USD', 'GBP_JPY', 'XAU_USD'],
+    intervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w']
+  },
   requiresKey: true,
   scopes: ['both'],
   environments: [
@@ -855,6 +869,11 @@ const alpaca: MarketProvider = {
   id: 'alpaca',
   name: 'Alpaca',
   description: 'US equities and crypto candles, account and trading via the Alpaca API.',
+  spec: {
+    symbolFormat: 'plain ticker for equities, BASE/QUOTE for crypto',
+    symbolExamples: ['AAPL', 'SPY', 'BTC/USD'],
+    intervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w']
+  },
   requiresKey: true,
   scopes: ['both'],
   environments: [

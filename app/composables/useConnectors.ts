@@ -17,6 +17,7 @@ import {
 import { deleteConnectionById, listConnections, saveConnection } from '~/utils/connectorDb'
 import { getVenue } from '~/utils/connectionCatalog'
 import { loadBrief } from '~/utils/connectionDocs'
+import type { GenProvider } from '~/utils/widgetContract'
 
 /** Form input for adding a connection: credentials (incl. apiKey) + structure. */
 export interface AddConnectionInput {
@@ -161,12 +162,24 @@ export function useConnectors() {
     connections.value = next
   }
 
-  /** Provider list with live connection status, for the codegen prompt + UI. */
-  function providerInfo() {
+  /**
+   * Provider capability cards with live connection status, for the codegen prompt
+   * + UI. Every field is derived from the registry adapter (capabilities from which
+   * methods exist, symbol/interval spec from `provider.spec`) so the model-facing
+   * card can never drift from runtime behaviour. The `brief` is attached later, per
+   * connected venue, by connectedVenueBriefs().
+   */
+  function providerInfo(): GenProvider[] {
     return PROVIDER_LIST.map((p) => ({
       id: p.id,
       name: p.name,
-      connected: isVenueConnected(p.id)
+      connected: isVenueConnected(p.id),
+      description: p.description,
+      requiresKey: p.requiresKey,
+      capabilities: { data: true, account: !!p.fetchAccount, trading: !!p.placeOrder },
+      environments: p.environments?.map((e) => e.value) ?? [],
+      multiAccount: !!p.multiAccount,
+      spec: p.spec
     }))
   }
 
