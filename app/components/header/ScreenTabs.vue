@@ -65,6 +65,16 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         kbds: kbdsFor('toggle-lock'),
         onSelect: () => toggleLock(d.id)
       }
+    ],
+    [
+      {
+        label: t('screens.remove', { name: d.name }),
+        icon: 'i-lucide-trash-2',
+        color: 'error',
+        // The last remaining screen can't be removed.
+        disabled: dashboards.value.length <= 1,
+        onSelect: () => requestRemove(d)
+      }
     ]
   ]
 }
@@ -102,7 +112,7 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
       v-for="d in dashboards"
       :key="d.id"
       draggable="true"
-      class="group flex shrink-0 items-center gap-0.5 rounded-lg border px-1 pl-2.5 text-sm transition-colors"
+      class="flex shrink-0 items-center rounded-lg border px-2.5 text-sm transition-colors"
       :class="[
         d.id === activeId
           ? 'border-primary/50 bg-primary/10 text-highlighted'
@@ -116,28 +126,15 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
       @dragover.prevent
       @dragend="onDragEnd"
     >
-        <div class="cursor-pointer py-0.5" @click="setActive(d.id)">
-          <UiEditableLabel
-            :model-value="d.name"
-            :editable="!d.locked"
-            label-class="text-xs font-medium text-highlighted"
-            input-class="w-24 bg-transparent py-1 text-xs outline-none"
-            @update:model-value="renameDashboard(d.id, $event)"
-          />
-        </div>
-
-        <!-- Trailing control: lock (while locked, click to unlock) or close,
-             hover-revealed and animated with the icon-pop swap. -->
-        <span class="opacity-0 transition-opacity group-hover:opacity-100">
-          <UiLockCloseButton
-            :locked="d.locked"
-            :closable="dashboards.length > 1"
-            :close-label="$t('screens.remove', { name: d.name })"
-            :unlock-label="$t('screens.unlockNamed', { name: d.name })"
-            @unlock="toggleLock(d.id)"
-            @close="requestRemove(d)"
-          />
-        </span>
+      <div class="cursor-pointer py-0.5" @click="setActive(d.id)">
+        <UiEditableLabel
+          :model-value="d.name"
+          :editable="!d.locked"
+          label-class="text-xs font-medium text-highlighted"
+          input-class="w-24 bg-transparent py-1 text-xs outline-none"
+          @update:model-value="renameDashboard(d.id, $event)"
+        />
+      </div>
     </div>
 
     <UiWidgetContextMenu
