@@ -179,9 +179,20 @@ const railVisible = computed(
 </script>
 
 <template>
+  <!-- In-flow spacer reserving the rail's width. Collapsing it on the auto-hide
+       toggle is what grows/shrinks the dashboard smoothly; the rail itself is an
+       absolute overlay, so revealing it on hover never reflows the canvas. -->
+  <div
+    class="h-full shrink-0 transition-[width] duration-200 ease-out"
+    :class="docked ? 'w-9' : 'w-0'"
+  />
+
   <aside
-    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
-    :class="railOpen ? 'w-9 border-r border-default' : 'w-0'"
+    class="absolute inset-y-0 left-0 z-40 w-9 overflow-hidden border-r border-default bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
+    @contextmenu.prevent.stop="onRailContextMenu"
+    @mouseenter="revealRail"
+    @mouseleave="scheduleHideRail"
   >
     <div class="flex h-full w-9 flex-col">
       <div class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto py-1.5">
@@ -254,6 +265,15 @@ const railVisible = computed(
 
     <UiWidgetContextMenu :open="menuOpen" :x="x" :y="y" :items="menuItems" @close="close" />
 
+    <!-- Rail right-click menu (auto-hide toggle) -->
+    <UiWidgetContextMenu
+      :open="railMenuOpen"
+      :x="railMenuX"
+      :y="railMenuY"
+      :items="railMenuItems"
+      @close="closeRailMenu"
+    />
+
     <!-- Confirm before removing a workspace that still holds widgets. -->
     <UiConfirmModal
       :open="!!pendingRemove"
@@ -266,4 +286,14 @@ const railVisible = computed(
       @confirm="confirmRemove"
     />
   </aside>
+
+  <!-- Left-edge trigger: in auto-hide mode, reveals the rail when the cursor
+       reaches the very left of the under-header row. Sits above the canvas iframes
+       (which would otherwise swallow pointer moves) but below the rail. -->
+  <div
+    v-if="railOpen && railAutoHide"
+    class="absolute inset-y-0 left-0 z-30 w-1.5"
+    @mouseenter="revealRail"
+    @mouseleave="scheduleHideRail"
+  />
 </template>
