@@ -10,6 +10,7 @@ import {
   defaultConnectionLabel,
   toRuntimeConn,
   type Connection,
+  type ConnectionAccount,
   type ConnectionEnv,
   type ConnectionScope
 } from '~/utils/connectionTypes'
@@ -73,12 +74,29 @@ export function useConnectors() {
     const list = connectionsForVenue(venueId)
     if (!list.length) return null
     let chosen: Connection | undefined
+    let accountId: string | undefined
     if (opts?.connectionId) chosen = list.find((c) => c.id === opts.connectionId)
-    if (!chosen && opts?.account) {
-      chosen = list.find((c) => c.accountId === opts.account || c.label === opts.account)
+    // An `account` may name a sub-account on any connection (by id or label); if
+    // so it pins both the connection AND the account. Falls back to a connection
+    // whose own label matches (back-compat with the old one-account model).
+    if (opts?.account) {
+      if (!chosen) {
+        for (const c of list) {
+          const acc = c.accounts?.find((a) => a.id === opts.account || a.label === opts.account)
+          if (acc) {
+            chosen = c
+            accountId = acc.id
+            break
+          }
+        }
+        if (!chosen) chosen = list.find((c) => c.label === opts.account)
+      } else {
+        const acc = chosen.accounts?.find((a) => a.id === opts.account || a.label === opts.account)
+        if (acc) accountId = acc.id
+      }
     }
     chosen ??= list[0]
-    return chosen ? toRuntimeConn(chosen) : null
+    return chosen ? toRuntimeConn(chosen, accountId) : null
   }
 
   /** Validate (if the venue supports it), persist, and add to reactive state. */
@@ -92,18 +110,22 @@ export function useConnectors() {
     if (credentials.apiKey != null) credentials.apiKey = credentials.apiKey.trim()
 
     let environment: ConnectionEnv = input.environment ?? null
-    let accountId: string | undefined
+    let accounts: ConnectionAccount[] | undefined
+    let defaultAccountId: string | undefined
 
     if (provider.validate) {
       // Provider validators speak the legacy meta view: environment as
-      // 'practice'|'live', plus any structured fields (e.g. accountId).
+      // 'practice'|'live'. They discover every account the credential reaches.
       const meta: Record<string, string> = { ...credentials }
       if (environment) meta.environment = environment === 'demo' ? 'practice' : 'live'
       const resolved = await provider.validate({ apiKey: credentials.apiKey ?? '', meta })
-      if (resolved.accountId) accountId = resolved.accountId
+      if (resolved.accounts?.length) {
+        accounts = resolved.accounts
+        defaultAccountId = resolved.accounts[0]!.id
+      }
       if (resolved.environment) environment = resolved.environment === 'live' ? 'live' : 'demo'
     }
-    // accountId is structured; don't double-store it as a credential.
+    // accountId is structured (lives on accounts[]); never a stored credential.
     delete credentials.accountId
 
     const conn: Connection = {
@@ -113,7 +135,8 @@ export function useConnectors() {
       environment,
       scope: input.scope ?? provider.scopes?.[0] ?? 'both',
       credentials,
-      accountId,
+      accounts,
+      defaultAccountId,
       status: 'active',
       connectedAt: Date.now()
     }

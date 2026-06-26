@@ -9,7 +9,7 @@
 // the new id-keyed Connection shape inside the single versionchange transaction.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { defaultConnectionLabel, type Connection, type ConnectionEnv } from './connectionTypes'
+import { defaultConnectionLabel, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
 
 const DB_NAME = 'nexow-connectors'
 const DB_VERSION = 2
@@ -40,6 +40,7 @@ function migrateLegacy(old: LegacyConnection): Connection {
   for (const [k, v] of Object.entries(old.meta ?? {})) {
     if (k !== 'environment' && k !== 'accountId') credentials[k] = String(v)
   }
+  const accountId = old.meta?.accountId
   return {
     id: crypto.randomUUID(),
     venueId: old.providerId,
@@ -47,7 +48,8 @@ function migrateLegacy(old: LegacyConnection): Connection {
     environment,
     scope: 'both',
     credentials,
-    accountId: old.meta?.accountId,
+    accounts: accountId ? [{ id: accountId }] : [],
+    defaultAccountId: accountId,
     status: 'active',
     connectedAt: old.connectedAt ?? Date.now()
   }
@@ -87,11 +89,13 @@ function db(): Promise<IDBPDatabase<ConnectorDBSchema>> {
 }
 
 export async function listConnections(): Promise<Connection[]> {
-  return (await db()).getAll(STORE)
+  // Normalize on read: v2 records persisted before the accounts[] model carried a
+  // single `accountId`; fold it into accounts[] so every consumer sees one shape.
+  return (await db()).getAll(STORE).then((cs) => cs.map(normalizeConnection))
 }
 
 export async function getConnectionsByVenue(venueId: string): Promise<Connection[]> {
-  return (await db()).getAllFromIndex(STORE, 'venueId', venueId)
+  return (await db()).getAllFromIndex(STORE, 'venueId', venueId).then((cs) => cs.map(normalizeConnection))
 }
 
 /** Insert or update a connection (id is the key, already set on the record). */

@@ -17,7 +17,14 @@ import type {
   Position
 } from './widgetContract'
 import { fetchHistory as binanceHistory, subscribe as binanceSubscribe } from './marketData'
-import type { ConnectionScope } from './connectionTypes'
+import type { ConnectionAccount, ConnectionScope } from './connectionTypes'
+
+/** What a venue's `validate` resolves: the normalized environment plus every
+ *  account the credential can reach (auto-discovered — never collapsed to one). */
+export interface ValidateResult {
+  environment?: 'practice' | 'live'
+  accounts?: ConnectionAccount[]
+}
 
 /** A stored connection: the user's key + provider-specific metadata. */
 export interface ProviderConnection {
@@ -50,9 +57,9 @@ export interface MarketProvider {
   environments?: { value: 'demo' | 'live'; label: string }[]
   /** Whether the venue supports holding multiple accounts. */
   multiAccount?: boolean
-  /** Validate the key and enrich/normalize the metadata to store (e.g. resolve
-   *  the account id). Throws with a human-readable message on invalid input. */
-  validate?: (input: { apiKey: string; meta: Record<string, string> }) => Promise<Record<string, string>>
+  /** Validate the key and discover what it can reach (environment + accounts).
+   *  Throws with a human-readable message on invalid input. */
+  validate?: (input: { apiKey: string; meta: Record<string, string> }) => Promise<ValidateResult>
   fetchHistory: (params: DataParams, conn: ProviderConnection | null) => Promise<Candle[]>
   subscribe: (params: DataParams, conn: ProviderConnection | null, cb: (c: Candle) => void) => () => void
   /** Account summary (balance/NAV/margin/P&L). Present only for brokers that expose it. */
@@ -270,29 +277,35 @@ const oanda: MarketProvider = {
         { label: 'Practice (fxpractice)', value: 'practice' },
         { label: 'Live (fxtrade)', value: 'live' }
       ]
-    },
-    {
-      key: 'accountId',
-      label: 'Account ID',
-      type: 'text',
-      placeholder: 'Leave blank to auto-detect',
-      optional: true
     }
   ],
   async validate({ apiKey, meta }) {
-    const environment = meta.environment || 'practice'
-    // Listing accounts both validates the token and resolves an account id.
+    const environment: 'practice' | 'live' = meta.environment === 'live' ? 'live' : 'practice'
+    // A single OANDA token can reach MANY accounts; GET /v3/accounts lists them
+    // all (and doubles as the token check). We auto-attach every one.
     const res = (await $fetch('/api/connectors/oanda', {
       method: 'POST',
       body: { apiKey, environment, path: '/v3/accounts', query: {} }
     })) as { accounts?: { id: string }[] }
-    const accounts = res.accounts ?? []
-    if (!accounts.length) throw new Error('No OANDA accounts found for this token')
-    const accountId = meta.accountId?.trim() || accounts[0]!.id
-    if (!accounts.some((a) => a.id === accountId)) {
-      throw new Error(`Account ${accountId} not found for this token`)
-    }
-    return { environment, accountId }
+    const ids = (res.accounts ?? []).map((a) => a.id).filter(Boolean)
+    if (!ids.length) throw new Error('No OANDA accounts found for this token')
+    // Enrich each with its alias/currency from /summary so accounts are
+    // recognizable in the UI. Tolerate a per-account failure (fall back to id).
+    const accounts: ConnectionAccount[] = await Promise.all(
+      ids.map(async (id) => {
+        try {
+          const sum = (await $fetch('/api/connectors/oanda', {
+            method: 'POST',
+            body: { apiKey, environment, path: `/v3/accounts/${id}/summary`, query: {} }
+          })) as { account?: { alias?: string; currency?: string } }
+          const a = sum.account
+          return { id, label: a?.alias || id, currency: a?.currency }
+        } catch {
+          return { id, label: id }
+        }
+      })
+    )
+    return { environment, accounts }
   },
   async fetchHistory(params, conn) {
     if (!conn) throw new Error('Connect OANDA to use this data')

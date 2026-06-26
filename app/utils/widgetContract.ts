@@ -191,7 +191,7 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 - 'oanda': forex / metals / CFD. Instruments use an underscore, e.g. 'EUR_USD', 'GBP_JPY', 'XAU_USD'. Same interval strings (mapped internally). Requires the user to have connected OANDA.
 - You MAY mix providers within one widget to cross-reference markets (e.g. BTC from binance alongside EUR_USD from oanda).
 - The providers currently available to this user are listed in the request. Prefer connected providers. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
-- A user may hold SEVERAL accounts on one venue (e.g. a demo and a live OANDA). Every data/account/order call accepts an optional \`account\` (matches the account id or the connection's label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
+- A user may reach SEVERAL accounts on one venue — one OANDA token alone can expose multiple sub-accounts, and a venue may also hold several connections (e.g. a practice and a live token). Every data/account/order call accepts an optional \`account\` (matches an account id or a connection label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
 
 ACCOUNT DATA (IMPORTANT)
 - Widgets CAN and SHOULD read the user's connected account when asked: balance, NAV, margin, unrealized/realized P/L and open positions, via ctx.data.account() and ctx.data.positions().
