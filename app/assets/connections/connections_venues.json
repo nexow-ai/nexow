@@ -277,11 +277,15 @@
       "asset_classes": ["equities", "fx", "crypto", "commodities"],
       "instrument_types": ["spot", "etp"],
       "notes": "Free-tier market data API covering stocks, forex, crypto, and commodities. Good for prototyping and lightweight backtesting.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "alpha-vantage.png",
-      "docs": [],
+      "docs": ["alpha-vantage/ALPHA_VANTAGE.md"],
       "scope": "data",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          { "key": "apiKey", "label": "API Key", "type": "password", "placeholder": "Paste your Alpha Vantage API key" }
+        ]
+      }
     },
     {
       "id": "polygon_io",

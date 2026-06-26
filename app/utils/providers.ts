@@ -1001,12 +1001,158 @@ const alpaca: MarketProvider = {
 }
 
 // ---------------------------------------------------------------------------
+// Alpha Vantage — multi-asset market data (stocks, forex, crypto, commodities).
+// Data-only provider routed through the Nitro proxy at /api/connectors/alpha-vantage.
+// ---------------------------------------------------------------------------
+
+/** Nexow interval -> { avFunction, avInterval }. Intraday uses TIME_SERIES_INTRADAY
+ *  with an interval param; daily+ use their own function with no interval param. */
+function avFunctionForInterval(interval?: string): { fn: string; interval?: string } {
+  const i = (interval || '1d').trim()
+  const intraday: Record<string, string> = {
+    '1m': '1min', '5m': '5min', '15m': '15min', '30m': '30min', '1h': '60min'
+  }
+  if (intraday[i]) return { fn: 'TIME_SERIES_INTRADAY', interval: intraday[i] }
+  if (i === '1w') return { fn: 'TIME_SERIES_WEEKLY' }
+  if (i === '1M') return { fn: 'TIME_SERIES_MONTHLY' }
+  return { fn: 'TIME_SERIES_DAILY' }
+}
+
+/** Longer poll cadence than other providers — AV free tier is very rate-limited. */
+function avPollMs(interval?: string): number {
+  const { fn } = avFunctionForInterval(interval)
+  if (fn === 'TIME_SERIES_INTRADAY') return 30_000
+  return 60_000
+}
+
+/** The top-level key AV nests the time series under varies by function/interval. */
+function avTimeSeriesKey(fn: string, interval?: string): string {
+  if (fn === 'TIME_SERIES_INTRADAY') return `Time Series (${interval})`
+  if (fn === 'TIME_SERIES_DAILY') return 'Time Series (Daily)'
+  if (fn === 'TIME_SERIES_WEEKLY') return 'Weekly Time Series'
+  if (fn === 'TIME_SERIES_MONTHLY') return 'Monthly Time Series'
+  return 'Time Series (Daily)'
+}
+
+interface AvOhlcv {
+  '1. open': string
+  '2. high': string
+  '3. low': string
+  '4. close': string
+  '5. volume'?: string
+}
+
+/** Parse Alpha Vantage's date-keyed { "1. open": "...", ... } into Candle[]. */
+function mapAvCandles(series: Record<string, AvOhlcv> | undefined): Candle[] {
+  if (!series) return []
+  return Object.entries(series)
+    .map(([dateStr, bar]) => ({
+      time: Math.floor(Date.parse(dateStr) / 1000),
+      open: Number(bar['1. open']),
+      high: Number(bar['2. high']),
+      low: Number(bar['3. low']),
+      close: Number(bar['4. close']),
+      volume: Number(bar['5. volume'] ?? 0)
+    }))
+    .filter((c) => Number.isFinite(c.time) && c.time > 0)
+    .sort((a, b) => a.time - b.time)
+}
+
+/** Call the Nitro Alpha Vantage proxy. */
+async function avProxy(
+  conn: ProviderConnection,
+  fn: string,
+  params: Record<string, string | number>
+): Promise<unknown> {
+  return $fetch('/api/connectors/alpha-vantage', {
+    method: 'POST',
+    body: { apiKey: conn.apiKey, function: fn, params }
+  })
+}
+
+/** Detect AV rate-limit / error messages embedded in the JSON response. */
+function avCheckError(res: Record<string, unknown>): void {
+  const note = res['Note'] || res['Information']
+  if (note) throw new Error(String(note))
+  const errMsg = res['Error Message']
+  if (errMsg) throw new Error(String(errMsg))
+}
+
+async function avCandles(conn: ProviderConnection, params: DataParams, limit: number): Promise<Candle[]> {
+  const { fn, interval: avInterval } = avFunctionForInterval(params.interval)
+  const reqParams: Record<string, string | number> = {
+    symbol: (params.symbol || 'IBM').trim().toUpperCase(),
+    outputsize: limit > 100 ? 'full' : 'compact'
+  }
+  if (avInterval) reqParams.interval = avInterval
+  const res = (await avProxy(conn, fn, reqParams)) as Record<string, unknown>
+  avCheckError(res)
+  const seriesKey = avTimeSeriesKey(fn, avInterval)
+  const series = res[seriesKey] as Record<string, AvOhlcv> | undefined
+  const candles = mapAvCandles(series)
+  return limit < candles.length ? candles.slice(-limit) : candles
+}
+
+const alphaVantage: MarketProvider = {
+  id: 'alpha_vantage',
+  name: 'Alpha Vantage',
+  description: 'Stocks, forex, crypto, and commodity candles via the Alpha Vantage API.',
+  spec: {
+    symbolFormat: 'plain ticker for US stocks; exchange suffix for international (e.g. TSCO.LON)',
+    symbolExamples: ['AAPL', 'MSFT', 'TSCO.LON', 'SHOP.TRT'],
+    intervals: ['1m', '5m', '15m', '30m', '1h', '1d', '1w', '1M']
+  },
+  requiresKey: true,
+  fields: [],
+  scopes: ['data'],
+  multiAccount: false,
+  async validate({ apiKey }) {
+    const res = (await $fetch('/api/connectors/alpha-vantage', {
+      method: 'POST',
+      body: { apiKey, function: 'GLOBAL_QUOTE', params: { symbol: 'IBM' } }
+    })) as Record<string, unknown>
+    avCheckError(res)
+    const quote = res['Global Quote'] as Record<string, string> | undefined
+    if (!quote || !quote['01. symbol']) {
+      throw new Error('Alpha Vantage API key is invalid or rate-limited — try again shortly')
+    }
+    return {}
+  },
+  async fetchHistory(params, conn) {
+    if (!conn) throw new Error('Connect Alpha Vantage to use this data')
+    const limit = Math.min(Math.max(params.limit ?? 300, 1), 5000)
+    return avCandles(conn, params, limit)
+  },
+  subscribe(params, conn, cb) {
+    if (!conn) throw new Error('Connect Alpha Vantage to use this data')
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const poll = async () => {
+      if (stopped) return
+      try {
+        const candles = await avCandles(conn, params, 2)
+        const last = candles[candles.length - 1]
+        if (last && !stopped) cb(last)
+      } catch {
+        // transient poll error — keep trying
+      }
+      if (!stopped) timer = setTimeout(poll, avPollMs(params.interval))
+    }
+    void poll()
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Registry. UI order lists OANDA first (per product order); binance is the
 // keyless default data source.
 // ---------------------------------------------------------------------------
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, alpaca, binance }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, alpaca, binance]
+export const PROVIDERS: Record<string, MarketProvider> = { oanda, alpaca, alpha_vantage: alphaVantage, binance }
+export const PROVIDER_LIST: MarketProvider[] = [oanda, alpaca, alphaVantage, binance]
 
 /** Resolve which provider a data request targets when none is specified. */
 export function defaultProviderFor(symbol: string): string {
