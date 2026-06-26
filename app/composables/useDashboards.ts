@@ -295,8 +295,23 @@ export function useDashboards() {
   // (dashboards) and remembers which one is active. The rest of the app still
   // speaks "dashboards + activeId", so those are exposed below as writable
   // computeds proxied onto the active workspace — existing call sites unchanged.
-  const workspaces = useState<Workspace[]>('nexow-workspaces', () => load().workspaces)
-  const activeWorkspaceId = useState<string>('nexow-active-workspace', () => load().activeWorkspaceId)
+  // One useState holds the whole persisted blob so `workspaces` and
+  // `activeWorkspaceId` always come from the SAME load() snapshot — otherwise two
+  // separate load() calls mint divergent default ids on a fresh install and
+  // activeWorkspaceId points at a workspace that isn't in the list.
+  const persisted = useState<PersistedState>('nexow-workspaces', () => load())
+  const workspaces = computed<Workspace[]>({
+    get: () => persisted.value.workspaces,
+    set: (v) => {
+      persisted.value.workspaces = v
+    }
+  })
+  const activeWorkspaceId = computed<string>({
+    get: () => persisted.value.activeWorkspaceId,
+    set: (v) => {
+      persisted.value.activeWorkspaceId = v
+    }
+  })
 
   const activeWorkspaceIndex = computed(() =>
     Math.max(0, workspaces.value.findIndex((w) => w.id === activeWorkspaceId.value))
@@ -383,13 +398,10 @@ export function useDashboards() {
   if (import.meta.client && !persistenceBound) {
     persistenceBound = true
     watch(
-      [workspaces, activeWorkspaceId],
+      persisted,
       () => {
         try {
-          localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({ workspaces: workspaces.value, activeWorkspaceId: activeWorkspaceId.value })
-          )
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted.value))
         } catch {
           // storage full / unavailable — silently ignore
         }

@@ -32,6 +32,8 @@
   },
   "workspaces": {
     "add": "Add workspace",
+    "hideSidebar": "Hide sidebar",
+    "showSidebar": "Show sidebar",
     "rename": "Rename",
     "renameTitle": "Rename workspace",
     "renameConfirm": "Save",
