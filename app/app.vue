@@ -1,7 +1,7 @@
 <script setup lang="ts">
-const { dashboards, activeIndex } = useDashboards()
+const { workspaces, activeWorkspaceIndex } = useDashboards()
 
-const count = computed(() => dashboards.value.length)
+const wsCount = computed(() => workspaces.value.length)
 
 // Mount the appearance apply layer at boot so the saved theme is written to the
 // managed <style> during setup (before first paint), avoiding a flash of the
@@ -13,26 +13,31 @@ useAppShortcuts()
 <template>
   <UApp>
     <div class="flex h-full bg-default text-default">
-      <!-- App column: header + canvas. Shrinks when the side panel expands. -->
-      <div class="flex min-w-0 flex-1 flex-col">
+      <!-- Far-left rail: switch / add workspaces (the vertical axis). -->
+      <WorkspaceRail />
+
+      <!-- App column: header + canvas. Shrinks when the side panel expands.
+           `relative` anchors the header's top-edge reveal strip in auto-hide mode. -->
+      <div class="relative flex min-w-0 flex-1 flex-col">
         <HeaderBar />
 
         <main class="relative flex-1 overflow-hidden">
-          <!-- Horizontal track of screens; slides like OS workspaces. -->
+          <!-- Vertical track of workspaces; slides between them. Each workspace
+               pane is itself a horizontal track of its screens. -->
           <div
-            class="flex h-full transition-transform duration-500 ease-out"
+            class="flex h-full w-full flex-col transition-transform duration-500 ease-out"
             :style="{
-              width: `${count * 100}%`,
-              transform: `translateX(-${activeIndex * (100 / count)}%)`
+              height: `${wsCount * 100}%`,
+              transform: `translateY(-${activeWorkspaceIndex * (100 / wsCount)}%)`
             }"
           >
             <section
-              v-for="d in dashboards"
-              :key="d.id"
-              class="h-full shrink-0"
-              :style="{ width: `${100 / count}%` }"
+              v-for="ws in workspaces"
+              :key="ws.id"
+              class="w-full shrink-0"
+              :style="{ height: `${100 / wsCount}%` }"
             >
-              <DashboardCanvas :dashboard="d" />
+              <WorkspacePane :workspace="ws" />
             </section>
           </div>
         </main>

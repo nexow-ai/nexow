@@ -36,6 +36,10 @@ export interface Widget {
   locked?: boolean
   // Hide the title/drag header to reclaim the space for the widget content.
   headerHidden?: boolean
+  // Interior zoom factor for the running widget (1 = 100%). Scales the sandbox
+  // content up/down via the context-menu zoom controls; the geometry/box size is
+  // unchanged. Stepped + clamped in WidgetBox, applied in WidgetRuntime.
+  contentZoom?: number
   // When set, this widget is a member of the Group with this id; it renders
   // inside the group box (not free on the canvas). See the geometry note above.
   groupId?: string
@@ -80,7 +84,23 @@ export interface Dashboard {
   locked?: boolean
 }
 
-const STORAGE_KEY = 'nexow:dashboards:v2'
+/**
+ * A Workspace is a named collection of screens (dashboards) with its own active
+ * screen. Workspaces stack on the VERTICAL axis (switched from the left rail; the
+ * canvas area slides vertically between them), while screens within a workspace
+ * stay on the HORIZONTAL axis (the header tabs). Together they form a 2D grid.
+ */
+export interface Workspace {
+  id: string
+  name: string
+  dashboards: Dashboard[]
+  activeDashboardId: string
+}
+
+// v1 of the workspace-shaped payload. The previous flat-dashboards payload
+// (LEGACY_DASHBOARDS_KEY) is migrated into a single workspace on first load.
+const STORAGE_KEY = 'nexow:workspaces:v1'
+const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
 
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
@@ -203,30 +223,96 @@ function createDashboard(name: string): Dashboard {
   return { id: uid(), name, widgets: [] }
 }
 
+function createWorkspace(name: string): Workspace {
+  const first = createDashboard('Screen 1')
+  return { id: uid(), name, dashboards: [first], activeDashboardId: first.id }
+}
+
 interface PersistedState {
-  dashboards: Dashboard[]
-  activeId: string
+  workspaces: Workspace[]
+  activeWorkspaceId: string
+}
+
+/** Guarantee every workspace has ≥1 screen and a valid active screen/workspace. */
+function normalize(state: PersistedState): PersistedState {
+  for (const ws of state.workspaces) {
+    if (!ws.dashboards?.length) {
+      const d = createDashboard('Screen 1')
+      ws.dashboards = [d]
+      ws.activeDashboardId = d.id
+    } else if (!ws.dashboards.some((d) => d.id === ws.activeDashboardId)) {
+      ws.activeDashboardId = ws.dashboards[0]!.id
+    }
+  }
+  if (!state.workspaces.some((w) => w.id === state.activeWorkspaceId)) {
+    state.activeWorkspaceId = state.workspaces[0]!.id
+  }
+  return state
 }
 
 function load(): PersistedState {
   if (import.meta.client) {
+    // Preferred: the workspace-shaped payload.
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedState
-        if (parsed?.dashboards?.length) return parsed
+        if (parsed?.workspaces?.length) return normalize(parsed)
       }
     } catch {
-      // ignore corrupt storage, fall back to default
+      // ignore corrupt storage, fall back to migration / default
+    }
+    // Migration: wrap a legacy flat-dashboards payload into one workspace.
+    try {
+      const legacyRaw = localStorage.getItem(LEGACY_DASHBOARDS_KEY)
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw) as { dashboards: Dashboard[]; activeId: string }
+        if (legacy?.dashboards?.length) {
+          const ws: Workspace = {
+            id: uid(),
+            name: 'Workspace 1',
+            dashboards: legacy.dashboards,
+            activeDashboardId: legacy.dashboards.some((d) => d.id === legacy.activeId)
+              ? legacy.activeId
+              : legacy.dashboards[0]!.id
+          }
+          return { workspaces: [ws], activeWorkspaceId: ws.id }
+        }
+      }
+    } catch {
+      // ignore corrupt legacy storage
     }
   }
-  const first = createDashboard('Screen 1')
-  return { dashboards: [first], activeId: first.id }
+  const ws = createWorkspace('Workspace 1')
+  return { workspaces: [ws], activeWorkspaceId: ws.id }
 }
 
 export function useDashboards() {
-  const dashboards = useState<Dashboard[]>('nexow-dashboards', () => load().dashboards)
-  const activeId = useState<string>('nexow-active-id', () => load().activeId)
+  // Top-level state is a list of WORKSPACES; each owns its own screens
+  // (dashboards) and remembers which one is active. The rest of the app still
+  // speaks "dashboards + activeId", so those are exposed below as writable
+  // computeds proxied onto the active workspace — existing call sites unchanged.
+  const workspaces = useState<Workspace[]>('nexow-workspaces', () => load().workspaces)
+  const activeWorkspaceId = useState<string>('nexow-active-workspace', () => load().activeWorkspaceId)
+
+  const activeWorkspaceIndex = computed(() =>
+    Math.max(0, workspaces.value.findIndex((w) => w.id === activeWorkspaceId.value))
+  )
+  const activeWorkspace = computed(() => workspaces.value[activeWorkspaceIndex.value]!)
+
+  const dashboards = computed<Dashboard[]>({
+    get: () => activeWorkspace.value.dashboards,
+    set: (v) => {
+      activeWorkspace.value.dashboards = v
+    }
+  })
+  const activeId = computed<string>({
+    get: () => activeWorkspace.value.activeDashboardId,
+    set: (v) => {
+      activeWorkspace.value.activeDashboardId = v
+    }
+  })
+
   // Live pixel size of the visible canvas, reported by DashboardCanvas.
   const canvasSize = useState('nexow-canvas-size', () => ({ w: 0, h: 0 }))
 
@@ -237,7 +323,7 @@ export function useDashboards() {
   const canRedo = computed(() => redoLen.value > 0)
 
   function _snap(): string {
-    return JSON.stringify({ dashboards: dashboards.value, activeId: activeId.value })
+    return JSON.stringify({ workspaces: workspaces.value, activeWorkspaceId: activeWorkspaceId.value })
   }
 
   function _pushUndo(serialized: string) {
@@ -272,8 +358,8 @@ export function useDashboards() {
     if (!_undoStack.length) return false
     _redoStack.push(_snap())
     const prev = JSON.parse(_undoStack.pop()!) as PersistedState
-    dashboards.value = prev.dashboards
-    activeId.value = prev.activeId
+    workspaces.value = prev.workspaces
+    activeWorkspaceId.value = prev.activeWorkspaceId
     undoLen.value = _undoStack.length
     redoLen.value = _redoStack.length
     return true
@@ -283,8 +369,8 @@ export function useDashboards() {
     if (!_redoStack.length) return false
     _undoStack.push(_snap())
     const next = JSON.parse(_redoStack.pop()!) as PersistedState
-    dashboards.value = next.dashboards
-    activeId.value = next.activeId
+    workspaces.value = next.workspaces
+    activeWorkspaceId.value = next.activeWorkspaceId
     undoLen.value = _undoStack.length
     redoLen.value = _redoStack.length
     return true
@@ -294,12 +380,12 @@ export function useDashboards() {
   if (import.meta.client && !persistenceBound) {
     persistenceBound = true
     watch(
-      [dashboards, activeId],
+      [workspaces, activeWorkspaceId],
       () => {
         try {
           localStorage.setItem(
             STORAGE_KEY,
-            JSON.stringify({ dashboards: dashboards.value, activeId: activeId.value })
+            JSON.stringify({ workspaces: workspaces.value, activeWorkspaceId: activeWorkspaceId.value })
           )
         } catch {
           // storage full / unavailable — silently ignore
@@ -338,6 +424,50 @@ export function useDashboards() {
   function goTo(index: number) {
     const d = dashboards.value[index]
     if (d) activeId.value = d.id
+  }
+
+  // ---- Workspaces -----------------------------------------------------------
+  function setActiveWorkspace(id: string) {
+    if (workspaces.value.some((w) => w.id === id)) activeWorkspaceId.value = id
+  }
+
+  function addWorkspace() {
+    snapshot()
+    const ws = createWorkspace(`Workspace ${workspaces.value.length + 1}`)
+    workspaces.value.push(ws)
+    activeWorkspaceId.value = ws.id
+    return ws
+  }
+
+  function removeWorkspace(id: string) {
+    if (workspaces.value.length <= 1) return
+    const idx = workspaces.value.findIndex((w) => w.id === id)
+    if (idx === -1) return
+    snapshot()
+    workspaces.value.splice(idx, 1)
+    if (activeWorkspaceId.value === id) {
+      const next = workspaces.value[Math.max(0, idx - 1)]
+      if (next) activeWorkspaceId.value = next.id
+    }
+  }
+
+  function renameWorkspace(id: string, name: string) {
+    const ws = workspaces.value.find((w) => w.id === id)
+    if (!ws) return
+    const trimmed = name.trim() || ws.name
+    if (trimmed === ws.name) return
+    snapshot()
+    ws.name = trimmed
+  }
+
+  /** Reorder workspaces by moving `fromId` to the slot currently held by `toId`. */
+  function moveWorkspace(fromId: string, toId: string) {
+    if (fromId === toId) return
+    const from = workspaces.value.findIndex((w) => w.id === fromId)
+    const to = workspaces.value.findIndex((w) => w.id === toId)
+    if (from === -1 || to === -1) return
+    const [moved] = workspaces.value.splice(from, 1)
+    if (moved) workspaces.value.splice(to, 0, moved)
   }
 
   function addDashboard() {
@@ -829,6 +959,15 @@ export function useDashboards() {
   }
 
   return {
+    workspaces,
+    activeWorkspace,
+    activeWorkspaceId,
+    activeWorkspaceIndex,
+    setActiveWorkspace,
+    addWorkspace,
+    removeWorkspace,
+    renameWorkspace,
+    moveWorkspace,
     dashboards,
     activeId,
     activeIndex,
