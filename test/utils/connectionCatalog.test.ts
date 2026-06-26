@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterCatalog, getCatalog, getVenue, CAPABILITIES } from '~/utils/connectionCatalog'
+import { filterCatalog, getCatalog, getVenue, venueMatchesQuery, CAPABILITIES } from '~/utils/connectionCatalog'
 
 describe('connectionCatalog', () => {
   it('exposes the capability facet options', () => {
@@ -72,5 +72,36 @@ describe('connectionCatalog', () => {
     const fx = filterCatalog({ assetClasses: ['fx'] })
     expect(fx.some((v) => v.id === 'oanda')).toBe(true)
     expect(fx.some((v) => v.kind === 'db')).toBe(false)
+  })
+
+  describe('venueMatchesQuery (codegen brief relevance)', () => {
+    it('matches by venue id or name', () => {
+      expect(venueMatchesQuery('oanda', 'build an OANDA fx panel')).toBe(true)
+      expect(venueMatchesQuery('binance', 'binance order book')).toBe(true)
+    })
+
+    it('matches by a provider symbol example (underscored / concatenated kept whole)', () => {
+      expect(venueMatchesQuery('binance', 'a BTCUSDT candlestick chart')).toBe(true)
+      expect(venueMatchesQuery('oanda', 'show EUR_USD please')).toBe(true)
+    })
+
+    it('matches by an asset-class keyword, scoped to the venue', () => {
+      // oanda covers fx (-> 'forex') but not crypto.
+      expect(venueMatchesQuery('oanda', 'a forex dashboard')).toBe(true)
+      expect(venueMatchesQuery('oanda', 'a bitcoin tracker')).toBe(false)
+      // binance covers crypto.
+      expect(venueMatchesQuery('binance', 'a bitcoin tracker')).toBe(true)
+    })
+
+    it('returns false for unrelated text, empty query, or unknown venues', () => {
+      expect(venueMatchesQuery('oanda', 'a digital clock widget')).toBe(false)
+      expect(venueMatchesQuery('binance', '   ')).toBe(false)
+      expect(venueMatchesQuery('nope', 'binance everything')).toBe(false)
+    })
+
+    it('avoids substring false positives via whole-word matching', () => {
+      // crypto synonym 'eth' must not match inside 'method'.
+      expect(venueMatchesQuery('binance', 'a method for ranking signals')).toBe(false)
+    })
   })
 })

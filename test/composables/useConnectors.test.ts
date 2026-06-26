@@ -10,7 +10,10 @@ vi.mock('~/utils/connectorDb', () => ({
 
 // The docs/catalog helpers are only used by connectedVenueBriefs (not exercised
 // here); stub them so importing the composable doesn't pull in the asset globs.
-vi.mock('~/utils/connectionCatalog', () => ({ getVenue: vi.fn(() => undefined) }))
+vi.mock('~/utils/connectionCatalog', () => ({
+  getVenue: vi.fn(() => undefined),
+  venueMatchesQuery: vi.fn(() => false)
+}))
 vi.mock('~/utils/connectionDocs', () => ({ loadBrief: vi.fn(async () => null) }))
 
 import { useConnectors } from '~/composables/useConnectors'

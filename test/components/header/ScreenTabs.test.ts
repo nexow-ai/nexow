@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/useDashboards'
@@ -41,10 +42,10 @@ describe('ScreenTabs', () => {
     expect(renamed?.name).toBe('Renamed')
   })
 
-  it('opens the confirm modal when closing a screen that holds widgets', async () => {
+  it('opens the confirm modal when removing (via the tab menu) a screen that holds widgets', async () => {
     const { dashboards, addDashboard, addWidget } = useDashboards()
-    // Need >1 screen for the close control to render, and a widget so closing
-    // triggers the confirmation flow instead of an immediate removal.
+    // Need >1 screen so the menu's Remove item is enabled, and a widget so
+    // removal triggers the confirmation flow instead of an immediate delete.
     addDashboard()
     const target = dashboards.value[dashboards.value.length - 1]!
     addWidget(target.id)
@@ -52,13 +53,20 @@ describe('ScreenTabs', () => {
 
     const wrapper = await mountSuspended(ScreenTabs)
 
-    // The close buttons are hover-revealed but present in the DOM. Click the one
-    // labelled for the widget-holding screen to request its removal.
-    const closeBtn = wrapper.find(`button[aria-label="Remove ${target.name}"]`)
-    expect(closeBtn.exists()).toBe(true)
-    await closeBtn.trigger('click')
+    // Removal now lives in the tab's right-click menu. Open it on the target tab.
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    await tabs[tabs.length - 1]!.trigger('contextmenu')
 
-    // The ConfirmModal opens with its destructive copy.
+    // The teleported menu renders each item as a button labelled with its text;
+    // click the "Remove <name>" one to request removal.
+    const removeBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes(`Remove ${target.name}`)
+    )
+    expect(removeBtn).toBeTruthy()
+    removeBtn!.click()
+    await nextTick()
+
+    // With widgets present, the destructive ConfirmModal opens.
     expect(document.body.textContent).toContain('Close screen?')
   })
 })
