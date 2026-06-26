@@ -103,8 +103,17 @@ export function useWidgetBridge(opts: {
   // for every message type, including the data:request method branches.
   const handlers: Record<string, (m: any) => void> = {
     contextmenu(m) {
-      const rect = opts.iframe()?.getBoundingClientRect()
-      opts.onContextMenu({ x: (rect?.left ?? 0) + Number(m.x), y: (rect?.top ?? 0) + Number(m.y) })
+      const el = opts.iframe()
+      const rect = el?.getBoundingClientRect()
+      // The iframe-local coords arrive in its own (unscaled) CSS px; when the
+      // content is zoomed the element is CSS-transformed, so getBoundingClientRect
+      // is the visual (scaled) box. Recover the scale from visual vs. layout width
+      // to place the menu where the click visually landed.
+      const scale = el && el.offsetWidth ? (rect?.width ?? el.offsetWidth) / el.offsetWidth : 1
+      opts.onContextMenu({
+        x: (rect?.left ?? 0) + Number(m.x) * scale,
+        y: (rect?.top ?? 0) + Number(m.y) * scale
+      })
     },
     dblclick() {
       opts.onDblClick()

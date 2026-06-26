@@ -143,6 +143,7 @@ watch(
       v-else-if="activeCode"
       :code="activeCode"
       :widget-id="widget.id"
+      :zoom="widget.contentZoom"
       @contextmenu="emit('contextmenu', $event)"
       @dblclick="emit('requestMaximize')"
       @log="onLog"
