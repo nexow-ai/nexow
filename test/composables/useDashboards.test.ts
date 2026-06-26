@@ -234,3 +234,70 @@ describe('useDashboards — groups', () => {
     expect(d.groups?.length ?? 0).toBe(0)
   })
 })
+
+describe('useDashboards — workspaces', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('addWorkspace creates a workspace with one empty screen and activates it', () => {
+    const { workspaces, activeWorkspaceId, activeWorkspace, dashboards, addWorkspace } =
+      useDashboards()
+    const before = workspaces.value.length
+    const ws = addWorkspace()
+    expect(workspaces.value.length).toBe(before + 1)
+    expect(activeWorkspaceId.value).toBe(ws.id)
+    expect(activeWorkspace.value.id).toBe(ws.id)
+    // Fresh workspace starts with exactly one empty screen, and the
+    // dashboards/activeId proxy now points at it.
+    expect(dashboards.value.length).toBe(1)
+    expect(dashboards.value[0]!.widgets).toEqual([])
+    expect(ws.activeDashboardId).toBe(dashboards.value[0]!.id)
+  })
+
+  it('screens are isolated per workspace through the dashboards proxy', () => {
+    const api = useDashboards()
+    api.setCanvasSize(1000, 800)
+    const a = api.addWorkspace()
+    api.addWidget() // into workspace a's only screen
+    expect(api.dashboards.value[0]!.widgets.length).toBe(1)
+
+    const b = api.addWorkspace()
+    // The new workspace gets its own single empty screen, not a's.
+    expect(api.activeWorkspaceId.value).toBe(b.id)
+    expect(api.dashboards.value.length).toBe(1)
+    expect(api.dashboards.value[0]!.widgets.length).toBe(0)
+
+    // Switching back to a leaves its screens/widgets intact.
+    api.setActiveWorkspace(a.id)
+    expect(api.dashboards.value[0]!.widgets.length).toBe(1)
+  })
+
+  it('renameWorkspace trims and sets the name (keeps old name when blank)', () => {
+    const { addWorkspace, renameWorkspace, workspaces } = useDashboards()
+    const ws = addWorkspace()
+    renameWorkspace(ws.id, '  Trading  ')
+    const stored = () => workspaces.value.find((w) => w.id === ws.id)!
+    expect(stored().name).toBe('Trading')
+    renameWorkspace(ws.id, '   ')
+    expect(stored().name).toBe('Trading')
+  })
+
+  it('removeWorkspace deletes it and activates a neighbor; never removes the last one', () => {
+    const { workspaces, activeWorkspaceId, addWorkspace, removeWorkspace } = useDashboards()
+    const a = addWorkspace()
+    const b = addWorkspace()
+    expect(activeWorkspaceId.value).toBe(b.id)
+    removeWorkspace(b.id)
+    expect(workspaces.value.some((w) => w.id === b.id)).toBe(false)
+    // Active falls back to the previous neighbor.
+    expect(activeWorkspaceId.value).toBe(a.id)
+
+    // Collapse down to a single workspace, then prove it can't be removed.
+    while (workspaces.value.length > 1) {
+      removeWorkspace(workspaces.value[workspaces.value.length - 1]!.id)
+    }
+    const lastId = workspaces.value[0]!.id
+    removeWorkspace(lastId)
+    expect(workspaces.value.length).toBe(1)
+    expect(workspaces.value[0]!.id).toBe(lastId)
+  })
+})

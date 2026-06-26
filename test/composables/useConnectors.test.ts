@@ -47,6 +47,35 @@ describe('useConnectors', () => {
     expect(runtimeConnFor('binance', { account: 'second' })?.apiKey).toBe('k2')
   })
 
+  it('resolves a specific account within a single multi-account connection', () => {
+    const { connections, runtimeConnFor } = useConnectors()
+    // One connection (one token) reaching two OANDA sub-accounts.
+    connections.value = {
+      x: {
+        id: 'x',
+        venueId: 'oanda',
+        label: 'OANDA (demo)',
+        environment: 'demo',
+        scope: 'both',
+        credentials: { apiKey: 'tok' },
+        accounts: [
+          { id: '001-001-1-001', label: 'Main' },
+          { id: '001-001-1-002', label: 'Hedge' }
+        ],
+        defaultAccountId: '001-001-1-001',
+        status: 'active',
+        connectedAt: 1
+      }
+    }
+    // Default -> first/default account.
+    expect(runtimeConnFor('oanda')?.meta?.accountId).toBe('001-001-1-001')
+    // By account id, and by account label, both pin the right sub-account.
+    expect(runtimeConnFor('oanda', { account: '001-001-1-002' })?.meta?.accountId).toBe('001-001-1-002')
+    expect(runtimeConnFor('oanda', { account: 'Hedge' })?.meta?.accountId).toBe('001-001-1-002')
+    // connectionId + account narrows within that connection.
+    expect(runtimeConnFor('oanda', { connectionId: 'x', account: 'Hedge' })?.meta?.accountId).toBe('001-001-1-002')
+  })
+
   it('removeConnection drops it from state and persistence', async () => {
     const { addConnection, removeConnection, connectionsForVenue } = useConnectors()
     const c = await addConnection('binance', { credentials: { apiKey: 'k' } })
