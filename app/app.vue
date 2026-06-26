@@ -19,8 +19,10 @@ useAppShortcuts()
       <div class="relative flex min-w-0 flex-1 flex-col">
         <HeaderBar />
 
-        <!-- Under-header row: the workspace rail sits below the header. -->
-        <div class="flex min-h-0 flex-1">
+        <!-- Under-header row: the workspace rail sits below the header.
+             `relative` anchors the rail's overlay + left-edge reveal strip in
+             auto-hide mode. -->
+        <div class="relative flex min-h-0 flex-1">
           <WorkspaceRail />
 
           <main class="relative min-w-0 flex-1 overflow-hidden">

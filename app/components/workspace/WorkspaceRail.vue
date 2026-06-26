@@ -15,7 +15,7 @@ const {
   updateWorkspace
 } = useDashboards()
 
-const { railOpen } = useWorkspaceRail()
+const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
 const { t } = useI18n()
 
 function initial(name: string): string {
@@ -119,6 +119,63 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 function onContextMenu(e: MouseEvent, ws: Workspace) {
   show(`ws:${ws.id}`, e.clientX, e.clientY)
 }
+
+// ---- Auto-hide (mirrors the header) ----------------------------------------
+// Right-clicking the rail background (workspace squares own their own menu) opens
+// a menu to toggle auto-hide. The rail is an absolute glass overlay: in auto-hide
+// mode it slides off the left edge and peeks back over the canvas (no reflow) when
+// the cursor reaches the left edge. An in-flow spacer reserves its width, so
+// toggling the mode grows/shrinks the dashboard smoothly.
+const {
+  open: railMenuOpen,
+  x: railMenuX,
+  y: railMenuY,
+  show: showRailMenu,
+  close: closeRailMenu
+} = useScopedOverlayContextMenu('workspace-rail')
+
+// A plain action (not a checkbox), so selecting it dismisses the menu. Its label
+// flips with the current state: hide it when shown, show it when auto-hiding.
+const railMenuItems = computed<ContextMenuItem[][]>(() => [
+  [{
+    label: railAutoHide.value ? t('workspaces.showSidebar') : t('workspaces.hideSidebar'),
+    icon: railAutoHide.value ? 'i-lucide-panel-left' : 'i-lucide-panel-left-dashed',
+    onSelect: () => toggleAutoHide()
+  }]
+])
+
+function onRailContextMenu(e: MouseEvent) {
+  showRailMenu(e.clientX, e.clientY)
+}
+
+// Reveal-on-hover: a hidden rail is off-screen, so a left-edge trigger strip (a
+// real element above the canvas iframes) catches the cursor and slides the rail
+// in; leaving the rail slides it back. A short close delay avoids flicker when the
+// pointer crosses between the strip and the rail.
+const revealed = ref(false)
+let hideTimer: ReturnType<typeof setTimeout> | null = null
+
+function revealRail() {
+  if (hideTimer) { clearTimeout(hideTimer); hideTimer = null }
+  revealed.value = true
+}
+function scheduleHideRail() {
+  if (hideTimer) clearTimeout(hideTimer)
+  hideTimer = setTimeout(() => { revealed.value = false; hideTimer = null }, 150)
+}
+
+onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer) })
+
+// Docked = takes up layout width (a normal, always-visible rail). In auto-hide
+// mode it's an overlay instead, so the spacer collapses and the canvas reclaims
+// the width.
+const docked = computed(() => railOpen.value && !railAutoHide.value)
+
+// The overlay is on-screen when the rail is enabled and either docked, revealed by
+// hover, or kept open by its own menu.
+const railVisible = computed(
+  () => railOpen.value && (!railAutoHide.value || revealed.value || railMenuOpen.value)
+)
 </script>
 
 <template>
