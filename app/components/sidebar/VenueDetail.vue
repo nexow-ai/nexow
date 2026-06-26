@@ -18,6 +18,9 @@ const provider = PROVIDERS[props.venue.id]
 const requiresKey = !!provider?.requiresKey
 const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
 const fields = props.venue.auth?.fields ?? []
+// A venue that collects an API key shows the connect/manage UI — even when data
+// is keyless (Binance serves public charts without a key but needs one to trade).
+const needsApiKey = fields.some((f) => f.key === 'apiKey')
 const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
 
@@ -54,7 +57,7 @@ function setDefaultAccount(connectionId: string, accountId: string) {
 }
 
 async function onAdd() {
-  if (requiresKey && !(credentials.apiKey ?? '').trim()) {
+  if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
     error.value = t('connectors.apiKeyRequired')
     return
   }
@@ -128,14 +131,20 @@ async function onAdd() {
       </div>
     </template>
 
-    <template v-else-if="!requiresKey">
-      <div class="flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-1.5 text-xs text-success">
+    <template v-else>
+      <!-- Keyless venues still serve public market data without any connection. -->
+      <div
+        v-if="!requiresKey"
+        class="flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-1.5 text-xs text-success"
+      >
         <UIcon name="i-lucide-check" class="size-3.5 shrink-0" />
         {{ $t('connectors.detail.publicNoKey') }}
       </div>
-    </template>
 
-    <template v-else>
+      <!-- Venues that collect credentials show the connect/manage UI. For a
+           keyless venue (Binance) this sits alongside the public-data note above:
+           public charts need no key, trading does. -->
+      <template v-if="needsApiKey">
       <!-- Existing accounts -->
       <div class="flex flex-col gap-1.5">
         <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
@@ -250,6 +259,7 @@ async function onAdd() {
         />
         <p v-if="error" class="text-[11px] text-error">{{ error }}</p>
       </div>
+      </template>
     </template>
 
     <!-- Documentation -->

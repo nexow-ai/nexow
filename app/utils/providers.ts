@@ -17,6 +17,15 @@ import type {
   Position
 } from './widgetContract'
 import { fetchHistory as binanceHistory, subscribe as binanceSubscribe } from './marketData'
+import {
+  baseAssetOf,
+  binanceOrderParams,
+  binanceSymbol,
+  mapBinanceOrderResult,
+  marketForAccount,
+  type BinanceMarket,
+  type BinanceOrderResponse
+} from './binance'
 import type { ConnectionAccount, ConnectionScope } from './connectionTypes'
 
 /** What a venue's `validate` resolves: the normalized environment plus every
@@ -73,19 +82,272 @@ export interface MarketProvider {
 }
 
 // ---------------------------------------------------------------------------
-// Binance — crypto, public market data (no key). Reuses the Phase-1 source.
+// Binance — crypto spot + USD-M futures. Public market data stays keyless (the
+// Phase-1 source); account/trading endpoints are SIGNED and routed through the
+// Nitro proxy at /api/connectors/binance (HMAC signing happens server-side).
+// One connection can hold a Spot key-pair and a USD-M Futures key-pair; each
+// market the keys reach is discovered as an account ('spot' / 'usdm') the widget
+// targets via the `account` selector — exactly like OANDA's multi-account model.
 // ---------------------------------------------------------------------------
+
+interface BinanceSpotBalance {
+  asset: string
+  free: string
+  locked: string
+}
+interface BinanceSpotAccount {
+  balances?: BinanceSpotBalance[]
+}
+interface BinanceFuturesAccount {
+  totalWalletBalance?: string
+  totalMarginBalance?: string
+  totalUnrealizedProfit?: string
+  totalPositionInitialMargin?: string
+  availableBalance?: string
+  positions?: { positionAmt?: string }[]
+}
+interface BinanceFuturesPosition {
+  symbol: string
+  positionAmt?: string
+  entryPrice?: string
+  unRealizedProfit?: string
+  isolatedMargin?: string
+  initialMargin?: string
+}
+
+// Quote stablecoins are cash, not holdings — excluded from spot pseudo-positions.
+const BINANCE_STABLES = new Set(['USDT', 'USDC', 'BUSD', 'FDUSD', 'TUSD'])
+
+/** Pick the key-pair for a market: futures prefers its own pair, falling back to
+ *  the primary key (the live case, where one key reaches both markets). */
+function binanceCreds(conn: ProviderConnection, market: BinanceMarket): { apiKey: string; secret: string } {
+  if (market === 'futures') {
+    return {
+      apiKey: conn.meta?.futuresApiKey || conn.apiKey,
+      secret: conn.meta?.futuresSecret || conn.meta?.secret || ''
+    }
+  }
+  return { apiKey: conn.apiKey, secret: conn.meta?.secret || '' }
+}
+
+/** Call the Nitro Binance proxy for one market (it signs with the secret key). */
+async function binanceProxy(
+  conn: ProviderConnection,
+  market: BinanceMarket,
+  opts: { method?: 'GET' | 'POST' | 'DELETE'; path: string; query?: Record<string, string | number> }
+): Promise<unknown> {
+  const { apiKey, secret } = binanceCreds(conn, market)
+  return $fetch('/api/connectors/binance', {
+    method: 'POST',
+    body: {
+      apiKey,
+      secret,
+      market,
+      environment: conn.meta?.environment || 'practice',
+      method: opts.method ?? 'GET',
+      path: opts.path,
+      query: opts.query ?? {},
+      signed: true
+    }
+  })
+}
+
+/** Verify one (key, market) pair at connect time by hitting its account endpoint. */
+async function binanceVerify(input: {
+  apiKey: string
+  secret: string
+  market: BinanceMarket
+  environment: 'practice' | 'live'
+}): Promise<void> {
+  await $fetch('/api/connectors/binance', {
+    method: 'POST',
+    body: {
+      apiKey: input.apiKey,
+      secret: input.secret,
+      market: input.market,
+      environment: input.environment,
+      method: 'GET',
+      path: input.market === 'futures' ? '/fapi/v2/account' : '/api/v3/account',
+      query: {},
+      signed: true
+    }
+  })
+}
 
 const binance: MarketProvider = {
   id: 'binance',
   name: 'Binance',
-  description: 'Crypto spot market data (public, no key required).',
+  description: 'Crypto spot + USD-M futures. Public market data is keyless; trading needs an API key.',
+  // Data stays keyless; a key is only needed to trade / read account data.
   requiresKey: false,
   fields: [],
-  scopes: ['data'],
-  multiAccount: false,
+  scopes: ['both'],
+  environments: [
+    { value: 'demo', label: 'Testnet (demo)' },
+    { value: 'live', label: 'Live' }
+  ],
+  multiAccount: true,
+  async validate({ apiKey, meta }) {
+    const environment: 'practice' | 'live' = meta.environment === 'live' ? 'live' : 'practice'
+    const secret = meta.secret || ''
+    const futApiKey = meta.futuresApiKey || apiKey
+    const futSecret = meta.futuresSecret || secret
+    if (!secret && !meta.futuresSecret) throw new Error('Binance secret key is required')
+
+    // Empirically discover which markets the supplied keys reach on this network:
+    // one live key often reaches both, while testnet uses a separate key per market.
+    const accounts: ConnectionAccount[] = []
+    let lastErr: unknown
+    if (apiKey && secret) {
+      try {
+        await binanceVerify({ apiKey, secret, market: 'spot', environment })
+        accounts.push({ id: 'spot', label: 'Spot', currency: 'USDT' })
+      } catch (e) {
+        lastErr = e
+      }
+    }
+    if (futApiKey && futSecret) {
+      try {
+        await binanceVerify({ apiKey: futApiKey, secret: futSecret, market: 'futures', environment })
+        accounts.push({ id: 'usdm', label: 'USD-M Futures', currency: 'USDT' })
+      } catch (e) {
+        lastErr = e
+      }
+    }
+    if (!accounts.length) {
+      throw new Error(lastErr instanceof Error ? lastErr.message : 'Invalid Binance API credentials')
+    }
+    return { environment, accounts }
+  },
   fetchHistory: (params) => binanceHistory(params),
-  subscribe: (params, _conn, cb) => binanceSubscribe(params, cb)
+  subscribe: (params, _conn, cb) => binanceSubscribe(params, cb),
+  async fetchAccount(conn) {
+    if (!conn) throw new Error('Connect Binance to read account data')
+    const market = marketForAccount(conn.meta?.accountId)
+    if (market === 'futures') {
+      const res = (await binanceProxy(conn, 'futures', { path: '/fapi/v2/account' })) as BinanceFuturesAccount
+      const open = (res.positions ?? []).filter((p) => Number(p.positionAmt ?? 0) !== 0).length
+      return {
+        provider: 'binance',
+        accountId: 'usdm',
+        currency: 'USDT',
+        balance: Number(res.totalWalletBalance ?? 0),
+        nav: Number(res.totalMarginBalance ?? 0),
+        unrealizedPL: Number(res.totalUnrealizedProfit ?? 0),
+        realizedPL: 0,
+        marginUsed: Number(res.totalPositionInitialMargin ?? 0),
+        marginAvailable: Number(res.availableBalance ?? 0),
+        openPositionCount: open,
+        openTradeCount: open
+      }
+    }
+    // Spot has no margin/NAV concept; surface the USDT cash balance and count the
+    // non-stable assets held (best-effort — documented in the venue brief).
+    const res = (await binanceProxy(conn, 'spot', { path: '/api/v3/account' })) as BinanceSpotAccount
+    const balances = res.balances ?? []
+    const usdt = balances.find((b) => b.asset === 'USDT')
+    const free = Number(usdt?.free ?? 0)
+    const cash = free + Number(usdt?.locked ?? 0)
+    const held = balances.filter((b) => !BINANCE_STABLES.has(b.asset) && Number(b.free) + Number(b.locked) > 0)
+    return {
+      provider: 'binance',
+      accountId: 'spot',
+      currency: 'USDT',
+      balance: cash,
+      nav: cash,
+      unrealizedPL: 0,
+      realizedPL: 0,
+      marginUsed: 0,
+      marginAvailable: free,
+      openPositionCount: held.length,
+      openTradeCount: 0
+    }
+  },
+  async fetchPositions(conn) {
+    if (!conn) throw new Error('Connect Binance to read positions')
+    const market = marketForAccount(conn.meta?.accountId)
+    if (market === 'futures') {
+      const res = (await binanceProxy(conn, 'futures', {
+        path: '/fapi/v2/positionRisk'
+      })) as BinanceFuturesPosition[]
+      return (res ?? [])
+        .filter((p) => Number(p.positionAmt ?? 0) !== 0)
+        .map((p) => {
+          const units = Number(p.positionAmt ?? 0)
+          const side: Position['side'] = units > 0 ? 'long' : units < 0 ? 'short' : 'flat'
+          return {
+            provider: 'binance',
+            symbol: p.symbol,
+            units,
+            side,
+            averagePrice: Number(p.entryPrice ?? 0),
+            unrealizedPL: Number(p.unRealizedProfit ?? 0),
+            realizedPL: 0,
+            marginUsed: Number(p.isolatedMargin ?? p.initialMargin ?? 0)
+          }
+        })
+    }
+    // Spot: non-stable holdings as long pseudo-positions (entry price unknown).
+    const res = (await binanceProxy(conn, 'spot', { path: '/api/v3/account' })) as BinanceSpotAccount
+    return (res.balances ?? [])
+      .map((b) => ({ asset: b.asset, qty: Number(b.free) + Number(b.locked) }))
+      .filter((b) => b.qty > 0 && !BINANCE_STABLES.has(b.asset))
+      .map((b) => ({
+        provider: 'binance',
+        symbol: `${b.asset}USDT`,
+        units: b.qty,
+        side: 'long' as const,
+        averagePrice: 0,
+        unrealizedPL: 0,
+        realizedPL: 0,
+        marginUsed: 0
+      }))
+  },
+  async placeOrder(params, conn) {
+    if (!conn) throw new Error('Connect Binance to trade')
+    const market = marketForAccount(conn.meta?.accountId)
+    const query = binanceOrderParams(params)
+    const path = market === 'futures' ? '/fapi/v1/order' : '/api/v3/order'
+    const res = (await binanceProxy(conn, market, { method: 'POST', path, query })) as BinanceOrderResponse
+    return mapBinanceOrderResult(res)
+  },
+  async closePosition(params, conn) {
+    if (!conn) throw new Error('Connect Binance to trade')
+    const market = marketForAccount(conn.meta?.accountId)
+    const symbol = binanceSymbol(params.symbol)
+    if (market === 'futures') {
+      const positions = (await binanceProxy(conn, 'futures', {
+        path: '/fapi/v2/positionRisk',
+        query: { symbol }
+      })) as BinanceFuturesPosition[]
+      const pos = (positions ?? []).find((p) => p.symbol === symbol && Number(p.positionAmt ?? 0) !== 0)
+      if (!pos) throw new Error(`No open Binance futures position for ${symbol}`)
+      const amt = Number(pos.positionAmt ?? 0)
+      const res = (await binanceProxy(conn, 'futures', {
+        method: 'POST',
+        path: '/fapi/v1/order',
+        query: {
+          symbol,
+          side: amt > 0 ? 'SELL' : 'BUY',
+          type: 'MARKET',
+          quantity: Math.abs(amt),
+          reduceOnly: 'true'
+        }
+      })) as BinanceOrderResponse
+      return mapBinanceOrderResult(res)
+    }
+    // Spot: closing a "position" means market-selling the full free base balance.
+    const account = (await binanceProxy(conn, 'spot', { path: '/api/v3/account' })) as BinanceSpotAccount
+    const base = baseAssetOf(symbol)
+    const qty = Number((account.balances ?? []).find((b) => b.asset === base)?.free ?? 0)
+    if (!(qty > 0)) throw new Error(`No ${base} balance to close on Binance spot`)
+    const res = (await binanceProxy(conn, 'spot', {
+      method: 'POST',
+      path: '/api/v3/order',
+      query: { symbol, side: 'SELL', type: 'MARKET', quantity: qty }
+    })) as BinanceOrderResponse
+    return mapBinanceOrderResult(res)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -424,12 +686,308 @@ const oanda: MarketProvider = {
 }
 
 // ---------------------------------------------------------------------------
+// Alpaca — US equities + crypto, data and trading. Routed through the Nitro
+// proxy (no browser CORS). Two-secret auth: the key id rides as apiKey, the
+// secret rides in meta.apiSecret (toRuntimeConn funnels every non-apiKey
+// credential into meta). Trading is single-account, so no accountId in paths.
+// ---------------------------------------------------------------------------
+
+/** Crypto symbols carry a separator (BTC/USD, BTC-USD); equities do not (AAPL). */
+function isCryptoSymbol(symbol: string): boolean {
+  return /[/-]/.test(symbol || '')
+}
+
+/** Canonical Alpaca symbol: BTC-USD -> BTC/USD for crypto; AAPL passes through. */
+function alpacaSymbol(symbol: string): string {
+  const s = (symbol || '').trim().toUpperCase()
+  return isCryptoSymbol(s) ? s.replace(/-/g, '/') : s
+}
+
+/** Common interval string -> Alpaca bar timeframe (1Min..1Month). */
+function alpacaTimeframe(interval?: string): string {
+  const map: Record<string, string> = {
+    '1m': '1Min',
+    '2m': '2Min',
+    '5m': '5Min',
+    '10m': '10Min',
+    '15m': '15Min',
+    '30m': '30Min',
+    '1h': '1Hour',
+    '2h': '2Hour',
+    '4h': '4Hour',
+    '6h': '6Hour',
+    '8h': '8Hour',
+    '12h': '12Hour',
+    '1d': '1Day',
+    '1w': '1Week',
+    '1M': '1Month'
+  }
+  return map[(interval || '1m').trim()] ?? '1Min'
+}
+
+/** Rough poll cadence (ms) for live candles, by timeframe. */
+function alpacaPollMs(interval?: string): number {
+  const tf = alpacaTimeframe(interval)
+  if (/Min$/.test(tf)) return parseInt(tf, 10) <= 2 ? 2000 : 5000
+  return 15000
+}
+
+interface AlpacaBar {
+  t: string
+  o: number
+  h: number
+  l: number
+  c: number
+  v?: number
+}
+
+function mapAlpacaBars(bars: AlpacaBar[]): Candle[] {
+  return bars.map((b) => ({
+    time: Math.floor(Date.parse(b.t) / 1000),
+    open: Number(b.o),
+    high: Number(b.h),
+    low: Number(b.l),
+    close: Number(b.c),
+    volume: Number(b.v ?? 0)
+  }))
+}
+
+/** Read from Alpaca via the proxy (`service` picks data vs trading host). */
+async function alpacaProxy(
+  conn: ProviderConnection,
+  service: 'data' | 'trading',
+  path: string,
+  query: Record<string, string | number>
+): Promise<unknown> {
+  return $fetch('/api/connectors/alpaca', {
+    method: 'POST',
+    body: {
+      apiKey: conn.apiKey,
+      apiSecret: conn.meta?.apiSecret,
+      environment: conn.meta?.environment || 'practice',
+      service,
+      path,
+      query
+    }
+  })
+}
+
+/** Write (POST/DELETE) to the Alpaca Trading API via the proxy — orders, close. */
+async function alpacaWrite(
+  conn: ProviderConnection,
+  method: 'POST' | 'DELETE',
+  path: string,
+  reqBody?: unknown
+): Promise<Record<string, unknown>> {
+  return $fetch('/api/connectors/alpaca', {
+    method: 'POST',
+    body: {
+      apiKey: conn.apiKey,
+      apiSecret: conn.meta?.apiSecret,
+      environment: conn.meta?.environment || 'practice',
+      service: 'trading',
+      method,
+      path,
+      body: reqBody
+    }
+  }) as Promise<Record<string, unknown>>
+}
+
+/** Fetch `limit` bars for the symbol — stocks and crypto use different routes. */
+async function alpacaBars(conn: ProviderConnection, params: DataParams, limit: number): Promise<Candle[]> {
+  const timeframe = alpacaTimeframe(params.interval)
+  const symbol = alpacaSymbol(params.symbol)
+  if (isCryptoSymbol(symbol)) {
+    const res = (await alpacaProxy(conn, 'data', '/v1beta3/crypto/us/bars', {
+      symbols: symbol,
+      timeframe,
+      limit
+    })) as { bars?: Record<string, AlpacaBar[]> }
+    return mapAlpacaBars(res.bars?.[symbol] ?? [])
+  }
+  // Free plans get IEX data; SIP needs a paid subscription, so default to iex.
+  const res = (await alpacaProxy(conn, 'data', `/v2/stocks/${encodeURIComponent(symbol)}/bars`, {
+    timeframe,
+    limit,
+    feed: 'iex'
+  })) as { bars?: AlpacaBar[] }
+  return mapAlpacaBars(res.bars ?? [])
+}
+
+interface AlpacaOrder {
+  id?: string
+  symbol?: string
+  qty?: string
+  filled_qty?: string
+  filled_avg_price?: string
+  side?: string
+  status?: string
+}
+
+function mapAlpacaStatus(s?: string): OrderResult['status'] {
+  switch (s) {
+    case 'filled':
+      return 'filled'
+    case 'canceled':
+    case 'expired':
+      return 'cancelled'
+    case 'rejected':
+      return 'rejected'
+    default:
+      return 'pending' // new / accepted / pending_new / partially_filled / …
+  }
+}
+
+function mapAlpacaOrderResult(res: Record<string, unknown>): OrderResult {
+  const o = res as AlpacaOrder
+  const qty = Number(o.filled_qty || o.qty || 0)
+  return {
+    provider: 'alpaca',
+    status: mapAlpacaStatus(o.status),
+    orderId: o.id,
+    instrument: String(o.symbol ?? ''),
+    units: o.side === 'sell' ? -qty : qty,
+    price: o.filled_avg_price != null ? Number(o.filled_avg_price) : undefined
+  }
+}
+
+const alpaca: MarketProvider = {
+  id: 'alpaca',
+  name: 'Alpaca',
+  description: 'US equities and crypto candles, account and trading via the Alpaca API.',
+  requiresKey: true,
+  scopes: ['both'],
+  environments: [
+    { value: 'demo', label: 'Paper trading' },
+    { value: 'live', label: 'Live trading' }
+  ],
+  multiAccount: false,
+  fields: [],
+  async validate({ apiKey, meta }) {
+    const environment: 'practice' | 'live' = meta.environment === 'live' ? 'live' : 'practice'
+    const conn: ProviderConnection = { providerId: 'alpaca', apiKey, meta }
+    // GET /v2/account doubles as the key+secret check and gives us the account
+    // number/currency to show. One Alpaca key reaches exactly one account.
+    let acct: { id?: string; account_number?: string; currency?: string }
+    try {
+      acct = (await alpacaProxy(conn, 'trading', '/v2/account', {})) as typeof acct
+    } catch {
+      throw new Error('Invalid Alpaca API key or secret')
+    }
+    const id = acct.account_number || acct.id
+    if (!id) throw new Error('Could not read an Alpaca account for this key')
+    return { environment, accounts: [{ id, label: acct.account_number || id, currency: acct.currency }] }
+  },
+  async fetchHistory(params, conn) {
+    if (!conn) throw new Error('Connect Alpaca to use this data')
+    const limit = Math.min(Math.max(params.limit ?? 300, 1), 5000)
+    return alpacaBars(conn, params, limit)
+  },
+  async fetchAccount(conn) {
+    if (!conn) throw new Error('Connect Alpaca to read account data')
+    const res = (await alpacaProxy(conn, 'trading', '/v2/account', {})) as Record<string, string>
+    const equity = Number(res.equity ?? 0)
+    // Alpaca exposes no aggregate unrealized P/L; the equity delta vs the prior
+    // close is the closest single figure dashboards use for "today's P/L".
+    return {
+      provider: 'alpaca',
+      accountId: String(res.account_number ?? res.id ?? ''),
+      currency: String(res.currency ?? 'USD'),
+      balance: Number(res.cash ?? 0),
+      nav: equity,
+      unrealizedPL: equity - Number(res.last_equity ?? equity),
+      realizedPL: 0,
+      marginUsed: Number(res.maintenance_margin ?? res.initial_margin ?? 0),
+      marginAvailable: Number(res.buying_power ?? 0),
+      openPositionCount: 0,
+      openTradeCount: 0
+    }
+  },
+  async fetchPositions(conn) {
+    if (!conn) throw new Error('Connect Alpaca to read positions')
+    const res = (await alpacaProxy(conn, 'trading', '/v2/positions', {})) as {
+      symbol: string
+      qty?: string
+      side?: string
+      avg_entry_price?: string
+      unrealized_pl?: string
+    }[]
+    return (Array.isArray(res) ? res : []).map((p) => {
+      const units = Number(p.qty ?? 0) // signed: negative for shorts
+      const side: Position['side'] = p.side === 'short' || units < 0 ? 'short' : units > 0 ? 'long' : 'flat'
+      return {
+        provider: 'alpaca',
+        symbol: p.symbol,
+        units,
+        side,
+        averagePrice: Number(p.avg_entry_price ?? 0),
+        unrealizedPL: Number(p.unrealized_pl ?? 0),
+        realizedPL: 0,
+        marginUsed: 0
+      }
+    })
+  },
+  async placeOrder(params, conn) {
+    if (!conn) throw new Error('Connect Alpaca to trade')
+    if (!Number.isFinite(params.units) || params.units === 0) throw new Error('Order units must be non-zero')
+    const isLimit = params.type === 'limit'
+    if (isLimit && !params.price) throw new Error('Limit orders require a price')
+    const symbol = alpacaSymbol(params.symbol)
+    const order: Record<string, unknown> = {
+      symbol,
+      qty: String(Math.abs(params.units)),
+      side: params.units > 0 ? 'buy' : 'sell',
+      type: isLimit ? 'limit' : 'market',
+      time_in_force: params.tif?.toLowerCase() || (isCryptoSymbol(symbol) ? 'gtc' : 'day')
+    }
+    if (isLimit) order.limit_price = String(params.price)
+    // Protective exits ride as bracket/OTO legs — equities only (crypto rejects them).
+    if (!isCryptoSymbol(symbol) && (params.takeProfit || params.stopLoss)) {
+      if (params.takeProfit) order.take_profit = { limit_price: String(params.takeProfit) }
+      if (params.stopLoss) order.stop_loss = { stop_price: String(params.stopLoss) }
+      order.order_class = params.takeProfit && params.stopLoss ? 'bracket' : 'oto'
+    }
+    const res = await alpacaWrite(conn, 'POST', '/v2/orders', order)
+    return mapAlpacaOrderResult(res)
+  },
+  async closePosition(params, conn) {
+    if (!conn) throw new Error('Connect Alpaca to trade')
+    // DELETE /v2/positions/{symbol} liquidates the whole position and returns the
+    // closing order. A position is one-sided, so params.side needs no handling.
+    const symbol = alpacaSymbol(params.symbol)
+    const res = await alpacaWrite(conn, 'DELETE', `/v2/positions/${encodeURIComponent(symbol)}`)
+    return mapAlpacaOrderResult(res)
+  },
+  subscribe(params, conn, cb) {
+    if (!conn) throw new Error('Connect Alpaca to use this data')
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const poll = async () => {
+      if (stopped) return
+      try {
+        const candles = await alpacaBars(conn, params, 2)
+        const last = candles[candles.length - 1]
+        if (last && !stopped) cb(last)
+      } catch {
+        // transient poll error — keep trying
+      }
+      if (!stopped) timer = setTimeout(poll, alpacaPollMs(params.interval))
+    }
+    void poll()
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Registry. UI order lists OANDA first (per product order); binance is the
 // keyless default data source.
 // ---------------------------------------------------------------------------
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, binance }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, binance]
+export const PROVIDERS: Record<string, MarketProvider> = { oanda, alpaca, binance }
+export const PROVIDER_LIST: MarketProvider[] = [oanda, alpaca, binance]
 
 /** Resolve which provider a data request targets when none is specified. */
 export function defaultProviderFor(symbol: string): string {
