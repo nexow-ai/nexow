@@ -38,11 +38,21 @@
       "instrument_types": ["spot", "option", "etp"],
       "instrument_types_notes": "Index exposure only via equity ETFs (etp).",
       "notes": "API-first; best developer experience and paper-trading sandbox. US equities/options/crypto.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "alpaca.png",
-      "docs": [],
+      "docs": ["alpaca/ALPACA.md"],
       "scope": "both",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          { "key": "apiKey", "label": "API key ID", "type": "password", "placeholder": "APCA-API-KEY-ID" },
+          { "key": "apiSecret", "label": "API secret key", "type": "password", "placeholder": "APCA-API-SECRET-KEY" }
+        ],
+        "environments": [
+          { "value": "demo", "label": "Paper trading" },
+          { "value": "live", "label": "Live trading" }
+        ],
+        "multiAccount": false
+      }
     },
     {
       "id": "tradestation",
@@ -174,12 +184,24 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["crypto"],
       "instrument_types": ["spot", "perpetual", "future", "option"],
-      "notes": "Deepest crypto liquidity. US users restricted; treat region carefully in the filter. Public spot market data is keyless in this app.",
+      "notes": "Deepest crypto liquidity. US users restricted; treat region carefully in the filter. Public spot market data is keyless; trading (Spot + USD-M Futures) needs an API key, with a full Testnet demo.",
       "status": "available",
       "logo": "binance-use.png",
-      "docs": [],
+      "docs": ["binance/BINANCE.md"],
       "scope": "both",
-      "auth": { "fields": [], "multiAccount": false }
+      "auth": {
+        "fields": [
+          { "key": "apiKey", "label": "API key", "type": "password", "placeholder": "Spot key (or your live key for both markets)" },
+          { "key": "secret", "label": "Secret key", "type": "password", "placeholder": "Secret for the API key above" },
+          { "key": "futuresApiKey", "label": "Futures API key (optional)", "type": "password", "optional": true, "placeholder": "Only if USD-M uses a separate key (e.g. testnet)" },
+          { "key": "futuresSecret", "label": "Futures secret (optional)", "type": "password", "optional": true, "placeholder": "Secret for the futures key" }
+        ],
+        "environments": [
+          { "value": "demo", "label": "Testnet (demo)" },
+          { "value": "live", "label": "Live" }
+        ],
+        "multiAccount": true
+      }
     },
     {
       "id": "bitmex",
