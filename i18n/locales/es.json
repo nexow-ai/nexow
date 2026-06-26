@@ -16,6 +16,7 @@
       "lock": "Bloquear panel",
       "clean": "Limpiar panel",
       "colorMode": "Modo de color",
+      "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones"
     }
   },
@@ -33,7 +34,9 @@
     "add": "Añadir espacio de trabajo",
     "rename": "Renombrar",
     "renameTitle": "Renombrar espacio de trabajo",
-    "renameConfirm": "Renombrar",
+    "renameConfirm": "Guardar",
+    "namePlaceholder": "Nombre del espacio",
+    "iconLabel": "Letra del icono",
     "cancel": "Cancelar",
     "remove": "Eliminar espacio de trabajo",
     "removeTitle": "¿Eliminar espacio de trabajo?",

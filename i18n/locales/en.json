@@ -16,6 +16,7 @@
       "lock": "Lock dashboard",
       "clean": "Clean dashboard",
       "colorMode": "Color mode",
+      "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions"
     }
   },
@@ -33,7 +34,9 @@
     "add": "Add workspace",
     "rename": "Rename",
     "renameTitle": "Rename workspace",
-    "renameConfirm": "Rename",
+    "renameConfirm": "Save",
+    "namePlaceholder": "Workspace name",
+    "iconLabel": "Icon letter",
     "cancel": "Cancel",
     "remove": "Remove workspace",
     "removeTitle": "Remove workspace?",
