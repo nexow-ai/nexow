@@ -2,9 +2,11 @@
 import { computed, onMounted, ref } from 'vue'
 import {
   ASSET_CLASSES,
+  CAPABILITIES,
   INSTRUMENT_TYPES,
   filterCatalog,
-  validInstrumentTypesFor
+  validInstrumentTypesFor,
+  type Capability
 } from '~/utils/connectionCatalog'
 import { useConnectors } from '~/composables/useConnectors'
 import { useConnectorsPanel } from '~/composables/useConnectorsPanel'
@@ -14,21 +16,40 @@ const { selectedVenueId } = useConnectorsPanel()
 
 onMounted(ensureLoaded)
 
+const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
+
+// 'data' -> 'connectors.catalog.capabilityData', etc. (locale-reactive via $t).
+function capabilityKey(cap: Capability): string {
+  return `connectors.catalog.capability${cap.charAt(0).toUpperCase()}${cap.slice(1)}`
+}
+
+// Database connectors carry no asset class / instrument type, so when the filter
+// is narrowed to DB-only those market facets are irrelevant — hide them.
+const showMarketFacets = computed(
+  () => !(selectedCapabilities.value.length === 1 && selectedCapabilities.value[0] === 'db')
+)
 
 // Instrument types valid for the chosen asset classes — others are disabled to
 // suppress empty filter combinations (per connections_meta principles).
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 
 const hasFilters = computed(
-  () => selectedAssetClasses.value.length > 0 || selectedInstrumentTypes.value.length > 0
+  () =>
+    selectedCapabilities.value.length > 0 ||
+    selectedAssetClasses.value.length > 0 ||
+    selectedInstrumentTypes.value.length > 0
 )
 
-function toggle(list: typeof selectedAssetClasses, id: string) {
+function toggle<T extends string>(list: { value: T[] }, id: T) {
   const i = list.value.indexOf(id)
   if (i >= 0) list.value = list.value.filter((x) => x !== id)
   else list.value = [...list.value, id]
+}
+
+function toggleCapability(id: Capability) {
+  toggle(selectedCapabilities, id)
 }
 
 function toggleAssetClass(id: string) {
@@ -44,22 +65,44 @@ function toggleInstrumentType(id: string) {
 }
 
 function clearFilters() {
+  selectedCapabilities.value = []
   selectedAssetClasses.value = []
   selectedInstrumentTypes.value = []
 }
 
 const venues = computed(() =>
   filterCatalog({
-    assetClasses: selectedAssetClasses.value,
-    instrumentTypes: selectedInstrumentTypes.value
+    // When the market facets are hidden (DB-only), don't apply them.
+    assetClasses: showMarketFacets.value ? selectedAssetClasses.value : [],
+    instrumentTypes: showMarketFacets.value ? selectedInstrumentTypes.value : [],
+    capabilities: selectedCapabilities.value
   })
 )
 </script>
 
 <template>
   <div class="flex flex-col gap-2">
-    <!-- Asset class facet -->
+    <!-- Capability facet (data / trading / db) -->
     <div class="flex flex-col gap-1">
+      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        {{ $t('connectors.catalog.capability') }}
+      </span>
+      <div class="flex flex-wrap gap-1">
+        <button
+          v-for="cap in CAPABILITIES"
+          :key="cap"
+          type="button"
+          class="rounded-full border px-2 py-0.5 text-[11px] transition"
+          :class="selectedCapabilities.includes(cap)
+            ? 'border-primary bg-primary/15 text-primary'
+            : 'border-default text-muted hover:bg-elevated'"
+          @click="toggleCapability(cap)"
+        >{{ $t(capabilityKey(cap)) }}</button>
+      </div>
+    </div>
+
+    <!-- Asset class facet -->
+    <div v-if="showMarketFacets" class="flex flex-col gap-1">
       <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
         {{ $t('connectors.catalog.assetClass') }}
       </span>
@@ -78,7 +121,7 @@ const venues = computed(() =>
     </div>
 
     <!-- Instrument type facet -->
-    <div class="flex flex-col gap-1">
+    <div v-if="showMarketFacets" class="flex flex-col gap-1">
       <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
         {{ $t('connectors.catalog.instrumentType') }}
       </span>

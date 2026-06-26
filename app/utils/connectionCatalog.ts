@@ -29,12 +29,19 @@ export interface VenueAuth {
   multiAccount?: boolean
 }
 
+/** Whether a venue is a market connector or a (future) database connector. */
+export type VenueKind = 'market' | 'db'
+/** The high-level "what can I do here" facet. */
+export type Capability = 'data' | 'trading' | 'db'
+
 /** A venue exactly as authored in connections_venues.json. */
 export interface RawVenue {
   id: string
   name: string
+  /** 'market' (brokers/exchanges/data) or 'db' (database connectors). Default 'market'. */
+  kind?: VenueKind
   venue_type: string
-  access: 'trading' | 'market_data' | 'both'
+  access?: 'trading' | 'market_data' | 'both'
   region: string[]
   connectivity: string[]
   asset_classes: string[]
@@ -44,15 +51,39 @@ export interface RawVenue {
   status: 'available' | 'coming_soon'
   logo: string | null
   docs: string[]
-  scope: ConnectionScope
+  /** What a market connection can do. Absent for db connectors. */
+  scope?: ConnectionScope
   auth: VenueAuth
 }
 
 /** A venue with derived runtime fields (resolved logo URL + real availability). */
 export interface CatalogVenue extends RawVenue {
+  kind: VenueKind
+  /** Derived high-level capabilities, for the capability filter. */
+  capabilities: Capability[]
   logoUrl: string | null
   /** Connectable now: declared available AND a registry adapter exists. */
   available: boolean
+}
+
+/** Capability filter options, in display order. Labels are i18n'd in the UI. */
+export const CAPABILITIES: Capability[] = ['data', 'trading', 'db']
+
+/** Per-capability label i18n key + badge classes, shared by the catalog UI so a
+ *  venue's category (Data / Trading / Database) reads the same everywhere. */
+export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: string }> = {
+  data: { labelKey: 'connectors.catalog.capabilityData', class: 'bg-info/15 text-info' },
+  trading: { labelKey: 'connectors.catalog.capabilityTrading', class: 'bg-success/15 text-success' },
+  db: { labelKey: 'connectors.catalog.capabilityDb', class: 'bg-warning/15 text-warning' }
+}
+
+/** A venue's capability category — EXCLUSIVE, one bucket per venue: db connectors
+ *  are ['db']; a venue you can trade on (scope 'trading' or 'both') is ['trading'];
+ *  only read-only feeds (scope 'data') are ['data']. So the Data filter shows
+ *  data-only venues and excludes trading venues. */
+function deriveCapabilities(v: RawVenue): Capability[] {
+  if (v.kind === 'db') return ['db']
+  return v.scope === 'data' ? ['data'] : ['trading']
 }
 
 export interface AssetClass {
@@ -72,7 +103,7 @@ export interface InstrumentType {
 // Logo assets are bundled by Vite; the glob hands back hashed URLs keyed by file
 // path. We map basename -> url so the JSON can reference logos by filename and
 // missing logos resolve to null (the UI shows a monogram placeholder).
-const logoUrls = import.meta.glob('../assets/connections/logos/*.png', {
+const logoUrls = import.meta.glob('../assets/connections/logos/*.{png,svg,jpg,jpeg}', {
   eager: true,
   query: '?url',
   import: 'default'
@@ -86,11 +117,16 @@ for (const [path, url] of Object.entries(logoUrls)) {
 
 const rawVenues = (venuesData as { venues: RawVenue[] }).venues
 
-const catalog: CatalogVenue[] = rawVenues.map((v) => ({
-  ...v,
-  logoUrl: v.logo ? (logoByFile[v.logo] ?? null) : null,
-  available: v.status === 'available' && !!PROVIDERS[v.id]
-}))
+const catalog: CatalogVenue[] = rawVenues
+  .map((v) => ({
+    ...v,
+    kind: v.kind ?? 'market',
+    capabilities: deriveCapabilities(v),
+    logoUrl: v.logo ? (logoByFile[v.logo] ?? null) : null,
+    available: v.status === 'available' && !!PROVIDERS[v.id]
+  }))
+  // Always present the catalog alphabetically, regardless of authoring order.
+  .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 
 const catalogById = new Map(catalog.map((v) => [v.id, v]))
 
@@ -136,12 +172,19 @@ export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
  * selected asset classes AND ALL selected instrument types (set-membership, per
  * connections_meta.filter_model.principles).
  */
-export function filterCatalog(opts: { assetClasses?: string[]; instrumentTypes?: string[] }): CatalogVenue[] {
+export function filterCatalog(opts: {
+  assetClasses?: string[]
+  instrumentTypes?: string[]
+  capabilities?: Capability[]
+}): CatalogVenue[] {
   const acs = opts.assetClasses ?? []
   const its = opts.instrumentTypes ?? []
+  const caps = opts.capabilities ?? []
   return catalog.filter((v) => {
     const okAc = acs.every((a) => v.asset_classes.includes(a))
     const okIt = its.every((i) => v.instrument_types.includes(i))
-    return okAc && okIt
+    // Capability is a category facet: match ANY selected (data OR trading OR db).
+    const okCap = caps.length === 0 || caps.some((c) => v.capabilities.includes(c))
+    return okAc && okIt && okCap
   })
 }

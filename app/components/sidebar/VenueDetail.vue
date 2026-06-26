@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import type { CatalogVenue } from '~/utils/connectionCatalog'
+import { CAPABILITY_BADGES, type CatalogVenue } from '~/utils/connectionCatalog'
 import type { ConnectionEnv, ConnectionScope } from '~/utils/connectionTypes'
 import { PROVIDERS } from '~/utils/providers'
 import { loadDoc } from '~/utils/connectionDocs'
@@ -12,10 +12,11 @@ const props = defineProps<{ venue: CatalogVenue }>()
 defineEmits<{ back: [] }>()
 
 const { t } = useI18n()
-const { connectionsForVenue, addConnection, removeConnection } = useConnectors()
+const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnectors()
 
 const provider = PROVIDERS[props.venue.id]
 const requiresKey = !!provider?.requiresKey
+const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
 const fields = props.venue.auth?.fields ?? []
 const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
@@ -46,6 +47,11 @@ const scopeItems = computed(() =>
     value: s
   }))
 )
+
+/** Pick which account a connection uses by default (only meaningful when >1). */
+function setDefaultAccount(connectionId: string, accountId: string) {
+  void updateConnection(connectionId, { defaultAccountId: accountId })
+}
 
 async function onAdd() {
   if (requiresKey && !(credentials.apiKey ?? '').trim()) {
@@ -84,13 +90,19 @@ async function onAdd() {
         :aria-label="$t('connectors.detail.close')"
         @click="$emit('back')"
       />
-      <div class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-elevated">
+      <div
+        class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md"
+        :class="venue.logoUrl ? 'bg-white' : 'bg-elevated'"
+      >
         <img v-if="venue.logoUrl" :src="venue.logoUrl" :alt="venue.name" class="size-full object-contain p-1">
         <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
       </div>
       <div class="min-w-0">
         <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
-        <div class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</div>
+        <div class="mt-0.5 flex items-center gap-1.5">
+          <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
+          <span class="rounded px-1 py-0.5 text-[9px] font-medium" :class="cap.class">{{ $t(cap.labelKey) }}</span>
+        </div>
       </div>
     </div>
 
@@ -135,7 +147,7 @@ async function onAdd() {
         <div
           v-for="(c, i) in venueConnections"
           :key="c.id"
-          class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
+          class="flex items-start gap-2 rounded-md border border-default px-2 py-1.5"
         >
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5">
@@ -149,7 +161,28 @@ async function onAdd() {
                 {{ $t('connectors.detail.default') }}
               </span>
             </div>
-            <div v-if="c.accountId" class="truncate text-[10px] text-dimmed">{{ c.accountId }}</div>
+            <!-- Accounts this credential reaches. >1 -> click to set the default. -->
+            <div v-if="c.accounts?.length" class="mt-1 flex flex-col gap-0.5">
+              <button
+                v-for="a in c.accounts"
+                :key="a.id"
+                type="button"
+                class="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left"
+                :class="c.accounts.length > 1 ? 'hover:bg-elevated' : 'cursor-default'"
+                :disabled="c.accounts.length <= 1"
+                :title="c.accounts.length > 1 ? $t('connectors.detail.setDefaultAccount') : undefined"
+                @click="setDefaultAccount(c.id, a.id)"
+              >
+                <UIcon
+                  :name="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
+                  class="size-3 shrink-0"
+                  :class="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'text-primary' : 'text-dimmed'"
+                />
+                <span class="truncate text-[10px] text-muted">{{ a.label || a.id }}</span>
+                <span v-if="a.label && a.label !== a.id" class="truncate text-[9px] text-dimmed">{{ a.id }}</span>
+                <span v-if="a.currency" class="ml-auto shrink-0 text-[9px] text-dimmed">{{ a.currency }}</span>
+              </button>
+            </div>
           </div>
           <UButton
             icon="i-lucide-trash-2"
@@ -163,9 +196,9 @@ async function onAdd() {
         </div>
       </div>
 
-      <!-- Add account form -->
+      <!-- Add connection form -->
       <div class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
-        <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.addAccount') }}</span>
+        <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.addConnection') }}</span>
         <template v-for="f in fields" :key="f.key">
           <USelect
             v-if="f.type === 'select'"
@@ -207,7 +240,7 @@ async function onAdd() {
         />
 
         <UButton
-          :label="$t('connectors.detail.addAccount')"
+          :label="$t('connectors.detail.addConnection')"
           icon="i-lucide-plus"
           color="primary"
           size="xs"
