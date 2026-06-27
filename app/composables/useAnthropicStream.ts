@@ -13,6 +13,12 @@ import { useApiKey, createBrowserAnthropic } from '~/composables/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/utils/titleContract'
 import { runWidgetToolLoop, type ToolDef } from '~/utils/widgetToolLoop'
 
+// Turn-reset marker the platform proxy emits between assistant turns of a tool
+// loop: only text after the last one (the final, code-bearing turn) is kept. In
+// practice tool turns are silent so it never fires; it's a safety net. Harmless
+// when absent (single-turn responses never contain it).
+const TURN_RESET = '\f'
+
 export interface StreamOptions {
   /** Direct-mode request (private). */
   model: string
@@ -45,10 +51,11 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
 
     // Tool-using path: run the SAME loop the platform proxy runs, but execute tool
     // calls in the browser (reads docs from the client glob). Key never leaves the
-    // browser. The loop buffers per turn and yields only the final code (no
-    // intermediate tool-turn text), so we surface it once when it resolves.
+    // browser. onText receives the current turn's text live, reset at each turn
+    // boundary so only the final, code-bearing turn shows.
     if (opts.tools?.length && opts.executeTool) {
-      const code = await runWidgetToolLoop({
+      let turnBuf = ''
+      return runWidgetToolLoop({
         client: client as never,
         model: opts.model,
         maxTokens: opts.maxTokens,
@@ -56,10 +63,16 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         system: opts.system,
         userContent: opts.userContent,
         tools: opts.tools,
-        executeTool: opts.executeTool
+        executeTool: opts.executeTool,
+        onTurnBoundary: () => {
+          turnBuf = ''
+          opts.onText(turnBuf)
+        },
+        onDelta: (delta) => {
+          turnBuf += delta
+          opts.onText(turnBuf)
+        }
       })
-      opts.onText(code)
-      return code
     }
 
     let buffer = ''
@@ -91,13 +104,21 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  // Drop everything up to and including the last turn-reset marker, so a server-run
+  // tool loop's intermediate turns never pollute the final code.
+  const keepLastTurn = () => {
+    const i = buffer.lastIndexOf(TURN_RESET)
+    if (i >= 0) buffer = buffer.slice(i + 1)
+  }
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
+    keepLastTurn()
     opts.onText(buffer)
   }
   buffer += decoder.decode()
+  keepLastTurn()
   opts.onText(buffer)
   return buffer
 }

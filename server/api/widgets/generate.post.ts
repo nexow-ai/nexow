@@ -23,6 +23,7 @@ interface GenerateBody {
 // Mirror of the client cap (useWidgetAI) so a doc reads the same length whichever
 // side runs the loop.
 const MAX_DOC_CHARS = 16000
+const TURN_RESET = '\f'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -70,32 +71,21 @@ export default defineEventHandler(async (event) => {
   return new ReadableStream({
     async start(controller) {
       try {
-        if (!hasDocs) {
-          // No retrieval possible — stream a single turn live, token by token.
-          const ms = client.messages.stream({
-            model: 'claude-opus-4-8',
-            max_tokens: 64000,
-            thinking: { type: 'adaptive' },
-            system: WIDGET_CONTRACT_PROMPT,
-            messages: [{ role: 'user', content: userContent }]
-          })
-          ms.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
-          await ms.finalMessage()
-        } else {
-          // Retrieval may take several tool turns; the loop buffers them and yields
-          // only the final code, which we send once (no intermediate flashes).
-          const code = await runWidgetToolLoop({
-            client: client as never,
-            model: 'claude-opus-4-8',
-            maxTokens: 64000,
-            thinking: true,
-            system: WIDGET_CONTRACT_PROMPT,
-            userContent,
-            tools: WIDGET_DOC_TOOLS,
-            executeTool
-          })
-          controller.enqueue(encoder.encode(code))
-        }
+        // Stream live token-by-token. With no docs it's a single turn; with docs the
+        // loop may take tool turns first (silent per the contract), then stream the
+        // final code. A turn-reset marker separates turns as a safety net.
+        await runWidgetToolLoop({
+          client: client as never,
+          model: 'claude-opus-4-8',
+          maxTokens: 64000,
+          thinking: true,
+          system: WIDGET_CONTRACT_PROMPT,
+          userContent,
+          tools: hasDocs ? WIDGET_DOC_TOOLS : [],
+          executeTool,
+          onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
+          onDelta: (delta) => controller.enqueue(encoder.encode(delta))
+        })
         controller.close()
       } catch (err) {
         controller.error(err)
