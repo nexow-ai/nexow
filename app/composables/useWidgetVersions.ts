@@ -11,6 +11,7 @@
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
 import { useWidgetAI } from '~/composables/useWidgetAI'
+import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
 import { useConnectors } from '~/composables/useConnectors'
 import {
   addVersion,
@@ -56,9 +57,17 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // One AI instance owns the whole generation lifecycle; the panel reads its
   // streaming state (generating / streamedCode / error) through this composable
   // so the live preview reflects the request this composable actually drives.
-  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI()
+  // That state is shared per widget id (useWidgetGeneration), so a generation
+  // started here keeps streaming into whatever panel instance is mounted next.
+  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI(widgetId())
+  const { revision } = useWidgetGeneration(widgetId())
   const { providerInfo, connectedVenueBriefs } = useConnectors()
 
+  // The record is local to this composable instance — re-read from IndexedDB on
+  // mount. It need not be shared: a finished generation bumps `revision`, and
+  // WidgetView reacts by reloading the running code AND switching to the UI view,
+  // which unmounts the prompt panel, so no panel instance has to reactively show
+  // the post-generation history. Sharing it would only duplicate the code in memory.
   const record = ref<WidgetRecord | null>(null)
 
   const activeVersion = computed<WidgetVersion | null>(() => {
@@ -83,6 +92,15 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return activeVersion.value?.code ?? ''
   }
 
+  // Re-read the record after a mutation, then signal completion. WidgetView (and
+  // any other panel instance) watches `revision` to reload the running code once
+  // the new version is actually persisted — note this fires AFTER addVersion, not
+  // when streaming ends, so observers never read a half-written record.
+  async function commit(): Promise<void> {
+    await refresh()
+    revision.value++
+  }
+
   async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
     const text = promptText.trim()
     if (!text) return null
@@ -105,7 +123,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
         code,
         parentId: record.value?.activeVersionId ?? undefined
       })
-      await refresh()
+      await commit()
       return { savedVersion: true }
     } catch {
       // error surfaced via useWidgetAI().error in the host

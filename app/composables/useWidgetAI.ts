@@ -2,7 +2,6 @@
 // (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
 // straight to Anthropic with the user's own key (private mode).
 
-import { ref } from 'vue'
 import {
   WIDGET_CONTRACT_PROMPT,
   buildGenerationPrompt,
@@ -12,6 +11,7 @@ import {
 } from '~/utils/widgetContract'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
 import { useApiKey } from '~/composables/useApiKey'
+import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
 
 export interface GenerateInput {
   prompt: string
@@ -29,11 +29,11 @@ export function sanitizeCode(raw: string): string {
   return code.trim()
 }
 
-export function useWidgetAI() {
+export function useWidgetAI(widgetId: string) {
   const { model } = useApiKey()
-  const generating = ref(false)
-  const streamedCode = ref('')
-  const error = ref<string | null>(null)
+  // Streaming state is shared (keyed by widget id) so it survives the prompt
+  // panel unmounting when the user toggles to the running-widget view mid-run.
+  const { generating, streamedCode, error } = useWidgetGeneration(widgetId)
 
   // One generation turn over the shared transport (same path for the initial pass
   // and the repair pass; works in both platform and private/BYOK mode).
