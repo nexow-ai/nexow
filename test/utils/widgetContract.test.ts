@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, widgetTheme } from '~/utils/widgetContract'
+import {
+  WIDGET_CONTRACT_PROMPT,
+  buildGenerationPrompt,
+  buildRepairPrompt,
+  lintWidgetCode,
+  widgetTheme
+} from '~/utils/widgetContract'
 
 const SEP = '\n\n---\n\n'
 
@@ -113,5 +119,41 @@ describe('buildGenerationPrompt', () => {
   it('omits empty sections (no providers/history/previousCode)', () => {
     const out = buildGenerationPrompt({ prompt: 'p', providers: [], history: [] })
     expect(out.split(SEP)).toHaveLength(1)
+  })
+})
+
+describe('lintWidgetCode', () => {
+  const providers = [
+    { id: 'binance', name: 'Binance', connected: true },
+    { id: 'oanda', name: 'OANDA', connected: false }
+  ]
+
+  it('passes code that targets a known provider', () => {
+    expect(lintWidgetCode("ctx.data.history({ symbol: 'BTCUSDT', provider: 'binance' })", providers)).toEqual([])
+  })
+
+  it('allows a known-but-not-connected provider (graceful "Connect X")', () => {
+    expect(lintWidgetCode("ctx.data.history({ provider: 'oanda' })", providers)).toEqual([])
+  })
+
+  it('flags a provider with no adapter and lists the available ids', () => {
+    const issues = lintWidgetCode("ctx.data.history({ provider: 'coinbase' })", providers)
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toContain("'coinbase'")
+    expect(issues[0]).toContain('binance, oanda')
+  })
+
+  it('no-ops without providers or without any provider reference', () => {
+    expect(lintWidgetCode("ctx.data.history({ provider: 'coinbase' })", [])).toEqual([])
+    expect(lintWidgetCode("ctx.data.history({ symbol: 'BTCUSDT' })", providers)).toEqual([])
+  })
+})
+
+describe('buildRepairPrompt', () => {
+  it('lists the issues and restates the original request', () => {
+    const out = buildRepairPrompt('a BTC chart', ["Code targets provider 'coinbase'…"])
+    expect(out).toContain("Code targets provider 'coinbase'")
+    expect(out).toContain('a BTC chart')
+    expect(out).toContain('Fix ONLY these problems')
   })
 })
