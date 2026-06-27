@@ -438,13 +438,22 @@ const OANDA_HOSTS: Record<'practice' | 'live', string> = {
   live: 'https://api-fxtrade.oanda.com'
 }
 
+/** Venues whose CORS lets the browser call them directly, mapping each venue id
+ *  (the registry/catalog id) → the short flag key used in localStorage as
+ *  `nexow:<key>-direct`. Binance is absent on purpose: its signed spot REST has no
+ *  CORS and its proxy keeps the HMAC secret server-side, so it stays proxy-only.
+ *  Design + per-venue CORS matrix + how to add one: docs/browser-direct-connectors.md */
+export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av' } as const
+export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
+
 /** Per-venue browser-direct toggle (EXPERIMENT). When set, that venue's calls
- *  skip the Nitro proxy and hit the venue's API straight from the browser — works
- *  only for venues whose CORS allows it (OANDA, Alpaca, Alpha Vantage). Flip from
- *  the DevTools console (keys: nexow:oanda-direct, nexow:alpaca-direct, nexow:av-direct):
- *    localStorage.setItem('nexow:oanda-direct', '1'); location.reload()   // on
- *    localStorage.removeItem('nexow:oanda-direct'); location.reload()     // off */
-function connectorDirectEnabled(venue: 'oanda' | 'alpaca' | 'av'): boolean {
+ *  skip the Nitro proxy and hit the venue's API straight from the browser. The
+ *  connections UI writes these same keys (see useConnectorDirect); this is the
+ *  synchronous read on the hot request path, so it stays a plain helper. Because
+ *  it reads localStorage live, a UI toggle takes effect on the next request.
+ *    localStorage.setItem('nexow:oanda-direct', '1')   // on
+ *    localStorage.removeItem('nexow:oanda-direct')     // off */
+function connectorDirectEnabled(venue: DirectFlagKey): boolean {
   if (!import.meta.client) return false
   try {
     return localStorage.getItem(`nexow:${venue}-direct`) === '1'

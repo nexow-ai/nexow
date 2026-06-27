@@ -379,7 +379,9 @@
       "default": "Predeterminada",
       "scopeData": "Datos",
       "scopeTrading": "Trading",
-      "scopeBoth": "Datos y trading"
+      "scopeBoth": "Datos y trading",
+      "directTitle": "Conectar directamente desde tu navegador",
+      "directHint": "Omite el servidor de Nexow y llama a la API de esta plataforma directamente desde tu navegador. Tu clave sigue solo en este navegador. Surte efecto en la próxima solicitud."
     }
   },
   "account": {

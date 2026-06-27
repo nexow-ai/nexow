@@ -379,7 +379,9 @@
       "default": "Default",
       "scopeData": "Data",
       "scopeTrading": "Trading",
-      "scopeBoth": "Data & trading"
+      "scopeBoth": "Data & trading",
+      "directTitle": "Connect directly from your browser",
+      "directHint": "Skip the Nexow server and call this venue's API straight from your browser. Your key still lives only in this browser. Takes effect on the next request."
     }
   },
   "account": {

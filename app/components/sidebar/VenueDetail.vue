@@ -5,6 +5,7 @@ import type { ConnectionEnv, ConnectionScope } from '~/utils/connectionTypes'
 import { PROVIDERS } from '~/utils/providers'
 import { loadDoc } from '~/utils/connectionDocs'
 import { useConnectors } from '~/composables/useConnectors'
+import { useConnectorDirect } from '~/composables/useConnectorDirect'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
 // from the selected venue — no per-venue reset logic needed here.
@@ -13,6 +14,13 @@ defineEmits<{ back: [] }>()
 
 const { t } = useI18n()
 const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnectors()
+const { supportsDirect, isDirect, setDirect } = useConnectorDirect()
+
+// "Connect directly from the browser" — only the CORS-friendly venues expose it.
+const directConnect = computed({
+  get: () => isDirect(props.venue.id),
+  set: (on: boolean) => setDirect(props.venue.id, on)
+})
 
 const provider = PROVIDERS[props.venue.id]
 const requiresKey = !!provider?.requiresKey
@@ -258,6 +266,20 @@ async function onAdd() {
           @click="onAdd"
         />
         <p v-if="error" class="text-[11px] text-error">{{ error }}</p>
+      </div>
+
+      <!-- Browser-direct routing — only venues whose CORS allows it expose this.
+           Off = calls go through the Nexow server; on = straight from this
+           browser. Takes effect on the next request, no reload. -->
+      <div
+        v-if="supportsDirect(venue.id)"
+        class="flex items-start gap-2 rounded-lg border border-default p-2"
+      >
+        <div class="min-w-0 flex-1">
+          <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.directTitle') }}</span>
+          <p class="mt-0.5 text-[11px] text-dimmed">{{ $t('connectors.detail.directHint') }}</p>
+        </div>
+        <USwitch v-model="directConnect" size="sm" :aria-label="$t('connectors.detail.directTitle')" />
       </div>
       </template>
     </template>
