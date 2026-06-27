@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n'],
@@ -28,6 +30,19 @@ export default defineNuxtConfig({
   // routes still run — used to proxy AI codegen so the Anthropic key stays
   // server-side. Deployment therefore needs a Node/serverless host.
   ssr: false,
+  nitro: {
+    // Expose the connection docs tree to the Nitro server as a bundled asset, so
+    // platform-mode codegen can read deep API references on demand (the client
+    // glob in app/utils/connectionDocs.ts never ships the heavy v20 tree to the
+    // browser). Same files, no physical move — read server-side via
+    // useStorage('assets:connection-docs') in server/utils/connectionDocs.ts.
+    serverAssets: [
+      {
+        baseName: 'connection-docs',
+        dir: fileURLToPath(new URL('./app/assets/connections/docs', import.meta.url))
+      }
+    ]
+  },
   runtimeConfig: {
     // Override with NUXT_ANTHROPIC_API_KEY in the environment.
     anthropicApiKey: ''
