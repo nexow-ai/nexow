@@ -321,3 +321,44 @@ export function buildGenerationPrompt(opts: {
   parts.push(`New request:\n${opts.prompt}`)
   return parts.join('\n\n---\n\n')
 }
+
+/**
+ * Static safety check on generated widget code, for a verify-then-repair turn.
+ * Flags `provider: '<id>'` references whose venue has NO adapter — hallucinated
+ * ids, typos, or coming-soon venues the host cannot serve — which silently break
+ * the widget. Returns human-readable issues (empty when clean, the common case,
+ * so it usually costs nothing).
+ *
+ * A known but NOT-connected provider is deliberately NOT flagged: the contract
+ * lets a widget reference one and show a "Connect <provider>" message, so that is
+ * valid, not a bug. `providers` is the same capability-card list sent to the
+ * model; with none supplied the lint is a no-op.
+ */
+export function lintWidgetCode(code: string, providers?: GenProvider[]): string[] {
+  if (!providers?.length) return []
+  const known = new Set(providers.map((p) => p.id.toLowerCase()))
+  const referenced = new Set<string>()
+  for (const m of code.matchAll(/provider\s*:\s*['"`]([\w-]+)['"`]/g)) {
+    referenced.add(m[1]!.toLowerCase())
+  }
+  const unknown = [...referenced].filter((id) => !known.has(id))
+  if (!unknown.length) return []
+  const available = providers.map((p) => p.id).join(', ')
+  return unknown.map(
+    (id) => `Code targets provider '${id}', which has no adapter. Use only an available provider: ${available}.`
+  )
+}
+
+/**
+ * Compose the user prompt for a single repair turn: list the concrete problems
+ * found in the generated code and restate the original request, so the model
+ * fixes exactly those without restarting from scratch.
+ */
+export function buildRepairPrompt(originalPrompt: string, issues: string[]): string {
+  return (
+    'The widget you just produced has problems that must be fixed:\n' +
+    issues.map((i) => `- ${i}`).join('\n') +
+    '\n\nFix ONLY these problems; keep everything else that already works. ' +
+    `Re-satisfy the original request: ${originalPrompt}`
+  )
+}
