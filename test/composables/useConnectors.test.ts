@@ -14,7 +14,10 @@ vi.mock('~/utils/connectionCatalog', () => ({
   getVenue: vi.fn(() => undefined),
   venueMatchesQuery: vi.fn(() => false)
 }))
-vi.mock('~/utils/connectionDocs', () => ({ loadBrief: vi.fn(async () => null) }))
+vi.mock('~/utils/connectionDocs', () => ({
+  loadBrief: vi.fn(async () => null),
+  listDocs: vi.fn(() => [])
+}))
 
 import { useConnectors } from '~/composables/useConnectors'
 import { saveConnection, deleteConnectionById } from '~/utils/connectorDb'

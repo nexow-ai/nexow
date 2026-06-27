@@ -76,6 +76,26 @@ describe('buildGenerationPrompt', () => {
     expect(out).toContain('### oanda (OANDA) — not connected')
   })
 
+  it('lists reference docs the model can pull via get_venue_doc', () => {
+    const out = buildGenerationPrompt({
+      prompt: 'an order ticket',
+      docIndex: [{ id: 'oanda', name: 'OANDA', paths: ['oanda/OANDA.md', 'oanda/v20/endpoints/Order.md'] }]
+    })
+    expect(out).toContain('Available reference docs')
+    expect(out).toContain('get_venue_doc')
+    expect(out).toContain('## oanda (OANDA)')
+    expect(out).toContain('- oanda/v20/endpoints/Order.md')
+  })
+
+  it('omits the doc index when no venue has any doc paths', () => {
+    const out = buildGenerationPrompt({
+      prompt: 'p',
+      docIndex: [{ id: 'oanda', name: 'OANDA', paths: [] }]
+    })
+    expect(out).not.toContain('Available reference docs')
+    expect(out).toBe('New request:\np')
+  })
+
   it('attaches connected-venue briefs as a separate authoritative section', () => {
     const out = buildGenerationPrompt({
       prompt: 'p',
