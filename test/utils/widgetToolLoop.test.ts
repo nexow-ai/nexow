@@ -38,46 +38,31 @@ describe('runWidgetToolLoop', () => {
 
   it('returns the single turn text when the model calls no tools', async () => {
     const { client, streamArgs } = fakeClient([{ text: ['export ', 'function render(){}'] }])
-    const deltas: string[] = []
-    const out = await runWidgetToolLoop({
-      ...base,
-      client,
-      executeTool: async () => 'unused',
-      onDelta: (d) => deltas.push(d)
-    })
+    const out = await runWidgetToolLoop({ ...base, client, executeTool: async () => 'unused' })
     expect(out).toBe('export function render(){}')
-    expect(deltas).toEqual(['export ', 'function render(){}'])
     expect(streamArgs).toHaveLength(1) // one round, no tool round-trip
     expect(streamArgs[0]!.tools).toBe(WIDGET_DOC_TOOLS)
   })
 
-  it('executes a tool call, feeds the result back, and returns the FINAL turn', async () => {
+  it('executes a tool call, feeds the result back, and returns ONLY the final turn', async () => {
     const { client, streamArgs } = fakeClient([
-      // Round 1: model asks for a doc (tool turn — text is throwaway).
+      // Round 1: model asks for a doc (tool turn — its text is buffered then dropped).
       {
-        text: ['(looking up the order endpoint)'],
+        text: ['(looking up the order endpoint — this must NOT surface)'],
         content: [{ type: 'tool_use', id: 'tu_1', name: 'get_venue_doc', input: { path: 'oanda/v20/endpoints/Order.md' } }]
       },
       // Round 2: model emits the real code.
       { text: ['export async function render(){ /* order */ }'], content: [{ type: 'text', text: '...' }] }
     ])
     const executeTool = vi.fn(async () => 'POST /v3/accounts/{id}/orders')
-    const boundaries: number[] = []
-    let display = ''
-    const out = await runWidgetToolLoop({
-      ...base,
-      client,
-      executeTool,
-      onTurnBoundary: () => { boundaries.push(1); display = '' },
-      onDelta: (d) => { display += d }
-    })
+
+    const out = await runWidgetToolLoop({ ...base, client, executeTool })
 
     // Tool executed with the requested path.
     expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/v20/endpoints/Order.md' })
-    // Final turn is the returned code, not the intermediate tool-turn text.
+    // Only the final turn's code is returned — the tool-turn text never appears.
     expect(out).toBe('export async function render(){ /* order */ }')
-    expect(display).toBe('export async function render(){ /* order */ }') // boundary reset cleared turn 1
-    expect(boundaries).toHaveLength(1) // exactly one turn boundary (between round 1 and 2)
+    expect(out).not.toContain('looking up the order endpoint')
 
     // Round 2 carried the conversation: assistant tool_use echoed + the tool_result.
     const round2 = streamArgs[1]!
@@ -97,8 +82,7 @@ describe('runWidgetToolLoop', () => {
     const out = await runWidgetToolLoop({
       ...base,
       client,
-      executeTool: async () => { throw new Error('disk gone') },
-      onDelta: () => {}
+      executeTool: async () => { throw new Error('disk gone') }
     })
     expect(out).toBe('final code')
     const toolResult = (streamArgs[1]!.messages as { content: unknown }[])[2]!.content
@@ -107,7 +91,7 @@ describe('runWidgetToolLoop', () => {
 
   it('omits the tools field entirely when no tools are supplied', async () => {
     const { client, streamArgs } = fakeClient([{ text: ['code'] }])
-    await runWidgetToolLoop({ ...base, tools: [], client, executeTool: async () => '', onDelta: () => {} })
+    await runWidgetToolLoop({ ...base, tools: [], client, executeTool: async () => '' })
     expect('tools' in streamArgs[0]!).toBe(false)
   })
 
@@ -115,13 +99,7 @@ describe('runWidgetToolLoop', () => {
     // Every turn asks for a tool → would loop forever without the cap.
     const toolTurn = { text: ['…'], content: [{ type: 'tool_use', id: 'tu', name: 'get_venue_doc', input: { path: 'x' } }] }
     const { client, streamArgs } = fakeClient([toolTurn, toolTurn, toolTurn, toolTurn, toolTurn])
-    const out = await runWidgetToolLoop({
-      ...base,
-      client,
-      maxRounds: 3,
-      executeTool: async () => 'doc',
-      onDelta: () => {}
-    })
+    const out = await runWidgetToolLoop({ ...base, client, maxRounds: 3, executeTool: async () => 'doc' })
     expect(streamArgs).toHaveLength(3) // capped
     expect(out).toBe('…') // last turn's text, not empty
   })

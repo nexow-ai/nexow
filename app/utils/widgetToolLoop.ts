@@ -74,20 +74,21 @@ export interface WidgetToolLoopOptions {
   tools: ToolDef[]
   /** Resolve a tool call to a string result fed back to the model. */
   executeTool: (name: string, input: Record<string, unknown>) => Promise<string>
-  /** Each text delta of the CURRENT assistant turn. */
-  onDelta: (delta: string) => void
-  /** Fired when a new assistant turn begins (after the first), so the consumer can
-   *  reset its display — only the final, code-bearing turn should survive. */
-  onTurnBoundary?: () => void
   /** Hard cap on assistant turns (tool round-trips + 1). */
   maxRounds?: number
 }
 
 /**
  * Drive a tool-using generation to completion and return the final turn's text
- * (the widget module source). Intermediate turns — the ones that call tools — have
- * their text streamed live but are expected to be empty (the contract tells the
- * model to stay silent on tool turns); onTurnBoundary lets the consumer drop them.
+ * (the widget module source).
+ *
+ * Each turn's text is BUFFERED, not streamed live: tool turns (the ones that fetch
+ * docs) are discarded entirely and never surface, so there is no intermediate text
+ * to flash on screen and then reset. Only the final, code-bearing turn's text is
+ * returned. The trade-off is that the final turn is delivered whole rather than
+ * token-by-token — acceptable here because the no-doc common case never enters this
+ * loop (callers keep it on a plain live-streaming path) and only retrieval-using
+ * generations pay the wait.
  *
  * Thinking blocks and tool_use blocks from each assistant turn are echoed back
  * verbatim in the next request, which the API requires when extended thinking and
@@ -99,8 +100,6 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   let lastTurnText = ''
 
   for (let round = 0; round < maxRounds; round++) {
-    if (round > 0) opts.onTurnBoundary?.()
-
     const stream = opts.client.messages.stream({
       model: opts.model,
       max_tokens: opts.maxTokens,
@@ -110,10 +109,10 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       ...(opts.tools.length ? { tools: opts.tools } : {})
     })
 
+    // Buffer this turn's text; nothing is emitted until we know the turn's role.
     let turnText = ''
     stream.on('text', (delta) => {
       turnText += delta
-      opts.onDelta(delta)
     })
     const msg = await stream.finalMessage()
     lastTurnText = turnText
@@ -122,8 +121,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     const toolUses = content.filter((b) => b.type === 'tool_use')
     if (!toolUses.length) return turnText // final turn — pure code
 
-    // Tool turn: echo the assistant content (thinking + tool_use) back, then the
-    // tool results, and continue.
+    // Tool turn: its text (if any) is dropped. Echo the assistant content (thinking
+    // + tool_use) back, then the tool results, and continue.
     messages.push({ role: 'assistant', content })
     const results = []
     for (const tu of toolUses) {

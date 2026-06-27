@@ -89,25 +89,6 @@ describe('streamCompletion — platform mode', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'boom' })))
     await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow('boom')
   })
-
-  it('keeps only the final turn when the proxy emits turn-reset markers (tool loop)', async () => {
-    // A server-run tool loop separates its intermediate (tool-call) turn from the
-    // final code with \f; the transport must discard everything up to the last one.
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      body: fakeBody(['(fetching the order doc)', '\f', 'export ', 'async function render(){}']),
-      text: async () => ''
-    }))
-    vi.stubGlobal('fetch', fetchMock)
-    const seen: string[] = []
-
-    const result = await streamCompletion({ ...baseOpts, onText: (f) => seen.push(f) })
-
-    expect(result).toBe('export async function render(){}')
-    expect(seen[seen.length - 1]).toBe('export async function render(){}')
-    // The intermediate turn's text never leaks into the final buffer.
-    expect(result).not.toContain('fetching the order doc')
-  })
 })
 
 describe('streamCompletion — private mode', () => {
