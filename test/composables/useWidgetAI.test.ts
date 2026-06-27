@@ -34,7 +34,7 @@ describe('useWidgetAI.generate', () => {
       'fetch',
       vi.fn(async () => streamingResponse(['```js\nconst a', ' = 1\n```']))
     )
-    const { generate, streamedCode, generating, error } = useWidgetAI()
+    const { generate, streamedCode, generating, error } = useWidgetAI('w-ai')
 
     const code = await generate({ prompt: 'make a widget' })
 
@@ -46,7 +46,7 @@ describe('useWidgetAI.generate', () => {
 
   it('streams partial output into streamedCode before resolving', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['foo', 'bar'])))
-    const { generate, streamedCode } = useWidgetAI()
+    const { generate, streamedCode } = useWidgetAI('w-ai')
 
     const code = await generate({ prompt: 'x' })
 
@@ -65,7 +65,7 @@ describe('useWidgetAI.generate', () => {
         text: async () => 'boom'
       }))
     )
-    const { generate, error, generating } = useWidgetAI()
+    const { generate, error, generating } = useWidgetAI('w-ai')
 
     await expect(generate({ prompt: 'x' })).rejects.toThrow('boom')
     expect(error.value).toBe('boom')
@@ -81,7 +81,7 @@ describe('useWidgetAI.generate', () => {
         : streamingResponse(["ctx.data.history({ provider: 'binance' })"]) // repaired
     })
     vi.stubGlobal('fetch', fetchMock)
-    const { generate, streamedCode } = useWidgetAI()
+    const { generate, streamedCode } = useWidgetAI('w-ai')
 
     const code = await generate({
       prompt: 'a btc chart',
@@ -106,7 +106,7 @@ describe('useWidgetAI.generate', () => {
         return streamingResponse(["ctx.data.history({ provider: 'binance' })"])
       })
     )
-    const { generate } = useWidgetAI()
+    const { generate } = useWidgetAI('w-ai')
 
     const code = await generate({
       prompt: 'a btc chart',
@@ -127,7 +127,7 @@ describe('useWidgetAI.generate', () => {
         return streamingResponse(["ctx.data.history({ provider: 'coinbase' })"])
       })
     )
-    const { generate } = useWidgetAI()
+    const { generate } = useWidgetAI('w-ai')
 
     const code = await generate({
       prompt: 'a btc chart',
@@ -144,7 +144,7 @@ describe('useWidgetAI.generate', () => {
       'fetch',
       vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'first fail' }))
     )
-    const ai = useWidgetAI()
+    const ai = useWidgetAI('w-ai')
     await expect(ai.generate({ prompt: 'x' })).rejects.toThrow('first fail')
     expect(ai.error.value).toBe('first fail')
 
@@ -167,7 +167,7 @@ describe('useWidgetAI.generateTitle', () => {
       json: async () => ({ title: '  BTC Candles  ' })
     }))
     vi.stubGlobal('fetch', fetchMock)
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
 
     const title = await generateTitle('a btc candlestick chart')
 
@@ -183,7 +183,7 @@ describe('useWidgetAI.generateTitle', () => {
   it('returns an empty string without fetching when the prompt is blank', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
 
     expect(await generateTitle('   ')).toBe('')
     expect(fetchMock).not.toHaveBeenCalled()
@@ -191,7 +191,7 @@ describe('useWidgetAI.generateTitle', () => {
 
   it('returns an empty string on a non-ok response', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })))
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
     expect(await generateTitle('x')).toBe('')
   })
 
@@ -202,7 +202,7 @@ describe('useWidgetAI.generateTitle', () => {
         throw new Error('network down')
       })
     )
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
     expect(await generateTitle('x')).toBe('')
   })
 })
