@@ -1,15 +1,29 @@
 // AI codegen proxy. Keeps the Anthropic key server-side and streams the generated
 // widget module source back to the browser as plain text.
+//
+// Generation runs through the shared widget tool loop (the same one private/BYOK
+// mode runs in the browser), so the model can pull deep venue references on demand
+// via get_venue_doc — read here from the Nitro server-asset docs tree. Intermediate
+// tool-call turns are separated from the final code by a turn-reset marker the
+// client transport strips.
 
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/utils/widgetContract'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/utils/widgetToolLoop'
+import { loadServerDoc } from '../../utils/connectionDocs'
 
 interface GenerateBody {
   prompt?: string
   previousCode?: string
   history?: { prompt: string }[]
   providers?: GenProvider[]
+  docIndex?: { id: string; name: string; paths: string[] }[]
 }
+
+// Mirror of the client cap (useWidgetAI) so a doc reads the same length whichever
+// side runs the loop.
+const MAX_DOC_CHARS = 16000
+const TURN_RESET = '\f'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -32,8 +46,23 @@ export default defineEventHandler(async (event) => {
     prompt,
     previousCode: body?.previousCode,
     history: body?.history,
-    providers: body?.providers
+    providers: body?.providers,
+    docIndex: body?.docIndex
   })
+
+  // Only the doc paths the client advertised are readable, and only from the
+  // bundled docs tree (storage can't escape its mount) — so a tool call can't be
+  // steered at arbitrary server files.
+  const allowed = new Set((body?.docIndex ?? []).flatMap((d) => d.paths ?? []))
+  const hasDocs = allowed.size > 0
+  const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
+    const path = String(input?.path ?? '')
+    if (!allowed.has(path)) return `Document '${path}' is not available.`
+    const text = await loadServerDoc(path)
+    if (text == null) return `Document '${path}' not found.`
+    return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS)}\n…(truncated)` : text
+  }
 
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')
   setHeader(event, 'cache-control', 'no-cache, no-transform')
@@ -42,15 +71,18 @@ export default defineEventHandler(async (event) => {
   return new ReadableStream({
     async start(controller) {
       try {
-        const ms = client.messages.stream({
+        await runWidgetToolLoop({
+          client: client as never,
           model: 'claude-opus-4-8',
-          max_tokens: 64000,
-          thinking: { type: 'adaptive' },
+          maxTokens: 64000,
+          thinking: true,
           system: WIDGET_CONTRACT_PROMPT,
-          messages: [{ role: 'user', content: userContent }]
+          userContent,
+          tools: hasDocs ? WIDGET_DOC_TOOLS : [],
+          executeTool,
+          onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
+          onDelta: (delta) => controller.enqueue(encoder.encode(delta))
         })
-        ms.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
-        await ms.finalMessage()
         controller.close()
       } catch (err) {
         controller.error(err)

@@ -61,7 +61,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // started here keeps streaming into whatever panel instance is mounted next.
   const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI(widgetId())
   const { revision } = useWidgetGeneration(widgetId())
-  const { providerInfo, connectedVenueBriefs } = useConnectors()
+  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnectors()
 
   // The record is local to this composable instance — re-read from IndexedDB on
   // mount. It need not be shared: a finished generation bumps `revision`, and
@@ -109,14 +109,19 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       // right endpoints/symbol formats. Briefs are loaded + capped lazily, and
       // scoped to the venues this prompt (and the code we're iterating on)
       // plausibly targets — the capability cards already cover every venue.
+      const relevantTo = `${text}\n${activeVersion.value?.code ?? ''}`
       const providers = providerInfo()
-      const briefs = await connectedVenueBriefs(`${text}\n${activeVersion.value?.code ?? ''}`)
+      const briefs = await connectedVenueBriefs(relevantTo)
       const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
+      // Deep reference docs the model may pull on demand (get_venue_doc tool),
+      // scoped to the same relevant venues as the briefs.
+      const docIndex = connectedVenueDocs(relevantTo)
       const code = await generateCode({
         prompt: text,
         previousCode: activeVersion.value?.code,
         history: record.value?.versions.map((v) => ({ prompt: v.prompt })),
-        providers: providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
+        providers: providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p)),
+        docIndex
       })
       await addVersion(widgetId(), {
         prompt: text,

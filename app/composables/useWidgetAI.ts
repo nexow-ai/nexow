@@ -9,15 +9,40 @@ import {
   lintWidgetCode,
   type GenProvider
 } from '~/utils/widgetContract'
+import { WIDGET_DOC_TOOLS } from '~/utils/widgetToolLoop'
+import { loadDoc } from '~/utils/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
 import { useApiKey } from '~/composables/useApiKey'
 import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
+
+/** Doc bodies fed back to the model are capped so one reference can't blow the
+ *  context; the brief already covers the overview, this is the precise detail. */
+const MAX_DOC_CHARS = 16000
 
 export interface GenerateInput {
   prompt: string
   previousCode?: string
   history?: { prompt: string }[]
   providers?: GenProvider[]
+  /** Deep reference docs the model may pull via get_venue_doc, per venue. */
+  docIndex?: { id: string; name: string; paths: string[] }[]
+}
+
+/** Client-side executor for get_venue_doc: reads the requested reference from the
+ *  client docs glob (private mode — nothing leaves the browser). Only paths in the
+ *  injected index are served; anything else is reported back so the model retries. */
+function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
+  const allowed = new Set((docIndex ?? []).flatMap((d) => d.paths))
+  return async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
+    const path = String(input?.path ?? '')
+    if (!allowed.has(path)) {
+      return `Document '${path}' is not available. Choose one of: ${[...allowed].join(', ') || '(none)'}`
+    }
+    const text = await loadDoc(path)
+    if (text == null) return `Document '${path}' not found.`
+    return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS)}\n…(truncated)` : text
+  }
 }
 
 /** Strip accidental markdown fences the model might add despite instructions. */
@@ -38,6 +63,10 @@ export function useWidgetAI(widgetId: string) {
   // One generation turn over the shared transport (same path for the initial pass
   // and the repair pass; works in both platform and private/BYOK mode).
   function streamOnce(input: GenerateInput): Promise<string> {
+    // Expose the retrieval tool only when there are docs to retrieve. In private
+    // mode the executor reads them in-browser; in platform mode the server runs the
+    // loop and ignores the executor (it reads docs server-side).
+    const hasDocs = !!input.docIndex?.some((d) => d.paths.length)
     return streamCompletion({
       model: model.value,
       maxTokens: 64000,
@@ -46,6 +75,8 @@ export function useWidgetAI(widgetId: string) {
       userContent: buildGenerationPrompt(input),
       endpoint: '/api/widgets/generate',
       body: input,
+      tools: hasDocs ? WIDGET_DOC_TOOLS : undefined,
+      executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
       onText: (full) => { streamedCode.value = full }
     })
   }

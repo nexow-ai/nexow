@@ -193,6 +193,12 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 - You MAY mix providers within one widget to cross-reference markets (e.g. a crypto venue alongside an FX venue).
 - A venue may expose SEVERAL accounts (sub-accounts on one credential) or several connections (e.g. a practice and a live key). Every data/account/order call accepts an optional \`account\` (matches an account id or a connection label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
 
+API REFERENCE DOCS (get_venue_doc tool)
+- Some requests include an "Available reference docs" list of doc paths for connected venues. The capability cards and brief notes are summaries; the full references behind these paths give exact endpoint paths, parameter names, symbol formats and response field names.
+- When a detail you need is not fully pinned down by the cards/briefs, CALL the get_venue_doc tool with a listed path to read the full reference BEFORE writing code that depends on it. Pass paths exactly as listed; only listed paths are valid.
+- Only fetch a doc when a detail genuinely matters — do not pull docs you do not need.
+- When you call a tool, output NOTHING else on that turn: no prose, no partial code. Your only non-tool text output is the final, complete module source.
+
 ACCOUNT DATA (IMPORTANT)
 - Widgets CAN and SHOULD read the user's connected account when asked: balance, NAV, margin, unrealized/realized P/L and open positions, via ctx.data.account() and ctx.data.positions().
 - NEVER refuse, and NEVER render "locked"/"not accessible"/"for security" placeholders for account fields. The user owns this data and has connected their broker on purpose. Just request it with ctx.data and display it.
@@ -287,6 +293,8 @@ export function buildGenerationPrompt(opts: {
   previousCode?: string
   history?: { prompt: string }[]
   providers?: GenProvider[]
+  /** Deep reference doc paths per venue the model may pull via get_venue_doc. */
+  docIndex?: { id: string; name: string; paths: string[] }[]
 }): string {
   const parts: string[] = []
   if (opts.providers?.length) {
@@ -305,6 +313,18 @@ export function buildGenerationPrompt(opts: {
           briefs.map((p) => `## ${p.id} (${p.name})\n${p.brief}`).join('\n\n')
       )
     }
+  }
+  const docIndex = opts.docIndex?.filter((d) => d.paths.length)
+  if (docIndex?.length) {
+    parts.push(
+      'Available reference docs. The brief notes above are summaries; when you need an exact ' +
+        'endpoint path, parameter name, symbol format or response field, call the get_venue_doc ' +
+        'tool with one of these EXACT paths to read the full reference before writing dependent ' +
+        'code. Only these paths are valid:\n\n' +
+        docIndex
+          .map((d) => `## ${d.id} (${d.name})\n${d.paths.map((p) => `- ${p}`).join('\n')}`)
+          .join('\n\n')
+    )
   }
   if (opts.history?.length) {
     parts.push(

@@ -19,6 +19,16 @@ function resolveKey(relPath: string): string | undefined {
   return Object.keys(modules).find((k) => k.endsWith(suffix))
 }
 
+/** Every doc path under docs/, in 'oanda/OANDA.md' form. Used to build the codegen
+ *  doc index (which deep references the model may pull via the get_venue_doc tool).
+ *  Counterpart to listServerDocs() in server/utils/connectionDocs.ts. */
+export function listDocs(): string[] {
+  const marker = '/docs/'
+  return Object.keys(modules)
+    .map((k) => k.slice(k.indexOf(marker) + marker.length))
+    .sort()
+}
+
 /** Load a doc by its path under docs/ (e.g. 'oanda/OANDA.md'). null if missing. */
 export async function loadDoc(relPath: string): Promise<string | null> {
   const key = resolveKey(relPath)

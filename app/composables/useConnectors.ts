@@ -16,7 +16,7 @@ import {
 } from '~/utils/connectionTypes'
 import { deleteConnectionById, listConnections, saveConnection } from '~/utils/connectorDb'
 import { getVenue, venueMatchesQuery } from '~/utils/connectionCatalog'
-import { loadBrief } from '~/utils/connectionDocs'
+import { listDocs, loadBrief } from '~/utils/connectionDocs'
 import type { GenProvider } from '~/utils/widgetContract'
 
 /** Form input for adding a connection: credentials (incl. apiKey) + structure. */
@@ -208,6 +208,31 @@ export function useConnectors() {
     return out
   }
 
+  /**
+   * Doc INDEX for connected venues: the deep reference paths the model may pull on
+   * demand via the get_venue_doc tool (the brief is already injected; this exposes
+   * the rest of each venue's docs tree). A venue's tree is everything under its
+   * brief's top folder (docs[0] -> 'oanda/...'). Scoped like the briefs: when
+   * `relevantTo` is given, only venues the prompt plausibly targets are included,
+   * so a crypto prompt never lists OANDA's v20 tree.
+   */
+  function connectedVenueDocs(relevantTo?: string): { id: string; name: string; paths: string[] }[] {
+    const all = listDocs()
+    const out: { id: string; name: string; paths: string[] }[] = []
+    const seen = new Set<string>()
+    for (const conn of Object.values(connections.value)) {
+      if (seen.has(conn.venueId)) continue
+      seen.add(conn.venueId)
+      if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
+      const venue = getVenue(conn.venueId)
+      const root = venue?.docs?.[0]?.split('/')[0]
+      if (!venue || !root) continue
+      const paths = all.filter((p) => p.startsWith(`${root}/`))
+      if (paths.length) out.push({ id: conn.venueId, name: venue.name, paths })
+    }
+    return out
+  }
+
   return {
     connections,
     ensureLoaded,
@@ -220,6 +245,7 @@ export function useConnectors() {
     updateConnection,
     removeConnection,
     providerInfo,
-    connectedVenueBriefs
+    connectedVenueBriefs,
+    connectedVenueDocs
   }
 }
