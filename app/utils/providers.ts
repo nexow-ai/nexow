@@ -423,40 +423,86 @@ interface OandaPosition {
   short?: OandaPositionSide
 }
 
-/** Call the Nitro OANDA proxy with the user's key (key transits, not stored server-side). */
+// OANDA transport. By default every OANDA call goes through the Nitro proxy (the
+// key transits our server, never persisted). As a flag-gated EXPERIMENT we can
+// instead hit OANDA straight from the browser: its v20 endpoints reflect the page
+// origin and whitelist Authorization/Content-Type/Accept-Datetime-Format in the
+// CORS preflight, so no proxy is needed for cross-origin reads OR writes. The
+// proxy stays the default and the fallback — flip nexow:oanda-direct on (see
+// connectorDirectEnabled) only to verify that browser-direct works.
+// Trade-off when on: the bearer token rides browser→OANDA directly instead of
+// browser→our server→OANDA. The token already lives in browser IndexedDB (BYOK,
+// the user's own key), so this doesn't change where the secret is exposed.
+const OANDA_HOSTS: Record<'practice' | 'live', string> = {
+  practice: 'https://api-fxpractice.oanda.com',
+  live: 'https://api-fxtrade.oanda.com'
+}
+
+/** Per-venue browser-direct toggle (EXPERIMENT). When set, that venue's calls
+ *  skip the Nitro proxy and hit the venue's API straight from the browser — works
+ *  only for venues whose CORS allows it (OANDA, Alpaca, Alpha Vantage). Flip from
+ *  the DevTools console (keys: nexow:oanda-direct, nexow:alpaca-direct, nexow:av-direct):
+ *    localStorage.setItem('nexow:oanda-direct', '1'); location.reload()   // on
+ *    localStorage.removeItem('nexow:oanda-direct'); location.reload()     // off */
+function connectorDirectEnabled(venue: 'oanda' | 'alpaca' | 'av'): boolean {
+  if (!import.meta.client) return false
+  try {
+    return localStorage.getItem(`nexow:${venue}-direct`) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Reach OANDA either browser-direct (flag on) or via the Nitro proxy (default).
+ *  Both modes resolve to the SAME OANDA JSON, so every caller stays unchanged. */
+async function oandaFetch(
+  auth: { apiKey: string; environment: 'practice' | 'live' },
+  opts: { method?: 'GET' | 'POST' | 'PUT'; path: string; query?: Record<string, string | number>; body?: unknown }
+): Promise<unknown> {
+  const method = opts.method ?? 'GET'
+  if (connectorDirectEnabled('oanda')) {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(opts.query ?? {})) qs.set(k, String(v))
+    const url = `${OANDA_HOSTS[auth.environment]}${opts.path}${qs.toString() ? `?${qs}` : ''}`
+    return $fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${auth.apiKey}`,
+        'Content-Type': 'application/json',
+        'Accept-Datetime-Format': 'RFC3339'
+      },
+      body: method === 'GET' ? undefined : (opts.body ?? {})
+    })
+  }
+  // Default: forward through the stateless Nitro proxy (it adds the headers).
+  return $fetch('/api/connectors/oanda', {
+    method: 'POST',
+    body: { apiKey: auth.apiKey, environment: auth.environment, path: opts.path, query: opts.query, method, body: opts.body }
+  })
+}
+
+/** A connection's OANDA auth (env already normalized to practice/live upstream). */
+function oandaAuth(conn: ProviderConnection): { apiKey: string; environment: 'practice' | 'live' } {
+  return { apiKey: conn.apiKey, environment: conn.meta?.environment === 'live' ? 'live' : 'practice' }
+}
+
+/** Read from OANDA (GET) — candles, account, positions. */
 async function oandaProxy(
   conn: ProviderConnection,
   path: string,
   query: Record<string, string | number>
 ): Promise<unknown> {
-  return $fetch('/api/connectors/oanda', {
-    method: 'POST',
-    body: {
-      apiKey: conn.apiKey,
-      environment: conn.meta?.environment || 'practice',
-      path,
-      query
-    }
-  })
+  return oandaFetch(oandaAuth(conn), { path, query })
 }
 
-/** Write (POST/PUT) to OANDA via the proxy — orders, position close, etc. */
+/** Write (POST/PUT) to OANDA — orders, position close, etc. */
 async function oandaWrite(
   conn: ProviderConnection,
   method: 'POST' | 'PUT',
   path: string,
   reqBody: unknown
 ): Promise<Record<string, unknown>> {
-  return $fetch('/api/connectors/oanda', {
-    method: 'POST',
-    body: {
-      apiKey: conn.apiKey,
-      environment: conn.meta?.environment || 'practice',
-      method,
-      path,
-      body: reqBody
-    }
-  }) as Promise<Record<string, unknown>>
+  return oandaFetch(oandaAuth(conn), { method, path, body: reqBody }) as Promise<Record<string, unknown>>
 }
 
 interface OandaTxn {
@@ -559,10 +605,10 @@ const oanda: MarketProvider = {
     const environment: 'practice' | 'live' = meta.environment === 'live' ? 'live' : 'practice'
     // A single OANDA token can reach MANY accounts; GET /v3/accounts lists them
     // all (and doubles as the token check). We auto-attach every one.
-    const res = (await $fetch('/api/connectors/oanda', {
-      method: 'POST',
-      body: { apiKey, environment, path: '/v3/accounts', query: {} }
-    })) as { accounts?: { id: string }[] }
+    const res = (await oandaFetch(
+      { apiKey, environment },
+      { path: '/v3/accounts', query: {} }
+    )) as { accounts?: { id: string }[] }
     const ids = (res.accounts ?? []).map((a) => a.id).filter(Boolean)
     if (!ids.length) throw new Error('No OANDA accounts found for this token')
     // Enrich each with its alias/currency from /summary so accounts are
@@ -570,10 +616,10 @@ const oanda: MarketProvider = {
     const accounts: ConnectionAccount[] = await Promise.all(
       ids.map(async (id) => {
         try {
-          const sum = (await $fetch('/api/connectors/oanda', {
-            method: 'POST',
-            body: { apiKey, environment, path: `/v3/accounts/${id}/summary`, query: {} }
-          })) as { account?: { alias?: string; currency?: string } }
+          const sum = (await oandaFetch(
+            { apiKey, environment },
+            { path: `/v3/accounts/${id}/summary`, query: {} }
+          )) as { account?: { alias?: string; currency?: string } }
           const a = sum.account
           return { id, label: a?.alias || id, currency: a?.currency }
         } catch {
@@ -766,45 +812,96 @@ function mapAlpacaBars(bars: AlpacaBar[]): Candle[] {
   }))
 }
 
-/** Read from Alpaca via the proxy (`service` picks data vs trading host). */
+// Alpaca transport. Same flag-gated experiment as OANDA (see oandaFetch and
+// connectorDirectEnabled / nexow:alpaca-direct): with the flag on, calls go
+// straight to Alpaca from the browser, which serves `ACAO: *` and whitelists the
+// two APCA auth headers on both its data and trading hosts (verified live).
+// Note vs OANDA: the DATA host's preflight does NOT allow Content-Type, so we
+// send it ONLY on writes (which hit the trading host, where it is allowed) —
+// adding it to a data-host GET would fail the preflight.
+const ALPACA_DATA_BASE = 'https://data.alpaca.markets'
+const ALPACA_TRADING_BASE: Record<'practice' | 'live', string> = {
+  practice: 'https://paper-api.alpaca.markets',
+  live: 'https://api.alpaca.markets'
+}
+
+/** Reach Alpaca either browser-direct (flag on) or via the Nitro proxy (default).
+ *  Both modes resolve to the SAME Alpaca JSON, so every caller stays unchanged. */
+async function alpacaFetch(
+  auth: { apiKey: string; apiSecret?: string; environment: 'practice' | 'live' },
+  opts: {
+    service: 'data' | 'trading'
+    method?: 'GET' | 'POST' | 'DELETE'
+    path: string
+    query?: Record<string, string | number>
+    body?: unknown
+  }
+): Promise<unknown> {
+  const method = opts.method ?? 'GET'
+  if (connectorDirectEnabled('alpaca')) {
+    const base = opts.service === 'data' ? ALPACA_DATA_BASE : ALPACA_TRADING_BASE[auth.environment]
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(opts.query ?? {})) qs.set(k, String(v))
+    const url = `${base}${opts.path}${qs.toString() ? `?${qs}` : ''}`
+    const headers: Record<string, string> = {
+      'APCA-API-KEY-ID': auth.apiKey,
+      'APCA-API-SECRET-KEY': auth.apiSecret ?? '',
+      Accept: 'application/json'
+    }
+    // Content-Type is only allowed on the trading host's preflight; attach it
+    // solely when we actually send a body (writes never target the data host).
+    if (method !== 'GET') headers['Content-Type'] = 'application/json'
+    return $fetch(url, {
+      method,
+      headers,
+      body: method === 'GET' ? undefined : (opts.body ?? {})
+    })
+  }
+  // Default: forward through the stateless Nitro proxy (it adds the headers).
+  return $fetch('/api/connectors/alpaca', {
+    method: 'POST',
+    body: {
+      apiKey: auth.apiKey,
+      apiSecret: auth.apiSecret,
+      environment: auth.environment,
+      service: opts.service,
+      method,
+      path: opts.path,
+      query: opts.query,
+      body: opts.body
+    }
+  })
+}
+
+/** A connection's Alpaca auth (key id + secret; env normalized to practice/live). */
+function alpacaAuth(conn: ProviderConnection): { apiKey: string; apiSecret?: string; environment: 'practice' | 'live' } {
+  return {
+    apiKey: conn.apiKey,
+    apiSecret: conn.meta?.apiSecret,
+    environment: conn.meta?.environment === 'live' ? 'live' : 'practice'
+  }
+}
+
+/** Read from Alpaca (`service` picks data vs trading host). */
 async function alpacaProxy(
   conn: ProviderConnection,
   service: 'data' | 'trading',
   path: string,
   query: Record<string, string | number>
 ): Promise<unknown> {
-  return $fetch('/api/connectors/alpaca', {
-    method: 'POST',
-    body: {
-      apiKey: conn.apiKey,
-      apiSecret: conn.meta?.apiSecret,
-      environment: conn.meta?.environment || 'practice',
-      service,
-      path,
-      query
-    }
-  })
+  return alpacaFetch(alpacaAuth(conn), { service, path, query })
 }
 
-/** Write (POST/DELETE) to the Alpaca Trading API via the proxy — orders, close. */
+/** Write (POST/DELETE) to the Alpaca Trading API — orders, close. */
 async function alpacaWrite(
   conn: ProviderConnection,
   method: 'POST' | 'DELETE',
   path: string,
   reqBody?: unknown
 ): Promise<Record<string, unknown>> {
-  return $fetch('/api/connectors/alpaca', {
-    method: 'POST',
-    body: {
-      apiKey: conn.apiKey,
-      apiSecret: conn.meta?.apiSecret,
-      environment: conn.meta?.environment || 'practice',
-      service: 'trading',
-      method,
-      path,
-      body: reqBody
-    }
-  }) as Promise<Record<string, unknown>>
+  return alpacaFetch(alpacaAuth(conn), { service: 'trading', method, path, body: reqBody }) as Promise<
+    Record<string, unknown>
+  >
 }
 
 /** Fetch `limit` bars for the symbol — stocks and crypto use different routes. */
@@ -1058,16 +1155,41 @@ function mapAvCandles(series: Record<string, AvOhlcv> | undefined): Candle[] {
     .sort((a, b) => a.time - b.time)
 }
 
-/** Call the Nitro Alpha Vantage proxy. */
+// Alpha Vantage transport. Same flag-gated experiment as OANDA/Alpaca (see
+// connectorDirectEnabled / nexow:av-direct), and the simplest case: AV serves
+// `ACAO: *` and the call is a plain GET with the key as a query param and NO
+// custom headers, so it's a "simple" request with no CORS preflight at all.
+const AV_BASE_URL = 'https://www.alphavantage.co/query'
+
+/** Reach Alpha Vantage either browser-direct (flag on) or via the Nitro proxy
+ *  (default). Both modes resolve to the SAME AV JSON, so callers stay unchanged. */
+async function avFetch(apiKey: string, fn: string, params: Record<string, string | number>): Promise<unknown> {
+  if (connectorDirectEnabled('av')) {
+    // The proxy's allow-list of function names is a server-side guard; here the
+    // function only ever comes from our own code, not user input. The proxy's
+    // User-Agent header is a browser-forbidden header we neither can nor need.
+    const qs = new URLSearchParams()
+    qs.set('function', fn.trim().toUpperCase())
+    qs.set('apikey', apiKey)
+    for (const [k, v] of Object.entries(params)) {
+      if (k !== 'function' && k !== 'apikey') qs.set(k, String(v))
+    }
+    return $fetch(`${AV_BASE_URL}?${qs}`)
+  }
+  // Default: forward through the stateless Nitro proxy.
+  return $fetch('/api/connectors/alpha-vantage', {
+    method: 'POST',
+    body: { apiKey, function: fn, params }
+  })
+}
+
+/** Read from Alpha Vantage. */
 async function avProxy(
   conn: ProviderConnection,
   fn: string,
   params: Record<string, string | number>
 ): Promise<unknown> {
-  return $fetch('/api/connectors/alpha-vantage', {
-    method: 'POST',
-    body: { apiKey: conn.apiKey, function: fn, params }
-  })
+  return avFetch(conn.apiKey, fn, params)
 }
 
 /** Detect AV rate-limit / error messages embedded in the JSON response. */
@@ -1107,10 +1229,7 @@ const alphaVantage: MarketProvider = {
   scopes: ['data'],
   multiAccount: false,
   async validate({ apiKey }) {
-    const res = (await $fetch('/api/connectors/alpha-vantage', {
-      method: 'POST',
-      body: { apiKey, function: 'GLOBAL_QUOTE', params: { symbol: 'IBM' } }
-    })) as Record<string, unknown>
+    const res = (await avFetch(apiKey, 'GLOBAL_QUOTE', { symbol: 'IBM' })) as Record<string, unknown>
     avCheckError(res)
     const quote = res['Global Quote'] as Record<string, string> | undefined
     if (!quote || !quote['01. symbol']) {
