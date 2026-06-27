@@ -4,6 +4,7 @@ import type { Widget } from '~/composables/useDashboards'
 import { useWidgetLogs } from '~/composables/useWidgetLogs'
 import { useWidgetCode } from '~/composables/useWidgetCode'
 import { useWidgetView } from '~/composables/useWidgetView'
+import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
 import { useLinkPick } from '~/composables/useLinkPick'
 import { useWidgetFocus } from '~/composables/useWidgetFocus'
 
@@ -92,6 +93,20 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
 onMounted(loadCode)
 watch(() => props.widget.id, loadCode)
 
+// A generation completing is independent of the prompt panel's lifecycle: if the
+// user toggles to this UI view (or another panel instance) while a modify prompt
+// is still streaming, the panel that started it unmounts, so its `generated` emit
+// can't reload the running code. `revision` bumps once the new version is
+// persisted — react to it here (the stable host) so the result always lands.
+const generation = useWidgetGeneration(props.widget.id)
+watch(
+  () => generation.revision.value,
+  async () => {
+    await loadCode()
+    view.set(props.widget.id, 'ui')
+  }
+)
+
 // Keyboard shortcut actions dispatched by useAppShortcuts (one handler per id).
 const { registerHandler, unregisterHandler } = useWidgetFocus()
 
@@ -143,6 +158,7 @@ watch(
       v-else-if="activeCode"
       :code="activeCode"
       :widget-id="widget.id"
+      :zoom="widget.contentZoom"
       @contextmenu="emit('contextmenu', $event)"
       @dblclick="emit('requestMaximize')"
       @log="onLog"

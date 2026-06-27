@@ -5,7 +5,7 @@ import { widgetTheme } from '~/utils/widgetContract'
 // The bridge resolves data requests through useConnectors; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
 vi.mock('~/composables/useConnectors', () => ({
-  useConnectors: () => ({ connections: { value: {} } })
+  useConnectors: () => ({ connections: { value: {} }, runtimeConnFor: () => null })
 }))
 
 // The bridge also registers with the inter-widget routing hub; stub it so these

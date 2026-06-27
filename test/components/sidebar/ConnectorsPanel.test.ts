@@ -4,9 +4,9 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ConnectorsPanel from '~/components/sidebar/ConnectorsPanel.vue'
 import { useConnectorsPanel } from '~/composables/useConnectorsPanel'
 
-// The list body is exercised in its own suite; stub it so this suite isolates the
-// panel's open/close chrome.
-const stubs = { SidebarConnectorsList: true }
+// The catalog/detail bodies are exercised elsewhere; stub them so this suite
+// isolates the panel's open/close chrome.
+const stubs = { SidebarConnectorsCatalog: true, SidebarVenueDetail: true }
 
 describe('ConnectorsPanel', () => {
   it('collapses to zero width when closed and expands when open', async () => {
@@ -17,7 +17,7 @@ describe('ConnectorsPanel', () => {
 
     connectorsOpen.value = true
     await nextTick()
-    expect(wrapper.find('aside').classes()).toContain('w-80')
+    expect(wrapper.find('aside').classes()).toContain('w-96')
   })
 
   it('the close button collapses the panel', async () => {

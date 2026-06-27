@@ -1,0 +1,107 @@
+import { describe, it, expect } from 'vitest'
+import { filterCatalog, getCatalog, getVenue, venueMatchesQuery, CAPABILITIES } from '~/utils/connectionCatalog'
+
+describe('connectionCatalog', () => {
+  it('exposes the capability facet options', () => {
+    expect(CAPABILITIES).toEqual(['data', 'trading', 'db'])
+  })
+
+  it('assigns one exclusive capability category and flags db connectors', () => {
+    // Tradeable venues ('both' scope) are Trading-only — NOT Data.
+    expect(getVenue('oanda')?.capabilities).toEqual(['trading'])
+    expect(getVenue('binance')?.capabilities).toEqual(['trading'])
+    // A read-only feed is Data.
+    expect(getVenue('polygon_io')?.capabilities).toEqual(['data'])
+
+    const pg = getVenue('postgres')
+    expect(pg?.kind).toBe('db')
+    expect(pg?.capabilities).toEqual(['db'])
+    // DB connectors are future/coming-soon — never "available".
+    expect(pg?.available).toBe(false)
+  })
+
+  it('marks Alpaca available with a trading capability', () => {
+    const alpaca = getVenue('alpaca')
+    // A 'both' scope broker with a registered provider adapter is connectable.
+    expect(alpaca?.available).toBe(true)
+    expect(alpaca?.capabilities).toEqual(['trading'])
+  })
+
+  it('exposes Binance trading auth: testnet/live environments and key fields', () => {
+    const binance = getVenue('binance')
+    expect(binance?.available).toBe(true)
+    // Demo (testnet) + live, mirroring OANDA's environment split.
+    expect(binance?.auth.environments?.map((e) => e.value)).toEqual(['demo', 'live'])
+    // Holds a Spot key-pair plus an optional Futures key-pair in one connection.
+    const fieldKeys = binance?.auth.fields.map((f) => f.key)
+    expect(fieldKeys).toEqual(['apiKey', 'secret', 'futuresApiKey', 'futuresSecret'])
+    expect(binance?.auth.multiAccount).toBe(true)
+  })
+
+  it('the Data filter shows only data-only venues, excluding trading venues', () => {
+    const data = filterCatalog({ capabilities: ['data'] })
+    expect(data.some((v) => v.id === 'polygon_io')).toBe(true)
+    // Tradeable venues must NOT appear under the Data filter.
+    expect(data.some((v) => v.id === 'oanda')).toBe(false)
+    expect(data.some((v) => v.id === 'binance')).toBe(false)
+    expect(data.every((v) => v.capabilities[0] === 'data')).toBe(true)
+  })
+
+  it('orders the catalog alphabetically by name', () => {
+    const names = getCatalog().map((v) => v.name)
+    const sorted = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    expect(names).toEqual(sorted)
+  })
+
+  it('filters by capability as a union (ANY selected), keeping kinds separate', () => {
+    const dbOnly = filterCatalog({ capabilities: ['db'] })
+    expect(dbOnly.length).toBeGreaterThan(0)
+    expect(dbOnly.every((v) => v.kind === 'db')).toBe(true)
+
+    const trading = filterCatalog({ capabilities: ['trading'] })
+    expect(trading.some((v) => v.id === 'oanda')).toBe(true)
+    expect(trading.every((v) => v.kind === 'market')).toBe(true)
+
+    // Mixed selection unions both sets.
+    const mixed = filterCatalog({ capabilities: ['db', 'data'] })
+    expect(mixed.some((v) => v.kind === 'db')).toBe(true)
+    expect(mixed.some((v) => v.id === 'polygon_io')).toBe(true)
+  })
+
+  it('a market asset-class filter excludes db connectors (they have none)', () => {
+    const fx = filterCatalog({ assetClasses: ['fx'] })
+    expect(fx.some((v) => v.id === 'oanda')).toBe(true)
+    expect(fx.some((v) => v.kind === 'db')).toBe(false)
+  })
+
+  describe('venueMatchesQuery (codegen brief relevance)', () => {
+    it('matches by venue id or name', () => {
+      expect(venueMatchesQuery('oanda', 'build an OANDA fx panel')).toBe(true)
+      expect(venueMatchesQuery('binance', 'binance order book')).toBe(true)
+    })
+
+    it('matches by a provider symbol example (underscored / concatenated kept whole)', () => {
+      expect(venueMatchesQuery('binance', 'a BTCUSDT candlestick chart')).toBe(true)
+      expect(venueMatchesQuery('oanda', 'show EUR_USD please')).toBe(true)
+    })
+
+    it('matches by an asset-class keyword, scoped to the venue', () => {
+      // oanda covers fx (-> 'forex') but not crypto.
+      expect(venueMatchesQuery('oanda', 'a forex dashboard')).toBe(true)
+      expect(venueMatchesQuery('oanda', 'a bitcoin tracker')).toBe(false)
+      // binance covers crypto.
+      expect(venueMatchesQuery('binance', 'a bitcoin tracker')).toBe(true)
+    })
+
+    it('returns false for unrelated text, empty query, or unknown venues', () => {
+      expect(venueMatchesQuery('oanda', 'a digital clock widget')).toBe(false)
+      expect(venueMatchesQuery('binance', '   ')).toBe(false)
+      expect(venueMatchesQuery('nope', 'binance everything')).toBe(false)
+    })
+
+    it('avoids substring false positives via whole-word matching', () => {
+      // crypto synonym 'eth' must not match inside 'method'.
+      expect(venueMatchesQuery('binance', 'a method for ranking signals')).toBe(false)
+    })
+  })
+})

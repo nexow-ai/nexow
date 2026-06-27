@@ -2,6 +2,8 @@
   "header": {
     "addWidget": "Añadir widget",
     "toggleColorMode": "Cambiar modo de color",
+    "hideHeader": "Ocultar cabecera",
+    "showHeader": "Mostrar cabecera",
     "connectors": "Conectores",
     "library": "Biblioteca",
     "account": "Cuenta",
@@ -14,6 +16,7 @@
       "lock": "Bloquear panel",
       "clean": "Limpiar panel",
       "colorMode": "Modo de color",
+      "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones"
     }
   },
@@ -26,6 +29,21 @@
     "closeTitle": "¿Cerrar pantalla?",
     "closeDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s). No se puede deshacer.",
     "closeConfirm": "Cerrar pantalla"
+  },
+  "workspaces": {
+    "add": "Añadir espacio de trabajo",
+    "hideSidebar": "Ocultar barra lateral",
+    "showSidebar": "Mostrar barra lateral",
+    "rename": "Renombrar",
+    "renameTitle": "Renombrar espacio de trabajo",
+    "renameConfirm": "Guardar",
+    "namePlaceholder": "Nombre del espacio",
+    "iconLabel": "Letra del icono",
+    "cancel": "Cancelar",
+    "remove": "Eliminar espacio de trabajo",
+    "removeTitle": "¿Eliminar espacio de trabajo?",
+    "removeDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s) en todas sus pantallas. No se puede deshacer.",
+    "removeConfirm": "Eliminar espacio de trabajo"
   },
   "settings": {
     "title": "Ajustes",
@@ -255,6 +273,9 @@
     "ungroup": "Desagrupar",
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "resetZoom": "Restablecer zoom ({pct}%)",
     "showWidget": "Mostrar widget",
     "showWidgets": "Mostrar widgets",
     "showAllWidgets": "Mostrar todos los widgets",
@@ -323,7 +344,45 @@
     "disconnect": "Desconectar",
     "pasteApiKey": "Pega la clave API / token",
     "connect": "Conectar",
-    "apiKeyRequired": "Se requiere clave API"
+    "apiKeyRequired": "Se requiere clave API",
+    "catalog": {
+      "search": "Buscar plataformas",
+      "capability": "Usar para",
+      "capabilityData": "Datos",
+      "capabilityTrading": "Trading",
+      "capabilityDb": "Base de datos",
+      "assetClass": "Clase de activo",
+      "instrumentType": "Tipo de instrumento",
+      "allAssetClasses": "Todas las clases",
+      "allInstrumentTypes": "Todos los instrumentos",
+      "clearFilters": "Limpiar filtros",
+      "available": "Disponible",
+      "comingSoon": "Próximamente",
+      "accounts": "{count} conectados",
+      "noResults": "Ninguna plataforma coincide con estos filtros."
+    },
+    "detail": {
+      "close": "Cerrar",
+      "documentation": "Documentación",
+      "noDocs": "Aún no hay documentación para esta plataforma.",
+      "comingSoon": "Este conector estará disponible próximamente.",
+      "publicNoKey": "Plataforma pública — no requiere clave API. Úsala directamente desde cualquier widget.",
+      "yourConnections": "Tus conexiones",
+      "noConnections": "Aún no hay conexiones.",
+      "addConnection": "Añadir conexión",
+      "setDefaultAccount": "Establecer como cuenta predeterminada",
+      "label": "Etiqueta",
+      "labelPlaceholder": "p. ej. Cuenta demo principal",
+      "environment": "Entorno",
+      "scope": "Usar para",
+      "remove": "Eliminar",
+      "default": "Predeterminada",
+      "scopeData": "Datos",
+      "scopeTrading": "Trading",
+      "scopeBoth": "Datos y trading",
+      "directTitle": "Conectar directamente desde tu navegador",
+      "directHint": "Omite el servidor de Nexow y llama a la API de esta plataforma directamente desde tu navegador. Tu clave sigue solo en este navegador. Surte efecto en la próxima solicitud."
+    }
   },
   "account": {
     "title": "Cuenta",

@@ -24,8 +24,10 @@ function runItem(item: ContextMenuItem) {
   if (item.disabled) return
   item.onSelect?.(new Event('select'))
   // Checkbox items are toggles: keep the menu open so several can be flipped in
-  // one go — it dismisses only on an outside click. Every other item closes.
-  if (item.type !== 'checkbox') emit('close')
+  // one go — it dismisses only on an outside click. Items flagged `keepOpen` (the
+  // zoom +/- steppers) behave the same so they can be clicked repeatedly. Every
+  // other item closes.
+  if (item.type !== 'checkbox' && !(item as { keepOpen?: boolean }).keepOpen) emit('close')
 }
 
 function onMenuKey(e: KeyboardEvent) {

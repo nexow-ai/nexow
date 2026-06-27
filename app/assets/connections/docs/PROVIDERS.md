@@ -5,6 +5,7 @@ Nexow integrates with external trading and market-data providers. Each provider 
 | Provider | Status | Markets | Documentation |
 | --- | --- | --- | --- |
 | [OANDA](oanda/OANDA.md) | Available | Forex, CFDs, metals | [OANDA REST API v20](oanda/OANDA.md) |
+| [Binance](binance/BINANCE.md) | Available | Crypto spot + USD-M futures | [Binance REST API](binance/BINANCE.md) |
 | [BitMEX](bitmex/BITMEX.md) | Coming soon | Crypto derivatives | — |
 
 ## OANDA
@@ -17,6 +18,16 @@ Local reference for the [OANDA v20 REST API](https://developer.oanda.com/rest-li
 - **v20 endpoints:** 6 documents, 32 routes — [oanda/v20/endpoints/](oanda/v20/endpoints/)
 - **ForexLabs:** 1 document, 6 routes — [oanda/forexlabs/FOREXLABS.md](oanda/forexlabs/FOREXLABS.md)
 - **Environments:** live (`api-fxtrade.oanda.com`) and practice (`api-fxpractice.oanda.com`)
+
+## Binance
+
+Local reference for the [Binance Spot](https://developers.binance.com/docs/binance-spot-api-docs) and [USDⓈ-M Futures](https://developers.binance.com/docs/derivatives/usds-margined-futures/general-info) REST APIs. Public market data is keyless; account data and trading (Spot + USD-M Futures) use API keys, with a full Testnet demo environment.
+
+- **Provider index:** [binance/BINANCE.md](binance/BINANCE.md)
+- **Spot REST:** [binance/spot/SPOT.md](binance/spot/SPOT.md)
+- **USD-M Futures REST:** [binance/futures/USDM-FUTURES.md](binance/futures/USDM-FUTURES.md)
+- **Markets (per connection account):** `spot`, `usdm`
+- **Environments:** live (`api.binance.com` / `fapi.binance.com`) and testnet (`testnet.binance.vision` / `demo-fapi.binance.com`)
 
 ## BitMEX
 

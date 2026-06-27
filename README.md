@@ -45,6 +45,15 @@ bun run test:coverage   # with coverage
 bun run typecheck       # nuxt typecheck
 ```
 
+## Docs
+
+Deeper architecture notes live in [`docs/`](docs/):
+
+- [Browser-direct connectors ("local mode")](docs/browser-direct-connectors.md) —
+  how authenticated venue calls can bypass the Nitro proxy and run straight from
+  the browser where CORS allows, the per-venue CORS matrix, the security model,
+  and how to add a new direct-capable venue.
+
 ## Releasing
 
 Releases are **commit-driven** via

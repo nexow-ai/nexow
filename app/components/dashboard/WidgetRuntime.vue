@@ -6,7 +6,7 @@ import type { WidgetLogEntry } from '~/utils/widgetDb'
 import { useConnectors } from '~/composables/useConnectors'
 import { useWidgetBridge } from '~/composables/useWidgetBridge'
 
-const props = defineProps<{ code: string; widgetId: string }>()
+const props = defineProps<{ code: string; widgetId: string; zoom?: number }>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
 // the host's DOM. The iframe forwards them and we re-emit in viewport
@@ -68,6 +68,27 @@ watch(dark, flushColors)
 
 const frameKey = computed(() => buildFrameKey(props.code, dark.value, debouncedColors.value))
 
+// Interior zoom: scale the iframe from its top-left and shrink its element to
+// 1/zoom of the container so it still exactly fills the body after scaling — the
+// inner document lays out at the smaller logical size, then is magnified (zoom in)
+// or laid out larger then shrunk (zoom out). Absolute-positioned while zoomed so
+// the over/under-sized element never disturbs the body's layout; the outer shell
+// clips the overflow. At 1× we keep the plain flow layout (no regression).
+const zoomStyle = computed(() => {
+  const z = props.zoom ?? 1
+  if (z === 1) return undefined
+  const pct = `${100 / z}%`
+  return {
+    position: 'absolute',
+    top: '0',
+    left: '0',
+    width: pct,
+    height: pct,
+    transform: `scale(${z})`,
+    transformOrigin: 'top left'
+  } as const
+})
+
 // Bridge owns the postMessage protocol (data requests, subscriptions, the ready
 // handshake). We hand it accessors for the live iframe/code/theme and wire its
 // callbacks straight to our emits.
@@ -104,6 +125,7 @@ onBeforeUnmount(() => {
     :srcdoc="SANDBOX_SRCDOC"
     sandbox="allow-scripts"
     class="h-full w-full border-0 bg-transparent"
+    :style="zoomStyle"
     :title="$t('widget.iframeTitle')"
   />
 </template>

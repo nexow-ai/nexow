@@ -189,6 +189,54 @@ function requestRemove() {
   emit('remove')
 }
 
+// Interior zoom (scales the running content, not the box). Stepped from the
+// context menu and persisted on the widget; clamped so content never collapses
+// or runs away off the visible area.
+const ZOOM_MIN = 0.5
+const ZOOM_MAX = 2
+const ZOOM_STEP = 0.1
+const contentZoom = computed(() => props.widget.contentZoom ?? 1)
+
+function setZoom(z: number) {
+  // Round to whole percents so 0.1 steps don't drift into float noise.
+  const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100))
+  emit('update', { contentZoom: clamped })
+}
+
+// Zoom controls live in their own menu group. Empty (and so filtered out) when the
+// dashboard is locked, since updateWidget no-ops there and the items would be dead.
+// A widget-only lock still allows zoom — it's a non-destructive view preference.
+const zoomGroup = computed<ContextMenuItem[]>(() => {
+  if (props.locked) return []
+  const z = contentZoom.value
+  return [
+    {
+      label: t('widget.zoomIn'),
+      icon: 'i-lucide-zoom-in',
+      keepOpen: true,
+      disabled: z >= ZOOM_MAX,
+      onSelect: () => setZoom(z + ZOOM_STEP)
+    },
+    {
+      label: t('widget.zoomOut'),
+      icon: 'i-lucide-zoom-out',
+      keepOpen: true,
+      disabled: z <= ZOOM_MIN,
+      onSelect: () => setZoom(z - ZOOM_STEP)
+    },
+    // Reset only appears once zoomed, and reports the current level.
+    ...(z !== 1
+      ? [
+          {
+            label: t('widget.resetZoom', { pct: Math.round(z * 100) }),
+            icon: 'i-lucide-rotate-ccw',
+            onSelect: () => setZoom(1)
+          }
+        ]
+      : [])
+  ] as ContextMenuItem[]
+})
+
 // Full action list for the right-click menu — mirrors every header control plus
 // the per-widget lock / header toggles.
 const menuItems = computed<ContextMenuItem[][]>(() => {
@@ -219,7 +267,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   ]
 
   // A locked widget is read-only: no prompt editing, linking, grouping or removal.
-  if (isLocked.value) return [main]
+  // Zoom still rides along (empty group filtered out when the dashboard is locked).
+  if (isLocked.value) return [main, zoomGroup.value]
 
   main.unshift({
     label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
@@ -236,6 +285,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
   return [
     main,
+    zoomGroup.value,
     [
       {
         label: t('widget.removeWidget'),

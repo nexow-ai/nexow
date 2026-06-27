@@ -1,0 +1,299 @@
+<script setup lang="ts">
+import type { ContextMenuItem } from '@nuxt/ui'
+import type { Workspace } from '~/composables/useDashboards'
+
+// Compact icon rail under the header (its width matches the header height). Each
+// workspace is a square showing its letter (full name on hover); the active one
+// is highlighted. The + sits right after the last workspace. Adding or renaming
+// opens a small popover next to the square to set the name + letter.
+const {
+  workspaces,
+  activeWorkspaceId,
+  setActiveWorkspace,
+  addWorkspace,
+  removeWorkspace,
+  updateWorkspace
+} = useDashboards()
+
+const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
+const { t } = useI18n()
+
+function initial(name: string): string {
+  return name.trim().charAt(0).toUpperCase() || '?'
+}
+
+function letter(ws: Workspace): string {
+  return ws.icon || initial(ws.name)
+}
+
+function widgetCount(ws: Workspace): number {
+  return ws.dashboards.reduce((n, d) => n + d.widgets.length, 0)
+}
+
+// ---- Inline naming popover (shared by add + rename) ------------------------
+const editingId = ref<string | null>(null)
+const editName = ref('')
+const editIcon = ref('')
+// Tracks whether the user has overridden the letter; until then it auto-follows
+// the name's first letter.
+const iconTouched = ref(false)
+
+watch(editName, (n) => {
+  if (!iconTouched.value) editIcon.value = initial(n)
+})
+
+function openEditor(ws: Workspace) {
+  editingId.value = ws.id
+  iconTouched.value = !!ws.icon
+  editName.value = ws.name
+  editIcon.value = ws.icon || initial(ws.name)
+}
+
+function onAdd() {
+  const ws = addWorkspace()
+  // Fresh workspace: empty name so typing auto-fills the letter; a blank save
+  // keeps the default "Workspace N".
+  editingId.value = ws.id
+  iconTouched.value = false
+  editName.value = ''
+  editIcon.value = ''
+}
+
+function commitEdit() {
+  const id = editingId.value
+  if (!id) return
+  const name = editName.value.trim()
+  updateWorkspace(id, {
+    name: name || undefined,
+    icon: iconTouched.value ? editIcon.value : undefined
+  })
+  cancelEdit()
+}
+
+function cancelEdit() {
+  editingId.value = null
+  editName.value = ''
+  editIcon.value = ''
+  iconTouched.value = false
+}
+
+// ---- Remove (confirm only when it still holds widgets) ---------------------
+const pendingRemove = ref<Workspace | null>(null)
+
+function requestRemove(ws: Workspace) {
+  if (widgetCount(ws) > 0) pendingRemove.value = ws
+  else removeWorkspace(ws.id)
+}
+
+function confirmRemove() {
+  if (pendingRemove.value) removeWorkspace(pendingRemove.value.id)
+}
+
+// ---- Right-click context menu (shared single-overlay system, like the tabs) ----
+const { openKey, x, y, show, close } = useOverlayContextMenu()
+
+const openWsId = computed(() => {
+  const key = openKey.value
+  return key?.startsWith('ws:') ? key.slice(3) : null
+})
+const menuOpen = computed(() => openWsId.value !== null)
+
+const menuItems = computed<ContextMenuItem[][]>(() => {
+  const id = openWsId.value
+  if (!id) return []
+  const ws = workspaces.value.find((w) => w.id === id)
+  if (!ws) return []
+  return [
+    [
+      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => openEditor(ws) },
+      {
+        label: t('workspaces.remove'),
+        icon: 'i-lucide-trash-2',
+        disabled: workspaces.value.length <= 1,
+        onSelect: () => requestRemove(ws)
+      }
+    ]
+  ]
+})
+
+function onContextMenu(e: MouseEvent, ws: Workspace) {
+  show(`ws:${ws.id}`, e.clientX, e.clientY)
+}
+
+// ---- Auto-hide (mirrors the header) ----------------------------------------
+// Right-clicking the rail background (workspace squares own their own menu) opens
+// a menu to toggle auto-hide. The rail is an absolute glass overlay: in auto-hide
+// mode it slides off the left edge and peeks back over the canvas (no reflow) when
+// the cursor reaches the left edge. An in-flow spacer reserves its width, so
+// toggling the mode grows/shrinks the dashboard smoothly.
+const {
+  open: railMenuOpen,
+  x: railMenuX,
+  y: railMenuY,
+  show: showRailMenu,
+  close: closeRailMenu
+} = useScopedOverlayContextMenu('workspace-rail')
+
+// A plain action (not a checkbox), so selecting it dismisses the menu. Its label
+// flips with the current state: hide it when shown, show it when auto-hiding.
+const railMenuItems = computed<ContextMenuItem[][]>(() => [
+  [{
+    label: railAutoHide.value ? t('workspaces.showSidebar') : t('workspaces.hideSidebar'),
+    icon: railAutoHide.value ? 'i-lucide-panel-left' : 'i-lucide-panel-left-dashed',
+    onSelect: () => toggleAutoHide()
+  }]
+])
+
+function onRailContextMenu(e: MouseEvent) {
+  showRailMenu(e.clientX, e.clientY)
+}
+
+// Reveal-on-hover: a hidden rail is off-screen, so a left-edge trigger strip (a
+// real element above the canvas iframes) catches the cursor and slides the rail
+// in; leaving the rail slides it back. A short close delay avoids flicker when the
+// pointer crosses between the strip and the rail.
+const revealed = ref(false)
+let hideTimer: ReturnType<typeof setTimeout> | null = null
+
+function revealRail() {
+  if (hideTimer) { clearTimeout(hideTimer); hideTimer = null }
+  revealed.value = true
+}
+function scheduleHideRail() {
+  if (hideTimer) clearTimeout(hideTimer)
+  hideTimer = setTimeout(() => { revealed.value = false; hideTimer = null }, 150)
+}
+
+onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer) })
+
+// Docked = takes up layout width (a normal, always-visible rail). In auto-hide
+// mode it's an overlay instead, so the spacer collapses and the canvas reclaims
+// the width.
+const docked = computed(() => railOpen.value && !railAutoHide.value)
+
+// The overlay is on-screen when the rail is enabled and either docked, revealed by
+// hover, or kept open by its own menu.
+const railVisible = computed(
+  () => railOpen.value && (!railAutoHide.value || revealed.value || railMenuOpen.value)
+)
+</script>
+
+<template>
+  <!-- In-flow spacer reserving the rail's width. Collapsing it on the auto-hide
+       toggle is what grows/shrinks the dashboard smoothly; the rail itself is an
+       absolute overlay, so revealing it on hover never reflows the canvas. -->
+  <div
+    class="h-full shrink-0 transition-[width] duration-200 ease-out"
+    :class="docked ? 'w-9' : 'w-0'"
+  />
+
+  <aside
+    class="absolute inset-y-0 left-0 z-40 w-9 overflow-hidden border-r border-default bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
+    @contextmenu.prevent.stop="onRailContextMenu"
+    @mouseenter="revealRail"
+    @mouseleave="scheduleHideRail"
+  >
+    <div class="flex h-full w-9 flex-col">
+      <div class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto py-1.5">
+      <UPopover
+        v-for="ws in workspaces"
+        :key="ws.id"
+        :open="editingId === ws.id"
+        :content="{ side: 'right', align: 'center' }"
+        @update:open="(v: boolean) => { if (!v) cancelEdit() }"
+      >
+        <template #anchor>
+          <UTooltip :text="ws.name" :content="{ side: 'right' }" :disabled="editingId === ws.id">
+            <button
+              type="button"
+              class="flex size-8 shrink-0 items-center justify-center rounded-md border text-xs font-semibold uppercase transition-colors"
+              :class="ws.id === activeWorkspaceId
+                ? 'border-primary/50 bg-primary/10 text-highlighted'
+                : 'border-transparent text-muted hover:bg-elevated hover:text-default'"
+              :aria-label="ws.name"
+              @click="setActiveWorkspace(ws.id)"
+              @contextmenu.prevent.stop="onContextMenu($event, ws)"
+            >
+              {{ letter(ws) }}
+            </button>
+          </UTooltip>
+        </template>
+
+        <template #content>
+          <div class="flex items-center gap-1.5 p-1.5">
+            <input
+              v-model="editIcon"
+              maxlength="2"
+              :aria-label="$t('workspaces.iconLabel')"
+              class="size-8 shrink-0 rounded-md border border-default bg-default text-center text-sm font-semibold uppercase outline-none focus:border-primary"
+              @input="iconTouched = true"
+            >
+            <UInput
+              v-model="editName"
+              autofocus
+              size="sm"
+              :placeholder="$t('workspaces.namePlaceholder')"
+              @keydown.enter="commitEdit"
+              @keydown.escape="cancelEdit"
+            />
+            <UButton
+              icon="i-lucide-check"
+              color="primary"
+              size="sm"
+              square
+              :aria-label="$t('workspaces.renameConfirm')"
+              @click="commitEdit"
+            />
+          </div>
+        </template>
+      </UPopover>
+
+      <!-- Add button, right after the last workspace. -->
+      <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
+        <button
+          type="button"
+          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          :aria-label="$t('workspaces.add')"
+          @click="onAdd"
+        >
+          <UIcon name="i-lucide-plus" class="size-4" />
+        </button>
+      </UTooltip>
+      </div>
+    </div>
+
+    <UiWidgetContextMenu :open="menuOpen" :x="x" :y="y" :items="menuItems" @close="close" />
+
+    <!-- Rail right-click menu (auto-hide toggle) -->
+    <UiWidgetContextMenu
+      :open="railMenuOpen"
+      :x="railMenuX"
+      :y="railMenuY"
+      :items="railMenuItems"
+      @close="closeRailMenu"
+    />
+
+    <!-- Confirm before removing a workspace that still holds widgets. -->
+    <UiConfirmModal
+      :open="!!pendingRemove"
+      :title="$t('workspaces.removeTitle')"
+      :description="pendingRemove
+        ? $t('workspaces.removeDescription', { name: pendingRemove.name, count: widgetCount(pendingRemove) })
+        : ''"
+      :confirm-label="$t('workspaces.removeConfirm')"
+      @update:open="(v) => { if (!v) pendingRemove = null }"
+      @confirm="confirmRemove"
+    />
+  </aside>
+
+  <!-- Left-edge trigger: in auto-hide mode, reveals the rail when the cursor
+       reaches the very left of the under-header row. Sits above the canvas iframes
+       (which would otherwise swallow pointer moves) but below the rail. -->
+  <div
+    v-if="railOpen && railAutoHide"
+    class="absolute inset-y-0 left-0 z-30 w-1.5"
+    @mouseenter="revealRail"
+    @mouseleave="scheduleHideRail"
+  />
+</template>

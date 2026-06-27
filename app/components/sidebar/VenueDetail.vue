@@ -1,0 +1,295 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { CAPABILITY_BADGES, type CatalogVenue } from '~/utils/connectionCatalog'
+import type { ConnectionEnv, ConnectionScope } from '~/utils/connectionTypes'
+import { PROVIDERS } from '~/utils/providers'
+import { loadDoc } from '~/utils/connectionDocs'
+import { useConnectors } from '~/composables/useConnectors'
+import { useConnectorDirect } from '~/composables/useConnectorDirect'
+
+// Parent re-keys this component per venue, so a fresh mount initialises the form
+// from the selected venue — no per-venue reset logic needed here.
+const props = defineProps<{ venue: CatalogVenue }>()
+defineEmits<{ back: [] }>()
+
+const { t } = useI18n()
+const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnectors()
+const { supportsDirect, isDirect, setDirect } = useConnectorDirect()
+
+// "Connect directly from the browser" — only the CORS-friendly venues expose it.
+const directConnect = computed({
+  get: () => isDirect(props.venue.id),
+  set: (on: boolean) => setDirect(props.venue.id, on)
+})
+
+const provider = PROVIDERS[props.venue.id]
+const requiresKey = !!provider?.requiresKey
+const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
+const fields = props.venue.auth?.fields ?? []
+// A venue that collects an API key shows the connect/manage UI — even when data
+// is keyless (Binance serves public charts without a key but needs one to trade).
+const needsApiKey = fields.some((f) => f.key === 'apiKey')
+const environments = props.venue.auth?.environments ?? []
+const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
+
+const credentials = reactive<Record<string, string>>({})
+for (const f of fields) credentials[f.key] = ''
+const environment = ref<string>(environments[0]?.value ?? '')
+const label = ref('')
+const scope = ref<ConnectionScope>(scopes[0] ?? 'both')
+const busy = ref(false)
+const error = ref('')
+
+const venueConnections = computed(() => connectionsForVenue(props.venue.id))
+
+const docText = ref<string | null>(null)
+onMounted(async () => {
+  const path = props.venue.docs?.[0]
+  if (path) docText.value = await loadDoc(path)
+})
+
+const envItems = computed(() => environments.map((e) => ({ label: e.label, value: e.value as string })))
+const scopeItems = computed(() =>
+  scopes.map((s) => ({
+    label:
+      s === 'data' ? t('connectors.detail.scopeData')
+      : s === 'trading' ? t('connectors.detail.scopeTrading')
+      : t('connectors.detail.scopeBoth'),
+    value: s
+  }))
+)
+
+/** Pick which account a connection uses by default (only meaningful when >1). */
+function setDefaultAccount(connectionId: string, accountId: string) {
+  void updateConnection(connectionId, { defaultAccountId: accountId })
+}
+
+async function onAdd() {
+  if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
+    error.value = t('connectors.apiKeyRequired')
+    return
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    await addConnection(props.venue.id, {
+      credentials: { ...credentials },
+      environment: (environment.value || null) as ConnectionEnv,
+      scope: scope.value,
+      label: label.value
+    })
+    for (const f of fields) credentials[f.key] = ''
+    label.value = ''
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-3">
+    <!-- Back + identity -->
+    <div class="flex items-center gap-2">
+      <UButton
+        icon="i-lucide-chevron-left"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        square
+        :aria-label="$t('connectors.detail.close')"
+        @click="$emit('back')"
+      />
+      <div
+        class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md"
+        :class="venue.logoUrl ? 'bg-white' : 'bg-elevated'"
+      >
+        <img v-if="venue.logoUrl" :src="venue.logoUrl" :alt="venue.name" class="size-full object-contain p-1">
+        <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
+      </div>
+      <div class="min-w-0">
+        <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
+        <div class="mt-0.5 flex items-center gap-1.5">
+          <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
+          <span class="rounded px-1 py-0.5 text-[9px] font-medium" :class="cap.class">{{ $t(cap.labelKey) }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Facet chips -->
+    <div class="flex flex-wrap gap-1">
+      <span
+        v-for="ac in venue.asset_classes"
+        :key="`ac-${ac}`"
+        class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted"
+      >{{ ac.replace('_', ' ') }}</span>
+      <span
+        v-for="it in venue.instrument_types"
+        :key="`it-${it}`"
+        class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed"
+      >{{ it.replace('_', ' ') }}</span>
+    </div>
+
+    <!-- Connect / status -->
+    <template v-if="!venue.available">
+      <div class="flex items-center gap-1.5 rounded-md bg-elevated px-2 py-1.5 text-xs text-muted">
+        <UIcon name="i-lucide-clock" class="size-3.5" />
+        {{ $t('connectors.detail.comingSoon') }}
+      </div>
+    </template>
+
+    <template v-else>
+      <!-- Keyless venues still serve public market data without any connection. -->
+      <div
+        v-if="!requiresKey"
+        class="flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-1.5 text-xs text-success"
+      >
+        <UIcon name="i-lucide-check" class="size-3.5 shrink-0" />
+        {{ $t('connectors.detail.publicNoKey') }}
+      </div>
+
+      <!-- Venues that collect credentials show the connect/manage UI. For a
+           keyless venue (Binance) this sits alongside the public-data note above:
+           public charts need no key, trading does. -->
+      <template v-if="needsApiKey">
+      <!-- Existing accounts -->
+      <div class="flex flex-col gap-1.5">
+        <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+          {{ $t('connectors.detail.yourConnections') }}
+        </span>
+        <p v-if="!venueConnections.length" class="px-0.5 text-[11px] text-dimmed">
+          {{ $t('connectors.detail.noConnections') }}
+        </p>
+        <div
+          v-for="(c, i) in venueConnections"
+          :key="c.id"
+          class="flex items-start gap-2 rounded-md border border-default px-2 py-1.5"
+        >
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="truncate text-xs font-medium text-highlighted">{{ c.label }}</span>
+              <span
+                v-if="c.environment"
+                class="rounded px-1 py-0.5 text-[9px] font-medium uppercase"
+                :class="c.environment === 'live' ? 'bg-warning/15 text-warning' : 'bg-elevated text-muted'"
+              >{{ c.environment }}</span>
+              <span v-if="i === 0" class="rounded bg-primary/15 px-1 py-0.5 text-[9px] text-primary">
+                {{ $t('connectors.detail.default') }}
+              </span>
+            </div>
+            <!-- Accounts this credential reaches. >1 -> click to set the default. -->
+            <div v-if="c.accounts?.length" class="mt-1 flex flex-col gap-0.5">
+              <button
+                v-for="a in c.accounts"
+                :key="a.id"
+                type="button"
+                class="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left"
+                :class="c.accounts.length > 1 ? 'hover:bg-elevated' : 'cursor-default'"
+                :disabled="c.accounts.length <= 1"
+                :title="c.accounts.length > 1 ? $t('connectors.detail.setDefaultAccount') : undefined"
+                @click="setDefaultAccount(c.id, a.id)"
+              >
+                <UIcon
+                  :name="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
+                  class="size-3 shrink-0"
+                  :class="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'text-primary' : 'text-dimmed'"
+                />
+                <span class="truncate text-[10px] text-muted">{{ a.label || a.id }}</span>
+                <span v-if="a.label && a.label !== a.id" class="truncate text-[9px] text-dimmed">{{ a.id }}</span>
+                <span v-if="a.currency" class="ml-auto shrink-0 text-[9px] text-dimmed">{{ a.currency }}</span>
+              </button>
+            </div>
+          </div>
+          <UButton
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('connectors.detail.remove')"
+            @click="removeConnection(c.id)"
+          />
+        </div>
+      </div>
+
+      <!-- Add connection form -->
+      <div class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
+        <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.addConnection') }}</span>
+        <template v-for="f in fields" :key="f.key">
+          <USelect
+            v-if="f.type === 'select'"
+            v-model="credentials[f.key]"
+            :items="(f.options ?? []).map((o) => ({ label: o.label, value: o.value }))"
+            size="xs"
+            class="w-full"
+          />
+          <UInput
+            v-else
+            v-model="credentials[f.key]"
+            :type="f.type === 'password' ? 'password' : 'text'"
+            autocomplete="off"
+            :placeholder="f.placeholder || f.label"
+            size="xs"
+            class="w-full"
+          />
+        </template>
+
+        <USelect
+          v-if="envItems.length"
+          v-model="environment"
+          :items="envItems"
+          size="xs"
+          class="w-full"
+        />
+        <USelect
+          v-if="scopeItems.length > 1"
+          v-model="scope"
+          :items="scopeItems"
+          size="xs"
+          class="w-full"
+        />
+        <UInput
+          v-model="label"
+          :placeholder="$t('connectors.detail.labelPlaceholder')"
+          size="xs"
+          class="w-full"
+        />
+
+        <UButton
+          :label="$t('connectors.detail.addConnection')"
+          icon="i-lucide-plus"
+          color="primary"
+          size="xs"
+          class="self-start"
+          :loading="busy"
+          @click="onAdd"
+        />
+        <p v-if="error" class="text-[11px] text-error">{{ error }}</p>
+      </div>
+
+      <!-- Browser-direct routing — only venues whose CORS allows it expose this.
+           Off = calls go through the Nexow server; on = straight from this
+           browser. Takes effect on the next request, no reload. -->
+      <div
+        v-if="supportsDirect(venue.id)"
+        class="flex items-start gap-2 rounded-lg border border-default p-2"
+      >
+        <div class="min-w-0 flex-1">
+          <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.directTitle') }}</span>
+          <p class="mt-0.5 text-[11px] text-dimmed">{{ $t('connectors.detail.directHint') }}</p>
+        </div>
+        <USwitch v-model="directConnect" size="sm" :aria-label="$t('connectors.detail.directTitle')" />
+      </div>
+      </template>
+    </template>
+
+    <!-- Documentation -->
+    <div v-if="docText" class="border-t border-default pt-2">
+      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        {{ $t('connectors.detail.documentation') }}
+      </span>
+      <ConnectionsMarkdownView :source="docText" class="mt-1" />
+    </div>
+  </div>
+</template>

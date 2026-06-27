@@ -35,12 +35,18 @@ function fakeBody(chunks: string[]) {
 
 /** A fake messages.stream() result: replays text deltas, then resolves. */
 function fakeStream(deltas: string[]) {
+  return fakeTurn(deltas, [{ type: 'text', text: deltas.join('') }])
+}
+
+/** A fake turn with explicit final content (e.g. a tool_use block to drive the
+ *  loop into another round). Deltas replay during finalMessage, as the SDK does. */
+function fakeTurn(deltas: string[], content: unknown[]) {
   const handlers: Record<string, (d: string) => void> = {}
   return {
     on(event: string, cb: (d: string) => void) { handlers[event] = cb; return this },
     async finalMessage() {
       for (const d of deltas) handlers.text?.(d)
-      return { content: [{ type: 'text', text: deltas.join('') }] }
+      return { content }
     }
   }
 }
@@ -83,6 +89,24 @@ describe('streamCompletion — platform mode', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'boom' })))
     await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow('boom')
   })
+
+  it('keeps only the final turn when the proxy emits a turn-reset marker (tool loop)', async () => {
+    // A server-run tool loop separates a stray tool-turn line from the final code
+    // with \f; the transport must discard everything up to the last one.
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      body: fakeBody(['(fetching the order doc)', '\f', 'export ', 'async function render(){}']),
+      text: async () => ''
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const seen: string[] = []
+
+    const result = await streamCompletion({ ...baseOpts, onText: (f) => seen.push(f) })
+
+    expect(result).toBe('export async function render(){}')
+    expect(seen[seen.length - 1]).toBe('export async function render(){}')
+    expect(result).not.toContain('fetching the order doc')
+  })
 })
 
 describe('streamCompletion — private mode', () => {
@@ -111,6 +135,30 @@ describe('streamCompletion — private mode', () => {
     h.state.mode = 'private'
     h.state.apiKey = ''
     await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow(/API key/i)
+  })
+
+  it('runs the retrieval tool loop in-browser, executing tools locally, never calling fetch', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    // Round 1: the model asks for a doc. Round 2: it emits the code.
+    h.streamFn
+      .mockReturnValueOnce(
+        fakeTurn([], [{ type: 'tool_use', id: 'tu1', name: 'get_venue_doc', input: { path: 'oanda/OANDA.md' } }])
+      )
+      .mockReturnValueOnce(fakeTurn(['export ', 'function render(){}'], [{ type: 'text', text: 'x' }]))
+    const executeTool = vi.fn(async () => 'DOC BODY')
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const tools = [
+      { name: 'get_venue_doc', description: 'd', input_schema: { type: 'object' as const, properties: {} } }
+    ]
+
+    const result = await streamCompletion({ ...baseOpts, tools, executeTool, onText: () => {} })
+
+    expect(result).toBe('export function render(){}') // final turn only
+    expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/OANDA.md' })
+    expect(h.streamFn).toHaveBeenCalledTimes(2) // tool round-trip + final
+    expect(fetchMock).not.toHaveBeenCalled() // key never left the browser
   })
 })
 
