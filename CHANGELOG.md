@@ -2,6 +2,46 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.1.0-dev.2](https://github.com/nexow-ai/nexow/compare/v0.1.0-dev.1...v0.1.0-dev.2) (2026-06-27)
+
+
+### Bug Fixes
+
+* **vite:** add @anthropic-ai/sdk to optimizeDeps ([ae81aa5](https://github.com/nexow-ai/nexow/commit/ae81aa50ad85685a6c5b1d317fc706390dc4f11e))
+* **workspaces:** unify persisted state and add rail auto-hide ([afbd909](https://github.com/nexow-ai/nexow/commit/afbd909a95853dfab39af51a3e75cae62f77fc2f))
+
+
+### Features
+
+* **codegen:** add widget tool loop for on-demand doc retrieval ([a5e25b2](https://github.com/nexow-ai/nexow/commit/a5e25b2ab852f1e10b19a99e9766a7a74251caea))
+* **codegen:** expose connection docs as Nitro server assets ([5d9690d](https://github.com/nexow-ai/nexow/commit/5d9690dbd917e5830c0dac7f14c3a78c5f0cffd3))
+* **codegen:** lint-then-repair pass for hallucinated provider ids ([41c98ca](https://github.com/nexow-ai/nexow/commit/41c98caa691f1975b8fc3640fa97ff56adaecfe9))
+* **codegen:** structured provider capability cards for generation prompt ([3d365a9](https://github.com/nexow-ai/nexow/commit/3d365a93b5e504bfaab9c81bc22b92e6677c37b0))
+* **codegen:** wire get_venue_doc tool into generation pipeline ([50b09ad](https://github.com/nexow-ai/nexow/commit/50b09ad9668d3281ce7f590853a6479032bd7792))
+* **connections:** add capability facet and update catalog UI ([c1a3225](https://github.com/nexow-ai/nexow/commit/c1a32258703346b1523dff97ebb4b1e2dfbe2954))
+* **connections:** add venue logos ([c8049ee](https://github.com/nexow-ai/nexow/commit/c8049eed01d0e5c43149c7d313ff23ab1a84f4e0))
+* **connections:** enrich venue catalog with status, scope and auth metadata ([1cd9cb9](https://github.com/nexow-ai/nexow/commit/1cd9cb90b9fef48f99867c2d0b098a3eed93a047))
+* **connections:** multi-account connection model with catalog UI ([3ef67cf](https://github.com/nexow-ai/nexow/commit/3ef67cf56eccdc434900e213a8695cc4ceb99ca2))
+* **connections:** multi-account model with sub-account discovery ([4f4b362](https://github.com/nexow-ai/nexow/commit/4f4b3628f3724a025bf3dc04304c474a31938684))
+* **connectors:** add Alpaca broker proxy and promote to available ([82a1ab9](https://github.com/nexow-ai/nexow/commit/82a1ab924ce1d697184d95dff52daed3131725e9))
+* **connectors:** add Alpha Vantage data provider ([3099c1d](https://github.com/nexow-ai/nexow/commit/3099c1d895cad22b59b2f8030ece666b6060071d))
+* **connectors:** add Binance trading adapter with spot and USD-M futures ([137d49f](https://github.com/nexow-ai/nexow/commit/137d49f9272628f3ab524bd93670029768902b0d))
+* **connectors:** add browser-direct toggle to venue detail UI ([3357d84](https://github.com/nexow-ai/nexow/commit/3357d84547924f95e095a3e08c94c4490f768988))
+* **connectors:** flag-gated browser-direct transport for venues ([9e8b8e8](https://github.com/nexow-ai/nexow/commit/9e8b8e809faa49ebe7b909d7563a229509d6778c))
+* **header:** add auto-hide toggle with top-edge reveal ([a39f234](https://github.com/nexow-ai/nexow/commit/a39f2347c3e41cb470f932c50c457f618e172fbb))
+* **i18n:** add workspace icon and toolbar sidebar translations ([1c4402e](https://github.com/nexow-ai/nexow/commit/1c4402eae80e28ddf78b18b2bd94612022654585))
+* **i18n:** add workspace, header, zoom and catalog translations ([b1afb7e](https://github.com/nexow-ai/nexow/commit/b1afb7ef1fd0d29afe6fa0139fefcea4c3d0620a))
+* **widget:** add content zoom controls ([767187d](https://github.com/nexow-ai/nexow/commit/767187dbc884adb37558d856a2921b4b675f54f1))
+* **widget:** shared generation state survives prompt panel unmount ([f3fa0c9](https://github.com/nexow-ai/nexow/commit/f3fa0c94388d072436c5bb927e48bf8ba575cecf))
+* **workspaces:** add workspace layer with vertical switching ([4da70b6](https://github.com/nexow-ai/nexow/commit/4da70b68cc98871581a8f791d4a0942c6c67b184))
+* **workspaces:** implement rail auto-hide with left-edge reveal ([dd2110f](https://github.com/nexow-ai/nexow/commit/dd2110f485552ecc92357fde4f1556ca55cf7fc6))
+* **workspaces:** wire rail auto-hide template with spacer and trigger strip ([08934d0](https://github.com/nexow-ai/nexow/commit/08934d0ebf1bf50a48c7836d14dcaa0b45d06ad6))
+
+
+### Performance Improvements
+
+* **codegen:** scope venue briefs to prompt-relevant venues ([a374f41](https://github.com/nexow-ai/nexow/commit/a374f416f21b70f34953da2d30a81140404d0e02))
+
 # [0.1.0-dev.1](https://github.com/nexow-ai/nexow/compare/v0.0.0...v0.1.0-dev.1) (2026-06-25)
 
 
