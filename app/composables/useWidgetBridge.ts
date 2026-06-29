@@ -78,7 +78,11 @@ export function useWidgetBridge(opts: {
       stateTimer = null
     }
     if (pendingState) {
-      void setWidgetState(opts.widgetId(), pendingState)
+      // Surface a failed persist (e.g. quota exceeded) instead of dropping the
+      // widget's runtime state silently into an unhandled rejection.
+      setWidgetState(opts.widgetId(), pendingState).catch((err) => {
+        console.warn('[nexow] failed to persist widget state', err)
+      })
       pendingState = null
     }
   }

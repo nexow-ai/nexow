@@ -16,6 +16,7 @@ import {
 import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/utils/widgetDb'
+import { safeLocalSet } from '~/utils/safeStorage'
 
 export interface Widget {
   id: string
@@ -108,6 +109,10 @@ const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
 let persistenceBound = false
+// Trailing-debounce timer for the persist write: a drag/resize mutates the whole
+// workspace tree every frame, and re-serializing + writing localStorage on each
+// one was the main source of drag jank. Collapse a burst into one write.
+let _persistTimer: ReturnType<typeof setTimeout> | null = null
 
 // Snapshot of the top-level layout (free widgets + groups) taken when a resize
 // gesture starts, so every frame's cascade is computed against the gesture's
@@ -394,20 +399,31 @@ export function useDashboards() {
     return true
   }
 
-  // Persist on any change (client only), registered a single time.
+  // Persist on any change (client only), registered a single time. Debounced
+  // (200ms trailing) so a drag/resize burst collapses into one write instead of
+  // re-serializing the whole workspace tree every frame. A pending write is
+  // flushed on tab hide/close so nothing in the debounce window is lost.
   if (import.meta.client && !persistenceBound) {
     persistenceBound = true
+    const flushPersist = () => {
+      if (_persistTimer) {
+        clearTimeout(_persistTimer)
+        _persistTimer = null
+      }
+      safeLocalSet(STORAGE_KEY, JSON.stringify(persisted.value))
+    }
     watch(
       persisted,
       () => {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted.value))
-        } catch {
-          // storage full / unavailable — silently ignore
-        }
+        if (_persistTimer) clearTimeout(_persistTimer)
+        _persistTimer = setTimeout(flushPersist, 200)
       },
       { deep: true }
     )
+    window.addEventListener('beforeunload', flushPersist)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushPersist()
+    })
   }
 
   const activeIndex = computed(() =>
