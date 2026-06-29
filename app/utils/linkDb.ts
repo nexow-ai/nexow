@@ -6,7 +6,7 @@
 // A Link's code carries a full prompt/code version history identical in shape to
 // a widget's (WidgetVersion), so the editor reuses VersionHistory.vue / CodeTab.
 
-import { getDb, newId, type WidgetVersion } from '~/utils/widgetDb'
+import { getDb, newId, pruneVersions, type WidgetVersion } from '~/utils/widgetDb'
 
 /** One prompt/code revision of a Link. Mirrors WidgetVersion so UI is reusable. */
 export type LinkVersion = WidgetVersion
@@ -45,11 +45,17 @@ export async function getLink(id: string): Promise<Link | undefined> {
   return (await getDb()).get(LINK_STORE, id)
 }
 
-/** Links where the widget is either endpoint (source or target). */
+/** Links where the widget is either endpoint (source or target). Uses the v6
+ *  endpoint indexes instead of scanning + filtering the whole store. */
 export async function getLinksForWidget(widgetId: string): Promise<Link[]> {
-  return (await getAllLinks()).filter(
-    (l) => l.sourceWidgetId === widgetId || l.targetWidgetId === widgetId
-  )
+  const database = await getDb()
+  const [src, tgt] = await Promise.all([
+    database.getAllFromIndex(LINK_STORE, 'sourceWidgetId', widgetId) as Promise<Link[]>,
+    database.getAllFromIndex(LINK_STORE, 'targetWidgetId', widgetId) as Promise<Link[]>
+  ])
+  const byId = new Map<string, Link>()
+  for (const l of [...src, ...tgt]) byId.set(l.id, l)
+  return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 /** Create an empty Link (no code yet) between two widgets. */
@@ -76,14 +82,13 @@ export async function addLink(input: {
   return link
 }
 
-/** Append a new code version and make it active. */
+/** Append a new code version and make it active. Atomic read-modify-write so a
+ *  concurrent writer can't clobber it; history is capped like a widget's. */
 export async function addLinkVersion(
   id: string,
   input: { prompt: string; code: string; parentId?: string }
 ): Promise<LinkVersion | null> {
   const database = await getDb()
-  const link: Link | undefined = await database.get(LINK_STORE, id)
-  if (!link) return null
   const version: LinkVersion = {
     id: newId(),
     prompt: input.prompt,
@@ -91,33 +96,41 @@ export async function addLinkVersion(
     createdAt: Date.now(),
     parentId: input.parentId
   }
-  link.versions = [...link.versions, version]
+  const tx = database.transaction(LINK_STORE, 'readwrite')
+  const link = (await tx.store.get(id)) as Link | undefined
+  if (!link) return null
+  link.versions = pruneVersions([...link.versions, version], version.id)
   link.activeVersionId = version.id
   link.updatedAt = Date.now()
-  await database.put(LINK_STORE, link)
+  await tx.store.put(link)
+  await tx.done
   return version
 }
 
 /** Overwrite a version's code in place (no new history entry). */
 export async function updateLinkVersionCode(id: string, versionId: string, code: string): Promise<void> {
   const database = await getDb()
-  const link: Link | undefined = await database.get(LINK_STORE, id)
+  const tx = database.transaction(LINK_STORE, 'readwrite')
+  const link = (await tx.store.get(id)) as Link | undefined
   if (!link) return
   const version = link.versions.find((v) => v.id === versionId)
   if (!version) return
   version.code = code
   link.updatedAt = Date.now()
-  await database.put(LINK_STORE, link)
+  await tx.store.put(link)
+  await tx.done
 }
 
 /** Roll back to a previous version. */
 export async function setActiveLinkVersion(id: string, versionId: string): Promise<void> {
   const database = await getDb()
-  const link: Link | undefined = await database.get(LINK_STORE, id)
+  const tx = database.transaction(LINK_STORE, 'readwrite')
+  const link = (await tx.store.get(id)) as Link | undefined
   if (!link || !link.versions.some((v) => v.id === versionId)) return
   link.activeVersionId = versionId
   link.updatedAt = Date.now()
-  await database.put(LINK_STORE, link)
+  await tx.store.put(link)
+  await tx.done
 }
 
 export async function setLinkEnabled(id: string, enabled: boolean): Promise<void> {
@@ -151,13 +164,15 @@ export async function deleteLink(id: string): Promise<void> {
   await (await getDb()).delete(LINK_STORE, id)
 }
 
-/** Cascade helper (also done inline in widgetDb.deleteWidgetRecord). */
+/** Cascade helper (also done inline in widgetDb.deleteWidgetRecord). Uses the v6
+ *  endpoint indexes and a single transaction. */
 export async function deleteLinksForWidget(widgetId: string): Promise<void> {
   const database = await getDb()
-  const links: Link[] = await database.getAll(LINK_STORE)
-  await Promise.all(
-    links
-      .filter((l) => l.sourceWidgetId === widgetId || l.targetWidgetId === widgetId)
-      .map((l) => database.delete(LINK_STORE, l.id))
-  )
+  const tx = database.transaction(LINK_STORE, 'readwrite')
+  const ids = new Set<IDBValidKey>([
+    ...(await tx.store.index('sourceWidgetId').getAllKeys(widgetId)),
+    ...(await tx.store.index('targetWidgetId').getAllKeys(widgetId))
+  ])
+  for (const id of ids) await tx.store.delete(id)
+  await tx.done
 }

@@ -5,6 +5,7 @@
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
 import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
+import { parseBridgeMessage, type BridgeMessageType } from '~/utils/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/utils/widgetDb'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
@@ -22,7 +23,7 @@ export function useWidgetBridge(opts: {
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
   onLog: (e: WidgetLogEntry) => void
-}): { onMessage(e: MessageEvent): void; clearSubs(): void; dispose(): void } {
+}): { onMessage(e: MessageEvent): void; clearSubs(): void; postTheme(): void; dispose(): void } {
   const { connections, runtimeConnFor } = useConnectors()
   const bus = useWidgetBus()
 
@@ -78,7 +79,11 @@ export function useWidgetBridge(opts: {
       stateTimer = null
     }
     if (pendingState) {
-      void setWidgetState(opts.widgetId(), pendingState)
+      // Surface a failed persist (e.g. quota exceeded) instead of dropping the
+      // widget's runtime state silently into an unhandled rejection.
+      setWidgetState(opts.widgetId(), pendingState).catch((err) => {
+        console.warn('[nexow] failed to persist widget state', err)
+      })
       pendingState = null
     }
   }
@@ -98,10 +103,19 @@ export function useWidgetBridge(opts: {
     opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
   }
 
+  // Push the current theme into the live iframe so a recolor re-skins the running
+  // widget (via ctx.onThemeChange) WITHOUT a rebuild. A no-op before the iframe
+  // exists; the 'ready' handshake's init already carries the latest theme.
+  function postTheme() {
+    post({ type: 'theme:update', theme: opts.theme() })
+  }
+
   // Each handler receives the validated message; the dispatch below picks one by
-  // m.type. This replaces the old if/else ladder while preserving exact behavior
-  // for every message type, including the data:request method branches.
-  const handlers: Record<string, (m: any) => void> = {
+  // m.type. parseBridgeMessage() narrows/validates inbound messages at the seam,
+  // so the map is keyed by the known BridgeMessageType union (a new message type
+  // is a compile-time gap here) and an unknown/foreign message never reaches a
+  // handler. Bodies keep their per-field casts — the seam guard is the win.
+  const handlers: Record<BridgeMessageType, (m: any) => void> = {
     contextmenu(m) {
       const el = opts.iframe()
       const rect = el?.getBoundingClientRect()
@@ -202,13 +216,21 @@ export function useWidgetBridge(opts: {
       try {
         const params = m.params as DataParams
         const { provider, conn } = resolve(params)
-        const unsub = provider.subscribe(params, conn, (candle) =>
-          post({ type: 'data:tick', subId, candle })
+        const unsub = provider.subscribe(
+          params,
+          conn,
+          (candle) => post({ type: 'data:tick', subId, candle }),
+          // A terminal stream error (auth/quota) — surface it the same way an
+          // unresolvable subscribe does so the widget stops waiting silently.
+          (message) => post({ type: 'data:tick', subId, error: message })
         )
         hostSubs.set(subId, unsub)
-      } catch {
-        // Unresolvable subscription (e.g. provider not connected) — history()
-        // already surfaced the error to the widget; nothing to stream.
+      } catch (err) {
+        // Unresolvable subscription (e.g. provider not connected). subscribe() is
+        // fire-and-forget with no reqId to reject, so surface the error as a
+        // subId-keyed error tick — otherwise a subscribe-only widget silently
+        // shows no data and no error (SCALABILITY_FINDINGS #34).
+        post({ type: 'data:tick', subId, error: String((err as { message?: string })?.message ?? err) })
       }
     },
     'data:unsubscribe'(m) {
@@ -222,9 +244,9 @@ export function useWidgetBridge(opts: {
 
   function onMessage(e: MessageEvent) {
     if (e.source !== opts.iframe()?.contentWindow) return
-    const m = e.data
-    if (!m || m.__nexow !== true) return
-    handlers[m.type]?.(m)
+    const m = parseBridgeMessage(e.data)
+    if (!m) return
+    handlers[m.type](m)
   }
 
   // Full teardown on widget unmount: drop subscriptions and deregister from the
@@ -237,5 +259,5 @@ export function useWidgetBridge(opts: {
     bus.unregisterBridge(opts.widgetId())
   }
 
-  return { onMessage, clearSubs, dispose }
+  return { onMessage, clearSubs, postTheme, dispose }
 }

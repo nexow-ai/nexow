@@ -10,7 +10,10 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/utils/widgetContract'
 import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/utils/widgetToolLoop'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/utils/models'
+import { CODEGEN_MAX_TOKENS } from '../../../app/utils/codegenConfig'
 import { loadServerDoc } from '../../utils/connectionDocs'
+import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
 
 interface GenerateBody {
   prompt?: string
@@ -18,6 +21,7 @@ interface GenerateBody {
   history?: { prompt: string }[]
   providers?: GenProvider[]
   docIndex?: { id: string; name: string; paths: string[] }[]
+  model?: string
 }
 
 // Mirror of the client cap (useWidgetAI) so a doc reads the same length whichever
@@ -40,6 +44,18 @@ export default defineEventHandler(async (event) => {
   if (!prompt) {
     throw createError({ statusCode: 400, statusMessage: 'Missing prompt' })
   }
+
+  // Per-field size caps: reject a single oversized field that slipped under the
+  // middleware's total byte cap before it inflates the (key-spending) Opus call.
+  const violation = validateWidgetGenerateBody(body)
+  if (violation) {
+    throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
+  }
+
+  // Honor the user's model choice (platform mode forwards it); fall back to the
+  // default and reject anything not in our allow-list so the body can't pin an
+  // arbitrary/expensive model.
+  const model = body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
 
   const client = new Anthropic({ apiKey })
   const userContent = buildGenerationPrompt({
@@ -67,6 +83,13 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')
   setHeader(event, 'cache-control', 'no-cache, no-transform')
 
+  // Abort the Anthropic call when the consumer goes away (ReadableStream.cancel,
+  // fired on browser disconnect) or after an overall timeout, so an abandoned or
+  // stalled generation can't keep burning tokens with no reader.
+  const ac = new AbortController()
+  let cancelled = false
+  const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
+
   const encoder = new TextEncoder()
   return new ReadableStream({
     async start(controller) {
@@ -76,20 +99,30 @@ export default defineEventHandler(async (event) => {
         // final code. A turn-reset marker separates turns as a safety net.
         await runWidgetToolLoop({
           client: client as never,
-          model: 'claude-opus-4-8',
-          maxTokens: 64000,
+          model,
+          maxTokens: CODEGEN_MAX_TOKENS,
           thinking: true,
           system: WIDGET_CONTRACT_PROMPT,
           userContent,
           tools: hasDocs ? WIDGET_DOC_TOOLS : [],
           executeTool,
+          signal: ac.signal,
           onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
           onDelta: (delta) => controller.enqueue(encoder.encode(delta))
         })
         controller.close()
       } catch (err) {
-        controller.error(err)
+        // On a client-disconnect cancel the stream is already torn down, so only
+        // surface the error (timeout / upstream failure) when we're still live.
+        if (!cancelled) controller.error(err)
+      } finally {
+        clearTimeout(timeout)
       }
+    },
+    cancel() {
+      cancelled = true
+      clearTimeout(timeout)
+      ac.abort()
     }
   })
 })

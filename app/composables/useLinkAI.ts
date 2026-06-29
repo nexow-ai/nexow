@@ -5,6 +5,7 @@
 import { ref } from 'vue'
 import { sanitizeCode } from '~/composables/useWidgetAI'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/utils/linkContract'
+import { CODEGEN_MAX_TOKENS } from '~/utils/codegenConfig'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
 import { useApiKey } from '~/composables/useApiKey'
 
@@ -36,7 +37,7 @@ export function useLinkAI() {
     try {
       const raw = await streamCompletion({
         model: model.value,
-        maxTokens: 64000,
+        maxTokens: CODEGEN_MAX_TOKENS,
         thinking: true,
         system: LINK_CONTRACT_PROMPT,
         userContent: buildLinkPrompt({

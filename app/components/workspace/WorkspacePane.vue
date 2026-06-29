@@ -4,7 +4,11 @@ import type { Workspace } from '~/composables/useDashboards'
 // One workspace pane = the horizontal track of that workspace's screens, sliding
 // like OS workspaces (unchanged from the previous single-track app.vue layout).
 // The vertical workspace slide lives one level up in app.vue.
-const props = defineProps<{ workspace: Workspace }>()
+const props = withDefaults(defineProps<{ workspace: Workspace; active?: boolean }>(), { active: true })
+
+// Tell descendant widgets whether this pane is the visible workspace, so off-screen
+// panes render placeholders instead of live iframes (SCALABILITY_FINDINGS #13).
+provideWidgetsActive(computed(() => props.active))
 
 const count = computed(() => props.workspace.dashboards.length)
 const activeIndex = computed(() =>

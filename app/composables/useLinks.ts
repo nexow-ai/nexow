@@ -28,6 +28,7 @@ function recordActiveCode(rec: WidgetRecord | undefined): string {
 
 export function useLinks() {
   const links = useState<Link[]>('nexow-links', () => [])
+  const linkLogs = useLinkLogs()
   // One AI instance per composable use; the editing panel reads these for its
   // live streaming preview. The hub's use of this composable ignores them.
   const { generate: generateCode, generateTitle, generating, streamedCode, error } = useLinkAI()
@@ -132,6 +133,7 @@ export function useLinks() {
 
   async function remove(id: string) {
     await deleteLink(id)
+    linkLogs.remove(id) // drop the deleted link's log bucket (#50)
     await load()
   }
 

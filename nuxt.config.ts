@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import pkg from './package.json'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -45,7 +46,13 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     // Override with NUXT_ANTHROPIC_API_KEY in the environment.
-    anthropicApiKey: ''
+    anthropicApiKey: '',
+    public: {
+      // Surfaced in Settings → General. Sourced straight from package.json (kept
+      // in sync by semantic-release alongside CHANGELOG.md), so the version shown
+      // in the UI always matches the released build — nothing to bump by hand.
+      appVersion: pkg.version
+    }
   },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },

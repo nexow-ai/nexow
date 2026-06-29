@@ -43,7 +43,13 @@ export function useWidgetLogs(): {
     logs.value.push(entry)
     // Cap retained history so a chatty widget can't grow the array unbounded.
     if (logs.value.length > 500) logs.value.splice(0, logs.value.length - 500)
-    if (!persistTimer) persistTimer = setTimeout(flushLogs, 800)
+    // Logs are ephemeral/non-critical, so a failed flush just warns (no toast) —
+    // but it must still be caught so the fire-and-forget timer can't leak an
+    // unhandled promise rejection on a quota error.
+    if (!persistTimer)
+      persistTimer = setTimeout(() => {
+        void flushLogs().catch((err) => console.warn('[nexow] widget log flush failed', err))
+      }, 800)
   }
 
   async function clearLogs() {

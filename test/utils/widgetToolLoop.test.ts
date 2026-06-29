@@ -124,3 +124,63 @@ describe('runWidgetToolLoop', () => {
     expect(out).toBe('…') // last turn's text, not empty
   })
 })
+
+// A fake client that also records the second (options) argument, so we can assert
+// the AbortSignal the server route threads in reaches messages.stream().
+function fakeClientWithOpts(turns: { text: string[]; content?: unknown[] }[]) {
+  const optsSeen: ({ signal?: AbortSignal } | undefined)[] = []
+  let i = 0
+  const client = {
+    messages: {
+      stream(_args: Record<string, unknown>, options?: { signal?: AbortSignal }) {
+        optsSeen.push(options)
+        const turn = turns[i++] ?? { text: [], content: [] }
+        return {
+          on(event: 'text', cb: (d: string) => void) {
+            if (event === 'text') for (const d of turn.text) cb(d)
+            return this
+          },
+          finalMessage: async () => ({ content: turn.content ?? [] })
+        }
+      }
+    }
+  } as unknown as AnthropicLike
+  return { client, optsSeen }
+}
+
+describe('runWidgetToolLoop abort handling', () => {
+  const base = { model: 'm', maxTokens: 100, system: 'sys', userContent: 'go', tools: WIDGET_DOC_TOOLS }
+
+  it('threads the AbortSignal into messages.stream() as the options arg', async () => {
+    const { client, optsSeen } = fakeClientWithOpts([{ text: ['code'] }])
+    const ac = new AbortController()
+    await runWidgetToolLoop({ ...base, client, signal: ac.signal, executeTool: async () => '', onDelta: () => {} })
+    expect(optsSeen[0]).toEqual({ signal: ac.signal })
+  })
+
+  it('passes no options arg when no signal is given (back-compat)', async () => {
+    const { client, optsSeen } = fakeClientWithOpts([{ text: ['code'] }])
+    await runWidgetToolLoop({ ...base, client, executeTool: async () => '', onDelta: () => {} })
+    expect(optsSeen[0]).toBeUndefined()
+  })
+
+  it('throws before opening another turn once the signal is aborted', async () => {
+    // Round 1 requests a tool; abort fires before round 2 would start.
+    const toolTurn = { text: ['…'], content: [{ type: 'tool_use', id: 'tu', name: 'get_venue_doc', input: { path: 'x' } }] }
+    const { client, optsSeen } = fakeClientWithOpts([toolTurn, { text: ['never'] }])
+    const ac = new AbortController()
+    await expect(
+      runWidgetToolLoop({
+        ...base,
+        client,
+        signal: ac.signal,
+        executeTool: async () => {
+          ac.abort() // consumer disconnected mid tool-turn
+          return 'doc'
+        },
+        onDelta: () => {}
+      })
+    ).rejects.toThrow('aborted')
+    expect(optsSeen).toHaveLength(1) // round 2 never opened
+  })
+})

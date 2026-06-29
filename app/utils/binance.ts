@@ -4,6 +4,7 @@
 // — never import that here.
 
 import type { OrderParams, OrderResult } from './widgetContract'
+import { numOr } from './num'
 
 /** Which Binance market a connection account targets. A connection discovers one
  *  account per reachable market; the widget picks via the `account` param. */
@@ -92,22 +93,22 @@ export interface BinanceOrderResponse {
 /** Average fill price: futures returns `avgPrice`; spot returns per-fill prices
  *  (or `cummulativeQuoteQty / executedQty`). Undefined when not yet filled. */
 function avgFillPrice(res: BinanceOrderResponse): number | undefined {
-  const avg = Number(res.avgPrice ?? 0)
+  const avg = numOr(res.avgPrice, 0)
   if (avg > 0) return avg
   const fills = res.fills ?? []
   if (fills.length) {
     let notional = 0
     let qty = 0
     for (const f of fills) {
-      const p = Number(f.price ?? 0)
-      const q = Number(f.qty ?? 0)
+      const p = numOr(f.price, 0)
+      const q = numOr(f.qty, 0)
       notional += p * q
       qty += q
     }
     if (qty > 0) return notional / qty
   }
-  const exec = Number(res.executedQty ?? 0)
-  const quote = Number(res.cummulativeQuoteQty ?? 0)
+  const exec = numOr(res.executedQty, 0)
+  const quote = numOr(res.cummulativeQuoteQty, 0)
   if (exec > 0 && quote > 0) return quote / exec
   return undefined
 }
@@ -115,7 +116,7 @@ function avgFillPrice(res: BinanceOrderResponse): number | undefined {
 /** Map a Binance order / cancel / close response to the normalized OrderResult.
  *  Units are signed by side (BUY positive, SELL negative). */
 export function mapBinanceOrderResult(res: BinanceOrderResponse): OrderResult {
-  const filled = Number(res.executedQty ?? 0) || Number(res.origQty ?? 0)
+  const filled = numOr(res.executedQty, 0) || numOr(res.origQty, 0)
   const signed = res.side === 'SELL' ? -filled : filled
   return {
     provider: 'binance',

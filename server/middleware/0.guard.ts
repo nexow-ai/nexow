@@ -1,0 +1,119 @@
+// Server-boundary hardening for the AI codegen + connector proxy routes.
+//
+// Those routes are otherwise open: the codegen routes spend the operator's
+// server-side Anthropic key (Opus, up to 64k tokens) on any POST, and the
+// connector proxies relay traffic to external venues from the deployment's shared
+// egress IP. This middleware is the thin, auth-independent first line of defence:
+//
+//   0. a hard off-switch for platform-mode codegen (codegen + title — the routes
+//      that spend the OPERATOR'S key). While real auth is deferred, the client
+//      defaults to private/BYOK mode and these routes must never spend the
+//      operator's budget for an anonymous caller. They return 503 unless explicitly
+//      enabled with NEXOW_PLATFORM_CODEGEN — so the no-auth, fully-local promise
+//      holds even if a stale client or a direct POST lands in platform mode.
+//   1. an optional shared-secret gate on the key-spending routes (codegen + title,
+//      opt-in via NUXT_CODEGEN_SECRET) so they can be fenced off when enabled;
+//   2. a coarse per-IP rate limit (XFF honored only behind a trusted proxy, via
+//      NEXOW_TRUST_PROXY);
+//   3. a required, capped request-body size (411 if no Content-Length, 413 if over).
+//
+// The connector proxies are BYOK (caller's own venue keys, no operator spend) and
+// are intentionally NOT behind the off-switch — they stay available so a fully-local
+// user can still reach CORS-blocked venues that have no browser-direct path.
+//
+// Per-field caps and the streaming abort/timeout live in the routes themselves
+// (validate*Body() + AbortController). Real session auth and per-account token
+// budgets are the deferred phase two. See SCALABILITY_FINDINGS.md #1-4, #7.
+//
+// The `0.` prefix orders this ahead of any future middleware so the guard runs
+// first.
+
+import { guardScope, MAX_BODY_BYTES, RATE_RULES, type GuardScope } from '../utils/requestGuards'
+import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../utils/rateLimit'
+
+// In-memory, per-process store keyed by `${scope}:${ip}`. Coarse by design and
+// adequate for a single-instance deployment; swap for a shared store when running
+// multiple instances.
+const rateStore = new Map<string, RateLimitState>()
+
+function intEnv(name: string, fallback: number): number {
+  const raw = process.env[name]
+  const n = raw ? Number.parseInt(raw, 10) : Number.NaN
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+function boolEnv(name: string): boolean {
+  return ['1', 'true', 'yes'].includes((process.env[name] || '').trim().toLowerCase())
+}
+
+const RPM_ENV: Record<GuardScope, string> = {
+  codegen: 'NEXOW_CODEGEN_RPM',
+  title: 'NEXOW_TITLE_RPM',
+  connector: 'NEXOW_CONNECTOR_RPM',
+  community: 'NEXOW_COMMUNITY_RPM'
+}
+
+function ruleFor(scope: GuardScope) {
+  const base = RATE_RULES[scope]
+  return { limit: intEnv(RPM_ENV[scope], base.limit), windowMs: base.windowMs }
+}
+
+export default defineEventHandler((event) => {
+  const scope = guardScope(event.path || '')
+  if (!scope) return
+
+  // Only body-bearing POSTs are guarded. All guarded routes are POST-only, so
+  // skipping other methods avoids 401'ing a CORS preflight (OPTIONS can't carry
+  // the secret header) and leaves method handling to the route itself.
+  if (event.method !== 'POST') return
+
+  // 0 + 1. Gates for the key-spending routes (codegen + title — both spend the
+  //    operator's Anthropic key).
+  if (scope === 'codegen' || scope === 'title') {
+    // 0. Hard off-switch. With auth deferred the client runs in private/BYOK mode;
+    //    platform-mode codegen is unavailable until an operator opts in, so an
+    //    anonymous caller can never drain the operator's budget. 503 = the
+    //    capability isn't offered (client should use private mode).
+    if (!boolEnv('NEXOW_PLATFORM_CODEGEN')) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Platform mode is unavailable — use private mode (add your own Anthropic key)'
+      })
+    }
+    // 1. Shared-secret gate. Opt-in: once platform codegen is enabled this lets an
+    //    operator additionally fence the key-spending routes off behind a header.
+    const secret = process.env.NUXT_CODEGEN_SECRET
+    if (secret && getRequestHeader(event, 'x-nexow-codegen-secret') !== secret) {
+      throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
+    }
+  }
+
+  // 2. Per-IP rate limit. X-Forwarded-For is honored ONLY when NEXOW_TRUST_PROXY
+  //    is set, because a client can spoof XFF to mint a fresh bucket per request
+  //    and defeat the limit. Enable it only when a trusted reverse proxy rewrites
+  //    the header; on a bare origin we fall back to the socket address.
+  const now = Date.now()
+  if (rateStore.size > 10_000) pruneRateLimit(rateStore, now)
+  const ip = getRequestIP(event, { xForwardedFor: boolEnv('NEXOW_TRUST_PROXY') }) || 'unknown'
+  const rule = ruleFor(scope)
+  const rl = hitRateLimit(rateStore, `${scope}:${ip}`, rule.limit, rule.windowMs, now)
+  setResponseHeader(event, 'x-ratelimit-limit', String(rule.limit))
+  setResponseHeader(event, 'x-ratelimit-remaining', String(rl.remaining))
+  if (!rl.allowed) {
+    setResponseHeader(event, 'retry-after', rl.retryAfter)
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests' })
+  }
+
+  // 3. Body-size cap. A guarded POST must declare a Content-Length (411 if it's
+  //    missing or non-numeric) so a chunked / length-stripped body can't slip past
+  //    the cap and be buffered unbounded; over-cap is 413. The routes additionally
+  //    enforce per-field caps on the parsed body (defends against a lying length).
+  const cl = getRequestHeader(event, 'content-length')
+  const declared = cl === undefined ? Number.NaN : Number(cl)
+  if (!Number.isFinite(declared)) {
+    throw createError({ statusCode: 411, statusMessage: 'Length Required' })
+  }
+  if (declared > MAX_BODY_BYTES[scope]) {
+    throw createError({ statusCode: 413, statusMessage: 'Request body too large' })
+  }
+})

@@ -162,6 +162,12 @@ describe('POST /api/widgets/generate', () => {
     expect(streamFn).not.toHaveBeenCalled()
   })
 
+  it('rejects with 413 when a field exceeds its size cap', async () => {
+    bodyToReturn = { prompt: 'x'.repeat(16_001) } // over FIELD_CAPS.prompt
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 413 })
+    expect(streamFn).not.toHaveBeenCalled() // never reaches the Anthropic call
+  })
+
   it('builds the generation request and streams Anthropic text deltas back', async () => {
     bodyToReturn = {
       prompt: 'a candlestick chart for ETH',
@@ -189,11 +195,14 @@ describe('POST /api/widgets/generate', () => {
     // Request carries the contract as the system prompt + the built user message.
     const args = streamState.streamArgs as {
       model: string
-      system: string
+      system: { type: string; text: string; cache_control: { type: string } }[]
       messages: { role: string; content: string }[]
     }
     expect(args.model).toBe('claude-opus-4-8')
-    expect(args.system).toBe(WIDGET_CONTRACT_PROMPT)
+    // System is a cache-controlled content block (prompt caching, #37).
+    expect(args.system).toEqual([
+      { type: 'text', text: WIDGET_CONTRACT_PROMPT, cache_control: { type: 'ephemeral' } }
+    ])
     expect(args.messages[0]!.role).toBe('user')
     // buildGenerationPrompt output: provider capability card + the new request.
     expect(args.messages[0]!.content).toContain('oanda (OANDA) — CONNECTED')

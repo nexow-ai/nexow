@@ -42,6 +42,11 @@ const { saveWidgetToLibrary } = useWidgetLibrary()
 const code = useWidgetCode()
 const activeCode = code.activeCode
 
+// False when this widget's workspace is off-screen — render a placeholder instead
+// of mounting the heavy sandboxed iframe runtime (SCALABILITY_FINDINGS #13). On
+// reactivation the runtime mounts and restores persisted state via the bridge.
+const widgetsActive = useWidgetsActive()
+
 // Locking forces the widget back to its running view, so unlocking later doesn't
 // drop the user straight into the prompt editor they were in when they locked.
 watch(
@@ -155,7 +160,7 @@ watch(
       @link-generated="view.set(widget.id, 'ui')"
     />
     <DashboardWidgetRuntime
-      v-else-if="activeCode"
+      v-else-if="activeCode && widgetsActive"
       :code="activeCode"
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
@@ -163,6 +168,14 @@ watch(
       @dblclick="emit('requestMaximize')"
       @log="onLog"
     />
+    <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.
+         Only briefly visible during the workspace slide before it activates. -->
+    <div
+      v-else-if="activeCode"
+      class="pointer-events-none flex h-full w-full items-center justify-center text-dimmed"
+    >
+      <UIcon name="i-lucide-layout-dashboard" class="size-5 opacity-30" />
+    </div>
     <button
       v-else
       :disabled="isLocked"

@@ -148,24 +148,38 @@ describe('lintWidgetCode', () => {
     { id: 'oanda', name: 'OANDA', connected: false }
   ]
 
+  // Snippets include a render export so these cases isolate the provider lint.
+  const r = (body: string) => `export async function render(ctx){ ${body} }`
+
   it('passes code that targets a known provider', () => {
-    expect(lintWidgetCode("ctx.data.history({ symbol: 'BTCUSDT', provider: 'binance' })", providers)).toEqual([])
+    expect(lintWidgetCode(r("ctx.data.history({ symbol: 'BTCUSDT', provider: 'binance' })"), providers)).toEqual([])
   })
 
   it('allows a known-but-not-connected provider (graceful "Connect X")', () => {
-    expect(lintWidgetCode("ctx.data.history({ provider: 'oanda' })", providers)).toEqual([])
+    expect(lintWidgetCode(r("ctx.data.history({ provider: 'oanda' })"), providers)).toEqual([])
   })
 
   it('flags a provider with no adapter and lists the available ids', () => {
-    const issues = lintWidgetCode("ctx.data.history({ provider: 'coinbase' })", providers)
+    const issues = lintWidgetCode(r("ctx.data.history({ provider: 'coinbase' })"), providers)
     expect(issues).toHaveLength(1)
     expect(issues[0]).toContain("'coinbase'")
     expect(issues[0]).toContain('binance, oanda')
   })
 
   it('no-ops without providers or without any provider reference', () => {
-    expect(lintWidgetCode("ctx.data.history({ provider: 'coinbase' })", [])).toEqual([])
-    expect(lintWidgetCode("ctx.data.history({ symbol: 'BTCUSDT' })", providers)).toEqual([])
+    expect(lintWidgetCode(r("ctx.data.history({ provider: 'coinbase' })"), [])).toEqual([])
+    expect(lintWidgetCode(r("ctx.data.history({ symbol: 'BTCUSDT' })"), providers)).toEqual([])
+  })
+
+  it('flags code with no render export (the most common hard-fail)', () => {
+    const issues = lintWidgetCode("ctx.data.history({ provider: 'binance' })", providers)
+    expect(issues.some((i) => i.includes('render'))).toBe(true)
+  })
+
+  it('accepts every export form of render', () => {
+    expect(lintWidgetCode('export function render(ctx){}', providers)).toEqual([])
+    expect(lintWidgetCode('export const render = (ctx) => {}', providers)).toEqual([])
+    expect(lintWidgetCode('const render = (ctx) => {}; export { render }', providers)).toEqual([])
   })
 })
 

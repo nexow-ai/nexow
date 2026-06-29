@@ -28,20 +28,20 @@ beforeEach(() => {
 })
 
 describe('useApiKey', () => {
-  it('defaults to platform mode and persists mode changes to localStorage', async () => {
+  it('defaults to private mode (no-auth, no operator spend) and persists mode changes', async () => {
     const { useApiKey } = await freshModule()
     const api = useApiKey()
-    expect(api.mode.value).toBe('platform')
-
-    api.setMode('private')
     expect(api.mode.value).toBe('private')
-    expect(localStorage.getItem('nexow-ai-mode')).toBe('private')
+
+    api.setMode('platform')
+    expect(api.mode.value).toBe('platform')
+    expect(localStorage.getItem('nexow-ai-mode')).toBe('platform')
   })
 
   it('restores a previously saved mode on first use', async () => {
-    localStorage.setItem('nexow-ai-mode', 'private')
+    localStorage.setItem('nexow-ai-mode', 'platform')
     const { useApiKey } = await freshModule()
-    expect(useApiKey().mode.value).toBe('private')
+    expect(useApiKey().mode.value).toBe('platform')
   })
 
   it('defaults to Opus and persists valid model changes, ignoring unknown ids', async () => {

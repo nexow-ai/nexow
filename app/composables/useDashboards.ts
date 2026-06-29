@@ -1,7 +1,10 @@
 import {
   getWidgetRecord,
   createWidgetRecord,
+  snapshotWidgetForRecycle,
+  restoreWidgetFromRecycle,
   type LibraryEntry,
+  type RecycledWidget,
   type WidgetVersion
 } from '~/utils/widgetDb'
 import {
@@ -16,6 +19,7 @@ import {
 import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/utils/widgetDb'
+import { safeLocalSet } from '~/utils/safeStorage'
 
 export interface Widget {
   id: string
@@ -108,6 +112,10 @@ const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
 let persistenceBound = false
+// Trailing-debounce timer for the persist write: a drag/resize mutates the whole
+// workspace tree every frame, and re-serializing + writing localStorage on each
+// one was the main source of drag jank. Collapse a burst into one write.
+let _persistTimer: ReturnType<typeof setTimeout> | null = null
 
 // Snapshot of the top-level layout (free widgets + groups) taken when a resize
 // gesture starts, so every frame's cascade is computed against the gesture's
@@ -129,6 +137,11 @@ const _redoStack: string[] = []
 let _inGesture = false
 let _gestureSnap: string | null = null
 const _MAX_UNDO = 50
+// Recycle bin: a removed widget's full IDB state (code/versions + runtime state +
+// links), captured before deletion so an undo can restore the data, not just the
+// layout box (SCALABILITY_FINDINGS #39). Bounded; in-memory, session-scoped.
+const _recycleBin = new Map<string, RecycledWidget>()
+const _MAX_RECYCLE = 100
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
@@ -231,13 +244,35 @@ function createWorkspace(name: string): Workspace {
   return { id: uid(), name, dashboards: [first], activeDashboardId: first.id }
 }
 
-interface PersistedState {
+// Bump when the persisted shape changes structurally and add a migrate() step
+// below. The version is embedded in the blob (not just the storage key) so the
+// migration chain has a real input to branch on.
+export const SCHEMA_VERSION = 1
+
+export interface PersistedState {
+  schemaVersion?: number
   workspaces: Workspace[]
   activeWorkspaceId: string
 }
 
+/**
+ * Ordered, version-numbered migration chain. Each case upgrades vN -> vN+1; this
+ * is where future structural changes (renamed/restructured Widget/Group fields)
+ * live, instead of being smuggled into normalize() — which only repairs runtime
+ * invariants, not schema shape. No structural migrations exist yet (v0 and v1 are
+ * the same shape); the scaffold is here so the first one has a defined home
+ * (SCALABILITY_FINDINGS #26, #61).
+ */
+export function migrate(state: PersistedState): PersistedState {
+  const from = state.schemaVersion ?? 0
+  // Apply structural steps in order as the schema grows, e.g.:
+  //   if (from < 2) { /* transform v1 -> v2 */ }
+  if (from < SCHEMA_VERSION) state.schemaVersion = SCHEMA_VERSION
+  return state
+}
+
 /** Guarantee every workspace has ≥1 screen and a valid active screen/workspace. */
-function normalize(state: PersistedState): PersistedState {
+export function normalize(state: PersistedState): PersistedState {
   for (const ws of state.workspaces) {
     if (!ws.dashboards?.length) {
       const d = createDashboard('Screen 1')
@@ -260,10 +295,11 @@ function load(): PersistedState {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedState
-        if (parsed?.workspaces?.length) return normalize(parsed)
+        if (parsed?.workspaces?.length) return normalize(migrate(parsed))
       }
-    } catch {
-      // ignore corrupt storage, fall back to migration / default
+    } catch (err) {
+      // Keep the graceful fallback, but don't let corrupt layout vanish silently.
+      console.warn('[nexow] saved workspace layout was unreadable; falling back to a fresh layout', err)
     }
     // Migration: wrap a legacy flat-dashboards payload into one workspace.
     try {
@@ -279,15 +315,15 @@ function load(): PersistedState {
               ? legacy.activeId
               : legacy.dashboards[0]!.id
           }
-          return { workspaces: [ws], activeWorkspaceId: ws.id }
+          return { schemaVersion: SCHEMA_VERSION, workspaces: [ws], activeWorkspaceId: ws.id }
         }
       }
-    } catch {
-      // ignore corrupt legacy storage
+    } catch (err) {
+      console.warn('[nexow] legacy dashboard layout was unreadable; falling back to a fresh layout', err)
     }
   }
   const ws = createWorkspace('Workspace 1')
-  return { workspaces: [ws], activeWorkspaceId: ws.id }
+  return { schemaVersion: SCHEMA_VERSION, workspaces: [ws], activeWorkspaceId: ws.id }
 }
 
 export function useDashboards() {
@@ -372,10 +408,11 @@ export function useDashboards() {
     _inGesture = false
   }
 
-  function undo(): boolean {
+  async function undo(): Promise<boolean> {
     if (!_undoStack.length) return false
     _redoStack.push(_snap())
     const prev = JSON.parse(_undoStack.pop()!) as PersistedState
+    await restoreMissingRecords(prev)
     workspaces.value = prev.workspaces
     activeWorkspaceId.value = prev.activeWorkspaceId
     undoLen.value = _undoStack.length
@@ -383,10 +420,11 @@ export function useDashboards() {
     return true
   }
 
-  function redo(): boolean {
+  async function redo(): Promise<boolean> {
     if (!_redoStack.length) return false
     _undoStack.push(_snap())
     const next = JSON.parse(_redoStack.pop()!) as PersistedState
+    await restoreMissingRecords(next)
     workspaces.value = next.workspaces
     activeWorkspaceId.value = next.activeWorkspaceId
     undoLen.value = _undoStack.length
@@ -394,20 +432,31 @@ export function useDashboards() {
     return true
   }
 
-  // Persist on any change (client only), registered a single time.
+  // Persist on any change (client only), registered a single time. Debounced
+  // (200ms trailing) so a drag/resize burst collapses into one write instead of
+  // re-serializing the whole workspace tree every frame. A pending write is
+  // flushed on tab hide/close so nothing in the debounce window is lost.
   if (import.meta.client && !persistenceBound) {
     persistenceBound = true
+    const flushPersist = () => {
+      if (_persistTimer) {
+        clearTimeout(_persistTimer)
+        _persistTimer = null
+      }
+      safeLocalSet(STORAGE_KEY, JSON.stringify(persisted.value))
+    }
     watch(
       persisted,
       () => {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted.value))
-        } catch {
-          // storage full / unavailable — silently ignore
-        }
+        if (_persistTimer) clearTimeout(_persistTimer)
+        _persistTimer = setTimeout(flushPersist, 200)
       },
       { deep: true }
     )
+    window.addEventListener('beforeunload', flushPersist)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushPersist()
+    })
   }
 
   const activeIndex = computed(() =>
@@ -558,6 +607,62 @@ export function useDashboards() {
   // member widget records are deleted.
   const { archiveGroup: archiveGroupToLibrary } = useGroupLibrary()
 
+  // In-memory per-widget stores keyed by id; cleared on removal so they don't
+  // retain entries for widgets that no longer exist (SCALABILITY_FINDINGS #49, #50).
+  const widgetView = useWidgetView()
+  const linkLogs = useLinkLogs()
+
+  // Capture a widget's full IDB state into the recycle bin BEFORE archiveWidget
+  // hard-deletes it, so an undo restores code + runtime state + links (not just the
+  // empty layout box). Best-effort — archiving still runs even if the snapshot fails.
+  async function recycleAndArchive(widget: { id: string; title: string }) {
+    try {
+      const snap = await snapshotWidgetForRecycle(widget.id)
+      if (snap) {
+        _recycleBin.set(widget.id, snap)
+        if (_recycleBin.size > _MAX_RECYCLE) {
+          const oldest = _recycleBin.keys().next().value
+          if (oldest !== undefined) _recycleBin.delete(oldest)
+        }
+        // Drop log buckets for the links this removal cascades away.
+        for (const l of snap.links) {
+          const id = (l as { id?: string })?.id
+          if (id) linkLogs.remove(id)
+        }
+      }
+    } catch (err) {
+      console.warn('[nexow] could not snapshot widget for undo recovery', err)
+    }
+    // Forget the removed widget's ephemeral view + generation state.
+    widgetView.clear(widget.id)
+    clearWidgetGeneration(widget.id)
+    await archiveWidget(widget)
+  }
+
+  // Before applying a restored layout, recreate any IDB record an undo/redo brings
+  // back that was deleted on removal. Runs before the layout is assigned so the
+  // widget's box mounts against an already-restored record (no empty-flash race).
+  async function restoreMissingRecords(state: PersistedState): Promise<void> {
+    if (!import.meta.client || !_recycleBin.size) return
+    const ids: string[] = []
+    const seen = new Set<string>()
+    for (const ws of state.workspaces)
+      for (const d of ws.dashboards)
+        for (const w of d.widgets)
+          if (_recycleBin.has(w.id) && !seen.has(w.id)) {
+            seen.add(w.id)
+            ids.push(w.id)
+          }
+    for (const id of ids) {
+      try {
+        if (await getWidgetRecord(id)) continue
+        await restoreWidgetFromRecycle(_recycleBin.get(id)!)
+      } catch (err) {
+        console.warn('[nexow] could not restore widget data on undo/redo', err)
+      }
+    }
+  }
+
   function removeWidget(dashboardId: string, widgetId: string) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
@@ -576,7 +681,7 @@ export function useDashboards() {
         else retileGroup(d, group)
       }
     }
-    if (import.meta.client && removed) void archiveWidget(removed)
+    if (import.meta.client && removed) void recycleAndArchive(removed)
   }
 
   /**
@@ -663,7 +768,7 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     snapshot()
-    if (import.meta.client) for (const w of d.widgets) void archiveWidget(w)
+    if (import.meta.client) for (const w of d.widgets) void recycleAndArchive(w)
     d.widgets = []
     d.groups = []
   }
@@ -955,7 +1060,7 @@ export function useDashboards() {
     if (import.meta.client) {
       const widgetMeta = members.map((m) => ({ id: m.id, title: m.title }))
       void archiveGroupToLibrary(meta).finally(() => {
-        for (const m of widgetMeta) void archiveWidget(m)
+        for (const m of widgetMeta) void recycleAndArchive(m)
       })
     }
   }

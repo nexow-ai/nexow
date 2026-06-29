@@ -21,11 +21,20 @@ IndexedDB.
 bun install
 ```
 
-Provide an Anthropic API key for widget codegen (server-only):
+No keys are needed to run the app. By default it runs **fully local**: the user
+adds their own Anthropic key in Settings → General ("private" mode) and widget
+codegen runs in their browser — nothing is sent to the server, so an
+unauthenticated user costs the operator nothing.
+
+The server-side (platform) codegen path is **off by default** while sign-in is
+still pending — the codegen routes return `503` until you opt in. To enable it
+(e.g. for trusted testing), provide a server key and turn the gate on:
 
 ```bash
 # .env
-NUXT_ANTHROPIC_API_KEY=sk-ant-...
+NUXT_ANTHROPIC_API_KEY=sk-ant-...   # operator key, only spent in platform mode
+NEXOW_PLATFORM_CODEGEN=1            # enable the server-side codegen routes
+# NUXT_CODEGEN_SECRET=…             # optional: also require this header on those routes
 ```
 
 ## Development

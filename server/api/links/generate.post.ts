@@ -4,6 +4,9 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/utils/linkContract'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/utils/models'
+import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/utils/codegenConfig'
+import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
 
 interface Endpoint {
   code?: string
@@ -17,6 +20,7 @@ interface GenerateBody {
   history?: { prompt: string }[]
   source?: Endpoint
   target?: Endpoint
+  model?: string
 }
 
 export default defineEventHandler(async (event) => {
@@ -35,6 +39,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing prompt' })
   }
 
+  // Per-field size caps (prompt + both widget sources) before the key-spending call.
+  const violation = validateLinkGenerateBody(body)
+  if (violation) {
+    throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
+  }
+
+  // Honor the user's model choice (validated against the allow-list); default to
+  // Opus. Mirrors server/api/widgets/generate.post.ts.
+  const model = body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
+
   const client = new Anthropic({ apiKey })
   const userContent = buildLinkPrompt({
     prompt,
@@ -48,23 +62,39 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')
   setHeader(event, 'cache-control', 'no-cache, no-transform')
 
+  // Abort the Anthropic call on consumer disconnect (cancel) or overall timeout so
+  // an abandoned/stalled generation stops spending tokens. Mirrors widgets/generate.
+  const ac = new AbortController()
+  let cancelled = false
+  const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
+
   const encoder = new TextEncoder()
   return new ReadableStream({
     async start(controller) {
       try {
-        const ms = client.messages.stream({
-          model: 'claude-opus-4-8',
-          max_tokens: 64000,
-          thinking: { type: 'adaptive' },
-          system: LINK_CONTRACT_PROMPT,
-          messages: [{ role: 'user', content: userContent }]
-        })
+        const ms = client.messages.stream(
+          {
+            model,
+            max_tokens: CODEGEN_MAX_TOKENS,
+            thinking: normalizeThinking(true),
+            system: cachedSystem(LINK_CONTRACT_PROMPT),
+            messages: [{ role: 'user', content: userContent }]
+          },
+          { signal: ac.signal }
+        )
         ms.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
         await ms.finalMessage()
         controller.close()
       } catch (err) {
-        controller.error(err)
+        if (!cancelled) controller.error(err)
+      } finally {
+        clearTimeout(timeout)
       }
+    },
+    cancel() {
+      cancelled = true
+      clearTimeout(timeout)
+      ac.abort()
     }
   })
 })

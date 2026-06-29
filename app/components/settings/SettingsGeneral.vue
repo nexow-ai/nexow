@@ -216,5 +216,11 @@ async function test() {
         </a>
       </div>
     </section>
+
+    <!-- Backup & restore -->
+    <SettingsBackup />
+
+    <!-- Report a bug + version / Beta -->
+    <SettingsAbout />
   </div>
 </template>

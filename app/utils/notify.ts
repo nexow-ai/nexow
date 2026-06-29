@@ -1,0 +1,47 @@
+// Lightweight app-wide notification channel that plain (non-Vue) modules can use.
+//
+// Utils like safeStorage / widgetDb run outside component context, so they can't
+// call useToast() directly. They call notify() here instead; a client plugin
+// registers a sink that forwards to Nuxt UI's toaster. Until a sink is registered
+// (SSR, early boot, tests) notify() still logs to the console, so a failure is
+// never fully silent. This is the "make data-loss observable" surface for the
+// durability work (SCALABILITY_FINDINGS #22, #28).
+
+export type NotifyLevel = 'info' | 'success' | 'warn' | 'error'
+
+export interface AppNotice {
+  level: NotifyLevel
+  title: string
+  description?: string
+}
+
+type Sink = (n: AppNotice) => void
+
+let _sink: Sink | null = null
+// Throttle identical titles so a burst of repeated write failures (e.g. a full
+// disk hit on every debounced persist) can't flood the UI with toasts.
+const _lastShown = new Map<string, number>()
+const THROTTLE_MS = 8000
+
+/** Wire the UI toaster (called once from a client plugin). */
+export function registerNotifySink(sink: Sink): void {
+  _sink = sink
+}
+
+/** Surface a notice: always logs; routes to the UI when a sink is registered. */
+export function notify(n: AppNotice): void {
+  const line = `[nexow] ${n.title}${n.description ? ` — ${n.description}` : ''}`
+  if (n.level === 'error') console.error(line)
+  else if (n.level === 'warn') console.warn(line)
+  if (!_sink) return
+  const now = Date.now()
+  const last = _lastShown.get(n.title) ?? 0
+  if (now - last < THROTTLE_MS) return
+  _lastShown.set(n.title, now)
+  // The sink must never throw back into a storage/data caller.
+  try {
+    _sink(n)
+  } catch {
+    /* ignore toaster failures */
+  }
+}

@@ -18,6 +18,8 @@ import type {
   ProviderSpec
 } from './widgetContract'
 import { fetchHistory as binanceHistory, subscribe as binanceSubscribe } from './marketData'
+import { num, numOr, toCandle } from './num'
+import { pollingSubscribe } from './pollingSubscribe'
 import {
   baseAssetOf,
   binanceOrderParams,
@@ -74,7 +76,13 @@ export interface MarketProvider {
    *  Throws with a human-readable message on invalid input. */
   validate?: (input: { apiKey: string; meta: Record<string, string> }) => Promise<ValidateResult>
   fetchHistory: (params: DataParams, conn: ProviderConnection | null) => Promise<Candle[]>
-  subscribe: (params: DataParams, conn: ProviderConnection | null, cb: (c: Candle) => void) => () => void
+  subscribe: (
+    params: DataParams,
+    conn: ProviderConnection | null,
+    cb: (c: Candle) => void,
+    /** Called with a terminal error (auth/quota) when a stream stops for good. */
+    onError?: (message: string) => void
+  ) => () => void
   /** Account summary (balance/NAV/margin/P&L). Present only for brokers that expose it. */
   fetchAccount?: (conn: ProviderConnection | null) => Promise<AccountSummary>
   /** Open positions. Present only for brokers that expose it. */
@@ -240,12 +248,12 @@ const binance: MarketProvider = {
         provider: 'binance',
         accountId: 'usdm',
         currency: 'USDT',
-        balance: Number(res.totalWalletBalance ?? 0),
-        nav: Number(res.totalMarginBalance ?? 0),
-        unrealizedPL: Number(res.totalUnrealizedProfit ?? 0),
+        balance: numOr(res.totalWalletBalance, 0),
+        nav: numOr(res.totalMarginBalance, 0),
+        unrealizedPL: numOr(res.totalUnrealizedProfit, 0),
         realizedPL: 0,
-        marginUsed: Number(res.totalPositionInitialMargin ?? 0),
-        marginAvailable: Number(res.availableBalance ?? 0),
+        marginUsed: numOr(res.totalPositionInitialMargin, 0),
+        marginAvailable: numOr(res.availableBalance, 0),
         openPositionCount: open,
         openTradeCount: open
       }
@@ -255,9 +263,9 @@ const binance: MarketProvider = {
     const res = (await binanceProxy(conn, 'spot', { path: '/api/v3/account' })) as BinanceSpotAccount
     const balances = res.balances ?? []
     const usdt = balances.find((b) => b.asset === 'USDT')
-    const free = Number(usdt?.free ?? 0)
-    const cash = free + Number(usdt?.locked ?? 0)
-    const held = balances.filter((b) => !BINANCE_STABLES.has(b.asset) && Number(b.free) + Number(b.locked) > 0)
+    const free = numOr(usdt?.free, 0)
+    const cash = free + numOr(usdt?.locked, 0)
+    const held = balances.filter((b) => !BINANCE_STABLES.has(b.asset) && numOr(b.free, 0) + numOr(b.locked, 0) > 0)
     return {
       provider: 'binance',
       accountId: 'spot',
@@ -280,26 +288,26 @@ const binance: MarketProvider = {
         path: '/fapi/v2/positionRisk'
       })) as BinanceFuturesPosition[]
       return (res ?? [])
-        .filter((p) => Number(p.positionAmt ?? 0) !== 0)
+        .filter((p) => numOr(p.positionAmt, 0) !== 0)
         .map((p) => {
-          const units = Number(p.positionAmt ?? 0)
+          const units = numOr(p.positionAmt, 0)
           const side: Position['side'] = units > 0 ? 'long' : units < 0 ? 'short' : 'flat'
           return {
             provider: 'binance',
             symbol: p.symbol,
             units,
             side,
-            averagePrice: Number(p.entryPrice ?? 0),
-            unrealizedPL: Number(p.unRealizedProfit ?? 0),
+            averagePrice: numOr(p.entryPrice, 0),
+            unrealizedPL: numOr(p.unRealizedProfit, 0),
             realizedPL: 0,
-            marginUsed: Number(p.isolatedMargin ?? p.initialMargin ?? 0)
+            marginUsed: numOr(p.isolatedMargin ?? p.initialMargin, 0)
           }
         })
     }
     // Spot: non-stable holdings as long pseudo-positions (entry price unknown).
     const res = (await binanceProxy(conn, 'spot', { path: '/api/v3/account' })) as BinanceSpotAccount
     return (res.balances ?? [])
-      .map((b) => ({ asset: b.asset, qty: Number(b.free) + Number(b.locked) }))
+      .map((b) => ({ asset: b.asset, qty: numOr(b.free, 0) + numOr(b.locked, 0) }))
       .filter((b) => b.qty > 0 && !BINANCE_STABLES.has(b.asset))
       .map((b) => ({
         provider: 'binance',
@@ -329,9 +337,9 @@ const binance: MarketProvider = {
         path: '/fapi/v2/positionRisk',
         query: { symbol }
       })) as BinanceFuturesPosition[]
-      const pos = (positions ?? []).find((p) => p.symbol === symbol && Number(p.positionAmt ?? 0) !== 0)
+      const pos = (positions ?? []).find((p) => p.symbol === symbol && numOr(p.positionAmt, 0) !== 0)
       if (!pos) throw new Error(`No open Binance futures position for ${symbol}`)
-      const amt = Number(pos.positionAmt ?? 0)
+      const amt = numOr(pos.positionAmt, 0)
       const res = (await binanceProxy(conn, 'futures', {
         method: 'POST',
         path: '/fapi/v1/order',
@@ -348,7 +356,7 @@ const binance: MarketProvider = {
     // Spot: closing a "position" means market-selling the full free base balance.
     const account = (await binanceProxy(conn, 'spot', { path: '/api/v3/account' })) as BinanceSpotAccount
     const base = baseAssetOf(symbol)
-    const qty = Number((account.balances ?? []).find((b) => b.asset === base)?.free ?? 0)
+    const qty = numOr((account.balances ?? []).find((b) => b.asset === base)?.free, 0)
     if (!(qty > 0)) throw new Error(`No ${base} balance to close on Binance spot`)
     const res = (await binanceProxy(conn, 'spot', {
       method: 'POST',
@@ -452,8 +460,9 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  synchronous read on the hot request path, so it stays a plain helper. Because
  *  it reads localStorage live, a UI toggle takes effect on the next request.
  *    localStorage.setItem('nexow:oanda-direct', '1')   // on
- *    localStorage.removeItem('nexow:oanda-direct')     // off */
-function connectorDirectEnabled(venue: DirectFlagKey): boolean {
+ *    localStorage.removeItem('nexow:oanda-direct')     // off
+ *  Exported for tests that guard the default-off (proxy) invariant. */
+export function connectorDirectEnabled(venue: DirectFlagKey): boolean {
   if (!import.meta.client) return false
   try {
     return localStorage.getItem(`nexow:${venue}-direct`) === '1'
@@ -534,8 +543,8 @@ function mapOandaOrderResult(res: Record<string, unknown>): OrderResult {
       orderId: create?.id,
       tradeId: fill.tradeOpened?.tradeID,
       instrument: String(fill.instrument ?? create?.instrument ?? ''),
-      units: Number(fill.units ?? 0),
-      price: fill.price != null ? Number(fill.price) : undefined
+      units: numOr(fill.units, 0),
+      price: num(fill.price)
     }
   }
   if (cancel) {
@@ -544,7 +553,7 @@ function mapOandaOrderResult(res: Record<string, unknown>): OrderResult {
       status: 'cancelled',
       orderId: create?.id,
       instrument: String(create?.instrument ?? ''),
-      units: Number(create?.units ?? 0),
+      units: numOr(create?.units, 0),
       reason: cancel.reason
     }
   }
@@ -554,21 +563,24 @@ function mapOandaOrderResult(res: Record<string, unknown>): OrderResult {
     status: create ? 'pending' : 'unknown',
     orderId: create?.id,
     instrument: String(create?.instrument ?? ''),
-    units: Number(create?.units ?? 0)
+    units: numOr(create?.units, 0)
   }
 }
 
 function mapOandaCandles(candles: OandaCandle[]): Candle[] {
   return candles
     .filter((c) => c.mid)
-    .map((c) => ({
-      time: Math.floor(Date.parse(c.time) / 1000),
-      open: Number(c.mid!.o),
-      high: Number(c.mid!.h),
-      low: Number(c.mid!.l),
-      close: Number(c.mid!.c),
-      volume: Number(c.volume ?? 0)
-    }))
+    .map((c) =>
+      toCandle({
+        time: Math.floor(Date.parse(c.time) / 1000),
+        open: c.mid!.o,
+        high: c.mid!.h,
+        low: c.mid!.l,
+        close: c.mid!.c,
+        volume: c.volume
+      })
+    )
+    .filter((c): c is Candle => c !== null)
 }
 
 async function oandaCandles(conn: ProviderConnection, params: DataParams, count: number): Promise<Candle[]> {
@@ -655,14 +667,14 @@ const oanda: MarketProvider = {
       provider: 'oanda',
       accountId: String(a.id),
       currency: String(a.currency),
-      balance: Number(a.balance),
-      nav: Number(a.NAV),
-      unrealizedPL: Number(a.unrealizedPL),
-      realizedPL: Number(a.pl),
-      marginUsed: Number(a.marginUsed ?? 0),
-      marginAvailable: Number(a.marginAvailable ?? 0),
-      openPositionCount: Number(a.openPositionCount ?? 0),
-      openTradeCount: Number(a.openTradeCount ?? 0)
+      balance: numOr(a.balance, 0),
+      nav: numOr(a.NAV, 0),
+      unrealizedPL: numOr(a.unrealizedPL, 0),
+      realizedPL: numOr(a.pl, 0),
+      marginUsed: numOr(a.marginUsed, 0),
+      marginAvailable: numOr(a.marginAvailable, 0),
+      openPositionCount: numOr(a.openPositionCount, 0),
+      openTradeCount: numOr(a.openTradeCount, 0)
     }
   },
   async fetchPositions(conn) {
@@ -673,21 +685,21 @@ const oanda: MarketProvider = {
       positions?: OandaPosition[]
     }
     return (res.positions ?? []).map((p) => {
-      const longUnits = Number(p.long?.units ?? 0)
-      const shortUnits = Number(p.short?.units ?? 0) // negative for shorts
+      const longUnits = numOr(p.long?.units, 0)
+      const shortUnits = numOr(p.short?.units, 0) // negative for shorts
       const units = longUnits + shortUnits
       const side: Position['side'] = units > 0 ? 'long' : units < 0 ? 'short' : 'flat'
       const averagePrice =
-        units > 0 ? Number(p.long?.averagePrice ?? 0) : units < 0 ? Number(p.short?.averagePrice ?? 0) : 0
+        units > 0 ? numOr(p.long?.averagePrice, 0) : units < 0 ? numOr(p.short?.averagePrice, 0) : 0
       return {
         provider: 'oanda',
         symbol: p.instrument,
         units,
         side,
         averagePrice,
-        unrealizedPL: Number(p.unrealizedPL ?? 0),
-        realizedPL: Number(p.pl ?? 0),
-        marginUsed: Number(p.marginUsed ?? 0)
+        unrealizedPL: numOr(p.unrealizedPL, 0),
+        realizedPL: numOr(p.pl, 0),
+        marginUsed: numOr(p.marginUsed, 0)
       }
     })
   },
@@ -727,30 +739,18 @@ const oanda: MarketProvider = {
       status: fill ? 'filled' : 'unknown',
       tradeId: fill?.tradeOpened?.tradeID,
       instrument,
-      units: Number(fill?.units ?? 0),
-      price: fill?.price != null ? Number(fill.price) : undefined
+      units: numOr(fill?.units, 0),
+      price: num(fill?.price)
     }
   },
-  subscribe(params, conn, cb) {
+  subscribe(params, conn, cb, onError) {
     if (!conn) throw new Error('Connect OANDA to use this data')
-    let stopped = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const poll = async () => {
-      if (stopped) return
-      try {
-        const candles = await oandaCandles(conn, params, 2)
-        const last = candles[candles.length - 1]
-        if (last && !stopped) cb(last)
-      } catch {
-        // transient poll error — keep trying
-      }
-      if (!stopped) timer = setTimeout(poll, oandaPollMs(params.interval))
-    }
-    void poll()
-    return () => {
-      stopped = true
-      if (timer) clearTimeout(timer)
-    }
+    return pollingSubscribe<Candle>({
+      fetchLast: async () => (await oandaCandles(conn, params, 2)).at(-1),
+      onValue: cb,
+      baseMs: oandaPollMs(params.interval),
+      onError
+    })
   }
 }
 
@@ -811,14 +811,11 @@ interface AlpacaBar {
 }
 
 function mapAlpacaBars(bars: AlpacaBar[]): Candle[] {
-  return bars.map((b) => ({
-    time: Math.floor(Date.parse(b.t) / 1000),
-    open: Number(b.o),
-    high: Number(b.h),
-    low: Number(b.l),
-    close: Number(b.c),
-    volume: Number(b.v ?? 0)
-  }))
+  return bars
+    .map((b) =>
+      toCandle({ time: Math.floor(Date.parse(b.t) / 1000), open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v })
+    )
+    .filter((c): c is Candle => c !== null)
 }
 
 // Alpaca transport. Same flag-gated experiment as OANDA (see oandaFetch and
@@ -960,14 +957,14 @@ function mapAlpacaStatus(s?: string): OrderResult['status'] {
 
 function mapAlpacaOrderResult(res: Record<string, unknown>): OrderResult {
   const o = res as AlpacaOrder
-  const qty = Number(o.filled_qty || o.qty || 0)
+  const qty = numOr(o.filled_qty || o.qty, 0)
   return {
     provider: 'alpaca',
     status: mapAlpacaStatus(o.status),
     orderId: o.id,
     instrument: String(o.symbol ?? ''),
     units: o.side === 'sell' ? -qty : qty,
-    price: o.filled_avg_price != null ? Number(o.filled_avg_price) : undefined
+    price: num(o.filled_avg_price)
   }
 }
 
@@ -1011,19 +1008,19 @@ const alpaca: MarketProvider = {
   async fetchAccount(conn) {
     if (!conn) throw new Error('Connect Alpaca to read account data')
     const res = (await alpacaProxy(conn, 'trading', '/v2/account', {})) as Record<string, string>
-    const equity = Number(res.equity ?? 0)
+    const equity = numOr(res.equity, 0)
     // Alpaca exposes no aggregate unrealized P/L; the equity delta vs the prior
     // close is the closest single figure dashboards use for "today's P/L".
     return {
       provider: 'alpaca',
       accountId: String(res.account_number ?? res.id ?? ''),
       currency: String(res.currency ?? 'USD'),
-      balance: Number(res.cash ?? 0),
+      balance: numOr(res.cash, 0),
       nav: equity,
-      unrealizedPL: equity - Number(res.last_equity ?? equity),
+      unrealizedPL: equity - numOr(res.last_equity, equity),
       realizedPL: 0,
-      marginUsed: Number(res.maintenance_margin ?? res.initial_margin ?? 0),
-      marginAvailable: Number(res.buying_power ?? 0),
+      marginUsed: numOr(res.maintenance_margin ?? res.initial_margin, 0),
+      marginAvailable: numOr(res.buying_power, 0),
       openPositionCount: 0,
       openTradeCount: 0
     }
@@ -1038,15 +1035,15 @@ const alpaca: MarketProvider = {
       unrealized_pl?: string
     }[]
     return (Array.isArray(res) ? res : []).map((p) => {
-      const units = Number(p.qty ?? 0) // signed: negative for shorts
+      const units = numOr(p.qty, 0) // signed: negative for shorts
       const side: Position['side'] = p.side === 'short' || units < 0 ? 'short' : units > 0 ? 'long' : 'flat'
       return {
         provider: 'alpaca',
         symbol: p.symbol,
         units,
         side,
-        averagePrice: Number(p.avg_entry_price ?? 0),
-        unrealizedPL: Number(p.unrealized_pl ?? 0),
+        averagePrice: numOr(p.avg_entry_price, 0),
+        unrealizedPL: numOr(p.unrealized_pl, 0),
         realizedPL: 0,
         marginUsed: 0
       }
@@ -1083,26 +1080,14 @@ const alpaca: MarketProvider = {
     const res = await alpacaWrite(conn, 'DELETE', `/v2/positions/${encodeURIComponent(symbol)}`)
     return mapAlpacaOrderResult(res)
   },
-  subscribe(params, conn, cb) {
+  subscribe(params, conn, cb, onError) {
     if (!conn) throw new Error('Connect Alpaca to use this data')
-    let stopped = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const poll = async () => {
-      if (stopped) return
-      try {
-        const candles = await alpacaBars(conn, params, 2)
-        const last = candles[candles.length - 1]
-        if (last && !stopped) cb(last)
-      } catch {
-        // transient poll error — keep trying
-      }
-      if (!stopped) timer = setTimeout(poll, alpacaPollMs(params.interval))
-    }
-    void poll()
-    return () => {
-      stopped = true
-      if (timer) clearTimeout(timer)
-    }
+    return pollingSubscribe<Candle>({
+      fetchLast: async () => (await alpacaBars(conn, params, 2)).at(-1),
+      onValue: cb,
+      baseMs: alpacaPollMs(params.interval),
+      onError
+    })
   }
 }
 
@@ -1152,15 +1137,17 @@ interface AvOhlcv {
 function mapAvCandles(series: Record<string, AvOhlcv> | undefined): Candle[] {
   if (!series) return []
   return Object.entries(series)
-    .map(([dateStr, bar]) => ({
-      time: Math.floor(Date.parse(dateStr) / 1000),
-      open: Number(bar['1. open']),
-      high: Number(bar['2. high']),
-      low: Number(bar['3. low']),
-      close: Number(bar['4. close']),
-      volume: Number(bar['5. volume'] ?? 0)
-    }))
-    .filter((c) => Number.isFinite(c.time) && c.time > 0)
+    .map(([dateStr, bar]) =>
+      toCandle({
+        time: Math.floor(Date.parse(dateStr) / 1000),
+        open: bar['1. open'],
+        high: bar['2. high'],
+        low: bar['3. low'],
+        close: bar['4. close'],
+        volume: bar['5. volume']
+      })
+    )
+    .filter((c): c is Candle => c !== null && c.time > 0)
     .sort((a, b) => a.time - b.time)
 }
 
@@ -1251,26 +1238,14 @@ const alphaVantage: MarketProvider = {
     const limit = Math.min(Math.max(params.limit ?? 300, 1), 5000)
     return avCandles(conn, params, limit)
   },
-  subscribe(params, conn, cb) {
+  subscribe(params, conn, cb, onError) {
     if (!conn) throw new Error('Connect Alpha Vantage to use this data')
-    let stopped = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const poll = async () => {
-      if (stopped) return
-      try {
-        const candles = await avCandles(conn, params, 2)
-        const last = candles[candles.length - 1]
-        if (last && !stopped) cb(last)
-      } catch {
-        // transient poll error — keep trying
-      }
-      if (!stopped) timer = setTimeout(poll, avPollMs(params.interval))
-    }
-    void poll()
-    return () => {
-      stopped = true
-      if (timer) clearTimeout(timer)
-    }
+    return pollingSubscribe<Candle>({
+      fetchLast: async () => (await avCandles(conn, params, 2)).at(-1),
+      onValue: cb,
+      baseMs: avPollMs(params.interval),
+      onError
+    })
   }
 }
 

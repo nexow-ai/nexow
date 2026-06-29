@@ -10,6 +10,7 @@ import {
   type GenProvider
 } from '~/utils/widgetContract'
 import { WIDGET_DOC_TOOLS } from '~/utils/widgetToolLoop'
+import { CODEGEN_MAX_TOKENS } from '~/utils/codegenConfig'
 import { loadDoc } from '~/utils/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
 import { useApiKey } from '~/composables/useApiKey'
@@ -69,7 +70,7 @@ export function useWidgetAI(widgetId: string) {
     const hasDocs = !!input.docIndex?.some((d) => d.paths.length)
     return streamCompletion({
       model: model.value,
-      maxTokens: 64000,
+      maxTokens: CODEGEN_MAX_TOKENS,
       thinking: true,
       system: WIDGET_CONTRACT_PROMPT,
       userContent: buildGenerationPrompt(input),
@@ -102,8 +103,10 @@ export function useWidgetAI(widgetId: string) {
           // Accept the repair only if it actually reduced the problems; otherwise
           // the first attempt is no worse, so keep it.
           if (repaired && lintWidgetCode(repaired, input.providers).length < issues.length) code = repaired
-        } catch {
-          // Repair pass failed (e.g. network) — the first attempt is still usable.
+        } catch (err) {
+          // Repair pass failed (e.g. network) — the first attempt is still usable,
+          // but don't swallow the reason entirely.
+          console.warn('[nexow] widget repair pass failed; keeping the first attempt', err)
         }
         streamedCode.value = code
       }

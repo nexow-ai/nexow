@@ -253,6 +253,22 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
   }
 }
 
+/**
+ * Versioned structural migration for stored prefs, run BEFORE sanitizePrefs so
+ * shape changes (renamed/restructured fields) have a defined home separate from
+ * sanitize (which only clamps/defaults values). Branch on `input.version` here as
+ * the schema grows. The one existing structural fix-up (legacy `surfaces.text` ->
+ * `text.body`) is applied defensively inside sanitizeTheme today; new structural
+ * migrations belong here (SCALABILITY_FINDINGS #26).
+ */
+function migratePrefs(input: unknown): unknown {
+  if (!isObj(input)) return input
+  const v = typeof input.version === 'number' ? input.version : 0
+  // if (v < 2) { /* transform v1 -> v2 */ }
+  void v
+  return input
+}
+
 const STORAGE_KEY = 'nexow-appearance'
 const THEMES_KEY = 'nexow-appearance-themes'
 const STYLE_ID = 'nexow-appearance'
@@ -347,9 +363,9 @@ export function useAppearance() {
     _initialized = true
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) prefs.value = sanitizePrefs(JSON.parse(saved))
+      if (saved) prefs.value = sanitizePrefs(migratePrefs(JSON.parse(saved)))
     }
-    catch {}
+    catch (err) { console.warn('[nexow] saved appearance was unreadable; using defaults', err) }
     try {
       const arr = JSON.parse(localStorage.getItem(THEMES_KEY) ?? 'null')
       if (Array.isArray(arr)) {

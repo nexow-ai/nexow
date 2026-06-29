@@ -12,6 +12,7 @@
 import { useApiKey, createBrowserAnthropic } from '~/composables/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/utils/titleContract'
 import { runWidgetToolLoop, type ToolDef } from '~/utils/widgetToolLoop'
+import { cachedSystem, normalizeThinking } from '~/utils/codegenConfig'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -45,7 +46,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
 
   if (mode.value === 'private') {
     if (!apiKey.value) {
-      throw new Error('No Anthropic API key set. Add one in Settings → General, or switch to platform mode.')
+      throw new Error('No Anthropic API key set. Add your own key in Settings → General to generate — it stays in your browser.')
     }
     const client = await createBrowserAnthropic(apiKey.value)
 
@@ -76,11 +77,12 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     }
 
     let buffer = ''
+    const thinking = normalizeThinking(opts.thinking)
     const stream = client.messages.stream({
       model: opts.model,
       max_tokens: opts.maxTokens,
-      ...(opts.thinking ? { thinking: { type: 'adaptive' as const } } : {}),
-      system: opts.system,
+      ...(thinking ? { thinking } : {}),
+      system: cachedSystem(opts.system),
       messages: [{ role: 'user', content: opts.userContent }]
     })
     stream.on('text', (delta) => {
@@ -91,11 +93,13 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     return buffer
   }
 
-  // platform: stream from the Nitro proxy (existing behavior).
+  // platform: stream from the Nitro proxy (existing behavior). Carry the user's
+  // selected model in the body so platform mode honors the Settings model picker
+  // instead of always running Opus server-side (the server validates it).
   const res = await fetch(opts.endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(opts.body)
+    body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model })
   })
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => '')
