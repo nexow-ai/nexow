@@ -5,6 +5,7 @@
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
 import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
+import { parseBridgeMessage, type BridgeMessageType } from '~/utils/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/utils/widgetDb'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
@@ -110,9 +111,11 @@ export function useWidgetBridge(opts: {
   }
 
   // Each handler receives the validated message; the dispatch below picks one by
-  // m.type. This replaces the old if/else ladder while preserving exact behavior
-  // for every message type, including the data:request method branches.
-  const handlers: Record<string, (m: any) => void> = {
+  // m.type. parseBridgeMessage() narrows/validates inbound messages at the seam,
+  // so the map is keyed by the known BridgeMessageType union (a new message type
+  // is a compile-time gap here) and an unknown/foreign message never reaches a
+  // handler. Bodies keep their per-field casts — the seam guard is the win.
+  const handlers: Record<BridgeMessageType, (m: any) => void> = {
     contextmenu(m) {
       const el = opts.iframe()
       const rect = el?.getBoundingClientRect()
@@ -213,13 +216,21 @@ export function useWidgetBridge(opts: {
       try {
         const params = m.params as DataParams
         const { provider, conn } = resolve(params)
-        const unsub = provider.subscribe(params, conn, (candle) =>
-          post({ type: 'data:tick', subId, candle })
+        const unsub = provider.subscribe(
+          params,
+          conn,
+          (candle) => post({ type: 'data:tick', subId, candle }),
+          // A terminal stream error (auth/quota) — surface it the same way an
+          // unresolvable subscribe does so the widget stops waiting silently.
+          (message) => post({ type: 'data:tick', subId, error: message })
         )
         hostSubs.set(subId, unsub)
-      } catch {
-        // Unresolvable subscription (e.g. provider not connected) — history()
-        // already surfaced the error to the widget; nothing to stream.
+      } catch (err) {
+        // Unresolvable subscription (e.g. provider not connected). subscribe() is
+        // fire-and-forget with no reqId to reject, so surface the error as a
+        // subId-keyed error tick — otherwise a subscribe-only widget silently
+        // shows no data and no error (SCALABILITY_FINDINGS #34).
+        post({ type: 'data:tick', subId, error: String((err as { message?: string })?.message ?? err) })
       }
     },
     'data:unsubscribe'(m) {
@@ -233,9 +244,9 @@ export function useWidgetBridge(opts: {
 
   function onMessage(e: MessageEvent) {
     if (e.source !== opts.iframe()?.contentWindow) return
-    const m = e.data
-    if (!m || m.__nexow !== true) return
-    handlers[m.type]?.(m)
+    const m = parseBridgeMessage(e.data)
+    if (!m) return
+    handlers[m.type](m)
   }
 
   // Full teardown on widget unmount: drop subscriptions and deregister from the
