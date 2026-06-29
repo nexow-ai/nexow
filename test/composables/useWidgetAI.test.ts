@@ -1,5 +1,14 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { useWidgetAI } from '~/composables/useWidgetAI'
+import { useApiKey } from '~/composables/useApiKey'
+
+// These cases exercise the platform (Nitro proxy / fetch) codegen path. The app
+// now defaults to private/BYOK mode (the local, no-auth path), so select platform
+// mode explicitly here — otherwise streamCompletion takes the private branch and
+// throws "no API key" before the fetch mock is reached.
+beforeEach(() => {
+  useApiKey().setMode('platform')
+})
 
 // Build a fake Response whose body streams the given string chunks, mirroring the
 // ReadableStream reader API generate() consumes (getReader().read()).
