@@ -9,10 +9,12 @@ vi.mock('~/utils/widgetDb', () => ({
   getLibrary: vi.fn(async () => []),
   renameLibraryEntry: vi.fn(async () => {}),
   deleteLibraryEntry: vi.fn(async () => {}),
-  createWidgetRecord: vi.fn(async () => {})
+  createWidgetRecord: vi.fn(async () => {}),
+  snapshotWidgetForRecycle: vi.fn(async () => null),
+  restoreWidgetFromRecycle: vi.fn(async () => {})
 }))
 
-import { useDashboards } from '~/composables/useDashboards'
+import { useDashboards, normalize, migrate, SCHEMA_VERSION, type PersistedState } from '~/composables/useDashboards'
 
 // useState is module-global within this file, so tests assert deltas / target a
 // freshly-added screen rather than relying on a pristine global store.
@@ -299,5 +301,49 @@ describe('useDashboards — workspaces', () => {
     removeWorkspace(lastId)
     expect(workspaces.value.length).toBe(1)
     expect(workspaces.value[0]!.id).toBe(lastId)
+  })
+
+  it('undo reverts and redo re-applies the last change (async)', async () => {
+    const { dashboards, addDashboard, undo, redo } = useDashboards()
+    const before = dashboards.value.length
+    addDashboard() // snapshots, then adds a screen
+    expect(dashboards.value.length).toBe(before + 1)
+    expect(await undo()).toBe(true)
+    expect(dashboards.value.length).toBe(before)
+    expect(await redo()).toBe(true)
+    expect(dashboards.value.length).toBe(before + 1)
+  })
+})
+
+describe('useDashboards — normalize / migrate (#26, #46, #61)', () => {
+  it('migrate stamps the current schemaVersion', () => {
+    const out = migrate({ workspaces: [], activeWorkspaceId: 'x' })
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION)
+  })
+
+  it('normalize gives a workspace with no screens a default screen + valid active id', () => {
+    const state: PersistedState = {
+      workspaces: [{ id: 'w1', name: 'W', dashboards: [], activeDashboardId: 'gone' }],
+      activeWorkspaceId: 'w1'
+    }
+    const out = normalize(state)
+    expect(out.workspaces[0]!.dashboards.length).toBeGreaterThanOrEqual(1)
+    expect(out.workspaces[0]!.dashboards.some((d) => d.id === out.workspaces[0]!.activeDashboardId)).toBe(true)
+  })
+
+  it('normalize repoints a dangling activeDashboardId to the first screen', () => {
+    const state: PersistedState = {
+      workspaces: [{ id: 'w1', name: 'W', dashboards: [{ id: 'd1', name: 'S', widgets: [] }], activeDashboardId: 'nope' }],
+      activeWorkspaceId: 'w1'
+    }
+    expect(normalize(state).workspaces[0]!.activeDashboardId).toBe('d1')
+  })
+
+  it('normalize repoints a dangling activeWorkspaceId', () => {
+    const state: PersistedState = {
+      workspaces: [{ id: 'w1', name: 'W', dashboards: [{ id: 'd1', name: 'S', widgets: [] }], activeDashboardId: 'd1' }],
+      activeWorkspaceId: 'missing'
+    }
+    expect(normalize(state).activeWorkspaceId).toBe('w1')
   })
 })

@@ -19,6 +19,7 @@ export function useLinkLogs(): {
   get(linkId: string): WidgetLogEntry[]
   append(linkId: string, entry: WidgetLogEntry): void
   clear(linkId: string): void
+  remove(linkId: string): void
 } {
   function get(linkId: string): WidgetLogEntry[] {
     return store[linkId] ?? []
@@ -30,9 +31,16 @@ export function useLinkLogs(): {
     if (list.length > MAX_LOGS) list.splice(0, list.length - MAX_LOGS)
   }
 
+  /** Empty a link's log buffer (keeps the key — used by the editor's clear button). */
   function clear(linkId: string) {
     if (store[linkId]) store[linkId] = []
   }
 
-  return { get, append, clear }
+  /** Drop a deleted link's bucket entirely so the store can't accumulate dead
+   *  linkId keys across a long session (SCALABILITY_FINDINGS #50). */
+  function remove(linkId: string) {
+    delete store[linkId]
+  }
+
+  return { get, append, clear, remove }
 }

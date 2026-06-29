@@ -247,9 +247,9 @@ function createWorkspace(name: string): Workspace {
 // Bump when the persisted shape changes structurally and add a migrate() step
 // below. The version is embedded in the blob (not just the storage key) so the
 // migration chain has a real input to branch on.
-const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 1
 
-interface PersistedState {
+export interface PersistedState {
   schemaVersion?: number
   workspaces: Workspace[]
   activeWorkspaceId: string
@@ -263,7 +263,7 @@ interface PersistedState {
  * the same shape); the scaffold is here so the first one has a defined home
  * (SCALABILITY_FINDINGS #26, #61).
  */
-function migrate(state: PersistedState): PersistedState {
+export function migrate(state: PersistedState): PersistedState {
   const from = state.schemaVersion ?? 0
   // Apply structural steps in order as the schema grows, e.g.:
   //   if (from < 2) { /* transform v1 -> v2 */ }
@@ -272,7 +272,7 @@ function migrate(state: PersistedState): PersistedState {
 }
 
 /** Guarantee every workspace has ≥1 screen and a valid active screen/workspace. */
-function normalize(state: PersistedState): PersistedState {
+export function normalize(state: PersistedState): PersistedState {
   for (const ws of state.workspaces) {
     if (!ws.dashboards?.length) {
       const d = createDashboard('Screen 1')
@@ -607,6 +607,11 @@ export function useDashboards() {
   // member widget records are deleted.
   const { archiveGroup: archiveGroupToLibrary } = useGroupLibrary()
 
+  // In-memory per-widget stores keyed by id; cleared on removal so they don't
+  // retain entries for widgets that no longer exist (SCALABILITY_FINDINGS #49, #50).
+  const widgetView = useWidgetView()
+  const linkLogs = useLinkLogs()
+
   // Capture a widget's full IDB state into the recycle bin BEFORE archiveWidget
   // hard-deletes it, so an undo restores code + runtime state + links (not just the
   // empty layout box). Best-effort — archiving still runs even if the snapshot fails.
@@ -619,10 +624,18 @@ export function useDashboards() {
           const oldest = _recycleBin.keys().next().value
           if (oldest !== undefined) _recycleBin.delete(oldest)
         }
+        // Drop log buckets for the links this removal cascades away.
+        for (const l of snap.links) {
+          const id = (l as { id?: string })?.id
+          if (id) linkLogs.remove(id)
+        }
       }
     } catch (err) {
       console.warn('[nexow] could not snapshot widget for undo recovery', err)
     }
+    // Forget the removed widget's ephemeral view + generation state.
+    widgetView.clear(widget.id)
+    clearWidgetGeneration(widget.id)
     await archiveWidget(widget)
   }
 

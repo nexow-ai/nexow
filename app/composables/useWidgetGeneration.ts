@@ -35,3 +35,17 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
     revision: useState<number>(`nexow-widget-revision-${widgetId}`, () => 0)
   }
 }
+
+/**
+ * Reset a removed widget's generation state so the global useState registry —
+ * notably the (potentially large) streamedCode string — doesn't retain entries for
+ * widgets that no longer exist across a long authoring session
+ * (SCALABILITY_FINDINGS #49). Call on actual removal, not on a view toggle.
+ */
+export function clearWidgetGeneration(widgetId: string): void {
+  const g = useWidgetGeneration(widgetId)
+  g.generating.value = false
+  g.streamedCode.value = ''
+  g.error.value = null
+  g.revision.value = 0
+}
