@@ -11,6 +11,7 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
 
 let reqIp = '0.0.0.0'
+let reqXff: string | undefined
 let reqHeaders: Record<string, string> = {}
 const responseHeaders: Record<string, string> = {}
 
@@ -18,7 +19,9 @@ beforeAll(() => {
   const g = globalThis as Record<string, unknown>
   g.defineEventHandler = defineEventHandler
   g.createError = createError
-  g.getRequestIP = () => reqIp
+  // Mirror h3: return the X-Forwarded-For client only when the caller opts in.
+  g.getRequestIP = (_e: unknown, opts?: { xForwardedFor?: boolean }) =>
+    opts?.xForwardedFor && reqXff ? reqXff : reqIp
   g.getRequestHeader = (_e: unknown, name: string) => reqHeaders[name.toLowerCase()]
   g.setResponseHeader = (_e: unknown, name: string, value: string) => {
     responseHeaders[name.toLowerCase()] = String(value)
@@ -34,13 +37,16 @@ beforeAll(async () => {
 
 function event(
   path: string,
-  opts: { method?: string; headers?: Record<string, string>; ip?: string } = {}
+  opts: { method?: string; headers?: Record<string, string>; ip?: string; xff?: string } = {}
 ): unknown {
   reqIp = opts.ip ?? '0.0.0.0'
-  reqHeaders = Object.fromEntries(
-    Object.entries(opts.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])
-  )
-  return { path, method: opts.method ?? 'POST' }
+  reqXff = opts.xff
+  // Guarded POSTs must declare a Content-Length; default one so tests that don't
+  // care about the size cap aren't rejected with 411. Explicit headers override.
+  const method = opts.method ?? 'POST'
+  const headers = method === 'POST' ? { 'content-length': '512', ...opts.headers } : { ...opts.headers }
+  reqHeaders = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
+  return { path, method }
 }
 
 // Run the guard and return the HTTP status it threw (or undefined if it passed).
@@ -55,9 +61,12 @@ function statusOf(run: () => unknown): number | undefined {
 
 beforeEach(() => {
   for (const k of Object.keys(responseHeaders)) delete responseHeaders[k]
+  reqXff = undefined
   delete process.env.NUXT_CODEGEN_SECRET
   delete process.env.NEXOW_CODEGEN_RPM
+  delete process.env.NEXOW_TITLE_RPM
   delete process.env.NEXOW_CONNECTOR_RPM
+  delete process.env.NEXOW_TRUST_PROXY
 })
 
 describe('server guard middleware', () => {
@@ -72,7 +81,7 @@ describe('server guard middleware', () => {
     expect(Number(responseHeaders['x-ratelimit-remaining'])).toBe(19)
   })
 
-  it('gates codegen behind the shared secret when configured', () => {
+  it('gates the key-spending routes behind the shared secret when configured', () => {
     process.env.NUXT_CODEGEN_SECRET = 's3cret'
     // No header → 401.
     expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'sec1' })))).toBe(401)
@@ -82,8 +91,34 @@ describe('server guard middleware', () => {
         guard(event('/api/widgets/generate', { ip: 'sec2', headers: { 'x-nexow-codegen-secret': 's3cret' } }))
       )
     ).toBeUndefined()
-    // The connector routes are not gated by the codegen secret.
+    // The title route spends the key too, so it is gated as well.
+    expect(statusOf(() => guard(event('/api/widgets/title', { ip: 'sec4' })))).toBe(401)
+    // The connector routes are BYOK, so they are not gated by the codegen secret.
     expect(statusOf(() => guard(event('/api/connectors/binance', { ip: 'sec3' })))).toBeUndefined()
+  })
+
+  it('does not guard non-POST methods (so a CORS preflight is not 401d)', () => {
+    process.env.NUXT_CODEGEN_SECRET = 's3cret'
+    // OPTIONS preflight can't carry the secret header — must pass through.
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'opt1', method: 'OPTIONS' })))).toBeUndefined()
+    expect(responseHeaders['x-ratelimit-limit']).toBeUndefined() // not rate-limited either
+  })
+
+  it('gives the title route its own (separate) rate budget', () => {
+    expect(statusOf(() => guard(event('/api/widgets/title', { ip: 't1' })))).toBeUndefined()
+    expect(responseHeaders['x-ratelimit-limit']).toBe('40') // looser than codegen's 20
+    // Exhausting codegen does not touch the title bucket for the same IP.
+    process.env.NEXOW_CODEGEN_RPM = '1'
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'mix' })))).toBeUndefined()
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'mix' })))).toBe(429)
+    expect(statusOf(() => guard(event('/api/widgets/title', { ip: 'mix' })))).toBeUndefined()
+  })
+
+  it('requires a Content-Length on a guarded POST (411 when missing)', () => {
+    // Pass headers explicitly with no content-length to override the helper default.
+    reqIp = 'len1'
+    reqHeaders = { 'x-other': '1' }
+    expect(statusOf(() => guard({ path: '/api/widgets/generate', method: 'POST' }))).toBe(411)
   })
 
   it('returns 429 once the per-IP budget is exhausted', () => {
@@ -101,6 +136,23 @@ describe('server guard middleware', () => {
     expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'iA' })))).toBe(429)
     // A different IP still has its own budget.
     expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'iB' })))).toBeUndefined()
+  })
+
+  it('ignores a spoofed X-Forwarded-For by default (keys on the socket IP)', () => {
+    process.env.NEXOW_CODEGEN_RPM = '1'
+    // Same socket IP, different (spoofable) XFF each time → still one shared bucket.
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'sock', xff: '1.1.1.1' })))).toBeUndefined()
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'sock', xff: '2.2.2.2' })))).toBe(429)
+  })
+
+  it('honors X-Forwarded-For only when NEXOW_TRUST_PROXY is set', () => {
+    process.env.NEXOW_TRUST_PROXY = '1'
+    process.env.NEXOW_CODEGEN_RPM = '1'
+    // Behind a trusted proxy, the forwarded client IP is the bucket key.
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'proxy', xff: '9.9.9.9' })))).toBeUndefined()
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'proxy', xff: '9.9.9.9' })))).toBe(429)
+    // A genuinely different forwarded client still gets its own budget.
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'proxy', xff: '8.8.8.8' })))).toBeUndefined()
   })
 
   it('rejects an over-cap codegen body (413) and allows one within the cap', () => {

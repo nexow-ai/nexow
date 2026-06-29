@@ -5,11 +5,12 @@
 // connector proxies relay traffic to external venues from the deployment's shared
 // egress IP. This middleware is the thin, auth-independent first line of defence:
 //
-//   1. an optional shared-secret gate on the codegen routes (opt-in via
-//      NUXT_CODEGEN_SECRET) so the key-spending endpoints can be fenced off until
-//      real auth lands;
-//   2. a coarse per-IP rate limit;
-//   3. a hard cap on the declared request-body size.
+//   1. an optional shared-secret gate on the key-spending routes (codegen + title,
+//      opt-in via NUXT_CODEGEN_SECRET) so they can be fenced off until real auth
+//      lands;
+//   2. a coarse per-IP rate limit (XFF honored only behind a trusted proxy, via
+//      NEXOW_TRUST_PROXY);
+//   3. a required, capped request-body size (411 if no Content-Length, 413 if over).
 //
 // Per-field caps and the streaming abort/timeout live in the routes themselves
 // (validate*Body() + AbortController). Real session auth and per-account token
@@ -32,29 +33,47 @@ function intEnv(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback
 }
 
+function boolEnv(name: string): boolean {
+  return ['1', 'true', 'yes'].includes((process.env[name] || '').trim().toLowerCase())
+}
+
+const RPM_ENV: Record<GuardScope, string> = {
+  codegen: 'NEXOW_CODEGEN_RPM',
+  title: 'NEXOW_TITLE_RPM',
+  connector: 'NEXOW_CONNECTOR_RPM'
+}
+
 function ruleFor(scope: GuardScope) {
   const base = RATE_RULES[scope]
-  const env = scope === 'codegen' ? 'NEXOW_CODEGEN_RPM' : 'NEXOW_CONNECTOR_RPM'
-  return { limit: intEnv(env, base.limit), windowMs: base.windowMs }
+  return { limit: intEnv(RPM_ENV[scope], base.limit), windowMs: base.windowMs }
 }
 
 export default defineEventHandler((event) => {
   const scope = guardScope(event.path || '')
   if (!scope) return
 
-  // 1. Shared-secret gate (codegen only, opt-in). Until real auth exists this lets
-  //    an operator require a header on the routes that spend the Anthropic key.
-  if (scope === 'codegen') {
+  // Only body-bearing POSTs are guarded. All guarded routes are POST-only, so
+  // skipping other methods avoids 401'ing a CORS preflight (OPTIONS can't carry
+  // the secret header) and leaves method handling to the route itself.
+  if (event.method !== 'POST') return
+
+  // 1. Shared-secret gate (codegen + title — both spend the operator's Anthropic
+  //    key). Opt-in: until real auth exists this lets an operator fence the
+  //    key-spending routes off behind a header.
+  if (scope === 'codegen' || scope === 'title') {
     const secret = process.env.NUXT_CODEGEN_SECRET
     if (secret && getRequestHeader(event, 'x-nexow-codegen-secret') !== secret) {
       throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
     }
   }
 
-  // 2. Per-IP rate limit.
+  // 2. Per-IP rate limit. X-Forwarded-For is honored ONLY when NEXOW_TRUST_PROXY
+  //    is set, because a client can spoof XFF to mint a fresh bucket per request
+  //    and defeat the limit. Enable it only when a trusted reverse proxy rewrites
+  //    the header; on a bare origin we fall back to the socket address.
   const now = Date.now()
   if (rateStore.size > 10_000) pruneRateLimit(rateStore, now)
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
+  const ip = getRequestIP(event, { xForwardedFor: boolEnv('NEXOW_TRUST_PROXY') }) || 'unknown'
   const rule = ruleFor(scope)
   const rl = hitRateLimit(rateStore, `${scope}:${ip}`, rule.limit, rule.windowMs, now)
   setResponseHeader(event, 'x-ratelimit-limit', String(rule.limit))
@@ -64,14 +83,16 @@ export default defineEventHandler((event) => {
     throw createError({ statusCode: 429, statusMessage: 'Too many requests' })
   }
 
-  // 3. Hard body-size cap on the declared length. Rejects obviously oversized
-  //    payloads before they are buffered or forwarded; the routes additionally
-  //    enforce per-field caps on the parsed body (defends against a lying
-  //    Content-Length).
-  if (event.method === 'POST') {
-    const declared = Number(getRequestHeader(event, 'content-length') || 0)
-    if (declared > MAX_BODY_BYTES[scope]) {
-      throw createError({ statusCode: 413, statusMessage: 'Request body too large' })
-    }
+  // 3. Body-size cap. A guarded POST must declare a Content-Length (411 if it's
+  //    missing or non-numeric) so a chunked / length-stripped body can't slip past
+  //    the cap and be buffered unbounded; over-cap is 413. The routes additionally
+  //    enforce per-field caps on the parsed body (defends against a lying length).
+  const cl = getRequestHeader(event, 'content-length')
+  const declared = cl === undefined ? Number.NaN : Number(cl)
+  if (!Number.isFinite(declared)) {
+    throw createError({ statusCode: 411, statusMessage: 'Length Required' })
+  }
+  if (declared > MAX_BODY_BYTES[scope]) {
+    throw createError({ statusCode: 413, statusMessage: 'Request body too large' })
   }
 })

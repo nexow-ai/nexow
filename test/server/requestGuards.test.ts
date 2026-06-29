@@ -11,8 +11,11 @@ import {
 describe('guardScope', () => {
   it('maps codegen routes to the codegen scope', () => {
     expect(guardScope('/api/widgets/generate')).toBe('codegen')
-    expect(guardScope('/api/widgets/title')).toBe('codegen')
     expect(guardScope('/api/links/generate')).toBe('codegen')
+  })
+  it('maps the title route to its own scope', () => {
+    expect(guardScope('/api/widgets/title')).toBe('title')
+    expect(guardScope('/api/widgets/title?x=1')).toBe('title')
   })
   it('maps connector routes to the connector scope', () => {
     expect(guardScope('/api/connectors/binance')).toBe('connector')

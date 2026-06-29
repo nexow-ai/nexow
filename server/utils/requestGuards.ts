@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'connector'
+export type GuardScope = 'codegen' | 'title' | 'connector'
 
 export interface RateRule {
   limit: number
@@ -16,18 +16,22 @@ export interface RateRule {
 }
 
 /** Default per-IP request budgets. Codegen is the expensive (Opus, 64k-token)
- *  path, so it gets a tighter budget than the connector proxies. The middleware
- *  allows env overrides (NEXOW_CODEGEN_RPM / NEXOW_CONNECTOR_RPM). */
+ *  path, so it gets a tighter budget than the connector proxies. Auto-naming
+ *  (title) is its own scope on a looser budget so it doesn't share — and halve —
+ *  the codegen budget (every generation also fires one title call). The middleware
+ *  allows env overrides (NEXOW_CODEGEN_RPM / NEXOW_TITLE_RPM / NEXOW_CONNECTOR_RPM). */
 export const RATE_RULES: Record<GuardScope, RateRule> = {
   codegen: { limit: 20, windowMs: 60_000 },
+  title: { limit: 40, windowMs: 60_000 },
   connector: { limit: 120, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
  *  prompt + previous code (+ for links, two widget sources), so they get more
- *  headroom; connector bodies are tiny (keys + path + query). */
+ *  headroom; title and connector bodies are tiny (a prompt / keys + path + query). */
 export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   codegen: 512 * 1024,
+  title: 32 * 1024,
   connector: 32 * 1024
 }
 
@@ -49,9 +53,12 @@ export const FIELD_CAPS = {
   docPaths: 512
 } as const
 
-/** Map a request path to the scope it falls under, or null if it isn't guarded. */
+/** Map a request path to the scope it falls under, or null if it isn't guarded.
+ *  Title is matched before the generic widgets prefix so it lands in its own
+ *  (looser) scope rather than the codegen budget. */
 export function guardScope(path: string): GuardScope | null {
   const p = path.split('?')[0] ?? path
+  if (p.startsWith('/api/widgets/title')) return 'title'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   if (p.startsWith('/api/connectors/')) return 'connector'
   return null
