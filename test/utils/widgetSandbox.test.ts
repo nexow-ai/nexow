@@ -23,12 +23,12 @@ describe('frameKey', () => {
     expect(frameKey('one', true)).not.toBe(frameKey('two', true))
   })
 
-  it('changes when the resolved theme colors change so recolors rebuild the iframe', () => {
-    const a = { background: '#000', text: '#fff', grid: '#222', up: '#22c55e', down: '#ef4444', accent: '#3b82f6' }
-    const b = { ...a, up: '#00ff00' }
-    expect(frameKey('CODE', true, a)).not.toBe(frameKey('CODE', true, b))
-    // Backward compatible: omitting theme colors keeps the old key shape.
-    expect(frameKey('CODE', true).startsWith('d:')).toBe(true)
+  it('is stable across theme color changes — a recolor is pushed live, not rebuilt', () => {
+    // Colors are intentionally NOT folded into the key: a recolor is delivered to
+    // the live iframe via 'theme:update' (ctx.onThemeChange) instead of swapping
+    // the element. The key carries only code length + hash + the light/dark flag.
+    expect(frameKey('CODE', true)).toBe(frameKey('CODE', true))
+    expect(frameKey('CODE', true)).toBe(`d:${'CODE'.length}.${hash('CODE')}`)
   })
 })
 
@@ -48,5 +48,11 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("type:'state:set'") // setState forwards to host
     expect(SANDBOX_SRCDOC).toContain('function setState') // exposed on ctx
     expect(SANDBOX_SRCDOC).toContain('state: widgetState') // seeded into render ctx
+  })
+
+  it('wires the live-theme channel (theme:update handler + onThemeChange on ctx)', () => {
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'theme:update'") // applies a pushed theme
+    expect(SANDBOX_SRCDOC).toContain('onThemeChange') // exposed on the render ctx
+    expect(SANDBOX_SRCDOC).toContain('theme: currentTheme') // ctx.theme is the live object
   })
 })

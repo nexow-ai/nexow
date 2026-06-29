@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { widgetTheme } from '~/utils/widgetContract'
 import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/utils/widgetSandbox'
+import { registerFrameHandler } from '~/utils/hostMessageRouter'
 import type { WidgetLogEntry } from '~/utils/widgetDb'
 import { useConnectors } from '~/composables/useConnectors'
 import { useWidgetBridge } from '~/composables/useWidgetBridge'
@@ -45,28 +46,13 @@ const theme = computed(() => {
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 
-// Recreate the iframe (fresh, clean document) whenever the code or theme changes.
-// The theme-color part is debounced: editing a color in Appearance arrives as a
-// rapid stream (picker drag), and each intermediate value would otherwise tear
-// down and rebuild the iframe — re-importing the module, refetching CDN libs and
-// re-subscribing data every frame. Coalesce so the rebuild lands once the color
-// settles. Mode (dark) and code changes bypass the debounce — they're discrete
-// and should apply at once — and flush any pending color change so we never
-// rebuild twice for one toggle. The bridge still reads the live `theme` on init,
-// so a rebuild always carries the latest colors.
-const debouncedColors = ref(theme.value.colors)
-let colorsTimer: ReturnType<typeof setTimeout> | null = null
-function flushColors() {
-  if (colorsTimer) { clearTimeout(colorsTimer); colorsTimer = null }
-  debouncedColors.value = theme.value.colors
-}
-watch(() => theme.value.colors, () => {
-  if (colorsTimer) clearTimeout(colorsTimer)
-  colorsTimer = setTimeout(flushColors, 150)
-})
-watch(dark, flushColors)
-
-const frameKey = computed(() => buildFrameKey(props.code, dark.value, debouncedColors.value))
+// Structural rebuild key: a fresh iframe document is created only when the code or
+// the light/dark mode changes. Theme COLORS are intentionally NOT in the key —
+// they're pushed into the live iframe (see the watcher below), so a recolor no
+// longer tears down + re-imports + re-subscribes every widget. Light/dark stays
+// structural so a mode toggle re-skins even widgets that don't subscribe to theme
+// changes; the bridge reads the live `theme` on init, so a rebuild carries it.
+const frameKey = computed(() => buildFrameKey(props.code, dark.value))
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
 // 1/zoom of the container so it still exactly fills the body after scaling — the
@@ -102,18 +88,36 @@ const bridge = useWidgetBridge({
   onLog: (e) => emit('log', e),
 })
 
+// Route this iframe's messages through the shared host dispatcher (one window
+// listener for all widgets/links) instead of adding a per-instance listener.
+let unregisterMsg: (() => void) | null = null
 if (import.meta.client) {
-  window.addEventListener('message', bridge.onMessage)
+  unregisterMsg = registerFrameHandler({
+    matches: (w) => w === iframeEl.value?.contentWindow,
+    handle: bridge.onMessage
+  })
 }
+
+// Push theme COLOR changes into the live iframe (delivered to ctx.onThemeChange)
+// rather than rebuilding it. A picker drag streams intermediate values, so
+// debounce to the settled color.
+let themeTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => theme.value.colors, () => {
+  if (themeTimer) clearTimeout(themeTimer)
+  themeTimer = setTimeout(() => { themeTimer = null; bridge.postTheme() }, 150)
+})
+// A light/dark toggle rebuilds via frameKey — cancel any pending color push so we
+// don't also post a redundant theme:update to the freshly booted iframe.
+watch(dark, () => { if (themeTimer) { clearTimeout(themeTimer); themeTimer = null } })
 
 // When the iframe is recreated (key change), Vue swaps the element — clear the
 // old document's host subscriptions; the new document re-handshakes via 'ready'.
 watch(frameKey, () => bridge.clearSubs())
 
 onBeforeUnmount(() => {
-  if (colorsTimer) clearTimeout(colorsTimer)
+  if (themeTimer) clearTimeout(themeTimer)
   bridge.dispose()
-  if (import.meta.client) window.removeEventListener('message', bridge.onMessage)
+  unregisterMsg?.()
 })
 
 </script>

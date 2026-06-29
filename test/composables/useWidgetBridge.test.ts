@@ -99,4 +99,12 @@ describe('useWidgetBridge', () => {
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'error', message: 'boom' }))
     expect(h.cb.onLog).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', message: 'boom' }))
   })
+
+  it('postTheme pushes the current theme to the live iframe as a theme:update', () => {
+    h.bridge.postTheme()
+    expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'theme:update', theme: widgetTheme(false) }),
+      '*'
+    )
+  })
 })

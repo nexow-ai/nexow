@@ -8,9 +8,10 @@ import WidgetRuntime from '~/components/dashboard/WidgetRuntime.vue'
 // sandbox iframe and wires the bridge in.
 const onMessage = vi.fn()
 const clearSubs = vi.fn()
+const postTheme = vi.fn()
 const dispose = vi.fn()
 vi.mock('~/composables/useWidgetBridge', () => ({
-  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, dispose }))
+  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, postTheme, dispose }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test

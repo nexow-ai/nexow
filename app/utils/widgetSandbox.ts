@@ -12,7 +12,15 @@ import type { WidgetDataApi, WidgetTheme } from './widgetContract'
 export interface RenderCtx {
   mount: HTMLElement
   data: WidgetDataApi
+  /** The app theme palette. Updated IN PLACE when the theme changes, so reading
+   *  ctx.theme.colors at any time returns the current value. */
   theme: WidgetTheme
+  /** Register a callback fired when the app theme changes (e.g. a color tweak in
+   *  Appearance) WITHOUT the widget being torn down. ctx.theme is updated first,
+   *  then each callback runs with the new theme — use it to repaint charts/canvas
+   *  that cached colors. Returns an unsubscribe. Widgets that read ctx.theme.colors
+   *  live (via CSS/inline styles) don't need this. */
+  onThemeChange: (cb: (theme: WidgetTheme) => void) => () => void
   /** Persisted runtime state for this widget, restored across reloads. `{}` on
    *  first run. Read it to restore the last selection; write via setState. */
   state: Record<string, unknown>
@@ -56,15 +64,18 @@ export function hash(s: string): string {
   return String(h)
 }
 
-/** Key that changes whenever the widget code, the light/dark mode, or the
- *  resolved theme colors change — so a recolor from the Appearance settings
- *  rebuilds the iframe with the new `ctx.theme`. */
-export function frameKey(code: string, dark: boolean, themeColors?: WidgetTheme['colors']): string {
-  const c = themeColors ? hash(JSON.stringify(themeColors)) : ''
+/** Structural iframe key: changes only when the widget code or the light/dark
+ *  mode changes — those need a fresh document. The resolved theme COLORS are
+ *  deliberately NOT part of the key: a recolor is pushed into the live iframe via
+ *  the 'theme:update' message (delivered to ctx.onThemeChange) instead of tearing
+ *  the iframe down, re-importing the module and re-subscribing every data stream.
+ *  Light/dark stays structural so a mode toggle re-skins even widgets that don't
+ *  subscribe to theme changes. */
+export function frameKey(code: string, dark: boolean): string {
   // Include code.length alongside the 32-bit hash: two distinct bodies that
   // collide on hash() alone would otherwise share a key and skip a needed iframe
   // rebuild. Length + hash makes an accidental collision vanishingly unlikely.
-  return `${dark ? 'd' : 'l'}:${code.length}.${hash(code)}${c ? ':' + c : ''}`
+  return `${dark ? 'd' : 'l'}:${code.length}.${hash(code)}`
 }
 
 // The sandbox document. Loaded as the iframe `srcdoc`. The inline module sets up
@@ -160,9 +171,15 @@ function showError(err){
 // host, which debounces the write to IndexedDB.
 let widgetState = {};
 function setState(patch){ if(patch && typeof patch === 'object'){ Object.assign(widgetState, patch); parent.postMessage({ __nexow:true, type:'state:set', state: widgetState }, '*'); } }
+// Live theme. boot() seeds it; a 'theme:update' message mutates it IN PLACE (so a
+// widget reading ctx.theme later sees current colors) and fires onThemeChange
+// callbacks so widgets can repaint without the iframe being rebuilt.
+let currentTheme = {}; let themeCbs = [];
+function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
 async function boot(code, theme, mode, state){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
+  themeCbs = []; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
   try {
@@ -180,7 +197,8 @@ async function boot(code, theme, mode, state){
       await mod.connect(ctx);
     } else {
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
-      const ctx = { mount: root, data, theme, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
+      const ctx = { mount: root, data, theme: currentTheme, onThemeChange, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -188,6 +206,7 @@ async function boot(code, theme, mode, state){
 window.addEventListener('message', (e) => {
   const m = e.data; if(!m || m.__nexow !== true) return;
   if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
+  else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(cb) cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }

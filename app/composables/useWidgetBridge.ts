@@ -22,7 +22,7 @@ export function useWidgetBridge(opts: {
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
   onLog: (e: WidgetLogEntry) => void
-}): { onMessage(e: MessageEvent): void; clearSubs(): void; dispose(): void } {
+}): { onMessage(e: MessageEvent): void; clearSubs(): void; postTheme(): void; dispose(): void } {
   const { connections, runtimeConnFor } = useConnectors()
   const bus = useWidgetBus()
 
@@ -100,6 +100,13 @@ export function useWidgetBridge(opts: {
 
   function post(msg: Record<string, unknown>) {
     opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
+  }
+
+  // Push the current theme into the live iframe so a recolor re-skins the running
+  // widget (via ctx.onThemeChange) WITHOUT a rebuild. A no-op before the iframe
+  // exists; the 'ready' handshake's init already carries the latest theme.
+  function postTheme() {
+    post({ type: 'theme:update', theme: opts.theme() })
   }
 
   // Each handler receives the validated message; the dispatch below picks one by
@@ -241,5 +248,5 @@ export function useWidgetBridge(opts: {
     bus.unregisterBridge(opts.widgetId())
   }
 
-  return { onMessage, clearSubs, dispose }
+  return { onMessage, clearSubs, postTheme, dispose }
 }

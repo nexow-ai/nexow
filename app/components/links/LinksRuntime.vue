@@ -6,6 +6,7 @@
 // the Link's toA/toB outputs back to the hub for delivery into the target widget.
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { SANDBOX_SRCDOC, hash } from '~/utils/widgetSandbox'
+import { registerFrameHandler } from '~/utils/hostMessageRouter'
 import { useWidgetBus } from '~/composables/useWidgetBus'
 import { useLinkLogs } from '~/composables/useLinkLogs'
 
@@ -46,14 +47,21 @@ function onMessage(e: MessageEvent) {
   }
 }
 
-if (import.meta.client) window.addEventListener('message', onMessage)
+// One shared host listener routes messages to this iframe (see hostMessageRouter).
+let unregisterMsg: (() => void) | null = null
+if (import.meta.client) {
+  unregisterMsg = registerFrameHandler({
+    matches: (w) => w === iframeEl.value?.contentWindow,
+    handle: onMessage
+  })
+}
 
 // On code change Vue swaps the iframe (frameKey); the new document re-handshakes
 // via 'ready' and re-registers its feed. Nothing extra to clear here.
 
 onBeforeUnmount(() => {
   bus.unregisterLink(props.linkId)
-  if (import.meta.client) window.removeEventListener('message', onMessage)
+  unregisterMsg?.()
 })
 </script>
 
