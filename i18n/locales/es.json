@@ -218,21 +218,22 @@
       },
       "report": {
         "title": "Comentarios",
-        "hint": "¿Encontraste un error o algo se ve raro? Cuéntanos — se abre una incidencia ya rellenada en GitHub.",
+        "hint": "¿Encontraste un error o algo se ve raro? Cuéntanos y le echamos un vistazo.",
         "button": "Reportar un error",
         "modalTitle": "Reportar un error",
-        "modalDescription": "Cuéntanos qué falló. Esto abre una incidencia de GitHub ya rellenada en una pestaña nueva; no se envía nada hasta que la confirmes allí.",
+        "modalDescription": "Cuéntanos qué falló y lo investigamos.",
         "fieldTitle": "Resumen",
         "fieldTitlePlaceholder": "En breve, ¿qué pasó?",
         "fieldDescription": "Detalles",
         "fieldDescriptionPlaceholder": "¿Qué hiciste, qué esperabas y qué pasó en su lugar?",
         "includeDiagnostics": "Incluir diagnósticos",
-        "includeDiagnosticsHint": "Añade tu versión de la app, navegador y URL actual para ayudarnos a reproducirlo. Sin datos personales.",
+        "includeDiagnosticsHint": "Adjunta tu versión de la app, navegador y URL actual para ayudarnos a reproducirlo. Sin datos personales.",
         "titleRequired": "Añade un breve resumen.",
         "descriptionRequired": "Describe qué pasó.",
         "cancel": "Cancelar",
-        "submit": "Abrir incidencia en GitHub",
-        "opened": "Abriendo GitHub para terminar tu reporte"
+        "submit": "Enviar reporte",
+        "sent": "Gracias — tu reporte se envió",
+        "failed": "No se pudo enviar tu reporte"
       }
     }
   },

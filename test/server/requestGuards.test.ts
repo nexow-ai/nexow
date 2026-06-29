@@ -5,7 +5,8 @@ import {
   guardScope,
   validateWidgetGenerateBody,
   validateLinkGenerateBody,
-  validateTitleBody
+  validateTitleBody,
+  validateReportBody
 } from '~~/server/utils/requestGuards'
 
 describe('guardScope', () => {
@@ -20,6 +21,9 @@ describe('guardScope', () => {
   it('maps connector routes to the connector scope', () => {
     expect(guardScope('/api/connectors/binance')).toBe('connector')
     expect(guardScope('/api/connectors/oanda')).toBe('connector')
+  })
+  it('maps community routes to the community scope', () => {
+    expect(guardScope('/api/community/report')).toBe('community')
   })
   it('ignores a trailing query string', () => {
     expect(guardScope('/api/widgets/generate?x=1')).toBe('codegen')
@@ -89,5 +93,26 @@ describe('validateTitleBody', () => {
   it('passes a short prompt and caps a long one', () => {
     expect(validateTitleBody({ prompt: 'name this' })).toBeNull()
     expect(validateTitleBody({ prompt: 'x'.repeat(FIELD_CAPS.prompt + 1) })).toMatchObject({ statusCode: 413 })
+  })
+})
+
+describe('validateReportBody', () => {
+  it('passes a normal report and a diagnostics-free one', () => {
+    expect(validateReportBody({ title: 'Crash', description: 'It exploded', version: '1.0.0', diagnostics: 'Browser: X' })).toBeNull()
+    expect(validateReportBody({ title: 'Crash', description: 'It exploded', version: null, diagnostics: null })).toBeNull()
+  })
+  it('caps the title, description, version and diagnostics with 413', () => {
+    expect(
+      validateReportBody({ title: 'x'.repeat(FIELD_CAPS.reportTitle + 1), description: 'ok' })
+    ).toMatchObject({ statusCode: 413 })
+    expect(
+      validateReportBody({ title: 'ok', description: 'x'.repeat(FIELD_CAPS.reportDescription + 1) })!.message
+    ).toContain('description')
+    expect(
+      validateReportBody({ title: 'ok', description: 'ok', version: 'x'.repeat(FIELD_CAPS.reportVersion + 1) })!.message
+    ).toContain('version')
+    expect(
+      validateReportBody({ title: 'ok', description: 'ok', diagnostics: 'x'.repeat(FIELD_CAPS.reportDiagnostics + 1) })!.message
+    ).toContain('diagnostics')
   })
 })

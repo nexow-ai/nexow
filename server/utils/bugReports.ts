@@ -9,8 +9,12 @@
 export interface BugReportInput {
   title: string
   description: string
-  /** Opt-in client diagnostics (app version, browser, URL) as a plain string,
-   *  or null when the user declined to include them. */
+  /** App version the report was filed from, or null if unknown. Always sent
+   *  (independent of the diagnostics opt-in) since it's the single most useful
+   *  field for triage. */
+  version: string | null
+  /** Opt-in client diagnostics (browser, URL) as a plain string, or null when
+   *  the user declined to include them. */
   diagnostics: string | null
 }
 

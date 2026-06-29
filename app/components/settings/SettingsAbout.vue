@@ -3,19 +3,16 @@
 // runtimeConfig.public.appVersion, which Nuxt sources from package.json), a
 // "Beta" badge, and a "Report a bug" modal.
 //
-// Local-first app with no Nexow server, so a bug report can't POST anywhere of
-// ours. Instead we open a pre-filled GitHub issue in a new tab — the user stays
-// in control of what's sent, and diagnostics (version, browser, URL) are only
-// appended when they opt in.
+// The report POSTs to our own community endpoint (server/api/community/report).
+// Diagnostics (version, browser, URL) are only attached when the user opts in.
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { notify } from '~/utils/notify'
-
-const REPO = 'nexow-ai/nexow'
 
 const { t } = useI18n()
 const { public: { appVersion } } = useRuntimeConfig()
 
 const open = ref(false)
+const busy = ref(false)
 const form = useTemplateRef('form')
 
 type ReportState = { title: string, description: string, includeDiagnostics: boolean }
@@ -36,30 +33,42 @@ function validate(s: ReportState): FormError[] {
   return errors
 }
 
-function diagnostics() {
-  // Guarded for SSR/tests where window/navigator may be absent.
+function diagnostics(): string {
+  // Browser + URL only; the version travels as its own payload field. Guarded
+  // for SSR/tests where navigator/location may be absent.
   const ua = import.meta.client ? navigator.userAgent : ''
   const url = import.meta.client ? location.href : ''
   return [
-    '',
-    '---',
-    `- Version: ${appVersion}`,
-    ua ? `- Browser: ${ua}` : '',
-    url ? `- URL: ${url}` : ''
+    ua ? `Browser: ${ua}` : '',
+    url ? `URL: ${url}` : ''
   ].filter(Boolean).join('\n')
 }
 
-function onSubmit(_event: FormSubmitEvent<ReportState>) {
-  const body = state.description.trim() + (state.includeDiagnostics ? `\n${diagnostics()}` : '')
-  const params = new URLSearchParams({
-    title: state.title.trim(),
-    body,
-    labels: 'bug'
-  })
-  const href = `https://github.com/${REPO}/issues/new?${params.toString()}`
-  if (import.meta.client) window.open(href, '_blank', 'noopener,noreferrer')
-  notify({ level: 'success', title: t('settings.general.report.opened') })
-  open.value = false
+async function onSubmit(_event: FormSubmitEvent<ReportState>) {
+  busy.value = true
+  try {
+    await $fetch('/api/community/report', {
+      method: 'POST',
+      body: {
+        title: state.title.trim(),
+        description: state.description.trim(),
+        // Version always travels with the report; the heavier diagnostics
+        // (browser, URL) are only attached when the user opts in.
+        version: appVersion,
+        diagnostics: state.includeDiagnostics ? diagnostics() : null
+      }
+    })
+    notify({ level: 'success', title: t('settings.general.report.sent') })
+    open.value = false
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('settings.general.report.failed'),
+      description: err instanceof Error ? err.message : String(err)
+    })
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
@@ -83,9 +92,9 @@ function onSubmit(_event: FormSubmitEvent<ReportState>) {
     <div class="mt-3 flex items-center justify-between border-t border-default px-1 pt-2">
       <div class="flex items-center gap-1.5">
         <span class="text-xs text-dimmed">Nexow</span>
-        <UBadge :label="$t('settings.general.about.beta')" color="primary" variant="subtle" size="sm" />
+        <span class="font-mono text-xs text-dimmed">v{{ appVersion }}</span>
+        <UBadge :label="$t('settings.general.about.beta')" color="primary" variant="subtle" size="xs" />
       </div>
-      <span class="font-mono text-xs text-dimmed">v{{ appVersion }}</span>
     </div>
 
     <UModal v-model:open="open" :title="$t('settings.general.report.modalTitle')" :description="$t('settings.general.report.modalDescription')">
@@ -121,8 +130,8 @@ function onSubmit(_event: FormSubmitEvent<ReportState>) {
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton :label="$t('settings.general.report.cancel')" color="neutral" variant="ghost" size="sm" @click="open = false" />
-          <UButton :label="$t('settings.general.report.submit')" icon="i-lucide-external-link" color="primary" size="sm" @click="form?.submit()" />
+          <UButton :label="$t('settings.general.report.cancel')" color="neutral" variant="ghost" size="sm" :disabled="busy" @click="open = false" />
+          <UButton :label="$t('settings.general.report.submit')" icon="i-lucide-send" color="primary" size="sm" :loading="busy" @click="form?.submit()" />
         </div>
       </template>
     </UModal>

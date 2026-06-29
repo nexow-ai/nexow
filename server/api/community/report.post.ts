@@ -12,6 +12,7 @@ import { recordBugReport } from '../../utils/bugReports'
 interface ReportBody {
   title?: string
   description?: string
+  version?: string
   diagnostics?: string | null
 }
 
@@ -28,12 +29,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
   }
 
+  const version = (body?.version ?? '').trim() || null
   const diagnostics = typeof body?.diagnostics === 'string' && body.diagnostics.trim()
     ? body.diagnostics.trim()
     : null
 
   const report = recordBugReport(
-    { title, description, diagnostics },
+    { title, description, version, diagnostics },
     {
       id: randomUUID(),
       receivedAt: Date.now(),

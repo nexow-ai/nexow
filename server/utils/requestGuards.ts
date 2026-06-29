@@ -57,6 +57,7 @@ export const FIELD_CAPS = {
   docPaths: 512,
   reportTitle: 200,
   reportDescription: 8_000,
+  reportVersion: 64,
   reportDiagnostics: 4_000
 } as const
 
@@ -142,6 +143,7 @@ export function validateReportBody(body: unknown): Violation | null {
   const checks: (Violation | null)[] = [
     capString('title', b.title, FIELD_CAPS.reportTitle),
     capString('description', b.description, FIELD_CAPS.reportDescription),
+    capString('version', b.version, FIELD_CAPS.reportVersion),
     capString('diagnostics', b.diagnostics, FIELD_CAPS.reportDiagnostics)
   ]
   return checks.find((c): c is Violation => c !== null) ?? null
