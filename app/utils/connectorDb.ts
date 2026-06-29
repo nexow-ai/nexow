@@ -10,6 +10,7 @@
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { defaultConnectionLabel, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
+import { safeIdbWrite } from '~/utils/safeStorage'
 
 const DB_NAME = 'nexow-connectors'
 const DB_VERSION = 2
@@ -115,10 +116,25 @@ export async function getConnectionsByVenue(venueId: string): Promise<Connection
 
 /** Insert or update a connection (id is the key, already set on the record). */
 export async function saveConnection(conn: Connection): Promise<Connection> {
-  await (await db()).put(STORE, conn)
+  await safeIdbWrite((await db()).put(STORE, conn), 'this connection')
   return conn
 }
 
 export async function deleteConnectionById(id: string): Promise<void> {
   await (await db()).delete(STORE, id)
+}
+
+// Backup export/import (SCALABILITY_FINDINGS #27). Credentials live here, so the
+// bundle only includes these when the user opts in to exporting secrets.
+export async function exportConnections(): Promise<Connection[]> {
+  return (await db()).getAll(STORE)
+}
+
+/** Replace all connections with the given records, in one transaction. */
+export async function importConnections(rows: Connection[]): Promise<void> {
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  await tx.store.clear()
+  await Promise.all(rows.map((r) => tx.store.put(r)))
+  await tx.done
 }

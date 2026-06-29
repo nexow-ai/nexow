@@ -236,9 +236,31 @@ function createWorkspace(name: string): Workspace {
   return { id: uid(), name, dashboards: [first], activeDashboardId: first.id }
 }
 
+// Bump when the persisted shape changes structurally and add a migrate() step
+// below. The version is embedded in the blob (not just the storage key) so the
+// migration chain has a real input to branch on.
+const SCHEMA_VERSION = 1
+
 interface PersistedState {
+  schemaVersion?: number
   workspaces: Workspace[]
   activeWorkspaceId: string
+}
+
+/**
+ * Ordered, version-numbered migration chain. Each case upgrades vN -> vN+1; this
+ * is where future structural changes (renamed/restructured Widget/Group fields)
+ * live, instead of being smuggled into normalize() — which only repairs runtime
+ * invariants, not schema shape. No structural migrations exist yet (v0 and v1 are
+ * the same shape); the scaffold is here so the first one has a defined home
+ * (SCALABILITY_FINDINGS #26, #61).
+ */
+function migrate(state: PersistedState): PersistedState {
+  const from = state.schemaVersion ?? 0
+  // Apply structural steps in order as the schema grows, e.g.:
+  //   if (from < 2) { /* transform v1 -> v2 */ }
+  if (from < SCHEMA_VERSION) state.schemaVersion = SCHEMA_VERSION
+  return state
 }
 
 /** Guarantee every workspace has ≥1 screen and a valid active screen/workspace. */
@@ -265,10 +287,11 @@ function load(): PersistedState {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedState
-        if (parsed?.workspaces?.length) return normalize(parsed)
+        if (parsed?.workspaces?.length) return normalize(migrate(parsed))
       }
-    } catch {
-      // ignore corrupt storage, fall back to migration / default
+    } catch (err) {
+      // Keep the graceful fallback, but don't let corrupt layout vanish silently.
+      console.warn('[nexow] saved workspace layout was unreadable; falling back to a fresh layout', err)
     }
     // Migration: wrap a legacy flat-dashboards payload into one workspace.
     try {
@@ -284,15 +307,15 @@ function load(): PersistedState {
               ? legacy.activeId
               : legacy.dashboards[0]!.id
           }
-          return { workspaces: [ws], activeWorkspaceId: ws.id }
+          return { schemaVersion: SCHEMA_VERSION, workspaces: [ws], activeWorkspaceId: ws.id }
         }
       }
-    } catch {
-      // ignore corrupt legacy storage
+    } catch (err) {
+      console.warn('[nexow] legacy dashboard layout was unreadable; falling back to a fresh layout', err)
     }
   }
   const ws = createWorkspace('Workspace 1')
-  return { workspaces: [ws], activeWorkspaceId: ws.id }
+  return { schemaVersion: SCHEMA_VERSION, workspaces: [ws], activeWorkspaceId: ws.id }
 }
 
 export function useDashboards() {

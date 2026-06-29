@@ -4,6 +4,7 @@
 // in private mode — going straight to api.anthropic.com.
 
 import { openDB, type IDBPDatabase } from 'idb'
+import { safeIdbWrite } from '~/utils/safeStorage'
 
 const DB_NAME = 'nexow-settings'
 const DB_VERSION = 1
@@ -47,9 +48,32 @@ export async function getSecret(name: string): Promise<string | undefined> {
 }
 
 export async function setSecret(name: string, value: string): Promise<void> {
-  await (await db()).put(STORE, value, name)
+  // A dropped key is the worst silent-loss outcome — surface a failed write.
+  await safeIdbWrite((await db()).put(STORE, value, name), 'your API key')
 }
 
 export async function deleteSecret(name: string): Promise<void> {
   await (await db()).delete(STORE, name)
+}
+
+// Backup export/import (SCALABILITY_FINDINGS #27). These are secrets (the BYOK
+// Anthropic key), so the bundle only includes them when the user opts in.
+export async function exportSecrets(): Promise<{ name: string; value: string }[]> {
+  const database = await db()
+  const keys = await database.getAllKeys(STORE)
+  const out: { name: string; value: string }[] = []
+  for (const k of keys) {
+    const v = await database.get(STORE, k)
+    if (typeof v === 'string') out.push({ name: String(k), value: v })
+  }
+  return out
+}
+
+/** Replace all secrets with the given records, in one transaction. */
+export async function importSecrets(rows: { name: string; value: string }[]): Promise<void> {
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  await tx.store.clear()
+  await Promise.all(rows.map((r) => tx.store.put(r.value, r.name)))
+  await tx.done
 }
