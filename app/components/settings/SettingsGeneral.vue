@@ -219,5 +219,8 @@ async function test() {
 
     <!-- Backup & restore -->
     <SettingsBackup />
+
+    <!-- Report a bug + version / Beta -->
+    <SettingsAbout />
   </div>
 </template>

@@ -212,6 +212,27 @@
         "confirmNoSecrets": "This backup doesn’t include connections or API keys, so your current ones are left untouched.",
         "cancel": "Cancel",
         "replaceConfirm": "Replace & restore"
+      },
+      "about": {
+        "beta": "Beta"
+      },
+      "report": {
+        "title": "Feedback",
+        "hint": "Hit a bug or something looks off? Let us know — it opens a pre-filled issue on GitHub.",
+        "button": "Report a bug",
+        "modalTitle": "Report a bug",
+        "modalDescription": "Tell us what went wrong. This opens a pre-filled GitHub issue in a new tab; nothing is sent until you submit it there.",
+        "fieldTitle": "Summary",
+        "fieldTitlePlaceholder": "Briefly, what happened?",
+        "fieldDescription": "Details",
+        "fieldDescriptionPlaceholder": "What did you do, what did you expect, and what happened instead?",
+        "includeDiagnostics": "Include diagnostics",
+        "includeDiagnosticsHint": "Appends your app version, browser and current URL to help us reproduce it. No personal data.",
+        "titleRequired": "Add a short summary.",
+        "descriptionRequired": "Describe what happened.",
+        "cancel": "Cancel",
+        "submit": "Open issue on GitHub",
+        "opened": "Opening GitHub to finish your report"
       }
     }
   },
@@ -330,6 +351,11 @@
     "regenerate": "Regenerate",
     "generate": "Generate",
     "generatingComment": "// Generating…",
+    "needKey": {
+      "title": "Add your Anthropic API key",
+      "body": "Generation runs in your browser with your own key — nothing is sent to our servers.",
+      "cta": "Add key in Settings"
+    },
     "tabs": {
       "prompt": "Prompt",
       "code": "Code",

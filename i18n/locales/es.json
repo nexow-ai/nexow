@@ -212,6 +212,27 @@
         "confirmNoSecrets": "Esta copia no incluye conexiones ni claves de API, así que las actuales no se modifican.",
         "cancel": "Cancelar",
         "replaceConfirm": "Reemplazar y restaurar"
+      },
+      "about": {
+        "beta": "Beta"
+      },
+      "report": {
+        "title": "Comentarios",
+        "hint": "¿Encontraste un error o algo se ve raro? Cuéntanos — se abre una incidencia ya rellenada en GitHub.",
+        "button": "Reportar un error",
+        "modalTitle": "Reportar un error",
+        "modalDescription": "Cuéntanos qué falló. Esto abre una incidencia de GitHub ya rellenada en una pestaña nueva; no se envía nada hasta que la confirmes allí.",
+        "fieldTitle": "Resumen",
+        "fieldTitlePlaceholder": "En breve, ¿qué pasó?",
+        "fieldDescription": "Detalles",
+        "fieldDescriptionPlaceholder": "¿Qué hiciste, qué esperabas y qué pasó en su lugar?",
+        "includeDiagnostics": "Incluir diagnósticos",
+        "includeDiagnosticsHint": "Añade tu versión de la app, navegador y URL actual para ayudarnos a reproducirlo. Sin datos personales.",
+        "titleRequired": "Añade un breve resumen.",
+        "descriptionRequired": "Describe qué pasó.",
+        "cancel": "Cancelar",
+        "submit": "Abrir incidencia en GitHub",
+        "opened": "Abriendo GitHub para terminar tu reporte"
       }
     }
   },
@@ -330,6 +351,11 @@
     "regenerate": "Regenerar",
     "generate": "Generar",
     "generatingComment": "// Generando…",
+    "needKey": {
+      "title": "Añade tu clave de API de Anthropic",
+      "body": "La generación se ejecuta en tu navegador con tu propia clave — no se envía nada a nuestros servidores.",
+      "cta": "Añadir clave en Ajustes"
+    },
     "tabs": {
       "prompt": "Instrucción",
       "code": "Código",
