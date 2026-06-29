@@ -1,10 +1,10 @@
 <script setup lang="ts">
 const { t } = useI18n()
-const { settingsOpen } = useSettings()
+// `settingsTab` is shared state so other surfaces (e.g. the keyless nudge) can
+// deep-link to a tab when opening the panel.
+const { settingsOpen, settingsTab: tab } = useSettings()
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
 const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
-
-const tab = ref<'general' | 'appearance' | 'shortcuts'>('general')
 
 const tabItems = computed(() => [
   { value: 'general', label: t('settings.tabs.general'), icon: 'i-lucide-sliders-horizontal' },

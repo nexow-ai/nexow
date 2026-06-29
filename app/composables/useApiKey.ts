@@ -1,10 +1,15 @@
 // AI provider mode + the user's own Anthropic API key ("private mode").
 //
 // Two modes:
-//   - 'platform' (default): codegen goes through the Nitro proxy routes, which
-//     use the deployment's server-side key. This is the existing behavior.
-//   - 'private': the user supplies their own Anthropic key; codegen runs directly
-//     in the browser (see useAnthropicStream) and the key never touches our server.
+//   - 'private' (default): the user supplies their own Anthropic key; codegen runs
+//     directly in the browser (see useAnthropicStream) and the key never touches
+//     our server. This is the fully-local, no-auth path — the app costs the
+//     operator nothing to run, which is why it's the default while auth is deferred.
+//   - 'platform': codegen goes through the Nitro proxy routes, which spend the
+//     deployment's server-side key. Gated behind sign-in (not built yet) and
+//     additionally hard-off on the server unless explicitly enabled
+//     (NEXOW_PLATFORM_CODEGEN — see server/middleware/0.guard.ts), so an anonymous
+//     user can never spend the operator's budget.
 //
 // The mode is a non-secret preference (localStorage). The key is a secret and
 // lives in IndexedDB via settingsDb. Module-level refs make this a singleton so
@@ -21,7 +26,7 @@ const MODE_KEY = 'nexow-ai-mode'
 const MODEL_KEY = 'nexow-ai-model'
 const SECRET_NAME = 'anthropic'
 
-const _mode = ref<AiMode>('platform')
+const _mode = ref<AiMode>('private')
 const _model = ref<string>(DEFAULT_CODEGEN_MODEL)
 const _apiKey = ref('')
 let _initialized = false

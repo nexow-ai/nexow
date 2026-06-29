@@ -46,7 +46,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
 
   if (mode.value === 'private') {
     if (!apiKey.value) {
-      throw new Error('No Anthropic API key set. Add one in Settings → General, or switch to platform mode.')
+      throw new Error('No Anthropic API key set. Add your own key in Settings → General to generate — it stays in your browser.')
     }
     const client = await createBrowserAnthropic(apiKey.value)
 

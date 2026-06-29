@@ -31,6 +31,13 @@ const emit = defineEmits<{
 
 const { ensureLoaded } = useConnectors()
 
+// In the default (private/BYOK) AI mode, codegen needs the user's own Anthropic
+// key — nothing runs on our server. Surface a guided nudge to add it instead of
+// letting the first generation fail with a raw error.
+const { mode, hasKey } = useApiKey()
+const { openSettings } = useSettings()
+const needsKey = computed(() => mode.value === 'private' && !hasKey.value)
+
 // Version state + actions live in the composable; the panel keeps the UI refs
 // (active tab, code-mode, prompt text, editor draft) and does the emitting.
 // generating / streamedCode / error come from the SAME composable that runs the
@@ -155,6 +162,25 @@ async function onUpdateCurrent() {
 
     <!-- Prompt tab -->
     <template v-if="tab === 'prompt'">
+      <!-- Keyless nudge: in private/BYOK mode generation runs in the browser with
+           the user's own Anthropic key. Guide them to add it (no server, no auth). -->
+      <div
+        v-if="needsKey"
+        class="shrink-0 rounded-lg border border-primary/30 bg-primary/5 p-2 text-xs"
+      >
+        <p class="font-medium text-highlighted">{{ $t('widget.needKey.title') }}</p>
+        <p class="mt-0.5 text-muted">{{ $t('widget.needKey.body') }}</p>
+        <UButton
+          class="mt-1.5"
+          size="xs"
+          color="primary"
+          variant="solid"
+          icon="i-lucide-key-round"
+          :label="$t('widget.needKey.cta')"
+          @click="openSettings('general')"
+        />
+      </div>
+
       <textarea
         v-model="promptText"
         :disabled="busy"
