@@ -2,6 +2,9 @@
 const { workspaces, activeWorkspaceIndex } = useDashboards()
 
 const wsCount = computed(() => workspaces.value.length)
+// Only the visible workspace mounts its widgets' live iframes; off-screen panes
+// render placeholders (see useWidgetsActive / SCALABILITY_FINDINGS #13).
+const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.value]?.id)
 
 // Mount the appearance apply layer at boot so the saved theme is written to the
 // managed <style> during setup (before first paint), avoiding a flash of the
@@ -41,7 +44,7 @@ useAppShortcuts()
                 class="w-full shrink-0"
                 :style="{ height: `${100 / wsCount}%` }"
               >
-                <WorkspacePane :workspace="ws" />
+                <WorkspacePane :workspace="ws" :active="ws.id === activeWorkspaceId" />
               </section>
             </div>
           </main>

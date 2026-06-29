@@ -45,10 +45,16 @@ const topLevelItems = computed<Widget[]>(() => [
   ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, title: g.title }))
 ])
 
+// id -> widget index for this dashboard, rebuilt only when the widget list
+// changes. Shared by membersOf (called per group, per render) and the link
+// anchors so neither re-scans the whole widgets array with .find.
+const byId = computed(() => new Map(props.dashboard.widgets.map((w) => [w.id, w])))
+
 /** The actual member widget objects of a group, in tab order. */
 function membersOf(group: { memberIds: string[] }): Widget[] {
+  const idx = byId.value
   return group.memberIds
-    .map((id) => props.dashboard.widgets.find((w) => w.id === id))
+    .map((id) => idx.get(id))
     .filter((w): w is Widget => !!w)
 }
 
@@ -121,11 +127,11 @@ const linkLines = computed(() => {
   const w = size.value.w
   const h = size.value.h
   if (!w || !h) return []
-  const byId = new Map(props.dashboard.widgets.map((x) => [x.id, x]))
   // A link endpoint may be a grouped member, which has no canvas position — in
   // that case anchor the line to the member's GROUP centre instead.
+  const idx = byId.value
   const anchor = (id: string): { x: number; y: number } | null => {
-    const wd = byId.get(id)
+    const wd = idx.get(id)
     if (!wd) return null
     if (wd.groupId) {
       const g = groups.value.find((gr) => gr.id === wd.groupId)
