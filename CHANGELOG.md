@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.1.0-dev.3](https://github.com/nexow-ai/nexow/compare/v0.1.0-dev.2...v0.1.0-dev.3) (2026-06-29)
+
+
+### Bug Fixes
+
+* **client:** clear ephemeral state when widgets and links are removed ([d933476](https://github.com/nexow-ai/nexow/commit/d9334764fa4398fa1a8c8722c529f1757028f81d))
+* **client:** debounce dashboard persistence and surface storage failures ([d8a5024](https://github.com/nexow-ai/nexow/commit/d8a5024bcda9d8b13db3201a5ffb45504a44e9bb))
+* **client:** harden IndexedDB lifecycle across tabs ([7902ea9](https://github.com/nexow-ai/nexow/commit/7902ea9d5486bf0aba0a85af219f8a95e8c17df1))
+* **client:** reconnect Binance websocket on disconnect ([1452d35](https://github.com/nexow-ai/nexow/commit/1452d35446af6355890770d0338ab287aef4eb8f))
+* **codegen:** lint for render export and guard contract/runtime drift ([73cce4e](https://github.com/nexow-ai/nexow/commit/73cce4e16429a29270b5b0eb351022be090869fb))
+* **providers:** drop invalid candles and stop hammering on fatal poll errors ([95c6ccb](https://github.com/nexow-ai/nexow/commit/95c6ccbd1d797d6a57c747e870b84ce5ef87d676))
+* **server:** disable platform codegen unless explicitly enabled ([6cc7449](https://github.com/nexow-ai/nexow/commit/6cc7449377af7e3227427fcca86ae43caef38eda))
+* **server:** harden guard middleware against bypass and budget sharing ([a7cb63b](https://github.com/nexow-ai/nexow/commit/a7cb63be91dfbf4719f53e29073d63684db95b73))
+* **settings:** show app version separately in bug report UI ([0110b59](https://github.com/nexow-ai/nexow/commit/0110b59b027af829b708e603aaa6c59105339469))
+* **widgets:** tighten sandbox CSP and stabilize iframe keys ([1b8f1cf](https://github.com/nexow-ai/nexow/commit/1b8f1cfc2555694ae8d10393b27f6c806d4e5926))
+* **widgets:** validate bridge messages and surface subscription errors ([abe3c01](https://github.com/nexow-ai/nexow/commit/abe3c0130ccf48a70321bb24d988834473867e35))
+
+
+### Features
+
+* **client:** default to private BYOK mode and guide keyless users ([7ebdba4](https://github.com/nexow-ai/nexow/commit/7ebdba46c1c84dfdaa04e48284b7141eff9c0382))
+* **client:** surface storage failures via notification channel ([50b312a](https://github.com/nexow-ai/nexow/commit/50b312a3fc5421cc1d6a0a98b850f2cbca139e60))
+* **codegen:** centralize token cap, thinking config and prompt caching ([7f5a6c6](https://github.com/nexow-ai/nexow/commit/7f5a6c6190209c4a871978f68161d05ae8517a09))
+* **codegen:** validate bodies, honor model choice, and abort abandoned streams ([342609b](https://github.com/nexow-ai/nexow/commit/342609b0522e75d1adb7ee0eabc943d3011151b0))
+* **dashboard:** restore deleted widget data on undo via recycle bin ([b764033](https://github.com/nexow-ai/nexow/commit/b764033394e4b97b3d0b52f6c9671124ce8c6076))
+* **server:** add community bug report endpoint with log persistence ([da831d6](https://github.com/nexow-ai/nexow/commit/da831d6f1eaa21b84eb96efec911ab4e74be0447))
+* **server:** add rate limiting and request guards for API routes ([049e2f9](https://github.com/nexow-ai/nexow/commit/049e2f9354f9001006bc94f71c98db5f8544f794))
+* **settings:** add backup and restore for local browser state ([da4f4ec](https://github.com/nexow-ai/nexow/commit/da4f4ec40d321c8992220a822f6732e55c58eb37))
+* **settings:** add version footer and GitHub bug report modal ([4da2d31](https://github.com/nexow-ai/nexow/commit/4da2d313b2ee63373b82b922be4fffab19bc3045))
+* **settings:** submit bug reports to the community API ([75826dd](https://github.com/nexow-ai/nexow/commit/75826dd2894f1a1405e2255e37dfbdfe00ce46dd))
+
+
+### Performance Improvements
+
+* **dashboard:** virtualize off-screen workspaces and throttle resize ([bd59756](https://github.com/nexow-ai/nexow/commit/bd597562fea39ad01eb8f6e998657b2c21b2f664))
+* **widgets:** centralize iframe messaging and push live theme updates ([e1aa390](https://github.com/nexow-ai/nexow/commit/e1aa390998465e358ebbf4edbccd0cece983799f))
+
 # [0.1.0-dev.2](https://github.com/nexow-ai/nexow/compare/v0.1.0-dev.1...v0.1.0-dev.2) (2026-06-27)
 
 
