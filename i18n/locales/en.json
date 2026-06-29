@@ -196,6 +196,22 @@
         "stored": "A key is saved in this browser.",
         "privacyNote": "Your key is stored only in this browser (IndexedDB) and is sent directly to Anthropic. It never reaches our servers.",
         "getKey": "Get an Anthropic API key"
+      },
+      "backup": {
+        "title": "Backup & restore",
+        "hint": "Everything lives in this browser. Export a backup file to keep a copy, move to another machine, or recover after clearing site data.",
+        "includeSecrets": "Include connections & API keys",
+        "includeSecretsWarn": "The file will contain your broker credentials and Anthropic key in plain text. Keep it somewhere private.",
+        "export": "Export backup",
+        "import": "Restore from file",
+        "exported": "Backup downloaded",
+        "exportFailed": "Export failed",
+        "importFailed": "That file couldn’t be imported",
+        "confirmTitle": "Restore from backup?",
+        "confirmBody": "This replaces all widgets, dashboards, links and preferences in this browser with the contents of the backup, then reloads. This can’t be undone.",
+        "confirmNoSecrets": "This backup doesn’t include connections or API keys, so your current ones are left untouched.",
+        "cancel": "Cancel",
+        "replaceConfirm": "Replace & restore"
       }
     }
   },

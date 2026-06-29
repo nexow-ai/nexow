@@ -196,6 +196,22 @@
         "stored": "Hay una clave guardada en este navegador.",
         "privacyNote": "Tu clave se guarda solo en este navegador (IndexedDB) y se envía directamente a Anthropic. Nunca llega a nuestros servidores.",
         "getKey": "Conseguir una clave de API de Anthropic"
+      },
+      "backup": {
+        "title": "Copia de seguridad y restauración",
+        "hint": "Todo se guarda en este navegador. Exporta una copia para conservarla, pasarla a otro equipo o recuperarla tras borrar los datos del sitio.",
+        "includeSecrets": "Incluir conexiones y claves de API",
+        "includeSecretsWarn": "El archivo contendrá tus credenciales del bróker y tu clave de Anthropic en texto plano. Guárdalo en un lugar privado.",
+        "export": "Exportar copia",
+        "import": "Restaurar desde archivo",
+        "exported": "Copia descargada",
+        "exportFailed": "Error al exportar",
+        "importFailed": "No se pudo importar ese archivo",
+        "confirmTitle": "¿Restaurar desde la copia?",
+        "confirmBody": "Esto reemplaza todos los widgets, paneles, enlaces y preferencias de este navegador por el contenido de la copia y luego recarga. No se puede deshacer.",
+        "confirmNoSecrets": "Esta copia no incluye conexiones ni claves de API, así que las actuales no se modifican.",
+        "cancel": "Cancelar",
+        "replaceConfirm": "Reemplazar y restaurar"
       }
     }
   },
