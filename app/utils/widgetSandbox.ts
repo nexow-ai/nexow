@@ -61,14 +61,35 @@ export function hash(s: string): string {
  *  rebuilds the iframe with the new `ctx.theme`. */
 export function frameKey(code: string, dark: boolean, themeColors?: WidgetTheme['colors']): string {
   const c = themeColors ? hash(JSON.stringify(themeColors)) : ''
-  return `${dark ? 'd' : 'l'}:${hash(code)}${c ? ':' + c : ''}`
+  // Include code.length alongside the 32-bit hash: two distinct bodies that
+  // collide on hash() alone would otherwise share a key and skip a needed iframe
+  // rebuild. Length + hash makes an accidental collision vanishingly unlikely.
+  return `${dark ? 'd' : 'l'}:${code.length}.${hash(code)}${c ? ':' + c : ''}`
 }
 
 // The sandbox document. Loaded as the iframe `srcdoc`. The inline module sets up
 // the host bridge (console forwarding, data requests, subscriptions), then boots
 // the widget code it receives via the 'init' message. `<\/script>` stays escaped
 // so it survives both SFC and bundler parsing.
-export const SANDBOX_SRCDOC = `<!doctype html><html><head><meta charset="utf-8"><style>
+// CSP egress lock. The opaque-origin sandbox already isolates the parent DOM,
+// cookies and storage, but the untrusted (AI-authored) module can still reach the
+// network. `connect-src 'none'` blocks the silent exfiltration channels —
+// fetch / XMLHttpRequest / WebSocket / EventSource / sendBeacon — without
+// breaking widgets: all market data crosses via postMessage (not subject to CSP),
+// and CDN module imports are governed by script-src (https:/data:), not
+// connect-src. Resource loads (script/style/img/font) stay permissive so existing
+// widgets keep working; a stricter per-origin allowlist (to also close
+// image/script-URL beacons) is a follow-up that needs per-widget testing.
+const SANDBOX_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' 'unsafe-eval' https: data: blob:",
+  "style-src 'unsafe-inline' https:",
+  'img-src data: https: blob:',
+  'font-src https: data:',
+  "connect-src 'none'"
+].join('; ')
+
+export const SANDBOX_SRCDOC = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}"><style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden}
   #root{width:100%;height:100%}
   *{scrollbar-width:thin;scrollbar-color:rgba(128,128,128,0.35) transparent}

@@ -16,7 +16,8 @@ const linkLogs = useLinkLogs()
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 
 // Recreate the iframe whenever the Link code changes (fresh, clean document).
-const frameKey = computed(() => hash(props.code))
+// length + hash avoids a 32-bit hash collision sharing a key across two bodies.
+const frameKey = computed(() => `${props.code.length}.${hash(props.code)}`)
 
 function post(msg: Record<string, unknown>) {
   iframeEl.value?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
