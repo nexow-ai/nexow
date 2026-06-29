@@ -23,8 +23,11 @@ import {
   renameGroupLibraryEntry,
   deleteGroupLibraryEntry,
   pruneVersions,
+  snapshotWidgetForRecycle,
+  restoreWidgetFromRecycle,
   type WidgetVersion
 } from '~/utils/widgetDb'
+import { addLink, getLink, addLinkVersion } from '~/utils/linkDb'
 
 // Unique ids per test so the module's cached IndexedDB connection (which isn't
 // reset between cases) never causes cross-test interference.
@@ -78,6 +81,38 @@ describe('widgetDb — versions', () => {
     expect(rec!.activeVersionId).toBe(active)
     // The active version survives the prune.
     expect(rec!.versions.some((v) => v.id === active)).toBe(true)
+  })
+})
+
+describe('widgetDb — recycle snapshot/restore (#39 undo recovery)', () => {
+  it('snapshots a widget + state + links, then restores them after a cascading delete', async () => {
+    const id = wid()
+    await addVersion(id, { prompt: 'p', code: 'CODE' })
+    await setWidgetState(id, { sel: 'BTC' })
+    const link = await addLink({ sourceWidgetId: id, targetWidgetId: 'peer' })
+    await addLinkVersion(link.id, { prompt: 'lp', code: 'LC' })
+
+    const snap = await snapshotWidgetForRecycle(id)
+    expect(snap).not.toBeNull()
+    expect(snap!.record.versions[0]?.code).toBe('CODE')
+    expect(snap!.state).toEqual({ sel: 'BTC' })
+    expect((snap!.links as { id: string }[]).some((l) => l.id === link.id)).toBe(true)
+
+    // Deleting the widget cascades away its state + links.
+    await deleteWidgetRecord(id)
+    expect(await getWidgetRecord(id)).toBeUndefined()
+    expect(await getWidgetState(id)).toEqual({})
+    expect(await getLink(link.id)).toBeUndefined()
+
+    // Restoring the snapshot brings the record, state AND link back (what an undo does).
+    await restoreWidgetFromRecycle(snap!)
+    expect((await getWidgetRecord(id))?.versions[0]?.code).toBe('CODE')
+    expect(await getWidgetState(id)).toEqual({ sel: 'BTC' })
+    expect((await getLink(link.id))?.sourceWidgetId).toBe(id)
+  })
+
+  it('returns null when the widget has no record', async () => {
+    expect(await snapshotWidgetForRecycle(wid())).toBeNull()
   })
 })
 
