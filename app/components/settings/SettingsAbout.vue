@@ -92,8 +92,8 @@ async function onSubmit(_event: FormSubmitEvent<ReportState>) {
     <div class="mt-3 flex items-center justify-between border-t border-default px-1 pt-2">
       <div class="flex items-center gap-1.5">
         <span class="text-xs text-dimmed">Nexow</span>
-        <span class="font-mono text-xs text-dimmed">v{{ appVersion }}</span>
         <UBadge :label="$t('settings.general.about.beta')" color="primary" variant="subtle" size="xs" />
+        <span class="font-mono text-[11px] text-dimmed pt-0.5">v{{ appVersion }}</span>
       </div>
     </div>
 
@@ -126,6 +126,11 @@ async function onSubmit(_event: FormSubmitEvent<ReportState>) {
             :label="$t('settings.general.report.includeDiagnostics')"
           />
           <p class="-mt-1 text-xs text-dimmed">{{ $t('settings.general.report.includeDiagnosticsHint') }}</p>
+
+          <p class="flex items-center gap-1.5 border-t border-default pt-2 text-xs text-dimmed">
+            <UIcon name="i-lucide-tag" class="size-3.5" />
+            {{ $t('settings.general.report.version') }}: <span class="font-mono">v{{ appVersion }}</span>
+          </p>
         </UForm>
       </template>
       <template #footer>
