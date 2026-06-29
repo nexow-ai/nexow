@@ -40,7 +40,9 @@ export function useApiKey() {
     if (savedMode === 'private' || savedMode === 'platform') _mode.value = savedMode
     const savedModel = localStorage.getItem(MODEL_KEY)
     if (savedModel && isCodegenModel(savedModel)) _model.value = savedModel
-    getSecret(SECRET_NAME).then((v) => { if (v) _apiKey.value = v }).catch(() => {})
+    getSecret(SECRET_NAME)
+      .then((v) => { if (v) _apiKey.value = v })
+      .catch((err) => console.warn('[nexow] could not load saved API key from storage', err))
   }
 
   const hasKey = computed(() => !!_apiKey.value)
