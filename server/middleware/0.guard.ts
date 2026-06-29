@@ -5,12 +5,21 @@
 // connector proxies relay traffic to external venues from the deployment's shared
 // egress IP. This middleware is the thin, auth-independent first line of defence:
 //
+//   0. a hard off-switch for platform-mode codegen (codegen + title — the routes
+//      that spend the OPERATOR'S key). While real auth is deferred, the client
+//      defaults to private/BYOK mode and these routes must never spend the
+//      operator's budget for an anonymous caller. They return 503 unless explicitly
+//      enabled with NEXOW_PLATFORM_CODEGEN — so the no-auth, fully-local promise
+//      holds even if a stale client or a direct POST lands in platform mode.
 //   1. an optional shared-secret gate on the key-spending routes (codegen + title,
-//      opt-in via NUXT_CODEGEN_SECRET) so they can be fenced off until real auth
-//      lands;
+//      opt-in via NUXT_CODEGEN_SECRET) so they can be fenced off when enabled;
 //   2. a coarse per-IP rate limit (XFF honored only behind a trusted proxy, via
 //      NEXOW_TRUST_PROXY);
 //   3. a required, capped request-body size (411 if no Content-Length, 413 if over).
+//
+// The connector proxies are BYOK (caller's own venue keys, no operator spend) and
+// are intentionally NOT behind the off-switch — they stay available so a fully-local
+// user can still reach CORS-blocked venues that have no browser-direct path.
 //
 // Per-field caps and the streaming abort/timeout live in the routes themselves
 // (validate*Body() + AbortController). Real session auth and per-account token
@@ -40,7 +49,8 @@ function boolEnv(name: string): boolean {
 const RPM_ENV: Record<GuardScope, string> = {
   codegen: 'NEXOW_CODEGEN_RPM',
   title: 'NEXOW_TITLE_RPM',
-  connector: 'NEXOW_CONNECTOR_RPM'
+  connector: 'NEXOW_CONNECTOR_RPM',
+  community: 'NEXOW_COMMUNITY_RPM'
 }
 
 function ruleFor(scope: GuardScope) {
@@ -57,10 +67,21 @@ export default defineEventHandler((event) => {
   // the secret header) and leaves method handling to the route itself.
   if (event.method !== 'POST') return
 
-  // 1. Shared-secret gate (codegen + title — both spend the operator's Anthropic
-  //    key). Opt-in: until real auth exists this lets an operator fence the
-  //    key-spending routes off behind a header.
+  // 0 + 1. Gates for the key-spending routes (codegen + title — both spend the
+  //    operator's Anthropic key).
   if (scope === 'codegen' || scope === 'title') {
+    // 0. Hard off-switch. With auth deferred the client runs in private/BYOK mode;
+    //    platform-mode codegen is unavailable until an operator opts in, so an
+    //    anonymous caller can never drain the operator's budget. 503 = the
+    //    capability isn't offered (client should use private mode).
+    if (!boolEnv('NEXOW_PLATFORM_CODEGEN')) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Platform mode is unavailable — use private mode (add your own Anthropic key)'
+      })
+    }
+    // 1. Shared-secret gate. Opt-in: once platform codegen is enabled this lets an
+    //    operator additionally fence the key-spending routes off behind a header.
     const secret = process.env.NUXT_CODEGEN_SECRET
     if (secret && getRequestHeader(event, 'x-nexow-codegen-secret') !== secret) {
       throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })

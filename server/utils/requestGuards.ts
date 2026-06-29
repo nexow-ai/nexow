@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connector'
+export type GuardScope = 'codegen' | 'title' | 'connector' | 'community'
 
 export interface RateRule {
   limit: number
@@ -23,7 +23,10 @@ export interface RateRule {
 export const RATE_RULES: Record<GuardScope, RateRule> = {
   codegen: { limit: 20, windowMs: 60_000 },
   title: { limit: 40, windowMs: 60_000 },
-  connector: { limit: 120, windowMs: 60_000 }
+  connector: { limit: 120, windowMs: 60_000 },
+  // Community submissions (bug reports) are user-initiated and infrequent; a
+  // tight budget keeps the endpoint from being a spam funnel into our store.
+  community: { limit: 10, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -32,7 +35,8 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
 export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   codegen: 512 * 1024,
   title: 32 * 1024,
-  connector: 32 * 1024
+  connector: 32 * 1024,
+  community: 32 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -50,7 +54,10 @@ export const FIELD_CAPS = {
   historyPrompt: 16_000,
   providers: 64,
   docIndex: 256,
-  docPaths: 512
+  docPaths: 512,
+  reportTitle: 200,
+  reportDescription: 8_000,
+  reportDiagnostics: 4_000
 } as const
 
 /** Map a request path to the scope it falls under, or null if it isn't guarded.
@@ -61,6 +68,7 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/widgets/title')) return 'title'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   if (p.startsWith('/api/connectors/')) return 'connector'
+  if (p.startsWith('/api/community/')) return 'community'
   return null
 }
 
@@ -125,4 +133,16 @@ export function validateLinkGenerateBody(body: unknown): Violation | null {
 /** Validate a POST /api/widgets/title body (prompt only). */
 export function validateTitleBody(body: unknown): Violation | null {
   return capString('prompt', asRecord(body).prompt, FIELD_CAPS.prompt)
+}
+
+/** Validate a POST /api/community/report body (bug report). Required-ness is
+ *  enforced by the route; this only bounds the size of each field. */
+export function validateReportBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const checks: (Violation | null)[] = [
+    capString('title', b.title, FIELD_CAPS.reportTitle),
+    capString('description', b.description, FIELD_CAPS.reportDescription),
+    capString('diagnostics', b.diagnostics, FIELD_CAPS.reportDiagnostics)
+  ]
+  return checks.find((c): c is Violation => c !== null) ?? null
 }

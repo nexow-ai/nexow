@@ -3,10 +3,9 @@
 // loop, and the Nitro routes so the two AI modes can't drift on the cost-sensitive
 // parameters (SCALABILITY_FINDINGS #36, #37). DOM-free: safe to import anywhere.
 //
-// The model default + allow-list live in ./models (the user-facing selector);
-// re-exported here so a call site has one codegen-config import.
-
-export { DEFAULT_CODEGEN_MODEL, isCodegenModel } from './models'
+// The model default + allow-list live in ./models (the user-facing selector) and
+// are imported from there directly — not re-exported here, to avoid an auto-import
+// collision.
 
 /** Token cap for a widget/link generation, shared by every call site. */
 export const CODEGEN_MAX_TOKENS = 64000

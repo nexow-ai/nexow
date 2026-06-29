@@ -67,6 +67,10 @@ beforeEach(() => {
   delete process.env.NEXOW_TITLE_RPM
   delete process.env.NEXOW_CONNECTOR_RPM
   delete process.env.NEXOW_TRUST_PROXY
+  // Most tests below exercise the rate-limit / secret / size behavior, which only
+  // runs once platform codegen is enabled. The dedicated off-switch tests delete
+  // this to assert the default-off 503.
+  process.env.NEXOW_PLATFORM_CODEGEN = '1'
 })
 
 describe('server guard middleware', () => {
@@ -79,6 +83,26 @@ describe('server guard middleware', () => {
     expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'ok1' })))).toBeUndefined()
     expect(responseHeaders['x-ratelimit-limit']).toBe('20')
     expect(Number(responseHeaders['x-ratelimit-remaining'])).toBe(19)
+  })
+
+  it('hard-offs the key-spending routes with 503 unless NEXOW_PLATFORM_CODEGEN is set', () => {
+    delete process.env.NEXOW_PLATFORM_CODEGEN
+    // Both routes that spend the operator's Anthropic key are unavailable…
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'off1' })))).toBe(503)
+    expect(statusOf(() => guard(event('/api/links/generate', { ip: 'off2' })))).toBe(503)
+    expect(statusOf(() => guard(event('/api/widgets/title', { ip: 'off3' })))).toBe(503)
+    // …refused before any rate-limit work (no headers set).
+    expect(responseHeaders['x-ratelimit-limit']).toBeUndefined()
+    // The 503 fires even with a valid shared secret — the off-switch wins.
+    process.env.NUXT_CODEGEN_SECRET = 's3cret'
+    expect(
+      statusOf(() =>
+        guard(event('/api/widgets/generate', { ip: 'off4', headers: { 'x-nexow-codegen-secret': 's3cret' } }))
+      )
+    ).toBe(503)
+    // BYOK connector proxies stay available (no operator spend) so a fully-local
+    // user can still reach CORS-blocked venues.
+    expect(statusOf(() => guard(event('/api/connectors/binance', { ip: 'off5' })))).toBeUndefined()
   })
 
   it('gates the key-spending routes behind the shared secret when configured', () => {
