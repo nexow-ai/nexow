@@ -1,12 +1,49 @@
-// Client wrapper around the /api/widgets/generate streaming route.
+// Client wrapper around widget codegen. Routes through the shared transport
+// (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
+// straight to Anthropic with the user's own key (private mode).
 
-import { ref } from 'vue'
+import {
+  WIDGET_CONTRACT_PROMPT,
+  buildGenerationPrompt,
+  buildRepairPrompt,
+  lintWidgetCode,
+  type GenProvider
+} from '~/utils/widgetContract'
+import { WIDGET_DOC_TOOLS } from '~/utils/widgetToolLoop'
+import { CODEGEN_MAX_TOKENS } from '~/utils/codegenConfig'
+import { loadDoc } from '~/utils/connectionDocs'
+import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
+import { useApiKey } from '~/composables/useApiKey'
+import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
+
+/** Doc bodies fed back to the model are capped so one reference can't blow the
+ *  context; the brief already covers the overview, this is the precise detail. */
+const MAX_DOC_CHARS = 16000
 
 export interface GenerateInput {
   prompt: string
   previousCode?: string
   history?: { prompt: string }[]
-  providers?: { id: string; name: string; connected: boolean }[]
+  providers?: GenProvider[]
+  /** Deep reference docs the model may pull via get_venue_doc, per venue. */
+  docIndex?: { id: string; name: string; paths: string[] }[]
+}
+
+/** Client-side executor for get_venue_doc: reads the requested reference from the
+ *  client docs glob (private mode — nothing leaves the browser). Only paths in the
+ *  injected index are served; anything else is reported back so the model retries. */
+function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
+  const allowed = new Set((docIndex ?? []).flatMap((d) => d.paths))
+  return async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
+    const path = String(input?.path ?? '')
+    if (!allowed.has(path)) {
+      return `Document '${path}' is not available. Choose one of: ${[...allowed].join(', ') || '(none)'}`
+    }
+    const text = await loadDoc(path)
+    if (text == null) return `Document '${path}' not found.`
+    return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS)}\n…(truncated)` : text
+  }
 }
 
 /** Strip accidental markdown fences the model might add despite instructions. */
@@ -18,66 +55,67 @@ export function sanitizeCode(raw: string): string {
   return code.trim()
 }
 
-export function useWidgetAI() {
-  const generating = ref(false)
-  const streamedCode = ref('')
-  const error = ref<string | null>(null)
+export function useWidgetAI(widgetId: string) {
+  const { model } = useApiKey()
+  // Streaming state is shared (keyed by widget id) so it survives the prompt
+  // panel unmounting when the user toggles to the running-widget view mid-run.
+  const { generating, streamedCode, error } = useWidgetGeneration(widgetId)
 
-  /** Generate widget code; streams into `streamedCode` and resolves with the final source. */
+  // One generation turn over the shared transport (same path for the initial pass
+  // and the repair pass; works in both platform and private/BYOK mode).
+  function streamOnce(input: GenerateInput): Promise<string> {
+    // Expose the retrieval tool only when there are docs to retrieve. In private
+    // mode the executor reads them in-browser; in platform mode the server runs the
+    // loop and ignores the executor (it reads docs server-side).
+    const hasDocs = !!input.docIndex?.some((d) => d.paths.length)
+    return streamCompletion({
+      model: model.value,
+      maxTokens: CODEGEN_MAX_TOKENS,
+      thinking: true,
+      system: WIDGET_CONTRACT_PROMPT,
+      userContent: buildGenerationPrompt(input),
+      endpoint: '/api/widgets/generate',
+      body: input,
+      tools: hasDocs ? WIDGET_DOC_TOOLS : undefined,
+      executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
+      onText: (full) => { streamedCode.value = full }
+    })
+  }
+
+  /** Generate widget code; streams into `streamedCode` and resolves with the final
+   *  source. After the first pass, a static check (lintWidgetCode) verifies the
+   *  code targets real providers; if not, ONE repair turn corrects it. A clean
+   *  widget — the common case — skips the repair, so it costs nothing extra. */
   async function generate(input: GenerateInput): Promise<string> {
     generating.value = true
     streamedCode.value = ''
     error.value = null
     try {
-      const res = await fetch('/api/widgets/generate', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input)
-      })
-      if (!res.ok || !res.body) {
-        const text = await res.text().catch(() => '')
-        throw new Error(text || `Generation failed (${res.status})`)
-      }
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        streamedCode.value = buffer
-      }
-      buffer += decoder.decode()
-      const code = sanitizeCode(buffer)
+      let code = sanitizeCode(await streamOnce(input))
       streamedCode.value = code
+
+      const issues = lintWidgetCode(code, input.providers)
+      if (issues.length) {
+        try {
+          const repaired = sanitizeCode(
+            await streamOnce({ ...input, previousCode: code, prompt: buildRepairPrompt(input.prompt, issues) })
+          )
+          // Accept the repair only if it actually reduced the problems; otherwise
+          // the first attempt is no worse, so keep it.
+          if (repaired && lintWidgetCode(repaired, input.providers).length < issues.length) code = repaired
+        } catch (err) {
+          // Repair pass failed (e.g. network) — the first attempt is still usable,
+          // but don't swallow the reason entirely.
+          console.warn('[nexow] widget repair pass failed; keeping the first attempt', err)
+        }
+        streamedCode.value = code
+      }
       return code
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
       throw e
     } finally {
       generating.value = false
-    }
-  }
-
-  /**
-   * Ask the server for a short, human title derived from a widget's prompt.
-   * Returns an empty string (never throws) so auto-naming can fail silently and
-   * leave the default title in place.
-   */
-  async function generateTitle(prompt: string): Promise<string> {
-    const text = prompt.trim()
-    if (!text) return ''
-    try {
-      const res = await fetch('/api/widgets/title', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ prompt: text })
-      })
-      if (!res.ok) return ''
-      const data = (await res.json()) as { title?: string }
-      return (data.title ?? '').trim()
-    } catch {
-      return ''
     }
   }
 

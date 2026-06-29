@@ -53,6 +53,12 @@ function fireUp() {
   window.dispatchEvent(new Event('pointerup'))
 }
 
+// Resize is rAF-throttled, so the cascade callback fires on the next frame rather
+// than synchronously during the pointermove. Await one frame to let it run.
+function flushFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+}
+
 describe('useWidgetDrag', () => {
   it('start(drag) focuses, marks interacting, and a move reports fractional coords', async () => {
     const { api, spies } = await mountDrag()
@@ -81,6 +87,7 @@ describe('useWidgetDrag', () => {
     expect(spies.onResizeStart).toHaveBeenCalled()
 
     fireMove(30, 40)
+    await flushFrame() // resize cascade is coalesced to the next frame
     expect(spies.onResize).toHaveBeenCalledWith({ w: 230, h: 240 })
 
     fireUp()

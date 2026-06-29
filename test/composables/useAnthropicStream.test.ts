@@ -1,0 +1,188 @@
+// The codegen transport picks a path from useApiKey's mode: platform → Nitro
+// proxy via fetch; private → direct browser Anthropic client. Both boundaries are
+// mocked so we can assert the branch selection and the streaming accumulation.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// Shared, controllable mock state. vi.hoisted guarantees these exist before the
+// vi.mock factory below runs (the factory exports createBrowserAnthropic by value).
+const h = vi.hoisted(() => {
+  return {
+    state: { mode: 'platform' as 'platform' | 'private', apiKey: '' },
+    streamFn: vi.fn(),
+    createMsgFn: vi.fn(),
+    createBrowserAnthropic: vi.fn()
+  }
+})
+
+vi.mock('~/composables/useApiKey', () => ({
+  useApiKey: () => ({
+    mode: { get value() { return h.state.mode } },
+    apiKey: { get value() { return h.state.apiKey } }
+  }),
+  createBrowserAnthropic: h.createBrowserAnthropic
+}))
+
+import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
+
+const enc = (s: string) => new TextEncoder().encode(s)
+
+/** A minimal ReadableStream-style reader yielding the given text chunks. */
+function fakeBody(chunks: string[]) {
+  let i = 0
+  return { getReader: () => ({ read: async () => (i < chunks.length ? { value: enc(chunks[i++]), done: false } : { value: undefined, done: true }) }) }
+}
+
+/** A fake messages.stream() result: replays text deltas, then resolves. */
+function fakeStream(deltas: string[]) {
+  return fakeTurn(deltas, [{ type: 'text', text: deltas.join('') }])
+}
+
+/** A fake turn with explicit final content (e.g. a tool_use block to drive the
+ *  loop into another round). Deltas replay during finalMessage, as the SDK does. */
+function fakeTurn(deltas: string[], content: unknown[]) {
+  const handlers: Record<string, (d: string) => void> = {}
+  return {
+    on(event: string, cb: (d: string) => void) { handlers[event] = cb; return this },
+    async finalMessage() {
+      for (const d of deltas) handlers.text?.(d)
+      return { content }
+    }
+  }
+}
+
+beforeEach(() => {
+  h.state.mode = 'platform'
+  h.state.apiKey = ''
+  h.streamFn.mockReset()
+  h.createMsgFn.mockReset()
+  h.createBrowserAnthropic.mockReset().mockResolvedValue({ messages: { stream: h.streamFn, create: h.createMsgFn } })
+  vi.unstubAllGlobals()
+})
+
+const baseOpts = {
+  model: 'claude-opus-4-8',
+  system: 'SYS',
+  userContent: 'USER',
+  maxTokens: 64000,
+  thinking: true,
+  endpoint: '/api/widgets/generate',
+  body: { prompt: 'hi' }
+}
+
+describe('streamCompletion — platform mode', () => {
+  it('POSTs to the proxy, streams chunks to onText, and returns the full text', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, body: fakeBody(['AB', 'CD']), text: async () => '' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const seen: string[] = []
+
+    const result = await streamCompletion({ ...baseOpts, onText: (f) => seen.push(f) })
+
+    expect(result).toBe('ABCD')
+    expect(seen).toContain('AB')
+    expect(seen[seen.length - 1]).toBe('ABCD')
+    expect(fetchMock).toHaveBeenCalledWith('/api/widgets/generate', expect.objectContaining({ method: 'POST' }))
+    expect(h.createBrowserAnthropic).not.toHaveBeenCalled()
+  })
+
+  it('throws the server error text on a non-ok response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'boom' })))
+    await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow('boom')
+  })
+
+  it('keeps only the final turn when the proxy emits a turn-reset marker (tool loop)', async () => {
+    // A server-run tool loop separates a stray tool-turn line from the final code
+    // with \f; the transport must discard everything up to the last one.
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      body: fakeBody(['(fetching the order doc)', '\f', 'export ', 'async function render(){}']),
+      text: async () => ''
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const seen: string[] = []
+
+    const result = await streamCompletion({ ...baseOpts, onText: (f) => seen.push(f) })
+
+    expect(result).toBe('export async function render(){}')
+    expect(seen[seen.length - 1]).toBe('export async function render(){}')
+    expect(result).not.toContain('fetching the order doc')
+  })
+})
+
+describe('streamCompletion — private mode', () => {
+  it('streams directly from the browser client and never calls fetch', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    h.streamFn.mockReturnValue(fakeStream(['Hel', 'lo']))
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const seen: string[] = []
+
+    const result = await streamCompletion({ ...baseOpts, onText: (f) => seen.push(f) })
+
+    expect(result).toBe('Hello')
+    expect(seen).toEqual(['Hel', 'Hello'])
+    expect(h.createBrowserAnthropic).toHaveBeenCalledWith('sk-ant-1')
+    expect(h.streamFn).toHaveBeenCalledWith(expect.objectContaining({
+      model: 'claude-opus-4-8',
+      // System is sent as a cache-controlled content block for prompt caching (#37).
+      system: [{ type: 'text', text: 'SYS', cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: 'USER' }]
+    }))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('throws a helpful error when private mode has no key', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = ''
+    await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow(/API key/i)
+  })
+
+  it('runs the retrieval tool loop in-browser, executing tools locally, never calling fetch', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    // Round 1: the model asks for a doc. Round 2: it emits the code.
+    h.streamFn
+      .mockReturnValueOnce(
+        fakeTurn([], [{ type: 'tool_use', id: 'tu1', name: 'get_venue_doc', input: { path: 'oanda/OANDA.md' } }])
+      )
+      .mockReturnValueOnce(fakeTurn(['export ', 'function render(){}'], [{ type: 'text', text: 'x' }]))
+    const executeTool = vi.fn(async () => 'DOC BODY')
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const tools = [
+      { name: 'get_venue_doc', description: 'd', input_schema: { type: 'object' as const, properties: {} } }
+    ]
+
+    const result = await streamCompletion({ ...baseOpts, tools, executeTool, onText: () => {} })
+
+    expect(result).toBe('export function render(){}') // final turn only
+    expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/OANDA.md' })
+    expect(h.streamFn).toHaveBeenCalledTimes(2) // tool round-trip + final
+    expect(fetchMock).not.toHaveBeenCalled() // key never left the browser
+  })
+})
+
+describe('generateTitle', () => {
+  it('platform mode reads the proxy JSON title', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ title: 'My Title' }) })))
+    expect(await generateTitle('a btc chart')).toBe('My Title')
+  })
+
+  it('private mode derives + sanitizes the title from a direct call', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    h.createMsgFn.mockResolvedValue({ content: [{ type: 'text', text: '"BTC Candles."' }] })
+    expect(await generateTitle('a btc chart')).toBe('BTC Candles')
+  })
+
+  it('returns empty string for blank input and never throws', async () => {
+    expect(await generateTitle('   ')).toBe('')
+  })
+
+  it('private mode with no key yields empty string', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = ''
+    expect(await generateTitle('something')).toBe('')
+  })
+})

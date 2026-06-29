@@ -3,28 +3,11 @@
 // the task is trivial compared to codegen.
 
 import Anthropic from '@anthropic-ai/sdk'
+import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/utils/titleContract'
+import { validateTitleBody } from '../../utils/requestGuards'
 
 interface TitleBody {
   prompt?: string
-}
-
-// Keep titles short by design: a few words, no surrounding quotes/punctuation.
-const TITLE_SYSTEM_PROMPT = [
-  'You name dashboard widgets. Given a description of a widget, reply with a short,',
-  'human-friendly title for it — a few words at most (ideally 2–4, never more than 5).',
-  'Use Title Case. Do not add quotes, punctuation, a trailing period, or any',
-  'explanation. Reply with the title only.'
-].join(' ')
-
-/** Trim the model output down to a clean, short title. */
-export function sanitizeTitle(raw: string): string {
-  // Collapse to the first line, then strip wrapping quotes and trailing sentence
-  // punctuation (in either order, e.g. `"Title."`).
-  let title = (raw.trim().split('\n')[0] ?? '').trim()
-  title = title.replace(/^["'`]+/, '').replace(/["'`.!?]+$/, '').trim()
-  // Hard cap as a safety net against an over-long response.
-  if (title.length > 48) title = title.slice(0, 48).trim()
-  return title
 }
 
 export default defineEventHandler(async (event) => {
@@ -43,9 +26,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing prompt' })
   }
 
+  const violation = validateTitleBody(body)
+  if (violation) {
+    throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
+  }
+
   const client = new Anthropic({ apiKey })
   const message = await client.messages.create({
-    model: 'claude-haiku-4-5-20251001',
+    model: TITLE_MODEL,
     max_tokens: 32,
     system: TITLE_SYSTEM_PROMPT,
     messages: [{ role: 'user', content: prompt }]

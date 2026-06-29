@@ -19,6 +19,8 @@ export function useWidgetDrag(opts: {
   px: () => { x: number; y: number; w: number; h: number }
   onUpdate: (patch: Partial<Widget>) => void
   onResize: (size: { w: number; h: number }) => void
+  onDragStart?: () => void
+  onDragEnd?: () => void
   onResizeStart: () => void
   onResizeEnd: () => void
   onFocus: () => void
@@ -34,12 +36,27 @@ export function useWidgetDrag(opts: {
   let origY = 0
   let origW = 0
   let origH = 0
+  let hasMoved = false
+
+  // Resize is rAF-throttled: a high-rate pointer fires several pointermoves per
+  // frame and each resize runs the O(n²) cascade, so coalesce to one cascade per
+  // frame on the latest desired size. (Drag is left synchronous — its per-move
+  // work is only an O(n) collision check.)
+  let resizeRaf: number | null = null
+  let pendingResize: { w: number; h: number } | null = null
+  function flushResize() {
+    resizeRaf = null
+    if (pendingResize) {
+      opts.onResize(pendingResize)
+      pendingResize = null
+    }
+  }
 
   function start(e: PointerEvent, next: 'drag' | 'resize') {
-    // Ignore secondary buttons so a right-click opens the menu instead of dragging.
     if (e.button !== 0) return
     if (opts.blocked()) return
     mode = next
+    hasMoved = false
     interacting.value = true
     opts.onFocus()
     if (next === 'resize') opts.onResizeStart()
@@ -74,6 +91,11 @@ export function useWidgetDrag(opts: {
     const ch = opts.canvasH()
     if (!cw || !ch) return
 
+    if (!hasMoved) {
+      hasMoved = true
+      if (mode === 'drag') opts.onDragStart?.()
+    }
+
     const dx = e.clientX - startX
     const dy = e.clientY - startY
 
@@ -93,15 +115,25 @@ export function useWidgetDrag(opts: {
       else if (!hits({ x: cur.x, y, w, h })) opts.onUpdate({ fy: y / ch })
       // else: fully blocked — keep the current position.
     } else if (mode === 'resize') {
-      // Hand the desired size to the cascade engine (which pushes neighbours).
-      opts.onResize({ w: origW + dx, h: origH + dy })
+      // Hand the desired size to the cascade engine (which pushes neighbours),
+      // coalesced to one run per frame on the latest size.
+      pendingResize = { w: origW + dx, h: origH + dy }
+      if (resizeRaf == null) resizeRaf = requestAnimationFrame(flushResize)
     }
   }
 
   function onUp() {
+    // Apply the final size synchronously so the gesture ends on the exact release
+    // position, not the last frame's coalesced value.
+    if (resizeRaf != null) {
+      cancelAnimationFrame(resizeRaf)
+      flushResize()
+    }
     if (mode === 'resize') opts.onResizeEnd()
+    else if (mode === 'drag' && hasMoved) opts.onDragEnd?.()
     mode = null
     interacting.value = false
+    pendingResize = null
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
   }

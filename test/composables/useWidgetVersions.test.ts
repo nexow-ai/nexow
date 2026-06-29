@@ -9,6 +9,7 @@ import {
 import { useWidgetAI } from '~/composables/useWidgetAI'
 import { useConnectors } from '~/composables/useConnectors'
 import { useWidgetVersions } from '~/composables/useWidgetVersions'
+import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
 
 // Persistence + AI + connectors are external boundaries; stub them so the tests
 // assert the composable's orchestration deterministically.
@@ -26,8 +27,10 @@ vi.mock('~/composables/useWidgetAI', () => ({
 }))
 
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
+const connectedVenueBriefs = vi.fn(async () => [] as { id: string; brief: string }[])
+const connectedVenueDocs = vi.fn(() => [] as { id: string; name: string; paths: string[] }[])
 vi.mock('~/composables/useConnectors', () => ({
-  useConnectors: () => ({ providerInfo })
+  useConnectors: () => ({ providerInfo, connectedVenueBriefs, connectedVenueDocs })
 }))
 
 const mockGetRecord = vi.mocked(getWidgetRecord)
@@ -137,6 +140,24 @@ describe('useWidgetVersions', () => {
       'w-1',
       expect.objectContaining({ prompt: 'make a chart', code: 'GENERATED' })
     )
+  })
+
+  it('generate bumps the shared revision so the host reloads the running code', async () => {
+    // The widget that started the request may have unmounted (user toggled to the
+    // UI view mid-stream), so completion is signalled through shared state, not an
+    // emit. WidgetView watches this revision to reload the freshly persisted code.
+    const v = useWidgetVersions(() => 'w-rev')
+    await v.refresh()
+    const revision = useWidgetGeneration('w-rev').revision
+    const before = revision.value
+
+    await v.generate('make a chart')
+    expect(revision.value).toBe(before + 1)
+
+    // A failed generation must NOT signal completion.
+    generateCode.mockRejectedValueOnce(new Error('boom'))
+    await v.generate('again')
+    expect(revision.value).toBe(before + 1)
   })
 
   it('generate returns null for empty prompts and on AI failure', async () => {

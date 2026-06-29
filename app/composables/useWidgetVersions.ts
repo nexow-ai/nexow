@@ -11,6 +11,7 @@
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
 import { useWidgetAI } from '~/composables/useWidgetAI'
+import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
 import { useConnectors } from '~/composables/useConnectors'
 import {
   addVersion,
@@ -56,9 +57,17 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // One AI instance owns the whole generation lifecycle; the panel reads its
   // streaming state (generating / streamedCode / error) through this composable
   // so the live preview reflects the request this composable actually drives.
-  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI()
-  const { providerInfo } = useConnectors()
+  // That state is shared per widget id (useWidgetGeneration), so a generation
+  // started here keeps streaming into whatever panel instance is mounted next.
+  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI(widgetId())
+  const { revision } = useWidgetGeneration(widgetId())
+  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnectors()
 
+  // The record is local to this composable instance — re-read from IndexedDB on
+  // mount. It need not be shared: a finished generation bumps `revision`, and
+  // WidgetView reacts by reloading the running code AND switching to the UI view,
+  // which unmounts the prompt panel, so no panel instance has to reactively show
+  // the post-generation history. Sharing it would only duplicate the code in memory.
   const record = ref<WidgetRecord | null>(null)
 
   const activeVersion = computed<WidgetVersion | null>(() => {
@@ -83,22 +92,43 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return activeVersion.value?.code ?? ''
   }
 
+  // Re-read the record after a mutation, then signal completion. WidgetView (and
+  // any other panel instance) watches `revision` to reload the running code once
+  // the new version is actually persisted — note this fires AFTER addVersion, not
+  // when streaming ends, so observers never read a half-written record.
+  async function commit(): Promise<void> {
+    await refresh()
+    revision.value++
+  }
+
   async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
     const text = promptText.trim()
     if (!text) return null
     try {
+      // Attach up-to-date API docs for connected venues so the model targets the
+      // right endpoints/symbol formats. Briefs are loaded + capped lazily, and
+      // scoped to the venues this prompt (and the code we're iterating on)
+      // plausibly targets — the capability cards already cover every venue.
+      const relevantTo = `${text}\n${activeVersion.value?.code ?? ''}`
+      const providers = providerInfo()
+      const briefs = await connectedVenueBriefs(relevantTo)
+      const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
+      // Deep reference docs the model may pull on demand (get_venue_doc tool),
+      // scoped to the same relevant venues as the briefs.
+      const docIndex = connectedVenueDocs(relevantTo)
       const code = await generateCode({
         prompt: text,
         previousCode: activeVersion.value?.code,
         history: record.value?.versions.map((v) => ({ prompt: v.prompt })),
-        providers: providerInfo()
+        providers: providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p)),
+        docIndex
       })
       await addVersion(widgetId(), {
         prompt: text,
         code,
         parentId: record.value?.activeVersionId ?? undefined
       })
-      await refresh()
+      await commit()
       return { savedVersion: true }
     } catch {
       // error surfaced via useWidgetAI().error in the host

@@ -1,0 +1,162 @@
+export interface ShortcutDef {
+  id: string
+  label: string
+  group: string
+  defaultCombo: string
+}
+
+export const SHORTCUT_GROUPS = ['General', 'Widgets', 'Screens', 'Panels'] as const
+
+export const SHORTCUT_DEFS: ShortcutDef[] = [
+  { id: 'undo', label: 'Undo', group: 'General', defaultCombo: 'meta_z' },
+  { id: 'redo', label: 'Redo', group: 'General', defaultCombo: 'meta_shift_z' },
+  { id: 'toggle-color-mode', label: 'Toggle color mode', group: 'General', defaultCombo: 'meta_shift_d' },
+  { id: 'toggle-lock', label: 'Lock / unlock dashboard', group: 'General', defaultCombo: 'shift_l' },
+
+  { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
+  { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
+  { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'f' },
+  { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'h' },
+  { id: 'remove-widget', label: 'Remove widget', group: 'Widgets', defaultCombo: 'backspace' },
+  { id: 'deselect-widget', label: 'Deselect widget', group: 'Widgets', defaultCombo: 'escape' },
+
+  { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 't' },
+  { id: 'prev-screen', label: 'Previous screen', group: 'Screens', defaultCombo: 'meta_arrowleft' },
+  { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
+
+  { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'p' },
+  { id: 'toggle-library', label: 'Widget library', group: 'Panels', defaultCombo: 'b' },
+  { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
+  { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
+  { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
+]
+
+// `key` is a stable i18n lookup id (settings.shortcuts.fixed.<key>); `label` is
+// the English fallback / inline doc. SettingsPanel renders the translated label.
+export const FIXED_SHORTCUTS = [
+  { key: 'screen-1-9', label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
+  { key: 'submit-prompt', label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
+] as const
+
+const KEY_DISPLAY: Record<string, string> = {
+  arrowright: '→',
+  arrowleft: '←',
+  arrowup: '↑',
+  arrowdown: '↓',
+  backspace: '⌫',
+}
+
+let _initialized = false
+
+export function useShortcutConfig() {
+  const overrides = useState<Record<string, string>>('nexow-shortcut-overrides', () => ({}))
+  const recording = useState<string | null>('nexow-shortcut-recording', () => null)
+
+  if (import.meta.client && !_initialized) {
+    _initialized = true
+    try {
+      const saved = localStorage.getItem('nexow-shortcut-overrides')
+      if (saved) overrides.value = JSON.parse(saved)
+    }
+    catch {}
+
+    watch(overrides, (v) => {
+      localStorage.setItem('nexow-shortcut-overrides', JSON.stringify(v))
+    }, { deep: true })
+  }
+
+  function getCombo(id: string): string {
+    if (id in overrides.value) return overrides.value[id] ?? ''
+    return SHORTCUT_DEFS.find(d => d.id === id)?.defaultCombo ?? ''
+  }
+
+  function setCombo(id: string, combo: string) {
+    if (combo) {
+      for (const def of SHORTCUT_DEFS) {
+        if (def.id !== id && getCombo(def.id) === combo) {
+          overrides.value[def.id] = ''
+        }
+      }
+    }
+    const def = SHORTCUT_DEFS.find(d => d.id === id)
+    if (def && combo === def.defaultCombo) {
+      delete overrides.value[id]
+    }
+    else {
+      overrides.value[id] = combo
+    }
+  }
+
+  function resetOne(id: string) {
+    const def = SHORTCUT_DEFS.find(d => d.id === id)
+    if (def) {
+      for (const other of SHORTCUT_DEFS) {
+        if (other.id !== id && getCombo(other.id) === def.defaultCombo) {
+          overrides.value[other.id] = ''
+        }
+      }
+    }
+    delete overrides.value[id]
+  }
+
+  function resetAll() {
+    overrides.value = {}
+  }
+
+  function isCustomized(id: string): boolean {
+    return id in overrides.value
+  }
+
+  function comboToKbds(combo: string): string[] {
+    if (!combo) return []
+    return combo.split('_').map(p =>
+      KEY_DISPLAY[p] ?? (p.length === 1 && p >= 'a' && p <= 'z' ? p.toUpperCase() : p)
+    )
+  }
+
+  function kbdsFor(id: string): string[] {
+    return comboToKbds(getCombo(id))
+  }
+
+  return { overrides, recording, getCombo, setCombo, resetOne, resetAll, isCustomized, comboToKbds, kbdsFor }
+}
+
+// ---- Event ↔ combo conversion (client-only) ----
+
+let _isMacCached: boolean | undefined
+
+function isMac(): boolean {
+  if (_isMacCached !== undefined) return _isMacCached
+  _isMacCached = import.meta.client ? /Macintosh|Mac OS X/.test(navigator.userAgent) : false
+  return _isMacCached
+}
+
+export function matchesEvent(combo: string, e: KeyboardEvent): boolean {
+  if (!combo) return false
+  const parts = combo.toLowerCase().split('_')
+  const key = parts.pop()!
+  const mods = new Set(parts)
+  const mac = isMac()
+
+  const wantMeta = mods.has('meta')
+  if (wantMeta !== (mac ? e.metaKey : e.ctrlKey)) return false
+  if (mods.has('shift') !== e.shiftKey) return false
+  if (mods.has('alt') !== e.altKey) return false
+  if (mac && e.ctrlKey) return false
+  if (!mac && e.metaKey) return false
+
+  return e.key.toLowerCase() === key
+}
+
+export function eventToCombo(e: KeyboardEvent): string | null {
+  const k = e.key.toLowerCase()
+  if (['control', 'meta', 'shift', 'alt', 'os'].includes(k)) return null
+
+  const mac = isMac()
+  const parts: string[] = []
+  if (mac ? e.metaKey : e.ctrlKey) parts.push('meta')
+  if (e.shiftKey) parts.push('shift')
+  if (e.altKey) parts.push('alt')
+  parts.push(k)
+  return parts.join('_')
+}

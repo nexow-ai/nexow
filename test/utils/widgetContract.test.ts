@@ -1,8 +1,21 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { buildGenerationPrompt, widgetTheme } from '~/utils/widgetContract'
+import {
+  WIDGET_CONTRACT_PROMPT,
+  buildGenerationPrompt,
+  buildRepairPrompt,
+  lintWidgetCode,
+  widgetTheme
+} from '~/utils/widgetContract'
 
 const SEP = '\n\n---\n\n'
+
+describe('WIDGET_CONTRACT_PROMPT', () => {
+  it('documents the persisted-state API so generated widgets restore selections', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.state')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.setState')
+  })
+})
 
 describe('widgetTheme', () => {
   it('returns a dark palette when dark', () => {
@@ -18,6 +31,13 @@ describe('widgetTheme', () => {
     expect(t.dark).toBe(false)
     expect(t.colors.background).toBe('#ffffff')
   })
+
+  it('applies overrides over the mode default, ignoring empty fields', () => {
+    const t = widgetTheme(true, { up: '#00ff00', background: '', accent: undefined })
+    expect(t.colors.up).toBe('#00ff00') // override wins
+    expect(t.colors.background).toBe('#0a0a0a') // empty string ignored -> default
+    expect(t.colors.accent).toBe('#3b82f6') // undefined ignored -> default
+  })
 })
 
 describe('buildGenerationPrompt', () => {
@@ -25,17 +45,64 @@ describe('buildGenerationPrompt', () => {
     expect(buildGenerationPrompt({ prompt: 'a gauge' })).toBe('New request:\na gauge')
   })
 
-  it('lists providers with their connection state', () => {
+  it('renders a capability card per provider (symbols, intervals, capabilities)', () => {
     const out = buildGenerationPrompt({
       prompt: 'p',
       providers: [
-        { id: 'oanda', name: 'OANDA', connected: true },
-        { id: 'binance', name: 'Binance', connected: false }
+        {
+          id: 'alpaca',
+          name: 'Alpaca',
+          connected: true,
+          description: 'US equities and crypto.',
+          requiresKey: true,
+          capabilities: { data: true, account: true, trading: true },
+          environments: ['demo', 'live'],
+          multiAccount: false,
+          spec: {
+            symbolFormat: 'plain ticker for equities, BASE/QUOTE for crypto',
+            symbolExamples: ['AAPL', 'BTC/USD'],
+            intervals: ['1m', '1h', '1d']
+          }
+        },
+        { id: 'oanda', name: 'OANDA', connected: false }
       ]
     })
-    expect(out).toContain('Data providers available to this user:')
-    expect(out).toContain('- oanda (OANDA) — connected')
-    expect(out).toContain('- binance (Binance) — NOT connected')
+    expect(out).toContain('Data providers available to this user')
+    expect(out).toContain('### alpaca (Alpaca) — CONNECTED')
+    expect(out).toContain('symbols: AAPL, BTC/USD (plain ticker for equities, BASE/QUOTE for crypto)')
+    expect(out).toContain('intervals: 1m, 1h, 1d')
+    expect(out).toContain('can: data, account, trading')
+    // A bare card (no spec) still renders and shows the not-connected state.
+    expect(out).toContain('### oanda (OANDA) — not connected')
+  })
+
+  it('lists reference docs the model can pull via get_venue_doc', () => {
+    const out = buildGenerationPrompt({
+      prompt: 'an order ticket',
+      docIndex: [{ id: 'oanda', name: 'OANDA', paths: ['oanda/OANDA.md', 'oanda/v20/endpoints/Order.md'] }]
+    })
+    expect(out).toContain('Available reference docs')
+    expect(out).toContain('get_venue_doc')
+    expect(out).toContain('## oanda (OANDA)')
+    expect(out).toContain('- oanda/v20/endpoints/Order.md')
+  })
+
+  it('omits the doc index when no venue has any doc paths', () => {
+    const out = buildGenerationPrompt({
+      prompt: 'p',
+      docIndex: [{ id: 'oanda', name: 'OANDA', paths: [] }]
+    })
+    expect(out).not.toContain('Available reference docs')
+    expect(out).toBe('New request:\np')
+  })
+
+  it('attaches connected-venue briefs as a separate authoritative section', () => {
+    const out = buildGenerationPrompt({
+      prompt: 'p',
+      providers: [{ id: 'oanda', name: 'OANDA', connected: true, brief: 'Use EUR_USD.' }]
+    })
+    expect(out).toContain('Connected venue notes (authoritative')
+    expect(out).toContain('## oanda (OANDA)\nUse EUR_USD.')
   })
 
   it('numbers prior prompts oldest-first', () => {
@@ -72,5 +139,55 @@ describe('buildGenerationPrompt', () => {
   it('omits empty sections (no providers/history/previousCode)', () => {
     const out = buildGenerationPrompt({ prompt: 'p', providers: [], history: [] })
     expect(out.split(SEP)).toHaveLength(1)
+  })
+})
+
+describe('lintWidgetCode', () => {
+  const providers = [
+    { id: 'binance', name: 'Binance', connected: true },
+    { id: 'oanda', name: 'OANDA', connected: false }
+  ]
+
+  // Snippets include a render export so these cases isolate the provider lint.
+  const r = (body: string) => `export async function render(ctx){ ${body} }`
+
+  it('passes code that targets a known provider', () => {
+    expect(lintWidgetCode(r("ctx.data.history({ symbol: 'BTCUSDT', provider: 'binance' })"), providers)).toEqual([])
+  })
+
+  it('allows a known-but-not-connected provider (graceful "Connect X")', () => {
+    expect(lintWidgetCode(r("ctx.data.history({ provider: 'oanda' })"), providers)).toEqual([])
+  })
+
+  it('flags a provider with no adapter and lists the available ids', () => {
+    const issues = lintWidgetCode(r("ctx.data.history({ provider: 'coinbase' })"), providers)
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toContain("'coinbase'")
+    expect(issues[0]).toContain('binance, oanda')
+  })
+
+  it('no-ops without providers or without any provider reference', () => {
+    expect(lintWidgetCode(r("ctx.data.history({ provider: 'coinbase' })"), [])).toEqual([])
+    expect(lintWidgetCode(r("ctx.data.history({ symbol: 'BTCUSDT' })"), providers)).toEqual([])
+  })
+
+  it('flags code with no render export (the most common hard-fail)', () => {
+    const issues = lintWidgetCode("ctx.data.history({ provider: 'binance' })", providers)
+    expect(issues.some((i) => i.includes('render'))).toBe(true)
+  })
+
+  it('accepts every export form of render', () => {
+    expect(lintWidgetCode('export function render(ctx){}', providers)).toEqual([])
+    expect(lintWidgetCode('export const render = (ctx) => {}', providers)).toEqual([])
+    expect(lintWidgetCode('const render = (ctx) => {}; export { render }', providers)).toEqual([])
+  })
+})
+
+describe('buildRepairPrompt', () => {
+  it('lists the issues and restates the original request', () => {
+    const out = buildRepairPrompt('a BTC chart', ["Code targets provider 'coinbase'…"])
+    expect(out).toContain("Code targets provider 'coinbase'")
+    expect(out).toContain('a BTC chart')
+    expect(out).toContain('Fix ONLY these problems')
   })
 })

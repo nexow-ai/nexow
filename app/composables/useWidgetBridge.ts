@@ -5,9 +5,11 @@
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
 import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
-import type { WidgetLogEntry } from '~/utils/widgetDb'
+import { parseBridgeMessage, type BridgeMessageType } from '~/utils/bridgeMessages'
+import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/utils/widgetDb'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
 import { useConnectors } from '~/composables/useConnectors'
+import { useWidgetBus } from '~/composables/useWidgetBus'
 
 // Account / trading: when no provider is named, pick the first connected broker
 // that exposes the requested capability (currently OANDA).
@@ -15,13 +17,19 @@ type BrokerCapability = 'fetchAccount' | 'fetchPositions' | 'placeOrder' | 'clos
 
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
+  widgetId: () => string
   code: () => string
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
   onLog: (e: WidgetLogEntry) => void
-}): { onMessage(e: MessageEvent): void; clearSubs(): void } {
-  const { connections } = useConnectors()
+}): { onMessage(e: MessageEvent): void; clearSubs(): void; postTheme(): void; dispose(): void } {
+  const { connections, runtimeConnFor } = useConnectors()
+  const bus = useWidgetBus()
+
+  // A request may target a specific account on a venue via connectionId/account;
+  // otherwise it resolves to that venue's default connection.
+  type AccountSelector = { provider?: string; connectionId?: string; account?: string }
 
   // Resolve a data request to its provider + the user's connection (if any). The
   // host holds the keys; the iframe only ever sees the resulting candles.
@@ -29,29 +37,56 @@ export function useWidgetBridge(opts: {
     const id = params.provider || defaultProviderFor(params.symbol)
     const provider = PROVIDERS[id]
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
-    const conn = connections.value[id] ?? null
+    const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
     if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
     return { provider, conn }
   }
 
   function resolveCapable(
-    params: { provider?: string } | undefined,
+    params: AccountSelector | undefined,
     capability: BrokerCapability
   ): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
     if (params?.provider) {
-      const { provider, conn } = resolve({ symbol: '', provider: params.provider })
+      const { provider, conn } = resolve({
+        symbol: '',
+        provider: params.provider,
+        connectionId: params.connectionId,
+        account: params.account
+      })
       if (!provider[capability]) throw new Error(`${provider.name} does not support this operation`)
       return { provider, conn }
     }
-    for (const id of Object.keys(connections.value)) {
+    // No venue named: pick the first venue that has a connection AND the capability,
+    // resolving to that venue's default account.
+    const venueIds = new Set(Object.values(connections.value).map((c) => c.venueId))
+    for (const id of venueIds) {
       const provider = PROVIDERS[id]
-      if (provider?.[capability]) return { provider, conn: connections.value[id] ?? null }
+      if (provider?.[capability]) return { provider, conn: runtimeConnFor(id) }
     }
     throw new Error('Connect a broker (e.g. OANDA) for this operation')
   }
 
   // Host-side subscriptions for the live iframe, keyed by the iframe's subId.
   const hostSubs = new Map<number, () => void>()
+
+  // Persisted runtime state: the widget posts the whole object on each setState;
+  // we debounce the IndexedDB write so a flurry of updates collapses into one.
+  let stateTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingState: Record<string, unknown> | null = null
+  function flushState() {
+    if (stateTimer) {
+      clearTimeout(stateTimer)
+      stateTimer = null
+    }
+    if (pendingState) {
+      // Surface a failed persist (e.g. quota exceeded) instead of dropping the
+      // widget's runtime state silently into an unhandled rejection.
+      setWidgetState(opts.widgetId(), pendingState).catch((err) => {
+        console.warn('[nexow] failed to persist widget state', err)
+      })
+      pendingState = null
+    }
+  }
 
   function clearSubs() {
     for (const unsub of hostSubs.values()) {
@@ -68,13 +103,31 @@ export function useWidgetBridge(opts: {
     opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
   }
 
+  // Push the current theme into the live iframe so a recolor re-skins the running
+  // widget (via ctx.onThemeChange) WITHOUT a rebuild. A no-op before the iframe
+  // exists; the 'ready' handshake's init already carries the latest theme.
+  function postTheme() {
+    post({ type: 'theme:update', theme: opts.theme() })
+  }
+
   // Each handler receives the validated message; the dispatch below picks one by
-  // m.type. This replaces the old if/else ladder while preserving exact behavior
-  // for every message type, including the data:request method branches.
-  const handlers: Record<string, (m: any) => void> = {
+  // m.type. parseBridgeMessage() narrows/validates inbound messages at the seam,
+  // so the map is keyed by the known BridgeMessageType union (a new message type
+  // is a compile-time gap here) and an unknown/foreign message never reaches a
+  // handler. Bodies keep their per-field casts — the seam guard is the win.
+  const handlers: Record<BridgeMessageType, (m: any) => void> = {
     contextmenu(m) {
-      const rect = opts.iframe()?.getBoundingClientRect()
-      opts.onContextMenu({ x: (rect?.left ?? 0) + Number(m.x), y: (rect?.top ?? 0) + Number(m.y) })
+      const el = opts.iframe()
+      const rect = el?.getBoundingClientRect()
+      // The iframe-local coords arrive in its own (unscaled) CSS px; when the
+      // content is zoomed the element is CSS-transformed, so getBoundingClientRect
+      // is the visual (scaled) box. Recover the scale from visual vs. layout width
+      // to place the menu where the click visually landed.
+      const scale = el && el.offsetWidth ? (rect?.width ?? el.offsetWidth) / el.offsetWidth : 1
+      opts.onContextMenu({
+        x: (rect?.left ?? 0) + Number(m.x) * scale,
+        y: (rect?.top ?? 0) + Number(m.y) * scale
+      })
     },
     dblclick() {
       opts.onDblClick()
@@ -90,7 +143,35 @@ export function useWidgetBridge(opts: {
     ready() {
       // Fresh document — drop any stale subscriptions and boot the widget.
       clearSubs()
-      post({ type: 'init', code: opts.code(), theme: opts.theme() })
+      // (Re)register this widget with the routing hub so Links can deliver into
+      // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
+      bus.registerBridge(opts.widgetId(), (topic, payload) =>
+        post({ type: 'bus:deliver', topic, payload })
+      )
+      // Load persisted runtime state BEFORE booting so the widget's first render
+      // can restore its last selection. registerBridge above stays synchronous;
+      // only the init post is deferred by the (fast) state read. Failures fall
+      // back to empty state so the widget always boots. A frame swap re-fires
+      // 'ready', re-reading the same widgetId — that's the best-effort restore
+      // across code regenerations.
+      Promise.resolve()
+        .then(() => getWidgetState(opts.widgetId()))
+        .catch(() => ({}))
+        .then((state) => post({ type: 'init', code: opts.code(), theme: opts.theme(), state }))
+    },
+    'bus:emit'(m) {
+      // The widget broadcast a semantic event — route it through any Links.
+      bus.publish(opts.widgetId(), String(m.topic), m.payload)
+    },
+    'state:set'(m) {
+      // The widget called ctx.setState — debounce the persist (~300ms) so rapid
+      // updates collapse into a single IndexedDB write.
+      pendingState = (m.state && typeof m.state === 'object' ? m.state : {}) as Record<string, unknown>
+      if (stateTimer) clearTimeout(stateTimer)
+      stateTimer = setTimeout(() => {
+        stateTimer = null
+        flushState()
+      }, 300)
     },
     'data:request'(m) {
       if (m.method === 'history') {
@@ -103,7 +184,7 @@ export function useWidgetBridge(opts: {
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
       } else if (m.method === 'account' || m.method === 'positions') {
-        const params = m.params as { provider?: string } | undefined
+        const params = m.params as AccountSelector | undefined
         Promise.resolve()
           .then((): Promise<unknown> => {
             if (m.method === 'account') {
@@ -135,13 +216,21 @@ export function useWidgetBridge(opts: {
       try {
         const params = m.params as DataParams
         const { provider, conn } = resolve(params)
-        const unsub = provider.subscribe(params, conn, (candle) =>
-          post({ type: 'data:tick', subId, candle })
+        const unsub = provider.subscribe(
+          params,
+          conn,
+          (candle) => post({ type: 'data:tick', subId, candle }),
+          // A terminal stream error (auth/quota) — surface it the same way an
+          // unresolvable subscribe does so the widget stops waiting silently.
+          (message) => post({ type: 'data:tick', subId, error: message })
         )
         hostSubs.set(subId, unsub)
-      } catch {
-        // Unresolvable subscription (e.g. provider not connected) — history()
-        // already surfaced the error to the widget; nothing to stream.
+      } catch (err) {
+        // Unresolvable subscription (e.g. provider not connected). subscribe() is
+        // fire-and-forget with no reqId to reject, so surface the error as a
+        // subId-keyed error tick — otherwise a subscribe-only widget silently
+        // shows no data and no error (SCALABILITY_FINDINGS #34).
+        post({ type: 'data:tick', subId, error: String((err as { message?: string })?.message ?? err) })
       }
     },
     'data:unsubscribe'(m) {
@@ -155,10 +244,20 @@ export function useWidgetBridge(opts: {
 
   function onMessage(e: MessageEvent) {
     if (e.source !== opts.iframe()?.contentWindow) return
-    const m = e.data
-    if (!m || m.__nexow !== true) return
-    handlers[m.type]?.(m)
+    const m = parseBridgeMessage(e.data)
+    if (!m) return
+    handlers[m.type](m)
   }
 
-  return { onMessage, clearSubs }
+  // Full teardown on widget unmount: drop subscriptions and deregister from the
+  // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
+  function dispose() {
+    clearSubs()
+    // Persist any state still in the debounce window so a fast close/unmount
+    // never drops the widget's last setState.
+    flushState()
+    bus.unregisterBridge(opts.widgetId())
+  }
+
+  return { onMessage, clearSubs, postTheme, dispose }
 }

@@ -1,0 +1,493 @@
+// Appearance settings: a fully-customizable theme layer on top of Nuxt UI.
+//
+// Model (per the product): there are exactly two themes — Light and Dark — each
+// independently configurable. "System" is not a third theme; it is a switcher
+// that follows the OS and shows whichever of the two matches. So we persist two
+// `ThemeDef`s plus a handful of global structural settings (radius, density,
+// fonts) and a `mode` switch.
+//
+// How it applies (the "apply layer"): one client-side watcher rebuilds a single
+// managed <style id="nexow-appearance"> element. Nuxt UI themes through CSS
+// variables that are light/dark aware, so we emit a `:root { … }` block (light
+// theme + global tokens) and an `html.dark { … }` block (dark theme). `.dark`
+// needs a *selector* — it cannot be expressed with documentElement.style — which
+// is exactly why we manage a stylesheet rather than inline styles. The element
+// is appended after Nuxt UI's styles and uses the higher-specificity `html.dark`
+// selector so our overrides win.
+//
+// Persistence mirrors useShortcutConfig.ts: useState + a module-level guard +
+// localStorage load on the client + a deep watch that writes back.
+
+import { rampFromHex, neutralRampFromHex, isHex, SHADES } from '~/utils/colorRamp'
+
+export const PALETTES = [
+  'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal',
+  'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose'
+] as const
+export type Palette = (typeof PALETTES)[number]
+
+export const NEUTRALS = ['slate', 'gray', 'zinc', 'neutral', 'stone'] as const
+export type Neutral = (typeof NEUTRALS)[number]
+export const DEFAULT_NEUTRAL: Neutral = 'zinc'
+
+export const RADII = {
+  none: '0rem', sm: '0.125rem', md: '0.25rem', lg: '0.375rem', xl: '0.5rem'
+} as const
+export type RadiusKey = keyof typeof RADII
+
+// Widget boxes round independently of the app chrome, on a slightly larger
+// scale; 'lg' (0.75rem) matches the original rounded-xl shell.
+export const WIDGET_RADII = {
+  none: '0rem', sm: '0.25rem', md: '0.5rem', lg: '0.75rem', xl: '1rem'
+} as const
+export type WidgetRadiusKey = keyof typeof WIDGET_RADII
+
+// Representative 500-shade hex per palette, used ONLY for the picker swatches —
+// Tailwind's --color-* vars aren't exposed as standalone CSS variables here, so
+// the actual theming goes through Nuxt UI's appConfig, not these values.
+export const PALETTE_HEX: Record<Palette, string> = {
+  red: '#ef4444', orange: '#f97316', amber: '#f59e0b', yellow: '#eab308', lime: '#84cc16',
+  green: '#22c55e', emerald: '#10b981', teal: '#14b8a6', cyan: '#06b6d4', sky: '#0ea5e9',
+  blue: '#3b82f6', indigo: '#6366f1', violet: '#8b5cf6', purple: '#a855f7', fuchsia: '#d946ef',
+  pink: '#ec4899', rose: '#f43f5e'
+}
+// Per-mode swatch hue: a light shade (300) in light mode, a dark shade (700) in
+// dark mode, so the dot previews how that neutral reads in the mode being edited.
+export const NEUTRAL_HEX: Record<Neutral, { light: string, dark: string }> = {
+  slate: { light: '#cbd5e1', dark: '#334155' },
+  gray: { light: '#d1d5db', dark: '#374151' },
+  zinc: { light: '#d4d4d8', dark: '#3f3f46' },
+  neutral: { light: '#d4d4d4', dark: '#404040' },
+  stone: { light: '#d6d3d1', dark: '#44403c' }
+}
+
+// Comfortable = browser default (16px) so the out-of-the-box look is unchanged.
+export const DENSITIES = {
+  compact: '14px', comfortable: '16px', spacious: '18px'
+} as const
+export type DensityKey = keyof typeof DENSITIES
+
+// Header brand: the full wordmark (logo-black/white.png), the square icon
+// (favicon.png), or no logo at all.
+export const LOGOS = { full: 'Full', short: 'Icon', none: 'None' } as const
+export type LogoMode = keyof typeof LOGOS
+
+// Font families are declared as `--font-*` theme tokens in main.css so @nuxt/fonts
+// detects and loads them; here we map a key to the var (with a system fallback).
+export const SANS_FONTS: Record<string, { label: string; stack: string }> = {
+  default: { label: 'System', stack: 'ui-sans-serif, system-ui, sans-serif' },
+  inter: { label: 'Inter', stack: 'var(--font-inter)' },
+  geist: { label: 'Geist', stack: 'var(--font-geist)' },
+  'public-sans': { label: 'Public Sans', stack: 'var(--font-public-sans)' },
+  manrope: { label: 'Manrope', stack: 'var(--font-manrope)' },
+  'dm-sans': { label: 'DM Sans', stack: 'var(--font-dm-sans)' },
+  figtree: { label: 'Figtree', stack: 'var(--font-figtree)' },
+  'ibm-plex-sans': { label: 'IBM Plex Sans', stack: 'var(--font-ibm-plex-sans)' },
+  outfit: { label: 'Outfit', stack: 'var(--font-outfit)' },
+  sora: { label: 'Sora', stack: 'var(--font-sora)' }
+}
+export const MONO_FONTS: Record<string, { label: string; stack: string }> = {
+  default: { label: 'System Mono', stack: 'ui-monospace, monospace' },
+  'jetbrains-mono': { label: 'JetBrains Mono', stack: 'var(--font-jetbrains-mono)' },
+  'geist-mono': { label: 'Geist Mono', stack: 'var(--font-geist-mono)' },
+  'fira-code': { label: 'Fira Code', stack: 'var(--font-fira-code)' },
+  'ibm-plex-mono': { label: 'IBM Plex Mono', stack: 'var(--font-ibm-plex-mono)' },
+  'source-code-pro': { label: 'Source Code Pro', stack: 'var(--font-source-code-pro)' },
+  'roboto-mono': { label: 'Roboto Mono', stack: 'var(--font-roboto-mono)' }
+}
+
+export type Accent = { type: 'palette', name: Palette } | { type: 'custom', hex: string }
+
+export interface Surfaces { bg: string | null, elevated: string | null, border: string | null }
+/** Text colors by role, mapped onto Nuxt UI's text scale: heading →
+ *  `--ui-text-highlighted` (titles), body → `--ui-text` (+ toned), muted →
+ *  `--ui-text-muted` (+ dimmed). Together they cover every rung the app renders. */
+export interface TextColors { heading: string | null, body: string | null, muted: string | null }
+export interface WidgetColors { up: string | null, down: string | null, grid: string | null, accent: string | null }
+
+export interface ThemeDef {
+  accent: Accent
+  neutral: Neutral
+  /** A custom hex that overrides the named neutral palette with a tinted-gray
+   *  ramp; `null` uses the `neutral` palette. */
+  neutralCustom: string | null
+  surfaces: Surfaces
+  text: TextColors
+  widgets: WidgetColors
+}
+
+export interface AppearancePrefs {
+  version: 1
+  mode: 'light' | 'dark' | 'system'
+  themes: { light: ThemeDef, dark: ThemeDef }
+  radius: RadiusKey
+  widgetRadius: WidgetRadiusKey
+  density: DensityKey
+  logo: LogoMode
+  fonts: { sans: string, mono: string }
+  activePreset: string | null
+}
+
+/** A user-saved theme: a name plus a full appearance snapshot, listed in the
+ *  Theme selector alongside the built-in presets. */
+export interface SavedTheme {
+  id: string
+  name: string
+  prefs: AppearancePrefs
+}
+
+function defaultTheme(): ThemeDef {
+  return {
+    accent: { type: 'palette', name: 'indigo' },
+    neutral: DEFAULT_NEUTRAL,
+    neutralCustom: null,
+    surfaces: { bg: null, elevated: null, border: null },
+    text: { heading: null, body: null, muted: null },
+    widgets: { up: null, down: null, grid: null, accent: null }
+  }
+}
+
+export function defaultAppearance(): AppearancePrefs {
+  return {
+    version: 1,
+    mode: 'system',
+    themes: { light: defaultTheme(), dark: defaultTheme() },
+    radius: 'md',
+    widgetRadius: 'lg',
+    density: 'comfortable',
+    logo: 'full',
+    fonts: { sans: 'default', mono: 'default' },
+    activePreset: null
+  }
+}
+
+/** These sections drive the per-section reset controls in the UI. */
+export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'density' | 'logo' | 'fonts' | 'widgets'
+
+// Deep merge of a partial onto a full prefs object (used by presets + migrate).
+function isObj(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+// structuredClone() throws DataCloneError on a Vue reactive proxy, and `base`
+// below is usually `prefs.value` (reactive, via useState). Prefs is JSON-safe —
+// it's persisted to localStorage the same way — so clone through JSON, which
+// reads cleanly through the proxy and never trips on the Proxy object itself.
+function clonePlain<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v))
+}
+// Keys whose value is a tagged union (or otherwise must be swapped wholesale, not
+// deep-merged): recursing would leave a stale key from the other branch behind —
+// e.g. merging a custom-hex accent over a palette accent would keep the old
+// `name` alongside the new `hex`, producing a malformed union.
+const ATOMIC_KEYS = new Set(['accent'])
+export function mergePrefs(base: AppearancePrefs, patch: unknown): AppearancePrefs {
+  const out: any = clonePlain(base)
+  const apply = (target: any, src: any) => {
+    for (const k of Object.keys(src)) {
+      if (!ATOMIC_KEYS.has(k) && isObj(src[k]) && isObj(target[k])) apply(target[k], src[k])
+      else target[k] = isObj(src[k]) ? clonePlain(src[k]) : src[k]
+    }
+  }
+  if (isObj(patch)) apply(out, patch)
+  return out
+}
+
+// Clamp an arbitrary parsed object into a well-formed AppearancePrefs: every enum
+// field falls back to its default when unrecognised, the accent union is rebuilt
+// (rejecting an unknown palette or a non-hex custom value), and surface/widget
+// colors must be non-empty strings or null. Used on localStorage load and on
+// import so a stale or hand-edited blob can never inject `undefined` into the CSS
+// or NaN into the ramp.
+function inEnum<T extends string>(v: unknown, members: object, fallback: T): T {
+  return typeof v === 'string' && v in members ? (v as T) : fallback
+}
+function sanitizeAccent(a: unknown): Accent {
+  if (isObj(a)) {
+    if (a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name as string)) {
+      return { type: 'palette', name: a.name as Palette }
+    }
+    if (a.type === 'custom' && isHex(a.hex)) return { type: 'custom', hex: a.hex.trim() }
+  }
+  return defaultTheme().accent
+}
+function sanitizeColors<K extends string>(src: unknown, keys: readonly K[]): Record<K, string | null> {
+  const o = isObj(src) ? src : {}
+  const out = {} as Record<K, string | null>
+  for (const k of keys) out[k] = typeof o[k] === 'string' && (o[k] as string).trim() ? (o[k] as string) : null
+  return out
+}
+function sanitizeTheme(t: unknown): ThemeDef {
+  const o = isObj(t) ? t : {}
+  const text = sanitizeColors(o.text, ['heading', 'body', 'muted'] as const) as TextColors
+  // Migrate a legacy single `surfaces.text` (old schema) into the body rung.
+  const legacy = isObj(o.surfaces) && typeof o.surfaces.text === 'string' && o.surfaces.text.trim() ? o.surfaces.text : null
+  if (!text.body && legacy) text.body = legacy
+  return {
+    accent: sanitizeAccent(o.accent),
+    neutral: inEnum<Neutral>(o.neutral, NEUTRAL_HEX, DEFAULT_NEUTRAL),
+    neutralCustom: isHex(o.neutralCustom) ? (o.neutralCustom as string).trim() : null,
+    surfaces: sanitizeColors(o.surfaces, ['bg', 'elevated', 'border'] as const) as Surfaces,
+    text,
+    widgets: sanitizeColors(o.widgets, ['up', 'down', 'grid', 'accent'] as const) as WidgetColors
+  }
+}
+const MODES = ['light', 'dark', 'system'] as const
+export function sanitizePrefs(input: unknown): AppearancePrefs {
+  const d = defaultAppearance()
+  const o = isObj(input) ? input : {}
+  const themes = isObj(o.themes) ? o.themes : {}
+  const fonts = isObj(o.fonts) ? o.fonts : {}
+  return {
+    version: 1,
+    mode: (MODES as readonly string[]).includes(String(o.mode)) ? (o.mode as AppearancePrefs['mode']) : d.mode,
+    themes: { light: sanitizeTheme(themes.light), dark: sanitizeTheme(themes.dark) },
+    radius: inEnum<RadiusKey>(o.radius, RADII, d.radius),
+    widgetRadius: inEnum<WidgetRadiusKey>(o.widgetRadius, WIDGET_RADII, d.widgetRadius),
+    density: inEnum<DensityKey>(o.density, DENSITIES, d.density),
+    logo: inEnum<LogoMode>(o.logo, LOGOS, d.logo),
+    fonts: {
+      sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
+      mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)
+    },
+    activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
+  }
+}
+
+/**
+ * Versioned structural migration for stored prefs, run BEFORE sanitizePrefs so
+ * shape changes (renamed/restructured fields) have a defined home separate from
+ * sanitize (which only clamps/defaults values). Branch on `input.version` here as
+ * the schema grows. The one existing structural fix-up (legacy `surfaces.text` ->
+ * `text.body`) is applied defensively inside sanitizeTheme today; new structural
+ * migrations belong here (SCALABILITY_FINDINGS #26).
+ */
+function migratePrefs(input: unknown): unknown {
+  if (!isObj(input)) return input
+  const v = typeof input.version === 'number' ? input.version : 0
+  // if (v < 2) { /* transform v1 -> v2 */ }
+  void v
+  return input
+}
+
+const STORAGE_KEY = 'nexow-appearance'
+const THEMES_KEY = 'nexow-appearance-themes'
+const STYLE_ID = 'nexow-appearance'
+let _initialized = false
+
+// ---- apply layer -----------------------------------------------------------
+
+// Named accent + neutral palettes are applied via Nuxt UI's reactive runtime
+// config (appConfig.ui.colors) — the supported path that regenerates the
+// --ui-color-* ramps correctly. The CSS we inject here is ONLY the things that
+// config can't express: a custom-hex accent ramp (self-contained oklch, no
+// dependency on Tailwind's --color-* vars), per-mode surface overrides, and the
+// global structural tokens. Anything left at its default emits nothing, so the
+// out-of-the-box theme is byte-for-byte the previous look.
+
+function emitThemed(t: ThemeDef): string[] {
+  const out: string[] = []
+  if (t.accent.type === 'custom') {
+    const ramp = rampFromHex(t.accent.hex)
+    for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
+  }
+  if (t.neutralCustom) {
+    const ramp = neutralRampFromHex(t.neutralCustom)
+    for (const s of SHADES) out.push(`--ui-color-neutral-${s}:${ramp[s]};`)
+  }
+  const sf = t.surfaces
+  if (sf.bg) out.push(`--ui-bg:${sf.bg};`)
+  if (sf.elevated) out.push(`--ui-bg-elevated:${sf.elevated};`)
+  if (sf.border) out.push(`--ui-border:${sf.border};`)
+  // Text by role → Nuxt UI's text scale, so an override actually reaches titles
+  // (highlighted) and secondary text (muted/dimmed), not just the body rung.
+  const tx = t.text
+  if (tx.heading) out.push(`--ui-text-highlighted:${tx.heading};`)
+  if (tx.body) out.push(`--ui-text:${tx.body};--ui-text-toned:${tx.body};`)
+  if (tx.muted) out.push(`--ui-text-muted:${tx.muted};--ui-text-dimmed:${tx.muted};`)
+  return out
+}
+
+function emitGlobals(p: AppearancePrefs): string[] {
+  const out: string[] = []
+  if (p.radius !== 'md') out.push(`--ui-radius:${RADII[p.radius]};`)
+  if (p.widgetRadius !== 'lg') out.push(`--nexow-widget-radius:${WIDGET_RADII[p.widgetRadius]};`)
+  if (p.density !== 'comfortable') out.push(`font-size:${DENSITIES[p.density]};`)
+  if (p.fonts.sans !== 'default') out.push(`--font-sans:${SANS_FONTS[p.fonts.sans]?.stack ?? SANS_FONTS.default!.stack};`)
+  if (p.fonts.mono !== 'default') out.push(`--font-mono:${MONO_FONTS[p.fonts.mono]?.stack ?? MONO_FONTS.default!.stack};`)
+  return out
+}
+
+/** CSS for the *currently active* theme. We only ever render the active mode's
+ *  overrides; `html:root` / `html.dark` carry specificity (0,1,1) so they beat
+ *  Nuxt UI's own `:root{}` / `.dark{}` regardless of injection order. */
+export function buildAppearanceCss(p: AppearancePrefs, activeKey: 'light' | 'dark'): string {
+  const globals = emitGlobals(p)
+  const t = p.themes[activeKey]
+  const themed = emitThemed(t)
+  // Dark mode already derives --ui-bg from the neutral ramp (neutral-900), so the
+  // Neutral choice shows there. Light mode pins --ui-bg to white, which makes a
+  // non-default neutral look like it does nothing — derive the page background
+  // from the chosen neutral (its lightest shade) so Neutral applies in light too.
+  // Skipped at the default (`zinc`) to keep the out-of-the-box light bg pure
+  // white, and skipped when an explicit Surfaces → Background is set.
+  if (activeKey === 'light' && (t.neutralCustom || t.neutral !== DEFAULT_NEUTRAL) && !t.surfaces.bg) {
+    themed.push('--ui-bg:var(--ui-color-neutral-50);')
+  }
+  const blocks: string[] = []
+  const rootDecls = activeKey === 'light' ? [...globals, ...themed] : globals
+  if (rootDecls.length) blocks.push(`html:root{${rootDecls.join('')}}`)
+  if (activeKey === 'dark' && themed.length) blocks.push(`html.dark{${themed.join('')}}`)
+  return blocks.join('\n')
+}
+
+function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
+  if (!import.meta.client) return
+  let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null
+  if (!el) {
+    el = document.createElement('style')
+    el.id = STYLE_ID
+    document.head.appendChild(el)
+  }
+  el.textContent = buildAppearanceCss(p, activeKey)
+}
+
+// ---- composable ------------------------------------------------------------
+
+export function useAppearance() {
+  const prefs = useState<AppearancePrefs>(STORAGE_KEY, defaultAppearance)
+  const userThemes = useState<SavedTheme[]>(THEMES_KEY, () => [])
+  const colorMode = useColorMode()
+  const appConfig = useAppConfig()
+
+  if (import.meta.client && !_initialized) {
+    _initialized = true
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) prefs.value = sanitizePrefs(migratePrefs(JSON.parse(saved)))
+    }
+    catch (err) { console.warn('[nexow] saved appearance was unreadable; using defaults', err) }
+    try {
+      const arr = JSON.parse(localStorage.getItem(THEMES_KEY) ?? 'null')
+      if (Array.isArray(arr)) {
+        userThemes.value = arr
+          .filter(t => t && typeof t.id === 'string' && typeof t.name === 'string')
+          .map(t => ({ id: t.id, name: t.name, prefs: sanitizePrefs(t.prefs) }))
+      }
+    }
+    catch {}
+
+    // Apply the theme immediately (during setup, before paint) and on every
+    // change. Color-mode is handled separately below — not here — so that
+    // simply *reading* saved prefs never writes colorMode.preference at boot.
+    watchEffect(() => {
+      const p = prefs.value
+      const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
+      const t = p.themes[key]
+      // Named accent + neutral → Nuxt UI runtime config (regenerates --ui-color-*
+      // ramps the supported way). A custom-hex accent keeps a stable palette base
+      // here and is layered on top by applyCss.
+      const cfgColors = ((appConfig as any).ui ??= {}).colors ??= {}
+      cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : 'indigo'
+      cfgColors.neutral = t.neutral
+      applyCss(p, key)
+    })
+
+    // Push mode → colorMode on change only (no `immediate`): on reload colorMode
+    // restores its own persisted preference, and writing it during setup throws
+    // under happy-dom. This catches preset/import which reassign prefs wholesale;
+    // explicit toggles go through setMode which also writes colorMode directly.
+    watch(() => prefs.value.mode, (m) => { colorMode.preference = m })
+
+    // Persist on change, debounced: a color-picker drag mutates prefs on every
+    // frame and there's no need to hit localStorage for each intermediate value.
+    let persistTimer: ReturnType<typeof setTimeout> | null = null
+    watch(prefs, () => {
+      if (persistTimer) clearTimeout(persistTimer)
+      persistTimer = setTimeout(() => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs.value)) }
+        catch {}
+      }, 200)
+    }, { deep: true })
+
+    watch(userThemes, (v) => {
+      try { localStorage.setItem(THEMES_KEY, JSON.stringify(v)) }
+      catch {}
+    }, { deep: true })
+  }
+
+  // The theme the user is currently looking at (and therefore editing). When the
+  // mode is `system` we resolve via the live color-mode value.
+  const activeKey = computed<'light' | 'dark'>(() => (colorMode.value === 'dark' ? 'dark' : 'light'))
+  const activeTheme = computed(() => prefs.value.themes[activeKey.value])
+
+  function setMode(mode: AppearancePrefs['mode']) {
+    prefs.value.mode = mode
+    prefs.value.activePreset = null
+    // Write through directly so an explicit toggle flips the mode synchronously
+    // (the watch above also fires, idempotently).
+    colorMode.preference = mode
+  }
+
+  function toggleMode() {
+    setMode(colorMode.value === 'dark' ? 'light' : 'dark')
+  }
+
+  /** Mark prefs as edited so the preset selector reads "Custom". */
+  function touched() { prefs.value.activePreset = null }
+
+  function resetSection(section: ResettableSection) {
+    const d = defaultAppearance()
+    const k = activeKey.value
+    switch (section) {
+      case 'radius': prefs.value.radius = d.radius; prefs.value.widgetRadius = d.widgetRadius; break
+      case 'density': prefs.value.density = d.density; break
+      case 'logo': prefs.value.logo = d.logo; break
+      case 'fonts': prefs.value.fonts = d.fonts; break
+      case 'accent': prefs.value.themes[k].accent = d.themes[k].accent; break
+      case 'neutral':
+        prefs.value.themes[k].neutral = d.themes[k].neutral
+        prefs.value.themes[k].neutralCustom = d.themes[k].neutralCustom
+        break
+      case 'surfaces': prefs.value.themes[k].surfaces = d.themes[k].surfaces; break
+      case 'text': prefs.value.themes[k].text = d.themes[k].text; break
+      case 'widgets': prefs.value.themes[k].widgets = d.themes[k].widgets; break
+    }
+    touched()
+  }
+
+  function resetAll() {
+    prefs.value = defaultAppearance()
+  }
+
+  const isDefault = computed(() => JSON.stringify(prefs.value) === JSON.stringify(defaultAppearance()))
+
+  // ---- saved (named) themes --------------------------------------------------
+
+  /** Apply a saved theme's look while keeping the current light/dark mode — a
+   *  theme defines appearance, not which mode is shown. */
+  function applyUserTheme(id: string) {
+    const t = userThemes.value.find(x => x.id === id)
+    if (!t) return
+    const next = sanitizePrefs(t.prefs)
+    next.mode = prefs.value.mode
+    next.activePreset = t.id
+    prefs.value = next
+  }
+  /** Save `source` under `name` as a new theme and return it. */
+  function addUserTheme(name: string, source: AppearancePrefs): SavedTheme {
+    const t: SavedTheme = { id: `user:${crypto.randomUUID()}`, name, prefs: sanitizePrefs(source) }
+    userThemes.value = [...userThemes.value, t]
+    return t
+  }
+  function deleteUserTheme(id: string) {
+    userThemes.value = userThemes.value.filter(t => t.id !== id)
+    if (prefs.value.activePreset === id) prefs.value.activePreset = null
+  }
+
+  return {
+    prefs, activeKey, activeTheme,
+    setMode, toggleMode, touched,
+    resetSection, resetAll, isDefault,
+    userThemes, applyUserTheme, addUserTheme, deleteUserTheme
+  }
+}

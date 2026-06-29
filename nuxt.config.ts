@@ -1,17 +1,58 @@
+import { fileURLToPath } from 'node:url'
+import pkg from './package.json'
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui'],
+  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n'],
   css: ['~/assets/css/main.css'],
-  // Keep flat component names even when files are grouped into subfolders
-  // (e.g. components/ui/SegmentedControl.vue -> <SegmentedControl>).
-  components: [{ path: '~/components', pathPrefix: false }],
+  // Path-prefixed component names: the folder a component lives in becomes part
+  // of its auto-import name (e.g. components/ui/SegmentedControl.vue ->
+  // <UiSegmentedControl>, components/dashboard/WidgetBox.vue -> <DashboardWidgetBox>).
+  // This is Nuxt's default; folders namespace components and keep call sites
+  // self-documenting about where a component comes from.
+  components: ['~/components'],
+  // i18n: greenfield, no route prefixes (the app is a single screen). Locale
+  // files live in i18n/locales/*.json; the chosen language persists in a cookie
+  // and is switched from Settings → General.
+  i18n: {
+    strategy: 'no_prefix',
+    defaultLocale: 'en',
+    locales: [
+      { code: 'en', name: 'English', file: 'en.json' },
+      { code: 'es', name: 'Español', file: 'es.json' }
+    ],
+    detectBrowserLanguage: {
+      useCookie: true,
+      cookieKey: 'nexow-locale',
+      redirectOn: 'root'
+    }
+  },
   // Client-rendered SPA (all UI state lives in the browser), but Nitro server
   // routes still run — used to proxy AI codegen so the Anthropic key stays
   // server-side. Deployment therefore needs a Node/serverless host.
   ssr: false,
+  nitro: {
+    // Expose the connection docs tree to the Nitro server as a bundled asset, so
+    // platform-mode codegen can read deep API references on demand (the client
+    // glob in app/utils/connectionDocs.ts never ships the heavy v20 tree to the
+    // browser). Same files, no physical move — read server-side via
+    // useStorage('assets:connection-docs') in server/utils/connectionDocs.ts.
+    serverAssets: [
+      {
+        baseName: 'connection-docs',
+        dir: fileURLToPath(new URL('./app/assets/connections/docs', import.meta.url))
+      }
+    ]
+  },
   runtimeConfig: {
     // Override with NUXT_ANTHROPIC_API_KEY in the environment.
-    anthropicApiKey: ''
+    anthropicApiKey: '',
+    public: {
+      // Surfaced in Settings → General. Sourced straight from package.json (kept
+      // in sync by semantic-release alongside CHANGELOG.md), so the version shown
+      // in the UI always matches the released build — nothing to bump by hand.
+      appVersion: pkg.version
+    }
   },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
@@ -29,6 +70,7 @@ export default defineNuxtConfig({
   vite: {
     optimizeDeps: {
       include: [
+        '@anthropic-ai/sdk',
         '@codemirror/commands',
         '@codemirror/lang-javascript',
         '@codemirror/state',

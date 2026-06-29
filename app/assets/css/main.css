@@ -1,6 +1,30 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/* Font families offered by the Appearance settings. Declaring them as theme
+   tokens lets @nuxt/fonts auto-detect, download and self-host each one; the
+   appearance apply layer then switches --font-sans / --font-mono to the chosen
+   var() at runtime. */
+@theme {
+  /* Sans */
+  --font-inter: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-geist: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-public-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-manrope: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-dm-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-figtree: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-ibm-plex-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-outfit: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sora: "Sora", ui-sans-serif, system-ui, sans-serif;
+  /* Mono */
+  --font-jetbrains-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-geist-mono: "Geist Mono", ui-monospace, monospace;
+  --font-fira-code: "Fira Code", ui-monospace, monospace;
+  --font-ibm-plex-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-source-code-pro: "Source Code Pro", ui-monospace, monospace;
+  --font-roboto-mono: "Roboto Mono", ui-monospace, monospace;
+}
+
 html,
 body,
 #__nuxt {

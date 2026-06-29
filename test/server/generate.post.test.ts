@@ -162,6 +162,12 @@ describe('POST /api/widgets/generate', () => {
     expect(streamFn).not.toHaveBeenCalled()
   })
 
+  it('rejects with 413 when a field exceeds its size cap', async () => {
+    bodyToReturn = { prompt: 'x'.repeat(16_001) } // over FIELD_CAPS.prompt
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 413 })
+    expect(streamFn).not.toHaveBeenCalled() // never reaches the Anthropic call
+  })
+
   it('builds the generation request and streams Anthropic text deltas back', async () => {
     bodyToReturn = {
       prompt: 'a candlestick chart for ETH',
@@ -189,19 +195,54 @@ describe('POST /api/widgets/generate', () => {
     // Request carries the contract as the system prompt + the built user message.
     const args = streamState.streamArgs as {
       model: string
-      system: string
+      system: { type: string; text: string; cache_control: { type: string } }[]
       messages: { role: string; content: string }[]
     }
     expect(args.model).toBe('claude-opus-4-8')
-    expect(args.system).toBe(WIDGET_CONTRACT_PROMPT)
+    // System is a cache-controlled content block (prompt caching, #37).
+    expect(args.system).toEqual([
+      { type: 'text', text: WIDGET_CONTRACT_PROMPT, cache_control: { type: 'ephemeral' } }
+    ])
     expect(args.messages[0]!.role).toBe('user')
-    // buildGenerationPrompt output: provider listing + the new request.
-    expect(args.messages[0]!.content).toContain('oanda (OANDA) — connected')
+    // buildGenerationPrompt output: provider capability card + the new request.
+    expect(args.messages[0]!.content).toContain('oanda (OANDA) — CONNECTED')
     expect(args.messages[0]!.content).toContain('a candlestick chart for ETH')
 
     // The deltas emitted by the stream reached the consumer in order.
     expect(streamed).toBe('export async function render(){}')
     expect(streamState.finalMessage).toHaveBeenCalled()
+  })
+
+  it('exposes the get_venue_doc tool and injects the doc index when docIndex is sent', async () => {
+    bodyToReturn = {
+      prompt: 'an oanda order ticket',
+      providers: [{ id: 'oanda', name: 'OANDA', connected: true }],
+      docIndex: [{ id: 'oanda', name: 'OANDA', paths: ['oanda/v20/endpoints/Order.md'] }]
+    }
+    streamState.deltas = ['export async function render(){}']
+    const result = await handler(fakeEvent())
+    const streamed = await drain(result)
+
+    const args = streamState.streamArgs as {
+      tools?: { name: string }[]
+      messages: { content: string }[]
+    }
+    // The retrieval tool is offered...
+    expect(args.tools?.map((t) => t.name)).toContain('get_venue_doc')
+    // ...and the available paths are listed in the prompt for the model to pick.
+    expect(args.messages[0]!.content).toContain('Available reference docs')
+    expect(args.messages[0]!.content).toContain('oanda/v20/endpoints/Order.md')
+    // No tool was actually called (mock returns no tool_use), so the code streams
+    // straight through with no turn-reset marker.
+    expect(streamed).toBe('export async function render(){}')
+    expect(streamed).not.toContain('\f')
+  })
+
+  it('does NOT offer tools when no docIndex is sent', async () => {
+    bodyToReturn = { prompt: 'a plain chart' }
+    streamState.deltas = ['code']
+    await drain(await handler(fakeEvent()))
+    expect((streamState.streamArgs as { tools?: unknown }).tools).toBeUndefined()
   })
 
   it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {

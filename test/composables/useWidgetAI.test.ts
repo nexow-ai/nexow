@@ -1,5 +1,14 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { useWidgetAI } from '~/composables/useWidgetAI'
+import { useApiKey } from '~/composables/useApiKey'
+
+// These cases exercise the platform (Nitro proxy / fetch) codegen path. The app
+// now defaults to private/BYOK mode (the local, no-auth path), so select platform
+// mode explicitly here — otherwise streamCompletion takes the private branch and
+// throws "no API key" before the fetch mock is reached.
+beforeEach(() => {
+  useApiKey().setMode('platform')
+})
 
 // Build a fake Response whose body streams the given string chunks, mirroring the
 // ReadableStream reader API generate() consumes (getReader().read()).
@@ -34,7 +43,7 @@ describe('useWidgetAI.generate', () => {
       'fetch',
       vi.fn(async () => streamingResponse(['```js\nconst a', ' = 1\n```']))
     )
-    const { generate, streamedCode, generating, error } = useWidgetAI()
+    const { generate, streamedCode, generating, error } = useWidgetAI('w-ai')
 
     const code = await generate({ prompt: 'make a widget' })
 
@@ -46,7 +55,7 @@ describe('useWidgetAI.generate', () => {
 
   it('streams partial output into streamedCode before resolving', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['foo', 'bar'])))
-    const { generate, streamedCode } = useWidgetAI()
+    const { generate, streamedCode } = useWidgetAI('w-ai')
 
     const code = await generate({ prompt: 'x' })
 
@@ -65,11 +74,77 @@ describe('useWidgetAI.generate', () => {
         text: async () => 'boom'
       }))
     )
-    const { generate, error, generating } = useWidgetAI()
+    const { generate, error, generating } = useWidgetAI('w-ai')
 
     await expect(generate({ prompt: 'x' })).rejects.toThrow('boom')
     expect(error.value).toBe('boom')
     expect(generating.value).toBe(false)
+  })
+
+  it('repairs once when the code targets a provider with no adapter', async () => {
+    let call = 0
+    const fetchMock = vi.fn(async () => {
+      call += 1
+      return call === 1
+        ? streamingResponse(["ctx.data.history({ provider: 'coinbase' })"]) // hallucinated venue
+        : streamingResponse(["ctx.data.history({ provider: 'binance' })"]) // repaired
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { generate, streamedCode } = useWidgetAI('w-ai')
+
+    const code = await generate({
+      prompt: 'a btc chart',
+      providers: [{ id: 'binance', name: 'Binance', connected: true }]
+    })
+
+    expect(call).toBe(2) // initial pass + one repair pass
+    expect(code).toContain("provider: 'binance'")
+    expect(streamedCode.value).toContain("provider: 'binance'")
+    // The repair pass restates the problem to the model.
+    const repairBody = JSON.parse((fetchMock.mock.calls[1]![1] as any).body)
+    expect(repairBody.previousCode).toContain("provider: 'coinbase'")
+    expect(repairBody.prompt).toContain("'coinbase'")
+  })
+
+  it('does not repair clean code (single pass)', async () => {
+    let call = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        call += 1
+        return streamingResponse(["export async function render(ctx){ ctx.data.history({ provider: 'binance' }) }"])
+      })
+    )
+    const { generate } = useWidgetAI('w-ai')
+
+    const code = await generate({
+      prompt: 'a btc chart',
+      providers: [{ id: 'binance', name: 'Binance', connected: true }]
+    })
+
+    expect(call).toBe(1)
+    expect(code).toContain("provider: 'binance'")
+  })
+
+  it('keeps the first attempt when the repair pass does not improve it', async () => {
+    let call = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        call += 1
+        // Both passes return the same broken code → repair is not an improvement.
+        return streamingResponse(["ctx.data.history({ provider: 'coinbase' })"])
+      })
+    )
+    const { generate } = useWidgetAI('w-ai')
+
+    const code = await generate({
+      prompt: 'a btc chart',
+      providers: [{ id: 'binance', name: 'Binance', connected: true }]
+    })
+
+    expect(call).toBe(2) // it tried once
+    expect(code).toContain("provider: 'coinbase'") // but kept the first attempt
   })
 
   it('clears prior error/state at the start of a new generate call', async () => {
@@ -78,7 +153,7 @@ describe('useWidgetAI.generate', () => {
       'fetch',
       vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'first fail' }))
     )
-    const ai = useWidgetAI()
+    const ai = useWidgetAI('w-ai')
     await expect(ai.generate({ prompt: 'x' })).rejects.toThrow('first fail')
     expect(ai.error.value).toBe('first fail')
 
@@ -101,7 +176,7 @@ describe('useWidgetAI.generateTitle', () => {
       json: async () => ({ title: '  BTC Candles  ' })
     }))
     vi.stubGlobal('fetch', fetchMock)
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
 
     const title = await generateTitle('a btc candlestick chart')
 
@@ -117,7 +192,7 @@ describe('useWidgetAI.generateTitle', () => {
   it('returns an empty string without fetching when the prompt is blank', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
 
     expect(await generateTitle('   ')).toBe('')
     expect(fetchMock).not.toHaveBeenCalled()
@@ -125,7 +200,7 @@ describe('useWidgetAI.generateTitle', () => {
 
   it('returns an empty string on a non-ok response', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })))
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
     expect(await generateTitle('x')).toBe('')
   })
 
@@ -136,7 +211,7 @@ describe('useWidgetAI.generateTitle', () => {
         throw new Error('network down')
       })
     )
-    const { generateTitle } = useWidgetAI()
+    const { generateTitle } = useWidgetAI('w-ai')
     expect(await generateTitle('x')).toBe('')
   })
 })
