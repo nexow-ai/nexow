@@ -3,6 +3,7 @@
 // connector layer that uses browser-stored provider keys.
 
 import type { Candle, DataParams } from './widgetContract'
+import { toCandle } from './num'
 
 /** BTC/USDT, btc-usdt, etc. -> BTCUSDT */
 function normalizeSymbol(symbol: string): string {
@@ -21,14 +22,12 @@ export async function fetchHistory(params: DataParams): Promise<Candle[]> {
   const res = await fetch(url)
   if (!res.ok) throw new Error(`Market data error ${res.status} for ${symbol}`)
   const rows = (await res.json()) as unknown[][]
-  return rows.map((r) => ({
-    time: Math.floor(Number(r[0]) / 1000),
-    open: Number(r[1]),
-    high: Number(r[2]),
-    low: Number(r[3]),
-    close: Number(r[4]),
-    volume: Number(r[5])
-  }))
+  // Drop any candle whose time/OHLC is non-finite rather than charting a NaN.
+  return rows
+    .map((r) =>
+      toCandle({ time: Math.floor(Number(r[0]) / 1000), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] })
+    )
+    .filter((c): c is Candle => c !== null)
 }
 
 /** Live candle stream over Binance websocket. Returns an unsubscribe fn.
@@ -70,14 +69,15 @@ export function subscribe(params: DataParams, cb: (candle: Candle) => void): () 
         const msg = JSON.parse(ev.data)
         const k = msg?.k
         if (!k) return
-        cb({
+        const candle = toCandle({
           time: Math.floor(Number(k.t) / 1000),
-          open: Number(k.o),
-          high: Number(k.h),
-          low: Number(k.l),
-          close: Number(k.c),
-          volume: Number(k.v)
+          open: k.o,
+          high: k.h,
+          low: k.l,
+          close: k.c,
+          volume: k.v
         })
+        if (candle) cb(candle)
       } catch {
         // ignore malformed frames
       }
