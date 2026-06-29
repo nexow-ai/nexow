@@ -82,7 +82,22 @@ function db(): Promise<IDBPDatabase<ConnectorDBSchema>> {
             await store.put(migrateLegacy(old))
           }
         }
+      },
+      // See widgetDb.getDb: keep a future version bump from deadlocking against a
+      // stale tab, and don't cache a failed open for the tab's lifetime.
+      blocked() {
+        console.warn('[nexow] connectorDb upgrade is blocked by another open Nexow tab — close it to continue.')
+      },
+      blocking() {
+        void dbPromise?.then((d) => d.close()).catch(() => {})
+        dbPromise = null
+      },
+      terminated() {
+        dbPromise = null
       }
+    }).catch((err) => {
+      dbPromise = null
+      throw err
     })
   }
   return dbPromise

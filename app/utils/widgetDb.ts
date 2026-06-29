@@ -92,7 +92,28 @@ export function getDb(): Promise<IDBPDatabase> {
         if (!database.objectStoreNames.contains(GROUP_LIBRARY_STORE)) {
           database.createObjectStore(GROUP_LIBRARY_STORE, { keyPath: 'id' })
         }
+      },
+      // A future DB_VERSION bump can't proceed while an older tab holds the DB
+      // open; without these handlers the new tab's open() hangs forever.
+      blocked() {
+        console.warn('[nexow] widgetDb upgrade is blocked by another open Nexow tab — close it to continue.')
+      },
+      blocking() {
+        // We're the old connection blocking a newer tab's upgrade. Close so it can
+        // proceed; the next getDb() call here reopens at the new version.
+        void dbPromise?.then((d) => d.close()).catch(() => {})
+        dbPromise = null
+      },
+      terminated() {
+        // Browser killed the connection (e.g. low resources) — drop the handle so
+        // the next call reopens instead of reusing a dead one.
+        dbPromise = null
       }
+    }).catch((err) => {
+      // A failed open/upgrade must not poison the cached promise for the tab's
+      // lifetime — null it so a reload / next call can retry.
+      dbPromise = null
+      throw err
     })
   }
   return dbPromise
