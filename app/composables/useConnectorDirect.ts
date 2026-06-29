@@ -12,7 +12,7 @@
 // settings surface share one reactive source.
 
 import { ref } from 'vue'
-import { DIRECT_FLAG_KEYS, type DirectFlagKey } from '~/utils/providers'
+import { DIRECT_FLAG_KEYS, type DirectFlagKey } from '~/connectors'
 
 const FLAG_KEYS = Object.values(DIRECT_FLAG_KEYS) as DirectFlagKey[]
 const _state = ref<Record<DirectFlagKey, boolean>>({ oanda: false, alpaca: false, av: false })

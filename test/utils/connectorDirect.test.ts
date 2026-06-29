@@ -5,7 +5,7 @@
 // Runs in the default `nuxt` environment so `import.meta.client` is true and
 // localStorage (happy-dom) is available.
 import { describe, it, expect, beforeEach } from 'vitest'
-import { connectorDirectEnabled, DIRECT_FLAG_KEYS, type DirectFlagKey } from '~/utils/providers'
+import { connectorDirectEnabled, DIRECT_FLAG_KEYS, type DirectFlagKey } from '~/connectors'
 
 const VENUES = Object.values(DIRECT_FLAG_KEYS) as DirectFlagKey[]
 

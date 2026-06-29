@@ -14,7 +14,7 @@
 // place that maps a stored Connection + a chosen account down to that view, so the
 // adapters and the OANDA proxy never need to know about the multi-account model.
 
-import type { ProviderConnection } from './providers'
+import type { ProviderConnection } from '~/connectors/types'
 
 export type ConnectionScope = 'data' | 'trading' | 'both'
 /** Demo/practice vs live/real money. `null` for venues with no such split. */

@@ -5,7 +5,7 @@
 // Shared app-wide via useState so the header, the catalog UI and every widget
 // runtime see the same connections.
 
-import { PROVIDERS, PROVIDER_LIST, type ProviderConnection } from '~/utils/providers'
+import { PROVIDERS, PROVIDER_LIST, type ProviderConnection } from '~/connectors'
 import {
   defaultConnectionLabel,
   toRuntimeConn,

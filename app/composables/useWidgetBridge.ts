@@ -7,7 +7,7 @@
 import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
 import { parseBridgeMessage, type BridgeMessageType } from '~/utils/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/utils/widgetDb'
-import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/utils/providers'
+import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
 import { useConnectors } from '~/composables/useConnectors'
 import { useWidgetBus } from '~/composables/useWidgetBus'
 

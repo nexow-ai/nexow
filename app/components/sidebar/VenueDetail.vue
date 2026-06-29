@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { CAPABILITY_BADGES, type CatalogVenue } from '~/utils/connectionCatalog'
 import type { ConnectionEnv, ConnectionScope } from '~/utils/connectionTypes'
-import { PROVIDERS } from '~/utils/providers'
+import { PROVIDERS } from '~/connectors'
 import { loadDoc } from '~/utils/connectionDocs'
 import { useConnectors } from '~/composables/useConnectors'
 import { useConnectorDirect } from '~/composables/useConnectorDirect'

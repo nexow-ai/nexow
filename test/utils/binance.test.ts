@@ -13,7 +13,7 @@ import {
   binanceSymbol,
   mapBinanceOrderResult,
   marketForAccount
-} from '~/utils/binance'
+} from '~/connectors/binance'
 
 describe('binance helpers', () => {
   it('routes base URLs by market × environment', () => {
