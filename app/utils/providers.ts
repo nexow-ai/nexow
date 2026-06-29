@@ -452,8 +452,9 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  synchronous read on the hot request path, so it stays a plain helper. Because
  *  it reads localStorage live, a UI toggle takes effect on the next request.
  *    localStorage.setItem('nexow:oanda-direct', '1')   // on
- *    localStorage.removeItem('nexow:oanda-direct')     // off */
-function connectorDirectEnabled(venue: DirectFlagKey): boolean {
+ *    localStorage.removeItem('nexow:oanda-direct')     // off
+ *  Exported for tests that guard the default-off (proxy) invariant. */
+export function connectorDirectEnabled(venue: DirectFlagKey): boolean {
   if (!import.meta.client) return false
   try {
     return localStorage.getItem(`nexow:${venue}-direct`) === '1'
