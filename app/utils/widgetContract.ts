@@ -355,19 +355,42 @@ export function buildGenerationPrompt(opts: {
  * valid, not a bug. `providers` is the same capability-card list sent to the
  * model; with none supplied the lint is a no-op.
  */
-export function lintWidgetCode(code: string, providers?: GenProvider[]): string[] {
-  if (!providers?.length) return []
-  const known = new Set(providers.map((p) => p.id.toLowerCase()))
-  const referenced = new Set<string>()
-  for (const m of code.matchAll(/provider\s*:\s*['"`]([\w-]+)['"`]/g)) {
-    referenced.add(m[1]!.toLowerCase())
-  }
-  const unknown = [...referenced].filter((id) => !known.has(id))
-  if (!unknown.length) return []
-  const available = providers.map((p) => p.id).join(', ')
-  return unknown.map(
-    (id) => `Code targets provider '${id}', which has no adapter. Use only an available provider: ${available}.`
+/** True when `name` is exported in any module form (function/const/let/var or a
+ *  named `export { … }` list). Used to verify the required entry-point export. */
+export function hasNamedExport(code: string, name: string): boolean {
+  const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return (
+    new RegExp(`export\\s+(?:async\\s+)?function\\s+${n}\\b`).test(code) ||
+    new RegExp(`export\\s+(?:const|let|var)\\s+${n}\\b`).test(code) ||
+    new RegExp(`export\\s*\\{[^}]*\\b${n}\\b[^}]*\\}`).test(code)
   )
+}
+
+export function lintWidgetCode(code: string, providers?: GenProvider[]): string[] {
+  const issues: string[] = []
+  // The most common hard-fail the provider-only lint missed: code with no render
+  // entry point. The sandbox throws "no render() export" at runtime; catch it here
+  // so the single repair turn can fix it before the widget ever mounts (#38).
+  if (code.trim() && !hasNamedExport(code, 'render')) {
+    issues.push(
+      'The widget has no `render` export. It must `export async function render(ctx) { … }` (or `export const render = (ctx) => { … }`).'
+    )
+  }
+  if (providers?.length) {
+    const known = new Set(providers.map((p) => p.id.toLowerCase()))
+    const referenced = new Set<string>()
+    for (const m of code.matchAll(/provider\s*:\s*['"`]([\w-]+)['"`]/g)) {
+      referenced.add(m[1]!.toLowerCase())
+    }
+    const unknown = [...referenced].filter((id) => !known.has(id))
+    if (unknown.length) {
+      const available = providers.map((p) => p.id).join(', ')
+      for (const id of unknown) {
+        issues.push(`Code targets provider '${id}', which has no adapter. Use only an available provider: ${available}.`)
+      }
+    }
+  }
+  return issues
 }
 
 /**

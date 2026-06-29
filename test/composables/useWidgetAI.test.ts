@@ -103,7 +103,7 @@ describe('useWidgetAI.generate', () => {
       'fetch',
       vi.fn(async () => {
         call += 1
-        return streamingResponse(["ctx.data.history({ provider: 'binance' })"])
+        return streamingResponse(["export async function render(ctx){ ctx.data.history({ provider: 'binance' }) }"])
       })
     )
     const { generate } = useWidgetAI('w-ai')
