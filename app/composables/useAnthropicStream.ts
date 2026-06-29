@@ -91,11 +91,13 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     return buffer
   }
 
-  // platform: stream from the Nitro proxy (existing behavior).
+  // platform: stream from the Nitro proxy (existing behavior). Carry the user's
+  // selected model in the body so platform mode honors the Settings model picker
+  // instead of always running Opus server-side (the server validates it).
   const res = await fetch(opts.endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(opts.body)
+    body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model })
   })
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => '')

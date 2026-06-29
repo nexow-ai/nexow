@@ -162,6 +162,12 @@ describe('POST /api/widgets/generate', () => {
     expect(streamFn).not.toHaveBeenCalled()
   })
 
+  it('rejects with 413 when a field exceeds its size cap', async () => {
+    bodyToReturn = { prompt: 'x'.repeat(16_001) } // over FIELD_CAPS.prompt
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 413 })
+    expect(streamFn).not.toHaveBeenCalled() // never reaches the Anthropic call
+  })
+
   it('builds the generation request and streams Anthropic text deltas back', async () => {
     bodyToReturn = {
       prompt: 'a candlestick chart for ETH',

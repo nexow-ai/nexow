@@ -4,6 +4,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/utils/titleContract'
+import { validateTitleBody } from '../../utils/requestGuards'
 
 interface TitleBody {
   prompt?: string
@@ -23,6 +24,11 @@ export default defineEventHandler(async (event) => {
   const prompt = (body?.prompt ?? '').trim()
   if (!prompt) {
     throw createError({ statusCode: 400, statusMessage: 'Missing prompt' })
+  }
+
+  const violation = validateTitleBody(body)
+  if (violation) {
+    throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
   }
 
   const client = new Anthropic({ apiKey })

@@ -59,7 +59,9 @@ interface MessageParam {
   content: unknown
 }
 export interface AnthropicLike {
-  messages: { stream(args: Record<string, unknown>): MessageStreamLike }
+  messages: {
+    stream(args: Record<string, unknown>, options?: { signal?: AbortSignal }): MessageStreamLike
+  }
 }
 
 export interface WidgetToolLoopOptions {
@@ -81,6 +83,10 @@ export interface WidgetToolLoopOptions {
   onTurnBoundary?: () => void
   /** Hard cap on assistant turns (tool round-trips + 1). */
   maxRounds?: number
+  /** Aborts the in-flight generation — wired by the server route to a client
+   *  disconnect (ReadableStream.cancel) or an overall timeout, so an abandoned or
+   *  stalled run stops spending tokens. */
+  signal?: AbortSignal
 }
 
 /**
@@ -103,16 +109,21 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   let lastTurnText = ''
 
   for (let round = 0; round < maxRounds; round++) {
+    // Stop before opening another turn if the consumer went away or we timed out.
+    if (opts.signal?.aborted) throw new Error('Generation aborted')
     if (round > 0) opts.onTurnBoundary?.()
 
-    const stream = opts.client.messages.stream({
-      model: opts.model,
-      max_tokens: opts.maxTokens,
-      ...(opts.thinking ? { thinking: { type: 'adaptive' as const } } : {}),
-      system: opts.system,
-      messages,
-      ...(opts.tools.length ? { tools: opts.tools } : {})
-    })
+    const stream = opts.client.messages.stream(
+      {
+        model: opts.model,
+        max_tokens: opts.maxTokens,
+        ...(opts.thinking ? { thinking: { type: 'adaptive' as const } } : {}),
+        system: opts.system,
+        messages,
+        ...(opts.tools.length ? { tools: opts.tools } : {})
+      },
+      opts.signal ? { signal: opts.signal } : undefined
+    )
 
     let turnText = ''
     stream.on('text', (delta) => {
