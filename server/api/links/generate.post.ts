@@ -5,6 +5,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/utils/linkContract'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/utils/models'
+import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/utils/codegenConfig'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
 
 interface Endpoint {
@@ -74,9 +75,9 @@ export default defineEventHandler(async (event) => {
         const ms = client.messages.stream(
           {
             model,
-            max_tokens: 64000,
-            thinking: { type: 'adaptive' },
-            system: LINK_CONTRACT_PROMPT,
+            max_tokens: CODEGEN_MAX_TOKENS,
+            thinking: normalizeThinking(true),
+            system: cachedSystem(LINK_CONTRACT_PROMPT),
             messages: [{ role: 'user', content: userContent }]
           },
           { signal: ac.signal }

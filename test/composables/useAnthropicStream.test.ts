@@ -125,7 +125,8 @@ describe('streamCompletion — private mode', () => {
     expect(h.createBrowserAnthropic).toHaveBeenCalledWith('sk-ant-1')
     expect(h.streamFn).toHaveBeenCalledWith(expect.objectContaining({
       model: 'claude-opus-4-8',
-      system: 'SYS',
+      // System is sent as a cache-controlled content block for prompt caching (#37).
+      system: [{ type: 'text', text: 'SYS', cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: 'USER' }]
     }))
     expect(fetchMock).not.toHaveBeenCalled()

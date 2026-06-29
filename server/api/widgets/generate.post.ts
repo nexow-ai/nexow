@@ -11,6 +11,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/utils/widgetContract'
 import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/utils/widgetToolLoop'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/utils/models'
+import { CODEGEN_MAX_TOKENS } from '../../../app/utils/codegenConfig'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
 
@@ -99,7 +100,7 @@ export default defineEventHandler(async (event) => {
         await runWidgetToolLoop({
           client: client as never,
           model,
-          maxTokens: 64000,
+          maxTokens: CODEGEN_MAX_TOKENS,
           thinking: true,
           system: WIDGET_CONTRACT_PROMPT,
           userContent,

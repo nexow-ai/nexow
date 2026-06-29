@@ -8,6 +8,8 @@
 // two modes can never drift in which tools exist, how thinking blocks are carried
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
+import { cachedSystem, normalizeThinking } from './codegenConfig'
+
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
 export interface ToolDef {
@@ -113,12 +115,14 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     if (opts.signal?.aborted) throw new Error('Generation aborted')
     if (round > 0) opts.onTurnBoundary?.()
 
+    const thinking = normalizeThinking(opts.thinking)
     const stream = opts.client.messages.stream(
       {
         model: opts.model,
         max_tokens: opts.maxTokens,
-        ...(opts.thinking ? { thinking: { type: 'adaptive' as const } } : {}),
-        system: opts.system,
+        ...(thinking ? { thinking } : {}),
+        // Cache the static contract prefix so rounds 2..N of the loop reuse it.
+        system: cachedSystem(opts.system),
         messages,
         ...(opts.tools.length ? { tools: opts.tools } : {})
       },

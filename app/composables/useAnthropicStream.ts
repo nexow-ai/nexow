@@ -12,6 +12,7 @@
 import { useApiKey, createBrowserAnthropic } from '~/composables/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/utils/titleContract'
 import { runWidgetToolLoop, type ToolDef } from '~/utils/widgetToolLoop'
+import { cachedSystem, normalizeThinking } from '~/utils/codegenConfig'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -76,11 +77,12 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     }
 
     let buffer = ''
+    const thinking = normalizeThinking(opts.thinking)
     const stream = client.messages.stream({
       model: opts.model,
       max_tokens: opts.maxTokens,
-      ...(opts.thinking ? { thinking: { type: 'adaptive' as const } } : {}),
-      system: opts.system,
+      ...(thinking ? { thinking } : {}),
+      system: cachedSystem(opts.system),
       messages: [{ role: 'user', content: opts.userContent }]
     })
     stream.on('text', (delta) => {
