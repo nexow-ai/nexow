@@ -1,7 +1,10 @@
 import {
   getWidgetRecord,
   createWidgetRecord,
+  snapshotWidgetForRecycle,
+  restoreWidgetFromRecycle,
   type LibraryEntry,
+  type RecycledWidget,
   type WidgetVersion
 } from '~/utils/widgetDb'
 import {
@@ -134,6 +137,11 @@ const _redoStack: string[] = []
 let _inGesture = false
 let _gestureSnap: string | null = null
 const _MAX_UNDO = 50
+// Recycle bin: a removed widget's full IDB state (code/versions + runtime state +
+// links), captured before deletion so an undo can restore the data, not just the
+// layout box (SCALABILITY_FINDINGS #39). Bounded; in-memory, session-scoped.
+const _recycleBin = new Map<string, RecycledWidget>()
+const _MAX_RECYCLE = 100
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
@@ -400,10 +408,11 @@ export function useDashboards() {
     _inGesture = false
   }
 
-  function undo(): boolean {
+  async function undo(): Promise<boolean> {
     if (!_undoStack.length) return false
     _redoStack.push(_snap())
     const prev = JSON.parse(_undoStack.pop()!) as PersistedState
+    await restoreMissingRecords(prev)
     workspaces.value = prev.workspaces
     activeWorkspaceId.value = prev.activeWorkspaceId
     undoLen.value = _undoStack.length
@@ -411,10 +420,11 @@ export function useDashboards() {
     return true
   }
 
-  function redo(): boolean {
+  async function redo(): Promise<boolean> {
     if (!_redoStack.length) return false
     _undoStack.push(_snap())
     const next = JSON.parse(_redoStack.pop()!) as PersistedState
+    await restoreMissingRecords(next)
     workspaces.value = next.workspaces
     activeWorkspaceId.value = next.activeWorkspaceId
     undoLen.value = _undoStack.length
@@ -597,6 +607,49 @@ export function useDashboards() {
   // member widget records are deleted.
   const { archiveGroup: archiveGroupToLibrary } = useGroupLibrary()
 
+  // Capture a widget's full IDB state into the recycle bin BEFORE archiveWidget
+  // hard-deletes it, so an undo restores code + runtime state + links (not just the
+  // empty layout box). Best-effort — archiving still runs even if the snapshot fails.
+  async function recycleAndArchive(widget: { id: string; title: string }) {
+    try {
+      const snap = await snapshotWidgetForRecycle(widget.id)
+      if (snap) {
+        _recycleBin.set(widget.id, snap)
+        if (_recycleBin.size > _MAX_RECYCLE) {
+          const oldest = _recycleBin.keys().next().value
+          if (oldest !== undefined) _recycleBin.delete(oldest)
+        }
+      }
+    } catch (err) {
+      console.warn('[nexow] could not snapshot widget for undo recovery', err)
+    }
+    await archiveWidget(widget)
+  }
+
+  // Before applying a restored layout, recreate any IDB record an undo/redo brings
+  // back that was deleted on removal. Runs before the layout is assigned so the
+  // widget's box mounts against an already-restored record (no empty-flash race).
+  async function restoreMissingRecords(state: PersistedState): Promise<void> {
+    if (!import.meta.client || !_recycleBin.size) return
+    const ids: string[] = []
+    const seen = new Set<string>()
+    for (const ws of state.workspaces)
+      for (const d of ws.dashboards)
+        for (const w of d.widgets)
+          if (_recycleBin.has(w.id) && !seen.has(w.id)) {
+            seen.add(w.id)
+            ids.push(w.id)
+          }
+    for (const id of ids) {
+      try {
+        if (await getWidgetRecord(id)) continue
+        await restoreWidgetFromRecycle(_recycleBin.get(id)!)
+      } catch (err) {
+        console.warn('[nexow] could not restore widget data on undo/redo', err)
+      }
+    }
+  }
+
   function removeWidget(dashboardId: string, widgetId: string) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
@@ -615,7 +668,7 @@ export function useDashboards() {
         else retileGroup(d, group)
       }
     }
-    if (import.meta.client && removed) void archiveWidget(removed)
+    if (import.meta.client && removed) void recycleAndArchive(removed)
   }
 
   /**
@@ -702,7 +755,7 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     snapshot()
-    if (import.meta.client) for (const w of d.widgets) void archiveWidget(w)
+    if (import.meta.client) for (const w of d.widgets) void recycleAndArchive(w)
     d.widgets = []
     d.groups = []
   }
@@ -994,7 +1047,7 @@ export function useDashboards() {
     if (import.meta.client) {
       const widgetMeta = members.map((m) => ({ id: m.id, title: m.title }))
       void archiveGroupToLibrary(meta).finally(() => {
-        for (const m of widgetMeta) void archiveWidget(m)
+        for (const m of widgetMeta) void recycleAndArchive(m)
       })
     }
   }

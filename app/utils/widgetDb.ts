@@ -295,6 +295,43 @@ interface LogRecord {
   entries: WidgetLogEntry[]
 }
 
+// ---------------------------------------------------------------------------
+// Recycle snapshot — capture a widget's full removable state (code/version record
+// + runtime state + the links touching it) BEFORE deleteWidgetRecord hard-deletes
+// it, so an undo of the deletion can restore everything, not just the layout box
+// (SCALABILITY_FINDINGS #39). In-memory, session-scoped (held by useDashboards).
+// ---------------------------------------------------------------------------
+
+export interface RecycledWidget {
+  record: WidgetRecord
+  state: Record<string, unknown>
+  links: unknown[]
+}
+
+/** Snapshot a widget's record + runtime state + links, or null if it has no record. */
+export async function snapshotWidgetForRecycle(widgetId: string): Promise<RecycledWidget | null> {
+  const database = await db()
+  const record = (await database.get(STORE, widgetId)) as WidgetRecord | undefined
+  if (!record) return null
+  const linkStore = database.transaction(LINK_STORE).objectStore(LINK_STORE)
+  const ids = new Set<IDBValidKey>([
+    ...(await linkStore.index('sourceWidgetId').getAllKeys(widgetId)),
+    ...(await linkStore.index('targetWidgetId').getAllKeys(widgetId))
+  ])
+  const links = (await Promise.all([...ids].map((id) => database.get(LINK_STORE, id)))).filter(Boolean)
+  return { record, state: await getWidgetState(widgetId), links }
+}
+
+/** Restore a recycled widget (record + state + links) in one transaction. */
+export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<void> {
+  const database = await db()
+  const tx = database.transaction([STORE, STATE_STORE, LINK_STORE], 'readwrite')
+  await tx.objectStore(STORE).put(snap.record)
+  await tx.objectStore(STATE_STORE).put({ widgetId: snap.record.widgetId, state: snap.state })
+  for (const l of snap.links) await tx.objectStore(LINK_STORE).put(l)
+  await tx.done
+}
+
 /**
  * Persisted logs for a single version (oldest first), or [] if none. Pass `limit`
  * to load only the most recent N entries (e.g. on widget load, to avoid hydrating

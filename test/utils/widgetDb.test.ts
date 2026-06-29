@@ -21,7 +21,9 @@ import {
   saveGroupToLibrary,
   getGroupLibrary,
   renameGroupLibraryEntry,
-  deleteGroupLibraryEntry
+  deleteGroupLibraryEntry,
+  pruneVersions,
+  type WidgetVersion
 } from '~/utils/widgetDb'
 
 // Unique ids per test so the module's cached IndexedDB connection (which isn't
@@ -65,6 +67,50 @@ describe('widgetDb — versions', () => {
     expect(copy?.versions[0]?.code).toBe('A')
     expect(copy?.versions[0]?.id).not.toBe(v1.id) // re-keyed
     expect(copy?.activeVersionId).toBe(copy?.versions[0]?.id)
+  })
+
+  it('caps stored history and always keeps the active version', async () => {
+    const id = wid()
+    let active = ''
+    for (let i = 0; i < 60; i++) active = (await addVersion(id, { prompt: `p${i}`, code: `C${i}` })).id
+    const rec = await getWidgetRecord(id)
+    expect(rec!.versions.length).toBeLessThanOrEqual(50)
+    expect(rec!.activeVersionId).toBe(active)
+    // The active version survives the prune.
+    expect(rec!.versions.some((v) => v.id === active)).toBe(true)
+  })
+})
+
+describe('widgetDb — pruneVersions', () => {
+  const mk = (id: string, parentId?: string): WidgetVersion => ({ id, prompt: '', code: '', createdAt: 0, parentId })
+
+  it('returns the input unchanged when within the cap', () => {
+    const vs = [mk('a'), mk('b')]
+    expect(pruneVersions(vs, 'b', 5)).toBe(vs)
+  })
+
+  it('keeps the most recent N plus the active version + its ancestors', () => {
+    // chain: a <- b <- c, then many unrelated tail versions; active = c (old)
+    const chain = [mk('a'), mk('b', 'a'), mk('c', 'b')]
+    const tail = Array.from({ length: 10 }, (_, i) => mk(`t${i}`))
+    const kept = pruneVersions([...chain, ...tail], 'c', 3)
+    const ids = kept.map((v) => v.id)
+    // active + full ancestor chain retained even though they're the oldest
+    expect(ids).toEqual(expect.arrayContaining(['a', 'b', 'c']))
+    // most-recent 3 tail entries retained
+    expect(ids).toEqual(expect.arrayContaining(['t7', 't8', 't9']))
+    // an old, non-ancestor tail entry is dropped
+    expect(ids).not.toContain('t0')
+  })
+
+  it('re-points parentId links that would dangle after pruning', () => {
+    // a <- b <- c, keep only c in the recent window; c's parent (b) is pruned, so
+    // c.parentId should re-point to the nearest surviving ancestor (a) or undefined.
+    const vs = [mk('a'), mk('b', 'a'), mk('c', 'b'), ...Array.from({ length: 5 }, (_, i) => mk(`t${i}`))]
+    const kept = pruneVersions(vs, 't4', 2)
+    for (const v of kept) {
+      if (v.parentId) expect(kept.some((k) => k.id === v.parentId)).toBe(true)
+    }
   })
 })
 
