@@ -15,9 +15,10 @@ import { binance } from '../binance'
 import { coinbase } from '../coinbase'
 import { bitmex } from '../bitmex'
 import { interactiveBrokers } from '../interactive-brokers'
+import { intrinio } from '../intrinio'
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, alpaca, alpha_vantage: alphaVantage, binance, coinbase, bitmex, interactive_brokers: interactiveBrokers }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, alpaca, alphaVantage, binance, coinbase, bitmex, interactiveBrokers]
+export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, alpaca, alpha_vantage: alphaVantage, binance, coinbase, bitmex, interactive_brokers: interactiveBrokers, intrinio }
+export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, alpaca, alphaVantage, binance, coinbase, bitmex, interactiveBrokers, intrinio]
 
 /** Resolve which provider a data request targets when none is specified. */
 export function defaultProviderFor(symbol: string): string {

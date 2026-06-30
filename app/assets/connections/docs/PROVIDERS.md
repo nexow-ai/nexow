@@ -7,6 +7,7 @@ Nexow integrates with external trading and market-data providers. Each provider 
 | [OANDA](oanda/OANDA.md) | Available | Forex, CFDs, metals | [OANDA REST API v20](oanda/OANDA.md) |
 | [FXCM](fxcm/FXCM.md) | Available | Forex, index + commodity CFDs | [FXCM Socket REST API](fxcm/FXCM.md) |
 | [Binance](binance/BINANCE.md) | Available | Crypto spot + USD-M futures | [Binance REST API](binance/BINANCE.md) |
+| [Intrinio](intrinio/INTRINIO.md) | Available | US equities + indices (data only) | [Intrinio Web API](intrinio/INTRINIO.md) |
 | [BitMEX](bitmex/BITMEX.md) | Coming soon | Crypto derivatives | — |
 
 ## OANDA
@@ -37,6 +38,15 @@ Local reference for the [Binance Spot](https://developers.binance.com/docs/binan
 - **USD-M Futures REST:** [binance/futures/USDM-FUTURES.md](binance/futures/USDM-FUTURES.md)
 - **Markets (per connection account):** `spot`, `usdm`
 - **Environments:** live (`api.binance.com` / `fapi.binance.com`) and testnet (`testnet.binance.vision` / `demo-fapi.binance.com`)
+
+## Intrinio
+
+Local reference for the [Intrinio Web API](https://docs.intrinio.com/documentation/web_api). Data-only US equities and indices — intraday price intervals plus EOD stock prices, addressed by REST path under a single base URL.
+
+- **Provider index:** [intrinio/INTRINIO.md](intrinio/INTRINIO.md)
+- **Base URL:** `https://api-v2.intrinio.com`
+- **Auth:** `?api_key=YOUR_KEY` query parameter (CORS-friendly — browser-direct capable, like Alpha Vantage)
+- **Scope:** data only (no trading)
 
 ## BitMEX
 

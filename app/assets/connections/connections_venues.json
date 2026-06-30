@@ -375,11 +375,20 @@
       "asset_classes": ["equities", "indices"],
       "instrument_types": ["spot", "option", "etp"],
       "notes": "Financial data API with fundamentals, real-time/delayed prices, and options data. Good for building screeners and analytics.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "intrinio.png",
-      "docs": [],
+      "docs": ["intrinio/INTRINIO.md"],
       "scope": "data",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API Key",
+            "type": "password",
+            "placeholder": "Paste your Intrinio API key"
+          }
+        ]
+      }
     },
     {
       "id": "trading_economics",
