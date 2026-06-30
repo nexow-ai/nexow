@@ -400,6 +400,7 @@
       "allAssetClasses": "Todas las clases",
       "allInstrumentTypes": "Todos los instrumentos",
       "clearFilters": "Limpiar filtros",
+      "connectedOnly": "Solo conectados",
       "beta": "BETA",
       "comingSoon": "Próximamente",
       "accounts": "{count} conectados",

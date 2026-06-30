@@ -3,13 +3,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import {
   ASSET_CLASS_BY_ID,
   ASSET_CLASS_ICONS,
-  assetClassDescriptionKey,
   CAPABILITY_BADGES,
   CAPABILITY_ICONS,
-  capabilityDescriptionKey,
   INSTRUMENT_TYPE_BY_ID,
   INSTRUMENT_TYPE_ICONS,
-  instrumentTypeDescriptionKey,
   type CatalogVenue
 } from '~/connectors/connectionCatalog'
 import type { ConnectionEnv, ConnectionScope } from '~/connectors/connectionTypes'
@@ -44,6 +41,7 @@ const directConnect = computed({
 const provider = PROVIDERS[props.venue.id]
 const requiresKey = !!provider?.requiresKey
 const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
+const capIcon = computed(() => CAPABILITY_ICONS[props.venue.capabilities[0] ?? 'data'])
 const fields = props.venue.auth?.fields ?? []
 // A venue that collects an API key shows the connect/manage UI — even when data
 // is keyless (Binance serves public charts without a key but needs one to trade).
@@ -60,8 +58,6 @@ const busy = ref(false)
 const error = ref('')
 
 const venueConnections = computed(() => connectionsForVenue(props.venue.id))
-
-const venueCapability = computed(() => props.venue.capabilities[0] ?? 'data')
 
 const docText = ref<string | null>(null)
 onMounted(async () => {
@@ -133,51 +129,43 @@ async function onAdd() {
         <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
         <div class="mt-0.5 flex items-center gap-1.5">
           <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
-          <SidebarCatalogFacetHint
-            :label="$t(cap.labelKey)"
-            :description="$t(capabilityDescriptionKey(venueCapability))"
-            :icon="CAPABILITY_ICONS[venueCapability]"
+          <span
+            class="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[9px] font-medium"
+            :class="cap.class"
           >
-            <span class="rounded px-1 py-0.5 text-[9px] font-medium" :class="cap.class">{{ $t(cap.labelKey) }}</span>
-          </SidebarCatalogFacetHint>
+            <UIcon v-if="capIcon" :name="capIcon" class="size-3 shrink-0" />
+            {{ $t(cap.labelKey) }}
+          </span>
         </div>
       </div>
     </div>
 
     <!-- Facet chips -->
     <div class="flex flex-wrap gap-1">
-      <SidebarCatalogFacetHint
+      <span
         v-for="ac in venue.asset_classes"
         :key="`ac-${ac}`"
-        :label="ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ')"
-        :description="$t(assetClassDescriptionKey(ac))"
-        :icon="ASSET_CLASS_ICONS[ac]"
+        class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted"
       >
-        <span class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted">
-          <UIcon
-            v-if="ASSET_CLASS_ICONS[ac]"
-            :name="ASSET_CLASS_ICONS[ac]"
-            class="size-3 shrink-0"
-          />
-          {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
-        </span>
-      </SidebarCatalogFacetHint>
-      <SidebarCatalogFacetHint
+        <UIcon
+          v-if="ASSET_CLASS_ICONS[ac]"
+          :name="ASSET_CLASS_ICONS[ac]"
+          class="size-3 shrink-0"
+        />
+        {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
+      </span>
+      <span
         v-for="it in venue.instrument_types"
         :key="`it-${it}`"
-        :label="INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ')"
-        :description="$t(instrumentTypeDescriptionKey(it))"
-        :icon="INSTRUMENT_TYPE_ICONS[it]"
+        class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed"
       >
-        <span class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed">
-          <UIcon
-            v-if="INSTRUMENT_TYPE_ICONS[it]"
-            :name="INSTRUMENT_TYPE_ICONS[it]"
-            class="size-3 shrink-0"
-          />
-          {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
-        </span>
-      </SidebarCatalogFacetHint>
+        <UIcon
+          v-if="INSTRUMENT_TYPE_ICONS[it]"
+          :name="INSTRUMENT_TYPE_ICONS[it]"
+          class="size-3 shrink-0"
+        />
+        {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
+      </span>
     </div>
 
     <!-- Connect / status -->

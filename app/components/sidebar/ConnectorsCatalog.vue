@@ -11,6 +11,7 @@ import {
   INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
   filterCatalog,
+  validCapabilitiesFor,
   validInstrumentTypesFor,
   type Capability
 } from '~/connectors/connectionCatalog'
@@ -25,6 +26,7 @@ onMounted(ensureLoaded)
 const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
+const connectedOnly = ref(false)
 
 // 'data' -> 'connectors.catalog.capabilityData', etc. (locale-reactive via $t).
 function capabilityKey(cap: Capability): string {
@@ -41,8 +43,32 @@ const showMarketFacets = computed(
 // suppress empty filter combinations (per connections_meta principles).
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 
+const marketAssetClasses = computed(() =>
+  showMarketFacets.value ? selectedAssetClasses.value : []
+)
+const marketInstrumentTypes = computed(() =>
+  showMarketFacets.value ? selectedInstrumentTypes.value : []
+)
+
+// Capabilities with at least one matching venue for the other selected facets.
+const validCapabilities = computed(() => {
+  let caps = validCapabilitiesFor(marketAssetClasses.value, marketInstrumentTypes.value)
+  if (!connectedOnly.value) return caps
+  const narrowed = new Set<Capability>()
+  for (const cap of caps) {
+    const matches = filterCatalog({
+      assetClasses: marketAssetClasses.value,
+      instrumentTypes: marketInstrumentTypes.value,
+      capabilities: [cap]
+    }).some((v) => connectionsForVenue(v.id).length > 0)
+    if (matches) narrowed.add(cap)
+  }
+  return narrowed
+})
+
 const hasFilters = computed(
   () =>
+    connectedOnly.value ||
     selectedCapabilities.value.length > 0 ||
     selectedAssetClasses.value.length > 0 ||
     selectedInstrumentTypes.value.length > 0
@@ -55,35 +81,45 @@ function toggle<T extends string>(list: { value: T[] }, id: T) {
 }
 
 function toggleCapability(id: Capability) {
+  if (!validCapabilities.value.has(id)) return
   toggle(selectedCapabilities, id)
 }
 
 function toggleAssetClass(id: string) {
   toggle(selectedAssetClasses, id)
-  // Drop any now-invalid instrument selections.
+  // Drop any now-invalid instrument / capability selections.
   const valid = validInstrumentTypesFor(selectedAssetClasses.value)
   selectedInstrumentTypes.value = selectedInstrumentTypes.value.filter((t) => valid.has(t))
+  selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
 }
 
 function toggleInstrumentType(id: string) {
   if (!validInstruments.value.has(id)) return
   toggle(selectedInstrumentTypes, id)
+  selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
 }
 
 function clearFilters() {
+  connectedOnly.value = false
   selectedCapabilities.value = []
   selectedAssetClasses.value = []
   selectedInstrumentTypes.value = []
 }
 
-const venues = computed(() =>
-  filterCatalog({
-    // When the market facets are hidden (DB-only), don't apply them.
+function toggleConnectedOnly() {
+  connectedOnly.value = !connectedOnly.value
+  selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
+}
+
+const venues = computed(() => {
+  const list = filterCatalog({
     assetClasses: showMarketFacets.value ? selectedAssetClasses.value : [],
     instrumentTypes: showMarketFacets.value ? selectedInstrumentTypes.value : [],
     capabilities: selectedCapabilities.value
   })
-)
+  if (!connectedOnly.value) return list
+  return list.filter((v) => connectionsForVenue(v.id).length > 0)
+})
 </script>
 
 <template>
@@ -171,23 +207,43 @@ const venues = computed(() =>
           :description="$t(capabilityDescriptionKey(cap))"
           :icon="CAPABILITY_ICONS[cap]"
         >
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
-            :class="selectedCapabilities.includes(cap)
-              ? 'border-primary bg-primary/15 text-primary'
-              : 'border-default text-muted hover:bg-elevated'"
-            @click="toggleCapability(cap)"
+          <span
+            class="inline-flex"
+            :class="!validCapabilities.has(cap) ? 'cursor-not-allowed' : undefined"
           >
-            <UIcon
-              v-if="CAPABILITY_ICONS[cap]"
-              :name="CAPABILITY_ICONS[cap]"
-              class="size-3 shrink-0"
-            />
-            {{ $t(capabilityKey(cap)) }}
-          </button>
+            <button
+              type="button"
+              :disabled="!validCapabilities.has(cap)"
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
+              :class="selectedCapabilities.includes(cap)
+                ? 'border-primary bg-primary/15 text-primary'
+                : 'border-default text-muted hover:bg-elevated'"
+              @click="toggleCapability(cap)"
+            >
+              <UIcon
+                v-if="CAPABILITY_ICONS[cap]"
+                :name="CAPABILITY_ICONS[cap]"
+                class="size-3 shrink-0"
+              />
+              {{ $t(capabilityKey(cap)) }}
+            </button>
+          </span>
         </SidebarCatalogFacetHint>
       </div>
+    </div>
+
+    <div class="flex flex-wrap gap-1 px-0.5">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
+        :class="connectedOnly
+          ? 'border-primary bg-primary/15 text-primary'
+          : 'border-default text-muted hover:bg-elevated'"
+        @click="toggleConnectedOnly"
+      >
+        <UIcon name="i-lucide-plug" class="size-3 shrink-0" />
+        {{ $t('connectors.catalog.connectedOnly') }}
+      </button>
     </div>
 
     <div v-if="hasFilters" class="flex items-center justify-between px-0.5">

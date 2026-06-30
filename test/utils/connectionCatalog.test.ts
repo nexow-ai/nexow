@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterCatalog, getCatalog, getVenue, venueMatchesQuery, CAPABILITIES } from '~/connectors/connectionCatalog'
+import { filterCatalog, getCatalog, getVenue, validCapabilitiesFor, venueMatchesQuery, CAPABILITIES } from '~/connectors/connectionCatalog'
 
 describe('connectionCatalog', () => {
   it('exposes the capability facet options', () => {
@@ -84,6 +84,18 @@ describe('connectionCatalog', () => {
     const fx = filterCatalog({ assetClasses: ['fx'] })
     expect(fx.some((v) => v.id === 'oanda')).toBe(true)
     expect(fx.some((v) => v.kind === 'db')).toBe(false)
+  })
+
+  it('validCapabilitiesFor disables db when market facets are selected', () => {
+    const fx = validCapabilitiesFor(['fx'], [])
+    expect(fx.has('trading')).toBe(true)
+    expect(fx.has('data')).toBe(true)
+    expect(fx.has('db')).toBe(false)
+
+    const all = validCapabilitiesFor([], [])
+    expect(all.has('trading')).toBe(true)
+    expect(all.has('data')).toBe(true)
+    expect(all.has('db')).toBe(true)
   })
 
   describe('venueMatchesQuery (codegen brief relevance)', () => {

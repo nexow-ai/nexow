@@ -269,6 +269,27 @@ export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
   return valid
 }
 
+/** Capabilities that would match at least one venue given the other selected
+ *  market facets. Empty asset/instrument selections => no extra constraint. */
+export function validCapabilitiesFor(
+  assetClassIds: string[],
+  instrumentTypeIds: string[]
+): Set<Capability> {
+  const valid = new Set<Capability>()
+  for (const cap of CAPABILITIES) {
+    if (
+      filterCatalog({
+        assetClasses: assetClassIds,
+        instrumentTypes: instrumentTypeIds,
+        capabilities: [cap]
+      }).length > 0
+    ) {
+      valid.add(cap)
+    }
+  }
+  return valid
+}
+
 /**
  * Filter the catalog by primary facets. A venue matches when it covers ALL
  * selected asset classes AND ALL selected instrument types (set-membership, per
