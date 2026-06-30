@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
+import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
 // Control the IndexedDB library layer so the composable's state logic is tested
 // deterministically without a real DB.

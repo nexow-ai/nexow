@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { useGroupLibrary } from '~/composables/useGroupLibrary'
+import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import { addVersion } from '~/utils/widgetDb'
 
 // Unique titles so assertions survive the module-global useState + the cached
