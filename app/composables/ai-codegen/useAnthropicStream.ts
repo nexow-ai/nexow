@@ -9,7 +9,7 @@
 // Both branches converge on the same contract: stream text deltas to `onText`
 // (with the full buffer so far) and resolve with the final raw text.
 
-import { useApiKey, createBrowserAnthropic } from '~/composables/useApiKey'
+import { useApiKey, createBrowserAnthropic } from '~/composables/ai-codegen/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/utils/titleContract'
 import { runWidgetToolLoop, type ToolDef } from '~/utils/widgetToolLoop'
 import { cachedSystem, normalizeThinking } from '~/utils/codegenConfig'

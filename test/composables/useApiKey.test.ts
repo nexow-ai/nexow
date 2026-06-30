@@ -18,7 +18,7 @@ vi.mock('@anthropic-ai/sdk', () => {
 
 async function freshModule() {
   vi.resetModules()
-  return import('~/composables/useApiKey')
+  return import('~/composables/ai-codegen/useApiKey')
 }
 
 beforeEach(() => {
@@ -84,7 +84,7 @@ describe('useApiKey', () => {
     const { setSecret } = await import('~/utils/settingsDb')
     await setSecret('anthropic', 'sk-persisted')
 
-    const { useApiKey } = await import('~/composables/useApiKey')
+    const { useApiKey } = await import('~/composables/ai-codegen/useApiKey')
     const api = useApiKey()
     await vi.waitFor(() => expect(api.apiKey.value).toBe('sk-persisted'))
   })

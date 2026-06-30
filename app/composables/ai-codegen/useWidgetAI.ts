@@ -12,9 +12,9 @@ import {
 import { WIDGET_DOC_TOOLS } from '~/utils/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/utils/codegenConfig'
 import { loadDoc } from '~/connectors/connectionDocs'
-import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
-import { useApiKey } from '~/composables/useApiKey'
-import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
+import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
+import { useApiKey } from '~/composables/ai-codegen/useApiKey'
+import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
 
 /** Doc bodies fed back to the model are capped so one reference can't blow the
  *  context; the brief already covers the overview, this is the precise detail. */

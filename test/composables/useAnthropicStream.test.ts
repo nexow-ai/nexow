@@ -15,7 +15,7 @@ const h = vi.hoisted(() => {
   }
 })
 
-vi.mock('~/composables/useApiKey', () => ({
+vi.mock('~/composables/ai-codegen/useApiKey', () => ({
   useApiKey: () => ({
     mode: { get value() { return h.state.mode } },
     apiKey: { get value() { return h.state.apiKey } }
@@ -23,7 +23,7 @@ vi.mock('~/composables/useApiKey', () => ({
   createBrowserAnthropic: h.createBrowserAnthropic
 }))
 
-import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
+import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 

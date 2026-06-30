@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { sanitizeCode } from '~/composables/useWidgetAI'
+import { sanitizeCode } from '~/composables/ai-codegen/useWidgetAI'
 
 describe('sanitizeCode', () => {
   it('strips a ```js fenced block down to its body', () => {

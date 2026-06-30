@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
+import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
 
 // Regression: the prompt panel is rendered with v-if and unmounts the moment the
 // user toggles to the running-widget view. If a modify prompt is mid-stream, the
