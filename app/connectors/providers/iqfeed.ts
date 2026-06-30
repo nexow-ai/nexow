@@ -14,6 +14,15 @@
 // monthly (HDX/HWX/HMX) as `Date,High,Low,Open,Close,PeriodVolume,OpenInterest` —
 // note IQFeed's High,Low,Open,Close column order. We request newest-to-oldest so
 // MaxDatapoints caps to the most recent bars, then sort ascending for charting.
+//
+// LIVE updates use IQFeed's streaming interval-bar feed (the "Derivative Data"
+// port, default 9400) rather than polling: a `BW` watch on that socket pushes the
+// forming bar (`BU`) and each completed bar (`BC`) in real time. The browser can't
+// hold that socket, so subscribe() opens an SSE stream to /api/connectors/iqfeed/
+// stream, which holds the socket server-side and forwards each bar line (see
+// server/routes/api/connectors/iqfeed/stream.get.ts). NOTE: streaming bars use
+// Open,High,Low,Close order — the opposite of the historical HLOC layout. Daily+
+// intervals (no streaming bar type) and any stream failure fall back to polling.
 
 import type { Candle, DataParams } from '~/connectors/contract'
 import { toCandle } from '~/connectors/candles'
@@ -22,6 +31,8 @@ import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const DEFAULT_HOST = '127.0.0.1'
 const DEFAULT_PORT = 9100
+/** IQFeed's streaming interval-bar ("Derivative Data") port. */
+const DERIV_PORT = 9400
 
 /** Nexow intraday interval -> IQFeed bar size in seconds (for the HIX command). */
 export const INTERVAL_SECONDS: Record<string, number> = {
@@ -121,6 +132,127 @@ async function iqfeedCandles(conn: ProviderConnection, params: DataParams, limit
   return limit < candles.length ? candles.slice(-limit) : candles
 }
 
+// --- Live streaming (interval-bar watch) -----------------------------------
+
+/** Build a `BW` streaming interval-bar watch command (no CR/LF — the server adds
+ *  it). Fields per the IQFeed protocol:
+ *    BW,Symbol,Interval,BeginDateTime,MaxDays,MaxDatapoints,BeginFilter,
+ *       EndFilter,RequestID,IntervalType,Reserved,UpdateInterval
+ *  We backfill one bar (so a forming bar appears immediately), watch in seconds,
+ *  and refresh the current bar once a second. */
+export function buildBarWatchCommand(symbol: string, intervalSeconds: number, requestId: string): string {
+  const sym = (symbol || 'AAPL').trim().toUpperCase()
+  return `BW,${sym},${intervalSeconds},,,1,,,${requestId},s,,1`
+}
+
+/** A parsed streaming bar message. */
+export interface ParsedBar {
+  /** 'H' history (backfill), 'C' completed bar, 'U' updated (forming) bar. */
+  barType: 'H' | 'C' | 'U'
+  candle: Candle
+}
+
+/** Parse one streaming line from the bar socket. Bar messages are
+ *  `[ReqID,]B{H,C,U},Symbol,DateTime,Open,High,Low,Close,TotalVol,PeriodVol,Trades`
+ *  — Open,High,Low,Close order (the opposite of the historical HLOC layout) and
+ *  the per-bar volume is PeriodVol. `n,SYMBOL` signals an invalid symbol; anything
+ *  else (system `S,` lines, blanks) returns null. */
+export function parseBarLine(line: string): ParsedBar | { invalid: string } | null {
+  const f = line.split(',')
+  if (f[0] === 'n') return { invalid: f[1] ?? '' }
+  // Bar lines carry the `B{H,C,U}` tag at field 0 (no request id) or field 1.
+  const tagIdx = /^B[HCU]$/.test(f[0] ?? '') ? 0 : /^B[HCU]$/.test(f[1] ?? '') ? 1 : -1
+  if (tagIdx === -1) return null
+  const barType = f[tagIdx]![1] as 'H' | 'C' | 'U'
+  const candle = toCandle({
+    time: parseIqTime(f[tagIdx + 2] ?? ''),
+    open: f[tagIdx + 3],
+    high: f[tagIdx + 4],
+    low: f[tagIdx + 5],
+    close: f[tagIdx + 6],
+    volume: f[tagIdx + 8]
+  })
+  if (!candle || candle.time <= 0) return null
+  return { barType, candle }
+}
+
+/** Subscribe to live candles via the server-bridged streaming bar socket, with a
+ *  graceful poll fallback. Only intraday intervals have a streaming bar type, so
+ *  daily+ (and any stream failure) poll instead. */
+function streamSubscribe(
+  params: DataParams,
+  conn: ProviderConnection,
+  cb: (c: Candle) => void,
+  onError?: (message: string) => void
+): () => void {
+  const secs = INTERVAL_SECONDS[(params.interval || '1h').trim()]
+  const startPoll = () =>
+    pollingSubscribe<Candle>({
+      fetchLast: async () => (await iqfeedCandles(conn, params, 2)).at(-1),
+      onValue: cb,
+      baseMs: iqfeedPollMs(params.interval),
+      onError
+    })
+
+  // Daily/weekly/monthly have no streaming interval bar — poll them.
+  if (!secs) return startPoll()
+
+  const { host } = endpoint(conn)
+  const port = Number(conn.meta?.streamPort) || DERIV_PORT
+  const command = buildBarWatchCommand(params.symbol, secs, 'NEXOWBAR')
+  const qs = new URLSearchParams({ host, port: String(port), command })
+
+  let stopped = false
+  let es: EventSource | null = null
+  let stopPoll: (() => void) | null = null
+  const fallBackToPolling = () => {
+    if (stopped || stopPoll) return
+    es?.close()
+    es = null
+    stopPoll = startPoll()
+  }
+
+  try {
+    es = new EventSource(`/api/connectors/iqfeed/stream?${qs}`)
+  } catch {
+    fallBackToPolling()
+    return () => {
+      stopped = true
+      stopPoll?.()
+    }
+  }
+
+  es.onmessage = (ev: MessageEvent) => {
+    if (stopped) return
+    const parsed = parseBarLine(String(ev.data))
+    if (!parsed) return
+    if ('invalid' in parsed) {
+      onError?.(`IQFeed has no data for ${parsed.invalid || params.symbol}`)
+      es?.close()
+      stopped = true
+      return
+    }
+    cb(parsed.candle)
+  }
+  es.addEventListener('iqerror', () => {
+    // A server-side socket failure (e.g. the streaming bar port is unavailable
+    // while history still works) — degrade to polling rather than going dark.
+    fallBackToPolling()
+  })
+  es.onerror = () => {
+    // A CLOSED stream means the route is unavailable or won't recover — degrade to
+    // polling. A CONNECTING state is a transient drop; EventSource auto-reconnects
+    // and the server re-establishes the watch, so leave it alone.
+    if (!stopped && es?.readyState === EventSource.CLOSED) fallBackToPolling()
+  }
+
+  return () => {
+    stopped = true
+    es?.close()
+    stopPoll?.()
+  }
+}
+
 export const iqfeed: MarketProvider = {
   id: 'iqfeed',
   name: 'IQFeed (DTN)',
@@ -152,11 +284,6 @@ export const iqfeed: MarketProvider = {
   },
   subscribe(params, conn, cb, onError) {
     if (!conn) throw new Error('Connect IQFeed to use this data')
-    return pollingSubscribe<Candle>({
-      fetchLast: async () => (await iqfeedCandles(conn, params, 2)).at(-1),
-      onValue: cb,
-      baseMs: iqfeedPollMs(params.interval),
-      onError
-    })
+    return streamSubscribe(params, conn, cb, onError)
   }
 }

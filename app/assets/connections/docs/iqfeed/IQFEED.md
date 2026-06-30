@@ -6,12 +6,13 @@ Local reference for the IQFeed Historical data feed used in Nexow. Derived from 
 
 IQFeed is a **data-only** provider (no trading) from DTN. Unlike a REST API, it is reached through **DTN's IQConnect client running on your own machine** — `IQConnect.exe` logs in with your DTN account and exposes a set of raw TCP sockets on loopback:
 
-| Port (default) | Purpose                          | Used by Nexow |
-| -------------- | -------------------------------- | ------------- |
-| 5009           | Level 1 streaming quotes         | no            |
-| **9100**       | **Lookup / Historical data**     | **yes**       |
-| 9200           | Level 2 market depth             | no            |
-| 9300           | Admin / connection stats         | no            |
+| Port (default) | Purpose                            | Used by Nexow |
+| -------------- | ---------------------------------- | ------------- |
+| 5009           | Level 1 streaming quotes (ticks)   | no            |
+| **9100**       | **Lookup / Historical data**       | **yes** (history) |
+| 9200           | Level 2 market depth               | no            |
+| 9300           | Admin / connection stats           | no            |
+| **9400**       | **Derivative / streaming interval bars** | **yes** (live) |
 
 | Property     | Value                                                        |
 | ------------ | ----------------------------------------------------------- |
@@ -62,17 +63,34 @@ HDX,[Symbol],[MaxDatapoints],[DataDirection],[RequestID],[DatapointsPerSend]<CR>
 - **DataDirection** `0` = newest→oldest (Nexow uses this so `MaxDatapoints` yields the most recent N bars), `1` = oldest→newest.
 - **RequestID** — echoed as a prefix on every response line; the stream ends with `[RequestID],!ENDMSG!`.
 
-### Response row layouts
+### Response row layouts (historical)
 
-Note IQFeed's **High, Low, Open, Close** column order.
+Note IQFeed's **High, Low, Open, Close** column order here.
 
 - **Interval (`HIX`)**: `YYYY-MM-DD HH:MM:SS,High,Low,Open,Close,TotalVolume,PeriodVolume,NumberOfTrades`
 - **Daily/weekly/monthly (`HDX`/`HWX`/`HMX`)**: `YYYY-MM-DD,High,Low,Open,Close,PeriodVolume,OpenInterest`
 
+## Live streaming (interval bars)
+
+Live candles come from the **Derivative Data** port (9400), not by re-polling history. A `BW` watch streams the forming and completed bars:
+
+```
+BW,[Symbol],[Interval],[BeginDateTime],[MaxDays],[MaxDatapoints],[BeginFilter],[EndFilter],[RequestID],[IntervalType],[Reserved],[UpdateInterval]<CR><LF>
+```
+
+Bar messages are prefixed with the bar type and stream until you `BR,[Symbol]` (unwatch):
+
+- `BH` — backfill history bar · `BC` — a just-completed bar · `BU` — the current forming bar (pushed every `UpdateInterval` seconds)
+- Layout (note **Open, High, Low, Close** here — the *opposite* of the historical HLOC order):
+  `[ReqID,]B{H,C,U},Symbol,YYYY-MM-DD HH:MM:SS,Open,High,Low,Close,TotalVolume,PeriodVolume,NumberOfTrades`
+- `n,[Symbol]` signals an invalid symbol.
+
+Because a browser can't hold a raw TCP socket, the adapter opens a **Server-Sent Events** stream to `/api/connectors/iqfeed/stream`; the Nexow server holds the 9400 socket, issues the `BW` watch (and the `BR` unwatch on disconnect), and forwards each bar line.
+
 ## Nexow adapter notes
 
-- The adapter maps both layouts onto the common Candle shape, reading the period volume (interval field 6, daily field 5) and sorting ascending for charting.
+- **History** maps both HLOC layouts onto the common Candle shape, reading the period volume (interval field 6, daily field 5) and sorting ascending for charting.
+- **Live updates stream** intraday candles in real time over SSE (`BW`/`BU`/`BC`). Daily/weekly/monthly intervals have no streaming bar type, so they — and any stream failure (route unavailable, socket dropped) — fall back to polling (`pollingSubscribe`).
 - Timestamps are IQFeed's bare Eastern-time stamps, read as UTC for a deterministic result (the same pragmatic choice the Alpha Vantage adapter makes).
-- Live updates use polling (`pollingSubscribe`): ~5s for fast intraday bars, ~15s for slower intraday, ~60s for daily+.
 - Scope is **data only** — no account, positions, or trading methods.
-- There is **no browser-direct path**: the socket is local and browsers can't open raw TCP, so calls always hop through the Nexow server to your local IQConnect.
+- There is **no browser-direct path**: the sockets are local and browsers can't open raw TCP, so both history and the live stream hop through the Nexow server to your local IQConnect.

@@ -29,6 +29,10 @@ function isLoopbackHost(hostname: string): boolean {
  *  level-1/level-2 streaming protocols. Matches the documented HxX/HxT verbs. */
 const HISTORICAL_COMMAND = /^H[A-Z]{2},/
 
+/** The streaming bridge only relays a `BW` interval-bar watch (its `BR` unwatch is
+ *  issued by the server itself on disconnect — never taken from the client). */
+const BAR_WATCH_COMMAND = /^BW,/
+
 export interface IqfeedRequest {
   host: string
   port: number
@@ -59,6 +63,36 @@ export function normalizeIqfeedRequest(body: Partial<IqfeedRequest> | undefined)
     throw new Error('Invalid IQFeed request id')
   }
   return { host, port, command, requestId, timeoutMs: body?.timeoutMs }
+}
+
+export interface IqfeedStreamConfig {
+  host: string
+  port: number
+  /** A full `BW` interval-bar watch command WITHOUT its CR/LF terminator. */
+  command: string
+  /** The watched symbol (parsed from `command`), used for the `BR` unwatch. */
+  symbol: string
+}
+
+/** Validate + normalize an SSE stream request (host/port/`BW` command) from the
+ *  query string. Throws a human-readable Error on bad input. */
+export function normalizeIqfeedStream(query: Record<string, unknown>): IqfeedStreamConfig {
+  const host = String(query.host ?? '').trim() || '127.0.0.1'
+  if (!isLoopbackHost(host)) {
+    throw new Error('IQFeed host must point at the local IQConnect client (localhost / 127.0.0.1)')
+  }
+  const port = Number(query.port) || 9400
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Invalid IQFeed port')
+  }
+  const command = String(query.command ?? '').trim()
+  if (!BAR_WATCH_COMMAND.test(command) || /[\r\n]/.test(command)) {
+    throw new Error('Invalid IQFeed bar-watch command')
+  }
+  // `BW,SYMBOL,…` — the symbol is field 1; needed for the BR unwatch on close.
+  const symbol = command.split(',')[1]?.trim() ?? ''
+  if (!symbol) throw new Error('IQFeed bar-watch command is missing a symbol')
+  return { host, port, command, symbol }
 }
 
 /**

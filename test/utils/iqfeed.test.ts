@@ -7,7 +7,15 @@
 // the proxy (server/utils/iqfeed.ts) and is not exercised here.
 
 import { describe, it, expect } from 'vitest'
-import { buildCommand, parseRows, parseIqTime, INTERVAL_SECONDS } from '~/connectors/providers/iqfeed'
+import {
+  buildCommand,
+  parseRows,
+  parseIqTime,
+  INTERVAL_SECONDS,
+  buildBarWatchCommand,
+  parseBarLine,
+  type ParsedBar
+} from '~/connectors/providers/iqfeed'
 
 describe('buildCommand', () => {
   it('builds HIX with a seconds bar size for intraday intervals', () => {
@@ -82,5 +90,49 @@ describe('parseIqTime', () => {
 describe('INTERVAL_SECONDS', () => {
   it('covers the intraday intervals the adapter advertises', () => {
     expect(INTERVAL_SECONDS).toMatchObject({ '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 })
+  })
+})
+
+describe('buildBarWatchCommand', () => {
+  it('builds a BW watch with backfill + 1s updates and upper-cases the symbol', () => {
+    expect(buildBarWatchCommand('aapl', 60, 'NEXOWBAR')).toBe('BW,AAPL,60,,,1,,,NEXOWBAR,s,,1')
+  })
+})
+
+describe('parseBarLine', () => {
+  // Streaming bars are Open,High,Low,Close (the OPPOSITE of historical HLOC), with
+  // period volume at field 9: ReqID,B{H,C,U},Symbol,DateTime,O,H,L,C,TotVol,PrdVol,Trades
+  it('parses a forming-bar (BU) update in OHLC order using period volume', () => {
+    const parsed = parseBarLine('NEXOWBAR,BU,AAPL,2024-01-02 09:30:00,100,102,99,101,5000,1200,42') as ParsedBar
+    expect(parsed.barType).toBe('U')
+    expect(parsed.candle).toEqual({
+      time: parseIqTime('2024-01-02 09:30:00'),
+      open: 100,
+      high: 102,
+      low: 99,
+      close: 101,
+      volume: 1200
+    })
+  })
+
+  it('reads the bar-type tag for completed (BC) and history (BH) bars', () => {
+    expect((parseBarLine('R,BC,AAPL,2024-01-02 09:31:00,1,2,1,2,1,1,1') as ParsedBar).barType).toBe('C')
+    expect((parseBarLine('R,BH,AAPL,2024-01-02 09:29:00,1,2,1,2,1,1,1') as ParsedBar).barType).toBe('H')
+  })
+
+  it('handles a bar line with no request-id prefix', () => {
+    const parsed = parseBarLine('BU,AAPL,2024-01-02 09:30:00,100,102,99,101,5000,1200,42') as ParsedBar
+    expect(parsed.candle.open).toBe(100)
+    expect(parsed.candle.volume).toBe(1200)
+  })
+
+  it('flags an invalid-symbol (n) notification', () => {
+    expect(parseBarLine('n,BOGUS')).toEqual({ invalid: 'BOGUS' })
+  })
+
+  it('returns null for system lines and unparseable input', () => {
+    expect(parseBarLine('S,CURRENT PROTOCOL,6.2')).toBeNull()
+    expect(parseBarLine('')).toBeNull()
+    expect(parseBarLine('NEXOWBAR,BU,AAPL,2024-01-02 09:30:00,x,102,99,101,0,0,0')).toBeNull()
   })
 })
