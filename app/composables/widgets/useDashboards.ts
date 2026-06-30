@@ -142,6 +142,10 @@ const _MAX_UNDO = 50
 // layout box (SCALABILITY_FINDINGS #39). Bounded; in-memory, session-scoped.
 const _recycleBin = new Map<string, RecycledWidget>()
 const _MAX_RECYCLE = 100
+// In-flight recycle snapshots, keyed by widget id. A removal kicks off an async
+// snapshot-then-hard-delete; an immediate undo must wait for these so the recycle
+// bin is populated (and the delete has landed) before it tries to restore records.
+const _inFlightRecycle = new Map<string, Promise<void>>()
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
@@ -615,7 +619,15 @@ export function useDashboards() {
   // Capture a widget's full IDB state into the recycle bin BEFORE archiveWidget
   // hard-deletes it, so an undo restores code + runtime state + links (not just the
   // empty layout box). Best-effort — archiving still runs even if the snapshot fails.
-  async function recycleAndArchive(widget: { id: string; title: string }) {
+  function recycleAndArchive(widget: { id: string; title: string }): Promise<void> {
+    const p = _doRecycleAndArchive(widget).finally(() => {
+      if (_inFlightRecycle.get(widget.id) === p) _inFlightRecycle.delete(widget.id)
+    })
+    _inFlightRecycle.set(widget.id, p)
+    return p
+  }
+
+  async function _doRecycleAndArchive(widget: { id: string; title: string }) {
     try {
       const snap = await snapshotWidgetForRecycle(widget.id)
       if (snap) {
@@ -643,7 +655,11 @@ export function useDashboards() {
   // back that was deleted on removal. Runs before the layout is assigned so the
   // widget's box mounts against an already-restored record (no empty-flash race).
   async function restoreMissingRecords(state: PersistedState): Promise<void> {
-    if (!import.meta.client || !_recycleBin.size) return
+    if (!import.meta.client) return
+    // Wait for any in-flight removal to finish snapshotting into the bin (and to
+    // finish its hard-delete) so a fast undo doesn't race it into an empty box.
+    if (_inFlightRecycle.size) await Promise.allSettled([..._inFlightRecycle.values()])
+    if (!_recycleBin.size) return
     const ids: string[] = []
     const seen = new Set<string>()
     for (const ws of state.workspaces)
