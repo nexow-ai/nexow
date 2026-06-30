@@ -16,9 +16,9 @@
 // every caller — settings UI and the AI composables — shares one reactive source.
 
 import { ref, computed } from 'vue'
-import { TITLE_MODEL } from '~/utils/titleContract'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/utils/models'
-import { getSecret, setSecret, deleteSecret } from '~/utils/settingsDb'
+import { TITLE_MODEL } from '~/ai-codegen/titleContract'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/ai-codegen/config'
+import { getSecret, setSecret, deleteSecret } from '~/utils/persistence/settingsDb'
 
 export type AiMode = 'platform' | 'private'
 

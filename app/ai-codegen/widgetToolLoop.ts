@@ -8,7 +8,7 @@
 // two modes can never drift in which tools exist, how thinking blocks are carried
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
-import { cachedSystem, normalizeThinking } from './codegenConfig'
+import { cachedSystem, normalizeThinking } from './config'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */

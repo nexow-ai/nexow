@@ -8,9 +8,9 @@ import {
   buildRepairPrompt,
   lintWidgetCode,
   type GenProvider
-} from '~/utils/widgetContract'
-import { WIDGET_DOC_TOOLS } from '~/utils/widgetToolLoop'
-import { CODEGEN_MAX_TOKENS } from '~/utils/codegenConfig'
+} from '~/ai-codegen/widgetPrompt'
+import { WIDGET_DOC_TOOLS } from '~/ai-codegen/widgetToolLoop'
+import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
 import { loadDoc } from '~/connectors/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'

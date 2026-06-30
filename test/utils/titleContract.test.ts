@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { sanitizeTitle, TITLE_MODEL, TITLE_SYSTEM_PROMPT } from '~/utils/titleContract'
+import { sanitizeTitle, TITLE_MODEL, TITLE_SYSTEM_PROMPT } from '~/ai-codegen/titleContract'
 
 describe('titleContract.sanitizeTitle', () => {
   it('keeps only the first line', () => {

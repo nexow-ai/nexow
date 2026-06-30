@@ -6,7 +6,7 @@ import {
   type LibraryEntry,
   type RecycledWidget,
   type WidgetVersion
-} from '~/utils/widgetDb'
+} from '~/widgets/db'
 import {
   cascadeResize,
   dropGeometry,
@@ -15,11 +15,11 @@ import {
   tileMembers,
   type FracGeom,
   type PxRect
-} from '~/utils/layout'
+} from '~/utils/dashboard/layout'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
-import type { GroupLibraryEntry } from '~/utils/widgetDb'
-import { safeLocalSet } from '~/utils/safeStorage'
+import type { GroupLibraryEntry } from '~/widgets/db'
+import { safeLocalSet } from '~/utils/persistence/safeStorage'
 
 export interface Widget {
   id: string

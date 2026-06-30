@@ -7,7 +7,7 @@
 // one widget into events delivered to the other. The DOM-free types/prompt below
 // are importable from the Nitro server route.
 //
-// The runtime `LinkCtx` type lives in ~/utils/widgetSandbox (alongside RenderCtx)
+// The runtime `LinkCtx` type lives in ~/widgets/sandbox (alongside RenderCtx)
 // so this file stays DOM-free.
 
 export const LINK_CONTRACT_PROMPT = `You generate the source code of a single "Link" — a small piece of glue that connects two dashboard widgets so an interaction in one drives the other.

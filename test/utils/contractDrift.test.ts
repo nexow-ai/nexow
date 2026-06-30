@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { WIDGET_CONTRACT_PROMPT } from '~/utils/widgetContract'
-import { SANDBOX_SRCDOC } from '~/utils/widgetSandbox'
+import { WIDGET_CONTRACT_PROMPT } from '~/ai-codegen/widgetPrompt'
+import { SANDBOX_SRCDOC } from '~/widgets/sandbox'
 
 // Drift guard (#44): the contract prompt describes the ctx surface as prose, while
 // the runtime ctx is built inside the sandbox srcdoc. Nothing ties them, so a

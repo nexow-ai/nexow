@@ -4,8 +4,8 @@
 
 import { ref } from 'vue'
 import { sanitizeCode } from '~/composables/ai-codegen/useWidgetAI'
-import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/utils/linkContract'
-import { CODEGEN_MAX_TOKENS } from '~/utils/codegenConfig'
+import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/ai-codegen/linkContract'
+import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
 import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'
 

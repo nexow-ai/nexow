@@ -81,7 +81,7 @@ describe('useApiKey', () => {
     // Seed within the same post-reset module graph so useApiKey reads the very
     // settingsDb instance the key was written through.
     vi.resetModules()
-    const { setSecret } = await import('~/utils/settingsDb')
+    const { setSecret } = await import('~/utils/persistence/settingsDb')
     await setSecret('anthropic', 'sk-persisted')
 
     const { useApiKey } = await import('~/composables/ai-codegen/useApiKey')

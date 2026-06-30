@@ -10,9 +10,9 @@
 // (with the full buffer so far) and resolve with the final raw text.
 
 import { useApiKey, createBrowserAnthropic } from '~/composables/ai-codegen/useApiKey'
-import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/utils/titleContract'
-import { runWidgetToolLoop, type ToolDef } from '~/utils/widgetToolLoop'
-import { cachedSystem, normalizeThinking } from '~/utils/codegenConfig'
+import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/ai-codegen/titleContract'
+import { runWidgetToolLoop, type ToolDef } from '~/ai-codegen/widgetToolLoop'
+import { cachedSystem, normalizeThinking } from '~/ai-codegen/config'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In

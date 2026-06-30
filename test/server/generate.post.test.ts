@@ -24,7 +24,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
-import { WIDGET_CONTRACT_PROMPT } from '~/utils/widgetContract'
+import { WIDGET_CONTRACT_PROMPT } from '~/ai-codegen/widgetPrompt'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
 // `useRuntimeConfig` is auto-imported from `#app/nuxt`; replace it with a stub
