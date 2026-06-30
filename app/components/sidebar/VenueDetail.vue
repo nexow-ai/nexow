@@ -5,8 +5,10 @@ import {
   ASSET_CLASS_ICONS,
   assetClassDescriptionKey,
   CAPABILITY_BADGES,
+  CAPABILITY_ICONS,
   capabilityDescriptionKey,
   INSTRUMENT_TYPE_BY_ID,
+  INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
   type CatalogVenue
 } from '~/connectors/connectionCatalog'
@@ -59,8 +61,7 @@ const error = ref('')
 
 const venueConnections = computed(() => connectionsForVenue(props.venue.id))
 
-const facetTooltipContent = { side: 'left' as const, align: 'start' as const }
-const facetTooltipUi = { content: 'max-w-xs text-wrap' }
+const venueCapability = computed(() => props.venue.capabilities[0] ?? 'data')
 
 const docText = ref<string | null>(null)
 onMounted(async () => {
@@ -132,25 +133,25 @@ async function onAdd() {
         <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
         <div class="mt-0.5 flex items-center gap-1.5">
           <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
-          <UTooltip
-            :text="$t(capabilityDescriptionKey(venue.capabilities[0] ?? 'data'))"
-            :content="facetTooltipContent"
-            :ui="facetTooltipUi"
+          <SidebarCatalogFacetHint
+            :label="$t(cap.labelKey)"
+            :description="$t(capabilityDescriptionKey(venueCapability))"
+            :icon="CAPABILITY_ICONS[venueCapability]"
           >
             <span class="rounded px-1 py-0.5 text-[9px] font-medium" :class="cap.class">{{ $t(cap.labelKey) }}</span>
-          </UTooltip>
+          </SidebarCatalogFacetHint>
         </div>
       </div>
     </div>
 
     <!-- Facet chips -->
     <div class="flex flex-wrap gap-1">
-      <UTooltip
+      <SidebarCatalogFacetHint
         v-for="ac in venue.asset_classes"
         :key="`ac-${ac}`"
-        :text="$t(assetClassDescriptionKey(ac))"
-        :content="facetTooltipContent"
-        :ui="facetTooltipUi"
+        :label="ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ')"
+        :description="$t(assetClassDescriptionKey(ac))"
+        :icon="ASSET_CLASS_ICONS[ac]"
       >
         <span class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted">
           <UIcon
@@ -160,18 +161,23 @@ async function onAdd() {
           />
           {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
         </span>
-      </UTooltip>
-      <UTooltip
+      </SidebarCatalogFacetHint>
+      <SidebarCatalogFacetHint
         v-for="it in venue.instrument_types"
         :key="`it-${it}`"
-        :text="$t(instrumentTypeDescriptionKey(it))"
-        :content="facetTooltipContent"
-        :ui="facetTooltipUi"
+        :label="INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ')"
+        :description="$t(instrumentTypeDescriptionKey(it))"
+        :icon="INSTRUMENT_TYPE_ICONS[it]"
       >
-        <span class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed">
+        <span class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed">
+          <UIcon
+            v-if="INSTRUMENT_TYPE_ICONS[it]"
+            :name="INSTRUMENT_TYPE_ICONS[it]"
+            class="size-3 shrink-0"
+          />
           {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
         </span>
-      </UTooltip>
+      </SidebarCatalogFacetHint>
     </div>
 
     <!-- Connect / status -->

@@ -5,8 +5,10 @@ import {
   ASSET_CLASS_ICONS,
   assetClassDescriptionKey,
   CAPABILITIES,
+  CAPABILITY_ICONS,
   capabilityDescriptionKey,
   INSTRUMENT_TYPES,
+  INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
   filterCatalog,
   validInstrumentTypesFor,
@@ -23,10 +25,6 @@ onMounted(ensureLoaded)
 const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
-
-// Capability facet (data / trading / db) opens inward — panel sits on the right edge.
-const facetTooltipContent = { side: 'left' as const, align: 'start' as const }
-const facetTooltipUi = { content: 'max-w-xs text-wrap' }
 
 // 'data' -> 'connectors.catalog.capabilityData', etc. (locale-reactive via $t).
 function capabilityKey(cap: Capability): string {
@@ -96,12 +94,12 @@ const venues = computed(() =>
         {{ $t('connectors.catalog.assetClass') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <UTooltip
+        <SidebarCatalogFacetHint
           v-for="ac in ASSET_CLASSES"
           :key="ac.id"
-          :text="$t(assetClassDescriptionKey(ac.id))"
-          :content="facetTooltipContent"
-          :ui="facetTooltipUi"
+          :label="ac.name"
+          :description="$t(assetClassDescriptionKey(ac.id))"
+          :icon="ASSET_CLASS_ICONS[ac.id]"
         >
           <button
             type="button"
@@ -118,7 +116,7 @@ const venues = computed(() =>
             />
             {{ ac.name }}
           </button>
-        </UTooltip>
+        </SidebarCatalogFacetHint>
       </div>
     </div>
 
@@ -128,12 +126,12 @@ const venues = computed(() =>
         {{ $t('connectors.catalog.instrumentType') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <UTooltip
+        <SidebarCatalogFacetHint
           v-for="it in INSTRUMENT_TYPES"
           :key="it.id"
-          :text="$t(instrumentTypeDescriptionKey(it.id))"
-          :content="facetTooltipContent"
-          :ui="facetTooltipUi"
+          :label="it.label"
+          :description="$t(instrumentTypeDescriptionKey(it.id))"
+          :icon="INSTRUMENT_TYPE_ICONS[it.id]"
         >
           <span
             class="inline-flex"
@@ -142,14 +140,21 @@ const venues = computed(() =>
             <button
               type="button"
               :disabled="!validInstruments.has(it.id)"
-              class="rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
               :class="selectedInstrumentTypes.includes(it.id)
                 ? 'border-primary bg-primary/15 text-primary'
                 : 'border-default text-muted hover:bg-elevated'"
               @click="toggleInstrumentType(it.id)"
-            >{{ it.label }}</button>
+            >
+              <UIcon
+                v-if="INSTRUMENT_TYPE_ICONS[it.id]"
+                :name="INSTRUMENT_TYPE_ICONS[it.id]"
+                class="size-3 shrink-0"
+              />
+              {{ it.label }}
+            </button>
           </span>
-        </UTooltip>
+        </SidebarCatalogFacetHint>
       </div>
     </div>
 
@@ -159,22 +164,29 @@ const venues = computed(() =>
         {{ $t('connectors.catalog.capability') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <UTooltip
+        <SidebarCatalogFacetHint
           v-for="cap in CAPABILITIES"
           :key="cap"
-          :text="$t(capabilityDescriptionKey(cap))"
-          :content="facetTooltipContent"
-          :ui="facetTooltipUi"
+          :label="$t(capabilityKey(cap))"
+          :description="$t(capabilityDescriptionKey(cap))"
+          :icon="CAPABILITY_ICONS[cap]"
         >
           <button
             type="button"
-            class="rounded-full border px-2 py-0.5 text-[11px] transition"
+            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
             :class="selectedCapabilities.includes(cap)
               ? 'border-primary bg-primary/15 text-primary'
               : 'border-default text-muted hover:bg-elevated'"
             @click="toggleCapability(cap)"
-          >{{ $t(capabilityKey(cap)) }}</button>
-        </UTooltip>
+          >
+            <UIcon
+              v-if="CAPABILITY_ICONS[cap]"
+              :name="CAPABILITY_ICONS[cap]"
+              class="size-3 shrink-0"
+            />
+            {{ $t(capabilityKey(cap)) }}
+          </button>
+        </SidebarCatalogFacetHint>
       </div>
     </div>
 
