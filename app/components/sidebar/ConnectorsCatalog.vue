@@ -6,6 +6,7 @@ import {
   assetClassDescriptionKey,
   CAPABILITIES,
   CAPABILITY_ICONS,
+  CATALOG_FACET_COLORS,
   capabilityDescriptionKey,
   capabilityLabelKey,
   DB_CAPABILITIES,
@@ -166,7 +167,12 @@ const venues = computed(() => {
   <div class="flex flex-col gap-2">
     <!-- Asset class facet -->
     <div v-if="showMarketFacets" class="flex flex-col gap-1">
-      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        <span
+          class="size-1.5 shrink-0 rounded-full"
+          :class="CATALOG_FACET_COLORS.asset_class.dot"
+          aria-hidden="true"
+        />
         {{ $t('connectors.catalog.assetClass') }}
       </span>
       <div class="flex flex-wrap gap-1">
@@ -198,7 +204,12 @@ const venues = computed(() => {
 
     <!-- Instrument type facet -->
     <div v-if="showMarketFacets" class="flex flex-col gap-1">
-      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        <span
+          class="size-1.5 shrink-0 rounded-full"
+          :class="CATALOG_FACET_COLORS.instrument_type.dot"
+          aria-hidden="true"
+        />
         {{ $t('connectors.catalog.instrumentType') }}
       </span>
       <div class="flex flex-wrap gap-1">
@@ -236,7 +247,12 @@ const venues = computed(() => {
 
     <!-- Venue type facet -->
     <div class="flex flex-col gap-1">
-      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        <span
+          class="size-1.5 shrink-0 rounded-full"
+          :class="CATALOG_FACET_COLORS.venue_type.dot"
+          aria-hidden="true"
+        />
         {{ $t('connectors.catalog.venueType') }}
       </span>
       <div class="flex flex-wrap gap-1">
@@ -274,7 +290,12 @@ const venues = computed(() => {
 
     <!-- Capability facet -->
     <div class="flex flex-col gap-1">
-      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        <span
+          class="size-1.5 shrink-0 rounded-full"
+          :class="CATALOG_FACET_COLORS.capability.dot"
+          aria-hidden="true"
+        />
         {{ $t('connectors.catalog.capability') }}
       </span>
       <div class="flex flex-wrap gap-1">

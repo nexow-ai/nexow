@@ -108,11 +108,11 @@ async function onAdd() {
     <!-- Cover banner (wide brand mark) -->
     <div v-if="venue.bannerLogoUrl" class="-mx-2 -mt-2 overflow-hidden">
       <div class="relative h-28 bg-[#001328]">
-        <img
+        <NuxtImg
           :src="venue.bannerLogoUrl"
           :alt="venue.name"
           class="size-full object-contain object-left px-3"
-        >
+        />
         <UButton
           icon="i-lucide-chevron-left"
           color="neutral"
@@ -144,13 +144,13 @@ async function onAdd() {
           ? venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
           : 'bg-elevated'"
       >
-        <img
+        <NuxtImg
           v-if="venue.logoUrl"
           :src="venue.logoUrl"
           :alt="venue.name"
           class="size-full"
           :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
-        >
+        />
         <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
       </div>
       <div class="min-w-0">

@@ -235,7 +235,7 @@ function confirmClear() {
           alt="Nexow"
           class="h-7 w-auto"
         />
-        <img v-else src="/favicon.png" alt="Nexow" class="h-7 w-auto">
+        <NuxtImg v-else src="/favicon.png" alt="Nexow" class="h-7 w-auto" />
       </div>
 
       <div class="h-6 w-px bg-default" />

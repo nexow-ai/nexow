@@ -125,6 +125,28 @@ export function isDbCapability(cap: Capability): boolean {
   return DB_CAPABILITIES.has(cap)
 }
 
+/** Catalog filter groups — shared dot + icon tints for facet titles and venue list traits. */
+export type CatalogFacetGroup = 'asset_class' | 'instrument_type' | 'venue_type' | 'capability'
+
+export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon: string }> = {
+  asset_class: {
+    dot: 'bg-emerald-500',
+    icon: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+  },
+  instrument_type: {
+    dot: 'bg-amber-500',
+    icon: 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+  },
+  venue_type: {
+    dot: 'bg-sky-500',
+    icon: 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+  },
+  capability: {
+    dot: 'bg-violet-500',
+    icon: 'bg-violet-500/15 text-violet-600 dark:text-violet-400'
+  }
+}
+
 /** Per-capability label i18n key + badge classes, shared by the catalog UI. */
 export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: string }> = {
   market_data: { labelKey: 'connectors.catalog.capabilities.market_data', class: 'bg-info/15 text-info' },

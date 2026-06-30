@@ -5,10 +5,12 @@ import {
   ASSET_CLASS_ICONS,
   CAPABILITY_BADGES,
   CAPABILITY_ICONS,
+  CATALOG_FACET_COLORS,
   INSTRUMENT_TYPE_BY_ID,
   INSTRUMENT_TYPE_ICONS,
   VENUE_TYPE_ICONS,
   venueTypeLabelKey,
+  type CatalogFacetGroup,
   type CatalogVenue
 } from '~/connectors/connectionCatalog'
 
@@ -19,18 +21,29 @@ const { t } = useI18n()
 
 const isConnected = computed(() => props.connectionCount > 0)
 
-/** Icon-only traits: venue type → asset classes → instrument types → capabilities. */
+const tooltipUi = {
+  content:
+    'flex items-center gap-1.5 bg-default text-highlighted shadow-sm rounded-sm ring ring-default h-auto min-h-6 px-2.5 py-1 text-xs select-none'
+}
+
+interface TraitItem {
+  key: string
+  icon: string
+  label: string
+  facet: CatalogFacetGroup
+}
+
+/** Flat trait row: venue type → asset classes → instrument types → capabilities. */
 const traitIcons = computed(() => {
-  const items: { key: string; icon: string; tooltip: string; class: string }[] = []
-  const neutral = 'bg-elevated text-muted'
+  const items: TraitItem[] = []
 
   const vt = props.venue.venue_type
   if (VENUE_TYPE_ICONS[vt]) {
     items.push({
       key: `vt-${vt}`,
       icon: VENUE_TYPE_ICONS[vt],
-      tooltip: t(venueTypeLabelKey(vt)),
-      class: neutral
+      label: t(venueTypeLabelKey(vt)),
+      facet: 'venue_type'
     })
   }
 
@@ -40,8 +53,8 @@ const traitIcons = computed(() => {
     items.push({
       key: `ac-${ac}`,
       icon,
-      tooltip: ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' '),
-      class: neutral
+      label: ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' '),
+      facet: 'asset_class'
     })
   }
 
@@ -51,8 +64,8 @@ const traitIcons = computed(() => {
     items.push({
       key: `it-${it}`,
       icon,
-      tooltip: INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' '),
-      class: neutral
+      label: INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' '),
+      facet: 'instrument_type'
     })
   }
 
@@ -60,8 +73,8 @@ const traitIcons = computed(() => {
     items.push({
       key: `cap-${cap}`,
       icon: CAPABILITY_ICONS[cap],
-      tooltip: t(CAPABILITY_BADGES[cap].labelKey),
-      class: CAPABILITY_BADGES[cap].class
+      label: t(CAPABILITY_BADGES[cap].labelKey),
+      facet: 'capability'
     })
   }
 
@@ -87,13 +100,13 @@ const traitIcons = computed(() => {
         ? venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
         : 'bg-elevated'"
     >
-      <img
+      <NuxtImg
         v-if="venue.logoUrl"
         :src="venue.logoUrl"
         :alt="venue.name"
         class="size-full"
         :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
-      >
+      />
       <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
     </div>
 
@@ -110,27 +123,39 @@ const traitIcons = computed(() => {
         >{{ $t('connectors.catalog.comingSoon') }}</span>
         <UTooltip
           v-if="connectionCount > 0"
-          :text="$t('connectors.catalog.accounts', { count: connectionCount })"
           :content="{ side: 'top' }"
+          :ui="tooltipUi"
         >
           <span class="inline-flex size-4 shrink-0 items-center justify-center rounded bg-primary/15 text-primary">
             <UIcon name="i-lucide-plug" class="size-2.5" />
           </span>
+          <template #content>
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <UIcon name="i-lucide-plug" class="size-3.5 shrink-0" />
+              <span>{{ $t('connectors.catalog.accounts', { count: connectionCount }) }}</span>
+            </span>
+          </template>
         </UTooltip>
       </div>
       <div class="mt-0.5 flex flex-wrap items-center gap-1">
         <UTooltip
           v-for="trait in traitIcons"
           :key="trait.key"
-          :text="trait.tooltip"
           :content="{ side: 'top' }"
+          :ui="tooltipUi"
         >
           <span
             class="inline-flex size-5 shrink-0 items-center justify-center rounded"
-            :class="trait.class"
+            :class="CATALOG_FACET_COLORS[trait.facet].icon"
           >
             <UIcon :name="trait.icon" class="size-3" />
           </span>
+          <template #content>
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <UIcon :name="trait.icon" class="size-3.5 shrink-0" />
+              <span>{{ trait.label }}</span>
+            </span>
+          </template>
         </UTooltip>
       </div>
     </div>
