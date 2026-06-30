@@ -51,6 +51,7 @@ gateway session must be kept alive (`/tickle`) and re-authenticated periodically
 | Positions          | `GET /portfolio/{accountId}/positions/0`        |
 | Place order        | `POST /iserver/account/{accountId}/orders`      |
 | Confirm order      | `POST /iserver/reply/{replyId}` `{ confirmed }` |
+| Order fill status  | `GET /iserver/account/order/status/{orderId}`   |
 
 - **History** returns `{ data: [{ t, o, h, l, c, v }] }` where `t` is epoch **ms**;
   Nexow keeps the most recent `limit` bars. `period` is sized from the requested
@@ -59,6 +60,14 @@ gateway session must be kept alive (`/tickle`) and re-authenticated periodically
   quantity, tif, price? }] }`. The first POST may return confirmation **replies**
   (margin/size warnings); Nexow auto-confirms them via `/iserver/reply/{id}`.
   `units` are signed (positive = buy/long, negative = sell/short).
+- **Protective exits:** passing `takeProfit` / `stopLoss` to `ctx.data.order(...)`
+  attaches them as **bracket children** (LMT for the profit target, STP for the
+  stop), linked to the parent via `cOID`/`parentId` so the gateway runs them OCA
+  and contingent on the parent fill.
+- **Fill resolution:** a fresh ack is usually `Submitted` with no price, so for
+  market orders Nexow briefly polls `GET /iserver/account/order/status/{orderId}`
+  to return the real fill status, average price and filled quantity. Resting
+  limit/stop orders return their `pending` state immediately.
 - **Summary** fields are `{ amount, currency }` keyed lowercase: `netliquidation`
   (NAV), `totalcashvalue` (cash), `unrealizedpnl`, `realizedpnl`,
   `maintmarginreq`, `availablefunds`.

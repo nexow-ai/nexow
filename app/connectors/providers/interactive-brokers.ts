@@ -155,6 +155,16 @@ interface IbOrderReply {
   encrypt_message?: string
 }
 
+/** /iserver/account/order/status/{id} — the post-submit fill detail. */
+interface IbOrderStatus {
+  order_status?: string
+  /** Filled quantity so far. */
+  cum_fill?: number | string
+  average_price?: number | string
+  /** 'B' (buy) / 'S' (sell). */
+  side?: string
+}
+
 /** Reach the IB gateway through the Nitro proxy (the only transport — IB has no
  *  browser-direct path). Resolves to the gateway's JSON verbatim. */
 async function ibFetch(
@@ -310,16 +320,24 @@ function mapOrderStatus(status?: string): OrderResult['status'] {
   return s ? 'pending' : 'unknown'
 }
 
-/** Submit an order and walk IB's confirmation flow: the first POST may return one
- *  or more "reply" prompts (margin / size / disclosure warnings) that must each be
- *  confirmed before the order is live. Bounded so a misbehaving gateway can't loop. */
-async function submitOrder(base: string, accountId: string, order: Record<string, unknown>): Promise<IbOrderReply> {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Submit one or more orders (a single order, or a parent + bracket children) and
+ *  walk IB's confirmation flow: the first POST may return "reply" prompts (margin /
+ *  size / disclosure warnings) that must each be confirmed before the orders go
+ *  live. Returns the PRIMARY (first) order ack. Bounded so a misbehaving gateway
+ *  can't loop. */
+async function submitOrders(
+  base: string,
+  accountId: string,
+  orders: Record<string, unknown>[]
+): Promise<IbOrderReply> {
   let res = await ibFetch(base, {
     method: 'POST',
     path: `/iserver/account/${accountId}/orders`,
-    body: { orders: [order] }
+    body: { orders }
   })
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const arr = (Array.isArray(res) ? res : [res]) as IbOrderReply[]
     const reply = arr.find((r) => r.id && Array.isArray(r.message) && r.order_id == null && r.order_status == null)
     if (!reply) {
@@ -332,6 +350,31 @@ async function submitOrder(base: string, accountId: string, order: Record<string
   throw new Error('Interactive Brokers order needs manual confirmation in the gateway')
 }
 
+/** Best-effort fill resolution: a fresh order ack is usually 'Submitted' with no
+ *  price, so for market orders we briefly poll /order/status to upgrade the status
+ *  and capture the average fill price + filled quantity. Bounded (~1.5s) so resting
+ *  orders that won't fill immediately just return their pending state. */
+async function resolveFill(
+  base: string,
+  orderId: string
+): Promise<{ status: OrderResult['status']; price?: number; signedFilled?: number }> {
+  let last: IbOrderStatus = {}
+  for (let i = 0; i < 4; i++) {
+    try {
+      last = (await ibFetch(base, { path: `/iserver/account/order/status/${orderId}` })) as IbOrderStatus
+    } catch {
+      break
+    }
+    const st = mapOrderStatus(last.order_status)
+    if (st === 'filled' || st === 'cancelled' || st === 'rejected') break
+    await sleep(400)
+  }
+  const filled = num(last.cum_fill)
+  const signedFilled =
+    filled !== undefined ? (String(last.side ?? '').toUpperCase().startsWith('S') ? -filled : filled) : undefined
+  return { status: mapOrderStatus(last.order_status), price: num(last.average_price), signedFilled }
+}
+
 function mapOrderResult(res: IbOrderReply, instrument: string, signedUnits: number): OrderResult {
   return {
     provider: 'interactive_brokers',
@@ -339,6 +382,29 @@ function mapOrderResult(res: IbOrderReply, instrument: string, signedUnits: numb
     orderId: res.order_id != null ? String(res.order_id) : undefined,
     instrument,
     units: signedUnits
+  }
+}
+
+/** Place orders, then (for market orders) upgrade the result with the resolved
+ *  fill price/qty/status. `signedUnits` is the requested signed size, used as the
+ *  units fallback when no fill has been reported yet. */
+async function placeAndResolve(
+  base: string,
+  accountId: string,
+  orders: Record<string, unknown>[],
+  instrument: string,
+  signedUnits: number,
+  isMarket: boolean
+): Promise<OrderResult> {
+  const ack = await submitOrders(base, accountId, orders)
+  const result = mapOrderResult(ack, instrument, signedUnits)
+  if (!isMarket || ack.order_id == null) return result
+  const fill = await resolveFill(base, String(ack.order_id))
+  return {
+    ...result,
+    status: fill.status === 'unknown' ? result.status : fill.status,
+    price: fill.price ?? result.price,
+    units: fill.signedFilled ?? result.units
   }
 }
 
@@ -450,16 +516,31 @@ export const interactiveBrokers: MarketProvider = {
     if (isLimit && !params.price) throw new Error('Limit orders require a price')
     const base = gatewayBase(conn)
     const conid = await resolveConid(base, params.symbol)
-    const order: Record<string, unknown> = {
+    const parentSide = params.units > 0 ? 'BUY' : 'SELL'
+    const childSide = parentSide === 'BUY' ? 'SELL' : 'BUY'
+    const qty = Math.abs(params.units)
+    // Protective exits ride as bracket children linked to the parent via cOID; the
+    // gateway makes them OCA + contingent on the parent fill. takeProfit -> LMT,
+    // stopLoss -> STP, both opposite side, same size, resting (GTC).
+    const hasBracket = !!(params.takeProfit || params.stopLoss)
+    const cOID = hasBracket ? `nexow-${crypto.randomUUID()}` : undefined
+    const parent: Record<string, unknown> = {
       conid,
       orderType: isLimit ? 'LMT' : 'MKT',
-      side: params.units > 0 ? 'BUY' : 'SELL',
-      quantity: Math.abs(params.units),
+      side: parentSide,
+      quantity: qty,
       tif: params.tif || (isLimit ? 'GTC' : 'DAY')
     }
-    if (isLimit) order.price = params.price
-    const res = await submitOrder(base, accountId, order)
-    return mapOrderResult(res, params.symbol.toUpperCase(), params.units)
+    if (isLimit) parent.price = params.price
+    if (cOID) parent.cOID = cOID
+    const orders: Record<string, unknown>[] = [parent]
+    if (params.takeProfit) {
+      orders.push({ conid, orderType: 'LMT', side: childSide, quantity: qty, tif: 'GTC', price: params.takeProfit, parentId: cOID })
+    }
+    if (params.stopLoss) {
+      orders.push({ conid, orderType: 'STP', side: childSide, quantity: qty, tif: 'GTC', price: params.stopLoss, parentId: cOID })
+    }
+    return placeAndResolve(base, accountId, orders, params.symbol.toUpperCase(), params.units, !isLimit)
   },
   async closePosition(params, conn) {
     if (!conn) throw new Error('Connect Interactive Brokers to trade')
@@ -481,8 +562,7 @@ export const interactiveBrokers: MarketProvider = {
       quantity: Math.abs(units),
       tif: 'DAY'
     }
-    const res = await submitOrder(base, accountId, order)
-    return mapOrderResult(res, params.symbol.toUpperCase(), -units)
+    return placeAndResolve(base, accountId, [order], params.symbol.toUpperCase(), -units, true)
   },
   subscribe(params, conn, cb, onError) {
     if (!conn) throw new Error('Connect Interactive Brokers to use this data')
