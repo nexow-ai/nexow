@@ -40,8 +40,6 @@ const directConnect = computed({
 
 const provider = PROVIDERS[props.venue.id]
 const requiresKey = !!provider?.requiresKey
-const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
-const capIcon = computed(() => CAPABILITY_ICONS[props.venue.capabilities[0] ?? 'data'])
 const fields = props.venue.auth?.fields ?? []
 // A venue that collects an API key shows the connect/manage UI — even when data
 // is keyless (Binance serves public charts without a key but needs one to trade).
@@ -157,14 +155,16 @@ async function onAdd() {
       </div>
       <div class="min-w-0">
         <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
-        <div class="mt-0.5 flex items-center gap-1.5">
+        <div class="mt-0.5 flex flex-wrap items-center gap-1">
           <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
           <span
+            v-for="cap in venue.capabilities"
+            :key="cap"
             class="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[9px] font-medium"
-            :class="cap.class"
+            :class="CAPABILITY_BADGES[cap].class"
           >
-            <UIcon v-if="capIcon" :name="capIcon" class="size-3 shrink-0" />
-            {{ $t(cap.labelKey) }}
+            <UIcon v-if="CAPABILITY_ICONS[cap]" :name="CAPABILITY_ICONS[cap]" class="size-3 shrink-0" />
+            {{ $t(CAPABILITY_BADGES[cap].labelKey) }}
           </span>
         </div>
       </div>

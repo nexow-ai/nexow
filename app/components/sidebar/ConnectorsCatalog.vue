@@ -7,12 +7,19 @@ import {
   CAPABILITIES,
   CAPABILITY_ICONS,
   capabilityDescriptionKey,
+  capabilityLabelKey,
+  DB_CAPABILITIES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
+  VENUE_TYPES,
+  VENUE_TYPE_ICONS,
+  venueTypeDescriptionKey,
+  venueTypeLabelKey,
   filterCatalog,
   validCapabilitiesFor,
   validInstrumentTypesFor,
+  validVenueTypesFor,
   type Capability
 } from '~/connectors/connectionCatalog'
 import { useConnectors } from '~/composables/connections/useConnectors'
@@ -26,21 +33,15 @@ onMounted(ensureLoaded)
 const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
+const selectedVenueTypes = ref<string[]>([])
 const connectedOnly = ref(false)
 
-// 'data' -> 'connectors.catalog.capabilityData', etc. (locale-reactive via $t).
-function capabilityKey(cap: Capability): string {
-  return `connectors.catalog.capability${cap.charAt(0).toUpperCase()}${cap.slice(1)}`
-}
+const showMarketFacets = computed(() => {
+  const caps = selectedCapabilities.value
+  if (!caps.length) return true
+  return caps.some((c) => !DB_CAPABILITIES.has(c))
+})
 
-// Database connectors carry no asset class / instrument type, so when the filter
-// is narrowed to DB-only those market facets are irrelevant — hide them.
-const showMarketFacets = computed(
-  () => !(selectedCapabilities.value.length === 1 && selectedCapabilities.value[0] === 'db')
-)
-
-// Instrument types valid for the chosen asset classes — others are disabled to
-// suppress empty filter combinations (per connections_meta principles).
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 
 const marketAssetClasses = computed(() =>
@@ -50,34 +51,68 @@ const marketInstrumentTypes = computed(() =>
   showMarketFacets.value ? selectedInstrumentTypes.value : []
 )
 
-// Capabilities with at least one matching venue for the other selected facets.
-const validCapabilities = computed(() => {
-  let caps = validCapabilitiesFor(marketAssetClasses.value, marketInstrumentTypes.value)
-  if (!connectedOnly.value) return caps
-  const narrowed = new Set<Capability>()
-  for (const cap of caps) {
-    const matches = filterCatalog({
-      assetClasses: marketAssetClasses.value,
-      instrumentTypes: marketInstrumentTypes.value,
-      capabilities: [cap]
-    }).some((v) => connectionsForVenue(v.id).length > 0)
-    if (matches) narrowed.add(cap)
+function narrowByConnected<T extends string>(ids: Set<T>, matches: (id: T) => boolean): Set<T> {
+  if (!connectedOnly.value) return ids
+  const narrowed = new Set<T>()
+  for (const id of ids) {
+    if (matches(id)) narrowed.add(id)
   }
   return narrowed
-})
+}
+
+const validVenueTypes = computed(() =>
+  narrowByConnected(
+    validVenueTypesFor(
+      marketAssetClasses.value,
+      marketInstrumentTypes.value,
+      selectedCapabilities.value
+    ),
+    (vt) =>
+      filterCatalog({
+        assetClasses: marketAssetClasses.value,
+        instrumentTypes: marketInstrumentTypes.value,
+        capabilities: selectedCapabilities.value,
+        venueTypes: [vt]
+      }).some((v) => connectionsForVenue(v.id).length > 0)
+  )
+)
+
+const validCapabilities = computed(() =>
+  narrowByConnected(
+    validCapabilitiesFor(
+      marketAssetClasses.value,
+      marketInstrumentTypes.value,
+      selectedVenueTypes.value
+    ),
+    (cap) =>
+      filterCatalog({
+        assetClasses: marketAssetClasses.value,
+        instrumentTypes: marketInstrumentTypes.value,
+        venueTypes: selectedVenueTypes.value,
+        capabilities: [cap]
+      }).some((v) => connectionsForVenue(v.id).length > 0)
+  )
+)
 
 const hasFilters = computed(
   () =>
     connectedOnly.value ||
     selectedCapabilities.value.length > 0 ||
     selectedAssetClasses.value.length > 0 ||
-    selectedInstrumentTypes.value.length > 0
+    selectedInstrumentTypes.value.length > 0 ||
+    selectedVenueTypes.value.length > 0
 )
 
 function toggle<T extends string>(list: { value: T[] }, id: T) {
   const i = list.value.indexOf(id)
   if (i >= 0) list.value = list.value.filter((x) => x !== id)
   else list.value = [...list.value, id]
+}
+
+function pruneSelections() {
+  selectedInstrumentTypes.value = selectedInstrumentTypes.value.filter((t) => validInstruments.value.has(t))
+  selectedVenueTypes.value = selectedVenueTypes.value.filter((t) => validVenueTypes.value.has(t))
+  selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
 }
 
 function toggleCapability(id: Capability) {
@@ -87,15 +122,18 @@ function toggleCapability(id: Capability) {
 
 function toggleAssetClass(id: string) {
   toggle(selectedAssetClasses, id)
-  // Drop any now-invalid instrument / capability selections.
-  const valid = validInstrumentTypesFor(selectedAssetClasses.value)
-  selectedInstrumentTypes.value = selectedInstrumentTypes.value.filter((t) => valid.has(t))
-  selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
+  pruneSelections()
 }
 
 function toggleInstrumentType(id: string) {
   if (!validInstruments.value.has(id)) return
   toggle(selectedInstrumentTypes, id)
+  pruneSelections()
+}
+
+function toggleVenueType(id: string) {
+  if (!validVenueTypes.value.has(id)) return
+  toggle(selectedVenueTypes, id)
   selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
 }
 
@@ -104,17 +142,19 @@ function clearFilters() {
   selectedCapabilities.value = []
   selectedAssetClasses.value = []
   selectedInstrumentTypes.value = []
+  selectedVenueTypes.value = []
 }
 
 function toggleConnectedOnly() {
   connectedOnly.value = !connectedOnly.value
-  selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
+  pruneSelections()
 }
 
 const venues = computed(() => {
   const list = filterCatalog({
     assetClasses: showMarketFacets.value ? selectedAssetClasses.value : [],
     instrumentTypes: showMarketFacets.value ? selectedInstrumentTypes.value : [],
+    venueTypes: selectedVenueTypes.value,
     capabilities: selectedCapabilities.value
   })
   if (!connectedOnly.value) return list
@@ -194,7 +234,45 @@ const venues = computed(() => {
       </div>
     </div>
 
-    <!-- Capability facet (data / trading / db) -->
+    <!-- Venue type facet -->
+    <div class="flex flex-col gap-1">
+      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        {{ $t('connectors.catalog.venueType') }}
+      </span>
+      <div class="flex flex-wrap gap-1">
+        <SidebarCatalogFacetHint
+          v-for="vt in VENUE_TYPES"
+          :key="vt.id"
+          :label="$t(venueTypeLabelKey(vt.id))"
+          :description="$t(venueTypeDescriptionKey(vt.id))"
+          :icon="VENUE_TYPE_ICONS[vt.id]"
+        >
+          <span
+            class="inline-flex"
+            :class="!validVenueTypes.has(vt.id) ? 'cursor-not-allowed' : undefined"
+          >
+            <button
+              type="button"
+              :disabled="!validVenueTypes.has(vt.id)"
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
+              :class="selectedVenueTypes.includes(vt.id)
+                ? 'border-primary bg-primary/15 text-primary'
+                : 'border-default text-muted hover:bg-elevated'"
+              @click="toggleVenueType(vt.id)"
+            >
+              <UIcon
+                v-if="VENUE_TYPE_ICONS[vt.id]"
+                :name="VENUE_TYPE_ICONS[vt.id]"
+                class="size-3 shrink-0"
+              />
+              {{ $t(venueTypeLabelKey(vt.id)) }}
+            </button>
+          </span>
+        </SidebarCatalogFacetHint>
+      </div>
+    </div>
+
+    <!-- Capability facet -->
     <div class="flex flex-col gap-1">
       <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
         {{ $t('connectors.catalog.capability') }}
@@ -203,7 +281,7 @@ const venues = computed(() => {
         <SidebarCatalogFacetHint
           v-for="cap in CAPABILITIES"
           :key="cap"
-          :label="$t(capabilityKey(cap))"
+          :label="$t(capabilityLabelKey(cap))"
           :description="$t(capabilityDescriptionKey(cap))"
           :icon="CAPABILITY_ICONS[cap]"
         >
@@ -225,7 +303,7 @@ const venues = computed(() => {
                 :name="CAPABILITY_ICONS[cap]"
                 class="size-3 shrink-0"
               />
-              {{ $t(capabilityKey(cap)) }}
+              {{ $t(capabilityLabelKey(cap)) }}
             </button>
           </span>
         </SidebarCatalogFacetHint>
@@ -255,7 +333,6 @@ const venues = computed(() => {
 
     <div class="h-px bg-default" />
 
-    <!-- Venue list -->
     <div v-if="venues.length" class="flex flex-col gap-1.5">
       <SidebarVenueCard
         v-for="v in venues"

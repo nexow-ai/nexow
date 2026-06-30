@@ -12,11 +12,17 @@
     "catalog": {
       "search": "Search venues",
       "capability": "Capability",
-      "capabilityTrading": "Trading",
-      "capabilityData": "Data only",
-      "capabilityDb": "Databases",
       "assetClass": "Asset class",
       "instrumentType": "Instrument type",
+      "venueType": "Venue type",
+      "capabilities": {
+        "market_data": "Market data",
+        "trading": "Trading",
+        "economic_data": "Economic data",
+        "db_sql": "SQL database",
+        "db_nosql": "NoSQL database",
+        "db_vector": "Vector database"
+      },
       "allAssetClasses": "All asset classes",
       "allInstrumentTypes": "All instruments",
       "clearFilters": "Clear filters",
@@ -25,11 +31,23 @@
       "comingSoon": "Coming soon",
       "accounts": "{count} connected",
       "noResults": "No venues match these filters.",
+      "venueTypes": {
+        "broker": "Broker",
+        "exchange": "Exchange",
+        "dex": "DEX",
+        "prediction_exchange": "Prediction exchange",
+        "data_provider": "Data provider",
+        "aggregator": "Aggregator",
+        "database": "Database"
+      },
       "descriptions": {
         "capabilities": {
-          "data": "Read-only market-data feeds (no trading).",
-          "trading": "Venues you can place and close orders on (they also serve their own data).",
-          "db": "Custom database connections. Persist and query your own data in an external database / vector store."
+          "market_data": "Any connector that streams prices, history, or market feeds.",
+          "trading": "Venues where you can place, modify, and cancel orders.",
+          "economic_data": "Read-only macro, fundamental, and economic data feeds (no trading).",
+          "db_sql": "Relational SQL databases — persist signals, backtests, and structured tables.",
+          "db_nosql": "Document and key-value stores for flexible or schemaless data.",
+          "db_vector": "Vector databases — embeddings and similarity search for AI features."
         },
         "assetClasses": {
           "equities": "Single-name company shares and equity ETFs.",
@@ -50,6 +68,15 @@
           "etp": "Exchange-traded product wrapper: ETF / ETN / ETC.",
           "bond": "Cash fixed-income security traded as a line item (govt/corp/muni).",
           "event_contract": "Binary or scalar prediction-market outcome contract."
+        },
+        "venueTypes": {
+          "broker": "Intermediated access; routes your order to underlying venues (Alpaca, IBKR, OANDA).",
+          "exchange": "Direct centralized matching engine (CME, Coinbase, Binance).",
+          "dex": "On-chain / decentralized order book or AMM (Polymarket).",
+          "prediction_exchange": "Event-contract marketplace (Kalshi, PredictIt).",
+          "data_provider": "Market data only, no execution (Polygon, Databento).",
+          "aggregator": "Unifying layer over many venues (CCXT, Dome).",
+          "database": "Database / vector-store connector for persisting and querying your own data. Not a market venue."
         }
       }
     },
@@ -82,7 +109,9 @@
       "directBlockedBinance": "Partly available for Binance. Live market data already streams straight to your browser over Binance's public WebSocket — no key, no server. But signed account and trading calls have no CORS, and signing each one needs your secret key; routing them through the Nexow server keeps that secret off the wire — going direct would require your raw secret in the browser to sign every request.",
       "directBlockedDeribit": "Partly available for Deribit. Live market data already streams straight to your browser over Deribit's public WebSocket — no key, no server. Authenticated account and trading calls route through the Nexow server because Deribit signs in with an OAuth2 client secret that's exchanged for a short-lived token; doing that exchange server-side keeps your long-lived secret from being held in the browser to mint tokens on every call.",
       "directBlockedIb": "Interactive Brokers already runs on your own machine through the Client Portal Gateway, so your login and data never leave your computer. There's nothing to route directly.",
-      "directBlockedIqfeed": "Already local for IQFeed. Market data comes from the IQConnect client running on your own machine, so nothing leaves your computer either way. Turning this on would point your browser straight at IQConnect (localhost) and skip the Nexow server entirely — but browsers can't open the raw TCP sockets IQFeed uses. For now, calls hop through the Nexow server to your local IQConnect port; your DTN login and session never leave your machine."
+      "directBlockedIqfeed": "Already local for IQFeed. Market data comes from the IQConnect client running on your own machine, so nothing leaves your computer either way. Turning this on would point your browser straight at IQConnect (localhost) and skip the Nexow server entirely — but browsers can't open the raw TCP sockets IQFeed uses. For now, calls hop through the Nexow server to your local IQConnect port; your DTN login and session never leave your machine.",
+      "directBlockedTradestation": "Not available for TradeStation. TradeStation signs in with OAuth2: your refresh token plus client secret are exchanged for a short-lived access token. Routing every call — charts included — through the Nexow server keeps that long-lived secret and refresh token off the wire; going direct would require holding them in the browser to mint a token on every request.",
+      "directBlockedLmax": "Partly available for LMAX. Live market data already streams straight to your browser over LMAX's public Data API WebSocket — no key, no server. But trading and account calls are signed: LMAX mints a session token by HMAC-signing a challenge with your API secret, and signing that in the browser would expose the secret, so those calls route through the Nexow server, which keeps your secret off the wire to anyone but LMAX."
     }
   }
 }

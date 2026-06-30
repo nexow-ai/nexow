@@ -7,7 +7,6 @@
 // connections_meta.json supplies the faceted vocabulary (asset classes ×
 // instrument types) the filter UI is built from.
 
-import type { ConnectionScope } from './connectionTypes'
 import { PROVIDERS } from '~/connectors/providers'
 import venuesData from '~/assets/connections/connections_venues.json'
 import metaData from '~/assets/connections/connections_meta.json'
@@ -34,8 +33,16 @@ export interface VenueAuth {
 
 /** Whether a venue is a market connector or a (future) database connector. */
 export type VenueKind = 'market' | 'db'
-/** The high-level "what can I do here" facet. */
-export type Capability = 'data' | 'trading' | 'db'
+/** Catalog capability facets — a market venue may carry several (market data + trading, etc.). */
+export type Capability =
+  | 'market_data'
+  | 'trading'
+  | 'economic_data'
+  | 'db_sql'
+  | 'db_nosql'
+  | 'db_vector'
+
+export type DbType = 'sql' | 'nosql' | 'vector'
 
 /** External link surfaced in the venue detail UI (label + URL from JSON). */
 export interface VenueLink {
@@ -58,7 +65,8 @@ export interface RawVenue {
   /** 'market' (brokers/exchanges/data) or 'db' (database connectors). Default 'market'. */
   kind?: VenueKind
   venue_type: string
-  access?: 'trading' | 'market_data' | 'both'
+  /** Order execution supported (true) or data-only feed (false). Default false for market venues. */
+  trading?: boolean
   region: string[]
   connectivity: string[]
   asset_classes: string[]
@@ -75,15 +83,15 @@ export interface RawVenue {
   docs: string[]
   /** Outbound links for the detail sidebar (API key portal, official docs, …). */
   links?: VenueLinks
-  /** What a market connection can do. Absent for db connectors. */
-  scope?: ConnectionScope
+  /** SQL / NoSQL / vector bucket for db connectors (defaults from connectivity when omitted). */
+  dbType?: DbType
   auth: VenueAuth
 }
 
 /** A venue with derived runtime fields (resolved logo URL + real availability). */
 export interface CatalogVenue extends RawVenue {
   kind: VenueKind
-  /** Derived high-level capabilities, for the capability filter. */
+  /** Derived capability facets for filters and list badges. */
   capabilities: Capability[]
   logoUrl: string | null
   bannerLogoUrl: string | null
@@ -101,19 +109,39 @@ export interface CatalogVenue extends RawVenue {
 const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda'])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
-export const CAPABILITIES: Capability[] = ['trading', 'data', 'db']
+export const CAPABILITIES: Capability[] = [
+  'market_data',
+  'trading',
+  'economic_data',
+  'db_sql',
+  'db_nosql',
+  'db_vector'
+]
 
-/** Per-capability label i18n key + badge classes, shared by the catalog UI so a
- *  venue's category (Data / Trading / Database) reads the same everywhere. */
+/** Capabilities that hide market asset/instrument facets when exclusively selected. */
+export const DB_CAPABILITIES = new Set<Capability>(['db_sql', 'db_nosql', 'db_vector'])
+
+export function isDbCapability(cap: Capability): boolean {
+  return DB_CAPABILITIES.has(cap)
+}
+
+/** Per-capability label i18n key + badge classes, shared by the catalog UI. */
 export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: string }> = {
-  trading: { labelKey: 'connectors.catalog.capabilityTrading', class: 'bg-success/15 text-success' },
-  data: { labelKey: 'connectors.catalog.capabilityData', class: 'bg-info/15 text-info' },
-  db: { labelKey: 'connectors.catalog.capabilityDb', class: 'bg-warning/15 text-warning' }
+  market_data: { labelKey: 'connectors.catalog.capabilities.market_data', class: 'bg-info/15 text-info' },
+  trading: { labelKey: 'connectors.catalog.capabilities.trading', class: 'bg-success/15 text-success' },
+  economic_data: { labelKey: 'connectors.catalog.capabilities.economic_data', class: 'bg-info/15 text-info' },
+  db_sql: { labelKey: 'connectors.catalog.capabilities.db_sql', class: 'bg-warning/15 text-warning' },
+  db_nosql: { labelKey: 'connectors.catalog.capabilities.db_nosql', class: 'bg-warning/15 text-warning' },
+  db_vector: { labelKey: 'connectors.catalog.capabilities.db_vector', class: 'bg-warning/15 text-warning' }
 }
 
 /** i18n keys for facet tooltip descriptions in the connections catalog UI. */
 export function capabilityDescriptionKey(cap: Capability): string {
   return `connectors.catalog.descriptions.capabilities.${cap}`
+}
+
+export function capabilityLabelKey(cap: Capability): string {
+  return `connectors.catalog.capabilities.${cap}`
 }
 
 export function assetClassDescriptionKey(id: string): string {
@@ -124,13 +152,34 @@ export function instrumentTypeDescriptionKey(id: string): string {
   return `connectors.catalog.descriptions.instrumentTypes.${id}`
 }
 
-/** A venue's capability category — EXCLUSIVE, one bucket per venue: db connectors
- *  are ['db']; a venue you can trade on (scope 'trading' or 'both') is ['trading'];
- *  only read-only feeds (scope 'data') are ['data']. So the Data filter shows
- *  data-only venues and excludes trading venues. */
+export function venueTypeDescriptionKey(id: string): string {
+  return `connectors.catalog.descriptions.venueTypes.${id}`
+}
+
+export function venueTypeLabelKey(id: string): string {
+  return `connectors.catalog.venueTypes.${id}`
+}
+
+/** Infer db bucket from explicit dbType or connectivity hints. */
+function resolveDbType(v: RawVenue): DbType {
+  if (v.dbType) return v.dbType
+  if (v.connectivity.includes('driver') && v.id === 'qdrant') return 'vector'
+  if (v.connectivity.includes('sql')) return 'sql'
+  return 'sql'
+}
+
+function dbCapability(dbType: DbType): Capability {
+  if (dbType === 'nosql') return 'db_nosql'
+  if (dbType === 'vector') return 'db_vector'
+  return 'db_sql'
+}
+
 function deriveCapabilities(v: RawVenue): Capability[] {
-  if (v.kind === 'db') return ['db']
-  return v.scope === 'data' ? ['data'] : ['trading']
+  if (v.kind === 'db') return [dbCapability(resolveDbType(v))]
+  const caps: Capability[] = ['market_data']
+  if (v.trading) caps.push('trading')
+  else caps.push('economic_data')
+  return caps
 }
 
 export interface AssetClass {
@@ -154,9 +203,12 @@ export const ASSET_CLASS_ICONS: Record<string, string> = {
 }
 
 export const CAPABILITY_ICONS: Record<Capability, string> = {
+  market_data: 'i-lucide-line-chart',
   trading: 'i-lucide-arrow-left-right',
-  data: 'i-lucide-line-chart',
-  db: 'i-lucide-database'
+  economic_data: 'i-lucide-landmark',
+  db_sql: 'i-lucide-table',
+  db_nosql: 'i-lucide-files',
+  db_vector: 'i-lucide-sparkles'
 }
 
 export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
@@ -170,7 +222,34 @@ export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
   event_contract: 'i-lucide-dice-5'
 }
 
+export const VENUE_TYPE_ICONS: Record<string, string> = {
+  broker: 'i-lucide-building-2',
+  exchange: 'i-lucide-arrow-left-right',
+  dex: 'i-lucide-link-2',
+  prediction_exchange: 'i-lucide-target',
+  data_provider: 'i-lucide-line-chart',
+  aggregator: 'i-lucide-network',
+  database: 'i-lucide-database'
+}
+
+/** Display order for the provider-type facet chips. */
+const VENUE_TYPE_ORDER = [
+  'broker',
+  'exchange',
+  'dex',
+  'prediction_exchange',
+  'data_provider',
+  'aggregator',
+  'database'
+] as const
+
 export interface InstrumentType {
+  id: string
+  label: string
+  description: string
+}
+
+export interface VenueType {
   id: string
   label: string
   description: string
@@ -291,6 +370,21 @@ export const INSTRUMENT_TYPE_BY_ID = Object.fromEntries(INSTRUMENT_TYPES.map((it
   InstrumentType
 >
 
+const venueTypeVocab = (
+  metaData as { meta: { vocabularies: { venue_type: Record<string, string> } } }
+).meta.vocabularies.venue_type
+
+export const VENUE_TYPES: VenueType[] = VENUE_TYPE_ORDER.filter((id) => id in venueTypeVocab).map((id) => ({
+  id,
+  label: prettyLabel(id),
+  description: venueTypeVocab[id] ?? ''
+}))
+
+export const VENUE_TYPE_BY_ID = Object.fromEntries(VENUE_TYPES.map((vt) => [vt.id, vt])) as Record<
+  string,
+  VenueType
+>
+
 /** Instrument types valid for the given selected asset classes (union). Empty
  *  selection => all instrument types. Used to suppress empty filter combos. */
 export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
@@ -302,11 +396,34 @@ export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
   return valid
 }
 
+/** Provider types that would match at least one venue given the other facets. */
+export function validVenueTypesFor(
+  assetClassIds: string[],
+  instrumentTypeIds: string[],
+  capabilities: Capability[] = []
+): Set<string> {
+  const valid = new Set<string>()
+  for (const vt of VENUE_TYPES) {
+    if (
+      filterCatalog({
+        assetClasses: assetClassIds,
+        instrumentTypes: instrumentTypeIds,
+        capabilities,
+        venueTypes: [vt.id]
+      }).length > 0
+    ) {
+      valid.add(vt.id)
+    }
+  }
+  return valid
+}
+
 /** Capabilities that would match at least one venue given the other selected
  *  market facets. Empty asset/instrument selections => no extra constraint. */
 export function validCapabilitiesFor(
   assetClassIds: string[],
-  instrumentTypeIds: string[]
+  instrumentTypeIds: string[],
+  venueTypeIds: string[] = []
 ): Set<Capability> {
   const valid = new Set<Capability>()
   for (const cap of CAPABILITIES) {
@@ -314,6 +431,7 @@ export function validCapabilitiesFor(
       filterCatalog({
         assetClasses: assetClassIds,
         instrumentTypes: instrumentTypeIds,
+        venueTypes: venueTypeIds,
         capabilities: [cap]
       }).length > 0
     ) {
@@ -326,21 +444,24 @@ export function validCapabilitiesFor(
 /**
  * Filter the catalog by primary facets. A venue matches when it covers ALL
  * selected asset classes AND ALL selected instrument types (set-membership, per
- * connections_meta.filter_model.principles).
+ * connections_meta.filter_model.principles). Capability and venue type match
+ * ANY selected value (union).
  */
 export function filterCatalog(opts: {
   assetClasses?: string[]
   instrumentTypes?: string[]
+  venueTypes?: string[]
   capabilities?: Capability[]
 }): CatalogVenue[] {
   const acs = opts.assetClasses ?? []
   const its = opts.instrumentTypes ?? []
+  const vts = opts.venueTypes ?? []
   const caps = opts.capabilities ?? []
   return catalog.filter((v) => {
     const okAc = acs.every((a) => v.asset_classes.includes(a))
     const okIt = its.every((i) => v.instrument_types.includes(i))
-    // Capability is a category facet: match ANY selected (data OR trading OR db).
+    const okVt = vts.length === 0 || vts.includes(v.venue_type)
     const okCap = caps.length === 0 || caps.some((c) => v.capabilities.includes(c))
-    return okAc && okIt && okCap
+    return okAc && okIt && okVt && okCap
   })
 }

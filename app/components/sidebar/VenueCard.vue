@@ -1,13 +1,72 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CAPABILITY_BADGES, CAPABILITY_ICONS, type CatalogVenue } from '~/connectors/connectionCatalog'
+import {
+  ASSET_CLASS_BY_ID,
+  ASSET_CLASS_ICONS,
+  CAPABILITY_BADGES,
+  CAPABILITY_ICONS,
+  INSTRUMENT_TYPE_BY_ID,
+  INSTRUMENT_TYPE_ICONS,
+  VENUE_TYPE_ICONS,
+  venueTypeLabelKey,
+  type CatalogVenue
+} from '~/connectors/connectionCatalog'
 
 const props = defineProps<{ venue: CatalogVenue; connectionCount: number }>()
 defineEmits<{ select: [] }>()
 
-const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
-const capIcon = computed(() => CAPABILITY_ICONS[props.venue.capabilities[0] ?? 'data'])
+const { t } = useI18n()
+
 const isConnected = computed(() => props.connectionCount > 0)
+
+/** Icon-only traits: venue type → asset classes → instrument types → capabilities. */
+const traitIcons = computed(() => {
+  const items: { key: string; icon: string; tooltip: string; class: string }[] = []
+  const neutral = 'bg-elevated text-muted'
+
+  const vt = props.venue.venue_type
+  if (VENUE_TYPE_ICONS[vt]) {
+    items.push({
+      key: `vt-${vt}`,
+      icon: VENUE_TYPE_ICONS[vt],
+      tooltip: t(venueTypeLabelKey(vt)),
+      class: neutral
+    })
+  }
+
+  for (const ac of props.venue.asset_classes) {
+    const icon = ASSET_CLASS_ICONS[ac]
+    if (!icon) continue
+    items.push({
+      key: `ac-${ac}`,
+      icon,
+      tooltip: ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' '),
+      class: neutral
+    })
+  }
+
+  for (const it of props.venue.instrument_types) {
+    const icon = INSTRUMENT_TYPE_ICONS[it]
+    if (!icon) continue
+    items.push({
+      key: `it-${it}`,
+      icon,
+      tooltip: INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' '),
+      class: neutral
+    })
+  }
+
+  for (const cap of props.venue.capabilities) {
+    items.push({
+      key: `cap-${cap}`,
+      icon: CAPABILITY_ICONS[cap],
+      tooltip: t(CAPABILITY_BADGES[cap].labelKey),
+      class: CAPABILITY_BADGES[cap].class
+    })
+  }
+
+  return items
+})
 </script>
 
 <template>
@@ -22,8 +81,6 @@ const isConnected = computed(() => props.connectionCount > 0)
     ]"
     @click="$emit('select')"
   >
-    <!-- Logo or monogram fallback. Logo tile is always white (both themes) so
-         dark-on-transparent logos stay legible in dark mode. -->
     <div
       class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md"
       :class="venue.logoUrl
@@ -41,29 +98,40 @@ const isConnected = computed(() => props.connectionCount > 0)
     </div>
 
     <div class="min-w-0 flex-1">
-      <div class="flex items-center gap-1.5">
+      <div class="flex min-w-0 flex-wrap items-center gap-1">
         <span class="truncate text-sm font-medium text-highlighted">{{ venue.name }}</span>
-      </div>
-      <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
-        <span
-          class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
-          :class="cap.class"
-        >
-          <UIcon v-if="capIcon" :name="capIcon" class="size-3 shrink-0" />
-          {{ $t(cap.labelKey) }}
-        </span>
         <span
           v-if="venue.beta"
-          class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+          class="shrink-0 rounded bg-warning/15 px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-warning"
         >{{ $t('connectors.catalog.beta') }}</span>
         <span
           v-else-if="!venue.available"
-          class="rounded bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-dimmed"
+          class="shrink-0 rounded bg-elevated px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-dimmed"
         >{{ $t('connectors.catalog.comingSoon') }}</span>
-        <span
+        <UTooltip
           v-if="connectionCount > 0"
-          class="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary"
-        >{{ $t('connectors.catalog.accounts', { count: connectionCount }) }}</span>
+          :text="$t('connectors.catalog.accounts', { count: connectionCount })"
+          :content="{ side: 'top' }"
+        >
+          <span class="inline-flex size-4 shrink-0 items-center justify-center rounded bg-primary/15 text-primary">
+            <UIcon name="i-lucide-plug" class="size-2.5" />
+          </span>
+        </UTooltip>
+      </div>
+      <div class="mt-0.5 flex flex-wrap items-center gap-1">
+        <UTooltip
+          v-for="trait in traitIcons"
+          :key="trait.key"
+          :text="trait.tooltip"
+          :content="{ side: 'top' }"
+        >
+          <span
+            class="inline-flex size-5 shrink-0 items-center justify-center rounded"
+            :class="trait.class"
+          >
+            <UIcon :name="trait.icon" class="size-3" />
+          </span>
+        </UTooltip>
       </div>
     </div>
 
