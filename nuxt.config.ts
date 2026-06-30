@@ -11,6 +11,13 @@ export default defineNuxtConfig({
   // This is Nuxt's default; folders namespace components and keep call sites
   // self-documenting about where a component comes from.
   components: ['~/components'],
+  // Composables are grouped into domain subfolders (ai-codegen/, widgets/,
+  // links/, connections/, etc.). Nuxt only auto-scans the top level of
+  // composables/ by default, so opt into nested scanning. Call-site ergonomics
+  // are unchanged — useFoo() still resolves regardless of which folder it's in.
+  imports: {
+    dirs: ['~/composables/**']
+  },
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
   // files live in i18n/locales/*.json; the chosen language persists in a cookie
   // and is switched from Settings → General.
