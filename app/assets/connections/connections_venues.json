@@ -150,16 +150,44 @@
       "id": "lmax",
       "name": "LMAX Exchange",
       "venue_type": "exchange",
-      "access": "both",
+      "access": "market_data",
       "region": ["global"],
-      "connectivity": ["rest", "fix", "websocket"],
-      "asset_classes": ["fx", "indices", "commodities", "crypto"],
+      "connectivity": ["rest", "websocket", "fix"],
+      "asset_classes": ["fx", "commodities", "indices"],
       "instrument_types": ["spot", "cfd"],
-      "notes": "Institutional-grade FX ECN with transparent order book. Low-latency execution favored by algo and HFT traders.",
-      "status": "coming_soon",
+      "notes": "Institutional-grade FX ECN with a transparent order book. Keyless public market data — instruments, ticker, order book and a live trade stream — over the LMAX Public Data API, called straight from the browser (no key, no server). Live candles are synthesized from the trade stream; LMAX serves no OHLC history over HTTP, so charts build forward from connect time (full history and trading are FIX / Account-API only).",
+      "status": "available",
       "logo": "lmax.png",
-      "docs": [],
-      "scope": "both",
+      "docs": ["lmax/LMAX.md"],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.lmax.com/public-data-api/",
+          "label": "LMAX Public Data API documentation"
+        }
+      },
+      "scope": "data",
+      "auth": { "fields": [] }
+    },
+    {
+      "id": "lmax_digital",
+      "name": "LMAX Digital",
+      "venue_type": "exchange",
+      "access": "market_data",
+      "region": ["global"],
+      "connectivity": ["rest", "websocket", "fix"],
+      "asset_classes": ["crypto"],
+      "instrument_types": ["spot"],
+      "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Keyless public market data — instruments, ticker, order book and a live trade stream — over the LMAX Public Data API, called straight from the browser (no key, no server). Live candles are synthesized from the trade stream; LMAX serves no OHLC history over HTTP, so charts build forward from connect time (full history and trading are FIX / Account-API only).",
+      "status": "available",
+      "logo": "lmax.png",
+      "docs": ["lmax-digital/LMAX_DIGITAL.md"],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.lmax.com/public-data-api/",
+          "label": "LMAX Public Data API documentation"
+        }
+      },
+      "scope": "data",
       "auth": { "fields": [] }
     },
     {
@@ -208,13 +236,30 @@
       "region": ["global"],
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["crypto"],
-      "instrument_types": ["spot", "future", "perpetual"],
-      "notes": "Spot plus Kraken Futures (dated + perpetual).",
-      "status": "coming_soon",
+      "instrument_types": ["spot"],
+      "notes": "Spot crypto. Public market data (candles + live stream) is keyless; account and trading need an API key. Spot only for now — Kraken Futures is not yet wired up.",
+      "status": "available",
       "logo": "kraken.png",
-      "docs": [],
+      "logoFit": "contain",
+      "docs": ["kraken/KRAKEN.md"],
+      "links": {
+        "apiKey": {
+          "url": "https://www.kraken.com/u/security/api",
+          "label": "Create an API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.kraken.com/api/",
+          "label": "Official Kraken API documentation"
+        }
+      },
       "scope": "both",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          { "key": "apiKey", "label": "API key", "type": "password", "placeholder": "Your Kraken API key" },
+          { "key": "secret", "label": "Private key", "type": "password", "placeholder": "The API key's private (secret) key" }
+        ],
+        "multiAccount": false
+      }
     },
     {
       "id": "binance",
@@ -289,12 +334,42 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["crypto"],
       "instrument_types": ["option", "perpetual", "future"],
-      "notes": "Dominant venue for crypto options; key for derivatives/vol quants.",
-      "status": "coming_soon",
+      "notes": "Dominant venue for crypto options; key for derivatives/vol quants. Public market data is keyless; account data and trading use an OAuth2 API key (client id + secret), with a full Testnet demo.",
+      "status": "available",
       "logo": "deribit.png",
-      "docs": [],
+      "docs": ["deribit/DERIBIT.md"],
+      "links": {
+        "apiKey": {
+          "url": "https://www.deribit.com/account/BTC/API",
+          "label": "Create an API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.deribit.com/",
+          "label": "Official Deribit API v2 documentation"
+        }
+      },
       "scope": "both",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "password",
+            "placeholder": "Deribit API client id"
+          },
+          {
+            "key": "secret",
+            "label": "Client secret",
+            "type": "password",
+            "placeholder": "Secret for the client id above"
+          }
+        ],
+        "environments": [
+          { "value": "demo", "label": "Testnet (demo)" },
+          { "value": "live", "label": "Live" }
+        ],
+        "multiAccount": true
+      }
     },
     {
       "id": "kalshi",
@@ -370,15 +445,36 @@
       "venue_type": "data_provider",
       "access": "market_data",
       "region": ["US"],
-      "connectivity": ["rest", "websocket"],
+      "connectivity": ["socket"],
       "asset_classes": ["equities", "indices", "commodities", "fx"],
       "instrument_types": ["spot", "future", "option", "etp"],
-      "notes": "Low-latency streaming and historical market data for US equities, futures, and options. Popular with active day traders and algo developers.",
-      "status": "coming_soon",
+      "notes": "Low-latency historical market data for US equities, futures, and options. Popular with active day traders and algo developers. Connects via the local IQConnect client (run it on your machine and log in); requests reach it through the Nexow server, so self-host alongside IQConnect.",
+      "status": "available",
       "logo": "iqfeed.png",
-      "docs": [],
+      "docs": ["iqfeed/IQFEED.md"],
+      "links": {
+        "officialDocs": { "url": "http://www.iqfeed.net/dev/main.cfm", "label": "IQFeed developer docs" }
+      },
       "scope": "data",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "IQConnect host",
+            "type": "text",
+            "value": "127.0.0.1",
+            "placeholder": "127.0.0.1"
+          },
+          {
+            "key": "port",
+            "label": "Lookup port",
+            "type": "text",
+            "value": "9100",
+            "placeholder": "9100",
+            "optional": true
+          }
+        ]
+      }
     },
     {
       "id": "intrinio",

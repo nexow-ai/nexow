@@ -6,9 +6,12 @@ Nexow integrates with external trading and market-data providers. Each provider 
 | --- | --- | --- | --- |
 | [OANDA](oanda/OANDA.md) | Available | Forex, CFDs, metals | [OANDA REST API v20](oanda/OANDA.md) |
 | [FXCM](fxcm/FXCM.md) | Available | Forex, index + commodity CFDs | [FXCM Socket REST API](fxcm/FXCM.md) |
+| [LMAX Exchange](lmax/LMAX.md) | Available | Forex, metals + index (data only) | [LMAX Public Data API](lmax/LMAX.md) |
+| [LMAX Digital](lmax-digital/LMAX_DIGITAL.md) | Available | Crypto spot (data only) | [LMAX Public Data API](lmax-digital/LMAX_DIGITAL.md) |
 | [Binance](binance/BINANCE.md) | Available | Crypto spot + USD-M futures | [Binance REST API](binance/BINANCE.md) |
 | [Intrinio](intrinio/INTRINIO.md) | Available | US equities + indices (data only) | [Intrinio Web API](intrinio/INTRINIO.md) |
-| [BitMEX](bitmex/BITMEX.md) | Coming soon | Crypto derivatives | — |
+| [BitMEX](bitmex/BITMEX.md) | Available | Crypto derivatives | [BitMEX REST + WS](bitmex/BITMEX.md) |
+| [Deribit](deribit/DERIBIT.md) | Available | Crypto options + futures | [Deribit API v2](deribit/DERIBIT.md) |
 
 ## OANDA
 
@@ -28,6 +31,24 @@ Local reference for the [FXCM Socket REST API](https://fxcm-rest.readthedocs.io/
 - **Provider index:** [fxcm/FXCM.md](fxcm/FXCM.md)
 - **Auth:** persistent access token (Trading Station Web); each call carries a `Bearer <socket_id><token>` header (socket_id from a socket.io handshake)
 - **Environments:** demo (`api-demo.fxcm.com`) and live (`api.fxcm.com`)
+
+## LMAX Exchange
+
+Local reference for the [LMAX Public Data API](https://docs.lmax.com/public-data-api/). Keyless FX / metals / index market data, called browser-direct (CORS `*`). LMAX exposes no OHLC history over HTTP, so live candles are synthesized from the public trade stream and history is a single seed bar.
+
+- **Provider index:** [lmax/LMAX.md](lmax/LMAX.md)
+- **Host:** `https://public-data-api.london-demo.lmax.com`
+- **Routing:** browser-direct REST + WebSocket (no key, no proxy)
+- **Scope:** data only (trading + true history are FIX / Account-API only)
+
+## LMAX Digital
+
+Local reference for the [LMAX Public Data API](https://docs.lmax.com/public-data-api/). Keyless institutional crypto-spot market data, called browser-direct (CORS `*`). Same API as LMAX Exchange on the crypto host; live candles are synthesized from the trade stream and history is a single seed bar.
+
+- **Provider index:** [lmax-digital/LMAX_DIGITAL.md](lmax-digital/LMAX_DIGITAL.md)
+- **Host:** `https://public-data-api.london-digital.lmax.com`
+- **Routing:** browser-direct REST + WebSocket (no key, no proxy)
+- **Scope:** data only (trading + true history are FIX / Account-API only)
 
 ## Binance
 
@@ -50,4 +71,17 @@ Local reference for the [Intrinio Web API](https://docs.intrinio.com/documentati
 
 ## BitMEX
 
-BitMEX connector documentation is planned. See [bitmex/BITMEX.md](bitmex/BITMEX.md) for status updates.
+Local reference for the [BitMEX API](https://www.bitmex.com/app/apiOverview). Crypto derivatives (perpetual swaps + dated futures). Public market data is keyless; account data and trading use an API key + secret, with a full Testnet demo.
+
+- **Provider index:** [bitmex/BITMEX.md](bitmex/BITMEX.md)
+- **Routing:** REST via the Nitro proxy (no CORS); live candles browser-direct over the public WebSocket
+- **Environments:** live (`www.bitmex.com`) and testnet (`testnet.bitmex.com`)
+
+## Deribit
+
+Local reference for the [Deribit API v2](https://docs.deribit.com/). Crypto derivatives — options, perpetual swaps and dated futures. Public market data is keyless; account data and trading use an OAuth2 API key (client id + secret), with a full Testnet demo.
+
+- **Provider index:** [deribit/DERIBIT.md](deribit/DERIBIT.md)
+- **Accounts (per connection):** settlement currencies `BTC`, `ETH`, `USDC`, `USDT`
+- **Routing:** public candles + `chart.trades` WebSocket browser-direct; `private/*` calls via the Nitro proxy (OAuth2 token minted server-side)
+- **Environments:** live (`www.deribit.com`) and testnet (`test.deribit.com`)
