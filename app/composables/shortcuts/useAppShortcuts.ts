@@ -60,6 +60,9 @@ export function useAppShortcuts() {
   }
 
   function onKeyDown(e: KeyboardEvent) {
+    // Ignore IME composition: keydown fires mid-composition with e.key like
+    // 'Process', which would record a bogus combo or mis-fire a shortcut.
+    if (e.isComposing || e.keyCode === 229) return
     if (recording.value) {
       e.preventDefault()
       if (e.key === 'Escape') {
