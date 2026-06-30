@@ -42,6 +42,13 @@ export default defineNuxtConfig({
   // server-side. Deployment therefore needs a Node/serverless host.
   ssr: false,
   nitro: {
+    // Rithmic protobuf codec uses BigInt literals (ES2020); default es2019 target
+    // triggers esbuild warnings and can mis-compile varint math in server/utils/rithmicProto.ts.
+    esbuild: {
+      options: {
+        target: 'es2020'
+      }
+    },
     // Expose the connection docs tree to the Nitro server as a bundled asset, so
     // platform-mode codegen can read deep API references on demand (the client
     // glob in app/utils/connectionDocs.ts never ships the heavy v20 tree to the
