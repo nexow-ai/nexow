@@ -33,10 +33,19 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  streams browser-direct over the public WebSocket (no key, no proxy — see the
  *  bitmex adapter's `subscribe`), but its REST API sends no CORS headers at all,
  *  so account/trading calls must stay on the proxy. The toggle is shown locked-off
- *  with that explanation rather than hidden, so the partial story is visible. */
+ *  with that explanation rather than hidden, so the partial story is visible.
+ *
+ *  FXCM is FULLY proxy-only — unlike Coinbase/BitMEX there is no browser-direct
+ *  path even for charts. Every FXCM call carries an `Authorization: Bearer
+ *  <socket_id><token>` header, where the socket_id comes from a socket.io
+ *  handshake: (1) CORS — FXCM's REST preflight doesn't whitelist `Authorization`,
+ *  so the browser request never leaves; (2) the socket.io session must be minted
+ *  server-side per request (see server/api/connectors/fxcm.post.ts). It's shown
+ *  locked-off (not hidden) so the reason is explicit, like the venues above. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   coinbase: 'connectors.detail.directBlockedCoinbase',
-  bitmex: 'connectors.detail.directBlockedBitmex'
+  bitmex: 'connectors.detail.directBlockedBitmex',
+  fxcm: 'connectors.detail.directBlockedFxcm'
 }
 
 /** Per-venue browser-direct toggle (EXPERIMENT). When set, that venue's calls

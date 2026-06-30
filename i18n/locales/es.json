@@ -391,16 +391,15 @@
     "apiKeyRequired": "Se requiere clave API",
     "catalog": {
       "search": "Buscar plataformas",
-      "capability": "Usar para",
-      "capabilityData": "Datos",
+      "capability": "Capacidad",
       "capabilityTrading": "Trading",
-      "capabilityDb": "Base de datos",
+      "capabilityData": "Solo Datos",
+      "capabilityDb": "BBDD",
       "assetClass": "Clase de activo",
       "instrumentType": "Tipo de instrumento",
       "allAssetClasses": "Todas las clases",
       "allInstrumentTypes": "Todos los instrumentos",
       "clearFilters": "Limpiar filtros",
-      "available": "Disponible",
       "beta": "BETA",
       "comingSoon": "Próximamente",
       "accounts": "{count} conectados",
@@ -411,7 +410,7 @@
       "documentation": "Documentación",
       "noDocs": "Aún no hay documentación para esta plataforma.",
       "comingSoon": "Este conector estará disponible próximamente.",
-      "publicNoKey": "Plataforma pública — no requiere clave API. Úsala directamente desde cualquier widget.",
+      "publicNoKey": "Datos de mercado públicos — no requiere clave API para los gráficos. Para operar o ver tu cuenta, añade una clave API abajo.",
       "yourConnections": "Tus conexiones",
       "noConnections": "Aún no hay conexiones.",
       "addConnection": "Añadir conexión",
@@ -428,7 +427,8 @@
       "directTitle": "Conectar directamente desde tu navegador",
       "directHint": "Omite el servidor de Nexow y llama a la API de esta plataforma directamente desde tu navegador. Tu clave sigue solo en este navegador. Surte efecto en la próxima solicitud.",
       "directBlockedCoinbase": "Parcialmente disponible para Coinbase. Los gráficos en vivo ya llegan directamente a tu navegador mediante el WebSocket público de Coinbase — sin clave, sin servidor. Pero las llamadas de cuenta, historial y trading no pueden: su API REST no envía cabeceras CORS, y firmarlas en el navegador expondría tu clave privada, así que pasan por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo Coinbase.",
-      "directBlockedBitmex": "Parcialmente disponible para BitMEX. Los datos de mercado en vivo ya llegan directamente a tu navegador mediante el WebSocket público de BitMEX — sin clave, sin servidor. Pero su API REST no envía cabeceras CORS, así que las llamadas de cuenta y trading pasan por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo BitMEX."
+      "directBlockedBitmex": "Parcialmente disponible para BitMEX. Los datos de mercado en vivo ya llegan directamente a tu navegador mediante el WebSocket público de BitMEX — sin clave, sin servidor. Pero su API REST no envía cabeceras CORS, así que las llamadas de cuenta y trading pasan por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo BitMEX.",
+      "directBlockedFxcm": "No disponible para FXCM. Cada solicitud a FXCM — incluso los gráficos — debe autorizarse: necesita tu token más una sesión de socket.io cuyo id firma cada llamada. La API de FXCM no acepta esa cabecera de autorización desde el navegador (CORS), y la sesión debe establecerse en el servidor, así que todas las llamadas pasan por el servidor de Nexow, que mantiene tu token fuera del alcance de cualquiera salvo FXCM."
     }
   },
   "account": {

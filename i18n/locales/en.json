@@ -391,16 +391,15 @@
     "apiKeyRequired": "API key required",
     "catalog": {
       "search": "Search venues",
-      "capability": "Use for",
-      "capabilityData": "Data",
+      "capability": "Capability",
       "capabilityTrading": "Trading",
-      "capabilityDb": "Database",
+      "capabilityData": "Only Data",
+      "capabilityDb": "Databases",
       "assetClass": "Asset class",
       "instrumentType": "Instrument type",
       "allAssetClasses": "All asset classes",
       "allInstrumentTypes": "All instruments",
       "clearFilters": "Clear filters",
-      "available": "Available",
       "beta": "BETA",
       "comingSoon": "Coming soon",
       "accounts": "{count} connected",
@@ -411,7 +410,7 @@
       "documentation": "Documentation",
       "noDocs": "No documentation yet for this venue.",
       "comingSoon": "This connector is coming soon.",
-      "publicNoKey": "Public venue — no API key required. Use it directly from any widget.",
+      "publicNoKey": "Public market data — no API key required for charts. To trade or read your account, add an API key below.",
       "yourConnections": "Your connections",
       "noConnections": "No connections yet.",
       "addConnection": "Add connection",
@@ -428,7 +427,8 @@
       "directTitle": "Connect directly from your browser",
       "directHint": "Skip the Nexow server and call this venue's API straight from your browser. Your key still lives only in this browser. Takes effect on the next request.",
       "directBlockedCoinbase": "Partly available for Coinbase. Live charts already stream straight to your browser over Coinbase's public WebSocket — no key, no server. But account, history and trading calls can't: its REST API sends no CORS headers, and signing them in the browser would expose your private key, so they route through the Nexow server, which keeps your key off the wire to anyone but Coinbase.",
-      "directBlockedBitmex": "Partly available for BitMEX. Live market data already streams straight to your browser over BitMEX's public WebSocket — no key, no server. But its REST API sends no CORS headers, so account and trading calls route through the Nexow server, which keeps your key off the wire to anyone but BitMEX."
+      "directBlockedBitmex": "Partly available for BitMEX. Live market data already streams straight to your browser over BitMEX's public WebSocket — no key, no server. But its REST API sends no CORS headers, so account and trading calls route through the Nexow server, which keeps your key off the wire to anyone but BitMEX.",
+      "directBlockedFxcm": "Not available for FXCM. Every FXCM request — even charts — must be authorized: it needs your token plus a socket.io session whose id signs each call. FXCM's API won't accept that authorization header from the browser (CORS), and the session has to be set up server-side, so all calls route through the Nexow server, which keeps your token off the wire to anyone but FXCM."
     }
   },
   "account": {

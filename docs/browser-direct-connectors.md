@@ -160,12 +160,14 @@ partial. "Direct" assumes the auth header(s) listed.
 | BitMEX | ⚠️ | **REST ❌** — returns *no* CORS headers at all. **WebSocket** (`wss://www.bitmex.com/realtime`) has no preflight → public **and** signed-subscribe both work browser-direct. |
 | Kraken | ❌ | OPTIONS → 404, no `ACAO` even on public REST → proxy. Public WS works; private WS needs a token from a CORS-blocked REST call. |
 | Coinbase (Advanced Trade) | ❌ | Returns `allow-headers`/`allow-methods` but **no `ACAO`** for third-party origins → proxy. WS may work (JWT computed client-side). |
+| FXCM | ❌ | **Fully proxy-only** (even charts). Every call needs `Authorization: Bearer <socket_id><token>`; the REST preflight doesn't whitelist `Authorization`, and the `socket_id` comes from a socket.io handshake that must be minted server-side per request. Wired via the Socket REST API (`api-demo.fxcm.com` / `api.fxcm.com`). |
 
 ### Not a CORS/browser story (different kind of "local")
 
 `interactive_brokers` (local Client Portal Gateway: browser → `localhost`),
 `iqfeed` (local `IQConnect` socket), `rithmic` (proprietary binary), `lmax`
-(FIX), `fxcm` (FIX/ForexConnect). These can't use the browser-direct toggle.
+(FIX). These can't use the browser-direct toggle. (FXCM is now wired via its
+Socket REST API and is listed in the blocked table above.)
 
 ---
 
