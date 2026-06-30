@@ -8,12 +8,16 @@
 
 import type { MarketProvider } from './types'
 import { oanda } from '../oanda'
+import { fxcm } from '../fxcm'
 import { alpaca } from '../alpaca'
 import { alphaVantage } from '../alpha-vantage'
 import { binance } from '../binance'
+import { coinbase } from '../coinbase'
+import { bitmex } from '../bitmex'
+import { interactiveBrokers } from '../interactive-brokers'
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, alpaca, alpha_vantage: alphaVantage, binance }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, alpaca, alphaVantage, binance]
+export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, alpaca, alpha_vantage: alphaVantage, binance, coinbase, bitmex, interactive_brokers: interactiveBrokers }
+export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, alpaca, alphaVantage, binance, coinbase, bitmex, interactiveBrokers]
 
 /** Resolve which provider a data request targets when none is specified. */
 export function defaultProviderFor(symbol: string): string {

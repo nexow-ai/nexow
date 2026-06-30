@@ -5,6 +5,7 @@ Nexow integrates with external trading and market-data providers. Each provider 
 | Provider | Status | Markets | Documentation |
 | --- | --- | --- | --- |
 | [OANDA](oanda/OANDA.md) | Available | Forex, CFDs, metals | [OANDA REST API v20](oanda/OANDA.md) |
+| [FXCM](fxcm/FXCM.md) | Available | Forex, index + commodity CFDs | [FXCM Socket REST API](fxcm/FXCM.md) |
 | [Binance](binance/BINANCE.md) | Available | Crypto spot + USD-M futures | [Binance REST API](binance/BINANCE.md) |
 | [BitMEX](bitmex/BITMEX.md) | Coming soon | Crypto derivatives | — |
 
@@ -18,6 +19,14 @@ Local reference for the [OANDA v20 REST API](https://developer.oanda.com/rest-li
 - **v20 endpoints:** 6 documents, 32 routes — [oanda/v20/endpoints/](oanda/v20/endpoints/)
 - **ForexLabs:** 1 document, 6 routes — [oanda/forexlabs/FOREXLABS.md](oanda/forexlabs/FOREXLABS.md)
 - **Environments:** live (`api-fxtrade.oanda.com`) and practice (`api-fxpractice.oanda.com`)
+
+## FXCM
+
+Local reference for the [FXCM Socket REST API](https://fxcm-rest.readthedocs.io/en/latest/socketrestapispecs.html). Covers candles, trading tables (account, positions, orders) and order execution for FX plus index/commodity CFDs.
+
+- **Provider index:** [fxcm/FXCM.md](fxcm/FXCM.md)
+- **Auth:** persistent access token (Trading Station Web); each call carries a `Bearer <socket_id><token>` header (socket_id from a socket.io handshake)
+- **Environments:** demo (`api-demo.fxcm.com`) and live (`api.fxcm.com`)
 
 ## Binance
 

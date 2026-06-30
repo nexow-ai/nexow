@@ -18,6 +18,9 @@ export interface AuthField {
   label: string
   type?: 'text' | 'select' | 'password'
   placeholder?: string
+  /** Prefilled default for the connect form (e.g. a local gateway URL the user
+   *  usually accepts as-is). Editable; persisted only when the connection is added. */
+  value?: string
   optional?: boolean
   options?: { label: string; value: string }[]
 }

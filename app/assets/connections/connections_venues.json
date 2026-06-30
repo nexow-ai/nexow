@@ -20,12 +20,23 @@
       "connectivity": ["rest", "fix", "websocket"],
       "asset_classes": ["equities", "indices", "fixed_income", "fx", "commodities", "crypto", "volatility"],
       "instrument_types": ["spot", "future", "option", "bond", "etp", "cfd"],
-      "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. TWS/Gateway socket API plus Web API and FIX.",
-      "status": "coming_soon",
+      "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. Connects via the local Client Portal Web API gateway (run it on your machine and log in); requests reach it through the Nexow server, so self-host alongside the gateway.",
+      "status": "available",
       "logo": "interactivebrokers.png",
-      "docs": [],
+      "docs": ["interactive-brokers/INTERACTIVE_BROKERS.md"],
       "scope": "both",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client Portal Gateway URL",
+            "type": "text",
+            "value": "https://localhost:5000/v1/api",
+            "placeholder": "https://localhost:5000/v1/api"
+          }
+        ],
+        "multiAccount": true
+      }
     },
     {
       "id": "alpaca",
@@ -104,12 +115,21 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["fx", "indices", "commodities"],
       "instrument_types": ["spot", "cfd"],
-      "notes": "Retail FX/CFD broker with REST and FIX APIs. Covers major/minor/exotic FX pairs plus index and commodity CFDs.",
-      "status": "coming_soon",
+      "notes": "Retail FX/CFD broker with REST and FIX APIs. Covers major/minor/exotic FX pairs plus index and commodity CFDs. REST auth uses a persistent access token from Trading Station Web.",
+      "status": "available",
       "logo": "fxcm.png",
-      "docs": [],
+      "docs": ["fxcm/FXCM.md"],
       "scope": "both",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          { "key": "apiKey", "label": "Access token", "type": "password", "placeholder": "Trading Station Web access token" }
+        ],
+        "environments": [
+          { "value": "demo", "label": "Demo (api-demo)" },
+          { "value": "live", "label": "Live (api)" }
+        ],
+        "multiAccount": true
+      }
     },
     {
       "id": "lmax",
@@ -152,12 +172,18 @@
       "connectivity": ["rest", "websocket", "fix"],
       "asset_classes": ["crypto"],
       "instrument_types": ["spot"],
-      "notes": "US-regulated spot crypto.",
-      "status": "coming_soon",
+      "notes": "US-regulated spot crypto. CDP API key (key name + EC private key); live only — no sandbox.",
+      "status": "available",
       "logo": "coinbase.svg",
-      "docs": [],
+      "docs": ["coinbase/COINBASE.md"],
       "scope": "both",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          { "key": "apiKey", "label": "API key name", "type": "password", "placeholder": "organizations/{org}/apiKeys/{key}" },
+          { "key": "apiSecret", "label": "Private key (PEM)", "type": "password", "placeholder": "-----BEGIN EC PRIVATE KEY-----" }
+        ],
+        "multiAccount": false
+      }
     },
     {
       "id": "kraken",
@@ -212,12 +238,32 @@
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["crypto"],
       "instrument_types": ["spot", "perpetual", "future"],
-      "notes": "Pioneer crypto derivatives exchange. Perpetual swaps and dated futures on BTC/ETH and altcoins.",
-      "status": "coming_soon",
+      "notes": "Pioneer crypto derivatives exchange. Perpetual swaps and dated futures on BTC/ETH and altcoins (Bitcoin is XBT). Public market data is keyless; trading needs an API key, with a full Testnet demo.",
+      "status": "available",
       "logo": "bitmex.png",
-      "docs": [],
+      "docs": ["bitmex/BITMEX.md"],
       "scope": "both",
-      "auth": { "fields": [] }
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "BitMEX API key ID"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Secret for the API key above"
+          }
+        ],
+        "environments": [
+          { "value": "demo", "label": "Testnet (demo)" },
+          { "value": "live", "label": "Live" }
+        ],
+        "multiAccount": false
+      }
     },
     {
       "id": "deribit",
