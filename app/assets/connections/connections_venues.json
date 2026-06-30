@@ -1326,16 +1326,43 @@
         "global"
       ],
       "connectivity": [
-        "driver"
+        "rest"
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Vector database — store embeddings for similarity search and AI-driven features.",
-      "status": "coming_soon",
+      "notes": "Vector database — store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
+      "status": "available",
       "logo": "qdrant.svg",
-      "docs": [],
+      "docs": [
+        "qdrant/QDRANT.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://cloud.qdrant.io/",
+          "label": "Get a Qdrant Cloud API key"
+        },
+        "officialDocs": {
+          "url": "https://qdrant.tech/documentation/",
+          "label": "Qdrant documentation"
+        }
+      },
       "auth": {
-        "fields": []
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "URL",
+            "type": "text",
+            "placeholder": "http://localhost:6333",
+            "value": "http://localhost:6333"
+          },
+          {
+            "key": "secret",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Qdrant Cloud API key (leave blank for local)",
+            "optional": true
+          }
+        ]
       }
     }
   ]

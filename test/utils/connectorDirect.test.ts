@@ -64,9 +64,10 @@ describe('useConnectorDirect.directStatus', () => {
     expect(directBlockedReason('interactive_brokers')).toBe(DIRECT_BLOCKED_VENUES.interactive_brokers)
   })
 
-  it('reports no toggle for coming-soon venues with no adapter', () => {
-    // A not-yet-connectable venue is in neither map, so it shows no toggle at all.
-    expect(directStatus('qdrant')).toBe('none')
-    expect(directBlockedReason('qdrant')).toBeUndefined()
+  it('reports no toggle for a venue in neither direct map', () => {
+    // A venue that is in neither DIRECT_FLAG_KEYS nor DIRECT_BLOCKED_VENUES (an
+    // unknown/unconfigured id) shows no toggle at all — the fall-through case.
+    expect(directStatus('__not_a_venue__')).toBe('none')
+    expect(directBlockedReason('__not_a_venue__')).toBeUndefined()
   })
 })

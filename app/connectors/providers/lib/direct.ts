@@ -113,10 +113,18 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  before forwarding the SQL, which can't be enforced from browser-reachable JS. So
  *  every query routes through the proxy, which keeps the DB password off the wire to
  *  anyone but the user's database. Shown locked-off (not hidden), like the venues
- *  above. */
+ *  above.
+ *
+ *  Qdrant is FULLY proxy-only too, as a vector-database connector: a self-hosted
+ *  instance sits on localhost / a private network (and Qdrant Cloud sends no
+ *  `Access-Control-Allow-Origin` for our origin), so the browser can't reach it
+ *  directly. Routing through the Nexow server also keeps the Qdrant API key (when
+ *  set) off the wire to anyone but the user's own instance. Shown locked-off (not
+ *  hidden), like the venues above. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   clickhouse: 'connectors.detail.directBlockedClickhouse',
   postgres: 'connectors.detail.directBlockedPostgres',
+  qdrant: 'connectors.detail.directBlockedQdrant',
   coinbase: 'connectors.detail.directBlockedCoinbase',
   kalshi: 'connectors.detail.directBlockedKalshi',
   kraken: 'connectors.detail.directBlockedKraken',
