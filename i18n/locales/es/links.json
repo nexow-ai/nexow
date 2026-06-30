@@ -1,0 +1,24 @@
+{
+  "links": {
+    "unknownWidget": "Widget desconocido",
+    "newLink": "Nuevo enlace",
+    "addWidgetToLink": "Añade otro widget a esta pantalla para enlazarlo.",
+    "linkToWidget": "Enlazar con widget…",
+    "twoWay": "Bidireccional",
+    "create": "Crear",
+    "noLinksForWidget": "Aún no hay enlaces. Enlaza este widget con otro para que reaccionen entre sí.",
+    "disableLink": "Desactivar enlace",
+    "enableLink": "Activar enlace",
+    "deleteLink": "Eliminar enlace",
+    "backToLinks": "Volver a los enlaces",
+    "endpointsNeedEvents": "Puede que uno de estos widgets aún no emita ni reaccione a eventos. Vuelve a indicarle (p. ej. «emitir cambios de símbolo») para que el enlace funcione.",
+    "describePlaceholder": "Describe el enlace — p. ej. «cuando cambie el símbolo aquí, cámbialo en el otro widget, y viceversa»",
+    "regenerate": "Regenerar",
+    "generate": "Generar",
+    "enabled": "Activado",
+    "generatingComment": "// Generando…",
+    "code": "Código",
+    "logs": "Registros",
+    "iframeTitle": "enlace"
+  }
+}

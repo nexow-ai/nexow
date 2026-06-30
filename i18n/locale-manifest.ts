@@ -1,0 +1,19 @@
+export const LOCALE_NAMESPACES = [
+  'header',
+  'screens',
+  'workspaces',
+  'settings',
+  'library',
+  'links',
+  'widget',
+  'connectors',
+  'account',
+  'community'
+] as const
+
+export type LocaleNamespace = (typeof LOCALE_NAMESPACES)[number]
+
+/** Paths relative to i18n/locales/ for @nuxtjs/i18n `locales[].files`. */
+export function localeFiles(code: string): string[] {
+  return LOCALE_NAMESPACES.map((ns) => `${code}/${ns}.json`)
+}

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import pkg from './package.json'
+import { localeFiles } from './i18n/locale-manifest'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -19,14 +20,16 @@ export default defineNuxtConfig({
     dirs: ['~/composables/**']
   },
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
-  // files live in i18n/locales/*.json; the chosen language persists in a cookie
-  // and is switched from Settings → General.
+  // files live in i18n/locales/{code}/*.json (one file per namespace); v10
+  // lazy-loads the active locale on startup and others on switch. Language
+  // persists in a cookie and is switched from Settings → General.
   i18n: {
+    langDir: 'locales',
     strategy: 'no_prefix',
     defaultLocale: 'en',
     locales: [
-      { code: 'en', name: 'English', file: 'en.json' },
-      { code: 'es', name: 'Español', file: 'es.json' }
+      { code: 'en', name: 'English', files: localeFiles('en') },
+      { code: 'es', name: 'Español', files: localeFiles('es') }
     ],
     detectBrowserLanguage: {
       useCookie: true,

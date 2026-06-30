@@ -1,0 +1,84 @@
+{
+  "connectors": {
+    "title": "Conectores",
+    "close": "Cerrar conectores",
+    "dataProviders": "Proveedores de datos",
+    "connected": "Conectado",
+    "public": "Público",
+    "disconnect": "Desconectar",
+    "pasteApiKey": "Pega la clave API / token",
+    "connect": "Conectar",
+    "apiKeyRequired": "Se requiere clave API",
+    "catalog": {
+      "search": "Buscar plataformas",
+      "capability": "Capacidad",
+      "capabilityTrading": "Trading",
+      "capabilityData": "Datos solo",
+      "capabilityDb": "BBDD",
+      "assetClass": "Clase de activo",
+      "instrumentType": "Tipo de instrumento",
+      "allAssetClasses": "Todas las clases",
+      "allInstrumentTypes": "Todos los instrumentos",
+      "clearFilters": "Limpiar filtros",
+      "connectedOnly": "Solo conectados",
+      "beta": "BETA",
+      "comingSoon": "Próximamente",
+      "accounts": "{count} conectados",
+      "noResults": "Ninguna plataforma coincide con estos filtros.",
+      "descriptions": {
+        "capabilities": {
+          "data": "Fuentes de datos de mercado de solo lectura (sin trading).",
+          "trading": "Plataformas donde puedes colocar y cerrar órdenes (también sirven sus propios datos).",
+          "db": "Conexiones a bases de datos personalizadas. Persiste y consulta tus propios datos en una base de datos o almacén vectorial externo."
+        },
+        "assetClasses": {
+          "equities": "Acciones de empresas individuales y ETFs de renta variable.",
+          "indices": "Exposición a índices de referencia (S&P 500, Nasdaq, DAX, etc.). Técnicamente un derivado sobre una cesta; se mantiene como clase porque los traders la filtran por separado. Se solapa con renta variable.",
+          "fixed_income": "Bonos gubernamentales y corporativos y exposición a tipos listados. Los swaps de tipos OTC quedan excluidos (solo institucional).",
+          "fx": "Exposición a pares de divisas. El acceso retail/cuantitativo es spot, CFD y futuros listados; forwards entregables y NDF son solo para dealers y quedan excluidos.",
+          "commodities": "Energía, metales, agricultura, ambientales. Acceso mediante futuros/opciones listados, CFD y ETC.",
+          "crypto": "Activos digitales nativos y sus mercados derivados. La clase con mayor cobertura de API para este público.",
+          "volatility": "Volatilidad de un índice como subyacente (complejo VIX). Acceso vía brokers de futuros; relevante para cuant. Se solapa con índices/renta variable.",
+          "prediction_markets": "Contratos sobre resultados de eventos (política, macro, deportes, liquidación en crypto). Variantes reguladas (Kalshi/CFTC) y on-chain (Polymarket)."
+        },
+        "instrumentTypes": {
+          "spot": "Operación al contado del subyacente (acciones, monedas, divisas, bonos con entrega física).",
+          "future": "Contrato estandarizado con vencimiento listado en bolsa.",
+          "perpetual": "Futuro cripto sin vencimiento, anclado al spot mediante tasa de financiación.",
+          "option": "Derecho listado a operar (calls/puts) sobre un nombre, índice o futuro.",
+          "cfd": "Contrato OTC liquidado en efectivo por diferencia de precio (común en brokers de FX/índices/materias primas; restringido en EE. UU.).",
+          "etp": "Producto cotizado en bolsa: ETF / ETN / ETC.",
+          "bond": "Valor de renta fija al contado negociado como línea (gobierno/corporativo/municipal).",
+          "event_contract": "Contrato binario o escalar de mercado de predicción."
+        }
+      }
+    },
+    "detail": {
+      "close": "Cerrar",
+      "documentation": "Documentación",
+      "noDocs": "Aún no hay documentación para esta plataforma.",
+      "comingSoon": "Este conector estará disponible próximamente.",
+      "publicNoKey": "Datos de mercado públicos — no requiere clave API para los gráficos. Para operar o ver tu cuenta, añade una clave API abajo.",
+      "yourConnections": "Tus conexiones",
+      "noConnections": "Aún no hay conexiones.",
+      "addConnection": "Añadir conexión",
+      "setDefaultAccount": "Establecer como cuenta predeterminada",
+      "label": "Etiqueta",
+      "labelPlaceholder": "p. ej. Cuenta demo principal",
+      "environment": "Entorno",
+      "scope": "Usar para",
+      "remove": "Eliminar",
+      "default": "Predeterminada",
+      "scopeData": "Datos",
+      "scopeTrading": "Trading",
+      "scopeBoth": "Datos y trading",
+      "directTitle": "Conectar directamente desde tu navegador",
+      "directHint": "Omite el servidor de Nexow y llama a la API de esta plataforma directamente desde tu navegador. Tu clave sigue solo en este navegador. Surte efecto en la próxima solicitud.",
+      "directBlockedCoinbase": "Parcialmente disponible para Coinbase. Los gráficos en vivo ya llegan directamente a tu navegador mediante el WebSocket público de Coinbase — sin clave, sin servidor. Pero las llamadas de cuenta, historial y trading no pueden: su API REST no envía cabeceras CORS, y firmarlas en el navegador expondría tu clave privada, así que pasan por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo Coinbase.",
+      "directBlockedBitmex": "Parcialmente disponible para BitMEX. Los datos de mercado en vivo ya llegan directamente a tu navegador mediante el WebSocket público de BitMEX — sin clave, sin servidor. Pero su API REST no envía cabeceras CORS, así que las llamadas de cuenta y trading pasan por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo BitMEX.",
+      "directBlockedFxcm": "No disponible para FXCM. Cada solicitud a FXCM — incluso los gráficos — debe autorizarse: necesita tu token más una sesión de socket.io cuyo id firma cada llamada. La API de FXCM no acepta esa cabecera de autorización desde el navegador (CORS), y la sesión debe establecerse en el servidor, así que todas las llamadas pasan por el servidor de Nexow, que mantiene tu token fuera del alcance de cualquiera salvo FXCM.",
+      "directBlockedBinance": "Parcialmente disponible para Binance. Los datos de mercado en vivo ya llegan directamente a tu navegador mediante el WebSocket público de Binance — sin clave, sin servidor. Pero las llamadas firmadas de cuenta y trading no tienen CORS, y firmar cada una necesita tu clave secreta; enrutarlas por el servidor de Nexow mantiene ese secreto fuera de la red — ir directo exigiría tu clave secreta en bruto en el navegador para firmar cada solicitud.",
+      "directBlockedIb": "Ya es local para Interactive Brokers. IB funciona a través del Client Portal Gateway en tu propia máquina, así que nada sale de tu ordenador en ningún caso. Activarlo haría que tu navegador apuntara directamente a ese gateway (localhost) y omitiera por completo el servidor de Nexow — la configuración más privada de todos los conectores. Está desactivado porque el navegador aún no puede acceder al gateway directamente: usa un certificado autofirmado en el que tu navegador no confía y no envía cabeceras CORS para esta app. Por ahora, las llamadas pasan por el servidor de Nexow hacia tu gateway local; tu sesión y tu acceso a IB nunca salen de tu máquina."
+    }
+  }
+}

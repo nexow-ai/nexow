@@ -1,0 +1,23 @@
+{
+  "header": {
+    "addWidget": "Añadir widget",
+    "toggleColorMode": "Cambiar modo de color",
+    "hideHeader": "Ocultar cabecera",
+    "showHeader": "Mostrar cabecera",
+    "connectors": "Conectores",
+    "library": "Biblioteca",
+    "account": "Cuenta",
+    "community": "Comunidad",
+    "settings": "Ajustes",
+    "toolbar": {
+      "addWidget": "Añadir widget",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "lock": "Bloquear panel",
+      "clean": "Limpiar panel",
+      "colorMode": "Modo de color",
+      "workspaceSidebar": "Barra de espacios de trabajo",
+      "empty": "Barra de herramientas — clic derecho para mostrar acciones"
+    }
+  }
+}

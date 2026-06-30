@@ -1,0 +1,23 @@
+{
+  "header": {
+    "addWidget": "Add widget",
+    "toggleColorMode": "Toggle color mode",
+    "hideHeader": "Hide header",
+    "showHeader": "Show header",
+    "connectors": "Connectors",
+    "library": "Library",
+    "account": "Account",
+    "community": "Community",
+    "settings": "Settings",
+    "toolbar": {
+      "addWidget": "Add widget",
+      "undo": "Undo",
+      "redo": "Redo",
+      "lock": "Lock dashboard",
+      "clean": "Clean dashboard",
+      "colorMode": "Color mode",
+      "workspaceSidebar": "Workspace sidebar",
+      "empty": "Toolbar — right-click to show actions"
+    }
+  }
+}

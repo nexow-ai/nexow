@@ -1,0 +1,17 @@
+{
+  "workspaces": {
+    "add": "Add workspace",
+    "hideSidebar": "Hide sidebar",
+    "showSidebar": "Show sidebar",
+    "rename": "Rename",
+    "renameTitle": "Rename workspace",
+    "renameConfirm": "Save",
+    "namePlaceholder": "Workspace name",
+    "iconLabel": "Icon letter",
+    "cancel": "Cancel",
+    "remove": "Remove workspace",
+    "removeTitle": "Remove workspace?",
+    "removeDescription": "This permanently deletes “{name}” and its {count} widget(s) across all its screens. This can't be undone.",
+    "removeConfirm": "Remove workspace"
+  }
+}
