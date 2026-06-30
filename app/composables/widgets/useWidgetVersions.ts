@@ -104,6 +104,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
     const text = promptText.trim()
     if (!text) return null
+    // Re-entrancy guard: a second generation would interleave into the shared
+    // streamedCode/generating state and append a duplicate forked version.
+    if (generating.value) return null
     try {
       // Attach up-to-date API docs for connected venues so the model targets the
       // right endpoints/symbol formats. Briefs are loaded + capped lazily, and
