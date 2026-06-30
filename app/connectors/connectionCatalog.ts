@@ -67,7 +67,15 @@ export interface CatalogVenue extends RawVenue {
   logoUrl: string | null
   /** Connectable now: declared available AND a registry adapter exists. */
   available: boolean
+  /** Connectable but not yet hands-on tested end-to-end — shown with a BETA badge.
+   *  True for every available venue except the proven ones in STABLE_VENUE_IDS. */
+  beta: boolean
 }
+
+/** Venues verified end-to-end (live connect + data + trading). These keep the
+ *  plain "Available" badge; every other available venue is surfaced as BETA until
+ *  it has been exercised the same way. */
+const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda'])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
 export const CAPABILITIES: Capability[] = ['data', 'trading', 'db']
@@ -126,7 +134,8 @@ const catalog: CatalogVenue[] = rawVenues
     kind: v.kind ?? 'market',
     capabilities: deriveCapabilities(v),
     logoUrl: v.logo ? (logoByFile[v.logo] ?? null) : null,
-    available: v.status === 'available' && !!PROVIDERS[v.id]
+    available: v.status === 'available' && !!PROVIDERS[v.id],
+    beta: v.status === 'available' && !!PROVIDERS[v.id] && !STABLE_VENUE_IDS.has(v.id)
   }))
   // Always present the catalog alphabetically, regardless of authoring order.
   .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))

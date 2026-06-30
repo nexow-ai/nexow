@@ -35,7 +35,11 @@ const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'dat
           :class="cap.class"
         >{{ $t(cap.labelKey) }}</span>
         <span
-          v-if="venue.available"
+          v-if="venue.beta"
+          class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+        >{{ $t('connectors.catalog.beta') }}</span>
+        <span
+          v-else-if="venue.available"
           class="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-medium text-success"
         >{{ $t('connectors.catalog.available') }}</span>
         <span

@@ -27,6 +27,18 @@ describe('connectionCatalog', () => {
     expect(alpaca?.capabilities).toEqual(['trading'])
   })
 
+  it('flags available-but-untested venues as beta, keeping Alpaca/OANDA stable', () => {
+    // The two end-to-end-tested venues keep the plain "Available" badge.
+    expect(getVenue('alpaca')?.beta).toBe(false)
+    expect(getVenue('oanda')?.beta).toBe(false)
+    // Every other available venue is surfaced as BETA.
+    expect(getVenue('binance')?.beta).toBe(true)
+    expect(getVenue('bitmex')?.beta).toBe(true)
+    // Coming-soon venues are neither available nor beta.
+    expect(getVenue('postgres')?.available).toBe(false)
+    expect(getVenue('postgres')?.beta).toBe(false)
+  })
+
   it('exposes Binance trading auth: testnet/live environments and key fields', () => {
     const binance = getVenue('binance')
     expect(binance?.available).toBe(true)
