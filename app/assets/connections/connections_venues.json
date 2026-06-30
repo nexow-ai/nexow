@@ -236,16 +236,16 @@
       "region": ["global"],
       "connectivity": ["rest", "websocket"],
       "asset_classes": ["crypto"],
-      "instrument_types": ["spot"],
-      "notes": "Spot crypto. Public market data (candles + live stream) is keyless; account and trading need an API key. Spot only for now — Kraken Futures is not yet wired up.",
+      "instrument_types": ["spot", "perpetual", "future"],
+      "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys — one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
       "status": "available",
       "logo": "kraken.png",
       "logoFit": "contain",
-      "docs": ["kraken/KRAKEN.md"],
+      "docs": ["kraken/KRAKEN.md", "kraken/futures/KRAKEN_FUTURES.md"],
       "links": {
         "apiKey": {
           "url": "https://www.kraken.com/u/security/api",
-          "label": "Create an API key"
+          "label": "Create a spot API key"
         },
         "officialDocs": {
           "url": "https://docs.kraken.com/api/",
@@ -255,10 +255,16 @@
       "scope": "both",
       "auth": {
         "fields": [
-          { "key": "apiKey", "label": "API key", "type": "password", "placeholder": "Your Kraken API key" },
-          { "key": "secret", "label": "Private key", "type": "password", "placeholder": "The API key's private (secret) key" }
+          { "key": "apiKey", "label": "Spot API key", "type": "password", "optional": true, "placeholder": "Kraken spot API key (for spot account/trading)" },
+          { "key": "secret", "label": "Spot private key", "type": "password", "optional": true, "placeholder": "The spot API key's private (secret) key" },
+          { "key": "futuresApiKey", "label": "Futures API key", "type": "password", "optional": true, "placeholder": "Kraken Futures API key (for futures account/trading)" },
+          { "key": "futuresSecret", "label": "Futures private key", "type": "password", "optional": true, "placeholder": "The Futures API key's private (secret) key" }
         ],
-        "multiAccount": false
+        "environments": [
+          { "value": "demo", "label": "Futures demo" },
+          { "value": "live", "label": "Live" }
+        ],
+        "multiAccount": true
       }
     },
     {
