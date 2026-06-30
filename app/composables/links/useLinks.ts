@@ -4,7 +4,7 @@
 // (useWidgetBus) reads to decide where events go, so every mutation refreshes it.
 
 import { computed } from 'vue'
-import { useLinkAI } from '~/composables/useLinkAI'
+import { useLinkAI } from '~/composables/ai-codegen/useLinkAI'
 import { getWidgetRecord, type WidgetRecord } from '~/utils/widgetDb'
 import {
   addLink,

@@ -7,8 +7,8 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { SANDBOX_SRCDOC, hash } from '~/utils/widgetSandbox'
 import { registerFrameHandler } from '~/utils/hostMessageRouter'
-import { useWidgetBus } from '~/composables/useWidgetBus'
-import { useLinkLogs } from '~/composables/useLinkLogs'
+import { useWidgetBus } from '~/composables/links/useWidgetBus'
+import { useLinkLogs } from '~/composables/links/useLinkLogs'
 
 const props = defineProps<{ linkId: string; code: string }>()
 

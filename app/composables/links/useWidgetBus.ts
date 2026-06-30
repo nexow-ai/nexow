@@ -17,7 +17,7 @@
 // it instead of routing it back. This breaks the canonical A<->B mirror loop while
 // still letting a genuinely new value through.
 
-import { useLinks } from '~/composables/useLinks'
+import { useLinks } from '~/composables/links/useLinks'
 
 type Deliver = (topic: string, payload: unknown) => void
 type Feed = (from: 'A' | 'B', topic: string, payload: unknown) => void

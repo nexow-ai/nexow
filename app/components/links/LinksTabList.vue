@@ -2,8 +2,8 @@
 // The list view of the Links tab: the "new link" form (pick a sibling, one/two-way)
 // plus every Link touching this widget, each openable for editing. Reads the Links
 // store directly; opening or creating a link asks the parent to switch to the editor.
-import type { Widget } from '~/composables/useDashboards'
-import { useLinks } from '~/composables/useLinks'
+import type { Widget } from '~/composables/widgets/useDashboards'
+import { useLinks } from '~/composables/links/useLinks'
 import type { Link } from '~/utils/linkDb'
 
 const props = withDefaults(

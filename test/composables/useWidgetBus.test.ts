@@ -5,9 +5,9 @@ import type { Link } from '~/utils/linkDb'
 // The hub reads the reactive Links list from useLinks; control it directly so the
 // tests focus on routing + the echo-suppression loop guard.
 const links = ref<Link[]>([])
-vi.mock('~/composables/useLinks', () => ({ useLinks: () => ({ links }) }))
+vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => ({ links }) }))
 
-import { useWidgetBus } from '~/composables/useWidgetBus'
+import { useWidgetBus } from '~/composables/links/useWidgetBus'
 
 function mkLink(p: Partial<Link>): Link {
   return {

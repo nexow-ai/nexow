@@ -5,9 +5,9 @@
 // VersionHistory / WidgetLogPanel since a Link's history has the same shape as a
 // widget's. Generation hands control back to the host via the `generated` event.
 import { computed, ref, watch } from 'vue'
-import type { Widget } from '~/composables/useDashboards'
-import { useLinks } from '~/composables/useLinks'
-import { useLinkLogs } from '~/composables/useLinkLogs'
+import type { Widget } from '~/composables/widgets/useDashboards'
+import { useLinks } from '~/composables/links/useLinks'
+import { useLinkLogs } from '~/composables/links/useLinkLogs'
 import { getWidgetRecord } from '~/utils/widgetDb'
 import { activeLinkCode, type Link } from '~/utils/linkDb'
 

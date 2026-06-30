@@ -4,7 +4,7 @@
 // Also loads the Link store on mount so the routing hub (which reads the same
 // useState) has data to route with.
 import { computed, onMounted } from 'vue'
-import { useLinks } from '~/composables/useLinks'
+import { useLinks } from '~/composables/links/useLinks'
 import { activeLinkCode } from '~/utils/linkDb'
 
 const { links, load } = useLinks()

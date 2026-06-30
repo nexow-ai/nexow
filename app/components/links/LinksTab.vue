@@ -4,8 +4,8 @@
 // and owns the canvas "Link to…" prefill flow that opens straight into the editor.
 // An auto-created but never-described link is discarded when the editor is left.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Widget } from '~/composables/useDashboards'
-import { useLinks } from '~/composables/useLinks'
+import type { Widget } from '~/composables/widgets/useDashboards'
+import { useLinks } from '~/composables/links/useLinks'
 
 const props = withDefaults(
   defineProps<{
