@@ -1,20 +1,31 @@
-// Kraken (spot) REST proxy. Kraken serves no `Access-Control-Allow-Origin` for our
-// origin, so even keyless PUBLIC market data (OHLC) can't be read browser-direct —
-// it routes here as an unsigned GET. SIGNED endpoints (balance, positions, orders)
-// additionally need an HMAC-SHA512 `API-Sign` over the request body using the
-// secret key; the client forwards those with its own key + secret, which transit
-// this route but are never persisted server-side. See server/utils/kraken.ts for
-// the host + signer.
+// Kraken REST proxy — spot AND Futures (Kraken runs them as separate platforms
+// with different hosts and signing schemes; `market` selects which). Kraken serves
+// no usable `Access-Control-Allow-Origin` for our origin on either, so even keyless
+// market data (spot OHLC, Futures charts) can't be read browser-direct — it routes
+// here unsigned. SIGNED endpoints add the platform's signature over the request
+// using the secret key; the client forwards those with its own key + secret, which
+// transit this route but are never persisted server-side. See server/utils/kraken.ts
+// for the hosts + signers.
 //
-// Kraken always answers HTTP 200 and reports failures in an `error` array, so we
-// unwrap to `result` and turn a non-empty `error` into a thrown createError — every
-// caller then gets a rejected promise on failure, like the other connector proxies.
+// Spot answers HTTP 200 with failures in an `error[]` array; Futures answers with a
+// `result:'error'` body. Both are turned into a thrown createError so every caller
+// gets a rejected promise on failure, like the other connector proxies.
 
-import { KRAKEN_BASE_URL, krakenNonce, krakenSign } from '../../utils/kraken'
+import {
+  KRAKEN_BASE_URL,
+  krakenFuturesBaseUrl,
+  krakenFuturesSign,
+  krakenNonce,
+  krakenSign
+} from '../../utils/kraken'
 
 interface KrakenProxyBody {
   apiKey?: string
   secret?: string
+  /** 'spot' (default) or 'futures'. */
+  market?: 'spot' | 'futures'
+  /** Futures testnet selector ('demo' | 'live'); ignored for spot. */
+  environment?: 'demo' | 'live'
   path?: string
   query?: Record<string, string | number>
   method?: string
@@ -22,21 +33,35 @@ interface KrakenProxyBody {
   signed?: boolean
 }
 
-interface KrakenResponse {
+interface KrakenSpotResponse {
   error?: string[]
   result?: unknown
 }
 
+interface KrakenFuturesResponse {
+  result?: string
+  error?: string
+  errors?: { message?: string }[]
+  [k: string]: unknown
+}
+
+const ALLOWED_METHODS = ['GET', 'POST']
+
 export default defineEventHandler(async (event) => {
   const body = await readBody<KrakenProxyBody>(event)
+  return body?.market === 'futures' ? handleFutures(body) : handleSpot(body)
+})
+
+// ---------------------------------------------------------------------------
+// Spot — /0/public/ (unsigned GET) and /0/private/ (HMAC-SHA512 API-Sign POST).
+// ---------------------------------------------------------------------------
+
+async function handleSpot(body: KrakenProxyBody) {
   const apiKey = body?.apiKey?.trim()
   const secret = body?.secret?.trim()
   const path = body?.path ?? ''
   const signed = body?.signed !== false
 
-  // Private endpoints sign + need creds; public ones are read unsigned. Anything
-  // outside these namespaces (or a traversal attempt) is rejected before we call
-  // upstream.
   const isPrivate = path.startsWith('/0/private/')
   const isPublic = path.startsWith('/0/public/')
   if (!isPublic && !isPrivate) throw createError({ statusCode: 400, statusMessage: 'Invalid Kraken path' })
@@ -50,7 +75,7 @@ export default defineEventHandler(async (event) => {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(body?.query ?? {})) params.set(k, String(v))
 
-  let res: KrakenResponse
+  let res: KrakenSpotResponse
   try {
     if (signed) {
       // The signature binds to the exact body we POST (nonce included), so sign the
@@ -59,7 +84,7 @@ export default defineEventHandler(async (event) => {
       params.set('nonce', nonce)
       const postData = params.toString()
       const sign = krakenSign(path, postData, nonce, secret!)
-      res = await $fetch<KrakenResponse>(`${KRAKEN_BASE_URL}${path}`, {
+      res = await $fetch<KrakenSpotResponse>(`${KRAKEN_BASE_URL}${path}`, {
         method: 'POST',
         headers: {
           'API-Key': apiKey!,
@@ -70,11 +95,10 @@ export default defineEventHandler(async (event) => {
       })
     } else {
       const qs = params.toString()
-      res = await $fetch<KrakenResponse>(`${KRAKEN_BASE_URL}${path}${qs ? `?${qs}` : ''}`)
+      res = await $fetch<KrakenSpotResponse>(`${KRAKEN_BASE_URL}${path}${qs ? `?${qs}` : ''}`)
     }
   } catch (err: unknown) {
-    const e = err as { statusCode?: number; status?: number; message?: string }
-    throw createError({ statusCode: e.statusCode || e.status || 502, statusMessage: e.message || 'Kraken request failed' })
+    throw upstreamError(err, 'Kraken request failed')
   }
 
   if (res?.error?.length) {
@@ -82,4 +106,68 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: res.error.join('; ') })
   }
   return res?.result ?? {}
-})
+}
+
+// ---------------------------------------------------------------------------
+// Futures — /api/charts/v1/ + /derivatives/api/v3/ (Authent header on private).
+// ---------------------------------------------------------------------------
+
+async function handleFutures(body: KrakenProxyBody) {
+  const apiKey = body?.apiKey?.trim()
+  const secret = body?.secret?.trim()
+  const path = body?.path ?? ''
+  const method = (body?.method ?? 'GET').toUpperCase()
+  const signed = body?.signed !== false
+
+  const isCharts = path.startsWith('/api/charts/v1/')
+  const isDeriv = path.startsWith('/derivatives/api/v3/')
+  if (!isCharts && !isDeriv) throw createError({ statusCode: 400, statusMessage: 'Invalid Kraken Futures path' })
+  if (path.includes('..')) throw createError({ statusCode: 400, statusMessage: 'Invalid Kraken Futures path' })
+  if (!ALLOWED_METHODS.includes(method)) {
+    throw createError({ statusCode: 400, statusMessage: `Unsupported method ${method}` })
+  }
+  if (signed) {
+    if (!isDeriv) throw createError({ statusCode: 400, statusMessage: 'Signed Kraken Futures calls must target /derivatives/api/v3/' })
+    if (!apiKey) throw createError({ statusCode: 400, statusMessage: 'Missing Kraken API key' })
+    if (!secret) throw createError({ statusCode: 400, statusMessage: 'Missing Kraken secret key' })
+  }
+
+  const base = krakenFuturesBaseUrl(body?.environment)
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(body?.query ?? {})) params.set(k, String(v))
+  const postData = params.toString()
+
+  let res: KrakenFuturesResponse
+  try {
+    if (signed) {
+      // Authent signs `postData + nonce + endpointPath` (endpoint sans /derivatives,
+      // nonce NOT in postData). Send params in the query string (GET) or body (POST);
+      // either way the signed string is `postData`.
+      const nonce = krakenNonce()
+      const sign = krakenFuturesSign(path, postData, nonce, secret!)
+      const headers: Record<string, string> = { APIKey: apiKey!, Nonce: nonce, Authent: sign }
+      if (method === 'POST') {
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+        res = await $fetch<KrakenFuturesResponse>(`${base}${path}`, { method: 'POST', headers, body: postData })
+      } else {
+        res = await $fetch<KrakenFuturesResponse>(`${base}${path}${postData ? `?${postData}` : ''}`, { headers })
+      }
+    } else {
+      res = await $fetch<KrakenFuturesResponse>(`${base}${path}${postData ? `?${postData}` : ''}`)
+    }
+  } catch (err: unknown) {
+    throw upstreamError(err, 'Kraken Futures request failed')
+  }
+
+  if (res?.result === 'error' || res?.error || res?.errors?.length) {
+    const msg = res.error || res.errors?.map((e) => e.message).filter(Boolean).join('; ') || 'Kraken Futures error'
+    throw createError({ statusCode: 400, statusMessage: msg })
+  }
+  return res
+}
+
+/** Map an upstream $fetch failure to a createError, preferring the upstream status. */
+function upstreamError(err: unknown, fallback: string) {
+  const e = err as { statusCode?: number; status?: number; statusMessage?: string; message?: string }
+  return createError({ statusCode: e.statusCode || e.status || 502, statusMessage: e.statusMessage || e.message || fallback })
+}

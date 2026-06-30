@@ -94,3 +94,52 @@ describe('POST /api/connectors/kraken', () => {
     await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: 'EAPI:Invalid key' })
   })
 })
+
+describe('POST /api/connectors/kraken (futures)', () => {
+  it('reads public charts unsigned via GET on the live host', async () => {
+    bodyToReturn = { market: 'futures', path: '/api/charts/v1/trade/PF_XBTUSD/1h', query: { from: 1, to: 2 }, signed: false }
+    fetchMock.mockResolvedValue({ candles: [{ time: 1000 }] })
+
+    const res = await handler(fakeEvent())
+    expect(res).toEqual({ candles: [{ time: 1000 }] })
+
+    const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, unknown> | undefined]
+    expect(url).toBe('https://futures.kraken.com/api/charts/v1/trade/PF_XBTUSD/1h?from=1&to=2')
+    expect(opts).toBeUndefined()
+  })
+
+  it('signs a private POST with APIKey/Nonce/Authent headers and routes demo to the demo host', async () => {
+    bodyToReturn = {
+      market: 'futures',
+      environment: 'demo',
+      apiKey: '  fk  ',
+      secret: 'c2VjcmV0',
+      path: '/derivatives/api/v3/sendorder',
+      method: 'POST',
+      query: { orderType: 'mkt', symbol: 'PF_XBTUSD', side: 'buy', size: 1 }
+    }
+    fetchMock.mockResolvedValue({ result: 'success', sendStatus: { order_id: 'x' } })
+
+    await handler(fakeEvent())
+    const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(url).toBe('https://demo-futures.kraken.com/derivatives/api/v3/sendorder')
+    expect(opts.method).toBe('POST')
+    expect(String(opts.body)).toBe('orderType=mkt&symbol=PF_XBTUSD&side=buy&size=1')
+    const headers = opts.headers as Record<string, string>
+    expect(headers.APIKey).toBe('fk') // trimmed
+    expect(headers.Nonce).toMatch(/^\d+$/)
+    expect(headers.Authent).toMatch(/.+/)
+  })
+
+  it('rejects a signed futures call outside /derivatives and maps result:error', async () => {
+    bodyToReturn = { market: 'futures', apiKey: 'k', secret: 'c2VjcmV0', path: '/api/charts/v1/trade/PF_XBTUSD/1h' }
+    await expect(handler(fakeEvent())).rejects.toMatchObject({
+      statusCode: 400,
+      statusMessage: 'Signed Kraken Futures calls must target /derivatives/api/v3/'
+    })
+
+    bodyToReturn = { market: 'futures', apiKey: 'k', secret: 'c2VjcmV0', path: '/derivatives/api/v3/accounts' }
+    fetchMock.mockResolvedValue({ result: 'error', error: 'apiLimitExceeded' })
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: 'apiLimitExceeded' })
+  })
+})

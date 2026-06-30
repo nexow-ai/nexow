@@ -21,9 +21,11 @@ export const KRAKEN_API_HOST = 'api.kraken.com'
 export const KRAKEN_BASE_URL = `https://${KRAKEN_API_HOST}`
 
 /** Futures REST host. Kraken Futures has a separate `demo` (testnet) network with
- *  its own keys; spot has no demo. */
+ *  its own keys; spot has no demo. Accepts either the raw 'demo' selector or the
+ *  normalized 'practice' env the connection stores. */
 export function krakenFuturesBaseUrl(environment?: string): string {
-  return environment === 'demo' ? 'https://demo-futures.kraken.com' : 'https://futures.kraken.com'
+  const demo = environment === 'demo' || environment === 'practice'
+  return demo ? 'https://demo-futures.kraken.com' : 'https://futures.kraken.com'
 }
 
 // Strictly-increasing nonce, even when two calls land in the same millisecond.

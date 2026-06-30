@@ -2,7 +2,10 @@
 
 Local reference for the Kraken spot API used in Nexow: candles, account balances
 and trading. Derived from the official documentation and cleaned for offline use.
-Kraken Futures (dated + perpetual) is a separate API and is **not yet** wired up.
+Kraken **Futures** (perpetual + dated) is a separate platform with its own host,
+symbols and signing — see `kraken/futures/KRAKEN_FUTURES.md`. Data is routed by
+symbol: a Futures-prefixed symbol (`PI_`/`PF_`/`FI_`/`FF_`) uses the Futures path,
+everything else is spot.
 
 ## API surface
 
