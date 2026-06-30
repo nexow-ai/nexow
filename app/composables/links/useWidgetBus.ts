@@ -27,6 +27,15 @@ const bridges = new Map<string, Deliver>()
 const linkRuntimes = new Map<string, Feed>()
 
 // Echo cancellation: widgetId -> topic -> { hash, time }.
+//
+// Known limitations of this value-based scheme (acceptable for the mirror cases it
+// targets; documented so they aren't mistaken for bugs):
+//  - Single slot per (widgetId, topic): if one widget is fed the same topic by two
+//    bidirectional links, the second delivery overwrites the first's record, so
+//    only one bounce is suppressed.
+//  - A genuine user re-emit of the *identical* topic+value within the window right
+//    after a delivery is indistinguishable from an echo and is dropped. Because the
+//    record is consumed on match, this only affects the single immediate re-emit.
 const echo = new Map<string, Map<string, { hash: string; time: number }>>()
 const ECHO_WINDOW_MS = 2000
 
@@ -39,8 +48,10 @@ function hashOf(payload: unknown): string {
 }
 
 function now(): number {
-  // Date.now is fine in the browser; the hub is client-only.
-  return typeof performance !== 'undefined' ? performance.now() : 0
+  // Date.now is fine in the browser; the hub is client-only. The fallback must be
+  // a real clock (not 0) or every record would read as "fresh" forever and drop
+  // all repeats.
+  return typeof performance !== 'undefined' ? performance.now() : Date.now()
 }
 
 function recordEcho(widgetId: string, topic: string, payload: unknown) {
