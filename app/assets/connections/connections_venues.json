@@ -1156,11 +1156,30 @@
         "bond"
       ],
       "notes": "Global macro and financial data API — economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "trading-economics.jpeg",
-      "docs": [],
+      "docs": [
+        "trading-economics/TRADING-ECONOMICS.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://tradingeconomics.com/api/",
+          "label": "Get a Trading Economics API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.tradingeconomics.com/",
+          "label": "Official Trading Economics API documentation"
+        }
+      },
       "auth": {
-        "fields": []
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API Key",
+            "type": "password",
+            "placeholder": "Paste your Trading Economics API key (client:secret)"
+          }
+        ]
       },
       "trading": false
     },
@@ -1178,12 +1197,65 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Relational SQL database — persist signals, store backtest results, or query your own tables from a widget.",
-      "status": "coming_soon",
+      "notes": "Relational SQL database — read your own signals, backtest results, or tables from a widget. Read-only.",
+      "status": "available",
       "logo": "postgres.png",
-      "docs": [],
+      "docs": [
+        "postgres/POSTGRES.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.postgresql.org/docs/current/",
+          "label": "PostgreSQL documentation"
+        }
+      },
       "auth": {
-        "fields": []
+        "fields": [
+          {
+            "key": "host",
+            "label": "Host",
+            "type": "text",
+            "placeholder": "localhost",
+            "value": "localhost"
+          },
+          {
+            "key": "port",
+            "label": "Port",
+            "type": "text",
+            "placeholder": "5432",
+            "value": "5432"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "postgres"
+          },
+          {
+            "key": "user",
+            "label": "User",
+            "type": "text",
+            "placeholder": "postgres",
+            "value": "postgres"
+          },
+          {
+            "key": "sslmode",
+            "label": "SSL mode",
+            "type": "select",
+            "value": "disable",
+            "options": [
+              { "label": "Disable (local)", "value": "disable" },
+              { "label": "Require (cloud)", "value": "require" },
+              { "label": "Verify full", "value": "verify-full" }
+            ]
+          },
+          {
+            "key": "apiKey",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Database password"
+          }
+        ]
       }
     },
     {
@@ -1201,11 +1273,47 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Columnar OLAP database — store and query large tick/bar history at speed.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "clickhouse.svg",
-      "docs": [],
+      "docs": [
+        "clickhouse/CLICKHOUSE.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://clickhouse.com/docs/en/interfaces/http",
+          "label": "ClickHouse HTTP interface"
+        }
+      },
       "auth": {
-        "fields": []
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "HTTP endpoint",
+            "type": "text",
+            "placeholder": "https://your-instance.clickhouse.cloud:8443"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "default",
+            "value": "default",
+            "optional": true
+          },
+          {
+            "key": "username",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "default",
+            "value": "default"
+          },
+          {
+            "key": "apiKey",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Database password"
+          }
+        ]
       }
     },
     {

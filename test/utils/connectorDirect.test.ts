@@ -38,7 +38,7 @@ describe('useConnectorDirect.directStatus', () => {
   const { supportsDirect, directStatus, directBlockedReason } = useConnectorDirect()
 
   it('reports a working toggle for CORS-friendly venues', () => {
-    for (const id of ['oanda', 'alpaca', 'alpha_vantage', 'intrinio', 'polygon_io']) {
+    for (const id of ['oanda', 'alpaca', 'alpha_vantage', 'intrinio', 'polygon_io', 'trading_economics']) {
       expect(directStatus(id)).toBe('available')
       expect(supportsDirect(id)).toBe(true)
     }
@@ -66,7 +66,7 @@ describe('useConnectorDirect.directStatus', () => {
 
   it('reports no toggle for coming-soon venues with no adapter', () => {
     // A not-yet-connectable venue is in neither map, so it shows no toggle at all.
-    expect(directStatus('trading_economics')).toBe('none')
-    expect(directBlockedReason('trading_economics')).toBeUndefined()
+    expect(directStatus('qdrant')).toBe('none')
+    expect(directBlockedReason('qdrant')).toBeUndefined()
   })
 })

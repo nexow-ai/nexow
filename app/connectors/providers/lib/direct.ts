@@ -13,7 +13,7 @@
  *  `nexow:<key>-direct`. Venues that can't (or shouldn't) go direct are absent
  *  here; the ones that still surface a locked-off toggle with a plain-language
  *  reason — for transparency — live in DIRECT_BLOCKED_VENUES below. */
-export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', polygon_io: 'polygon' } as const
+export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', polygon_io: 'polygon', trading_economics: 'te' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
 /** Venues that are DELIBERATELY proxy-only and surface a DISABLED direct toggle
@@ -104,8 +104,19 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  user's RSA private key, and signing in the browser would need that raw key in
  *  browser-reachable JS. So every call — public market data and signed
  *  account/trading alike — routes through the proxy. Shown locked-off (not hidden)
- *  with that explanation, like the venues above. */
+ *  with that explanation, like the venues above.
+ *
+ *  ClickHouse is FULLY proxy-only too, as a database connector: (1) CORS — a
+ *  self-hosted ClickHouse HTTP endpoint sends no `Access-Control-Allow-Origin` for
+ *  our origin, so the browser can't query it directly; (2) the Nexow server is also
+ *  the authoritative READ-ONLY boundary — it rejects writes and caps the result set
+ *  before forwarding the SQL, which can't be enforced from browser-reachable JS. So
+ *  every query routes through the proxy, which keeps the DB password off the wire to
+ *  anyone but the user's database. Shown locked-off (not hidden), like the venues
+ *  above. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
+  clickhouse: 'connectors.detail.directBlockedClickhouse',
+  postgres: 'connectors.detail.directBlockedPostgres',
   coinbase: 'connectors.detail.directBlockedCoinbase',
   kalshi: 'connectors.detail.directBlockedKalshi',
   kraken: 'connectors.detail.directBlockedKraken',
