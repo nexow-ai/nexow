@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { useOverlayContextMenu, useScopedOverlayContextMenu } from '~/composables/useOverlayContextMenu'
+import { useOverlayContextMenu, useScopedOverlayContextMenu } from '~/composables/ui-chrome/useOverlayContextMenu'
 
 describe('useOverlayContextMenu', () => {
   beforeEach(async () => {

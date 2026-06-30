@@ -7,7 +7,7 @@
 // Use it as a v-model: the (trimmed, non-empty) committed value is emitted via
 // update:modelValue. A parent can also call `start()` via a template ref to begin
 // editing from an external "rename" button.
-import { useInlineRename } from '~/composables/useInlineRename'
+import { useInlineRename } from '~/composables/ui-chrome/useInlineRename'
 
 const props = withDefaults(
   defineProps<{
