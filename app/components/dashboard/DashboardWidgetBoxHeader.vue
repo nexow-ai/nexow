@@ -3,7 +3,7 @@
 // controls (edit/show toggle, maximize, lock/remove). Collapses to zero height
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
-import { useShortcutConfig } from '~/composables/useShortcutConfig'
+import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 
 defineProps<{
   title: string
