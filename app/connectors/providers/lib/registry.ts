@@ -9,16 +9,21 @@
 import type { MarketProvider } from './types'
 import { oanda } from '../oanda'
 import { fxcm } from '../fxcm'
+import { lmax } from '../lmax'
+import { lmaxDigital } from '../lmax-digital'
 import { alpaca } from '../alpaca'
 import { alphaVantage } from '../alpha-vantage'
 import { binance } from '../binance'
 import { coinbase } from '../coinbase'
+import { kraken } from '../kraken'
 import { bitmex } from '../bitmex'
+import { deribit } from '../deribit'
 import { interactiveBrokers } from '../interactive-brokers'
 import { intrinio } from '../intrinio'
+import { iqfeed } from '../iqfeed'
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, alpaca, alpha_vantage: alphaVantage, binance, coinbase, bitmex, interactive_brokers: interactiveBrokers, intrinio }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, alpaca, alphaVantage, binance, coinbase, bitmex, interactiveBrokers, intrinio]
+export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, lmax, lmax_digital: lmaxDigital, alpaca, alpha_vantage: alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactive_brokers: interactiveBrokers, intrinio, iqfeed }
+export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, lmax, lmaxDigital, alpaca, alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactiveBrokers, intrinio, iqfeed]
 
 /** Resolve which provider a data request targets when none is specified. */
 export function defaultProviderFor(symbol: string): string {
