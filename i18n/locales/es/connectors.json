@@ -29,7 +29,7 @@
       "connectedOnly": "Solo conectados",
       "beta": "BETA",
       "comingSoon": "Próximamente",
-      "accounts": "{count} conectados",
+      "accounts": "{count} conexión | {count} conexiones",
       "noResults": "Ninguna plataforma coincide con estos filtros.",
       "venueTypes": {
         "broker": "Broker",

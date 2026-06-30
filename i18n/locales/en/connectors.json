@@ -29,7 +29,7 @@
       "connectedOnly": "Connected only",
       "beta": "BETA",
       "comingSoon": "Coming soon",
-      "accounts": "{count} connected",
+      "accounts": "{count} connection | {count} connections",
       "noResults": "No venues match these filters.",
       "venueTypes": {
         "broker": "Broker",
