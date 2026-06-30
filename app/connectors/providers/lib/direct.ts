@@ -13,7 +13,7 @@
  *  `nexow:<key>-direct`. Venues that can't (or shouldn't) go direct are absent
  *  here; the ones that still surface a locked-off toggle with a plain-language
  *  reason — for transparency — live in DIRECT_BLOCKED_VENUES below. */
-export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio' } as const
+export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', polygon_io: 'polygon' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
 /** Venues that are DELIBERATELY proxy-only and surface a DISABLED direct toggle
@@ -78,16 +78,46 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  IQFeed (DTN) is "local" exactly like Interactive Brokers: market data comes
  *  from DTN's IQConnect client running on the user's OWN machine, over raw TCP
  *  sockets on loopback. The browser can't open raw sockets, so calls hop through
- *  the Nexow server to the local IQConnect port. Locked-off + reassuring, like IB. */
+ *  the Nexow server to the local IQConnect port. Locked-off + reassuring, like IB.
+ *
+ *  TradeStation is proxy-only for the SAME reason as Deribit: its REST API *is*
+ *  CORS-friendly, but auth is OAuth2 — a long-lived refresh token (+ client
+ *  id/secret) is exchanged for a short-lived access token. Doing that exchange
+ *  server-side keeps the refresh token and secret from being held in the browser
+ *  to mint a token on every call. Unlike Deribit there is no keyless public market
+ *  data either (TradeStation gates bars behind the same OAuth), so EVERY call —
+ *  charts included — routes through the proxy. Shown locked-off (not hidden) with
+ *  that explanation, like the venues above.
+ *
+ *  LMAX (Exchange + Digital) is the same PARTLY-direct shape as Binance/Coinbase.
+ *  Its live market data already streams browser-direct over the public Data API
+ *  WebSocket (no key, no proxy — see the lmax adapter's `subscribe`). What stays on
+ *  the proxy are the KEYED Account-API calls (trading + account): LMAX auth
+ *  HMAC-signs an /v1/authenticate challenge with your API secret to mint a bearer
+ *  token, and doing that signing server-side keeps the raw secret out of browser JS.
+ *  Both venues share one reason. Shown locked-off (not hidden), like the venues above.
+ *
+ *  Kalshi is FULLY proxy-only — no browser-direct path even for charts, for two
+ *  compounding reasons: (1) CORS — Kalshi's REST sends no
+ *  `Access-Control-Allow-Origin` for our origin, so even keyless candle history
+ *  can't be read direct; (2) Security — every private call is signed with the
+ *  user's RSA private key, and signing in the browser would need that raw key in
+ *  browser-reachable JS. So every call — public market data and signed
+ *  account/trading alike — routes through the proxy. Shown locked-off (not hidden)
+ *  with that explanation, like the venues above. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   coinbase: 'connectors.detail.directBlockedCoinbase',
+  kalshi: 'connectors.detail.directBlockedKalshi',
   kraken: 'connectors.detail.directBlockedKraken',
   bitmex: 'connectors.detail.directBlockedBitmex',
   fxcm: 'connectors.detail.directBlockedFxcm',
   binance: 'connectors.detail.directBlockedBinance',
   deribit: 'connectors.detail.directBlockedDeribit',
+  lmax: 'connectors.detail.directBlockedLmax',
+  lmax_digital: 'connectors.detail.directBlockedLmax',
   interactive_brokers: 'connectors.detail.directBlockedIb',
-  iqfeed: 'connectors.detail.directBlockedIqfeed'
+  iqfeed: 'connectors.detail.directBlockedIqfeed',
+  tradestation: 'connectors.detail.directBlockedTradestation'
 }
 
 /** The subset of DIRECT_BLOCKED_VENUES whose locked-off toggle is REASSURING, not

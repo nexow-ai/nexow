@@ -38,7 +38,7 @@ describe('useConnectorDirect.directStatus', () => {
   const { supportsDirect, directStatus, directBlockedReason } = useConnectorDirect()
 
   it('reports a working toggle for CORS-friendly venues', () => {
-    for (const id of ['oanda', 'alpaca', 'alpha_vantage', 'intrinio']) {
+    for (const id of ['oanda', 'alpaca', 'alpha_vantage', 'intrinio', 'polygon_io']) {
       expect(directStatus(id)).toBe('available')
       expect(supportsDirect(id)).toBe(true)
     }
