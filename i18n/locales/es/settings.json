@@ -131,6 +131,12 @@
         "title": "Idioma",
         "hint": "Cambia el idioma de la aplicación. Pronto habrá más idiomas."
       },
+      "install": {
+        "title": "Instalar aplicación",
+        "hint": "Instala Nexow en tu dispositivo para acceder rápido desde la pantalla de inicio o la barra de tareas.",
+        "button": "Instalar",
+        "installed": "Nexow está instalado en este dispositivo."
+      },
       "ai": {
         "title": "Proveedor de IA",
         "modePrivate": "Privado — tu clave de API",

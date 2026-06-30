@@ -99,6 +99,9 @@ async function test() {
       </div>
     </section>
 
+    <!-- Install PWA -->
+    <SettingsInstall />
+
     <!-- AI provider -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.ai.title') }}</div>
