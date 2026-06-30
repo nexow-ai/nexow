@@ -4,7 +4,7 @@ import { localeFiles } from './i18n/locale-manifest'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n'],
+  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n', '@vite-pwa/nuxt'],
   css: ['~/assets/css/main.css'],
   // Path-prefixed component names: the folder a component lives in becomes part
   // of its auto-import name (e.g. components/ui/SegmentedControl.vue ->
@@ -66,14 +66,49 @@ export default defineNuxtConfig({
   },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
+  pwa: {
+    registerType: 'autoUpdate',
+    includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+    manifest: {
+      name: 'Nexow — Dashboards',
+      short_name: 'Nexow',
+      description: 'Build and share live crypto dashboards with customizable widgets.',
+      theme_color: '#6366f1',
+      background_color: '#ffffff',
+      display: 'standalone',
+      start_url: '/',
+      icons: [
+        { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      ]
+    },
+    workbox: {
+      // SPA shell + precached build assets; API routes stay network-first.
+      navigateFallback: '/',
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
+    },
+    client: {
+      installPrompt: true,
+      periodicSyncForUpdates: 3600
+    },
+    devOptions: {
+      // Enable temporarily when testing install/offline in `bun run dev`.
+      enabled: false,
+      type: 'module'
+    }
+  },
   app: {
     head: {
       title: 'Nexow — Dashboards',
       link: [
-        { rel: 'icon', type: 'image/png', href: '/favicon.png' }
+        { rel: 'icon', type: 'image/png', href: '/favicon.png' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
       meta: [
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' }
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
+        { name: 'theme-color', content: '#6366f1' }
       ]
     }
   },
