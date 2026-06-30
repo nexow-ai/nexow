@@ -107,9 +107,31 @@ async function onAdd() {
 
 <template>
   <div class="flex flex-col gap-3">
+    <!-- Cover banner (wide brand mark) -->
+    <div v-if="venue.bannerLogoUrl" class="-mx-2 -mt-2 overflow-hidden">
+      <div class="relative h-28 bg-[#001328]">
+        <img
+          :src="venue.bannerLogoUrl"
+          :alt="venue.name"
+          class="size-full object-contain object-left px-3"
+        >
+        <UButton
+          icon="i-lucide-chevron-left"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          class="absolute left-1.5 top-1.5 bg-black/25 text-white hover:bg-black/40"
+          :aria-label="$t('connectors.detail.close')"
+          @click="$emit('back')"
+        />
+      </div>
+    </div>
+
     <!-- Back + identity -->
     <div class="flex items-center gap-2">
       <UButton
+        v-if="!venue.bannerLogoUrl"
         icon="i-lucide-chevron-left"
         color="neutral"
         variant="ghost"
@@ -120,9 +142,17 @@ async function onAdd() {
       />
       <div
         class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md"
-        :class="venue.logoUrl ? 'bg-white' : 'bg-elevated'"
+        :class="venue.logoUrl
+          ? venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
+          : 'bg-elevated'"
       >
-        <img v-if="venue.logoUrl" :src="venue.logoUrl" :alt="venue.name" class="size-full object-contain p-1">
+        <img
+          v-if="venue.logoUrl"
+          :src="venue.logoUrl"
+          :alt="venue.name"
+          class="size-full"
+          :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
+        >
         <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
       </div>
       <div class="min-w-0">
@@ -272,6 +302,17 @@ async function onAdd() {
           />
         </template>
 
+        <a
+          v-if="venue.links?.apiKey"
+          :href="venue.links.apiKey.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex w-fit items-center gap-1 text-[11px] text-primary hover:underline"
+        >
+          {{ venue.links.apiKey.label }}
+          <UIcon name="i-lucide-external-link" class="size-3 shrink-0" />
+        </a>
+
         <USelect
           v-if="envItems.length"
           v-model="environment"
@@ -345,11 +386,26 @@ async function onAdd() {
     </template>
 
     <!-- Documentation -->
-    <div v-if="docText" class="border-t border-default pt-2">
-      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-        {{ $t('connectors.detail.documentation') }}
-      </span>
-      <ConnectionsMarkdownView :source="docText" class="mt-1" />
+    <div v-if="docText || venue.links?.officialDocs" class="border-t border-default pt-2">
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-0.5">
+        <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">
+          {{ $t('connectors.detail.documentation') }}
+        </span>
+        <a
+          v-if="venue.links?.officialDocs"
+          :href="venue.links.officialDocs.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+        >
+          {{ venue.links.officialDocs.label }}
+          <UIcon name="i-lucide-external-link" class="size-3 shrink-0" />
+        </a>
+      </div>
+      <ConnectionsMarkdownView v-if="docText" :source="docText" class="mt-1" />
+      <p v-else-if="!venue.links?.officialDocs" class="mt-1 px-0.5 text-[11px] text-dimmed">
+        {{ $t('connectors.detail.noDocs') }}
+      </p>
     </div>
   </div>
 </template>

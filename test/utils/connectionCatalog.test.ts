@@ -27,6 +27,15 @@ describe('connectionCatalog', () => {
     expect(alpaca?.capabilities).toEqual(['trading'])
   })
 
+  it('resolves nested icon and banner logos for OANDA', () => {
+    const oanda = getVenue('oanda')
+    expect(oanda?.logoUrl).toMatch(/oanda-icon/)
+    expect(oanda?.bannerLogoUrl).toMatch(/oanda-logo/)
+    expect(oanda?.logoFit).toBe('cover')
+    expect(oanda?.links?.apiKey?.url).toContain('oanda.com')
+    expect(oanda?.links?.officialDocs?.url).toContain('developer.oanda.com')
+  })
+
   it('flags available-but-untested venues as beta, keeping Alpaca/OANDA stable', () => {
     // The two end-to-end-tested venues keep the plain "Available" badge.
     expect(getVenue('alpaca')?.beta).toBe(false)

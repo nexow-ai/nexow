@@ -26,9 +26,17 @@ const isConnected = computed(() => props.connectionCount > 0)
          dark-on-transparent logos stay legible in dark mode. -->
     <div
       class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md"
-      :class="venue.logoUrl ? 'bg-white' : 'bg-elevated'"
+      :class="venue.logoUrl
+        ? venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
+        : 'bg-elevated'"
     >
-      <img v-if="venue.logoUrl" :src="venue.logoUrl" :alt="venue.name" class="size-full object-contain p-1">
+      <img
+        v-if="venue.logoUrl"
+        :src="venue.logoUrl"
+        :alt="venue.name"
+        class="size-full"
+        :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
+      >
       <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
     </div>
 

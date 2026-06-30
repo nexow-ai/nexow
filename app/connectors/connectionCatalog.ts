@@ -37,6 +37,20 @@ export type VenueKind = 'market' | 'db'
 /** The high-level "what can I do here" facet. */
 export type Capability = 'data' | 'trading' | 'db'
 
+/** External link surfaced in the venue detail UI (label + URL from JSON). */
+export interface VenueLink {
+  url: string
+  label: string
+}
+
+/** Optional outbound links for a venue — all labels and URLs come from JSON. */
+export interface VenueLinks {
+  /** Shown in the add-connection form (e.g. provider portal to create an API key). */
+  apiKey?: VenueLink
+  /** Shown in the documentation section header. */
+  officialDocs?: VenueLink
+}
+
 /** A venue exactly as authored in connections_venues.json. */
 export interface RawVenue {
   id: string
@@ -52,8 +66,15 @@ export interface RawVenue {
   notes?: string
   instrument_types_notes?: string
   status: 'available' | 'coming_soon'
+  /** List / avatar logo path under assets/connections/logos/ (flat or nested). */
   logo: string | null
+  /** Optional wide cover image for the venue detail sidebar header. */
+  bannerLogo?: string | null
+  /** How the list/avatar logo fills its tile — `cover` for square brand icons. */
+  logoFit?: 'cover' | 'contain'
   docs: string[]
+  /** Outbound links for the detail sidebar (API key portal, official docs, …). */
+  links?: VenueLinks
   /** What a market connection can do. Absent for db connectors. */
   scope?: ConnectionScope
   auth: VenueAuth
@@ -65,6 +86,8 @@ export interface CatalogVenue extends RawVenue {
   /** Derived high-level capabilities, for the capability filter. */
   capabilities: Capability[]
   logoUrl: string | null
+  bannerLogoUrl: string | null
+  logoFit: 'cover' | 'contain'
   /** Connectable now: declared available AND a registry adapter exists. */
   available: boolean
   /** Connectable but not yet hands-on tested end-to-end — shown with a BETA badge.
@@ -154,18 +177,26 @@ export interface InstrumentType {
 }
 
 // Logo assets are bundled by Vite; the glob hands back hashed URLs keyed by file
-// path. We map basename -> url so the JSON can reference logos by filename and
-// missing logos resolve to null (the UI shows a monogram placeholder).
-const logoUrls = import.meta.glob('../assets/connections/logos/*.{png,svg,jpg,jpeg}', {
+// path. We map relative path (and basename as fallback) -> url so the JSON can
+// reference logos by filename or nested path; missing logos resolve to null.
+const logoUrls = import.meta.glob('../assets/connections/logos/**/*.{png,svg,jpg,jpeg}', {
   eager: true,
   query: '?url',
   import: 'default'
 }) as Record<string, string>
 
+const logoByPath: Record<string, string> = {}
 const logoByFile: Record<string, string> = {}
 for (const [path, url] of Object.entries(logoUrls)) {
+  const rel = path.slice(path.indexOf('logos/') + 'logos/'.length)
+  logoByPath[rel] = url
   const file = path.split('/').pop()
   if (file) logoByFile[file] = url
+}
+
+function resolveLogoUrl(file: string | null | undefined): string | null {
+  if (!file) return null
+  return logoByPath[file] ?? logoByFile[file] ?? null
 }
 
 const rawVenues = (venuesData as { venues: RawVenue[] }).venues
@@ -175,7 +206,9 @@ const catalog: CatalogVenue[] = rawVenues
     ...v,
     kind: v.kind ?? 'market',
     capabilities: deriveCapabilities(v),
-    logoUrl: v.logo ? (logoByFile[v.logo] ?? null) : null,
+    logoUrl: resolveLogoUrl(v.logo),
+    bannerLogoUrl: resolveLogoUrl(v.bannerLogo),
+    logoFit: v.logoFit ?? 'contain',
     available: v.status === 'available' && !!PROVIDERS[v.id],
     beta: v.status === 'available' && !!PROVIDERS[v.id] && !STABLE_VENUE_IDS.has(v.id)
   }))

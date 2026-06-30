@@ -3,8 +3,11 @@
     "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes × instrument_types + venue_type/access/region/connectivity) for filtering, plus connection metadata: status (available|coming_soon), logo filename, summary docs path(s), scope, and a declarative auth spec.",
     "fields": {
       "status": "'available' (a registry adapter exists and it is connectable) or 'coming_soon' (browsable only).",
-      "logo": "Filename under assets/connections/logos/, or null (UI shows a monogram placeholder).",
+      "logo": "Path under assets/connections/logos/ (flat or nested), or null (UI shows a monogram placeholder).",
+      "bannerLogo": "Optional wide cover image for the venue detail header.",
+      "logoFit": "'cover' | 'contain' — how the list/avatar logo fills its tile.",
       "docs": "Path(s) under assets/connections/docs/ to a short summary doc; the first is used as the codegen brief.",
+      "links": "Optional outbound links: apiKey (add-connection form), officialDocs (documentation header). Each has url + label.",
       "scope": "'data' | 'trading' | 'both' — what a connection to this venue can do.",
       "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool)."
     }
@@ -92,8 +95,20 @@
       "instrument_types": ["spot", "cfd"],
       "notes": "FX spot plus CFDs on indices/commodities/bonds. High rate limits; strong for FX quants.",
       "status": "available",
-      "logo": "oanda.png",
+      "logo": "oanda/oanda-icon.png",
+      "bannerLogo": "oanda/oanda-logo.png",
+      "logoFit": "cover",
       "docs": ["oanda/OANDA.md"],
+      "links": {
+        "apiKey": {
+          "url": "https://www.oanda.com/account/tpa/personal_token",
+          "label": "Get your API token"
+        },
+        "officialDocs": {
+          "url": "https://developer.oanda.com/rest-live-v20/",
+          "label": "Official OANDA v20 documentation"
+        }
+      },
       "scope": "both",
       "auth": {
         "fields": [
