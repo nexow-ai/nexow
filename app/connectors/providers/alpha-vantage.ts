@@ -7,9 +7,9 @@
 // `ACAO: *` and the call is a plain GET with the key as a query param and NO
 // custom headers, so it's a "simple" request with no CORS preflight at all.
 
-import type { Candle, DataParams } from '~/utils/widgetContract'
-import { toCandle } from '~/utils/num'
-import { pollingSubscribe } from '~/utils/pollingSubscribe'
+import type { Candle, DataParams } from '~/connectors/contract'
+import { toCandle } from '~/connectors/candles'
+import { pollingSubscribe } from '~/connectors/providers/lib/poll'
 import { connectorDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 

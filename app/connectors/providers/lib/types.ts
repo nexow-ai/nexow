@@ -17,7 +17,7 @@ import type {
   OrderResult,
   Position,
   ProviderSpec
-} from '~/utils/widgetContract'
+} from '~/connectors/contract'
 import type { ConnectionAccount, ConnectionScope } from '~/connectors/connectionTypes'
 
 /** What a venue's `validate` resolves: the normalized environment plus every

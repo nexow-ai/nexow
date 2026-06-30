@@ -22,10 +22,11 @@ import type {
   OrderParams,
   OrderResult,
   Position
-} from '~/utils/widgetContract'
+} from '~/connectors/contract'
 import type { ConnectionAccount } from '~/connectors/connectionTypes'
-import { num, numOr, toCandle } from '~/utils/num'
-import { pollingSubscribe } from '~/utils/pollingSubscribe'
+import { num, numOr } from '~/utils/num'
+import { toCandle } from '~/connectors/candles'
+import { pollingSubscribe } from '~/connectors/providers/lib/poll'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** Default Client Portal Gateway base when a connection somehow stored none. */

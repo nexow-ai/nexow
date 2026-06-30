@@ -12,10 +12,11 @@
 //   - Amounts are expressed in LOTS of 1K base units. We map the contract's signed
 //     `units` to/from thousands (amountK), so units=10000 means 10K (amount=10).
 
-import type { AccountSummary, Candle, DataParams, OrderResult, Position } from '~/utils/widgetContract'
+import type { AccountSummary, Candle, DataParams, OrderResult, Position } from '~/connectors/contract'
 import type { ConnectionAccount } from '~/connectors/connectionTypes'
-import { num, numOr, toCandle } from '~/utils/num'
-import { pollingSubscribe } from '~/utils/pollingSubscribe'
+import { num, numOr } from '~/utils/num'
+import { toCandle } from '~/connectors/candles'
+import { pollingSubscribe } from '~/connectors/providers/lib/poll'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** FXCM trades in 1K lots; the contract's `units` are raw base units. */

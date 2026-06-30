@@ -21,8 +21,9 @@
 // Anything that needs the private key (JWT signing) lives server-side in
 // `server/utils/coinbase.ts` — never import that here.
 
-import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/utils/widgetContract'
-import { numOr, toCandle } from '~/utils/num'
+import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/connectors/contract'
+import { numOr } from '~/utils/num'
+import { toCandle } from '~/connectors/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------
