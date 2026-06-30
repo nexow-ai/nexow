@@ -1,36 +1,44 @@
-// LMAX Public Data API — shared machinery for the two LMAX Group venues.
+// LMAX — shared machinery for the two LMAX Group venues. LMAX Exchange (FX /
+// metals / indices) and LMAX Digital (institutional crypto spot) are the SAME APIs
+// on different hosts, so both adapters are built from one factory here.
 //
-// LMAX Exchange (FX / metals / indices) and LMAX Digital (institutional crypto
-// spot) are the SAME keyless JSON market-data API served on different hosts, so
-// both adapters are built from one factory here (transport + pure mappers).
-//
-// What LMAX exposes over HTTP/WS (verified live 2026-06-30):
-//   - Public Data API: NO key, CORS `access-control-allow-origin: *`, so it is
-//     called straight from the browser — no Nitro proxy, no secret on the wire.
-//     REST: GET /v1/instruments, /v1/ticker/{id}, /v1/orderbook/{id}, /v1/time.
-//     WebSocket: /v1/web-socket, channels TICKER (per-trade) and ORDER_BOOK.
-//   - There is NO OHLC / candle / history endpoint anywhere in LMAX's JSON APIs.
-//     True candles exist only over FIX or the legacy Java/.NET streaming API,
-//     neither of which is reachable from this stack.
-//
-// So this adapter charts from the LIVE TICKER: `subscribe` synthesizes candles
-// from the trade stream (the Coinbase fold pattern), and `fetchHistory` returns a
-// single seed bar from the current ticker snapshot — the live stream then shapes
-// the chart forward from connect time. Trading (LMAX Account API, Bearer-signed)
-// and true history (FIX) are intentionally out of scope for this keyless feed.
+// Two surfaces, split by what needs a key:
+//   - PUBLIC DATA (keyless, CORS `*`): instruments / ticker / order book + a
+//     TICKER/ORDER_BOOK WebSocket, called straight from the browser — no key, no
+//     proxy. Charts come from here. There is NO OHLC/candle endpoint anywhere in
+//     LMAX's JSON APIs (true candles are FIX / legacy-Java only), so `subscribe`
+//     synthesizes candles from the TICKER trade stream and `fetchHistory` returns a
+//     single seed bar — the chart builds forward from connect time.
+//   - ACCOUNT API (keyed: client_key_id + secret): trading + account/positions.
+//     By DEFAULT these route through the Nitro proxy (/api/connectors/lmax), which
+//     HMAC-signs the auth challenge server-side (secret off the wire). With the
+//     per-venue browser-direct flag on (nexow:lmax-direct / nexow:lmax-digital-direct)
+//     the browser signs with Web Crypto and calls LMAX directly — both hosts are
+//     CORS `*`. Auth mints a short-lived bearer token (cached, refreshed on 401).
 //
 // instrument_id is a lowercase, hyphenated slug ('eur-usd', 'btc-usd'); the human
-// `symbol` field is the slash form ('EUR/USD', 'BTC/USD'). All price/quantity
-// numbers come as strings.
+// `symbol` field is the slash form ('EUR/USD', 'BTC/USD'). All numbers are strings.
 
-import type { Candle, DataParams, ProviderSpec } from '~/connectors/contract'
+import type {
+  AccountSummary,
+  Candle,
+  ClosePositionParams,
+  DataParams,
+  OrderParams,
+  OrderResult,
+  Position,
+  ProviderSpec
+} from '~/connectors/contract'
+import type { ConnectionAccount } from '~/connectors/connectionTypes'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connectors/candles'
-import type { MarketProvider } from './types'
+import type { MarketProvider, ProviderConnection } from './types'
 
 /** Public Data API hosts. FX/metals/indices live on the `london-demo` host (the
  *  only public-data host that serves them — `public-data-api.london.lmax.com` does
- *  not exist); crypto lives on `london-digital`. Both serve real, live prices. */
+ *  not exist); crypto lives on `london-digital`. Both serve real, live prices.
+ *  (Account API hosts live server-side in server/utils/lmax.ts — the keyed path is
+ *  proxy-only, so the browser never needs them.) */
 export const LMAX_FX_HOST = 'https://public-data-api.london-demo.lmax.com'
 export const LMAX_DIGITAL_HOST = 'https://public-data-api.london-digital.lmax.com'
 
@@ -155,7 +163,6 @@ export function wsTickerPrice(msg: unknown, instrumentId: string): number | unde
       const p = lmaxTickerPrice(rec as LmaxTicker)
       if (p !== undefined) return p
     }
-    // Recurse into common wrapper keys (body / data / ticker / payload / channels).
     for (const k of ['body', 'data', 'ticker', 'payload', 'channels', 'message']) {
       if (rec[k]) {
         const p = visit(rec[k], depth + 1)
@@ -168,13 +175,12 @@ export function wsTickerPrice(msg: unknown, instrumentId: string): number | unde
 }
 
 // ---------------------------------------------------------------------------
-// Transport — keyless REST + browser-direct WebSocket (no proxy, no key).
+// Public market data — keyless REST + browser-direct WebSocket (no proxy, no key).
 // ---------------------------------------------------------------------------
 
 // LMAX rate-limits the Public Data REST to ~1 request / IP / second (a burst can
-// 429 the IP for up to an hour), so coalesce concurrent identical ticker reads
-// (e.g. a dashboard opening several charts at once) onto one in-flight request and
-// reuse its result briefly.
+// 429 the IP for up to an hour), so coalesce concurrent identical ticker reads onto
+// one in-flight request and reuse its result briefly.
 const TICKER_TTL_MS = 1500
 const tickerCache = new Map<string, { at: number; promise: Promise<LmaxTicker> }>()
 
@@ -185,7 +191,7 @@ export function lmaxFetchTicker(host: string, instrumentId: string): Promise<Lma
   const hit = tickerCache.get(key)
   if (hit && now - hit.at < TICKER_TTL_MS) return hit.promise
   const promise = $fetch<LmaxTicker>(`${host}/v1/ticker/${encodeURIComponent(instrumentId)}`).catch((err: unknown) => {
-    tickerCache.delete(key) // don't cache a failure
+    tickerCache.delete(key)
     const e = err as { status?: number; statusCode?: number; data?: { message?: string }; message?: string }
     const status = e.status ?? e.statusCode
     if (status === 429) throw new Error('LMAX rate limit reached (1 request/second) — retrying shortly.')
@@ -208,13 +214,7 @@ async function lmaxHistory(host: string, defaultSymbol: string, params: DataPara
   }
 }
 
-/** Live candle stream over the Public Data WebSocket — browser-direct, keyless.
- *
- *  Subscribes to the TICKER channel and folds each trade into the in-progress
- *  candle at the requested bucket. Reconnects on close/error with capped
- *  exponential backoff (reset on a clean open), mirroring the Coinbase/BitMEX
- *  streams; teardown halts reconnection. The browser auto-answers the server's
- *  protocol PING control frames; we also answer any JSON-level PING defensively. */
+/** Live candle stream over the Public Data WebSocket — browser-direct, keyless. */
 function lmaxSubscribe(
   host: string,
   defaultSymbol: string,
@@ -308,29 +308,285 @@ function lmaxSubscribe(
   }
 }
 
-/** Config for one LMAX venue (host + branding + addressing spec). */
+// ---------------------------------------------------------------------------
+// Account API — keyed trading + account. Proxy-only: the HMAC-signed authentication
+// happens server-side (server/utils/lmax.ts) so the secret is never held in browser
+// JS, which is why the browser-direct toggle is locked off (like Binance/Coinbase).
+// Pure mappers are exported for tests; the secret-handling transport is not.
+// ---------------------------------------------------------------------------
+
+interface LmaxKeyedAuth {
+  venueId: string
+  clientKeyId: string
+  secret: string
+  environment: 'practice' | 'live'
+}
+
+interface LmaxRequest {
+  method: 'GET' | 'POST' | 'PUT'
+  path: string
+  query?: Record<string, string | number>
+  body?: unknown
+}
+
+function lmaxErr(err: unknown, fallback: string): Error {
+  const e = err as { data?: { message?: string; statusMessage?: string; error?: string }; statusMessage?: string; message?: string }
+  return new Error(e.data?.message || e.data?.statusMessage || e.data?.error || e.statusMessage || e.message || fallback)
+}
+
+/** Make a keyed Account API call. Always routed through the Nitro proxy
+ *  (/api/connectors/lmax), which HMAC-signs the auth challenge server-side and
+ *  mints + caches the bearer token. The secret is never held in browser JS to sign,
+ *  so LMAX's browser-direct toggle is shown locked-off (like Binance / Coinbase):
+ *  keyed calls are proxy-only, while keyless public market data is always
+ *  browser-direct. */
+async function lmaxKeyedRequest(auth: LmaxKeyedAuth, opts: LmaxRequest): Promise<unknown> {
+  if (!auth.clientKeyId || !auth.secret) throw new Error('Connect LMAX with an API key and secret first')
+  try {
+    return await $fetch('/api/connectors/lmax', {
+      method: 'POST',
+      body: {
+        venueId: auth.venueId,
+        environment: auth.environment,
+        clientKeyId: auth.clientKeyId,
+        secret: auth.secret,
+        method: opts.method,
+        path: opts.path,
+        query: opts.query,
+        body: opts.body
+      }
+    })
+  } catch (err) {
+    throw lmaxErr(err, 'LMAX request failed')
+  }
+}
+
+function lmaxAuthFor(cfg: LmaxConfig, conn: ProviderConnection): LmaxKeyedAuth {
+  return {
+    venueId: cfg.id,
+    clientKeyId: conn.apiKey,
+    secret: conn.meta?.secret ?? '',
+    environment: conn.meta?.environment === 'live' ? 'live' : 'practice'
+  }
+}
+
+/** Widget time-in-force -> LMAX vocabulary. */
+const TIF_MAP: Record<string, string> = {
+  FOK: 'FILL_OR_KILL',
+  IOC: 'IMMEDIATE_OR_CANCEL',
+  GTC: 'GOOD_TIL_CANCELLED',
+  GFD: 'GOOD_FOR_DAY',
+  DAY: 'GOOD_FOR_DAY'
+}
+
+/** A short unique instruction id (ASCII, <20 chars, never "0"), required per order. */
+function lmaxInstructionId(): string {
+  return `nx${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
+}
+
+interface LmaxOrderResponse {
+  order_id?: string
+  account_id?: string
+  instrument_id?: string
+  quantity?: string
+  matched_quantity?: string
+  unfilled_quantity?: string
+  cancelled_quantity?: string
+  matched_cost?: string
+  commission?: string
+  side?: string
+  order_type?: string
+}
+
+/** Map an LMAX order/close response to the normalized OrderResult. Units are signed
+ *  by side (BID buy = +, ASK sell = -); a non-zero matched quantity = filled, an
+ *  all-cancelled order = cancelled, otherwise it rests pending. */
+export function mapLmaxOrder(provider: string, res: LmaxOrderResponse, fallbackSymbol: string): OrderResult {
+  const matched = numOr(res.matched_quantity, 0)
+  const cancelled = numOr(res.cancelled_quantity, 0)
+  const unfilled = numOr(res.unfilled_quantity, 0)
+  const qty = matched || numOr(res.quantity, 0)
+  const units = res.side === 'ASK' ? -qty : qty
+  const status: OrderResult['status'] =
+    matched > 0 ? 'filled' : cancelled > 0 && unfilled === 0 ? 'cancelled' : unfilled > 0 ? 'pending' : 'unknown'
+  const price = matched > 0 ? Math.abs(numOr(res.matched_cost, 0)) / matched : undefined
+  return {
+    provider,
+    status,
+    orderId: res.order_id,
+    instrument: res.instrument_id ?? fallbackSymbol,
+    units,
+    price
+  }
+}
+
+interface LmaxWallet {
+  currency?: string
+  cash?: string
+  credit?: string
+  balance?: string
+}
+interface LmaxPosition {
+  instrument_id?: string
+  open_quantity?: string
+  open_cost?: string
+  currency?: string
+  side?: string
+}
+
+/** Config for one LMAX venue (hosts + branding + addressing spec). */
 export interface LmaxConfig {
   id: string
   name: string
   description: string
+  /** Public Data API host (keyless market data). Account API hosts are resolved
+   *  server-side from the venue id (keyed calls are proxy-only). */
   host: string
   /** Instrument id used when a request names no symbol. */
   defaultSymbol: string
   spec: ProviderSpec
 }
 
-/** Build a keyless, data-only MarketProvider over the LMAX Public Data API. */
+/** Build a MarketProvider over the LMAX APIs: keyless public market data plus
+ *  keyed trading + account state (proxy-only — the secret signs server-side). */
 export function makeLmaxProvider(cfg: LmaxConfig): MarketProvider {
   return {
     id: cfg.id,
     name: cfg.name,
     description: cfg.description,
     spec: cfg.spec,
+    // Public market data is keyless; a key is only needed to trade / read account.
     requiresKey: false,
     fields: [],
-    scopes: ['data'],
+    scopes: ['both'],
+    environments: [
+      { value: 'demo', label: 'Demo' },
+      { value: 'live', label: 'Live' }
+    ],
     multiAccount: false,
     fetchHistory: (params) => lmaxHistory(cfg.host, cfg.defaultSymbol, params),
-    subscribe: (params, _conn, cb, onError) => lmaxSubscribe(cfg.host, cfg.defaultSymbol, params, cb, onError)
+    subscribe: (params, _conn, cb, onError) => lmaxSubscribe(cfg.host, cfg.defaultSymbol, params, cb, onError),
+    async validate({ apiKey, meta }) {
+      const environment: 'practice' | 'live' = meta.environment === 'live' ? 'live' : 'practice'
+      const auth: LmaxKeyedAuth = {
+        venueId: cfg.id,
+        clientKeyId: apiKey,
+        secret: meta.secret ?? '',
+        environment
+      }
+      if (!auth.clientKeyId || !auth.secret) throw new Error('LMAX needs an API key and secret')
+      // Authenticating + reading wallets verifies the key pair and surfaces the
+      // account id + a home currency (the wallet holding the most value).
+      const res = (await lmaxKeyedRequest(auth, { method: 'GET', path: '/v1/account/wallets' })) as {
+        account_id?: string
+        wallets?: LmaxWallet[]
+      }
+      const accountId = res.account_id ? String(res.account_id) : ''
+      if (!accountId) throw new Error('Could not read an LMAX account for this key')
+      const top = (res.wallets ?? []).slice().sort((a, b) => numOr(b.balance, 0) - numOr(a.balance, 0))[0]
+      const accounts: ConnectionAccount[] = [{ id: accountId, label: `LMAX ${accountId}`, currency: top?.currency }]
+      return { environment, accounts }
+    },
+    async fetchAccount(conn) {
+      if (!conn) throw new Error('Connect LMAX to read account data')
+      const auth = lmaxAuthFor(cfg, conn)
+      const [walletRes, posRes] = await Promise.all([
+        lmaxKeyedRequest(auth, { method: 'GET', path: '/v1/account/wallets' }) as Promise<{
+          account_id?: string
+          wallets?: LmaxWallet[]
+        }>,
+        lmaxKeyedRequest(auth, { method: 'GET', path: '/v1/account/positions' }) as Promise<{
+          positions?: LmaxPosition[]
+        }>
+      ])
+      const wallet = (walletRes.wallets ?? []).slice().sort((a, b) => numOr(b.balance, 0) - numOr(a.balance, 0))[0]
+      const open = (posRes.positions ?? []).filter((p) => numOr(p.open_quantity, 0) !== 0).length
+      return {
+        provider: cfg.id,
+        accountId: String(walletRes.account_id ?? conn.meta?.accountId ?? ''),
+        currency: wallet?.currency ?? '',
+        balance: numOr(wallet?.cash, 0),
+        nav: numOr(wallet?.balance, 0),
+        unrealizedPL: 0,
+        realizedPL: 0,
+        marginUsed: 0,
+        marginAvailable: numOr(wallet?.balance, 0),
+        openPositionCount: open,
+        openTradeCount: open
+      } satisfies AccountSummary
+    },
+    async fetchPositions(conn) {
+      if (!conn) throw new Error('Connect LMAX to read positions')
+      const auth = lmaxAuthFor(cfg, conn)
+      const res = (await lmaxKeyedRequest(auth, { method: 'GET', path: '/v1/account/positions' })) as {
+        positions?: LmaxPosition[]
+      }
+      return (res.positions ?? [])
+        .filter((p) => numOr(p.open_quantity, 0) !== 0)
+        .map((p) => {
+          const qty = numOr(p.open_quantity, 0)
+          const units = p.side === 'ASK' ? -qty : qty
+          const cost = numOr(p.open_cost, 0)
+          return {
+            provider: cfg.id,
+            symbol: String(p.instrument_id ?? ''),
+            units,
+            side: units > 0 ? 'long' : units < 0 ? 'short' : 'flat',
+            averagePrice: qty ? Math.abs(cost / qty) : 0,
+            unrealizedPL: 0,
+            realizedPL: 0,
+            marginUsed: 0
+          } satisfies Position
+        })
+    },
+    async placeOrder(params, conn) {
+      if (!conn) throw new Error('Connect LMAX to trade')
+      if (!Number.isFinite(params.units) || params.units === 0) throw new Error('Order units must be non-zero')
+      const isLimit = params.type === 'limit'
+      if (isLimit && !params.price) throw new Error('Limit orders require a price')
+      const auth = lmaxAuthFor(cfg, conn)
+      const instrument = lmaxInstrumentId(params.symbol, cfg.defaultSymbol)
+      const body: Record<string, string> = {
+        instrument_id: instrument,
+        type: isLimit ? 'LIMIT' : 'MARKET',
+        side: params.units > 0 ? 'BID' : 'ASK',
+        quantity: String(Math.abs(params.units)),
+        instruction_id: lmaxInstructionId(),
+        time_in_force: TIF_MAP[(params.tif || (isLimit ? 'GTC' : 'IOC')).toUpperCase()] ?? 'IMMEDIATE_OR_CANCEL'
+      }
+      if (isLimit) body.price = String(params.price)
+      const res = (await lmaxKeyedRequest(auth, {
+        method: 'POST',
+        path: '/v1/account/place-order',
+        body
+      })) as LmaxOrderResponse
+      return mapLmaxOrder(cfg.id, res, instrument)
+    },
+    async closePosition(params, conn) {
+      if (!conn) throw new Error('Connect LMAX to trade')
+      const auth = lmaxAuthFor(cfg, conn)
+      const instrument = lmaxInstrumentId(params.symbol, cfg.defaultSymbol)
+      // Read the open position to size + side the closing order (close-order flattens
+      // an instrument position when given no instruction id).
+      const posRes = (await lmaxKeyedRequest(auth, { method: 'GET', path: '/v1/account/positions' })) as {
+        positions?: LmaxPosition[]
+      }
+      const pos = (posRes.positions ?? []).find((p) => p.instrument_id === instrument && numOr(p.open_quantity, 0) !== 0)
+      if (!pos) throw new Error(`No open LMAX position to close on ${instrument}`)
+      const heldSide = pos.side === 'ASK' ? 'short' : 'long'
+      if (params.side && params.side !== heldSide) throw new Error(`No ${params.side} LMAX position on ${instrument}`)
+      const closeSide = heldSide === 'long' ? 'ASK' : 'BID' // opposite side flattens
+      const res = (await lmaxKeyedRequest(auth, {
+        method: 'POST',
+        path: '/v1/account/close-order',
+        body: {
+          instrument_id: instrument,
+          closing_instruction_id: lmaxInstructionId(),
+          side: closeSide,
+          quantity: String(numOr(pos.open_quantity, 0))
+        }
+      })) as LmaxOrderResponse
+      return mapLmaxOrder(cfg.id, res, instrument)
+    }
   }
 }

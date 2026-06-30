@@ -1,16 +1,22 @@
 # LMAX Exchange
 
-FX, metals and equity-index market data via the **LMAX Public Data API** — a free,
-**keyless** JSON REST + WebSocket surface that this connector calls **straight from
-the browser** (CORS `*`, no API key, no Nexow server).
+FX, metals and equity-index venue (LMAX Group). Two surfaces:
 
-This is a **data-only** connection. LMAX's trading and true historical candles are
-only available over FIX or LMAX's legacy Java/.NET API, which a browser cannot speak.
+- **Public market data** via the **LMAX Public Data API** — a free, **keyless** JSON
+  REST + WebSocket surface called **straight from the browser** (CORS `*`, no key, no
+  Nexow server).
+- **Trading + account state** via the **LMAX Account API** — add an API key (client
+  key id + secret) to place/close orders and read positions and balances.
 
-## Host
+True historical candles are only available over FIX / LMAX's legacy Java/.NET API
+(neither browser-reachable), so charts are built from the live trade stream.
 
-`https://public-data-api.london-demo.lmax.com` (serves LMAX's FX / metals / index
-instruments with live prices). Crypto lives on a separate venue — see **LMAX Digital**.
+## Hosts
+
+- **Public data:** `https://public-data-api.london-demo.lmax.com` (LMAX's FX / metals
+  / index instruments, live prices). Crypto lives on a separate venue — see **LMAX Digital**.
+- **Account API:** `https://account-api.london-demo.lmax.com` (demo) /
+  `https://account-api.london.lmax.com` (live).
 
 ## Symbols
 
@@ -54,6 +60,22 @@ There is **no OHLC/candle endpoint**. This connector:
   interval — the chart builds forward from connect time.
 
 Intervals accepted: `1m, 5m, 15m, 30m, 1h, 4h, 1d` (they size the live bucket).
+
+## Trading & account (LMAX Account API)
+
+Add an API key (client key id + secret) to enable trading and account reads. Auth:
+HMAC-SHA256 (base64-decoded secret) over `client_key_id + nonce + timestamp`, base64
+the digest, `POST /v1/authenticate` → a bearer token (cached, refreshed on 401).
+
+- Place order: `POST /v1/account/place-order` (`type` MARKET/LIMIT, `side` BID/ASK,
+  `quantity`, `time_in_force`).
+- Close position: `POST /v1/account/close-order`.
+- Read: `GET /v1/account/positions`, `GET /v1/account/wallets`.
+
+**Routing:** keyed calls always go through the Nexow server, which HMAC-signs the auth
+challenge so your secret is never held in browser JS. The **"connect from your browser"**
+toggle is shown **locked off** for this reason (like Binance/Coinbase). Public market
+data needs no key and is always browser-direct.
 
 ## External references
 

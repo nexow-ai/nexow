@@ -5,18 +5,21 @@
 // them. No Nuxt environment needed — the `~` alias still resolves (vitest.config).
 
 import { describe, it, expect } from 'vitest'
+import { createHmac } from 'node:crypto'
 import {
   foldTickIntoCandle,
   lmaxBucketStart,
   lmaxInstrumentId,
   lmaxIntervalSeconds,
   lmaxTickerPrice,
+  mapLmaxOrder,
   seedCandlesFromTicker,
   wsTickerPrice
 } from '~/connectors/providers/lib/lmaxApi'
 import { lmax } from '~/connectors/providers/lmax'
 import { lmaxDigital } from '~/connectors/providers/lmax-digital'
-import { PROVIDERS } from '~/connectors'
+import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connectors'
+import { lmaxAuthMessage, lmaxSignature, LMAX_ACCOUNT_HOSTS } from '~~/server/utils/lmax'
 
 describe('lmaxInstrumentId', () => {
   it('normalizes separators to a lowercase hyphen slug', () => {
@@ -113,29 +116,100 @@ describe('wsTickerPrice', () => {
 })
 
 describe('LMAX provider adapters', () => {
-  it('LMAX Exchange is a keyless, data-only FX provider', () => {
+  it('LMAX Exchange: keyless public data + keyed trading FX provider', () => {
     expect(lmax.id).toBe('lmax')
     expect(lmax.name).toBe('LMAX Exchange')
+    // Public market data is keyless; a key only unlocks trading/account.
     expect(lmax.requiresKey).toBe(false)
-    expect(lmax.scopes).toEqual(['data'])
+    expect(lmax.scopes).toEqual(['both'])
     expect(lmax.spec?.symbolExamples).toContain('eur-usd')
     expect(typeof lmax.fetchHistory).toBe('function')
     expect(typeof lmax.subscribe).toBe('function')
-    // Data-only: no trading surface.
-    expect(lmax.placeOrder).toBeUndefined()
+    // Trading + account surface is present.
+    expect(typeof lmax.validate).toBe('function')
+    expect(typeof lmax.placeOrder).toBe('function')
+    expect(typeof lmax.closePosition).toBe('function')
+    expect(typeof lmax.fetchAccount).toBe('function')
+    expect(typeof lmax.fetchPositions).toBe('function')
   })
 
-  it('LMAX Digital is a keyless, data-only crypto provider', () => {
+  it('LMAX Digital: keyless public data + keyed trading crypto provider', () => {
     expect(lmaxDigital.id).toBe('lmax_digital')
     expect(lmaxDigital.name).toBe('LMAX Digital')
     expect(lmaxDigital.requiresKey).toBe(false)
-    expect(lmaxDigital.scopes).toEqual(['data'])
+    expect(lmaxDigital.scopes).toEqual(['both'])
     expect(lmaxDigital.spec?.symbolExamples).toContain('btc-usd')
-    expect(lmaxDigital.placeOrder).toBeUndefined()
+    expect(typeof lmaxDigital.placeOrder).toBe('function')
   })
 
   it('both are registered in the provider registry', () => {
     expect(PROVIDERS.lmax).toBe(lmax)
     expect(PROVIDERS.lmax_digital).toBe(lmaxDigital)
+  })
+
+  it('keyed calls are proxy-only: the browser-direct toggle is locked off (like Binance)', () => {
+    // Public market data is always browser-direct, but the keyed Account-API calls
+    // sign with the secret server-side, so neither venue is a working direct flag.
+    expect(DIRECT_FLAG_KEYS).not.toHaveProperty('lmax')
+    expect(DIRECT_FLAG_KEYS).not.toHaveProperty('lmax_digital')
+    expect(DIRECT_BLOCKED_VENUES.lmax).toBe('connectors.detail.directBlockedLmax')
+    expect(DIRECT_BLOCKED_VENUES.lmax_digital).toBe('connectors.detail.directBlockedLmax')
+  })
+})
+
+describe('mapLmaxOrder', () => {
+  it('maps a filled BID order to signed units + average price', () => {
+    const r = mapLmaxOrder(
+      'lmax',
+      {
+        order_id: 'o1',
+        instrument_id: 'eur-usd',
+        side: 'BID',
+        matched_quantity: '80000.0000',
+        unfilled_quantity: '0.0000',
+        cancelled_quantity: '40000.0000',
+        matched_cost: '88000.00000'
+      },
+      'eur-usd'
+    )
+    expect(r).toMatchObject({ provider: 'lmax', status: 'filled', orderId: 'o1', instrument: 'eur-usd', units: 80000 })
+    expect(r.price).toBeCloseTo(1.1, 6)
+  })
+
+  it('signs ASK fills negative', () => {
+    const r = mapLmaxOrder('lmax_digital', { side: 'ASK', matched_quantity: '0.5000', matched_cost: '30000.00000', instrument_id: 'btc-usd' }, 'btc-usd')
+    expect(r.units).toBe(-0.5)
+    expect(r.status).toBe('filled')
+  })
+
+  it('reports a resting limit as pending and an all-cancelled order as cancelled', () => {
+    expect(
+      mapLmaxOrder('lmax', { side: 'BID', matched_quantity: '0', unfilled_quantity: '70000', quantity: '70000' }, 'eur-usd')
+    ).toMatchObject({ status: 'pending', units: 70000, price: undefined })
+    expect(
+      mapLmaxOrder('lmax', { side: 'BID', matched_quantity: '0', unfilled_quantity: '0', cancelled_quantity: '70000' }, 'eur-usd')
+    ).toMatchObject({ status: 'cancelled' })
+  })
+})
+
+describe('LMAX Account API signing (server)', () => {
+  it('signs client_key_id + nonce + timestamp with base64-decoded secret', () => {
+    const secret = Buffer.from('a-very-secret-key').toString('base64')
+    const sig = lmaxSignature(secret, 'key-1', '12345', '2024-01-21T22:24:55.874Z')
+    const expected = createHmac('sha256', Buffer.from(secret, 'base64'))
+      .update('key-1' + '12345' + '2024-01-21T22:24:55.874Z')
+      .digest('base64')
+    expect(sig).toBe(expected)
+  })
+
+  it('builds the message in the exact client_key_id+nonce+timestamp order', () => {
+    expect(lmaxAuthMessage('k', 'n', 't')).toBe('knt')
+  })
+
+  it('maps venues + environments to the right Account API hosts', () => {
+    expect(LMAX_ACCOUNT_HOSTS.lmax.live).toBe('https://account-api.london.lmax.com')
+    expect(LMAX_ACCOUNT_HOSTS.lmax.practice).toBe('https://account-api.london-demo.lmax.com')
+    expect(LMAX_ACCOUNT_HOSTS.lmax_digital.live).toBe('https://account-api.london-digital.lmax.com')
+    expect(LMAX_ACCOUNT_HOSTS.lmax_digital.practice).toBe('https://account-api.digital-uat.lmax.com')
   })
 })
