@@ -199,7 +199,9 @@ export function mergePrefs(base: AppearancePrefs, patch: unknown): AppearancePre
 // import so a stale or hand-edited blob can never inject `undefined` into the CSS
 // or NaN into the ramp.
 function inEnum<T extends string>(v: unknown, members: object, fallback: T): T {
-  return typeof v === 'string' && v in members ? (v as T) : fallback
+  // own-property only: `v in members` would accept inherited keys like
+  // 'toString'/'constructor' and inject a function into the CSS var.
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(members, v) ? (v as T) : fallback
 }
 function sanitizeAccent(a: unknown): Accent {
   if (isObj(a)) {
