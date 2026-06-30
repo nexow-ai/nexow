@@ -165,7 +165,7 @@
     },
     {
       "id": "coinbase",
-      "name": "Coinbase (Advanced Trade)",
+      "name": "Coinbase",
       "venue_type": "exchange",
       "access": "both",
       "region": ["US", "global"],
