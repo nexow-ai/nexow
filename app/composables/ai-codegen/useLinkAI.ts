@@ -29,8 +29,14 @@ export function useLinkAI() {
   const generating = ref(false)
   const streamedCode = ref('')
   const error = ref<string | null>(null)
+  // Instance-local: the link editor that drives generate() is the same composable
+  // instance that owns the Stop button, so the controller need not be keyed by id.
+  let controller: AbortController | null = null
 
   async function generate(input: LinkGenerateInput): Promise<string> {
+    controller?.abort()
+    controller = new AbortController()
+    const { signal } = controller
     generating.value = true
     streamedCode.value = ''
     error.value = null
@@ -50,18 +56,28 @@ export function useLinkAI() {
         }),
         endpoint: '/api/links/generate',
         body: input,
+        signal,
         onText: (full) => { streamedCode.value = full }
       })
       const code = sanitizeCode(raw)
       streamedCode.value = code
       return code
     } catch (e) {
+      // A cancel isn't an error: leave error null so useLinks.generate no-ops.
+      if (signal.aborted) throw e
       error.value = e instanceof Error ? e.message : String(e)
       throw e
     } finally {
       generating.value = false
+      controller = null
     }
   }
 
-  return { generating, streamedCode, error, generate, generateTitle }
+  /** Cancel the in-flight generation (Stop button). */
+  function abort(): void {
+    controller?.abort()
+    controller = null
+  }
+
+  return { generating, streamedCode, error, generate, generateTitle, abort }
 }

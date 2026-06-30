@@ -27,6 +27,35 @@ export interface WidgetGeneration {
   revision: Ref<number>
 }
 
+// In-flight generation controllers, keyed by widget id, so a run can be cancelled
+// (Stop button) or aborted when the widget is removed. Kept here — alongside the
+// rest of the per-widget generation lifecycle — rather than in useWidgetAI so the
+// removal path (clearWidgetGeneration) can reach it without an AI instance.
+const _controllers = new Map<string, AbortController>()
+
+/** Start an abortable run: cancels any prior in-flight run for this widget and
+ *  returns the fresh controller (pass its signal to the transport). */
+export function beginWidgetAbort(widgetId: string): AbortController {
+  _controllers.get(widgetId)?.abort()
+  const controller = new AbortController()
+  _controllers.set(widgetId, controller)
+  return controller
+}
+
+/** Clear the stored controller once a run settles (no-op if a newer run replaced it). */
+export function endWidgetAbort(widgetId: string, controller: AbortController): void {
+  if (_controllers.get(widgetId) === controller) _controllers.delete(widgetId)
+}
+
+/** Cancel an in-flight run for a widget (Stop button / removal). */
+export function abortWidgetGeneration(widgetId: string): void {
+  const controller = _controllers.get(widgetId)
+  if (controller) {
+    controller.abort()
+    _controllers.delete(widgetId)
+  }
+}
+
 export function useWidgetGeneration(widgetId: string): WidgetGeneration {
   return {
     generating: useState<boolean>(`nexow-widget-generating-${widgetId}`, () => false),
@@ -43,6 +72,8 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
  * (SCALABILITY_FINDINGS #49). Call on actual removal, not on a view toggle.
  */
 export function clearWidgetGeneration(widgetId: string): void {
+  // Cancel any in-flight generation so a removed widget's request stops streaming.
+  abortWidgetGeneration(widgetId)
   const g = useWidgetGeneration(widgetId)
   g.generating.value = false
   g.streamedCode.value = ''

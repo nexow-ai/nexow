@@ -15,6 +15,7 @@
     "describePlaceholder": "Describe the link — e.g. 'when I change the symbol here, change it in the other widget, and vice-versa'",
     "regenerate": "Regenerate",
     "generate": "Generate",
+    "stop": "Stop",
     "enabled": "Enabled",
     "generatingComment": "// Generating…",
     "code": "Code",

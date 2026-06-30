@@ -199,7 +199,16 @@ async function onUpdateCurrent() {
           icon="i-lucide-wand-sparkles"
           @click="onGenerate"
         />
-        <span class="flex items-center gap-0.5">
+        <UButton
+          v-if="generating"
+          size="xs"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-square"
+          :label="$t('widget.stop')"
+          @click="versions.cancel()"
+        />
+        <span v-else class="flex items-center gap-0.5">
           <UKbd value="meta" size="sm" />
           <UKbd value="enter" size="sm" />
         </span>

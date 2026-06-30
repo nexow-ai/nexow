@@ -31,7 +31,7 @@ export function useLinks() {
   const linkLogs = useLinkLogs()
   // One AI instance per composable use; the editing panel reads these for its
   // live streaming preview. The hub's use of this composable ignores them.
-  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useLinkAI()
+  const { generate: generateCode, generateTitle, generating, streamedCode, error, abort } = useLinkAI()
 
   async function load() {
     if (import.meta.client) links.value = await getAllLinks()
@@ -135,6 +135,7 @@ export function useLinks() {
   }
 
   async function remove(id: string) {
+    abort() // stop an in-flight generation this editor instance may be running
     await deleteLink(id)
     linkLogs.remove(id) // drop the deleted link's log bucket (#50)
     await load()
@@ -155,6 +156,7 @@ export function useLinks() {
     setBidirectional,
     rename,
     remove,
+    cancel: abort,
     generating,
     streamedCode,
     error

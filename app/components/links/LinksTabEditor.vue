@@ -174,6 +174,15 @@ async function onUpdateCurrent() {
         icon="i-lucide-wand-sparkles"
         @click="onGenerate"
       />
+      <UButton
+        v-if="generating"
+        size="xs"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-square"
+        :label="$t('links.stop')"
+        @click="links.cancel()"
+      />
       <USwitch
         v-if="editing"
         :model-value="editing.bidirectional"

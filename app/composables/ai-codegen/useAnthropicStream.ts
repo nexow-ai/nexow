@@ -39,6 +39,8 @@ export interface StreamOptions {
   /** Resolves a tool call client-side (private mode only — platform reads docs on
    *  the server). */
   executeTool?: (name: string, input: Record<string, unknown>) => Promise<string>
+  /** Cancels the in-flight request across all three transport paths. */
+  signal?: AbortSignal
 }
 
 export async function streamCompletion(opts: StreamOptions): Promise<string> {
@@ -65,6 +67,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         userContent: opts.userContent,
         tools: opts.tools,
         executeTool: opts.executeTool,
+        signal: opts.signal,
         onTurnBoundary: () => {
           turnBuf = ''
           opts.onText(turnBuf)
@@ -84,7 +87,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       ...(thinking ? { thinking } : {}),
       system: cachedSystem(opts.system),
       messages: [{ role: 'user', content: opts.userContent }]
-    })
+    }, opts.signal ? { signal: opts.signal } : undefined)
     stream.on('text', (delta) => {
       buffer += delta
       opts.onText(buffer)
@@ -99,7 +102,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   const res = await fetch(opts.endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model })
+    body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model }),
+    signal: opts.signal
   })
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => '')

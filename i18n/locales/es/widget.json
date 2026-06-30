@@ -55,6 +55,7 @@
     "promptPlaceholder": "Describe el widget — p. ej. 'gráfico de velas de BTC/USDT en 1h con una media móvil de 20 periodos'",
     "regenerate": "Regenerar",
     "generate": "Generar",
+    "stop": "Detener",
     "generatingComment": "// Generando…",
     "needKey": {
       "title": "Añade tu clave de API de Anthropic",

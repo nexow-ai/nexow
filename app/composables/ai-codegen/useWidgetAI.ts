@@ -14,7 +14,12 @@ import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
 import { loadDoc } from '~/connectors/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'
-import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
+import {
+  useWidgetGeneration,
+  beginWidgetAbort,
+  endWidgetAbort,
+  abortWidgetGeneration
+} from '~/composables/ai-codegen/useWidgetGeneration'
 
 /** Doc bodies fed back to the model are capped so one reference can't blow the
  *  context; the brief already covers the overview, this is the precise detail. */
@@ -46,10 +51,13 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
   }
 }
 
-/** Strip accidental markdown fences the model might add despite instructions. */
+/** Strip an accidental wrapping markdown fence the model might add despite
+ *  instructions. Tolerates an optional language tag, trailing spaces after it,
+ *  CRLF, and a missing newline before the closing fence (common LLM output);
+ *  leaves un-fenced code untouched. */
 export function sanitizeCode(raw: string): string {
   let code = raw.trim()
-  const fence = /^```(?:[a-zA-Z]+)?\n([\s\S]*?)\n```$/
+  const fence = /^```[a-zA-Z0-9]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/
   const m = code.match(fence)
   if (m && m[1] !== undefined) code = m[1]
   return code.trim()
@@ -63,7 +71,7 @@ export function useWidgetAI(widgetId: string) {
 
   // One generation turn over the shared transport (same path for the initial pass
   // and the repair pass; works in both platform and private/BYOK mode).
-  function streamOnce(input: GenerateInput): Promise<string> {
+  function streamOnce(input: GenerateInput, signal?: AbortSignal): Promise<string> {
     // Expose the retrieval tool only when there are docs to retrieve. In private
     // mode the executor reads them in-browser; in platform mode the server runs the
     // loop and ignores the executor (it reads docs server-side).
@@ -78,6 +86,7 @@ export function useWidgetAI(widgetId: string) {
       body: input,
       tools: hasDocs ? WIDGET_DOC_TOOLS : undefined,
       executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
+      signal,
       onText: (full) => { streamedCode.value = full }
     })
   }
@@ -87,18 +96,22 @@ export function useWidgetAI(widgetId: string) {
    *  code targets real providers; if not, ONE repair turn corrects it. A clean
    *  widget — the common case — skips the repair, so it costs nothing extra. */
   async function generate(input: GenerateInput): Promise<string> {
+    const controller = beginWidgetAbort(widgetId)
     generating.value = true
     streamedCode.value = ''
     error.value = null
     try {
-      let code = sanitizeCode(await streamOnce(input))
+      let code = sanitizeCode(await streamOnce(input, controller.signal))
       streamedCode.value = code
 
       const issues = lintWidgetCode(code, input.providers)
       if (issues.length) {
         try {
           const repaired = sanitizeCode(
-            await streamOnce({ ...input, previousCode: code, prompt: buildRepairPrompt(input.prompt, issues) })
+            await streamOnce(
+              { ...input, previousCode: code, prompt: buildRepairPrompt(input.prompt, issues) },
+              controller.signal
+            )
           )
           // Accept the repair only if it actually reduced the problems; otherwise
           // the first attempt is no worse, so keep it.
@@ -112,12 +125,21 @@ export function useWidgetAI(widgetId: string) {
       }
       return code
     } catch (e) {
+      // A user/removal cancel isn't an error: leave error null so the caller
+      // (useWidgetVersions) just no-ops and no version is written.
+      if (controller.signal.aborted) throw e
       error.value = e instanceof Error ? e.message : String(e)
       throw e
     } finally {
       generating.value = false
+      endWidgetAbort(widgetId, controller)
     }
   }
 
-  return { generating, streamedCode, error, generate, generateTitle }
+  /** Cancel the in-flight generation for this widget (Stop button). */
+  function abort(): void {
+    abortWidgetGeneration(widgetId)
+  }
+
+  return { generating, streamedCode, error, generate, generateTitle, abort }
 }

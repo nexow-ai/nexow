@@ -55,6 +55,7 @@
     "promptPlaceholder": "Describe the widget — e.g. 'BTC/USDT 1h candlestick chart with a 20-period moving average'",
     "regenerate": "Regenerate",
     "generate": "Generate",
+    "stop": "Stop",
     "generatingComment": "// Generating…",
     "needKey": {
       "title": "Add your Anthropic API key",

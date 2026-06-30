@@ -51,6 +51,8 @@ export interface UseWidgetVersions {
   saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null>
   /** Overwrite the active version's code in place (no new history entry). */
   updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null>
+  /** Cancel the in-flight generation (Stop button). */
+  cancel(): void
 }
 
 export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
@@ -59,7 +61,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // so the live preview reflects the request this composable actually drives.
   // That state is shared per widget id (useWidgetGeneration), so a generation
   // started here keeps streaming into whatever panel instance is mounted next.
-  const { generate: generateCode, generateTitle, generating, streamedCode, error } = useWidgetAI(widgetId())
+  const { generate: generateCode, generateTitle, generating, streamedCode, error, abort } = useWidgetAI(widgetId())
   const { revision } = useWidgetGeneration(widgetId())
   const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnectors()
 
@@ -178,6 +180,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     generateTitle,
     restore,
     saveCode,
-    updateCurrent
+    updateCurrent,
+    cancel: abort
   }
 }
