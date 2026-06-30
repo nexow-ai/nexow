@@ -20,7 +20,7 @@
         "future": "Exchange-listed standardized dated contract.",
         "perpetual": "Crypto-native future with no expiry, anchored to spot via funding rate.",
         "option": "Listed right-to-transact (calls/puts) on a single name, index, or future.",
-        "cfd": "OTC cash-settled price-difference contract (common on FX/indices/commodities brokers; restricted in US).",
+        "cfd": "Contracts for difference (CFD) are OTC cash-settled price-difference contracts (common on FX/indices/commodities brokers; restricted in US).",
         "etp": "Exchange-traded product wrapper: ETF / ETN / ETC.",
         "bond": "Cash fixed-income security traded as a line item (govt/corp/muni).",
         "event_contract": "Binary or scalar prediction-market outcome contract."
