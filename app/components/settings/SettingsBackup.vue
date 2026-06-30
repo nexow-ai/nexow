@@ -4,7 +4,7 @@
 // preferences — to a single JSON file, and restores it. For a local-first app
 // with no server this is the only recovery path off one browser profile
 // (SCALABILITY_FINDINGS #27). Import REPLACES local data (after a confirm).
-import { exportBundle, parseBundle, importBundle, type BackupBundle } from '~/utils/backupBundle'
+import { exportBundle, parseBundle, importBundle, type BackupBundle } from '~/backup'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()

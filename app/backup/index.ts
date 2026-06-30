@@ -13,9 +13,9 @@
 // included when the user explicitly opts in; localStorage holds no secrets, so it
 // always travels with the bundle.
 
-import { exportWidgetDb, importWidgetDb, type WidgetDbDump } from '~/utils/widgetDb'
+import { exportWidgetDb, importWidgetDb, type WidgetDbDump } from '~/widgets/db'
 import { exportConnections, importConnections } from '~/connectors/connectorDb'
-import { exportSecrets, importSecrets } from '~/utils/settingsDb'
+import { exportSecrets, importSecrets } from '~/utils/persistence/settingsDb'
 import type { Connection } from '~/connectors/connectionTypes'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
