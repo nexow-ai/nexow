@@ -7,7 +7,7 @@
 // to slide along a neighbour's edge by trying each axis independently. Resizing
 // just hands the desired size to the cascade engine (which pushes neighbours).
 import type { Ref } from 'vue'
-import { rectsOverlap } from '~/utils/layout'
+import { rectsOverlap } from '~/utils/dashboard/layout'
 import type { Widget } from '~/composables/widgets/useDashboards'
 
 export function useWidgetDrag(opts: {
