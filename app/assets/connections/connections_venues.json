@@ -856,12 +856,49 @@
         "event_contract",
         "perpetual"
       ],
-      "notes": "CFTC-regulated. Event contracts via REST/WS/FIX; recently added margin perpetual futures. FIX 4.4 eases integration for firms with existing infra.",
-      "status": "coming_soon",
+      "notes": "CFTC-regulated event-contract exchange. Binary YES/NO markets priced in cents (the implied probability). Public market data — markets and candlesticks — is keyless; account and trading need an API key id plus its RSA private key. Live updates are polled off the candlesticks endpoint. Every call routes through the Nexow server (Kalshi's REST has no CORS and signs each private call with your RSA key). Has a demo (mock-funds) environment with its own account.",
+      "status": "available",
       "logo": "kalshi.png",
-      "docs": [],
+      "logoFit": "contain",
+      "docs": [
+        "kalshi/KALSHI.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://kalshi.com/account/profile",
+          "label": "Create a Kalshi API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.kalshi.com/",
+          "label": "Official Kalshi API documentation"
+        }
+      },
       "auth": {
-        "fields": []
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key id",
+            "type": "password",
+            "placeholder": "Kalshi API key id (UUID)"
+          },
+          {
+            "key": "secret",
+            "label": "RSA private key",
+            "type": "password",
+            "placeholder": "-----BEGIN RSA PRIVATE KEY----- … (PEM)"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo (mock funds)"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": false
       },
       "trading": true
     },
@@ -884,14 +921,33 @@
       "instrument_types": [
         "event_contract"
       ],
-      "notes": "On-chain CLOB (Polygon). Largest prediction volume. WebSocket order/market channels; US access restricted.",
-      "status": "coming_soon",
+      "notes": "On-chain CLOB on Polygon — the largest prediction market by volume. Each market is a binary YES/NO outcome priced 0–1 (the implied probability). Public market data — price history and order book — is keyless and called straight from your browser (no key, no Nexow server). Add a public wallet address for a read-only portfolio view (positions, value, P&L). Order placement is not supported here: Polymarket orders are signed on-chain with your wallet's private key and need USDC/CTF allowances, so trade with Polymarket's own client. US access restricted.",
+      "status": "available",
       "logo": "polymarket.png",
-      "docs": [],
-      "auth": {
-        "fields": []
+      "docs": [
+        "polymarket/POLYMARKET.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://polymarket.com/",
+          "label": "Find your Polymarket wallet address"
+        },
+        "officialDocs": {
+          "url": "https://docs.polymarket.com/",
+          "label": "Polymarket API documentation"
+        }
       },
-      "trading": true
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, for read-only positions & value"
+          }
+        ]
+      },
+      "trading": false
     },
     {
       "id": "alpha_vantage",

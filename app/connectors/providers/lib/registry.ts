@@ -25,9 +25,10 @@ import { tradestation } from '../tradestation'
 import { rithmic } from '../rithmic'
 import { polygon } from '../polygon'
 import { kalshi } from '../kalshi'
+import { polymarket } from '../polymarket'
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, lmax, lmax_digital: lmaxDigital, alpaca, alpha_vantage: alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactive_brokers: interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon_io: polygon, kalshi }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, lmax, lmaxDigital, alpaca, alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon, kalshi]
+export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, lmax, lmax_digital: lmaxDigital, alpaca, alpha_vantage: alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactive_brokers: interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon_io: polygon, kalshi, polymarket }
+export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, lmax, lmaxDigital, alpaca, alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon, kalshi, polymarket]
 
 /** Resolve which provider a data request targets when none is specified. */
 export function defaultProviderFor(symbol: string): string {
