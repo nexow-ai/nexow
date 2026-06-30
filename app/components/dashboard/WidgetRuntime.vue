@@ -4,8 +4,8 @@ import { widgetTheme } from '~/utils/widgetContract'
 import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/utils/widgetSandbox'
 import { registerFrameHandler } from '~/utils/hostMessageRouter'
 import type { WidgetLogEntry } from '~/utils/widgetDb'
-import { useConnectors } from '~/composables/useConnectors'
-import { useWidgetBridge } from '~/composables/useWidgetBridge'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 
 const props = defineProps<{ code: string; widgetId: string; zoom?: number }>()
 

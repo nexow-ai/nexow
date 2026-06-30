@@ -19,7 +19,7 @@ vi.mock('~/connectors/connectionDocs', () => ({
   listDocs: vi.fn(() => [])
 }))
 
-import { useConnectors } from '~/composables/useConnectors'
+import { useConnectors } from '~/composables/connections/useConnectors'
 import { saveConnection, deleteConnectionById } from '~/connectors/connectorDb'
 
 describe('useConnectors', () => {

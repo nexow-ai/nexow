@@ -4,8 +4,8 @@ import { CAPABILITY_BADGES, type CatalogVenue } from '~/connectors/connectionCat
 import type { ConnectionEnv, ConnectionScope } from '~/connectors/connectionTypes'
 import { PROVIDERS } from '~/connectors'
 import { loadDoc } from '~/connectors/connectionDocs'
-import { useConnectors } from '~/composables/useConnectors'
-import { useConnectorDirect } from '~/composables/useConnectorDirect'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnectorDirect } from '~/composables/connections/useConnectorDirect'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
 // from the selected venue — no per-venue reset logic needed here.

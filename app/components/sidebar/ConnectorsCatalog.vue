@@ -8,8 +8,8 @@ import {
   validInstrumentTypesFor,
   type Capability
 } from '~/connectors/connectionCatalog'
-import { useConnectors } from '~/composables/useConnectors'
-import { useConnectorsPanel } from '~/composables/useConnectorsPanel'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnectorsPanel } from '~/composables/connections/useConnectorsPanel'
 
 const { ensureLoaded, connectionsForVenue } = useConnectors()
 const { selectedVenueId } = useConnectorsPanel()
