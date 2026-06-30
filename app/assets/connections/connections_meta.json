@@ -37,7 +37,7 @@
       "capability": {
         "data": "Read-only market-data feeds (no trading).",
         "trading": "Venues you can place and close orders on (they also serve their own data).",
-        "db": "Persist and query your own data in an external database / vector store."
+        "db": "Custom database connections. Persist and query your own data in an external database / vector store."
       },
       "access": ["trading", "market_data", "both"],
       "connectivity": ["rest", "websocket", "fix", "on_chain", "sql", "driver"],

@@ -408,7 +408,7 @@
         "capabilities": {
           "data": "Fuentes de datos de mercado de solo lectura (sin trading).",
           "trading": "Plataformas donde puedes colocar y cerrar órdenes (también sirven sus propios datos).",
-          "db": "Persiste y consulta tus propios datos en una base de datos o almacén vectorial externo."
+          "db": "Conexiones a bases de datos personalizadas. Persiste y consulta tus propios datos en una base de datos o almacén vectorial externo."
         },
         "assetClasses": {
           "equities": "Acciones de empresas individuales y ETFs de renta variable.",
