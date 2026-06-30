@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterCatalog, getCatalog, getVenue, venueMatchesQuery, CAPABILITIES } from '~/utils/connectionCatalog'
+import { filterCatalog, getCatalog, getVenue, venueMatchesQuery, CAPABILITIES } from '~/connectors/connectionCatalog'
 
 describe('connectionCatalog', () => {
   it('exposes the capability facet options', () => {

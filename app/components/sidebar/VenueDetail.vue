@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { CAPABILITY_BADGES, type CatalogVenue } from '~/utils/connectionCatalog'
-import type { ConnectionEnv, ConnectionScope } from '~/utils/connectionTypes'
+import { CAPABILITY_BADGES, type CatalogVenue } from '~/connectors/connectionCatalog'
+import type { ConnectionEnv, ConnectionScope } from '~/connectors/connectionTypes'
 import { PROVIDERS } from '~/connectors'
-import { loadDoc } from '~/utils/connectionDocs'
+import { loadDoc } from '~/connectors/connectionDocs'
 import { useConnectors } from '~/composables/useConnectors'
 import { useConnectorDirect } from '~/composables/useConnectorDirect'
 

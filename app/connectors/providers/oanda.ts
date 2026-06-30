@@ -12,11 +12,11 @@
 // the user's own key), so this doesn't change where the secret is exposed.
 
 import type { Candle, DataParams, OrderResult, Position } from '~/utils/widgetContract'
-import type { ConnectionAccount } from '~/utils/connectionTypes'
+import type { ConnectionAccount } from '~/connectors/connectionTypes'
 import { num, numOr, toCandle } from '~/utils/num'
 import { pollingSubscribe } from '~/utils/pollingSubscribe'
-import { connectorDirectEnabled } from './direct'
-import type { MarketProvider, ProviderConnection } from './types'
+import { connectorDirectEnabled } from './lib/direct'
+import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** EUR/USD, eurusd, EUR-USD -> EUR_USD ; passes through already-underscored. */
 function oandaInstrument(symbol: string): string {

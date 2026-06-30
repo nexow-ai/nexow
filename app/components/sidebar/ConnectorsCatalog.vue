@@ -7,7 +7,7 @@ import {
   filterCatalog,
   validInstrumentTypesFor,
   type Capability
-} from '~/utils/connectionCatalog'
+} from '~/connectors/connectionCatalog'
 import { useConnectors } from '~/composables/useConnectors'
 import { useConnectorsPanel } from '~/composables/useConnectorsPanel'
 

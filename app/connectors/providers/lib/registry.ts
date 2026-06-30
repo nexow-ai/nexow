@@ -7,10 +7,10 @@
 // data source.
 
 import type { MarketProvider } from './types'
-import { oanda } from './oanda'
-import { alpaca } from './alpaca'
-import { alphaVantage } from './alpha-vantage'
-import { binance } from './binance'
+import { oanda } from '../oanda'
+import { alpaca } from '../alpaca'
+import { alphaVantage } from '../alpha-vantage'
+import { binance } from '../binance'
 
 export const PROVIDERS: Record<string, MarketProvider> = { oanda, alpaca, alpha_vantage: alphaVantage, binance }
 export const PROVIDER_LIST: MarketProvider[] = [oanda, alpaca, alphaVantage, binance]

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CAPABILITY_BADGES, type CatalogVenue } from '~/utils/connectionCatalog'
+import { CAPABILITY_BADGES, type CatalogVenue } from '~/connectors/connectionCatalog'
 
 const props = defineProps<{ venue: CatalogVenue; connectionCount: number }>()
 defineEmits<{ select: [] }>()

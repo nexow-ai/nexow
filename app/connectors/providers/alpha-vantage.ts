@@ -10,8 +10,8 @@
 import type { Candle, DataParams } from '~/utils/widgetContract'
 import { toCandle } from '~/utils/num'
 import { pollingSubscribe } from '~/utils/pollingSubscribe'
-import { connectorDirectEnabled } from './direct'
-import type { MarketProvider, ProviderConnection } from './types'
+import { connectorDirectEnabled } from './lib/direct'
+import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** Nexow interval -> { avFunction, avInterval }. Intraday uses TIME_SERIES_INTRADAY
  *  with an interval param; daily+ use their own function with no interval param. */

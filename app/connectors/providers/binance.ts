@@ -13,9 +13,9 @@
 // server-side in `server/utils/binance.ts` — never import that here.
 
 import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/utils/widgetContract'
-import type { ConnectionAccount } from '~/utils/connectionTypes'
+import type { ConnectionAccount } from '~/connectors/connectionTypes'
 import { numOr, toCandle } from '~/utils/num'
-import type { MarketProvider, ProviderConnection } from './types'
+import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------
 // Pure symbol / order mappers (browser-safe, no key material).

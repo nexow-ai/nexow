@@ -14,8 +14,8 @@
 import type { Candle, DataParams, OrderResult, Position } from '~/utils/widgetContract'
 import { num, numOr, toCandle } from '~/utils/num'
 import { pollingSubscribe } from '~/utils/pollingSubscribe'
-import { connectorDirectEnabled } from './direct'
-import type { MarketProvider, ProviderConnection } from './types'
+import { connectorDirectEnabled } from './lib/direct'
+import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** Crypto symbols carry a separator (BTC/USD, BTC-USD); equities do not (AAPL). */
 function isCryptoSymbol(symbol: string): boolean {

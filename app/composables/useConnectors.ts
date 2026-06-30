@@ -13,10 +13,10 @@ import {
   type ConnectionAccount,
   type ConnectionEnv,
   type ConnectionScope
-} from '~/utils/connectionTypes'
-import { deleteConnectionById, listConnections, saveConnection } from '~/utils/connectorDb'
-import { getVenue, venueMatchesQuery } from '~/utils/connectionCatalog'
-import { listDocs, loadBrief } from '~/utils/connectionDocs'
+} from '~/connectors/connectionTypes'
+import { deleteConnectionById, listConnections, saveConnection } from '~/connectors/connectorDb'
+import { getVenue, venueMatchesQuery } from '~/connectors/connectionCatalog'
+import { listDocs, loadBrief } from '~/connectors/connectionDocs'
 import type { GenProvider } from '~/utils/widgetContract'
 
 /** Form input for adding a connection: credentials (incl. apiKey) + structure. */

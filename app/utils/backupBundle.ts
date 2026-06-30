@@ -14,9 +14,9 @@
 // always travels with the bundle.
 
 import { exportWidgetDb, importWidgetDb, type WidgetDbDump } from '~/utils/widgetDb'
-import { exportConnections, importConnections } from '~/utils/connectorDb'
+import { exportConnections, importConnections } from '~/connectors/connectorDb'
 import { exportSecrets, importSecrets } from '~/utils/settingsDb'
-import type { Connection } from '~/utils/connectionTypes'
+import type { Connection } from '~/connectors/connectionTypes'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1

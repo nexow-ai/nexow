@@ -18,7 +18,7 @@ import type {
   Position,
   ProviderSpec
 } from '~/utils/widgetContract'
-import type { ConnectionAccount, ConnectionScope } from '~/utils/connectionTypes'
+import type { ConnectionAccount, ConnectionScope } from '~/connectors/connectionTypes'
 
 /** What a venue's `validate` resolves: the normalized environment plus every
  *  account the credential can reach (auto-discovered — never collapsed to one). */

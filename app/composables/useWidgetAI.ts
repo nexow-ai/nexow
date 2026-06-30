@@ -11,7 +11,7 @@ import {
 } from '~/utils/widgetContract'
 import { WIDGET_DOC_TOOLS } from '~/utils/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/utils/codegenConfig'
-import { loadDoc } from '~/utils/connectionDocs'
+import { loadDoc } from '~/connectors/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/useAnthropicStream'
 import { useApiKey } from '~/composables/useApiKey'
 import { useWidgetGeneration } from '~/composables/useWidgetGeneration'

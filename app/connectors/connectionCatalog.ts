@@ -8,7 +8,7 @@
 // instrument types) the filter UI is built from.
 
 import type { ConnectionScope } from './connectionTypes'
-import { PROVIDERS } from '~/connectors'
+import { PROVIDERS } from '~/connectors/providers'
 import venuesData from '~/assets/connections/connections_venues.json'
 import metaData from '~/assets/connections/connections_meta.json'
 
