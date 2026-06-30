@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Workspace } from '~/composables/useDashboards'
+import type { Workspace } from '~/composables/widgets/useDashboards'
 
 // Compact icon rail under the header (its width matches the header height). Each
 // workspace is a square showing its letter (full name on hover); the active one

@@ -10,9 +10,9 @@
 
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
-import { useWidgetAI } from '~/composables/useWidgetAI'
-import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
-import { useConnectors } from '~/composables/useConnectors'
+import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
+import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
+import { useConnectors } from '~/composables/connections/useConnectors'
 import {
   addVersion,
   getWidgetRecord,

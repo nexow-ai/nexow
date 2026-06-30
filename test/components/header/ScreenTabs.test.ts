@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
-import { useDashboards } from '~/composables/useDashboards'
+import { useDashboards } from '~/composables/widgets/useDashboards'
 
 // ScreenTabs reads the shared useDashboards store. With a fresh in-memory
 // IndexedDB and no localStorage, the store boots to a single 'Screen 1'.

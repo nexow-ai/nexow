@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { useWidgetView } from '~/composables/useWidgetView'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 describe('useWidgetView', () => {
   it('defaults to ui, sets, toggles, and clears per widget', () => {

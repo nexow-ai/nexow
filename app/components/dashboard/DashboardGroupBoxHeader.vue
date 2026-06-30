@@ -4,7 +4,7 @@
 // Group or mosaic shows one named header. Plus the fan-out controls (layout
 // toggle, edit-all-prompts, maximize, lock/remove). Pure chrome — every action
 // bubbles to GroupBox, which owns the group state.
-import type { Group, Widget } from '~/composables/useDashboards'
+import type { Group, Widget } from '~/composables/widgets/useDashboards'
 
 defineProps<{
   group: Group

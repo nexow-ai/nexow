@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import HeaderBar from '~/components/header/HeaderBar.vue'
-import { useDashboards } from '~/composables/useDashboards'
-import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
 // HeaderBar's color-mode toggle reads `colorMode.value` and writes
 // `colorMode.preference`. The real `useColorMode` drives @nuxtjs/color-mode

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
-import type { Dashboard } from '~/composables/useDashboards'
+import type { Dashboard } from '~/composables/widgets/useDashboards'
 
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
 // or an empty state when there are none. WidgetBox is stubbed so the canvas can

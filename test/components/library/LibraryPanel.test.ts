@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LibraryPanel from '~/components/library/LibraryPanel.vue'
-import { useDashboards } from '~/composables/useDashboards'
+import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
 // LibraryPanel has three tabs (Widgets / Groups / Links). The Widgets tab

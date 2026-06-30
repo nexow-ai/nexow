@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { useWidgetBridge } from '~/composables/useWidgetBridge'
+import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/utils/widgetContract'
 
 // The bridge resolves data requests through useConnectors; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
-vi.mock('~/composables/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnectors', () => ({
   useConnectors: () => ({ connections: { value: {} }, runtimeConnFor: () => null })
 }))
 
 // The bridge also registers with the inter-widget routing hub; stub it so these
 // tests don't pull in the Links store / fetch.
-vi.mock('~/composables/useWidgetBus', () => ({
+vi.mock('~/composables/links/useWidgetBus', () => ({
   useWidgetBus: () => ({
     registerBridge: vi.fn(),
     unregisterBridge: vi.fn(),

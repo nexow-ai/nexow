@@ -16,8 +16,8 @@ import {
   type FracGeom,
   type PxRect
 } from '~/utils/layout'
-import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
-import { useGroupLibrary } from '~/composables/useGroupLibrary'
+import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
+import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/utils/widgetDb'
 import { safeLocalSet } from '~/utils/safeStorage'
 

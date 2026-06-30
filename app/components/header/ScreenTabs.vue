@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Dashboard } from '~/composables/useDashboards'
+import type { Dashboard } from '~/composables/widgets/useDashboards'
 
 const {
   dashboards,

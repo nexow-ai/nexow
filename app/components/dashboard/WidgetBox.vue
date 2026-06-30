@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Widget } from '~/composables/useDashboards'
-import { useDashboards } from '~/composables/useDashboards'
-import { useWidgetDrag } from '~/composables/useWidgetDrag'
-import { useWidgetView } from '~/composables/useWidgetView'
-import { useLinkPick } from '~/composables/useLinkPick'
-import { useWidgetSelection } from '~/composables/useWidgetSelection'
-import { useShortcutConfig } from '~/composables/useShortcutConfig'
+import type { Widget } from '~/composables/widgets/useDashboards'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useLinkPick } from '~/composables/links/useLinkPick'
+import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
+import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 
 const { t } = useI18n()
 

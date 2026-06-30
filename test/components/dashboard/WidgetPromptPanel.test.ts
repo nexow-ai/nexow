@@ -25,7 +25,7 @@ const generating = ref(false)
 const streamedCode = ref('')
 const error = ref<string | null>(null)
 
-vi.mock('~/composables/useWidgetVersions', () => ({
+vi.mock('~/composables/widgets/useWidgetVersions', () => ({
   useWidgetVersions: vi.fn(() => ({
     record,
     activeVersion: computed(() => activeVersion.value),
@@ -44,12 +44,12 @@ vi.mock('~/composables/useWidgetVersions', () => ({
   }))
 }))
 
-vi.mock('~/composables/useWidgetAI', () => ({
+vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
   useWidgetAI: vi.fn(() => ({ generating, streamedCode, error, generate: vi.fn() }))
 }))
 
 const ensureLoaded = vi.fn()
-vi.mock('~/composables/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnectors', () => ({
   useConnectors: vi.fn(() => ({ ensureLoaded, providerInfo: vi.fn(() => []) }))
 }))
 

@@ -6,10 +6,10 @@ import {
   updateVersionCode,
   type WidgetRecord
 } from '~/utils/widgetDb'
-import { useWidgetAI } from '~/composables/useWidgetAI'
-import { useConnectors } from '~/composables/useConnectors'
-import { useWidgetVersions } from '~/composables/useWidgetVersions'
-import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
+import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
 
 // Persistence + AI + connectors are external boundaries; stub them so the tests
 // assert the composable's orchestration deterministically.
@@ -22,14 +22,14 @@ vi.mock('~/utils/widgetDb', () => ({
 
 const generateCode = vi.fn()
 const generateTitle = vi.fn()
-vi.mock('~/composables/useWidgetAI', () => ({
+vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
   useWidgetAI: () => ({ generate: generateCode, generateTitle })
 }))
 
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
 const connectedVenueBriefs = vi.fn(async () => [] as { id: string; brief: string }[])
 const connectedVenueDocs = vi.fn(() => [] as { id: string; name: string; paths: string[] }[])
-vi.mock('~/composables/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnectors', () => ({
   useConnectors: () => ({ providerInfo, connectedVenueBriefs, connectedVenueDocs })
 }))
 

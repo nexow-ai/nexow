@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Group, Widget } from '~/composables/useDashboards'
-import { useDashboards } from '~/composables/useDashboards'
-import { useWidgetDrag } from '~/composables/useWidgetDrag'
-import { useWidgetView } from '~/composables/useWidgetView'
+import type { Group, Widget } from '~/composables/widgets/useDashboards'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 const { t } = useI18n()
 

@@ -8,7 +8,7 @@ import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 // useState / the polyfilled IndexedDB, which is fine in the nuxt test env.
 const activeCode = ref('')
 const loadCode = vi.fn(async () => null)
-vi.mock('~/composables/useWidgetCode', () => ({
+vi.mock('~/composables/widgets/useWidgetCode', () => ({
   useWidgetCode: vi.fn(() => ({
     activeCode,
     activeVersionId: ref<string | null>(null),
@@ -17,7 +17,7 @@ vi.mock('~/composables/useWidgetCode', () => ({
 }))
 
 const logs = ref<any[]>([])
-vi.mock('~/composables/useWidgetLogs', () => ({
+vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   useWidgetLogs: vi.fn(() => ({
     logs,
     activeVersionId: ref<string | null>(null),

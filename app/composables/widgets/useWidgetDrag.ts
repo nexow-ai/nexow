@@ -8,7 +8,7 @@
 // just hands the desired size to the cascade engine (which pushes neighbours).
 import type { Ref } from 'vue'
 import { rectsOverlap } from '~/utils/layout'
-import type { Widget } from '~/composables/useDashboards'
+import type { Widget } from '~/composables/widgets/useDashboards'
 
 export function useWidgetDrag(opts: {
   widgetId: () => string

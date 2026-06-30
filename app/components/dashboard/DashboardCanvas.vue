@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Dashboard, Widget } from '~/composables/useDashboards'
+import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/utils/linkDb'
 
 const props = defineProps<{ dashboard: Dashboard }>()

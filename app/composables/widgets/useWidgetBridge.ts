@@ -8,8 +8,8 @@ import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '
 import { parseBridgeMessage, type BridgeMessageType } from '~/utils/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/utils/widgetDb'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
-import { useConnectors } from '~/composables/useConnectors'
-import { useWidgetBus } from '~/composables/useWidgetBus'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetBus } from '~/composables/links/useWidgetBus'
 
 // Account / trading: when no provider is named, pick the first connected broker
 // that exposes the requested capability (currently OANDA).
