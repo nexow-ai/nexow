@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 // Stub the persistence layer so removeWidget/clearWidgets' archiveWidget never
 // touches IndexedDB and so we can keep the state mutations deterministic.
-vi.mock('~/utils/widgetDb', () => ({
+vi.mock('~/widgets/db', () => ({
   getWidgetRecord: vi.fn(async () => null),
   deleteWidgetRecord: vi.fn(async () => {}),
   saveToLibrary: vi.fn(async () => {}),
