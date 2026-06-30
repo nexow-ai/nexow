@@ -426,7 +426,8 @@
       "scopeBoth": "Datos y trading",
       "directTitle": "Conectar directamente desde tu navegador",
       "directHint": "Omite el servidor de Nexow y llama a la API de esta plataforma directamente desde tu navegador. Tu clave sigue solo en este navegador. Surte efecto en la próxima solicitud.",
-      "directBlockedCoinbase": "No disponible para Coinbase. Su API bloquea las llamadas directas desde el navegador (sin CORS para orígenes de terceros), y firmar las solicitudes en el navegador expondría tu clave privada en bruto. Coinbase siempre pasa por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo Coinbase."
+      "directBlockedCoinbase": "No disponible para Coinbase. Su API bloquea las llamadas directas desde el navegador (sin CORS para orígenes de terceros), y firmar las solicitudes en el navegador expondría tu clave privada en bruto. Coinbase siempre pasa por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo Coinbase.",
+      "directBlockedBitmex": "Parcialmente disponible para BitMEX. Los datos de mercado en vivo ya llegan directamente a tu navegador mediante el WebSocket público de BitMEX — sin clave, sin servidor. Pero su API REST no envía cabeceras CORS, así que las llamadas de cuenta y trading pasan por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo BitMEX."
     }
   },
   "account": {

@@ -25,9 +25,16 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *       the browser can't read a direct response at all.
  *    2. Security — signing each request's ES256 JWT in the browser would require
  *       the raw EC private key in browser-reachable JS (the HMAC-secret downgrade
- *       the security model warns against). The proxy keeps the key server-side. */
+ *       the security model warns against). The proxy keeps the key server-side.
+ *
+ *  BitMEX is here because it is only PARTLY direct: its live market data already
+ *  streams browser-direct over the public WebSocket (no key, no proxy — see the
+ *  bitmex adapter's `subscribe`), but its REST API sends no CORS headers at all,
+ *  so account/trading calls must stay on the proxy. The toggle is shown locked-off
+ *  with that explanation rather than hidden, so the partial story is visible. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
-  coinbase: 'connectors.detail.directBlockedCoinbase'
+  coinbase: 'connectors.detail.directBlockedCoinbase',
+  bitmex: 'connectors.detail.directBlockedBitmex'
 }
 
 /** Per-venue browser-direct toggle (EXPERIMENT). When set, that venue's calls
