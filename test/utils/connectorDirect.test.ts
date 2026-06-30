@@ -47,6 +47,10 @@ describe('useConnectorDirect.directStatus', () => {
     expect(directStatus('coinbase')).toBe('blocked')
     expect(supportsDirect('coinbase')).toBe(false)
     expect(directBlockedReason('coinbase')).toBe(DIRECT_BLOCKED_VENUES.coinbase)
+    // BitMEX is only partly direct (live WS yes, REST no CORS): also shown locked off.
+    expect(directStatus('bitmex')).toBe('blocked')
+    expect(supportsDirect('bitmex')).toBe(false)
+    expect(directBlockedReason('bitmex')).toBe(DIRECT_BLOCKED_VENUES.bitmex)
   })
 
   it('reports no toggle for unrelated venues', () => {
