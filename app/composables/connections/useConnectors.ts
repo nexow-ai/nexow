@@ -176,7 +176,9 @@ export function useConnectors() {
       connected: isVenueConnected(p.id),
       description: p.description,
       requiresKey: p.requiresKey,
-      capabilities: { data: true, account: !!p.fetchAccount, trading: !!p.placeOrder },
+      // A query-capable venue is a DATABASE (kind=db) — it serves SQL results, not
+      // candles — so it does NOT advertise the candle `data` capability.
+      capabilities: { data: !p.query, account: !!p.fetchAccount, trading: !!p.placeOrder, query: !!p.query },
       environments: p.environments?.map((e) => e.value) ?? [],
       multiAccount: !!p.multiAccount,
       spec: p.spec

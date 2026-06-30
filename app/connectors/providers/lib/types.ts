@@ -16,7 +16,9 @@ import type {
   OrderParams,
   OrderResult,
   Position,
-  ProviderSpec
+  ProviderSpec,
+  QueryParams,
+  QueryResult
 } from '~/connectors/contract'
 import type { ConnectionAccount, ConnectionScope } from '~/connectors/connectionTypes'
 
@@ -80,4 +82,8 @@ export interface MarketProvider {
   placeOrder?: (params: OrderParams, conn: ProviderConnection | null) => Promise<OrderResult>
   /** Close an open position. Present only for brokers that support trading. */
   closePosition?: (params: ClosePositionParams, conn: ProviderConnection | null) => Promise<OrderResult>
+  /** Run a read-only SQL query. Present only for DATABASE venues (kind=db, e.g.
+   *  ClickHouse) — these serve query results instead of candles, so a widget calls
+   *  ctx.data.query() rather than history()/subscribe(). */
+  query?: (params: QueryParams, conn: ProviderConnection | null) => Promise<QueryResult>
 }

@@ -4,7 +4,7 @@
 // the user's connection (the host holds the keys; the iframe only sees results)
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
-import type { ClosePositionParams, DataParams, OrderParams } from '~/connectors/contract'
+import type { ClosePositionParams, DataParams, OrderParams, QueryParams } from '~/connectors/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
@@ -12,9 +12,10 @@ import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connec
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 
-// Account / trading: when no provider is named, pick the first connected broker
-// that exposes the requested capability (currently OANDA).
-type BrokerCapability = 'fetchAccount' | 'fetchPositions' | 'placeOrder' | 'closePosition'
+// Account / trading / query: when no provider is named, pick the first connected
+// venue that exposes the requested capability (a broker for account/trading, a
+// database for query).
+type BrokerCapability = 'fetchAccount' | 'fetchPositions' | 'placeOrder' | 'closePosition' | 'query'
 
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
@@ -64,7 +65,11 @@ export function useWidgetBridge(opts: {
       const provider = PROVIDERS[id]
       if (provider?.[capability]) return { provider, conn: runtimeConnFor(id) }
     }
-    throw new Error('Connect a broker (e.g. OANDA) for this operation')
+    throw new Error(
+      capability === 'query'
+        ? 'Connect a database (e.g. ClickHouse) to run queries'
+        : 'Connect a broker (e.g. OANDA) for this operation'
+    )
   }
 
   // Host-side subscriptions for the live iframe, keyed by the iframe's subId.
@@ -207,6 +212,16 @@ export function useWidgetBridge(opts: {
             }
             const { provider, conn } = resolveCapable(params, 'closePosition')
             return provider.closePosition!(params as ClosePositionParams, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'query') {
+        // Read-only SQL against a connected DATABASE venue (e.g. ClickHouse).
+        const params = m.params as QueryParams
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'query')
+            return provider.query!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))

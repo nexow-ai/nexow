@@ -104,6 +104,35 @@ export interface OrderResult {
   reason?: string
 }
 
+/** Parameters for a SQL query against a connected database venue (kind=db). The
+ *  query runs HOST-SIDE against the user's database; the widget only ever sees the
+ *  rows. Read-only — the proxy rejects anything that mutates data or schema. */
+export interface QueryParams {
+  /** The SQL to run. SELECT / WITH / SHOW / DESCRIBE / EXPLAIN only. */
+  sql: string
+  /** Which connected database venue to target (e.g. 'clickhouse'). */
+  provider?: string
+  /** Override the connection's default database/schema for this query. */
+  database?: string
+  /** Cap on returned rows; the host clamps to a safe maximum. */
+  limit?: number
+  /** Target a specific saved connection on the venue; omit to use the default. */
+  connectionId?: string
+  account?: string
+}
+
+/** Normalized result of a database query: column names in select order plus the
+ *  rows as plain objects keyed by column name. JSON-safe so it crosses the
+ *  postMessage bridge into the widget unchanged. */
+export interface QueryResult {
+  /** Column names in result order. */
+  columns: string[]
+  /** Result rows, each an object keyed by column name. */
+  rows: Record<string, unknown>[]
+  /** Number of rows returned (== rows.length). */
+  rowCount: number
+}
+
 /** The data surface handed to a widget; all calls are mediated by the host. */
 export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
@@ -116,6 +145,8 @@ export interface WidgetDataApi {
   order(params: OrderParams): Promise<OrderResult>
   /** Close an open position on a connected broker. */
   closePosition(params: ClosePositionParams): Promise<OrderResult>
+  /** Run read-only SQL against a connected database venue (e.g. ClickHouse). */
+  query(params: QueryParams): Promise<QueryResult>
 }
 
 /** Declarative, model-facing addressing spec for a venue: how its instruments and

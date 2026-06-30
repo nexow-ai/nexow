@@ -31,6 +31,7 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.positions({ provider }) -> Promise<Position[]>  // open positions: [{ provider, symbol, units, side, averagePrice, unrealizedPL, realizedPL, marginUsed }]. provider optional.
 - ctx.data.order({ symbol, units, type, price, tif, takeProfit, stopLoss, provider }) -> Promise<OrderResult>  // PLACES A REAL ORDER. units: positive = buy/long, negative = sell/short. type 'market' (default) or 'limit' (needs price). Returns { status:'filled'|'pending'|'cancelled'|'rejected', orderId, tradeId, price, units, reason }.
 - ctx.data.closePosition({ symbol, side, provider }) -> Promise<OrderResult>  // closes an open position (side omitted = whole position).
+- ctx.data.query({ sql, provider, database, limit }) -> Promise<QueryResult>  // runs READ-ONLY SQL against a connected DATABASE venue (a card whose \`can\` line lists \`query (SQL)\`, e.g. ClickHouse). QueryResult = { columns: string[], rows: object[] (keyed by column name), rowCount }. Pass \`provider\` explicitly. Only SELECT/WITH/SHOW/DESCRIBE/EXPLAIN — the host rejects writes. Do NOT add a FORMAT clause. \`database\` optionally overrides the connection's default; \`limit\` caps rows.
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
 - ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
@@ -45,6 +46,11 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 - Prefer CONNECTED venues. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
 - You MAY mix providers within one widget to cross-reference markets (e.g. a crypto venue alongside an FX venue).
 - A venue may expose SEVERAL accounts (sub-accounts on one credential) or several connections (e.g. a practice and a live key). Every data/account/order call accepts an optional \`account\` (matches an account id or a connection label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
+
+DATABASE VENUES (SQL)
+- A card whose \`can\` line lists \`query (SQL)\` (e.g. clickhouse) is a DATABASE, not a market feed. It has no symbols, intervals, history() or subscribe() — read from it ONLY with ctx.data.query({ sql, provider: '<id>' }), passing the venue id explicitly.
+- Queries are READ-ONLY: write SELECT / WITH / SHOW / DESCRIBE / EXPLAIN. The host rejects INSERT/UPDATE/DDL. Do not append a FORMAT clause; the rows come back as { columns, rows, rowCount } with rows keyed by column name.
+- You don't know the user's schema up front — discover it when needed with \`SHOW TABLES\`, \`DESCRIBE <table>\`, or a small \`SELECT … LIMIT\`, then build the real query. Add a sensible \`LIMIT\` to avoid pulling huge result sets, and handle the empty/error case (catch the rejection, show a small "Connect <provider>" or error message in ctx.mount).
 
 API REFERENCE DOCS (get_venue_doc tool)
 - Some requests include an "Available reference docs" list of doc paths for connected venues. The capability cards and brief notes are summaries; the full references behind these paths give exact endpoint paths, parameter names, symbol formats and response field names.
@@ -94,8 +100,9 @@ export interface GenProvider {
   description?: string
   /** Market data needs no key (public) when false. */
   requiresKey?: boolean
-  /** What a connection can do, derived from which adapter methods exist. */
-  capabilities?: { data?: boolean; account?: boolean; trading?: boolean }
+  /** What a connection can do, derived from which adapter methods exist. `data` is
+   *  candle market data; `query` is read-only SQL (database venues, kind=db). */
+  capabilities?: { data?: boolean; account?: boolean; trading?: boolean; query?: boolean }
   /** Demo/live environment values this venue supports, if any. */
   environments?: string[]
   multiAccount?: boolean
@@ -113,9 +120,13 @@ function formatProviderCard(p: GenProvider): string {
     lines.push(`symbols: ${p.spec.symbolExamples.join(', ')}${fmt}`)
   }
   if (p.spec?.intervals?.length) lines.push(`intervals: ${p.spec.intervals.join(', ')}`)
-  const can = ['data']
+  // `data` defaults on for market venues; a database venue sets it false and lists
+  // `query (SQL)` instead — so the card never tells the model to chart a database.
+  const can: string[] = []
+  if (p.capabilities?.data !== false) can.push('data')
   if (p.capabilities?.account) can.push('account')
   if (p.capabilities?.trading) can.push('trading')
+  if (p.capabilities?.query) can.push('query (SQL)')
   lines.push(`can: ${can.join(', ')}`)
   const meta: string[] = []
   if (p.requiresKey === false) meta.push('market data keyless')

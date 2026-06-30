@@ -17,6 +17,7 @@ const REQUIRED_CTX_METHODS = [
   'positions',
   'order',
   'closePosition',
+  'query',
   'subscribe',
   'setState',
   'onThemeChange',

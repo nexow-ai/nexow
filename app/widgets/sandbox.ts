@@ -136,6 +136,7 @@ const data = {
   positions: (params) => request('positions', params),
   order: (params) => request('order', params),
   closePosition: (params) => request('closePosition', params),
+  query: (params) => request('query', params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
