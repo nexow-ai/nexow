@@ -38,23 +38,35 @@ describe('useConnectorDirect.directStatus', () => {
   const { supportsDirect, directStatus, directBlockedReason } = useConnectorDirect()
 
   it('reports a working toggle for CORS-friendly venues', () => {
-    expect(directStatus('oanda')).toBe('available')
-    expect(supportsDirect('oanda')).toBe(true)
+    for (const id of ['oanda', 'alpaca', 'alpha_vantage', 'intrinio']) {
+      expect(directStatus(id)).toBe('available')
+      expect(supportsDirect(id)).toBe(true)
+    }
   })
 
-  it('reports a disabled-with-reason toggle for proxy-only-by-design venues', () => {
-    // Coinbase is CORS-blocked + would expose the raw signing key: shown, locked off.
-    expect(directStatus('coinbase')).toBe('blocked')
-    expect(supportsDirect('coinbase')).toBe(false)
-    expect(directBlockedReason('coinbase')).toBe(DIRECT_BLOCKED_VENUES.coinbase)
-    // BitMEX is only partly direct (live WS yes, REST no CORS): also shown locked off.
-    expect(directStatus('bitmex')).toBe('blocked')
-    expect(supportsDirect('bitmex')).toBe(false)
-    expect(directBlockedReason('bitmex')).toBe(DIRECT_BLOCKED_VENUES.bitmex)
+  it('reports a caution (blocked) toggle for proxy-only-by-design venues', () => {
+    // Each connectable-but-not-direct venue shows the locked-off toggle + a reason,
+    // so the routing story stays transparent (never silently hidden). Covers both
+    // shapes: partly-direct (public data direct, keyed calls proxied) and
+    // fully-proxy-only.
+    for (const id of ['coinbase', 'bitmex', 'fxcm', 'binance']) {
+      expect(directStatus(id)).toBe('blocked')
+      expect(supportsDirect(id)).toBe(false)
+      expect(directBlockedReason(id)).toBe(DIRECT_BLOCKED_VENUES[id])
+    }
   })
 
-  it('reports no toggle for unrelated venues', () => {
-    expect(directStatus('binance')).toBe('none')
-    expect(directBlockedReason('binance')).toBeUndefined()
+  it('reports a reassuring (local) toggle for already-on-machine venues', () => {
+    // Interactive Brokers runs through a gateway on the user's own machine, so its
+    // locked-off toggle is shown in the positive 'local' tone, not the caution one.
+    expect(directStatus('interactive_brokers')).toBe('local')
+    expect(supportsDirect('interactive_brokers')).toBe(false)
+    expect(directBlockedReason('interactive_brokers')).toBe(DIRECT_BLOCKED_VENUES.interactive_brokers)
+  })
+
+  it('reports no toggle for coming-soon venues with no adapter', () => {
+    // A not-yet-connectable venue is in neither map, so it shows no toggle at all.
+    expect(directStatus('deribit')).toBe('none')
+    expect(directBlockedReason('deribit')).toBeUndefined()
   })
 })

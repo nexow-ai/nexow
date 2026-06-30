@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { CAPABILITY_BADGES, type CatalogVenue } from '~/connectors/connectionCatalog'
+import {
+  ASSET_CLASS_BY_ID,
+  ASSET_CLASS_ICONS,
+  assetClassDescriptionKey,
+  CAPABILITY_BADGES,
+  capabilityDescriptionKey,
+  INSTRUMENT_TYPE_BY_ID,
+  instrumentTypeDescriptionKey,
+  type CatalogVenue
+} from '~/connectors/connectionCatalog'
 import type { ConnectionEnv, ConnectionScope } from '~/connectors/connectionTypes'
 import { PROVIDERS } from '~/connectors'
 import { loadDoc } from '~/connectors/connectionDocs'
@@ -17,10 +26,13 @@ const { connectionsForVenue, addConnection, removeConnection, updateConnection }
 const { directStatus, directBlockedReason, isDirect, setDirect } = useConnectorDirect()
 
 // "Connect directly from the browser". CORS-friendly venues get a working toggle;
-// venues that are proxy-only by design (e.g. Coinbase — CORS-blocked + would
-// expose the raw signing key) surface a DISABLED toggle with an explanation rather
-// than hiding the option; everything else shows nothing.
+// venues that can't go direct surface a DISABLED toggle with an explanation rather
+// than hiding the option — 'blocked' in a caution tone (proxy-only by design, e.g.
+// Coinbase), 'local' in a reassuring tone (already on-machine, e.g. Interactive
+// Brokers); everything else shows nothing.
 const direct = computed(() => directStatus(props.venue.id))
+// Both locked-off states disable the switch; only the tone (and reason) differ.
+const directLocked = computed(() => direct.value === 'blocked' || direct.value === 'local')
 const directBlockedKey = computed(() => directBlockedReason(props.venue.id))
 const directConnect = computed({
   get: () => isDirect(props.venue.id),
@@ -46,6 +58,9 @@ const busy = ref(false)
 const error = ref('')
 
 const venueConnections = computed(() => connectionsForVenue(props.venue.id))
+
+const facetTooltipContent = { side: 'left' as const, align: 'start' as const }
+const facetTooltipUi = { content: 'max-w-xs text-wrap' }
 
 const docText = ref<string | null>(null)
 onMounted(async () => {
@@ -117,23 +132,46 @@ async function onAdd() {
         <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
         <div class="mt-0.5 flex items-center gap-1.5">
           <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
-          <span class="rounded px-1 py-0.5 text-[9px] font-medium" :class="cap.class">{{ $t(cap.labelKey) }}</span>
+          <UTooltip
+            :text="$t(capabilityDescriptionKey(venue.capabilities[0] ?? 'data'))"
+            :content="facetTooltipContent"
+            :ui="facetTooltipUi"
+          >
+            <span class="rounded px-1 py-0.5 text-[9px] font-medium" :class="cap.class">{{ $t(cap.labelKey) }}</span>
+          </UTooltip>
         </div>
       </div>
     </div>
 
     <!-- Facet chips -->
     <div class="flex flex-wrap gap-1">
-      <span
+      <UTooltip
         v-for="ac in venue.asset_classes"
         :key="`ac-${ac}`"
-        class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted"
-      >{{ ac.replace('_', ' ') }}</span>
-      <span
+        :text="$t(assetClassDescriptionKey(ac))"
+        :content="facetTooltipContent"
+        :ui="facetTooltipUi"
+      >
+        <span class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted">
+          <UIcon
+            v-if="ASSET_CLASS_ICONS[ac]"
+            :name="ASSET_CLASS_ICONS[ac]"
+            class="size-3 shrink-0"
+          />
+          {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
+        </span>
+      </UTooltip>
+      <UTooltip
         v-for="it in venue.instrument_types"
         :key="`it-${it}`"
-        class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed"
-      >{{ it.replace('_', ' ') }}</span>
+        :text="$t(instrumentTypeDescriptionKey(it))"
+        :content="facetTooltipContent"
+        :ui="facetTooltipUi"
+      >
+        <span class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed">
+          {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
+        </span>
+      </UTooltip>
     </div>
 
     <!-- Connect / status -->
@@ -275,29 +313,38 @@ async function onAdd() {
 
       <!-- Browser-direct routing. CORS-friendly venues get a working toggle (off =
            calls go through the Nexow server; on = straight from this browser, next
-           request, no reload). Proxy-only-by-design venues (e.g. Coinbase) show the
-           same row but DISABLED with a warning, so the option reads as considered,
-           not missing. -->
+           request, no reload). Venues that can't go direct show the same row but
+           DISABLED, so the option reads as considered, not missing: 'blocked' in an
+           amber caution tone (proxy-only by design), 'local' in a green reassuring
+           tone (already on the user's machine, e.g. Interactive Brokers). -->
       <div
         v-if="direct !== 'none'"
         class="flex items-start gap-2 rounded-lg border p-2"
-        :class="direct === 'blocked' ? 'border-warning/40 bg-warning/5' : 'border-default'"
+        :class="
+          direct === 'local' ? 'border-success/40 bg-success/5'
+          : direct === 'blocked' ? 'border-warning/40 bg-warning/5'
+          : 'border-default'
+        "
       >
         <div class="min-w-0 flex-1">
           <span class="flex items-center gap-1 text-[11px] font-medium text-muted">
-            <UIcon v-if="direct === 'blocked'" name="i-lucide-shield-alert" class="size-3 text-warning" />
+            <UIcon v-if="direct === 'local'" name="i-lucide-shield-check" class="size-3 text-success" />
+            <UIcon v-else-if="direct === 'blocked'" name="i-lucide-shield-alert" class="size-3 text-warning" />
             {{ $t('connectors.detail.directTitle') }}
           </span>
-          <p class="mt-0.5 text-[11px]" :class="direct === 'blocked' ? 'text-warning' : 'text-dimmed'">
-            {{ direct === 'blocked' && directBlockedKey ? $t(directBlockedKey) : $t('connectors.detail.directHint') }}
+          <p
+            class="mt-0.5 text-[11px]"
+            :class="direct === 'local' ? 'text-success' : direct === 'blocked' ? 'text-warning' : 'text-dimmed'"
+          >
+            {{ directLocked && directBlockedKey ? $t(directBlockedKey) : $t('connectors.detail.directHint') }}
           </p>
         </div>
         <USwitch
-          :model-value="direct === 'blocked' ? false : directConnect"
-          :disabled="direct === 'blocked'"
+          :model-value="directLocked ? false : directConnect"
+          :disabled="directLocked"
           size="sm"
           :aria-label="$t('connectors.detail.directTitle')"
-          @update:model-value="(on: boolean) => { if (direct !== 'blocked') directConnect = on }"
+          @update:model-value="(on: boolean) => { if (!directLocked) directConnect = on }"
         />
       </div>
       </template>

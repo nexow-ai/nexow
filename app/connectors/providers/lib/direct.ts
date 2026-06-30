@@ -10,9 +10,10 @@
 
 /** Venues whose CORS lets the browser call them directly, mapping each venue id
  *  (the registry/catalog id) → the short flag key used in localStorage as
- *  `nexow:<key>-direct`. Binance is absent on purpose: its signed spot REST has no
- *  CORS and its proxy keeps the HMAC secret server-side, so it stays proxy-only. */
-export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av' } as const
+ *  `nexow:<key>-direct`. Venues that can't (or shouldn't) go direct are absent
+ *  here; the ones that still surface a locked-off toggle with a plain-language
+ *  reason — for transparency — live in DIRECT_BLOCKED_VENUES below. */
+export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
 /** Venues that are DELIBERATELY proxy-only and surface a DISABLED direct toggle
@@ -41,12 +42,34 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  handshake: (1) CORS — FXCM's REST preflight doesn't whitelist `Authorization`,
  *  so the browser request never leaves; (2) the socket.io session must be minted
  *  server-side per request (see server/api/connectors/fxcm.post.ts). It's shown
- *  locked-off (not hidden) so the reason is explicit, like the venues above. */
+ *  locked-off (not hidden) so the reason is explicit, like the venues above.
+ *
+ *  Binance is the same PARTLY-direct shape as Coinbase/BitMEX: its public market
+ *  data already streams browser-direct (keyless klines + WebSocket — see the
+ *  binance adapter's `fetchHistory`/`subscribe`), but signed account/trading REST
+ *  has no CORS AND signing each request would need the raw HMAC secret in the
+ *  browser. The proxy keeps that secret server-side, so the keyed calls — which
+ *  the toggle routes — stay locked-off.
+ *
+ *  Interactive Brokers is "local" in a different sense: trades run through the IB
+ *  Client Portal Gateway on the user's OWN machine. The browser still can't reach
+ *  that loopback gateway directly (self-signed cert + no CORS), so calls hop
+ *  through the Nexow server to localhost. The toggle is locked-off with that
+ *  explanation, so users see their IB session never leaves their machine. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   coinbase: 'connectors.detail.directBlockedCoinbase',
   bitmex: 'connectors.detail.directBlockedBitmex',
-  fxcm: 'connectors.detail.directBlockedFxcm'
+  fxcm: 'connectors.detail.directBlockedFxcm',
+  binance: 'connectors.detail.directBlockedBinance',
+  interactive_brokers: 'connectors.detail.directBlockedIb'
 }
+
+/** The subset of DIRECT_BLOCKED_VENUES whose locked-off toggle is REASSURING, not
+ *  a caution: the venue is already as local as it gets, so the UI renders it in a
+ *  positive (info) tone instead of the amber warning the others use. Interactive
+ *  Brokers fits because its gateway runs on the user's own machine — "direct" would
+ *  only make it *more* local, never expose a key (see directBlockedIb). */
+export const DIRECT_LOCAL_VENUES = new Set<string>(['interactive_brokers'])
 
 /** Per-venue browser-direct toggle (EXPERIMENT). When set, that venue's calls
  *  skip the Nitro proxy and hit the venue's API straight from the browser. Because

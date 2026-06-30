@@ -3,5 +3,11 @@
 // sibling file; add one by creating it and registering it in ./registry.
 
 export type { MarketProvider, ProviderConnection, ConnectField, ValidateResult } from './lib/types'
-export { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, connectorDirectEnabled, type DirectFlagKey } from './lib/direct'
+export {
+  DIRECT_FLAG_KEYS,
+  DIRECT_BLOCKED_VENUES,
+  DIRECT_LOCAL_VENUES,
+  connectorDirectEnabled,
+  type DirectFlagKey
+} from './lib/direct'
 export { PROVIDERS, PROVIDER_LIST, defaultProviderFor } from './lib/registry'

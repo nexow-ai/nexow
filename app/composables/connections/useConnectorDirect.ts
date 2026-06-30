@@ -12,14 +12,22 @@
 // settings surface share one reactive source.
 
 import { ref } from 'vue'
-import { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, type DirectFlagKey } from '~/connectors'
+import { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, DIRECT_LOCAL_VENUES, type DirectFlagKey } from '~/connectors'
 
-/** Direct-routing availability for a venue: a working toggle, a deliberately
- *  disabled toggle with an explanation, or nothing at all. */
-export type DirectStatus = 'available' | 'blocked' | 'none'
+/** Direct-routing availability for a venue:
+ *   - 'available' — a working toggle (CORS lets the browser call the venue direct).
+ *   - 'blocked'   — a disabled toggle with a CAUTION reason (proxy-only by design).
+ *   - 'local'     — a disabled toggle with a REASSURING reason: already as local as
+ *                   it gets (e.g. Interactive Brokers' on-machine gateway).
+ *   - 'none'      — no toggle at all. */
+export type DirectStatus = 'available' | 'blocked' | 'local' | 'none'
 
 const FLAG_KEYS = Object.values(DIRECT_FLAG_KEYS) as DirectFlagKey[]
-const _state = ref<Record<DirectFlagKey, boolean>>({ oanda: false, alpaca: false, av: false })
+// Derived from FLAG_KEYS (not hardcoded) so adding a venue to DIRECT_FLAG_KEYS can
+// never leave this initial map missing a key.
+const _state = ref<Record<DirectFlagKey, boolean>>(
+  Object.fromEntries(FLAG_KEYS.map((k) => [k, false])) as Record<DirectFlagKey, boolean>
+)
 let _initialized = false
 
 function flagKeyFor(venueId: string): DirectFlagKey | undefined {
@@ -38,14 +46,15 @@ export function useConnectorDirect() {
   }
 
   /** Direct-routing status for the UI: a working toggle, a disabled toggle with a
-   *  reason (proxy-only by design), or no toggle at all. */
+   *  caution ('blocked') or reassuring ('local') reason, or no toggle at all. */
   function directStatus(venueId: string): DirectStatus {
     if (flagKeyFor(venueId)) return 'available'
-    if (DIRECT_BLOCKED_VENUES[venueId]) return 'blocked'
+    if (DIRECT_BLOCKED_VENUES[venueId]) return DIRECT_LOCAL_VENUES.has(venueId) ? 'local' : 'blocked'
     return 'none'
   }
 
-  /** i18n key explaining why a 'blocked' venue stays proxy-only (else undefined). */
+  /** i18n key explaining why a venue's direct toggle is locked off — for both the
+   *  caution ('blocked') and reassuring ('local') cases (else undefined). */
   function directBlockedReason(venueId: string): string | undefined {
     return DIRECT_BLOCKED_VENUES[venueId]
   }
