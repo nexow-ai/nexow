@@ -7,5 +7,5 @@
 // (e.g. `~/connectors/connectionCatalog`).
 
 export type { MarketProvider, ProviderConnection, ConnectField, ValidateResult } from './providers'
-export { DIRECT_FLAG_KEYS, connectorDirectEnabled, type DirectFlagKey } from './providers'
+export { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, connectorDirectEnabled, type DirectFlagKey } from './providers'
 export { PROVIDERS, PROVIDER_LIST, defaultProviderFor } from './providers'

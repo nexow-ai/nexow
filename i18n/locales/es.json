@@ -425,7 +425,8 @@
       "scopeTrading": "Trading",
       "scopeBoth": "Datos y trading",
       "directTitle": "Conectar directamente desde tu navegador",
-      "directHint": "Omite el servidor de Nexow y llama a la API de esta plataforma directamente desde tu navegador. Tu clave sigue solo en este navegador. Surte efecto en la próxima solicitud."
+      "directHint": "Omite el servidor de Nexow y llama a la API de esta plataforma directamente desde tu navegador. Tu clave sigue solo en este navegador. Surte efecto en la próxima solicitud.",
+      "directBlockedCoinbase": "No disponible para Coinbase. Su API bloquea las llamadas directas desde el navegador (sin CORS para orígenes de terceros), y firmar las solicitudes en el navegador expondría tu clave privada en bruto. Coinbase siempre pasa por el servidor de Nexow, que mantiene tu clave fuera del alcance de cualquiera salvo Coinbase."
     }
   },
   "account": {

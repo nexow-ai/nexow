@@ -14,9 +14,14 @@ defineEmits<{ back: [] }>()
 
 const { t } = useI18n()
 const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnectors()
-const { supportsDirect, isDirect, setDirect } = useConnectorDirect()
+const { directStatus, directBlockedReason, isDirect, setDirect } = useConnectorDirect()
 
-// "Connect directly from the browser" — only the CORS-friendly venues expose it.
+// "Connect directly from the browser". CORS-friendly venues get a working toggle;
+// venues that are proxy-only by design (e.g. Coinbase — CORS-blocked + would
+// expose the raw signing key) surface a DISABLED toggle with an explanation rather
+// than hiding the option; everything else shows nothing.
+const direct = computed(() => directStatus(props.venue.id))
+const directBlockedKey = computed(() => directBlockedReason(props.venue.id))
 const directConnect = computed({
   get: () => isDirect(props.venue.id),
   set: (on: boolean) => setDirect(props.venue.id, on)
@@ -33,7 +38,7 @@ const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
 
 const credentials = reactive<Record<string, string>>({})
-for (const f of fields) credentials[f.key] = ''
+for (const f of fields) credentials[f.key] = f.value ?? ''
 const environment = ref<string>(environments[0]?.value ?? '')
 const label = ref('')
 const scope = ref<ConnectionScope>(scopes[0] ?? 'both')
@@ -78,7 +83,7 @@ async function onAdd() {
       scope: scope.value,
       label: label.value
     })
-    for (const f of fields) credentials[f.key] = ''
+    for (const f of fields) credentials[f.key] = f.value ?? ''
     label.value = ''
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -268,18 +273,32 @@ async function onAdd() {
         <p v-if="error" class="text-[11px] text-error">{{ error }}</p>
       </div>
 
-      <!-- Browser-direct routing — only venues whose CORS allows it expose this.
-           Off = calls go through the Nexow server; on = straight from this
-           browser. Takes effect on the next request, no reload. -->
+      <!-- Browser-direct routing. CORS-friendly venues get a working toggle (off =
+           calls go through the Nexow server; on = straight from this browser, next
+           request, no reload). Proxy-only-by-design venues (e.g. Coinbase) show the
+           same row but DISABLED with a warning, so the option reads as considered,
+           not missing. -->
       <div
-        v-if="supportsDirect(venue.id)"
-        class="flex items-start gap-2 rounded-lg border border-default p-2"
+        v-if="direct !== 'none'"
+        class="flex items-start gap-2 rounded-lg border p-2"
+        :class="direct === 'blocked' ? 'border-warning/40 bg-warning/5' : 'border-default'"
       >
         <div class="min-w-0 flex-1">
-          <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.directTitle') }}</span>
-          <p class="mt-0.5 text-[11px] text-dimmed">{{ $t('connectors.detail.directHint') }}</p>
+          <span class="flex items-center gap-1 text-[11px] font-medium text-muted">
+            <UIcon v-if="direct === 'blocked'" name="i-lucide-shield-alert" class="size-3 text-warning" />
+            {{ $t('connectors.detail.directTitle') }}
+          </span>
+          <p class="mt-0.5 text-[11px]" :class="direct === 'blocked' ? 'text-warning' : 'text-dimmed'">
+            {{ direct === 'blocked' && directBlockedKey ? $t(directBlockedKey) : $t('connectors.detail.directHint') }}
+          </p>
         </div>
-        <USwitch v-model="directConnect" size="sm" :aria-label="$t('connectors.detail.directTitle')" />
+        <USwitch
+          :model-value="direct === 'blocked' ? false : directConnect"
+          :disabled="direct === 'blocked'"
+          size="sm"
+          :aria-label="$t('connectors.detail.directTitle')"
+          @update:model-value="(on: boolean) => { if (direct !== 'blocked') directConnect = on }"
+        />
       </div>
       </template>
     </template>

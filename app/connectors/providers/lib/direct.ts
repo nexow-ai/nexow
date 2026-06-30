@@ -15,6 +15,21 @@
 export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
+/** Venues that are DELIBERATELY proxy-only and surface a DISABLED direct toggle
+ *  with an explanation, instead of silently hiding it — so the option reads as
+ *  "considered and unavailable" rather than "forgotten". Maps venue id → the i18n
+ *  reason key shown beneath the (locked-off) switch.
+ *
+ *  Coinbase is here for two independent reasons, re-verified 2026-06-30:
+ *    1. CORS — its REST serves no `Access-Control-Allow-Origin` for our origin, so
+ *       the browser can't read a direct response at all.
+ *    2. Security — signing each request's ES256 JWT in the browser would require
+ *       the raw EC private key in browser-reachable JS (the HMAC-secret downgrade
+ *       the security model warns against). The proxy keeps the key server-side. */
+export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
+  coinbase: 'connectors.detail.directBlockedCoinbase'
+}
+
 /** Per-venue browser-direct toggle (EXPERIMENT). When set, that venue's calls
  *  skip the Nitro proxy and hit the venue's API straight from the browser. Because
  *  it reads localStorage live, a UI toggle takes effect on the next request.

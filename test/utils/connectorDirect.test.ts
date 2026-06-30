@@ -5,7 +5,8 @@
 // Runs in the default `nuxt` environment so `import.meta.client` is true and
 // localStorage (happy-dom) is available.
 import { describe, it, expect, beforeEach } from 'vitest'
-import { connectorDirectEnabled, DIRECT_FLAG_KEYS, type DirectFlagKey } from '~/connectors'
+import { connectorDirectEnabled, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, type DirectFlagKey } from '~/connectors'
+import { useConnectorDirect } from '~/composables/connections/useConnectorDirect'
 
 const VENUES = Object.values(DIRECT_FLAG_KEYS) as DirectFlagKey[]
 
@@ -30,5 +31,26 @@ describe('connectorDirectEnabled', () => {
   it('treats any value other than "1" as off', () => {
     localStorage.setItem('nexow:alpaca-direct', 'true')
     expect(connectorDirectEnabled('alpaca')).toBe(false)
+  })
+})
+
+describe('useConnectorDirect.directStatus', () => {
+  const { supportsDirect, directStatus, directBlockedReason } = useConnectorDirect()
+
+  it('reports a working toggle for CORS-friendly venues', () => {
+    expect(directStatus('oanda')).toBe('available')
+    expect(supportsDirect('oanda')).toBe(true)
+  })
+
+  it('reports a disabled-with-reason toggle for proxy-only-by-design venues', () => {
+    // Coinbase is CORS-blocked + would expose the raw signing key: shown, locked off.
+    expect(directStatus('coinbase')).toBe('blocked')
+    expect(supportsDirect('coinbase')).toBe(false)
+    expect(directBlockedReason('coinbase')).toBe(DIRECT_BLOCKED_VENUES.coinbase)
+  })
+
+  it('reports no toggle for unrelated venues', () => {
+    expect(directStatus('binance')).toBe('none')
+    expect(directBlockedReason('binance')).toBeUndefined()
   })
 })

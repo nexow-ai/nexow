@@ -12,7 +12,11 @@
 // settings surface share one reactive source.
 
 import { ref } from 'vue'
-import { DIRECT_FLAG_KEYS, type DirectFlagKey } from '~/connectors'
+import { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, type DirectFlagKey } from '~/connectors'
+
+/** Direct-routing availability for a venue: a working toggle, a deliberately
+ *  disabled toggle with an explanation, or nothing at all. */
+export type DirectStatus = 'available' | 'blocked' | 'none'
 
 const FLAG_KEYS = Object.values(DIRECT_FLAG_KEYS) as DirectFlagKey[]
 const _state = ref<Record<DirectFlagKey, boolean>>({ oanda: false, alpaca: false, av: false })
@@ -33,6 +37,19 @@ export function useConnectorDirect() {
     return flagKeyFor(venueId) !== undefined
   }
 
+  /** Direct-routing status for the UI: a working toggle, a disabled toggle with a
+   *  reason (proxy-only by design), or no toggle at all. */
+  function directStatus(venueId: string): DirectStatus {
+    if (flagKeyFor(venueId)) return 'available'
+    if (DIRECT_BLOCKED_VENUES[venueId]) return 'blocked'
+    return 'none'
+  }
+
+  /** i18n key explaining why a 'blocked' venue stays proxy-only (else undefined). */
+  function directBlockedReason(venueId: string): string | undefined {
+    return DIRECT_BLOCKED_VENUES[venueId]
+  }
+
   /** Reactive read for the UI. (providers.ts reads localStorage directly.) */
   function isDirect(venueId: string): boolean {
     const k = flagKeyFor(venueId)
@@ -48,5 +65,5 @@ export function useConnectorDirect() {
     else localStorage.removeItem(`nexow:${k}-direct`)
   }
 
-  return { supportsDirect, isDirect, setDirect }
+  return { supportsDirect, directStatus, directBlockedReason, isDirect, setDirect }
 }

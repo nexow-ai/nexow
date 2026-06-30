@@ -425,7 +425,8 @@
       "scopeTrading": "Trading",
       "scopeBoth": "Data & trading",
       "directTitle": "Connect directly from your browser",
-      "directHint": "Skip the Nexow server and call this venue's API straight from your browser. Your key still lives only in this browser. Takes effect on the next request."
+      "directHint": "Skip the Nexow server and call this venue's API straight from your browser. Your key still lives only in this browser. Takes effect on the next request.",
+      "directBlockedCoinbase": "Not available for Coinbase. Its API blocks browser-direct calls (no CORS for third-party origins), and signing requests in the browser would expose your raw private key. Coinbase always routes through the Nexow server, which keeps your key off the wire to anyone but Coinbase."
     }
   },
   "account": {
