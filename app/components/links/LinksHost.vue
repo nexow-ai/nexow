@@ -5,7 +5,7 @@
 // useState) has data to route with.
 import { computed, onMounted } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
-import { activeLinkCode } from '~/utils/linkDb'
+import { activeLinkCode } from '~/widgets/db/linkDb'
 
 const { links, load } = useLinks()
 

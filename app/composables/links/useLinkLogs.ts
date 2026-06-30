@@ -5,7 +5,7 @@
 // both sides reach. Ephemeral (not persisted): Links are debugging glue, so the
 // log history resets on reload rather than carrying a per-version IndexedDB trail.
 import { reactive } from 'vue'
-import type { WidgetLogEntry } from '~/utils/widgetDb'
+import type { WidgetLogEntry } from '~/widgets/db'
 
 // Mirrors the widget log cap (see useWidgetLogs) so a chatty Link can't grow the
 // array unbounded.

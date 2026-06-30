@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import type { WidgetLogEntry } from '~/utils/widgetDb'
+import type { WidgetLogEntry } from '~/widgets/db'
 
 const props = defineProps<{ entries: WidgetLogEntry[] }>()
 const emit = defineEmits<{ clear: [] }>()

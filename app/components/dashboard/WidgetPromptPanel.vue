@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
-import { type WidgetLogEntry } from '~/utils/widgetDb'
+import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
   defineProps<{

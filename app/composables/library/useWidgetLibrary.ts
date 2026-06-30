@@ -13,7 +13,7 @@ import {
   deleteLibraryEntry,
   type LibraryEntry,
   type WidgetVersion
-} from '~/utils/widgetDb'
+} from '~/widgets/db'
 
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */

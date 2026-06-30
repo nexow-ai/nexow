@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { WidgetVersion } from '~/utils/widgetDb'
+import type { WidgetVersion } from '~/widgets/db'
 
 // Code tab body: View/Edit toggle, the read-only CodeBlock view, the CodeMirror
 // editor, and the save actions. Markup moved verbatim from WidgetPromptPanel.vue.

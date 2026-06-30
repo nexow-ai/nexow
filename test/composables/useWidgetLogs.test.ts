@@ -6,11 +6,11 @@ import {
   saveVersionLogs,
   clearVersionLogs,
   type WidgetLogEntry
-} from '~/utils/widgetDb'
+} from '~/widgets/db'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 
 // Assert persistence calls and control hydration without real IndexedDB.
-vi.mock('~/utils/widgetDb', () => ({
+vi.mock('~/widgets/db', () => ({
   getVersionLogs: vi.fn(),
   saveVersionLogs: vi.fn(),
   clearVersionLogs: vi.fn()

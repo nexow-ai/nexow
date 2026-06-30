@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { SANDBOX_SRCDOC, frameKey, hash } from '~/utils/widgetSandbox'
+import { SANDBOX_SRCDOC, frameKey, hash } from '~/widgets/sandbox'
 
 describe('hash', () => {
   it('is deterministic for the same input', () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { WidgetVersion } from '~/utils/widgetDb'
+import type { WidgetVersion } from '~/widgets/db'
 
 // Version history list for the Prompt tab. Click a version to restore it
 // (version-control rollback). Markup moved verbatim from WidgetPromptPanel.vue.

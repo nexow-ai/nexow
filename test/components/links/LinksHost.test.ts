@@ -8,7 +8,7 @@ import LinksHost from '~/components/links/LinksHost.vue'
 const links = ref<{ id: string, enabled: boolean, code: string }[]>([])
 const load = vi.fn(async () => {})
 vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => ({ links, load }) }))
-vi.mock('~/utils/linkDb', () => ({ activeLinkCode: (l: { code: string }) => l.code }))
+vi.mock('~/widgets/db/linkDb', () => ({ activeLinkCode: (l: { code: string }) => l.code }))
 
 const stubs = { LinksRuntime: true }
 

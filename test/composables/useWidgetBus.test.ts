@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
-import type { Link } from '~/utils/linkDb'
+import type { Link } from '~/widgets/db/linkDb'
 
 // The hub reads the reactive Links list from useLinks; control it directly so the
 // tests focus on routing + the echo-suppression loop guard.

@@ -8,7 +8,7 @@ const db = vi.hoisted(() => ({
   records: {} as Record<string, { versions: { id: string; code: string }[]; activeVersionId: string | null }>
 }))
 
-vi.mock('~/utils/widgetDb', () => ({
+vi.mock('~/widgets/db', () => ({
   getLibrary: vi.fn(async () => [...db.entries]),
   saveToLibrary: vi.fn(async (input: { title: string; versions: unknown[]; activeVersionId: string | null }) => {
     const entry = { id: `lib-${db.entries.length}`, updatedAt: 1, ...input }
@@ -26,7 +26,7 @@ vi.mock('~/utils/widgetDb', () => ({
   deleteWidgetRecord: vi.fn(async () => {})
 }))
 
-import { deleteWidgetRecord, saveToLibrary } from '~/utils/widgetDb'
+import { deleteWidgetRecord, saveToLibrary } from '~/widgets/db'
 
 describe('useWidgetLibrary', () => {
   beforeEach(() => {

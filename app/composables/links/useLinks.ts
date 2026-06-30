@@ -5,7 +5,7 @@
 
 import { computed } from 'vue'
 import { useLinkAI } from '~/composables/ai-codegen/useLinkAI'
-import { getWidgetRecord, type WidgetRecord } from '~/utils/widgetDb'
+import { getWidgetRecord, type WidgetRecord } from '~/widgets/db'
 import {
   addLink,
   addLinkVersion,
@@ -18,7 +18,7 @@ import {
   updateLinkVersionCode,
   activeLinkCode,
   type Link
-} from '~/utils/linkDb'
+} from '~/widgets/db/linkDb'
 
 /** The active code of a widget record (for feeding the link generator). */
 function recordActiveCode(rec: WidgetRecord | undefined): string {

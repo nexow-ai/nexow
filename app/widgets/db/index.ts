@@ -12,7 +12,7 @@
 // a stale record and clobber the other's write (SCALABILITY_FINDINGS #25).
 
 import { openDB, type IDBPDatabase } from 'idb'
-import { safeIdbWrite, surfaceStorageError } from '~/utils/safeStorage'
+import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
 
 export interface WidgetVersion {
   id: string

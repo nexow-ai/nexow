@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { widgetTheme } from '~/utils/widgetContract'
-import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/utils/widgetSandbox'
-import { registerFrameHandler } from '~/utils/hostMessageRouter'
-import type { WidgetLogEntry } from '~/utils/widgetDb'
+import { widgetTheme } from '~/widgets/theme'
+import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
+import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 

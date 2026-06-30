@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getActiveVersion } from '~/utils/widgetDb'
+import { getActiveVersion } from '~/widgets/db'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 
 // Control what the active version is so we can assert hydration without touching IndexedDB.
-vi.mock('~/utils/widgetDb', () => ({
+vi.mock('~/widgets/db', () => ({
   getActiveVersion: vi.fn()
 }))
 

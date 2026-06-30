@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
-import { widgetTheme } from '~/utils/widgetContract'
+import { widgetTheme } from '~/widgets/theme'
 
 // The bridge resolves data requests through useConnectors; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
@@ -77,7 +77,7 @@ describe('useWidgetBridge', () => {
   })
 
   it('persists widget state from a state:set message (flushed on dispose)', async () => {
-    const { getWidgetState } = await import('~/utils/widgetDb')
+    const { getWidgetState } = await import('~/widgets/db')
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'state:set', state: { symbol: 'ETHUSDT' } }))
     // Debounced — flush it immediately by disposing the bridge.
     h.bridge.dispose()

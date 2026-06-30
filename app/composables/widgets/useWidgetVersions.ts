@@ -20,7 +20,7 @@ import {
   updateVersionCode,
   type WidgetRecord,
   type WidgetVersion
-} from '~/utils/widgetDb'
+} from '~/widgets/db'
 
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */

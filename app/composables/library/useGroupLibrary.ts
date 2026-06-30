@@ -11,7 +11,7 @@ import {
   deleteGroupLibraryEntry,
   type GroupLibraryEntry,
   type GroupLibraryMember
-} from '~/utils/widgetDb'
+} from '~/widgets/db'
 
 export function useGroupLibrary() {
   const groupLibrary = useState<GroupLibraryEntry[]>('nexow-group-library', () => [])

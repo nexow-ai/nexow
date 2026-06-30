@@ -6,7 +6,7 @@
 // A Link's code carries a full prompt/code version history identical in shape to
 // a widget's (WidgetVersion), so the editor reuses VersionHistory.vue / CodeTab.
 
-import { getDb, newId, pruneVersions, type WidgetVersion } from '~/utils/widgetDb'
+import { getDb, newId, pruneVersions, type WidgetVersion } from '~/widgets/db'
 
 /** One prompt/code revision of a Link. Mirrors WidgetVersion so UI is reusable. */
 export type LinkVersion = WidgetVersion

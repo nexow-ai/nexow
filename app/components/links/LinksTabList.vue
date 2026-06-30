@@ -4,7 +4,7 @@
 // store directly; opening or creating a link asks the parent to switch to the editor.
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useLinks } from '~/composables/links/useLinks'
-import type { Link } from '~/utils/linkDb'
+import type { Link } from '~/widgets/db/linkDb'
 
 const props = withDefaults(
   defineProps<{ widgetId: string, siblings?: Widget[] }>(),

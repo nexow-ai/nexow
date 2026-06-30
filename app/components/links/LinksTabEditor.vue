@@ -8,8 +8,8 @@ import { computed, ref, watch } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
-import { getWidgetRecord } from '~/utils/widgetDb'
-import { activeLinkCode, type Link } from '~/utils/linkDb'
+import { getWidgetRecord } from '~/widgets/db'
+import { activeLinkCode, type Link } from '~/widgets/db/linkDb'
 
 const props = withDefaults(
   defineProps<{ linkId: string, widgetId: string, siblings?: Widget[] }>(),

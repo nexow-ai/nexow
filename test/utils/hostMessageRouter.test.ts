@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { dispatch, registerFrameHandler } from '~/utils/hostMessageRouter'
+import { dispatch, registerFrameHandler } from '~/widgets/hostMessageRouter'
 
 // Track registrations so each test cleans up the module-level singleton state.
 const unregisters: Array<() => void> = []

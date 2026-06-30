@@ -10,7 +10,7 @@ import {
   saveVersionLogs,
   clearVersionLogs,
   type WidgetLogEntry
-} from '~/utils/widgetDb'
+} from '~/widgets/db'
 
 // How many recent log lines to hydrate when the widget (re)loads, so a refresh
 // keeps recent history without pulling a potentially huge backlog.

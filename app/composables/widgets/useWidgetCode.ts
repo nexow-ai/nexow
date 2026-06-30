@@ -2,7 +2,7 @@
 // The active code lives in IndexedDB (keyed by widget id); this exposes it as a
 // ref alongside the active version id so the host can hydrate logs for it.
 import type { Ref } from 'vue'
-import { getActiveVersion } from '~/utils/widgetDb'
+import { getActiveVersion } from '~/widgets/db'
 
 export function useWidgetCode(): {
   activeCode: Ref<string>

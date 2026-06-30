@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
-import { addVersion } from '~/utils/widgetDb'
+import { addVersion } from '~/widgets/db'
 
 // Unique titles so assertions survive the module-global useState + the cached
 // IndexedDB connection that persists across cases.

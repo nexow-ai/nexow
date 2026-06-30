@@ -4,9 +4,10 @@
 // the user's connection (the host holds the keys; the iframe only sees results)
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
-import type { ClosePositionParams, DataParams, OrderParams, WidgetTheme } from '~/utils/widgetContract'
-import { parseBridgeMessage, type BridgeMessageType } from '~/utils/bridgeMessages'
-import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/utils/widgetDb'
+import type { ClosePositionParams, DataParams, OrderParams } from '~/connectors/contract'
+import type { WidgetTheme } from '~/widgets/theme'
+import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
+import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
