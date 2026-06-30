@@ -133,6 +133,131 @@ export interface QueryResult {
   rowCount: number
 }
 
+// ---------------------------------------------------------------------------
+// Vector-database shapes (kind=db, dbType=vector, e.g. Qdrant). A vector venue is
+// the counterpart to the SQL `query` surface above: instead of {columns,rows} it
+// answers nearest-neighbour search and point reads/writes over the user's OWN
+// collections of embeddings + payloads. Like every other call, these run
+// HOST-SIDE (the credential never enters the iframe) and are surfaced to widgets
+// as ctx.data.search / retrieve / scroll / count / upsert / delete.
+// ---------------------------------------------------------------------------
+
+/** Which vector venue / connection / sub-account a request targets, mirroring how
+ *  DataParams addresses a market connection. All optional — omit `provider` to use
+ *  the only connected vector venue, omit the rest to use its default connection. */
+export interface DbSelector {
+  /** Venue id (e.g. 'qdrant'). */
+  provider?: string
+  connectionId?: string
+  account?: string
+}
+
+/** One point (row) in a vector collection. */
+export interface VectorPoint {
+  id: string | number
+  /** Similarity score — present on search results, absent on plain reads. */
+  score?: number
+  /** Arbitrary metadata stored alongside the vector. */
+  payload?: Record<string, unknown> | null
+  /** The stored vector(s), only when the request asks (withVector). An object
+   *  keyed by name for collections with multiple named vectors. */
+  vector?: number[] | Record<string, number[]> | null
+}
+
+/** Summary of one collection in a vector store. */
+export interface CollectionInfo {
+  name: string
+  /** Number of points, when the venue reports it. */
+  pointsCount?: number
+  /** Vector dimensionality, for a single (unnamed) vector config. */
+  dimension?: number
+  /** Similarity metric, e.g. 'Cosine' | 'Euclid' | 'Dot'. */
+  distance?: string
+  /** Venue-reported health, e.g. 'green' | 'yellow' | 'red'. */
+  status?: string
+}
+
+/** A nearest-neighbour search over a collection. */
+export interface DbSearchParams extends DbSelector {
+  collection: string
+  /** Query vector. Mutually exclusive with `id` (search-by-example). */
+  vector?: number[]
+  /** Search by an existing point's vector instead of a raw `vector`. */
+  id?: string | number
+  /** Named vector to query, for multi-vector collections. */
+  using?: string
+  /** Max results (default 10). */
+  limit?: number
+  /** Venue-native metadata filter, passed through verbatim. */
+  filter?: Record<string, unknown>
+  /** Drop results scoring below this threshold. */
+  scoreThreshold?: number
+  /** Include stored payload (default true). */
+  withPayload?: boolean
+  /** Include stored vectors (default false). */
+  withVector?: boolean
+}
+
+/** Fetch specific points by id. */
+export interface DbRetrieveParams extends DbSelector {
+  collection: string
+  ids: (string | number)[]
+  withPayload?: boolean
+  withVector?: boolean
+}
+
+/** Page through a collection (optionally filtered), no query vector. */
+export interface DbScrollParams extends DbSelector {
+  collection: string
+  /** Page size (default 50). */
+  limit?: number
+  /** Opaque cursor from a prior page's `nextOffset`; omit for the first page. */
+  offset?: string | number | null
+  filter?: Record<string, unknown>
+  withPayload?: boolean
+  withVector?: boolean
+}
+
+export interface DbScrollResult {
+  points: VectorPoint[]
+  /** Pass as the next call's `offset` to continue; null when exhausted. */
+  nextOffset: string | number | null
+}
+
+export interface DbCountParams extends DbSelector {
+  collection: string
+  filter?: Record<string, unknown>
+}
+
+/** A point to write. `vector` is a flat array, or an object for named vectors. */
+export interface DbPoint {
+  id: string | number
+  vector: number[] | Record<string, number[]>
+  payload?: Record<string, unknown>
+}
+
+export interface DbUpsertParams extends DbSelector {
+  collection: string
+  points: DbPoint[]
+  /** Block until the write is applied before resolving (default true). */
+  wait?: boolean
+}
+
+export interface DbDeleteParams extends DbSelector {
+  collection: string
+  /** Delete by id list, or by `filter` — at least one must be set. */
+  ids?: (string | number)[]
+  filter?: Record<string, unknown>
+  wait?: boolean
+}
+
+export interface DbWriteResult {
+  /** Venue-reported status, e.g. 'acknowledged' | 'completed'. */
+  status: string
+  /** Monotonic operation id, when the venue returns one. */
+  operationId?: number
+}
+
 /** The data surface handed to a widget; all calls are mediated by the host. */
 export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
@@ -147,6 +272,22 @@ export interface WidgetDataApi {
   closePosition(params: ClosePositionParams): Promise<OrderResult>
   /** Run read-only SQL against a connected database venue (e.g. ClickHouse). */
   query(params: QueryParams): Promise<QueryResult>
+  /** List collections on a connected vector database (e.g. Qdrant). */
+  collections(params?: DbSelector): Promise<CollectionInfo[]>
+  /** Describe one collection (size, dimensionality, metric). */
+  collection(params: { collection: string } & DbSelector): Promise<CollectionInfo>
+  /** Nearest-neighbour search on a vector database; returns scored points. */
+  search(params: DbSearchParams): Promise<VectorPoint[]>
+  /** Fetch vector-database points by id. */
+  retrieve(params: DbRetrieveParams): Promise<VectorPoint[]>
+  /** Page through a vector collection. */
+  scroll(params: DbScrollParams): Promise<DbScrollResult>
+  /** Count points in a vector collection (optionally filtered). */
+  count(params: DbCountParams): Promise<number>
+  /** Insert or overwrite vector-database points. WRITES real data. */
+  upsert(params: DbUpsertParams): Promise<DbWriteResult>
+  /** Delete vector-database points by id or filter. DESTRUCTIVE. */
+  delete(params: DbDeleteParams): Promise<DbWriteResult>
 }
 
 /** Declarative, model-facing addressing spec for a venue: how its instruments and

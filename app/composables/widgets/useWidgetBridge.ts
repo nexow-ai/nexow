@@ -4,7 +4,18 @@
 // the user's connection (the host holds the keys; the iframe only sees results)
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
-import type { ClosePositionParams, DataParams, OrderParams, QueryParams } from '~/connectors/contract'
+import type {
+  ClosePositionParams,
+  DataParams,
+  DbCountParams,
+  DbDeleteParams,
+  DbRetrieveParams,
+  DbScrollParams,
+  DbSearchParams,
+  DbUpsertParams,
+  OrderParams,
+  QueryParams
+} from '~/connectors/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
@@ -12,10 +23,17 @@ import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connec
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 
-// Account / trading / query: when no provider is named, pick the first connected
-// venue that exposes the requested capability (a broker for account/trading, a
-// database for query).
-type BrokerCapability = 'fetchAccount' | 'fetchPositions' | 'placeOrder' | 'closePosition' | 'query'
+// Account / trading / query / vector: when no provider is named, pick the first
+// connected venue that exposes the requested capability (a broker for
+// account/trading, a SQL database for query, a vector database for vectorSearch —
+// the marker the whole vector surface is gated on).
+type BrokerCapability =
+  | 'fetchAccount'
+  | 'fetchPositions'
+  | 'placeOrder'
+  | 'closePosition'
+  | 'query'
+  | 'vectorSearch'
 
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
@@ -66,9 +84,9 @@ export function useWidgetBridge(opts: {
       if (provider?.[capability]) return { provider, conn: runtimeConnFor(id) }
     }
     throw new Error(
-      capability === 'query'
-        ? 'Connect a database (e.g. ClickHouse) to run queries'
-        : 'Connect a broker (e.g. OANDA) for this operation'
+      capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
+      : capability === 'vectorSearch' ? 'Connect a vector database (e.g. Qdrant) for this operation'
+      : 'Connect a broker (e.g. OANDA) for this operation'
     )
   }
 
@@ -222,6 +240,40 @@ export function useWidgetBridge(opts: {
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'query')
             return provider.query!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (
+        m.method === 'collections' || m.method === 'collection' || m.method === 'search' ||
+        m.method === 'retrieve' || m.method === 'scroll' || m.method === 'count' ||
+        m.method === 'upsert' || m.method === 'delete'
+      ) {
+        // Vector-database ops (e.g. Qdrant): search / browse / write the user's
+        // collections. The whole surface is gated on the `vectorSearch` marker — a
+        // vector venue implements the full set.
+        const method = m.method
+        const sel = m.params as AccountSelector | undefined
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(sel, 'vectorSearch')
+            switch (method) {
+              case 'collections':
+                return provider.listCollections!(conn)
+              case 'collection':
+                return provider.getCollection!(m.params as { collection: string }, conn)
+              case 'search':
+                return provider.vectorSearch!(m.params as DbSearchParams, conn)
+              case 'retrieve':
+                return provider.vectorRetrieve!(m.params as DbRetrieveParams, conn)
+              case 'scroll':
+                return provider.vectorScroll!(m.params as DbScrollParams, conn)
+              case 'count':
+                return provider.vectorCount!(m.params as DbCountParams, conn)
+              case 'upsert':
+                return provider.vectorUpsert!(m.params as DbUpsertParams, conn)
+              default:
+                return provider.vectorDelete!(m.params as DbDeleteParams, conn)
+            }
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))

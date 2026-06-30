@@ -32,6 +32,14 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.order({ symbol, units, type, price, tif, takeProfit, stopLoss, provider }) -> Promise<OrderResult>  // PLACES A REAL ORDER. units: positive = buy/long, negative = sell/short. type 'market' (default) or 'limit' (needs price). Returns { status:'filled'|'pending'|'cancelled'|'rejected', orderId, tradeId, price, units, reason }.
 - ctx.data.closePosition({ symbol, side, provider }) -> Promise<OrderResult>  // closes an open position (side omitted = whole position).
 - ctx.data.query({ sql, provider, database, limit }) -> Promise<QueryResult>  // runs READ-ONLY SQL against a connected DATABASE venue (a card whose \`can\` line lists \`query (SQL)\`, e.g. ClickHouse). QueryResult = { columns: string[], rows: object[] (keyed by column name), rowCount }. Pass \`provider\` explicitly. Only SELECT/WITH/SHOW/DESCRIBE/EXPLAIN — the host rejects writes. Do NOT add a FORMAT clause. \`database\` optionally overrides the connection's default; \`limit\` caps rows.
+- ctx.data.search({ collection, vector, id, limit, filter, scoreThreshold, withPayload, withVector, using, provider }) -> Promise<VectorPoint[]>  // nearest-neighbour search on a VECTOR DATABASE (a card whose \`can\` line lists \`vector search\`, e.g. Qdrant). VectorPoint = { id, score, payload, vector }. Pass either \`vector\` (a number[] embedding) OR \`id\` (search by an existing point — needs no embedding). Pass \`provider\` explicitly. See VECTOR DATABASES below.
+- ctx.data.collections({ provider }) -> Promise<CollectionInfo[]>  // [{ name, pointsCount, dimension, distance, status }] for a vector database.
+- ctx.data.collection({ collection, provider }) -> Promise<CollectionInfo>  // describe one collection.
+- ctx.data.retrieve({ collection, ids, withPayload, withVector, provider }) -> Promise<VectorPoint[]>  // fetch points by id.
+- ctx.data.scroll({ collection, limit, offset, filter, withPayload, provider }) -> Promise<{ points, nextOffset }>  // page through a collection; pass the returned nextOffset back as offset for the next page.
+- ctx.data.count({ collection, filter, provider }) -> Promise<number>  // count points (optionally filtered).
+- ctx.data.upsert({ collection, points, provider }) -> Promise<{ status, operationId }>  // points: [{ id, vector, payload }]. WRITES real data — gate behind an explicit user action + confirmation, like orders.
+- ctx.data.delete({ collection, ids, filter, provider }) -> Promise<{ status, operationId }>  // delete points by id list or filter. DESTRUCTIVE — confirm first.
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
 - ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
@@ -51,6 +59,13 @@ DATABASE VENUES (SQL)
 - A card whose \`can\` line lists \`query (SQL)\` (e.g. clickhouse) is a DATABASE, not a market feed. It has no symbols, intervals, history() or subscribe() — read from it ONLY with ctx.data.query({ sql, provider: '<id>' }), passing the venue id explicitly.
 - Queries are READ-ONLY: write SELECT / WITH / SHOW / DESCRIBE / EXPLAIN. The host rejects INSERT/UPDATE/DDL. Do not append a FORMAT clause; the rows come back as { columns, rows, rowCount } with rows keyed by column name.
 - You don't know the user's schema up front — discover it when needed with \`SHOW TABLES\`, \`DESCRIBE <table>\`, or a small \`SELECT … LIMIT\`, then build the real query. Add a sensible \`LIMIT\` to avoid pulling huge result sets, and handle the empty/error case (catch the rejection, show a small "Connect <provider>" or error message in ctx.mount).
+
+VECTOR DATABASES (similarity search)
+- A card whose \`can\` line lists \`vector search\` (e.g. qdrant) is a VECTOR DATABASE, not a market feed. It has no symbols/intervals/history()/subscribe(); read it with ctx.data.search/collections/collection/retrieve/scroll/count and write it with ctx.data.upsert/delete — always pass \`provider: '<id>'\` explicitly.
+- It stores POINTS = { id, vector (an embedding), payload (arbitrary JSON) } grouped into named COLLECTIONS. ctx.data.search finds the points whose vectors are nearest a query vector and returns them scored.
+- IMPORTANT: a sandboxed widget CANNOT call out to an embeddings API (the network is blocked by CSP), so you usually can't turn text into a query \`vector\` yourself. Prefer surfaces that need no embedding: ctx.data.search({ id }) finds points similar to an EXISTING point, and scroll/retrieve/count/collections browse without a vector. Only use search({ vector }) when an embedding is supplied to you (via ctx.state, a linked widget's event, or pasted by the user).
+- Discover what exists with ctx.data.collections() then ctx.data.collection({ collection }) (gives dimension + metric). \`filter\` uses the venue's native filter syntax — consult its reference doc (get_venue_doc) before relying on a specific filter shape. Add a sensible \`limit\`, and handle the empty/error case in ctx.mount.
+- upsert/delete MUTATE the user's data: only on an explicit user action, behind an inline confirmation step (like placing an order), and report the returned { status, operationId }.
 
 API REFERENCE DOCS (get_venue_doc tool)
 - Some requests include an "Available reference docs" list of doc paths for connected venues. The capability cards and brief notes are summaries; the full references behind these paths give exact endpoint paths, parameter names, symbol formats and response field names.
@@ -101,8 +116,9 @@ export interface GenProvider {
   /** Market data needs no key (public) when false. */
   requiresKey?: boolean
   /** What a connection can do, derived from which adapter methods exist. `data` is
-   *  candle market data; `query` is read-only SQL (database venues, kind=db). */
-  capabilities?: { data?: boolean; account?: boolean; trading?: boolean; query?: boolean }
+   *  candle market data; `query` is read-only SQL, `vector` is similarity search
+   *  (both database venues, kind=db). */
+  capabilities?: { data?: boolean; account?: boolean; trading?: boolean; query?: boolean; vector?: boolean }
   /** Demo/live environment values this venue supports, if any. */
   environments?: string[]
   multiAccount?: boolean
@@ -127,6 +143,7 @@ function formatProviderCard(p: GenProvider): string {
   if (p.capabilities?.account) can.push('account')
   if (p.capabilities?.trading) can.push('trading')
   if (p.capabilities?.query) can.push('query (SQL)')
+  if (p.capabilities?.vector) can.push('vector search')
   lines.push(`can: ${can.join(', ')}`)
   const meta: string[] = []
   if (p.requiresKey === false) meta.push('market data keyless')

@@ -137,6 +137,14 @@ const data = {
   order: (params) => request('order', params),
   closePosition: (params) => request('closePosition', params),
   query: (params) => request('query', params),
+  collections: (params) => request('collections', params),
+  collection: (params) => request('collection', params),
+  search: (params) => request('search', params),
+  retrieve: (params) => request('retrieve', params),
+  scroll: (params) => request('scroll', params),
+  count: (params) => request('count', params),
+  upsert: (params) => request('upsert', params),
+  delete: (params) => request('delete', params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');

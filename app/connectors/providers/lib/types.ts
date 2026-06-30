@@ -12,13 +12,24 @@ import type {
   AccountSummary,
   Candle,
   ClosePositionParams,
+  CollectionInfo,
   DataParams,
+  DbCountParams,
+  DbDeleteParams,
+  DbRetrieveParams,
+  DbScrollParams,
+  DbScrollResult,
+  DbSearchParams,
+  DbSelector,
+  DbUpsertParams,
+  DbWriteResult,
   OrderParams,
   OrderResult,
   Position,
   ProviderSpec,
   QueryParams,
-  QueryResult
+  QueryResult,
+  VectorPoint
 } from '~/connectors/contract'
 import type { ConnectionAccount, ConnectionScope } from '~/connectors/connectionTypes'
 
@@ -86,4 +97,25 @@ export interface MarketProvider {
    *  ClickHouse) — these serve query results instead of candles, so a widget calls
    *  ctx.data.query() rather than history()/subscribe(). */
   query?: (params: QueryParams, conn: ProviderConnection | null) => Promise<QueryResult>
+  // --- Vector database surface (kind=db, dbType=vector, e.g. Qdrant). A vector
+  // venue implements these instead of fetchHistory/subscribe and is surfaced to
+  // widgets as ctx.data.search / retrieve / scroll / count / upsert / delete.
+  // `vectorSearch` is the marker the host gates the whole surface on; a vector
+  // venue implements the full set. ---
+  /** List collections the connection can see. */
+  listCollections?: (conn: ProviderConnection | null) => Promise<CollectionInfo[]>
+  /** Describe one collection (size, dimensionality, metric). */
+  getCollection?: (params: { collection: string } & DbSelector, conn: ProviderConnection | null) => Promise<CollectionInfo>
+  /** Nearest-neighbour search; the presence marker for the vector capability. */
+  vectorSearch?: (params: DbSearchParams, conn: ProviderConnection | null) => Promise<VectorPoint[]>
+  /** Fetch points by id. */
+  vectorRetrieve?: (params: DbRetrieveParams, conn: ProviderConnection | null) => Promise<VectorPoint[]>
+  /** Page through a collection. */
+  vectorScroll?: (params: DbScrollParams, conn: ProviderConnection | null) => Promise<DbScrollResult>
+  /** Count points (optionally filtered). */
+  vectorCount?: (params: DbCountParams, conn: ProviderConnection | null) => Promise<number>
+  /** Insert or overwrite points. WRITES real data. */
+  vectorUpsert?: (params: DbUpsertParams, conn: ProviderConnection | null) => Promise<DbWriteResult>
+  /** Delete points by id or filter. DESTRUCTIVE. */
+  vectorDelete?: (params: DbDeleteParams, conn: ProviderConnection | null) => Promise<DbWriteResult>
 }
