@@ -209,6 +209,10 @@ export function useWidgetBridge(opts: {
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else {
+        // Always answer the reqId — an unrecognized method would otherwise leave
+        // the widget's request promise pending forever (silent hang).
+        post({ type: 'data:response', reqId: m.reqId, error: `Unknown data method: ${m.method}` })
       }
     },
     'data:subscribe'(m) {
