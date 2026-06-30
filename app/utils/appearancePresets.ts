@@ -7,7 +7,7 @@
 
 import {
   mergePrefs, sanitizePrefs, type AppearancePrefs, type ThemeDef
-} from '~/composables/useAppearance'
+} from '~/composables/settings/useAppearance'
 
 export interface AppearancePreset {
   id: string

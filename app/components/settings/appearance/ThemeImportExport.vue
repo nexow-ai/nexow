@@ -5,7 +5,7 @@
 // SettingsAppearance so that file can stay focused on the live editing sections.
 import {
   useAppearance, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, SANS_FONTS, MONO_FONTS
-} from '~/composables/useAppearance'
+} from '~/composables/settings/useAppearance'
 import { exportAppearance, importAppearance } from '~/utils/appearancePresets'
 import { isHex } from '~/utils/colorRamp'
 

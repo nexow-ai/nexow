@@ -6,7 +6,7 @@ import {
   useAppearance, defaultAppearance, PALETTES, NEUTRALS, RADII, WIDGET_RADII, DENSITIES, LOGOS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
   type Surfaces, type TextColors, type WidgetColors, type ResettableSection
-} from '~/composables/useAppearance'
+} from '~/composables/settings/useAppearance'
 import { PRESETS, applyPreset } from '~/utils/appearancePresets'
 import { widgetTheme } from '~/utils/widgetContract'
 
