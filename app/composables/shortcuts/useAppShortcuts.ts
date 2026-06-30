@@ -1,3 +1,12 @@
+// Panel-toggle actions that should still fire while a panel is open.
+const PANEL_TOGGLES = new Set([
+  'toggle-connectors',
+  'toggle-library',
+  'toggle-account',
+  'toggle-community',
+  'toggle-settings'
+])
+
 export function useAppShortcuts() {
   const {
     addWidget,
@@ -78,14 +87,24 @@ export function useAppShortcuts() {
 
     if (isInputFocused()) return
 
+    // When any overlay panel is open, suppress app shortcuts so keys don't act on
+    // the canvas behind it — except the panel toggles themselves (so the same
+    // shortcut still closes/switches panels). Escape and digits are left for the
+    // panel's own handling.
+    const panelOpen =
+      connectorsOpen.value || libraryOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)
       if (combo && matchesEvent(combo, e)) {
+        if (panelOpen && !PANEL_TOGGLES.has(def.id)) return
         e.preventDefault()
         actions[def.id]?.()
         return
       }
     }
+
+    if (panelOpen) return
 
     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       const digit = parseInt(e.key)
