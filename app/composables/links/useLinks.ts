@@ -66,6 +66,9 @@ export function useLinks() {
     const link = get(id)
     const text = promptText.trim()
     if (!link || !text) return null
+    // Re-entrancy guard: a concurrent generate would interleave the shared stream
+    // state and compute parentId from a now-stale active version.
+    if (generating.value) return null
     try {
       const [a, b] = await Promise.all([
         getWidgetRecord(link.sourceWidgetId),
