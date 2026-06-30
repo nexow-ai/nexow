@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import {
   ASSET_CLASSES,
+  ASSET_CLASS_ICONS,
   CAPABILITIES,
   INSTRUMENT_TYPES,
   filterCatalog,
@@ -82,25 +83,6 @@ const venues = computed(() =>
 
 <template>
   <div class="flex flex-col gap-2">
-    <!-- Capability facet (data / trading / db) -->
-    <div class="flex flex-col gap-1">
-      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-        {{ $t('connectors.catalog.capability') }}
-      </span>
-      <div class="flex flex-wrap gap-1">
-        <button
-          v-for="cap in CAPABILITIES"
-          :key="cap"
-          type="button"
-          class="rounded-full border px-2 py-0.5 text-[11px] transition"
-          :class="selectedCapabilities.includes(cap)
-            ? 'border-primary bg-primary/15 text-primary'
-            : 'border-default text-muted hover:bg-elevated'"
-          @click="toggleCapability(cap)"
-        >{{ $t(capabilityKey(cap)) }}</button>
-      </div>
-    </div>
-
     <!-- Asset class facet -->
     <div v-if="showMarketFacets" class="flex flex-col gap-1">
       <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
@@ -111,12 +93,19 @@ const venues = computed(() =>
           v-for="ac in ASSET_CLASSES"
           :key="ac.id"
           type="button"
-          class="rounded-full border px-2 py-0.5 text-[11px] transition"
+          class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
           :class="selectedAssetClasses.includes(ac.id)
             ? 'border-primary bg-primary/15 text-primary'
             : 'border-default text-muted hover:bg-elevated'"
           @click="toggleAssetClass(ac.id)"
-        >{{ ac.name }}</button>
+        >
+          <UIcon
+            v-if="ASSET_CLASS_ICONS[ac.id]"
+            :name="ASSET_CLASS_ICONS[ac.id]"
+            class="size-3 shrink-0"
+          />
+          {{ ac.name }}
+        </button>
       </div>
     </div>
 
@@ -137,6 +126,25 @@ const venues = computed(() =>
             : 'border-default text-muted hover:bg-elevated'"
           @click="toggleInstrumentType(it.id)"
         >{{ it.label }}</button>
+      </div>
+    </div>
+
+    <!-- Capability facet (data / trading / db) -->
+    <div class="flex flex-col gap-1">
+      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        {{ $t('connectors.catalog.capability') }}
+      </span>
+      <div class="flex flex-wrap gap-1">
+        <button
+          v-for="cap in CAPABILITIES"
+          :key="cap"
+          type="button"
+          class="rounded-full border px-2 py-0.5 text-[11px] transition"
+          :class="selectedCapabilities.includes(cap)
+            ? 'border-primary bg-primary/15 text-primary'
+            : 'border-default text-muted hover:bg-elevated'"
+          @click="toggleCapability(cap)"
+        >{{ $t(capabilityKey(cap)) }}</button>
       </div>
     </div>
 

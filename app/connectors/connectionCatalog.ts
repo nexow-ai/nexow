@@ -83,8 +83,8 @@ export const CAPABILITIES: Capability[] = ['data', 'trading', 'db']
 /** Per-capability label i18n key + badge classes, shared by the catalog UI so a
  *  venue's category (Data / Trading / Database) reads the same everywhere. */
 export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: string }> = {
-  data: { labelKey: 'connectors.catalog.capabilityData', class: 'bg-info/15 text-info' },
   trading: { labelKey: 'connectors.catalog.capabilityTrading', class: 'bg-success/15 text-success' },
+  data: { labelKey: 'connectors.catalog.capabilityData', class: 'bg-info/15 text-info' },
   db: { labelKey: 'connectors.catalog.capabilityDb', class: 'bg-warning/15 text-warning' }
 }
 
@@ -103,6 +103,18 @@ export interface AssetClass {
   description: string
   valid_instrument_types: string[]
   cross_reference?: string
+}
+
+/** Lucide icons for asset-class filter chips in the connections sidebar. */
+export const ASSET_CLASS_ICONS: Record<string, string> = {
+  equities: 'i-lucide-candlestick-chart',
+  indices: 'i-lucide-bar-chart-3',
+  fixed_income: 'i-lucide-landmark',
+  fx: 'i-lucide-banknote',
+  commodities: 'i-lucide-wheat',
+  crypto: 'i-lucide-bitcoin',
+  volatility: 'i-lucide-activity',
+  prediction_markets: 'i-lucide-target'
 }
 
 export interface InstrumentType {
