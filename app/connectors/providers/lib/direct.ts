@@ -51,17 +51,43 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  browser. The proxy keeps that secret server-side, so the keyed calls — which
  *  the toggle routes — stay locked-off.
  *
+ *  Kraken is PARTLY direct too, but draws the CORS line differently: its live OHLC
+ *  streams browser-direct over the public WebSocket v2 (no key, no proxy — see the
+ *  kraken adapter's `subscribe`), yet its REST sends no `Access-Control-Allow-Origin`
+ *  at all, so even keyless candle HISTORY can't go direct — it's fetched unsigned
+ *  through the proxy, alongside the signed account/trading calls (whose HMAC secret
+ *  the proxy keeps server-side). So the toggle, which would route those REST calls,
+ *  stays locked-off.
+ *
+ *  Deribit is the same PARTLY-direct shape as Binance/Coinbase/BitMEX — but for a
+ *  different reason. Its REST *is* CORS-friendly (it echoes our origin and
+ *  whitelists Authorization), and its public market data already streams
+ *  browser-direct (keyless candles + the `chart.trades` WebSocket — see the deribit
+ *  adapter). What stays on the proxy are the AUTHENTICATED calls: Deribit auth is
+ *  OAuth2 client-credentials, so the long-lived client secret is exchanged for a
+ *  short-lived bearer token. Doing that exchange server-side keeps the secret from
+ *  being held in the browser to mint tokens on every call. The toggle is shown
+ *  locked-off (not hidden) with that explanation, like the venues above.
+ *
  *  Interactive Brokers is "local" in a different sense: trades run through the IB
  *  Client Portal Gateway on the user's OWN machine. The browser still can't reach
  *  that loopback gateway directly (self-signed cert + no CORS), so calls hop
  *  through the Nexow server to localhost. The toggle is locked-off with that
- *  explanation, so users see their IB session never leaves their machine. */
+ *  explanation, so users see their IB session never leaves their machine.
+ *
+ *  IQFeed (DTN) is "local" exactly like Interactive Brokers: market data comes
+ *  from DTN's IQConnect client running on the user's OWN machine, over raw TCP
+ *  sockets on loopback. The browser can't open raw sockets, so calls hop through
+ *  the Nexow server to the local IQConnect port. Locked-off + reassuring, like IB. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   coinbase: 'connectors.detail.directBlockedCoinbase',
+  kraken: 'connectors.detail.directBlockedKraken',
   bitmex: 'connectors.detail.directBlockedBitmex',
   fxcm: 'connectors.detail.directBlockedFxcm',
   binance: 'connectors.detail.directBlockedBinance',
-  interactive_brokers: 'connectors.detail.directBlockedIb'
+  deribit: 'connectors.detail.directBlockedDeribit',
+  interactive_brokers: 'connectors.detail.directBlockedIb',
+  iqfeed: 'connectors.detail.directBlockedIqfeed'
 }
 
 /** The subset of DIRECT_BLOCKED_VENUES whose locked-off toggle is REASSURING, not
@@ -69,7 +95,7 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
  *  positive (info) tone instead of the amber warning the others use. Interactive
  *  Brokers fits because its gateway runs on the user's own machine — "direct" would
  *  only make it *more* local, never expose a key (see directBlockedIb). */
-export const DIRECT_LOCAL_VENUES = new Set<string>(['interactive_brokers'])
+export const DIRECT_LOCAL_VENUES = new Set<string>(['interactive_brokers', 'iqfeed'])
 
 /** Per-venue browser-direct toggle (EXPERIMENT). When set, that venue's calls
  *  skip the Nitro proxy and hit the venue's API straight from the browser. Because

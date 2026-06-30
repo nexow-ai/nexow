@@ -49,7 +49,7 @@ describe('useConnectorDirect.directStatus', () => {
     // so the routing story stays transparent (never silently hidden). Covers both
     // shapes: partly-direct (public data direct, keyed calls proxied) and
     // fully-proxy-only.
-    for (const id of ['coinbase', 'bitmex', 'fxcm', 'binance']) {
+    for (const id of ['coinbase', 'bitmex', 'fxcm', 'binance', 'deribit']) {
       expect(directStatus(id)).toBe('blocked')
       expect(supportsDirect(id)).toBe(false)
       expect(directBlockedReason(id)).toBe(DIRECT_BLOCKED_VENUES[id])
@@ -66,7 +66,7 @@ describe('useConnectorDirect.directStatus', () => {
 
   it('reports no toggle for coming-soon venues with no adapter', () => {
     // A not-yet-connectable venue is in neither map, so it shows no toggle at all.
-    expect(directStatus('deribit')).toBe('none')
-    expect(directBlockedReason('deribit')).toBeUndefined()
+    expect(directStatus('kalshi')).toBe('none')
+    expect(directBlockedReason('kalshi')).toBeUndefined()
   })
 })

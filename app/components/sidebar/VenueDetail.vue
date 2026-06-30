@@ -365,7 +365,7 @@ async function onAdd() {
           <span class="flex items-center gap-1 text-[11px] font-medium text-muted">
             <UIcon v-if="direct === 'local'" name="i-lucide-shield-check" class="size-3 text-success" />
             <UIcon v-else-if="direct === 'blocked'" name="i-lucide-shield-alert" class="size-3 text-warning" />
-            {{ $t('connectors.detail.directTitle') }}
+            {{ $t(direct === 'local' ? 'connectors.detail.directLocalTitle' : 'connectors.detail.directTitle') }}
           </span>
           <p
             class="mt-0.5 text-[11px]"
@@ -374,7 +374,12 @@ async function onAdd() {
             {{ directLocked && directBlockedKey ? $t(directBlockedKey) : $t('connectors.detail.directHint') }}
           </p>
         </div>
+        <!-- A 'local' venue (e.g. Interactive Brokers) is already as private as it
+             gets, so there's no toggle to offer — a disabled switch would only imply
+             a withheld "more direct" mode. The reassuring status line stands alone.
+             'blocked' venues keep the disabled switch so the option reads considered. -->
         <USwitch
+          v-if="direct !== 'local'"
           :model-value="directLocked ? false : directConnect"
           :disabled="directLocked"
           size="sm"
