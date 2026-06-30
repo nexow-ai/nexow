@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A swatch button that opens Nuxt UI's UColorPicker in a popover, with an
 // optional hex field and a clear-to-null (Auto) affordance. `null` means unset.
-import { isHex } from '~/utils/colorRamp'
+import { isHex } from '~/utils/appearance/colorRamp'
 
 const props = defineProps<{
   modelValue: string | null

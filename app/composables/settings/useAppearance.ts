@@ -18,7 +18,7 @@
 // Persistence mirrors useShortcutConfig.ts: useState + a module-level guard +
 // localStorage load on the client + a deep watch that writes back.
 
-import { rampFromHex, neutralRampFromHex, isHex, SHADES } from '~/utils/colorRamp'
+import { rampFromHex, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
 
 export const PALETTES = [
   'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal',

@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
 import { buildAppearanceCss, mergePrefs, defaultAppearance } from '~/composables/settings/useAppearance'
-import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearancePresets'
+import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('buildAppearanceCss', () => {
   it('emits NOTHING at the default — named palettes go through appConfig, not CSS', () => {

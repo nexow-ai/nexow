@@ -7,8 +7,8 @@ import {
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
   type Surfaces, type TextColors, type WidgetColors, type ResettableSection
 } from '~/composables/settings/useAppearance'
-import { PRESETS, applyPreset } from '~/utils/appearancePresets'
-import { widgetTheme } from '~/utils/widgetContract'
+import { PRESETS, applyPreset } from '~/utils/appearance/appearancePresets'
+import { widgetTheme } from '~/widgets/theme'
 
 const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
   userThemes, applyUserTheme, deleteUserTheme } = useAppearance()

@@ -6,8 +6,8 @@
 import {
   useAppearance, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, SANS_FONTS, MONO_FONTS
 } from '~/composables/settings/useAppearance'
-import { exportAppearance, importAppearance } from '~/utils/appearancePresets'
-import { isHex } from '~/utils/colorRamp'
+import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
+import { isHex } from '~/utils/appearance/colorRamp'
 
 const { prefs, userThemes, applyUserTheme, addUserTheme } = useAppearance()
 const { t } = useI18n()
