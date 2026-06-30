@@ -78,7 +78,7 @@ export interface CatalogVenue extends RawVenue {
 const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda'])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
-export const CAPABILITIES: Capability[] = ['data', 'trading', 'db']
+export const CAPABILITIES: Capability[] = ['trading', 'data', 'db']
 
 /** Per-capability label i18n key + badge classes, shared by the catalog UI so a
  *  venue's category (Data / Trading / Database) reads the same everywhere. */
@@ -86,6 +86,19 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   trading: { labelKey: 'connectors.catalog.capabilityTrading', class: 'bg-success/15 text-success' },
   data: { labelKey: 'connectors.catalog.capabilityData', class: 'bg-info/15 text-info' },
   db: { labelKey: 'connectors.catalog.capabilityDb', class: 'bg-warning/15 text-warning' }
+}
+
+/** i18n keys for facet tooltip descriptions in the connections catalog UI. */
+export function capabilityDescriptionKey(cap: Capability): string {
+  return `connectors.catalog.descriptions.capabilities.${cap}`
+}
+
+export function assetClassDescriptionKey(id: string): string {
+  return `connectors.catalog.descriptions.assetClasses.${id}`
+}
+
+export function instrumentTypeDescriptionKey(id: string): string {
+  return `connectors.catalog.descriptions.instrumentTypes.${id}`
 }
 
 /** A venue's capability category — EXCLUSIVE, one bucket per venue: db connectors
@@ -105,7 +118,7 @@ export interface AssetClass {
   cross_reference?: string
 }
 
-/** Lucide icons for asset-class filter chips in the connections sidebar. */
+/** Lucide icons for asset-class chips in the connections UI. */
 export const ASSET_CLASS_ICONS: Record<string, string> = {
   equities: 'i-lucide-candlestick-chart',
   indices: 'i-lucide-bar-chart-3',
@@ -115,6 +128,23 @@ export const ASSET_CLASS_ICONS: Record<string, string> = {
   crypto: 'i-lucide-bitcoin',
   volatility: 'i-lucide-activity',
   prediction_markets: 'i-lucide-target'
+}
+
+export const CAPABILITY_ICONS: Record<Capability, string> = {
+  trading: 'i-lucide-arrow-left-right',
+  data: 'i-lucide-line-chart',
+  db: 'i-lucide-database'
+}
+
+export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
+  spot: 'i-lucide-coins',
+  future: 'i-lucide-calendar-clock',
+  perpetual: 'i-lucide-infinity',
+  option: 'i-lucide-git-branch',
+  cfd: 'i-lucide-scale',
+  etp: 'i-lucide-layers',
+  bond: 'i-lucide-file-text',
+  event_contract: 'i-lucide-dice-5'
 }
 
 export interface InstrumentType {
@@ -204,6 +234,11 @@ export function venueMatchesQuery(venueId: string, query: string): boolean {
 
 export const ASSET_CLASSES: AssetClass[] = (metaData as { asset_classes: AssetClass[] }).asset_classes
 
+export const ASSET_CLASS_BY_ID = Object.fromEntries(ASSET_CLASSES.map((ac) => [ac.id, ac])) as Record<
+  string,
+  AssetClass
+>
+
 const instrumentVocab = (
   metaData as { meta: { vocabularies: { instrument_type: Record<string, string> } } }
 ).meta.vocabularies.instrument_type
@@ -217,6 +252,11 @@ export const INSTRUMENT_TYPES: InstrumentType[] = Object.entries(instrumentVocab
   label: prettyLabel(id),
   description
 }))
+
+export const INSTRUMENT_TYPE_BY_ID = Object.fromEntries(INSTRUMENT_TYPES.map((it) => [it.id, it])) as Record<
+  string,
+  InstrumentType
+>
 
 /** Instrument types valid for the given selected asset classes (union). Empty
  *  selection => all instrument types. Used to suppress empty filter combos. */

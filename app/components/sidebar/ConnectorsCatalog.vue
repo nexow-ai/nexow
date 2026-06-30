@@ -3,8 +3,11 @@ import { computed, onMounted, ref } from 'vue'
 import {
   ASSET_CLASSES,
   ASSET_CLASS_ICONS,
+  assetClassDescriptionKey,
   CAPABILITIES,
+  capabilityDescriptionKey,
   INSTRUMENT_TYPES,
+  instrumentTypeDescriptionKey,
   filterCatalog,
   validInstrumentTypesFor,
   type Capability
@@ -20,6 +23,10 @@ onMounted(ensureLoaded)
 const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
+
+// Capability facet (data / trading / db) opens inward — panel sits on the right edge.
+const facetTooltipContent = { side: 'left' as const, align: 'start' as const }
+const facetTooltipUi = { content: 'max-w-xs text-wrap' }
 
 // 'data' -> 'connectors.catalog.capabilityData', etc. (locale-reactive via $t).
 function capabilityKey(cap: Capability): string {
@@ -89,23 +96,29 @@ const venues = computed(() =>
         {{ $t('connectors.catalog.assetClass') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <button
+        <UTooltip
           v-for="ac in ASSET_CLASSES"
           :key="ac.id"
-          type="button"
-          class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
-          :class="selectedAssetClasses.includes(ac.id)
-            ? 'border-primary bg-primary/15 text-primary'
-            : 'border-default text-muted hover:bg-elevated'"
-          @click="toggleAssetClass(ac.id)"
+          :text="$t(assetClassDescriptionKey(ac.id))"
+          :content="facetTooltipContent"
+          :ui="facetTooltipUi"
         >
-          <UIcon
-            v-if="ASSET_CLASS_ICONS[ac.id]"
-            :name="ASSET_CLASS_ICONS[ac.id]"
-            class="size-3 shrink-0"
-          />
-          {{ ac.name }}
-        </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
+            :class="selectedAssetClasses.includes(ac.id)
+              ? 'border-primary bg-primary/15 text-primary'
+              : 'border-default text-muted hover:bg-elevated'"
+            @click="toggleAssetClass(ac.id)"
+          >
+            <UIcon
+              v-if="ASSET_CLASS_ICONS[ac.id]"
+              :name="ASSET_CLASS_ICONS[ac.id]"
+              class="size-3 shrink-0"
+            />
+            {{ ac.name }}
+          </button>
+        </UTooltip>
       </div>
     </div>
 
@@ -115,17 +128,28 @@ const venues = computed(() =>
         {{ $t('connectors.catalog.instrumentType') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <button
+        <UTooltip
           v-for="it in INSTRUMENT_TYPES"
           :key="it.id"
-          type="button"
-          :disabled="!validInstruments.has(it.id)"
-          class="rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
-          :class="selectedInstrumentTypes.includes(it.id)
-            ? 'border-primary bg-primary/15 text-primary'
-            : 'border-default text-muted hover:bg-elevated'"
-          @click="toggleInstrumentType(it.id)"
-        >{{ it.label }}</button>
+          :text="$t(instrumentTypeDescriptionKey(it.id))"
+          :content="facetTooltipContent"
+          :ui="facetTooltipUi"
+        >
+          <span
+            class="inline-flex"
+            :class="!validInstruments.has(it.id) ? 'cursor-not-allowed' : undefined"
+          >
+            <button
+              type="button"
+              :disabled="!validInstruments.has(it.id)"
+              class="rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
+              :class="selectedInstrumentTypes.includes(it.id)
+                ? 'border-primary bg-primary/15 text-primary'
+                : 'border-default text-muted hover:bg-elevated'"
+              @click="toggleInstrumentType(it.id)"
+            >{{ it.label }}</button>
+          </span>
+        </UTooltip>
       </div>
     </div>
 
@@ -135,16 +159,22 @@ const venues = computed(() =>
         {{ $t('connectors.catalog.capability') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <button
+        <UTooltip
           v-for="cap in CAPABILITIES"
           :key="cap"
-          type="button"
-          class="rounded-full border px-2 py-0.5 text-[11px] transition"
-          :class="selectedCapabilities.includes(cap)
-            ? 'border-primary bg-primary/15 text-primary'
-            : 'border-default text-muted hover:bg-elevated'"
-          @click="toggleCapability(cap)"
-        >{{ $t(capabilityKey(cap)) }}</button>
+          :text="$t(capabilityDescriptionKey(cap))"
+          :content="facetTooltipContent"
+          :ui="facetTooltipUi"
+        >
+          <button
+            type="button"
+            class="rounded-full border px-2 py-0.5 text-[11px] transition"
+            :class="selectedCapabilities.includes(cap)
+              ? 'border-primary bg-primary/15 text-primary'
+              : 'border-default text-muted hover:bg-elevated'"
+            @click="toggleCapability(cap)"
+          >{{ $t(capabilityKey(cap)) }}</button>
+        </UTooltip>
       </div>
     </div>
 

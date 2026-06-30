@@ -3,7 +3,7 @@ import { filterCatalog, getCatalog, getVenue, venueMatchesQuery, CAPABILITIES } 
 
 describe('connectionCatalog', () => {
   it('exposes the capability facet options', () => {
-    expect(CAPABILITIES).toEqual(['data', 'trading', 'db'])
+    expect(CAPABILITIES).toEqual(['trading', 'data', 'db'])
   })
 
   it('assigns one exclusive capability category and flags db connectors', () => {
