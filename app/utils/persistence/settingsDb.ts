@@ -4,7 +4,7 @@
 // in private mode — going straight to api.anthropic.com.
 
 import { openDB, type IDBPDatabase } from 'idb'
-import { safeIdbWrite } from '~/utils/safeStorage'
+import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 
 const DB_NAME = 'nexow-settings'
 const DB_VERSION = 1

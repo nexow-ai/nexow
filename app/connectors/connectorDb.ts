@@ -10,7 +10,7 @@
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { defaultConnectionLabel, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
-import { safeIdbWrite } from '~/utils/safeStorage'
+import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 
 const DB_NAME = 'nexow-connectors'
 const DB_VERSION = 2
