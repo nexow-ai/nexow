@@ -1,12 +1,21 @@
 // Coinbase (Advanced Trade) — US-regulated spot crypto, data + trading.
 //
-// Coinbase serves no CORS headers for our origin AND signs every request with a
-// short-lived ES256 JWT over the user's EC private key, so ALL calls route through
-// the Nitro proxy at /api/connectors/coinbase (the JWT is minted server-side,
-// keeping the raw private key off the wire to anyone but Coinbase). These CDP keys
-// have no public sandbox, so the venue is live-only — no environment split, like
-// Alpha Vantage. Spot has no margin/positions concept: holdings surface as long
-// pseudo-positions exactly like Binance spot.
+// Two transports, split by what needs the key:
+//   - Live market data: streamed browser-DIRECT over Coinbase's public WebSocket
+//     (`advanced-trade-ws.coinbase.com`, `ticker` channel). That channel needs no
+//     auth, so no key or proxy is involved — exactly like Binance's keyless public
+//     stream. WebSocket also has no CORS preflight, so the browser can open it
+//     cross-origin even though Coinbase's REST is CORS-blocked.
+//   - Everything KEYED (candle history, account, positions, orders): routed through
+//     the Nitro proxy at /api/connectors/coinbase, which mints the per-request
+//     ES256 JWT from the user's EC private key server-side (Coinbase REST sends no
+//     CORS headers for our origin, and signing in the browser would expose the raw
+//     key). This is why the "connect directly" toggle stays locked-off for keyed
+//     calls even though the live chart already streams direct.
+//
+// CDP keys have no public sandbox, so the venue is live-only — no environment
+// split, like Alpha Vantage. Spot has no margin/positions concept: holdings
+// surface as long pseudo-positions exactly like Binance spot.
 //
 // The browser-safe symbol/candle/order mappers below are pure and unit-tested.
 // Anything that needs the private key (JWT signing) lives server-side in
@@ -14,7 +23,6 @@
 
 import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/utils/widgetContract'
 import { numOr, toCandle } from '~/utils/num'
-import { pollingSubscribe } from '~/utils/pollingSubscribe'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------
@@ -66,6 +74,51 @@ export function mapCoinbaseCandles(candles: CoinbaseCandle[]): Candle[] {
     .map((c) => toCandle({ time: c.start, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }))
     .filter((c): c is Candle => c !== null)
     .sort((a, b) => a.time - b.time)
+}
+
+/** Start-of-bucket unix seconds for a timestamp at a given interval length, e.g.
+ *  the 1h candle a tick belongs to. The live ticker stream has no candle concept,
+ *  so we bucket ticks ourselves. */
+export function bucketStart(timeSec: number, intervalSec: number): number {
+  return Math.floor(timeSec / intervalSec) * intervalSec
+}
+
+/** Fold a price tick into the in-progress candle for `intervalSec`, opening a fresh
+ *  candle when the tick crosses into a new bucket. Pure — returns the new candle
+ *  state; the caller emits it. The `ticker` channel carries no per-interval volume,
+ *  so synthesized candles carry 0 (REST history candles have the real volume). */
+export function foldTickIntoCandle(
+  current: Candle | null,
+  price: number,
+  timeSec: number,
+  intervalSec: number
+): Candle {
+  const start = bucketStart(timeSec, intervalSec)
+  if (!current || current.time !== start) {
+    return { time: start, open: price, high: price, low: price, close: price, volume: 0 }
+  }
+  return {
+    time: start,
+    open: current.open,
+    high: Math.max(current.high, price),
+    low: Math.min(current.low, price),
+    close: price,
+    volume: current.volume
+  }
+}
+
+/** Pull the price out of one Coinbase `ticker` event payload (`events[].tickers[]`).
+ *  Returns the last finite price seen, or undefined for a frame without one. */
+export function tickerPrice(msg: { channel?: string; events?: { tickers?: { price?: string | number }[] }[] }): number | undefined {
+  if (msg?.channel !== 'ticker') return undefined
+  let price: number | undefined
+  for (const event of msg.events ?? []) {
+    for (const t of event.tickers ?? []) {
+      const p = Number(t.price)
+      if (Number.isFinite(p)) price = p
+    }
+  }
+  return price
 }
 
 // Quote stablecoins are cash, not holdings — excluded from spot pseudo-positions.
@@ -160,6 +213,77 @@ async function coinbaseCandles(conn: ProviderConnection, params: DataParams, lim
   return mapCoinbaseCandles(res.candles ?? [])
 }
 
+const COINBASE_WS_URL = 'wss://advanced-trade-ws.coinbase.com'
+
+/** Live candle stream, browser-direct over Coinbase's public `ticker` WebSocket —
+ *  keyless, no proxy. Coinbase has no per-interval candle channel below 5m, so we
+ *  synthesize the in-progress candle from price ticks at the requested interval.
+ *  Reconnects on close/error with capped exponential backoff (reset on a clean
+ *  open), mirroring the Binance stream; teardown halts reconnection. */
+function coinbaseSubscribe(params: DataParams, cb: (candle: Candle) => void): () => void {
+  const product = coinbaseProduct(params.symbol)
+  const intervalSec = coinbaseGranularity(params.interval).seconds
+  let ws: WebSocket | null = null
+  let stopped = false
+  let retries = 0
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let current: Candle | null = null
+
+  const scheduleReconnect = () => {
+    if (stopped || reconnectTimer) return
+    const delay = Math.min(30_000, 1000 * 2 ** retries) + Math.floor(Math.random() * 250)
+    retries++
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      connect()
+    }, delay)
+  }
+
+  const connect = () => {
+    if (stopped) return
+    ws = new WebSocket(COINBASE_WS_URL)
+    ws.onopen = () => {
+      retries = 0
+      // Unauthenticated ticker subscription — singular `channel`, no jwt.
+      ws?.send(JSON.stringify({ type: 'subscribe', product_ids: [product], channel: 'ticker' }))
+    }
+    ws.onmessage = (ev) => {
+      try {
+        const price = tickerPrice(JSON.parse(ev.data))
+        if (price === undefined) return
+        current = foldTickIntoCandle(current, price, Math.floor(Date.now() / 1000), intervalSec)
+        cb({ ...current })
+      } catch {
+        // ignore malformed frames
+      }
+    }
+    ws.onclose = scheduleReconnect
+    ws.onerror = () => {
+      // Surface as a close so the single reconnect path handles it.
+      try {
+        ws?.close()
+      } catch {
+        // already closing
+      }
+    }
+  }
+
+  connect()
+
+  return () => {
+    stopped = true
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+    try {
+      ws?.close()
+    } catch {
+      // already closed
+    }
+  }
+}
+
 export const coinbase: MarketProvider = {
   id: 'coinbase',
   name: 'Coinbase',
@@ -190,14 +314,11 @@ export const coinbase: MarketProvider = {
     const limit = Math.min(Math.max(params.limit ?? 300, 1), 350)
     return coinbaseCandles(conn, params, limit)
   },
-  subscribe(params, conn, cb, onError) {
+  subscribe(params, conn, cb) {
+    // The live stream is the public, keyless WebSocket — but a Coinbase connection
+    // is still required to load the chart's history, so gate on it for parity.
     if (!conn) throw new Error('Connect Coinbase to use this data')
-    return pollingSubscribe<Candle>({
-      fetchLast: async () => (await coinbaseCandles(conn, params, 2)).at(-1),
-      onValue: cb,
-      baseMs: coinbaseGranularity(params.interval).seconds <= 300 ? 3000 : 15000,
-      onError
-    })
+    return coinbaseSubscribe(params, cb)
   },
   async fetchAccount(conn) {
     if (!conn) throw new Error('Connect Coinbase to read account data')

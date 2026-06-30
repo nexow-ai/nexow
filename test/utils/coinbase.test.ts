@@ -10,11 +10,14 @@ import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { coinbaseJwt, COINBASE_API_HOST } from '~~/server/utils/coinbase'
 import {
   baseAssetOf,
+  bucketStart,
   coinbaseGranularity,
   coinbaseOrderConfig,
   coinbaseProduct,
+  foldTickIntoCandle,
   mapCoinbaseCandles,
-  mapCoinbaseOrderResult
+  mapCoinbaseOrderResult,
+  tickerPrice
 } from '~/connectors/providers/coinbase'
 
 function b64urlToJson(seg: string): Record<string, unknown> {
@@ -92,6 +95,38 @@ describe('coinbase mappers', () => {
     })
     expect(() => coinbaseOrderConfig({ symbol: 'BTC-USD', units: 0 })).toThrow(/non-zero/)
     expect(() => coinbaseOrderConfig({ symbol: 'BTC-USD', units: 1, type: 'limit' })).toThrow(/price/)
+  })
+
+  it('buckets timestamps to the start of their interval', () => {
+    // 1h buckets: 13:37:20 (49040s past a day) floors to the 13:00 bucket.
+    expect(bucketStart(3600 * 13 + 37 * 60 + 20, 3600)).toBe(3600 * 13)
+    expect(bucketStart(125, 60)).toBe(120)
+  })
+
+  it('synthesizes a live candle from ticks, rolling over at the bucket boundary', () => {
+    const iv = 60
+    // First tick opens the 60s bucket at t=70 (bucket start 60).
+    let c = foldTickIntoCandle(null, 100, 70, iv)
+    expect(c).toEqual({ time: 60, open: 100, high: 100, low: 100, close: 100, volume: 0 })
+    // Higher then lower tick within the same bucket updates high/low/close, keeps open.
+    c = foldTickIntoCandle(c, 105, 80, iv)
+    c = foldTickIntoCandle(c, 95, 90, iv)
+    expect(c).toEqual({ time: 60, open: 100, high: 105, low: 95, close: 95, volume: 0 })
+    // A tick in the next bucket (t=130 → start 120) opens a fresh candle.
+    c = foldTickIntoCandle(c, 98, 130, iv)
+    expect(c).toEqual({ time: 120, open: 98, high: 98, low: 98, close: 98, volume: 0 })
+  })
+
+  it('extracts the price from a ticker frame and ignores non-ticker frames', () => {
+    expect(
+      tickerPrice({ channel: 'ticker', events: [{ tickers: [{ price: '21932.98' }] }] })
+    ).toBe(21932.98)
+    // Last finite price wins across multiple tickers in one frame.
+    expect(
+      tickerPrice({ channel: 'ticker', events: [{ tickers: [{ price: '1' }, { price: '2' }] }] })
+    ).toBe(2)
+    expect(tickerPrice({ channel: 'heartbeats', events: [] })).toBeUndefined()
+    expect(tickerPrice({ channel: 'ticker', events: [{ tickers: [{ price: 'NaN' }] }] })).toBeUndefined()
   })
 
   it('maps a success response to a pending OrderResult and throws on rejection', () => {

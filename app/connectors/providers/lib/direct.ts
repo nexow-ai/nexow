@@ -20,12 +20,14 @@ export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_K
  *  "considered and unavailable" rather than "forgotten". Maps venue id → the i18n
  *  reason key shown beneath the (locked-off) switch.
  *
- *  Coinbase is here for two independent reasons, re-verified 2026-06-30:
- *    1. CORS — its REST serves no `Access-Control-Allow-Origin` for our origin, so
- *       the browser can't read a direct response at all.
- *    2. Security — signing each request's ES256 JWT in the browser would require
- *       the raw EC private key in browser-reachable JS (the HMAC-secret downgrade
- *       the security model warns against). The proxy keeps the key server-side.
+ *  Coinbase is the same PARTLY-direct shape as BitMEX (re-verified 2026-06-30): its
+ *  live market data already streams browser-direct over the public `ticker`
+ *  WebSocket (no key, no proxy — see the coinbase adapter's `subscribe`). Only the
+ *  KEYED calls can't go direct, for two reasons: (1) CORS — its REST serves no
+ *  `Access-Control-Allow-Origin` for our origin; (2) Security — signing each
+ *  request's ES256 JWT in the browser would need the raw EC private key in
+ *  browser-reachable JS (the HMAC-secret downgrade the security model warns
+ *  against). So the toggle, which routes those keyed calls, stays locked-off.
  *
  *  BitMEX is here because it is only PARTLY direct: its live market data already
  *  streams browser-direct over the public WebSocket (no key, no proxy — see the
