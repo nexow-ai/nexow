@@ -45,7 +45,9 @@
       ],
       "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. Connects via the local Client Portal Web API gateway (run it on your machine and log in); requests reach it through the Nexow server, so self-host alongside the gateway.",
       "status": "available",
-      "logo": "interactivebrokers.png",
+      "logo": "interactivebrokers/interactivebrokers-icon.png",
+      "bannerLogo": "interactivebrokers/interactivebrokers-banner.webp",
+      "logoFit": "cover",
       "docs": [
         "interactive-brokers/INTERACTIVE_BROKERS.md"
       ],
@@ -303,7 +305,9 @@
       ],
       "notes": "Retail FX/CFD broker with REST and FIX APIs. Covers major/minor/exotic FX pairs plus index and commodity CFDs. REST auth uses a persistent access token from Trading Station Web.",
       "status": "available",
-      "logo": "fxcm.png",
+      "logo": "fxcm/fxcm-icon.jpeg",
+      "bannerLogo": "fxcm/fxcm-banner.png",
+      "logoFit": "cover",
       "docs": [
         "fxcm/FXCM.md"
       ],
@@ -582,7 +586,9 @@
       ],
       "notes": "US-regulated spot crypto. CDP API key (key name + EC private key); live only — no sandbox.",
       "status": "available",
-      "logo": "coinbase.svg",
+      "logo": "coinbase/coinbase-icon.jpeg",
+      "bannerLogo": "coinbase/coinbase-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "coinbase/COINBASE.md"
       ],
@@ -859,7 +865,9 @@
       ],
       "notes": "Dominant venue for crypto options; key for derivatives/vol quants. Public market data is keyless; account data and trading use an OAuth2 API key (client id + secret), with a full Testnet demo.",
       "status": "available",
-      "logo": "deribit.png",
+      "logo": "deribit/deribit-icon.png",
+      "bannerLogo": "deribit/deribit-banner.webp",
+      "logoFit": "cover",
       "docs": [
         "deribit/DERIBIT.md"
       ],
@@ -1050,8 +1058,8 @@
       ],
       "notes": "Free-tier market data API covering stocks, forex, crypto, and commodities. Good for prototyping and lightweight backtesting.",
       "status": "available",
-      "logo": "alpha-vantage/alpha-vantage-icon.png",
-      "bannerLogo": "alpha-vantage/alpha-vantage-banner.jpg",
+      "logo": "alphavantage/alphavantage-icon.png",
+      "bannerLogo": "alphavantage/alphavantage-banner.jpg",
       "logoFit": "cover",
       "docs": [
         "alpha-vantage/ALPHA_VANTAGE.md"
@@ -1210,7 +1218,9 @@
       ],
       "notes": "Financial data API with fundamentals, real-time/delayed prices, and options data. Good for building screeners and analytics.",
       "status": "available",
-      "logo": "intrinio.png",
+      "logo": "intrinio/intrinio-icon.jpeg",
+      "bannerLogo": "intrinio/intrinio-banner.png",
+      "logoFit": "cover",
       "docs": [
         "intrinio/INTRINIO.md"
       ],

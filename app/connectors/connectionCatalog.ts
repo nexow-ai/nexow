@@ -252,10 +252,10 @@ export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
 
 export const VENUE_TYPE_ICONS: Record<string, string> = {
   broker: 'i-lucide-building-2',
-  exchange: 'i-lucide-arrow-left-right',
+  exchange: 'i-lucide-store',
   dex: 'i-lucide-link-2',
   prediction_exchange: 'i-lucide-target',
-  data_provider: 'i-lucide-line-chart',
+  data_provider: 'i-lucide-satellite-dish',
   aggregator: 'i-lucide-network',
   database: 'i-lucide-database'
 }
@@ -286,7 +286,7 @@ export interface VenueType {
 // Logo assets are bundled by Vite; the glob hands back hashed URLs keyed by file
 // path. We map relative path (and basename as fallback) -> url so the JSON can
 // reference logos by filename or nested path; missing logos resolve to null.
-const logoUrls = import.meta.glob('../assets/connections/logos/**/*.{png,svg,jpg,jpeg}', {
+const logoUrls = import.meta.glob('../assets/connections/logos/**/*.{png,svg,jpg,jpeg,webp}', {
   eager: true,
   query: '?url',
   import: 'default'
