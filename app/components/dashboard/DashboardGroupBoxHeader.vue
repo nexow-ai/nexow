@@ -69,6 +69,8 @@ const emit = defineEmits<{
     </div>
 
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
+      <!-- Data connections across every widget in the group (one block per member). -->
+      <DashboardWidgetConnectionsButton :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
       <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
         <UButton
           icon="i-lucide-layout-grid"
