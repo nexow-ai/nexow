@@ -336,6 +336,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     >
     <!-- Drag handle / header bar (title + hover controls). -->
     <DashboardWidgetBoxHeader
+      :widget-id="widget.id"
       :title="widget.title"
       :header-hidden="widget.headerHidden"
       :is-locked="isLocked"

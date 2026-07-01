@@ -21,6 +21,7 @@ import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMess
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
 import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 
 // Account / trading / query / vector: when no provider is named, pick the first
@@ -45,6 +46,7 @@ export function useWidgetBridge(opts: {
   onLog: (e: WidgetLogEntry) => void
 }): { onMessage(e: MessageEvent): void; clearSubs(): void; postTheme(): void; dispose(): void } {
   const { connections, runtimeConnFor } = useConnectors()
+  const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
 
   // A request may target a specific account on a venue via connectionId/account;
@@ -59,6 +61,13 @@ export function useWidgetBridge(opts: {
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
     const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
     if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
+    // Record the venue (and any pinned connection/account) so the widget's
+    // connections popover can show what it actually resolved to.
+    widgetConn.record(opts.widgetId(), {
+      venueId: id,
+      connectionId: params.connectionId,
+      account: params.account
+    })
     return { provider, conn }
   }
 
@@ -81,7 +90,10 @@ export function useWidgetBridge(opts: {
     const venueIds = new Set(Object.values(connections.value).map((c) => c.venueId))
     for (const id of venueIds) {
       const provider = PROVIDERS[id]
-      if (provider?.[capability]) return { provider, conn: runtimeConnFor(id) }
+      if (provider?.[capability]) {
+        widgetConn.record(opts.widgetId(), { venueId: id })
+        return { provider, conn: runtimeConnFor(id) }
+      }
     }
     throw new Error(
       capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
@@ -165,8 +177,12 @@ export function useWidgetBridge(opts: {
       opts.onLog({ level: 'error', message: String(m.message ?? ''), time: Date.now() })
     },
     ready() {
-      // Fresh document — drop any stale subscriptions and boot the widget.
+      // Fresh document — drop any stale subscriptions and boot the widget. Also
+      // reset the tracked connection usage so it re-accumulates against the code
+      // this document is booting (a regeneration may use different venues); the
+      // static scan still covers venues the fresh boot hasn't requested yet.
       clearSubs()
+      widgetConn.clear(opts.widgetId())
       // (Re)register this widget with the routing hub so Links can deliver into
       // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
       bus.registerBridge(opts.widgetId(), (topic, payload) =>

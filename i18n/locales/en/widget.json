@@ -52,6 +52,14 @@
     "locked": "Locked",
     "describeThisWidget": "Describe this widget",
     "iframeTitle": "widget",
+    "connections": {
+      "title": "Connections",
+      "empty": "No data connections in use yet.",
+      "publicData": "Public data (no account)",
+      "notConnected": "Not connected",
+      "custom": "Custom source",
+      "customHint": "This widget fetches its own data"
+    },
     "promptPlaceholder": "Describe the widget — e.g. 'BTC/USDT 1h candlestick chart with a 20-period moving average'",
     "regenerate": "Regenerate",
     "generate": "Generate",

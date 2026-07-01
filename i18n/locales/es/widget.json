@@ -52,6 +52,14 @@
     "locked": "Bloqueado",
     "describeThisWidget": "Describe este widget",
     "iframeTitle": "widget",
+    "connections": {
+      "title": "Conexiones",
+      "empty": "Aún no se usa ninguna conexión de datos.",
+      "publicData": "Datos públicos (sin cuenta)",
+      "notConnected": "Sin conectar",
+      "custom": "Fuente personalizada",
+      "customHint": "Este widget obtiene sus propios datos"
+    },
     "promptPlaceholder": "Describe el widget — p. ej. 'gráfico de velas de BTC/USDT en 1h con una media móvil de 20 periodos'",
     "regenerate": "Regenerar",
     "generate": "Generar",
