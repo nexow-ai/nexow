@@ -20,7 +20,7 @@ export function useWidgetLibrary() {
   const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
   // Whether the side panel is expanded. Shared state so the header button and
   // the in-flow panel (which shrinks the whole app) stay in sync.
-  const libraryOpen = useState<boolean>('nexow-library-open', () => false)
+  const libraryOpen = usePersistedBooleanState('nexow-library-open')
 
   async function loadLibrary() {
     if (import.meta.client) library.value = await getLibrary()

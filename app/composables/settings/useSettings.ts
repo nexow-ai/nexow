@@ -1,11 +1,15 @@
 export type SettingsTab = 'general' | 'appearance' | 'shortcuts'
 
+function isSettingsTab(s: string): s is SettingsTab {
+  return s === 'general' || s === 'appearance' || s === 'shortcuts'
+}
+
 export function useSettings() {
-  const settingsOpen = useState('nexow-settings-open', () => false)
+  const settingsOpen = usePersistedBooleanState('nexow-settings-open')
   // Which tab the panel shows. Shared (not local to SettingsPanel) so other
   // surfaces can deep-link — e.g. the keyless-codegen nudge opens straight to
   // General where the Anthropic key is entered.
-  const settingsTab = useState<SettingsTab>('nexow-settings-tab', () => 'general')
+  const settingsTab = usePersistedStringState<SettingsTab>('nexow-settings-tab', 'general', isSettingsTab)
 
   function openSettings(tab?: SettingsTab) {
     if (tab) settingsTab.value = tab

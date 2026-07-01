@@ -1,4 +1,4 @@
 export function useCommunity() {
-  const communityOpen = useState('nexow-community-open', () => false)
+  const communityOpen = usePersistedBooleanState('nexow-community-open')
   return { communityOpen }
 }

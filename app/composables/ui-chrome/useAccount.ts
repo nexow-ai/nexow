@@ -1,4 +1,4 @@
 export function useAccount() {
-  const accountOpen = useState('nexow-account-open', () => false)
+  const accountOpen = usePersistedBooleanState('nexow-account-open')
   return { accountOpen }
 }
