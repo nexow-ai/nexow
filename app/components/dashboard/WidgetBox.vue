@@ -252,13 +252,13 @@ const zoomGroup = computed<ContextMenuItem[]>(() => {
           : [])
       ] as ContextMenuItem[])
   return [
-    ...zoom,
     {
       label: t('widget.downloadImage'),
       icon: 'i-lucide-image-down',
       disabled: isPrompt.value,
       onSelect: downloadImage
-    }
+    },
+    ...zoom
   ]
 })
 
