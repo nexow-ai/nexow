@@ -41,6 +41,10 @@ export default defineNuxtConfig({
   // routes still run — used to proxy AI codegen so the Anthropic key stays
   // server-side. Deployment therefore needs a Node/serverless host.
   ssr: false,
+  // Disable server source maps in dev: nitropack's WASM-based `source-map`
+  // parser (via youch-core) traps with "unreachable" while symbolicating
+  // server error frames, flooding the terminal and burying the real error.
+  sourcemap: { server: false },
   nitro: {
     // Rithmic protobuf codec uses BigInt literals (ES2020); default es2019 target
     // triggers esbuild warnings and can mis-compile varint math in server/utils/rithmicProto.ts.
