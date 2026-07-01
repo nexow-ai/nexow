@@ -28,12 +28,17 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  // Fires when editing begins/ends, so a parent can freeze layout (e.g. the
+  // responsive screen tabs) while a rename is in progress.
+  'update:editing': [value: boolean]
 }>()
 
 // Commit pushes the new value up through v-model.
 const { editing, draft, inputRef, start, commit, cancel } = useInlineRename((v) =>
   emit('update:modelValue', v)
 )
+
+watch(editing, v => emit('update:editing', v))
 
 // Begin editing from the current model value (guarded by `editable`).
 function startEditing() {

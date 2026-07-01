@@ -5,6 +5,7 @@
     "remove": "Eliminar {name}",
     "unlockNamed": "Desbloquear {name}",
     "addScreen": "Añadir pantalla",
+    "moreScreens": "{count} pantallas más",
     "closeTitle": "¿Cerrar pantalla?",
     "closeDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s). No se puede deshacer.",
     "closeConfirm": "Cerrar pantalla"

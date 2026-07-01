@@ -9,6 +9,8 @@
     "account": "Cuenta",
     "community": "Comunidad",
     "settings": "Ajustes",
+    "moreActions": "Más acciones",
+    "panels": "Paneles",
     "toolbar": {
       "addWidget": "Añadir widget",
       "undo": "Deshacer",
