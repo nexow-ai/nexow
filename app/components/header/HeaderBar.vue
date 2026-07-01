@@ -112,7 +112,7 @@ function confirmClear() {
     <!-- 1. Brand — full wordmark / square icon / hidden. `brandMode` follows the
          Appearance pref but downgrades full→icon while the header is compact. -->
     <template v-if="brandMode !== 'none'">
-      <div ref="brandEl" class="flex shrink-0 items-center pr-1">
+      <div ref="brandEl" class="flex shrink-0 items-center">
         <UColorModeImage
           v-if="brandMode === 'full'"
           light="/logo-black.png"
@@ -123,8 +123,6 @@ function confirmClear() {
         />
         <NuxtImg v-else src="/favicon.png" alt="Nexow" class="h-7 w-auto" />
       </div>
-
-      <div class="h-6 w-px bg-default" />
     </template>
 
     <!-- 2. Screen tabs -->

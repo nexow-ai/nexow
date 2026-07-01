@@ -179,7 +179,7 @@ onBeforeUnmount(() => { if (overflowOpen.value) unlock() })
       v-for="d in visibleDashboards"
       :key="d.id"
       draggable="true"
-      class="flex h-8 min-w-0 shrink items-center rounded-lg border px-2.5 text-sm transition-colors"
+      class="flex h-7 min-w-0 shrink items-center rounded-lg border px-2.5 text-sm transition-colors"
       :class="[
         d.id === activeId
           ? 'border-primary/50 bg-primary/10 text-highlighted'

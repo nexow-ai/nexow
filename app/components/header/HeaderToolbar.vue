@@ -2,8 +2,8 @@
 // The header's configurable fast-action toolbar. Owns the action descriptors and
 // the right-click show/hide menu (moved here from HeaderBar). At the first collapse
 // stage (toolbarCollapsed), with ≥2 actions visible, the buttons merge into a single
-// tools-icon trigger + popover listing the same descriptors — so there's exactly one
-// source of truth for each action's icon/label/kbd/disabled/active state.
+// trigger + popover listing the same descriptors — so there's exactly one source of
+// truth for each action's icon/label/kbd/disabled/active state.
 import type { ContextMenuItem } from '@nuxt/ui'
 
 const {
@@ -173,7 +173,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
     <!-- Merged: one trigger + popover listing the same descriptors. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
       <UButton
-        icon="i-lucide-wrench"
+        icon="i-lucide-sliders-horizontal"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -231,7 +231,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
          target so the toolbar can always be brought back. -->
     <UTooltip v-else :text="$t('header.toolbar.empty')">
       <UButton
-        icon="i-lucide-wrench"
+        icon="i-lucide-sliders-horizontal"
         color="neutral"
         variant="ghost"
         size="sm"
