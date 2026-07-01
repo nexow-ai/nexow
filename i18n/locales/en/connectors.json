@@ -82,6 +82,7 @@
     },
     "detail": {
       "close": "Close",
+      "visitWebsite": "Visit {name} website",
       "documentation": "Documentation",
       "noDocs": "No documentation yet for this venue.",
       "comingSoon": "This connector is coming soon.",

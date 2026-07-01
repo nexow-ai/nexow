@@ -52,6 +52,8 @@ export interface VenueLink {
 
 /** Optional outbound links for a venue — all labels and URLs come from JSON. */
 export interface VenueLinks {
+  /** Provider homepage — top-right icon in the venue detail header. */
+  website?: VenueLink
   /** Shown in the add-connection form (e.g. provider portal to create an API key). */
   apiKey?: VenueLink
   /** Shown in the documentation section header. */

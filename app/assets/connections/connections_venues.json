@@ -7,7 +7,7 @@
       "bannerLogo": "Optional wide cover image for the venue detail header.",
       "logoFit": "'cover' | 'contain' — how the list/avatar logo fills its tile.",
       "docs": "Path(s) under assets/connections/docs/ to a short summary doc; the first is used as the codegen brief.",
-      "links": "Optional outbound links: apiKey (add-connection form), officialDocs (documentation header). Each has url + label.",
+      "links": "Optional outbound links: website (detail header), apiKey (add-connection form), officialDocs (documentation header). Each has url + label.",
       "dbType": "'sql' | 'nosql' | 'vector' — database engine class for kind=db connectors.",
       "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool).",
       "trading": "Whether the venue supports order execution (true) or is data-only (false)."
@@ -61,7 +61,13 @@
         ],
         "multiAccount": true
       },
-      "trading": true
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.interactivebrokers.com/",
+          "label": "Interactive Brokers"
+        }
+      }
     },
     {
       "id": "alpaca",
@@ -88,7 +94,7 @@
       "notes": "API-first; best developer experience and paper-trading sandbox. US equities/options/crypto.",
       "status": "available",
       "logo": "alpaca/alpaca-icon.png",
-      "bannerLogo": "alpaca/alpaca-logo.png",
+      "bannerLogo": "alpaca/alpaca-banner.png",
       "logoFit": "cover",
       "docs": [
         "alpaca/ALPACA.md"
@@ -120,7 +126,13 @@
         ],
         "multiAccount": false
       },
-      "trading": true
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://alpaca.markets/",
+          "label": "Alpaca"
+        }
+      }
     },
     {
       "id": "tradestation",
@@ -160,6 +172,10 @@
         "officialDocs": {
           "url": "https://api.tradestation.com/docs/",
           "label": "Official TradeStation API documentation"
+        },
+        "website": {
+          "url": "https://www.tradestation.com/",
+          "label": "TradeStation"
         }
       },
       "auth": {
@@ -235,6 +251,10 @@
         "officialDocs": {
           "url": "https://developer.oanda.com/rest-live-v20/introduction/",
           "label": "Official OANDA v20 documentation"
+        },
+        "website": {
+          "url": "https://www.oanda.com/",
+          "label": "OANDA"
         }
       },
       "auth": {
@@ -308,7 +328,13 @@
         ],
         "multiAccount": true
       },
-      "trading": true
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.fxcm.com/",
+          "label": "FXCM"
+        }
+      }
     },
     {
       "id": "lmax",
@@ -345,6 +371,10 @@
         "officialDocs": {
           "url": "https://docs.lmax.com/public-data-api/",
           "label": "LMAX Public Data API documentation"
+        },
+        "website": {
+          "url": "https://www.lmax.com/",
+          "label": "LMAX Exchange"
         }
       },
       "auth": {
@@ -408,6 +438,10 @@
         "officialDocs": {
           "url": "https://docs.lmax.com/public-data-api/",
           "label": "LMAX Public Data API documentation"
+        },
+        "website": {
+          "url": "https://www.lmax.com/",
+          "label": "LMAX Digital"
         }
       },
       "auth": {
@@ -475,6 +509,10 @@
         "officialDocs": {
           "url": "https://www.rithmic.com/products/api-suite",
           "label": "Rithmic API suite"
+        },
+        "website": {
+          "url": "https://www.rithmic.com/",
+          "label": "Rithmic"
         }
       },
       "auth": {
@@ -565,7 +603,13 @@
         ],
         "multiAccount": false
       },
-      "trading": true
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.coinbase.com/",
+          "label": "Coinbase"
+        }
+      }
     },
     {
       "id": "kraken",
@@ -602,6 +646,10 @@
         "officialDocs": {
           "url": "https://docs.kraken.com/api/",
           "label": "Official Kraken API documentation"
+        },
+        "website": {
+          "url": "https://www.kraken.com/",
+          "label": "Kraken"
         }
       },
       "auth": {
@@ -672,7 +720,9 @@
       ],
       "notes": "Deepest crypto liquidity. US users restricted; treat region carefully in the filter. Public spot market data is keyless; trading (Spot + USD-M Futures) needs an API key, with a full Testnet demo.",
       "status": "available",
-      "logo": "binance-use.png",
+      "logo": "binance/binance-icon.png",
+      "bannerLogo": "binance/binance-banner.jpeg",
+      "logoFit": "cover",
       "docs": [
         "binance/BINANCE.md"
       ],
@@ -717,7 +767,13 @@
         ],
         "multiAccount": true
       },
-      "trading": true
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.binance.com/",
+          "label": "Binance"
+        }
+      }
     },
     {
       "id": "bitmex",
@@ -740,7 +796,9 @@
       ],
       "notes": "Pioneer crypto derivatives exchange. Perpetual swaps and dated futures on BTC/ETH and altcoins (Bitcoin is XBT). Public market data is keyless; trading needs an API key, with a full Testnet demo.",
       "status": "available",
-      "logo": "bitmex.png",
+      "logo": "bitmex/bitmex-icon.png",
+      "bannerLogo": "bitmex/bitmex-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "bitmex/BITMEX.md"
       ],
@@ -771,7 +829,13 @@
         ],
         "multiAccount": false
       },
-      "trading": true
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.bitmex.com/",
+          "label": "BitMEX"
+        }
+      }
     },
     {
       "id": "deribit",
@@ -807,6 +871,10 @@
         "officialDocs": {
           "url": "https://docs.deribit.com/",
           "label": "Official Deribit API v2 documentation"
+        },
+        "website": {
+          "url": "https://www.deribit.com/",
+          "label": "Deribit"
         }
       },
       "auth": {
@@ -873,6 +941,10 @@
         "officialDocs": {
           "url": "https://docs.kalshi.com/",
           "label": "Official Kalshi API documentation"
+        },
+        "website": {
+          "url": "https://kalshi.com/",
+          "label": "Kalshi"
         }
       },
       "auth": {
@@ -937,6 +1009,10 @@
         "officialDocs": {
           "url": "https://docs.polymarket.com/",
           "label": "Polymarket API documentation"
+        },
+        "website": {
+          "url": "https://polymarket.com/",
+          "label": "Polymarket"
         }
       },
       "auth": {
@@ -974,7 +1050,9 @@
       ],
       "notes": "Free-tier market data API covering stocks, forex, crypto, and commodities. Good for prototyping and lightweight backtesting.",
       "status": "available",
-      "logo": "alpha-vantage.png",
+      "logo": "alpha-vantage/alpha-vantage-icon.png",
+      "bannerLogo": "alpha-vantage/alpha-vantage-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "alpha-vantage/ALPHA_VANTAGE.md"
       ],
@@ -988,7 +1066,13 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "links": {
+        "website": {
+          "url": "https://www.alphavantage.co/",
+          "label": "Alpha Vantage"
+        }
+      }
     },
     {
       "id": "polygon_io",
@@ -1027,6 +1111,10 @@
         "officialDocs": {
           "url": "https://polygon.io/docs/rest/quickstart",
           "label": "Official Polygon.io API documentation"
+        },
+        "website": {
+          "url": "https://polygon.io/",
+          "label": "Polygon.io"
         }
       },
       "auth": {
@@ -1073,6 +1161,10 @@
         "officialDocs": {
           "url": "http://www.iqfeed.net/dev/main.cfm",
           "label": "IQFeed developer docs"
+        },
+        "website": {
+          "url": "https://www.iqfeed.net/",
+          "label": "IQFeed (DTN)"
         }
       },
       "auth": {
@@ -1132,7 +1224,13 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "links": {
+        "website": {
+          "url": "https://intrinio.com/",
+          "label": "Intrinio"
+        }
+      }
     },
     {
       "id": "trading_economics",
@@ -1171,6 +1269,10 @@
         "officialDocs": {
           "url": "https://docs.tradingeconomics.com/",
           "label": "Official Trading Economics API documentation"
+        },
+        "website": {
+          "url": "https://tradingeconomics.com/",
+          "label": "Trading Economics"
         }
       },
       "auth": {
@@ -1209,6 +1311,10 @@
         "officialDocs": {
           "url": "https://www.postgresql.org/docs/current/",
           "label": "PostgreSQL documentation"
+        },
+        "website": {
+          "url": "https://www.postgresql.org/",
+          "label": "PostgreSQL"
         }
       },
       "auth": {
@@ -1246,9 +1352,18 @@
             "type": "select",
             "value": "disable",
             "options": [
-              { "label": "Disable (local)", "value": "disable" },
-              { "label": "Require (cloud)", "value": "require" },
-              { "label": "Verify full", "value": "verify-full" }
+              {
+                "label": "Disable (local)",
+                "value": "disable"
+              },
+              {
+                "label": "Require (cloud)",
+                "value": "require"
+              },
+              {
+                "label": "Verify full",
+                "value": "verify-full"
+              }
             ]
           },
           {
@@ -1276,7 +1391,9 @@
       "instrument_types": [],
       "notes": "Columnar OLAP database — store and query large tick/bar history at speed.",
       "status": "available",
-      "logo": "clickhouse.svg",
+      "logo": "clickhouse/clickhouse-icon.jpeg",
+      "bannerLogo": "clickhouse/clickhouse-banner.png",
+      "logoFit": "cover",
       "docs": [
         "clickhouse/CLICKHOUSE.md"
       ],
@@ -1284,6 +1401,10 @@
         "officialDocs": {
           "url": "https://clickhouse.com/docs/en/interfaces/http",
           "label": "ClickHouse HTTP interface"
+        },
+        "website": {
+          "url": "https://clickhouse.com/",
+          "label": "ClickHouse"
         }
       },
       "auth": {
@@ -1346,6 +1467,10 @@
         "officialDocs": {
           "url": "https://qdrant.tech/documentation/",
           "label": "Qdrant documentation"
+        },
+        "website": {
+          "url": "https://qdrant.tech/",
+          "label": "Qdrant"
         }
       },
       "auth": {

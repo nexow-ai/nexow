@@ -82,6 +82,7 @@
     },
     "detail": {
       "close": "Cerrar",
+      "visitWebsite": "Visitar el sitio web de {name}",
       "documentation": "Documentación",
       "noDocs": "Aún no hay documentación para esta plataforma.",
       "comingSoon": "Este conector estará disponible próximamente.",
