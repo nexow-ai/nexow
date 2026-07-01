@@ -47,6 +47,15 @@ const traitIcons = computed(() => {
     })
   }
 
+  for (const cap of props.venue.capabilities) {
+    items.push({
+      key: `cap-${cap}`,
+      icon: CAPABILITY_ICONS[cap],
+      label: t(CAPABILITY_BADGES[cap].labelKey),
+      facet: 'capability'
+    })
+  }
+
   for (const ac of props.venue.asset_classes) {
     const icon = ASSET_CLASS_ICONS[ac]
     if (!icon) continue
@@ -66,15 +75,6 @@ const traitIcons = computed(() => {
       icon,
       label: INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' '),
       facet: 'instrument_type'
-    })
-  }
-
-  for (const cap of props.venue.capabilities) {
-    items.push({
-      key: `cap-${cap}`,
-      icon: CAPABILITY_ICONS[cap],
-      label: t(CAPABILITY_BADGES[cap].labelKey),
-      facet: 'capability'
     })
   }
 

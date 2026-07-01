@@ -174,7 +174,7 @@ async function onAdd() {
               class="inline-flex shrink-0 rounded p-0.5 text-dimmed transition hover:bg-elevated hover:text-highlighted"
               :aria-label="venue.links.website.label || $t('connectors.detail.visitWebsite', { name: venue.name })"
             >
-              <UIcon name="i-lucide-external-link" class="size-3 mb-2" />
+              <UIcon name="i-lucide-external-link" class="size-3 mb-0.5" />
             </a>
           </div>
           <p v-if="venue.notes" class="mt-0.5 text-[11px] leading-snug text-dimmed">
