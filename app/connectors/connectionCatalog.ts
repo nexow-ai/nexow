@@ -128,22 +128,26 @@ export function isDbCapability(cap: Capability): boolean {
 /** Catalog filter groups — shared dot + icon tints for facet titles and venue list traits. */
 export type CatalogFacetGroup = 'asset_class' | 'instrument_type' | 'venue_type' | 'capability'
 
-export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon: string }> = {
+export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon: string; chip: string }> = {
   asset_class: {
     dot: 'bg-emerald-500',
-    icon: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+    icon: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+    chip: 'border-emerald-500/50 text-muted'
   },
   instrument_type: {
     dot: 'bg-amber-500',
-    icon: 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+    icon: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+    chip: 'border-amber-500/50 text-muted'
   },
   venue_type: {
     dot: 'bg-sky-500',
-    icon: 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+    icon: 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
+    chip: 'border-sky-500/50 text-muted'
   },
   capability: {
     dot: 'bg-violet-500',
-    icon: 'bg-violet-500/15 text-violet-600 dark:text-violet-400'
+    icon: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
+    chip: 'border-violet-500/50 text-muted'
   }
 }
 

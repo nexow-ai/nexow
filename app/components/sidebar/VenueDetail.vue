@@ -3,10 +3,17 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import {
   ASSET_CLASS_BY_ID,
   ASSET_CLASS_ICONS,
-  CAPABILITY_BADGES,
   CAPABILITY_ICONS,
+  CATALOG_FACET_COLORS,
+  assetClassDescriptionKey,
+  capabilityDescriptionKey,
+  capabilityLabelKey,
   INSTRUMENT_TYPE_BY_ID,
   INSTRUMENT_TYPE_ICONS,
+  instrumentTypeDescriptionKey,
+  VENUE_TYPE_ICONS,
+  venueTypeDescriptionKey,
+  venueTypeLabelKey,
   type CatalogVenue
 } from '~/connectors/connectionCatalog'
 import type { ConnectionEnv, ConnectionScope } from '~/connectors/connectionTypes'
@@ -107,11 +114,11 @@ async function onAdd() {
   <div class="flex flex-col gap-3">
     <!-- Cover banner (wide brand mark) -->
     <div v-if="venue.bannerLogoUrl" class="-mx-2 -mt-2 overflow-hidden">
-      <div class="relative h-28 bg-[#001328]">
-        <NuxtImg
+      <div class="relative h-28">
+        <img
           :src="venue.bannerLogoUrl"
           :alt="venue.name"
-          class="size-full object-contain object-left px-3"
+          class="size-full object-cover object-center"
         />
         <UButton
           icon="i-lucide-chevron-left"
@@ -119,7 +126,7 @@ async function onAdd() {
           variant="ghost"
           size="xs"
           square
-          class="absolute left-1.5 top-1.5 bg-black/25 text-white hover:bg-black/40"
+          class="absolute left-1.5 top-1.5 bg-default/80 backdrop-blur-sm"
           :aria-label="$t('connectors.detail.close')"
           @click="$emit('back')"
         />
@@ -144,58 +151,97 @@ async function onAdd() {
           ? venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
           : 'bg-elevated'"
       >
-        <NuxtImg
+        <img
           v-if="venue.logoUrl"
           :src="venue.logoUrl"
           :alt="venue.name"
-          class="size-full"
+          class="size-full object-center"
           :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
         />
         <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
       </div>
       <div class="min-w-0">
         <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
-        <div class="mt-0.5 flex flex-wrap items-center gap-1">
-          <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
-          <span
+        <p v-if="venue.notes" class="mt-0.5 text-[11px] leading-snug text-dimmed">
+          {{ venue.notes }}
+        </p>
+        <div class="mt-1 flex flex-wrap items-center gap-1">
+          <SidebarCatalogFacetHint
+            :label="$t(venueTypeLabelKey(venue.venue_type))"
+            :description="$t(venueTypeDescriptionKey(venue.venue_type))"
+            :icon="VENUE_TYPE_ICONS[venue.venue_type]"
+          >
+            <span
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+              :class="CATALOG_FACET_COLORS.venue_type.chip"
+            >
+              <UIcon
+                v-if="VENUE_TYPE_ICONS[venue.venue_type]"
+                :name="VENUE_TYPE_ICONS[venue.venue_type]"
+                class="size-3 shrink-0"
+              />
+              {{ $t(venueTypeLabelKey(venue.venue_type)) }}
+            </span>
+          </SidebarCatalogFacetHint>
+          <SidebarCatalogFacetHint
             v-for="cap in venue.capabilities"
             :key="cap"
-            class="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[9px] font-medium"
-            :class="CAPABILITY_BADGES[cap].class"
+            :label="$t(capabilityLabelKey(cap))"
+            :description="$t(capabilityDescriptionKey(cap))"
+            :icon="CAPABILITY_ICONS[cap]"
           >
-            <UIcon v-if="CAPABILITY_ICONS[cap]" :name="CAPABILITY_ICONS[cap]" class="size-3 shrink-0" />
-            {{ $t(CAPABILITY_BADGES[cap].labelKey) }}
-          </span>
+            <span
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+              :class="CATALOG_FACET_COLORS.capability.chip"
+            >
+              <UIcon v-if="CAPABILITY_ICONS[cap]" :name="CAPABILITY_ICONS[cap]" class="size-3 shrink-0" />
+              {{ $t(capabilityLabelKey(cap)) }}
+            </span>
+          </SidebarCatalogFacetHint>
         </div>
       </div>
     </div>
 
     <!-- Facet chips -->
     <div class="flex flex-wrap gap-1">
-      <span
+      <SidebarCatalogFacetHint
         v-for="ac in venue.asset_classes"
         :key="`ac-${ac}`"
-        class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted"
+        :label="ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ')"
+        :description="$t(assetClassDescriptionKey(ac))"
+        :icon="ASSET_CLASS_ICONS[ac]"
       >
-        <UIcon
-          v-if="ASSET_CLASS_ICONS[ac]"
-          :name="ASSET_CLASS_ICONS[ac]"
-          class="size-3 shrink-0"
-        />
-        {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
-      </span>
-      <span
+        <span
+          class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] capitalize"
+          :class="CATALOG_FACET_COLORS.asset_class.chip"
+        >
+          <UIcon
+            v-if="ASSET_CLASS_ICONS[ac]"
+            :name="ASSET_CLASS_ICONS[ac]"
+            class="size-3 shrink-0"
+          />
+          {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
+        </span>
+      </SidebarCatalogFacetHint>
+      <SidebarCatalogFacetHint
         v-for="it in venue.instrument_types"
         :key="`it-${it}`"
-        class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed"
+        :label="INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ')"
+        :description="$t(instrumentTypeDescriptionKey(it))"
+        :icon="INSTRUMENT_TYPE_ICONS[it]"
       >
-        <UIcon
-          v-if="INSTRUMENT_TYPE_ICONS[it]"
-          :name="INSTRUMENT_TYPE_ICONS[it]"
-          class="size-3 shrink-0"
-        />
-        {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
-      </span>
+        <span
+          class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] capitalize"
+          :class="CATALOG_FACET_COLORS.instrument_type.chip"
+        >
+          <UIcon
+            v-if="INSTRUMENT_TYPE_ICONS[it]"
+            :name="INSTRUMENT_TYPE_ICONS[it]"
+            class="size-3 shrink-0"
+          />
+          {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
+        </span>
+      </SidebarCatalogFacetHint>
     </div>
 
     <!-- Connect / status -->
