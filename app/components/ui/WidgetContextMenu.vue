@@ -20,6 +20,48 @@ const menuY = computed(() => toValue(props.y))
 
 const groups = computed(() => props.items.filter((group) => group.length))
 
+// This is a hand-rolled overlay (not Nuxt UI's UContextMenu), so it doesn't get
+// Floating UI's collision handling for free — we position it ourselves. Open at the
+// cursor, but flip above / left of it when the menu would spill past the viewport
+// edge, then clamp so a menu taller/wider than the cursor's margins still fits
+// fully on-screen. Re-runs whenever it opens or the anchor coords change (a member
+// can forward a fresh right-click without closing first).
+const panel = ref<HTMLElement | null>(null)
+const pos = ref({ x: 0, y: 0 })
+const MARGIN = 8
+
+function clamp(v: number, min: number, max: number) {
+  return Math.min(Math.max(v, min), max)
+}
+
+function place() {
+  const el = panel.value
+  if (!el) return
+  const w = el.offsetWidth
+  const h = el.offsetHeight
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  let x = menuX.value
+  let y = menuY.value
+  if (x + w > vw - MARGIN) x -= w
+  if (y + h > vh - MARGIN) y -= h
+  pos.value = {
+    x: clamp(x, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
+    y: clamp(y, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
+  }
+}
+
+watch(
+  () => [isOpen.value, menuX.value, menuY.value] as const,
+  async ([open]) => {
+    if (!open) return
+    // Paint at the cursor first so the element exists to measure, then correct.
+    pos.value = { x: menuX.value, y: menuY.value }
+    await nextTick()
+    place()
+  }
+)
+
 function runItem(item: ContextMenuItem) {
   if (item.disabled) return
   item.onSelect?.(new Event('select'))
@@ -57,8 +99,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
       @contextmenu.prevent="emit('close')"
     >
       <div
+        ref="panel"
         class="absolute min-w-44 overflow-hidden rounded-md bg-default shadow-lg ring ring-default flex flex-col"
-        :style="{ left: `${menuX}px`, top: `${menuY}px` }"
+        :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
