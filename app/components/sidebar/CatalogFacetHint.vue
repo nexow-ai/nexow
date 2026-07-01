@@ -5,6 +5,8 @@ defineProps<{
   label: string
   description: string
   icon?: string
+  /** Matching venue count shown beside the popover title. */
+  count?: number
 }>()
 
 const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideOffset: 6 }
@@ -26,6 +28,7 @@ const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideO
         <div class="flex items-center gap-1.5">
           <UIcon v-if="icon" :name="icon" class="size-3.5 shrink-0 text-primary" />
           <span class="text-xs font-medium text-highlighted">{{ label }}</span>
+          <span v-if="count != null" class="text-[10px] tabular-nums text-dimmed">{{ count }}</span>
         </div>
         <p class="text-[11px] leading-snug text-muted">{{ description }}</p>
       </div>

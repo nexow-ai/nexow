@@ -151,13 +151,63 @@ function toggleConnectedOnly() {
   pruneSelections()
 }
 
+function countMatchingVenues(opts: Parameters<typeof filterCatalog>[0]) {
+  const list = filterCatalog(opts)
+  if (!connectedOnly.value) return list.length
+  return list.filter((v) => connectionsForVenue(v.id).length > 0).length
+}
+
+const baseFilterOpts = computed(() => ({
+  assetClasses: marketAssetClasses.value,
+  instrumentTypes: marketInstrumentTypes.value,
+  venueTypes: selectedVenueTypes.value,
+  capabilities: selectedCapabilities.value
+}))
+
+const assetClassCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const ac of ASSET_CLASSES) {
+    const acs = selectedAssetClasses.value.includes(ac.id)
+      ? selectedAssetClasses.value
+      : [...selectedAssetClasses.value, ac.id]
+    counts[ac.id] = countMatchingVenues({ ...base, assetClasses: acs })
+  }
+  return counts
+})
+
+const instrumentTypeCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const it of INSTRUMENT_TYPES) {
+    const its = selectedInstrumentTypes.value.includes(it.id)
+      ? selectedInstrumentTypes.value
+      : [...selectedInstrumentTypes.value, it.id]
+    counts[it.id] = countMatchingVenues({ ...base, instrumentTypes: its })
+  }
+  return counts
+})
+
+const venueTypeCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const vt of VENUE_TYPES) {
+    counts[vt.id] = countMatchingVenues({ ...base, venueTypes: [vt.id] })
+  }
+  return counts
+})
+
+const capabilityCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const cap of CAPABILITIES) {
+    counts[cap] = countMatchingVenues({ ...base, capabilities: [cap] })
+  }
+  return counts
+})
+
 const venues = computed(() => {
-  const list = filterCatalog({
-    assetClasses: showMarketFacets.value ? selectedAssetClasses.value : [],
-    instrumentTypes: showMarketFacets.value ? selectedInstrumentTypes.value : [],
-    venueTypes: selectedVenueTypes.value,
-    capabilities: selectedCapabilities.value
-  })
+  const list = filterCatalog(baseFilterOpts.value)
   if (!connectedOnly.value) return list
   return list.filter((v) => connectionsForVenue(v.id).length > 0)
 })
@@ -182,6 +232,7 @@ const venues = computed(() => {
           :label="ac.name"
           :description="$t(assetClassDescriptionKey(ac.id))"
           :icon="ASSET_CLASS_ICONS[ac.id]"
+          :count="assetClassCounts[ac.id]"
         >
           <button
             type="button"
@@ -219,6 +270,7 @@ const venues = computed(() => {
           :label="it.label"
           :description="$t(instrumentTypeDescriptionKey(it.id))"
           :icon="INSTRUMENT_TYPE_ICONS[it.id]"
+          :count="instrumentTypeCounts[it.id]"
         >
           <span
             class="inline-flex"
@@ -262,6 +314,7 @@ const venues = computed(() => {
           :label="$t(venueTypeLabelKey(vt.id))"
           :description="$t(venueTypeDescriptionKey(vt.id))"
           :icon="VENUE_TYPE_ICONS[vt.id]"
+          :count="venueTypeCounts[vt.id]"
         >
           <span
             class="inline-flex"
@@ -305,6 +358,7 @@ const venues = computed(() => {
           :label="$t(capabilityLabelKey(cap))"
           :description="$t(capabilityDescriptionKey(cap))"
           :icon="CAPABILITY_ICONS[cap]"
+          :count="capabilityCounts[cap]"
         >
           <span
             class="inline-flex"

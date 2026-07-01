@@ -14,7 +14,7 @@
       "capability": "Capability",
       "assetClass": "Asset class",
       "instrumentType": "Instrument type",
-      "venueType": "Venue type",
+      "venueType": "Provider type",
       "capabilities": {
         "market_data": "Market data",
         "trading": "Trading",
