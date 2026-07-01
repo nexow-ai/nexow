@@ -1058,7 +1058,7 @@
       ],
       "notes": "Free-tier market data API covering stocks, forex, crypto, and commodities. Good for prototyping and lightweight backtesting.",
       "status": "available",
-      "logo": "alphavantage/alphavantage-icon.png",
+      "logo": "alphavantage/alphavantage-icon.jpg",
       "bannerLogo": "alphavantage/alphavantage-banner.jpg",
       "logoFit": "cover",
       "docs": [
