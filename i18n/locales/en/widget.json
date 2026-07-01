@@ -18,6 +18,8 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
+    "downloadImage": "Download image",
+    "downloadImageError": "Couldn't create the image",
     "showWidget": "Show widget",
     "showWidgets": "Show widgets",
     "showAllWidgets": "Show all widgets",

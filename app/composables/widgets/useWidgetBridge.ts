@@ -44,7 +44,13 @@ export function useWidgetBridge(opts: {
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
   onLog: (e: WidgetLogEntry) => void
-}): { onMessage(e: MessageEvent): void; clearSubs(): void; postTheme(): void; dispose(): void } {
+}): {
+  onMessage(e: MessageEvent): void
+  clearSubs(): void
+  postTheme(): void
+  capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
+  dispose(): void
+} {
   const { connections, runtimeConnFor } = useConnectors()
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
@@ -104,6 +110,44 @@ export function useWidgetBridge(opts: {
 
   // Host-side subscriptions for the live iframe, keyed by the iframe's subId.
   const hostSubs = new Map<number, () => void>()
+
+  // In-flight "Download image" captures, keyed by a host-side reqId the iframe
+  // echoes back on 'capture:result'. Each carries a timeout so a wedged capture
+  // (CDN import stall, tainted canvas) rejects instead of hanging the caller.
+  type CaptureResult = { dataUrl: string; width: number; height: number }
+  const pendingCaptures = new Map<
+    number,
+    { resolve: (r: CaptureResult) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >()
+  let captureSeq = 0
+  const CAPTURE_TIMEOUT_MS = 20000
+
+  function settleCapture(reqId: number, fn: (p: NonNullable<ReturnType<typeof pendingCaptures.get>>) => void) {
+    const p = pendingCaptures.get(reqId)
+    if (!p) return
+    clearTimeout(p.timer)
+    pendingCaptures.delete(reqId)
+    fn(p)
+  }
+
+  // Ask the live iframe to rasterize its own #root to a PNG (the opaque-origin
+  // sandbox is the only context that can read that DOM). opts.pixelRatio bakes in
+  // devicePixelRatio × the widget's zoom; opts.backgroundColor fills behind
+  // transparent content. Resolves with a data URL + the source pixel size.
+  function capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<CaptureResult> {
+    return new Promise<CaptureResult>((resolve, reject) => {
+      if (!opts.iframe()?.contentWindow) {
+        reject(new Error('Widget is not running'))
+        return
+      }
+      const reqId = ++captureSeq
+      const timer = setTimeout(() => {
+        settleCapture(reqId, (p) => p.reject(new Error('Capture timed out')))
+      }, CAPTURE_TIMEOUT_MS)
+      pendingCaptures.set(reqId, { resolve, reject, timer })
+      post({ type: 'capture:request', reqId, opts: { pixelRatio: req.pixelRatio, backgroundColor: req.backgroundColor } })
+    })
+  }
 
   // Persisted runtime state: the widget posts the whole object on each setState;
   // we debounce the IndexedDB write so a flurry of updates collapses into one.
@@ -328,6 +372,18 @@ export function useWidgetBridge(opts: {
         hostSubs.delete(m.subId as number)
       }
     },
+    'capture:result'(m) {
+      const reqId = Number(m.reqId)
+      settleCapture(reqId, (p) => {
+        if (m.error) p.reject(new Error(String(m.error)))
+        else
+          p.resolve({
+            dataUrl: String(m.dataUrl ?? ''),
+            width: Number(m.width) || 0,
+            height: Number(m.height) || 0
+          })
+      })
+    },
   }
 
   function onMessage(e: MessageEvent) {
@@ -344,8 +400,12 @@ export function useWidgetBridge(opts: {
     // Persist any state still in the debounce window so a fast close/unmount
     // never drops the widget's last setState.
     flushState()
+    // Fail any capture still in flight so its caller's promise never dangles.
+    for (const reqId of [...pendingCaptures.keys()]) {
+      settleCapture(reqId, (p) => p.reject(new Error('Widget closed')))
+    }
     bus.unregisterBridge(opts.widgetId())
   }
 
-  return { onMessage, clearSubs, postTheme, dispose }
+  return { onMessage, clearSubs, postTheme, capture, dispose }
 }

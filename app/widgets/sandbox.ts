@@ -176,6 +176,30 @@ function showError(err){
   root.appendChild(pre);
   parent.postMessage({ __nexow:true, type:'error', message: String(err && err.message || err) }, '*');
 }
+// Snapshot the rendered widget (#root) to a PNG so the host can offer "Download
+// image". The opaque-origin sandbox means the host can't read our DOM, so the
+// capture must run HERE and the pixels are posted back out. html-to-image is
+// pulled from the same CDN widgets use for their own libs; skipFonts avoids the
+// @font-face fetches the CSP's connect-src:'none' would block (system fonts
+// render fine). pixelRatio bakes in devicePixelRatio × the widget's zoom so the
+// image matches what's on screen. Canvas-backed charts are inlined by the lib.
+async function capture(reqId, opts){
+  const root = document.getElementById('root');
+  try {
+    const mod = await import('https://esm.sh/html-to-image@1');
+    const toPng = mod.toPng || (mod.default && mod.default.toPng);
+    if (typeof toPng !== 'function') throw new Error('html-to-image unavailable');
+    const dataUrl = await toPng(root, {
+      pixelRatio: (opts && opts.pixelRatio) || 1,
+      backgroundColor: (opts && opts.backgroundColor) || undefined,
+      skipFonts: true,
+      cacheBust: false
+    });
+    parent.postMessage({ __nexow:true, type:'capture:result', reqId, dataUrl, width: root.offsetWidth, height: root.offsetHeight }, '*');
+  } catch(err){
+    parent.postMessage({ __nexow:true, type:'capture:result', reqId, error: String(err && err.message || err) }, '*');
+  }
+}
 // Persisted runtime state. boot() seeds it from the init message; setState merges
 // in place (so ctx.state never goes stale) and forwards the whole object up to the
 // host, which debounces the write to IndexedDB.
@@ -216,6 +240,7 @@ async function boot(code, theme, mode, state){
 window.addEventListener('message', (e) => {
   const m = e.data; if(!m || m.__nexow !== true) return;
   if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
+  else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }

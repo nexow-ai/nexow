@@ -7,6 +7,8 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
 
@@ -189,6 +191,17 @@ function requestRemove() {
   emit('remove')
 }
 
+// "Download image": rasterize the running widget to a PNG at the current zoom
+// (the capture happens inside the sandboxed iframe — see useWidgetCapture).
+const capture = useWidgetCapture()
+async function downloadImage() {
+  try {
+    await capture.downloadWidget({ id: props.widget.id, title: props.widget.title })
+  } catch {
+    notify({ level: 'error', title: t('widget.downloadImageError') })
+  }
+}
+
 // Interior zoom (scales the running content, not the box). Stepped from the
 // context menu and persisted on the widget; clamped so content never collapses
 // or runs away off the visible area.
@@ -203,38 +216,50 @@ function setZoom(z: number) {
   emit('update', { contentZoom: clamped })
 }
 
-// Zoom controls live in their own menu group. Empty (and so filtered out) when the
-// dashboard is locked, since updateWidget no-ops there and the items would be dead.
-// A widget-only lock still allows zoom — it's a non-destructive view preference.
+// Zoom controls + the image export share one menu group. The zoom items no-op
+// while the dashboard is locked (updateWidget is a no-op there), so they're dropped
+// in that case — a widget-only lock still allows zoom. "Download image" is
+// non-destructive, so it stays in every case (disabled only in prompt mode, when
+// there's no running iframe to capture).
 const zoomGroup = computed<ContextMenuItem[]>(() => {
-  if (props.locked) return []
   const z = contentZoom.value
+  const zoom: ContextMenuItem[] = props.locked
+    ? []
+    : ([
+        {
+          label: t('widget.zoomIn'),
+          icon: 'i-lucide-zoom-in',
+          keepOpen: true,
+          disabled: z >= ZOOM_MAX,
+          onSelect: () => setZoom(z + ZOOM_STEP)
+        },
+        {
+          label: t('widget.zoomOut'),
+          icon: 'i-lucide-zoom-out',
+          keepOpen: true,
+          disabled: z <= ZOOM_MIN,
+          onSelect: () => setZoom(z - ZOOM_STEP)
+        },
+        // Reset only appears once zoomed, and reports the current level.
+        ...(z !== 1
+          ? [
+              {
+                label: t('widget.resetZoom', { pct: Math.round(z * 100) }),
+                icon: 'i-lucide-rotate-ccw',
+                onSelect: () => setZoom(1)
+              }
+            ]
+          : [])
+      ] as ContextMenuItem[])
   return [
+    ...zoom,
     {
-      label: t('widget.zoomIn'),
-      icon: 'i-lucide-zoom-in',
-      keepOpen: true,
-      disabled: z >= ZOOM_MAX,
-      onSelect: () => setZoom(z + ZOOM_STEP)
-    },
-    {
-      label: t('widget.zoomOut'),
-      icon: 'i-lucide-zoom-out',
-      keepOpen: true,
-      disabled: z <= ZOOM_MIN,
-      onSelect: () => setZoom(z - ZOOM_STEP)
-    },
-    // Reset only appears once zoomed, and reports the current level.
-    ...(z !== 1
-      ? [
-          {
-            label: t('widget.resetZoom', { pct: Math.round(z * 100) }),
-            icon: 'i-lucide-rotate-ccw',
-            onSelect: () => setZoom(1)
-          }
-        ]
-      : [])
-  ] as ContextMenuItem[]
+      label: t('widget.downloadImage'),
+      icon: 'i-lucide-image-down',
+      disabled: isPrompt.value,
+      onSelect: downloadImage
+    }
+  ]
 })
 
 // Full action list for the right-click menu — mirrors every header control plus

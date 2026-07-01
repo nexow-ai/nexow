@@ -55,4 +55,10 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('onThemeChange') // exposed on the render ctx
     expect(SANDBOX_SRCDOC).toContain('theme: currentTheme') // ctx.theme is the live object
   })
+
+  it('wires the capture channel for Download image (request in, result out)', () => {
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'capture:request'") // host asks for a PNG
+    expect(SANDBOX_SRCDOC).toContain("type:'capture:result'") // pixels posted back
+    expect(SANDBOX_SRCDOC).toContain('html-to-image') // rasterizer pulled from the CDN
+  })
 })

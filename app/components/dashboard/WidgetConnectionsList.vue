@@ -10,7 +10,7 @@ defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
 
 <template>
   <ul class="flex flex-col gap-0.5">
-    <li v-for="row in venues" :key="row.venueId" class="rounded-md p-1.5 hover:bg-elevated/50">
+    <li v-for="row in venues" :key="row.venueId" class="rounded-md p-1.5 bg-elevated/50">
       <div class="flex items-center gap-2">
         <span
           class="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded"
@@ -55,7 +55,7 @@ defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
       </div>
     </li>
 
-    <li v-if="custom" class="rounded-md p-1.5 hover:bg-elevated/50">
+    <li v-if="custom" class="rounded-md p-1.5 bg-elevated/50">
       <div class="flex items-center gap-2">
         <span class="flex size-6 shrink-0 items-center justify-center rounded bg-elevated">
           <UIcon name="i-lucide-globe" class="size-3.5 text-muted" />

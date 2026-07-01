@@ -18,6 +18,8 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
+    "downloadImage": "Descargar imagen",
+    "downloadImageError": "No se pudo crear la imagen",
     "showWidget": "Mostrar widget",
     "showWidgets": "Mostrar widgets",
     "showAllWidgets": "Mostrar todos los widgets",

@@ -18,6 +18,10 @@ export type BridgeMessage =
   | { type: 'data:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:subscribe'; subId: unknown; params: DataParams }
   | { type: 'data:unsubscribe'; subId: unknown }
+  // Reply to a host 'capture:request': the widget rasterized its own #root to a PNG
+  // (it can't be read from here — opaque-origin sandbox). Carries the data URL or an
+  // error. Used by the "Download image" widget/group action.
+  | { type: 'capture:result'; reqId: unknown; dataUrl?: unknown; width?: unknown; height?: unknown; error?: unknown }
 
 export type BridgeMessageType = BridgeMessage['type']
 
@@ -31,7 +35,8 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'state:set',
   'data:request',
   'data:subscribe',
-  'data:unsubscribe'
+  'data:unsubscribe',
+  'capture:result'
 ])
 
 /**
