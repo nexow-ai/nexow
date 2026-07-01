@@ -162,7 +162,9 @@
       ],
       "notes": "US equities, options and listed futures (plus index/ETF products). OAuth2 v3 API with a full simulated (paper) environment — charts, balances, positions and order routing.",
       "status": "available",
-      "logo": "trade-station.png",
+      "logo": "tradestation/tradestation-icon.png",
+      "bannerLogo": "tradestation/tradestation-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "tradestation/TRADESTATION.md"
       ],
@@ -363,7 +365,9 @@
       ],
       "notes": "Institutional-grade FX ECN with a transparent order book. Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
       "status": "available",
-      "logo": "lmax.png",
+      "logo": "lmax/lmax-icon.png",
+      "bannerLogo": "lmax/lmax-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "lmax/LMAX.md"
       ],
@@ -430,7 +434,9 @@
       ],
       "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
       "status": "available",
-      "logo": "lmax.png",
+      "logo": "lmaxdigital/lmaxdigital-icon.jpg",
+      "bannerLogo": "lmaxdigital/lmaxdigital-banner.png",
+      "logoFit": "cover",
       "docs": [
         "lmax-digital/LMAX_DIGITAL.md"
       ],
@@ -501,7 +507,9 @@
       ],
       "notes": "Low-latency futures execution and market data used by prop firms (Apex, TopstepTrader) and active futures traders. Connects over the R | Protocol API — Protocol Buffers over a secure WebSocket, routed through the Nexow server (Rithmic has no REST API). Historical candles, account, positions and trading; symbols are a futures root (ES) or dated contract (ESM5.CME). Needs a Rithmic-approved app and credentials; the test gateway carries no historical data.",
       "status": "available",
-      "logo": "rithmic.png",
+      "logo": "rithmic/rithmic-icon.jpg",
+      "bannerLogo": "rithmic/rithmic-banner.png",
+      "logoFit": "cover",
       "docs": [
         "rithmic/RITHMIC.md"
       ],
@@ -638,8 +646,9 @@
       ],
       "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys — one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
       "status": "available",
-      "logo": "kraken.png",
-      "logoFit": "contain",
+      "logo": "kraken/kraken-icon.webp",
+      "bannerLogo": "kraken/kraken-banner.png",
+      "logoFit": "cover",
       "docs": [
         "kraken/KRAKEN.md",
         "kraken/futures/KRAKEN_FUTURES.md"
@@ -936,8 +945,9 @@
       ],
       "notes": "CFTC-regulated event-contract exchange. Binary YES/NO markets priced in cents (the implied probability). Public market data — markets and candlesticks — is keyless; account and trading need an API key id plus its RSA private key. Live updates are polled off the candlesticks endpoint. Every call routes through the Nexow server (Kalshi's REST has no CORS and signs each private call with your RSA key). Has a demo (mock-funds) environment with its own account.",
       "status": "available",
-      "logo": "kalshi.png",
-      "logoFit": "contain",
+      "logo": "kalshi/kalshi-icon.png",
+      "bannerLogo": "kalshi/kalshi-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "kalshi/KALSHI.md"
       ],
@@ -1005,7 +1015,9 @@
       ],
       "notes": "On-chain CLOB on Polygon — the largest prediction market by volume. Each market is a binary YES/NO outcome priced 0–1 (the implied probability). Public market data — price history and order book — is keyless and called straight from your browser (no key, no Nexow server). Add a public wallet address for a read-only portfolio view (positions, value, P&L). Order placement is not supported here: Polymarket orders are signed on-chain with your wallet's private key and need USDC/CTF allowances, so trade with Polymarket's own client. US access restricted.",
       "status": "available",
-      "logo": "polymarket.png",
+      "logo": "polymarket/polymarket-icon.png",
+      "bannerLogo": "polymarket/polymarket-banner.webp",
+      "logoFit": "cover",
       "docs": [
         "polymarket/POLYMARKET.md"
       ],
@@ -1107,7 +1119,9 @@
       ],
       "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds.",
       "status": "available",
-      "logo": "polygon.png",
+      "logo": "polygon/polygon-icon.jpg",
+      "bannerLogo": "polygon/polygon-banner.jpeg",
+      "logoFit": "cover",
       "docs": [
         "polygon/POLYGON.md"
       ],
@@ -1269,7 +1283,9 @@
       ],
       "notes": "Global macro and financial data API — economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
       "status": "available",
-      "logo": "trading-economics.jpeg",
+      "logo": "tradingeconomics/tradingeconomics-icon.png",
+      "bannerLogo": "tradingeconomics/tradingeconomics-banner.png",
+      "logoFit": "cover",
       "docs": [
         "trading-economics/TRADING-ECONOMICS.md"
       ],
@@ -1315,7 +1331,9 @@
       "instrument_types": [],
       "notes": "Relational SQL database — read your own signals, backtest results, or tables from a widget. Read-only.",
       "status": "available",
-      "logo": "postgres.png",
+      "logo": "postgres/postgres-icon.png",
+      "bannerLogo": "postgres/postgres-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "postgres/POSTGRES.md"
       ],
@@ -1467,7 +1485,9 @@
       "instrument_types": [],
       "notes": "Vector database — store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
       "status": "available",
-      "logo": "qdrant.svg",
+      "logo": "qdrant/qdrant-icon.png",
+      "bannerLogo": "qdrant/qdrant-banner.png",
+      "logoFit": "cover",
       "docs": [
         "qdrant/QDRANT.md"
       ],
