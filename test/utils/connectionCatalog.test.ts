@@ -31,6 +31,8 @@ describe('connectionCatalog', () => {
     expect(alpaca?.available).toBe(true)
     expect(alpaca?.capabilities).toContain('trading')
     expect(alpaca?.capabilities).toContain('market_data')
+    expect(alpaca?.logoUrl).toBeTruthy()
+    expect(alpaca?.bannerLogoUrl).toBeTruthy()
   })
 
   it('the Trading filter shows tradeable venues only', () => {

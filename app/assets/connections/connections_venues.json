@@ -87,7 +87,9 @@
       "instrument_types_notes": "Index exposure only via equity ETFs (etp).",
       "notes": "API-first; best developer experience and paper-trading sandbox. US equities/options/crypto.",
       "status": "available",
-      "logo": "alpaca.png",
+      "logo": "alpaca/alpaca-icon.png",
+      "bannerLogo": "alpaca/alpaca-logo.png",
+      "logoFit": "cover",
       "docs": [
         "alpaca/ALPACA.md"
       ],

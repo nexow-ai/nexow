@@ -100,11 +100,11 @@ const traitIcons = computed(() => {
         ? venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
         : 'bg-elevated'"
     >
-      <NuxtImg
+      <img
         v-if="venue.logoUrl"
         :src="venue.logoUrl"
         :alt="venue.name"
-        class="size-full"
+        class="size-full object-center"
         :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
       />
       <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
