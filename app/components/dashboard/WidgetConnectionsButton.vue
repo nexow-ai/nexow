@@ -115,7 +115,7 @@ const hasAny = computed(() => venueRows.value.length > 0 || !!custom.value)
         </div>
 
         <ul v-else class="flex flex-col gap-0.5">
-          <li v-for="row in venueRows" :key="row.venueId" class="rounded-md p-1.5 hover:bg-elevated/50">
+          <li v-for="row in venueRows" :key="row.venueId" class="rounded-md p-1.5 bg-elevated/50">
             <div class="flex items-center gap-2">
               <span
                 class="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded"
