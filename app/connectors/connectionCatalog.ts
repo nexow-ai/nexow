@@ -112,8 +112,8 @@ const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda'])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
 export const CAPABILITIES: Capability[] = [
-  'market_data',
   'trading',
+  'market_data',
   'economic_data',
   'db_sql',
   'db_nosql',
@@ -204,9 +204,10 @@ function dbCapability(dbType: DbType): Capability {
 
 function deriveCapabilities(v: RawVenue): Capability[] {
   if (v.kind === 'db') return [dbCapability(resolveDbType(v))]
-  const caps: Capability[] = ['market_data']
+  const caps: Capability[] = []
   if (v.trading) caps.push('trading')
-  else caps.push('economic_data')
+  caps.push('market_data')
+  if (!v.trading) caps.push('economic_data')
   return caps
 }
 
@@ -231,7 +232,7 @@ export const ASSET_CLASS_ICONS: Record<string, string> = {
 }
 
 export const CAPABILITY_ICONS: Record<Capability, string> = {
-  market_data: 'i-lucide-line-chart',
+  market_data: 'i-lucide-candlestick-chart',
   trading: 'i-lucide-arrow-left-right',
   economic_data: 'i-lucide-landmark',
   db_sql: 'i-lucide-table',
@@ -252,10 +253,10 @@ export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
 
 export const VENUE_TYPE_ICONS: Record<string, string> = {
   broker: 'i-lucide-building-2',
-  exchange: 'i-lucide-store',
+  exchange: 'i-lucide-repeat',
   dex: 'i-lucide-link-2',
   prediction_exchange: 'i-lucide-target',
-  data_provider: 'i-lucide-satellite-dish',
+  data_provider: 'i-lucide-line-chart',
   aggregator: 'i-lucide-network',
   database: 'i-lucide-database'
 }

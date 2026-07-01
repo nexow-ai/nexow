@@ -11,8 +11,8 @@ import {
 describe('connectionCatalog', () => {
   it('exposes the capability facet options', () => {
     expect(CAPABILITIES).toEqual([
-      'market_data',
       'trading',
+      'market_data',
       'economic_data',
       'db_sql',
       'db_nosql',
@@ -21,7 +21,7 @@ describe('connectionCatalog', () => {
   })
 
   it('derives capabilities from trading boolean', () => {
-    expect(getVenue('oanda')?.capabilities).toEqual(['market_data', 'trading'])
+    expect(getVenue('oanda')?.capabilities).toEqual(['trading', 'market_data'])
     expect(getVenue('polygon_io')?.capabilities).toEqual(['market_data', 'economic_data'])
     expect(getVenue('postgres')?.capabilities).toEqual(['db_sql'])
   })

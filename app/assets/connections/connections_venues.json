@@ -1161,7 +1161,9 @@
       ],
       "notes": "Low-latency historical market data for US equities, futures, and options. Popular with active day traders and algo developers. Connects via the local IQConnect client (run it on your machine and log in); requests reach it through the Nexow server, so self-host alongside IQConnect.",
       "status": "available",
-      "logo": "iqfeed.png",
+      "logo": "iqfeed/iqfeed-icon.png",
+      "bannerLogo": "iqfeed/iqfeed-banner.jpg",
+      "logoFit": "cover",
       "docs": [
         "iqfeed/IQFEED.md"
       ],
