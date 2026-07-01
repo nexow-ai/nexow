@@ -31,15 +31,54 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
         />
       </header>
 
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
-        <SidebarVenueDetail
-          v-if="selectedVenue"
-          :key="selectedVenue.id"
-          :venue="selectedVenue"
-          @back="selectedVenueId = null"
-        />
-        <SidebarConnectorsCatalog v-else />
+      <div class="relative min-h-0 flex-1 overflow-hidden">
+        <div
+          class="h-full overflow-y-auto p-2"
+          :class="selectedVenue ? 'pointer-events-none' : undefined"
+        >
+          <SidebarConnectorsCatalog />
+        </div>
+
+        <Transition name="venue-detail-slide">
+          <div
+            v-if="selectedVenue"
+            :key="selectedVenue.id"
+            class="absolute inset-0 overflow-y-auto bg-default p-2"
+          >
+            <SidebarVenueDetail
+              :venue="selectedVenue"
+              @back="selectedVenueId = null"
+            />
+          </div>
+        </Transition>
       </div>
     </div>
   </aside>
 </template>
+
+<style scoped>
+.venue-detail-slide-enter-active,
+.venue-detail-slide-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.venue-detail-slide-enter-from,
+.venue-detail-slide-leave-to {
+  opacity: 0;
+  transform: translateX(28px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .venue-detail-slide-enter-active,
+  .venue-detail-slide-leave-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .venue-detail-slide-enter-from,
+  .venue-detail-slide-leave-to {
+    transform: none;
+  }
+}
+</style>

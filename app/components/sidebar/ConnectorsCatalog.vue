@@ -354,7 +354,12 @@ const venues = computed(() => {
 
     <div class="h-px bg-default" />
 
-    <div v-if="venues.length" class="flex flex-col gap-1.5">
+    <TransitionGroup
+      v-if="venues.length"
+      name="venue-list"
+      tag="div"
+      class="relative flex flex-col gap-1.5"
+    >
       <SidebarVenueCard
         v-for="v in venues"
         :key="v.id"
@@ -362,9 +367,66 @@ const venues = computed(() => {
         :connection-count="connectionsForVenue(v.id).length"
         @select="selectedVenueId = v.id"
       />
-    </div>
-    <p v-else class="px-1 py-6 text-center text-xs text-dimmed">
-      {{ $t('connectors.catalog.noResults') }}
-    </p>
+    </TransitionGroup>
+    <Transition name="venue-empty">
+      <p v-if="!venues.length" class="px-1 py-6 text-center text-xs text-dimmed">
+        {{ $t('connectors.catalog.noResults') }}
+      </p>
+    </Transition>
   </div>
 </template>
+
+<style scoped>
+.venue-list-move,
+.venue-list-enter-active,
+.venue-list-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s ease;
+}
+
+.venue-list-enter-from {
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+}
+
+.venue-list-leave-to {
+  opacity: 0;
+  transform: translateX(10px) scale(0.98);
+}
+
+.venue-list-leave-active {
+  position: absolute;
+  width: 100%;
+}
+
+.venue-empty-enter-active,
+.venue-empty-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+.venue-empty-enter-from,
+.venue-empty-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .venue-list-move,
+  .venue-list-enter-active,
+  .venue-list-leave-active,
+  .venue-empty-enter-active,
+  .venue-empty-leave-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .venue-list-enter-from,
+  .venue-list-leave-to,
+  .venue-empty-enter-from,
+  .venue-empty-leave-to {
+    transform: none;
+  }
+}
+</style>
