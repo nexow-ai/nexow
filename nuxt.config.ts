@@ -47,9 +47,14 @@ export default defineNuxtConfig({
   sourcemap: { server: false },
   nitro: {
     // `pg` optionally imports `pg-native` (libpq bindings); stub it so the
-    // Cloudflare Pages bundle succeeds — we only use the pure-JS client path.
+    // Cloudflare Workers bundle succeeds — we only use the pure-JS client path.
     alias: {
       'pg-native': 'unenv/mock/empty'
+    },
+    // pg uses pg-cloudflare on Workers, which imports the runtime builtin
+    // `cloudflare:sockets` — keep it external so the bundle step succeeds.
+    rollupConfig: {
+      external: ['cloudflare:sockets']
     },
     // Rithmic protobuf codec uses BigInt literals (ES2020); default es2019 target
     // triggers esbuild warnings and can mis-compile varint math in server/utils/rithmicProto.ts.
