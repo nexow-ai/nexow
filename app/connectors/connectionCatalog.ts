@@ -384,7 +384,10 @@ const instrumentVocab = (
   metaData as { meta: { vocabularies: { instrument_type: Record<string, string> } } }
 ).meta.vocabularies.instrument_type
 
+const FACET_ACRONYMS = new Set(['cfd', 'etp', 'dex'])
+
 function prettyLabel(id: string): string {
+  if (FACET_ACRONYMS.has(id)) return id.toUpperCase()
   return id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 

@@ -70,13 +70,13 @@
           "event_contract": "Contrato binario o escalar de mercado de predicción."
         },
         "venueTypes": {
-          "broker": "Acceso intermediado; enruta tu orden a las plataformas subyacentes (Alpaca, IBKR, OANDA).",
-          "exchange": "Motor de contrapartida centralizado directo (CME, Coinbase, Binance).",
-          "dex": "Libro de órdenes o AMM on-chain / descentralizado (Polymarket).",
-          "prediction_exchange": "Mercado de contratos sobre eventos (Kalshi, PredictIt).",
-          "data_provider": "Solo datos de mercado, sin ejecución (Polygon, Databento).",
-          "aggregator": "Capa unificadora sobre muchas plataformas (CCXT, Dome).",
-          "database": "Conector a base de datos / almacén vectorial para persistir y consultar tus propios datos. No es una plataforma de mercado."
+          "broker": "Acceso de cuenta para datos de mercado, saldos, posiciones y órdenes.",
+          "exchange": "Venue centralizado con su propio libro de órdenes y motor de matching.",
+          "dex": "Venue on-chain basado en contratos inteligentes, AMM o libros descentralizados.",
+          "prediction_exchange": "Mercado de contratos sobre eventos valorados por probabilidad.",
+          "data_provider": "Feed de solo lectura para datos de mercado, referencia, noticias o macro.",
+          "aggregator": "Capa de API unificada sobre varios venues o proveedores.",
+          "database": "Conector para consultar datos propios SQL, documentales o vectoriales."
         }
       }
     },

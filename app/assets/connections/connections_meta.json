@@ -26,13 +26,13 @@
         "event_contract": "Binary or scalar prediction-market outcome contract."
       },
       "venue_type": {
-        "broker": "Intermediated access; routes your order to underlying venues (Alpaca, IBKR, OANDA).",
-        "exchange": "Direct centralized matching engine (CME, Coinbase, Binance).",
-        "dex": "On-chain / decentralized order book or AMM (Polymarket).",
-        "prediction_exchange": "Event-contract marketplace (Kalshi, PredictIt).",
-        "data_provider": "Market data only, no execution (Polygon, Databento).",
-        "aggregator": "Unifying layer over many venues (CCXT, Dome).",
-        "database": "Database / vector-store connector for persisting and querying your own data (SQL, document, key-value, vector). Not a market venue."
+        "broker": "Account-based access for market data, balances, positions, and order routing.",
+        "exchange": "Centralized trading venue with its own order book and matching engine.",
+        "dex": "On-chain trading venue using smart contracts, AMMs, or decentralized order books.",
+        "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
+        "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
+        "aggregator": "Unified API layer across multiple underlying venues or providers.",
+        "database": "Connector for querying user-owned SQL, document, or vector data."
       },
       "capability": {
         "market_data": "Any connector that streams prices, history, or market feeds.",
