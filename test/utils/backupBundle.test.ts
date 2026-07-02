@@ -9,9 +9,9 @@ import {
   getLibrary,
   deleteWidgetRecord,
   deleteLibraryEntry
-} from '~/utils/widgetDb'
-import { addLink, getLink, addLinkVersion } from '~/utils/linkDb'
-import { exportBundle, importBundle, parseBundle, BUNDLE_FORMAT } from '~/utils/backupBundle'
+} from '~/widgets/db'
+import { addLink, getLink, addLinkVersion } from '~/widgets/db/linkDb'
+import { exportBundle, importBundle, parseBundle, BUNDLE_FORMAT } from '~/backup'
 
 let n = 0
 const wid = () => `bk-${Date.now()}-${n++}`

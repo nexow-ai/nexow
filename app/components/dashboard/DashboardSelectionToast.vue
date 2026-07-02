@@ -3,7 +3,7 @@
 // "Group with…" or "Join with…"). Sits above the canvas selection shield so its
 // buttons stay clickable. Owns the "wrap the selection in a container" action;
 // the selection state itself is the shared useWidgetSelection store.
-import { useDashboards } from '~/composables/useDashboards'
+import { useDashboards } from '~/composables/widgets/useDashboards'
 
 const props = defineProps<{ dashboardId: string, locked?: boolean }>()
 

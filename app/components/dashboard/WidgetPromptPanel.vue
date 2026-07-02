@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useConnectors } from '~/composables/useConnectors'
-import { isDefaultWidgetTitle, type Widget } from '~/composables/useDashboards'
-import { useWidgetVersions } from '~/composables/useWidgetVersions'
-import { type WidgetLogEntry } from '~/utils/widgetDb'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
+import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
   defineProps<{
@@ -199,7 +199,16 @@ async function onUpdateCurrent() {
           icon="i-lucide-wand-sparkles"
           @click="onGenerate"
         />
-        <span class="flex items-center gap-0.5">
+        <UButton
+          v-if="generating"
+          size="xs"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-square"
+          :label="$t('widget.stop')"
+          @click="versions.cancel()"
+        />
+        <span v-else class="flex items-center gap-0.5">
           <UKbd value="meta" size="sm" />
           <UKbd value="enter" size="sm" />
         </span>

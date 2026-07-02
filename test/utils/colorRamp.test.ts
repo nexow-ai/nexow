@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { rampFromHex, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/colorRamp'
+import { rampFromHex, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/appearance/colorRamp'
 
 describe('paletteRamp', () => {
   it('maps every shade to the Tailwind color variable', () => {

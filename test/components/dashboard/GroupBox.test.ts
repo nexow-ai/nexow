@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import GroupBox from '~/components/dashboard/GroupBox.vue'
-import { useWidgetView } from '~/composables/useWidgetView'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 // Spy on the store actions; GroupBox calls them directly. useWidgetView stays
 // real so we can assert the edit-prompt fan-out actually flips members.
@@ -22,8 +22,8 @@ const store = {
   removeGroup: vi.fn(),
   removeFromGroup: vi.fn()
 }
-vi.mock('~/composables/useDashboards', () => ({ useDashboards: () => store }))
-vi.mock('~/composables/useWidgetDrag', () => ({
+vi.mock('~/composables/widgets/useDashboards', () => ({ useDashboards: () => store }))
+vi.mock('~/composables/widgets/useWidgetDrag', () => ({
   useWidgetDrag: () => ({ interacting: ref(false), start: vi.fn() })
 }))
 

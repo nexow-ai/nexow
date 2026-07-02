@@ -1,0 +1,68 @@
+// Best-effort static read of a widget's generated code to surface the data
+// sources it references WITHOUT (or before) running it:
+//   - venue ids named explicitly via `provider: '…'` in ctx.data.* calls, and
+//   - any custom, non-standard network fetch the widget does itself (i.e. outside
+//     the connection bridge — a raw fetch/WebSocket/EventSource).
+//
+// This is a display heuristic, not a security boundary: the sandbox CSP
+// (connect-src 'none') is what actually gates a widget's egress. A custom fetch is
+// surfaced here so the user sees "this widget pulls its own data" alongside the
+// standard connections, exactly the way the connections popover presents it.
+
+export interface ScannedConnections {
+  /** Venue ids named explicitly via a `provider: '…'` literal. */
+  venueIds: string[]
+  /** Present when the widget fetches data itself, outside the connection bridge. */
+  custom: { hosts: string[] } | null
+}
+
+// Module CDNs: a widget importing a library from one of these is loading CODE, not
+// fetching DATA, so their hosts are ignored when attributing a custom data source.
+const MODULE_CDN_HOSTS = new Set([
+  'esm.sh',
+  'cdn.jsdelivr.net',
+  'jsdelivr.net',
+  'unpkg.com',
+  'cdn.skypack.dev',
+  'ga.jspm.io',
+  'esm.run'
+])
+
+// A network primitive the widget calls directly (not through ctx.data). `import(`
+// is deliberately excluded — that's a module load, covered by MODULE_CDN_HOSTS.
+const NETWORK_PRIMITIVE = /\b(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\(/
+
+export function scanWidgetCode(code: string): ScannedConnections {
+  if (!code) return { venueIds: [], custom: null }
+
+  // Explicit provider literals: ctx.data.history({ provider: 'oanda', … }).
+  const venueIds: string[] = []
+  const seenVenue = new Set<string>()
+  const provRe = /provider\s*:\s*['"`]([\w-]+)['"`]/g
+  let m: RegExpExecArray | null
+  while ((m = provRe.exec(code))) {
+    const id = m[1]!
+    if (!seenVenue.has(id)) {
+      seenVenue.add(id)
+      venueIds.push(id)
+    }
+  }
+
+  // Custom fetch: a network primitive present anywhere in the code. Collect the
+  // distinct non-CDN hosts referenced so the popover can name them.
+  const hasFetch = NETWORK_PRIMITIVE.test(code)
+  const hosts: string[] = []
+  if (hasFetch) {
+    const seenHost = new Set<string>()
+    const urlRe = /https?:\/\/([\w.-]+)/g
+    let u: RegExpExecArray | null
+    while ((u = urlRe.exec(code))) {
+      const host = u[1]!.toLowerCase()
+      if (MODULE_CDN_HOSTS.has(host) || seenHost.has(host)) continue
+      seenHost.add(host)
+      hosts.push(host)
+    }
+  }
+
+  return { venueIds, custom: hasFetch ? { hosts } : null }
+}

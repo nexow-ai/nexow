@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import SettingsPanel from '~/components/settings/SettingsPanel.vue'
-import { useSettings } from '~/composables/useSettings'
+import { useSettings } from '~/composables/settings/useSettings'
 
 // The tab bodies have their own suites; stub them so this suite covers the
 // panel's header, tab bar and open/close chrome.

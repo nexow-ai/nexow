@@ -1,0 +1,13 @@
+{
+  "screens": {
+    "lock": "Lock dashboard",
+    "unlock": "Unlock dashboard",
+    "remove": "Remove {name}",
+    "unlockNamed": "Unlock {name}",
+    "addScreen": "Add screen",
+    "moreScreens": "{count} more screens",
+    "closeTitle": "Close screen?",
+    "closeDescription": "This permanently deletes “{name}” and its {count} widget(s). This can't be undone.",
+    "closeConfirm": "Close screen"
+  }
+}

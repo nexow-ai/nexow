@@ -1,0 +1,411 @@
+// Bridges postMessage between the host and a sandboxed widget iframe. Keeps
+// WidgetRuntime thin: it owns the iframe element, theme, and code, and hands us
+// accessor callbacks. We resolve data/trading requests to the right provider +
+// the user's connection (the host holds the keys; the iframe only sees results)
+// and stream subscriptions back in. Behaviour is identical to the old inline
+// implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
+import type {
+  ClosePositionParams,
+  DataParams,
+  DbCountParams,
+  DbDeleteParams,
+  DbRetrieveParams,
+  DbScrollParams,
+  DbSearchParams,
+  DbUpsertParams,
+  OrderParams,
+  QueryParams
+} from '~/connectors/contract'
+import type { WidgetTheme } from '~/widgets/theme'
+import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
+import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
+import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
+import { useWidgetBus } from '~/composables/links/useWidgetBus'
+
+// Account / trading / query / vector: when no provider is named, pick the first
+// connected venue that exposes the requested capability (a broker for
+// account/trading, a SQL database for query, a vector database for vectorSearch —
+// the marker the whole vector surface is gated on).
+type BrokerCapability =
+  | 'fetchAccount'
+  | 'fetchPositions'
+  | 'placeOrder'
+  | 'closePosition'
+  | 'query'
+  | 'vectorSearch'
+
+export function useWidgetBridge(opts: {
+  iframe: () => HTMLIFrameElement | null
+  widgetId: () => string
+  code: () => string
+  theme: () => WidgetTheme
+  onContextMenu: (p: { x: number; y: number }) => void
+  onDblClick: () => void
+  onLog: (e: WidgetLogEntry) => void
+}): {
+  onMessage(e: MessageEvent): void
+  clearSubs(): void
+  postTheme(): void
+  capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
+  dispose(): void
+} {
+  const { connections, runtimeConnFor } = useConnectors()
+  const widgetConn = useWidgetConnections()
+  const bus = useWidgetBus()
+
+  // A request may target a specific account on a venue via connectionId/account;
+  // otherwise it resolves to that venue's default connection.
+  type AccountSelector = { provider?: string; connectionId?: string; account?: string }
+
+  // Resolve a data request to its provider + the user's connection (if any). The
+  // host holds the keys; the iframe only ever sees the resulting candles.
+  function resolve(params: DataParams): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
+    const id = params.provider || defaultProviderFor(params.symbol)
+    const provider = PROVIDERS[id]
+    if (!provider) throw new Error(`Unknown data provider: ${id}`)
+    const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
+    if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
+    // Record the venue (and any pinned connection/account) so the widget's
+    // connections popover can show what it actually resolved to.
+    widgetConn.record(opts.widgetId(), {
+      venueId: id,
+      connectionId: params.connectionId,
+      account: params.account
+    })
+    return { provider, conn }
+  }
+
+  function resolveCapable(
+    params: AccountSelector | undefined,
+    capability: BrokerCapability
+  ): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
+    if (params?.provider) {
+      const { provider, conn } = resolve({
+        symbol: '',
+        provider: params.provider,
+        connectionId: params.connectionId,
+        account: params.account
+      })
+      if (!provider[capability]) throw new Error(`${provider.name} does not support this operation`)
+      return { provider, conn }
+    }
+    // No venue named: pick the first venue that has a connection AND the capability,
+    // resolving to that venue's default account.
+    const venueIds = new Set(Object.values(connections.value).map((c) => c.venueId))
+    for (const id of venueIds) {
+      const provider = PROVIDERS[id]
+      if (provider?.[capability]) {
+        widgetConn.record(opts.widgetId(), { venueId: id })
+        return { provider, conn: runtimeConnFor(id) }
+      }
+    }
+    throw new Error(
+      capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
+      : capability === 'vectorSearch' ? 'Connect a vector database (e.g. Qdrant) for this operation'
+      : 'Connect a broker (e.g. OANDA) for this operation'
+    )
+  }
+
+  // Host-side subscriptions for the live iframe, keyed by the iframe's subId.
+  const hostSubs = new Map<number, () => void>()
+
+  // In-flight "Download image" captures, keyed by a host-side reqId the iframe
+  // echoes back on 'capture:result'. Each carries a timeout so a wedged capture
+  // (CDN import stall, tainted canvas) rejects instead of hanging the caller.
+  type CaptureResult = { dataUrl: string; width: number; height: number }
+  const pendingCaptures = new Map<
+    number,
+    { resolve: (r: CaptureResult) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >()
+  let captureSeq = 0
+  const CAPTURE_TIMEOUT_MS = 20000
+
+  function settleCapture(reqId: number, fn: (p: NonNullable<ReturnType<typeof pendingCaptures.get>>) => void) {
+    const p = pendingCaptures.get(reqId)
+    if (!p) return
+    clearTimeout(p.timer)
+    pendingCaptures.delete(reqId)
+    fn(p)
+  }
+
+  // Ask the live iframe to rasterize its own #root to a PNG (the opaque-origin
+  // sandbox is the only context that can read that DOM). opts.pixelRatio bakes in
+  // devicePixelRatio × the widget's zoom; opts.backgroundColor fills behind
+  // transparent content. Resolves with a data URL + the source pixel size.
+  function capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<CaptureResult> {
+    return new Promise<CaptureResult>((resolve, reject) => {
+      if (!opts.iframe()?.contentWindow) {
+        reject(new Error('Widget is not running'))
+        return
+      }
+      const reqId = ++captureSeq
+      const timer = setTimeout(() => {
+        settleCapture(reqId, (p) => p.reject(new Error('Capture timed out')))
+      }, CAPTURE_TIMEOUT_MS)
+      pendingCaptures.set(reqId, { resolve, reject, timer })
+      post({ type: 'capture:request', reqId, opts: { pixelRatio: req.pixelRatio, backgroundColor: req.backgroundColor } })
+    })
+  }
+
+  // Persisted runtime state: the widget posts the whole object on each setState;
+  // we debounce the IndexedDB write so a flurry of updates collapses into one.
+  let stateTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingState: Record<string, unknown> | null = null
+  function flushState() {
+    if (stateTimer) {
+      clearTimeout(stateTimer)
+      stateTimer = null
+    }
+    if (pendingState) {
+      // Surface a failed persist (e.g. quota exceeded) instead of dropping the
+      // widget's runtime state silently into an unhandled rejection.
+      setWidgetState(opts.widgetId(), pendingState).catch((err) => {
+        console.warn('[nexow] failed to persist widget state', err)
+      })
+      pendingState = null
+    }
+  }
+
+  function clearSubs() {
+    for (const unsub of hostSubs.values()) {
+      try {
+        unsub()
+      } catch {
+        // ignore
+      }
+    }
+    hostSubs.clear()
+  }
+
+  function post(msg: Record<string, unknown>) {
+    opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
+  }
+
+  // Push the current theme into the live iframe so a recolor re-skins the running
+  // widget (via ctx.onThemeChange) WITHOUT a rebuild. A no-op before the iframe
+  // exists; the 'ready' handshake's init already carries the latest theme.
+  function postTheme() {
+    post({ type: 'theme:update', theme: opts.theme() })
+  }
+
+  // Each handler receives the validated message; the dispatch below picks one by
+  // m.type. parseBridgeMessage() narrows/validates inbound messages at the seam,
+  // so the map is keyed by the known BridgeMessageType union (a new message type
+  // is a compile-time gap here) and an unknown/foreign message never reaches a
+  // handler. Bodies keep their per-field casts — the seam guard is the win.
+  const handlers: Record<BridgeMessageType, (m: any) => void> = {
+    contextmenu(m) {
+      const el = opts.iframe()
+      const rect = el?.getBoundingClientRect()
+      // The iframe-local coords arrive in its own (unscaled) CSS px; when the
+      // content is zoomed the element is CSS-transformed, so getBoundingClientRect
+      // is the visual (scaled) box. Recover the scale from visual vs. layout width
+      // to place the menu where the click visually landed.
+      const scale = el && el.offsetWidth ? (rect?.width ?? el.offsetWidth) / el.offsetWidth : 1
+      opts.onContextMenu({
+        x: (rect?.left ?? 0) + Number(m.x) * scale,
+        y: (rect?.top ?? 0) + Number(m.y) * scale
+      })
+    },
+    dblclick() {
+      opts.onDblClick()
+    },
+    log(m) {
+      const level = m.level === 'warn' || m.level === 'error' ? m.level : 'log'
+      opts.onLog({ level, message: String(m.message ?? ''), time: Date.now() })
+    },
+    error(m) {
+      // Boot/uncaught failure surfaced by the iframe's showError().
+      opts.onLog({ level: 'error', message: String(m.message ?? ''), time: Date.now() })
+    },
+    ready() {
+      // Fresh document — drop any stale subscriptions and boot the widget. Also
+      // reset the tracked connection usage so it re-accumulates against the code
+      // this document is booting (a regeneration may use different venues); the
+      // static scan still covers venues the fresh boot hasn't requested yet.
+      clearSubs()
+      widgetConn.clear(opts.widgetId())
+      // (Re)register this widget with the routing hub so Links can deliver into
+      // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
+      bus.registerBridge(opts.widgetId(), (topic, payload) =>
+        post({ type: 'bus:deliver', topic, payload })
+      )
+      // Load persisted runtime state BEFORE booting so the widget's first render
+      // can restore its last selection. registerBridge above stays synchronous;
+      // only the init post is deferred by the (fast) state read. Failures fall
+      // back to empty state so the widget always boots. A frame swap re-fires
+      // 'ready', re-reading the same widgetId — that's the best-effort restore
+      // across code regenerations.
+      Promise.resolve()
+        .then(() => getWidgetState(opts.widgetId()))
+        .catch(() => ({}))
+        .then((state) => post({ type: 'init', code: opts.code(), theme: opts.theme(), state }))
+    },
+    'bus:emit'(m) {
+      // The widget broadcast a semantic event — route it through any Links.
+      bus.publish(opts.widgetId(), String(m.topic), m.payload)
+    },
+    'state:set'(m) {
+      // The widget called ctx.setState — debounce the persist (~300ms) so rapid
+      // updates collapse into a single IndexedDB write.
+      pendingState = (m.state && typeof m.state === 'object' ? m.state : {}) as Record<string, unknown>
+      if (stateTimer) clearTimeout(stateTimer)
+      stateTimer = setTimeout(() => {
+        stateTimer = null
+        flushState()
+      }, 300)
+    },
+    'data:request'(m) {
+      if (m.method === 'history') {
+        const params = m.params as DataParams
+        Promise.resolve()
+          .then(() => {
+            const { provider, conn } = resolve(params)
+            return provider.fetchHistory(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'account' || m.method === 'positions') {
+        const params = m.params as AccountSelector | undefined
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            if (m.method === 'account') {
+              const { provider, conn } = resolveCapable(params, 'fetchAccount')
+              return provider.fetchAccount!(conn)
+            }
+            const { provider, conn } = resolveCapable(params, 'fetchPositions')
+            return provider.fetchPositions!(conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'order' || m.method === 'closePosition') {
+        const params = m.params as (OrderParams & ClosePositionParams) | undefined
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            if (m.method === 'order') {
+              const { provider, conn } = resolveCapable(params, 'placeOrder')
+              return provider.placeOrder!(params as OrderParams, conn)
+            }
+            const { provider, conn } = resolveCapable(params, 'closePosition')
+            return provider.closePosition!(params as ClosePositionParams, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'query') {
+        // Read-only SQL against a connected DATABASE venue (e.g. ClickHouse).
+        const params = m.params as QueryParams
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'query')
+            return provider.query!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (
+        m.method === 'collections' || m.method === 'collection' || m.method === 'search' ||
+        m.method === 'retrieve' || m.method === 'scroll' || m.method === 'count' ||
+        m.method === 'upsert' || m.method === 'delete'
+      ) {
+        // Vector-database ops (e.g. Qdrant): search / browse / write the user's
+        // collections. The whole surface is gated on the `vectorSearch` marker — a
+        // vector venue implements the full set.
+        const method = m.method
+        const sel = m.params as AccountSelector | undefined
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(sel, 'vectorSearch')
+            switch (method) {
+              case 'collections':
+                return provider.listCollections!(conn)
+              case 'collection':
+                return provider.getCollection!(m.params as { collection: string }, conn)
+              case 'search':
+                return provider.vectorSearch!(m.params as DbSearchParams, conn)
+              case 'retrieve':
+                return provider.vectorRetrieve!(m.params as DbRetrieveParams, conn)
+              case 'scroll':
+                return provider.vectorScroll!(m.params as DbScrollParams, conn)
+              case 'count':
+                return provider.vectorCount!(m.params as DbCountParams, conn)
+              case 'upsert':
+                return provider.vectorUpsert!(m.params as DbUpsertParams, conn)
+              default:
+                return provider.vectorDelete!(m.params as DbDeleteParams, conn)
+            }
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else {
+        // Always answer the reqId — an unrecognized method would otherwise leave
+        // the widget's request promise pending forever (silent hang).
+        post({ type: 'data:response', reqId: m.reqId, error: `Unknown data method: ${m.method}` })
+      }
+    },
+    'data:subscribe'(m) {
+      const subId = m.subId as number
+      try {
+        const params = m.params as DataParams
+        const { provider, conn } = resolve(params)
+        const unsub = provider.subscribe(
+          params,
+          conn,
+          (candle) => post({ type: 'data:tick', subId, candle }),
+          // A terminal stream error (auth/quota) — surface it the same way an
+          // unresolvable subscribe does so the widget stops waiting silently.
+          (message) => post({ type: 'data:tick', subId, error: message })
+        )
+        hostSubs.set(subId, unsub)
+      } catch (err) {
+        // Unresolvable subscription (e.g. provider not connected). subscribe() is
+        // fire-and-forget with no reqId to reject, so surface the error as a
+        // subId-keyed error tick — otherwise a subscribe-only widget silently
+        // shows no data and no error (SCALABILITY_FINDINGS #34).
+        post({ type: 'data:tick', subId, error: String((err as { message?: string })?.message ?? err) })
+      }
+    },
+    'data:unsubscribe'(m) {
+      const unsub = hostSubs.get(m.subId as number)
+      if (unsub) {
+        unsub()
+        hostSubs.delete(m.subId as number)
+      }
+    },
+    'capture:result'(m) {
+      const reqId = Number(m.reqId)
+      settleCapture(reqId, (p) => {
+        if (m.error) p.reject(new Error(String(m.error)))
+        else
+          p.resolve({
+            dataUrl: String(m.dataUrl ?? ''),
+            width: Number(m.width) || 0,
+            height: Number(m.height) || 0
+          })
+      })
+    },
+  }
+
+  function onMessage(e: MessageEvent) {
+    if (e.source !== opts.iframe()?.contentWindow) return
+    const m = parseBridgeMessage(e.data)
+    if (!m) return
+    handlers[m.type](m)
+  }
+
+  // Full teardown on widget unmount: drop subscriptions and deregister from the
+  // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
+  function dispose() {
+    clearSubs()
+    // Persist any state still in the debounce window so a fast close/unmount
+    // never drops the widget's last setState.
+    flushState()
+    // Fail any capture still in flight so its caller's promise never dangles.
+    for (const reqId of [...pendingCaptures.keys()]) {
+      settleCapture(reqId, (p) => p.reject(new Error('Widget closed')))
+    }
+    bus.unregisterBridge(opts.widgetId())
+  }
+
+  return { onMessage, clearSubs, postTheme, capture, dispose }
+}

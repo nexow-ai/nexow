@@ -3,9 +3,10 @@
 // controls (edit/show toggle, maximize, lock/remove). Collapses to zero height
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
-import { useShortcutConfig } from '~/composables/useShortcutConfig'
+import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 
 defineProps<{
+  widgetId: string
   title: string
   headerHidden?: boolean
   isLocked: boolean
@@ -45,6 +46,8 @@ const { kbdsFor } = useShortcutConfig()
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+      <!-- Data connections this widget uses (standard connections + any custom fetch). -->
+      <DashboardWidgetConnectionsButton :widgets="[{ id: widgetId, title }]" />
       <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
         <UButton
           :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"

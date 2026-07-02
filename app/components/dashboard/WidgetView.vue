@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Widget } from '~/composables/useDashboards'
-import { useWidgetLogs } from '~/composables/useWidgetLogs'
-import { useWidgetCode } from '~/composables/useWidgetCode'
-import { useWidgetView } from '~/composables/useWidgetView'
-import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
-import { useLinkPick } from '~/composables/useLinkPick'
-import { useWidgetFocus } from '~/composables/useWidgetFocus'
+import type { Widget } from '~/composables/widgets/useDashboards'
+import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
+import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
+import { useLinkPick } from '~/composables/links/useLinkPick'
+import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
 // version-history / logs editor. Extracted from WidgetBox so it can be hosted in
@@ -115,7 +115,7 @@ watch(
 // Keyboard shortcut actions dispatched by useAppShortcuts (one handler per id).
 const { registerHandler, unregisterHandler } = useWidgetFocus()
 
-function handleShortcutAction(action: import('~/composables/useWidgetFocus').WidgetAction) {
+function handleShortcutAction(action: import('~/composables/widgets/useWidgetFocus').WidgetAction) {
   switch (action) {
     case 'toggle-edit':
       if (!props.isLocked) view.toggle(props.widget.id)

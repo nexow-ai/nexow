@@ -1,11 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { CAPABILITY_BADGES, type CatalogVenue } from '~/utils/connectionCatalog'
-import type { ConnectionEnv, ConnectionScope } from '~/utils/connectionTypes'
-import { PROVIDERS } from '~/utils/providers'
-import { loadDoc } from '~/utils/connectionDocs'
-import { useConnectors } from '~/composables/useConnectors'
-import { useConnectorDirect } from '~/composables/useConnectorDirect'
+import {
+  ASSET_CLASS_BY_ID,
+  ASSET_CLASS_ICONS,
+  CAPABILITY_ICONS,
+  CATALOG_FACET_COLORS,
+  assetClassDescriptionKey,
+  capabilityDescriptionKey,
+  capabilityLabelKey,
+  INSTRUMENT_TYPE_BY_ID,
+  INSTRUMENT_TYPE_ICONS,
+  instrumentTypeDescriptionKey,
+  VENUE_TYPE_ICONS,
+  venueTypeDescriptionKey,
+  venueTypeLabelKey,
+  type CatalogVenue
+} from '~/connectors/connectionCatalog'
+import type { ConnectionEnv, ConnectionScope } from '~/connectors/connectionTypes'
+import { PROVIDERS } from '~/connectors'
+import { loadDoc } from '~/connectors/connectionDocs'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnectorDirect } from '~/composables/connections/useConnectorDirect'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
 // from the selected venue — no per-venue reset logic needed here.
@@ -14,9 +29,17 @@ defineEmits<{ back: [] }>()
 
 const { t } = useI18n()
 const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnectors()
-const { supportsDirect, isDirect, setDirect } = useConnectorDirect()
+const { directStatus, directBlockedReason, isDirect, setDirect } = useConnectorDirect()
 
-// "Connect directly from the browser" — only the CORS-friendly venues expose it.
+// "Connect directly from the browser". CORS-friendly venues get a working toggle;
+// venues that can't go direct surface a DISABLED toggle with an explanation rather
+// than hiding the option — 'blocked' in a caution tone (proxy-only by design, e.g.
+// Coinbase), 'local' in a reassuring tone (already on-machine, e.g. Interactive
+// Brokers); everything else shows nothing.
+const direct = computed(() => directStatus(props.venue.id))
+// Both locked-off states disable the switch; only the tone (and reason) differ.
+const directLocked = computed(() => direct.value === 'blocked' || direct.value === 'local')
+const directBlockedKey = computed(() => directBlockedReason(props.venue.id))
 const directConnect = computed({
   get: () => isDirect(props.venue.id),
   set: (on: boolean) => setDirect(props.venue.id, on)
@@ -24,7 +47,6 @@ const directConnect = computed({
 
 const provider = PROVIDERS[props.venue.id]
 const requiresKey = !!provider?.requiresKey
-const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
 const fields = props.venue.auth?.fields ?? []
 // A venue that collects an API key shows the connect/manage UI — even when data
 // is keyless (Binance serves public charts without a key but needs one to trade).
@@ -33,7 +55,7 @@ const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
 
 const credentials = reactive<Record<string, string>>({})
-for (const f of fields) credentials[f.key] = ''
+for (const f of fields) credentials[f.key] = f.value ?? ''
 const environment = ref<string>(environments[0]?.value ?? '')
 const label = ref('')
 const scope = ref<ConnectionScope>(scopes[0] ?? 'both')
@@ -78,7 +100,7 @@ async function onAdd() {
       scope: scope.value,
       label: label.value
     })
-    for (const f of fields) credentials[f.key] = ''
+    for (const f of fields) credentials[f.key] = f.value ?? ''
     label.value = ''
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -90,45 +112,155 @@ async function onAdd() {
 
 <template>
   <div class="flex flex-col gap-3">
-    <!-- Back + identity -->
-    <div class="flex items-center gap-2">
-      <UButton
-        icon="i-lucide-chevron-left"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        square
-        :aria-label="$t('connectors.detail.close')"
-        @click="$emit('back')"
-      />
-      <div
-        class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md"
-        :class="venue.logoUrl ? 'bg-white' : 'bg-elevated'"
-      >
-        <img v-if="venue.logoUrl" :src="venue.logoUrl" :alt="venue.name" class="size-full object-contain p-1">
-        <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
-      </div>
-      <div class="min-w-0">
-        <div class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</div>
-        <div class="mt-0.5 flex items-center gap-1.5">
-          <span class="text-[11px] capitalize text-dimmed">{{ venue.venue_type.replace('_', ' ') }}</span>
-          <span class="rounded px-1 py-0.5 text-[9px] font-medium" :class="cap.class">{{ $t(cap.labelKey) }}</span>
-        </div>
+    <!-- Cover banner (wide brand mark) -->
+    <div v-if="venue.bannerLogoUrl" class="-mx-2 -mt-2 overflow-hidden">
+      <div class="relative h-28">
+        <img
+          :src="venue.bannerLogoUrl"
+          :alt="venue.name"
+          class="size-full object-cover object-center"
+        />
+        <UButton
+          icon="i-lucide-chevron-left"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          class="absolute left-1.5 top-1.5 bg-default/80 backdrop-blur-sm"
+          :aria-label="$t('connectors.detail.close')"
+          @click="$emit('back')"
+        />
       </div>
     </div>
 
-    <!-- Facet chips -->
-    <div class="flex flex-wrap gap-1">
-      <span
-        v-for="ac in venue.asset_classes"
-        :key="`ac-${ac}`"
-        class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-muted"
-      >{{ ac.replace('_', ' ') }}</span>
-      <span
-        v-for="it in venue.instrument_types"
-        :key="`it-${it}`"
-        class="rounded bg-elevated px-1.5 py-0.5 text-[10px] capitalize text-dimmed"
-      >{{ it.replace('_', ' ') }}</span>
+    <!-- Identity -->
+    <UButton
+      v-if="!venue.bannerLogoUrl"
+      icon="i-lucide-chevron-left"
+      color="neutral"
+      variant="ghost"
+      size="xs"
+      square
+      class="self-start"
+      :aria-label="$t('connectors.detail.close')"
+      @click="$emit('back')"
+    />
+
+    <div class="flex flex-col gap-1.5">
+      <div class="flex items-start gap-2.5">
+        <div
+          class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md"
+          :class="venue.logoUrl
+            ? venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+            : 'bg-elevated'"
+        >
+          <img
+            v-if="venue.logoUrl"
+            :src="venue.logoUrl"
+            :alt="venue.name"
+            class="size-full object-center"
+            :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
+          />
+          <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="truncate text-sm font-semibold text-highlighted">{{ venue.name }}</span>
+            <a
+              v-if="venue.links?.website"
+              :href="venue.links.website.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex shrink-0 rounded p-0.5 text-dimmed transition hover:bg-elevated hover:text-highlighted"
+              :aria-label="venue.links.website.label || $t('connectors.detail.visitWebsite', { name: venue.name })"
+            >
+              <UIcon name="i-lucide-external-link" class="size-3 mb-0.5" />
+            </a>
+          </div>
+          <p v-if="venue.notes" class="mt-0.5 text-[11px] leading-snug text-dimmed">
+            {{ venue.notes }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1">
+        <SidebarCatalogFacetHint
+          :label="$t(venueTypeLabelKey(venue.venue_type))"
+          :description="$t(venueTypeDescriptionKey(venue.venue_type))"
+          :icon="VENUE_TYPE_ICONS[venue.venue_type]"
+        >
+          <span
+            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+            :class="CATALOG_FACET_COLORS.venue_type.chip"
+          >
+            <UIcon
+              v-if="VENUE_TYPE_ICONS[venue.venue_type]"
+              :name="VENUE_TYPE_ICONS[venue.venue_type]"
+              class="size-3 shrink-0"
+            />
+            {{ $t(venueTypeLabelKey(venue.venue_type)) }}
+          </span>
+        </SidebarCatalogFacetHint>
+        <SidebarCatalogFacetHint
+          v-for="cap in venue.capabilities"
+          :key="cap"
+          :label="$t(capabilityLabelKey(cap))"
+          :description="$t(capabilityDescriptionKey(cap))"
+          :icon="CAPABILITY_ICONS[cap]"
+        >
+          <span
+            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+            :class="CATALOG_FACET_COLORS.capability.chip"
+          >
+            <UIcon v-if="CAPABILITY_ICONS[cap]" :name="CAPABILITY_ICONS[cap]" class="size-3 shrink-0" />
+            {{ $t(capabilityLabelKey(cap)) }}
+          </span>
+        </SidebarCatalogFacetHint>
+      </div>
+
+      <div v-if="venue.asset_classes.length" class="flex flex-wrap items-center gap-1">
+        <SidebarCatalogFacetHint
+          v-for="ac in venue.asset_classes"
+          :key="`ac-${ac}`"
+          :label="ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ')"
+          :description="$t(assetClassDescriptionKey(ac))"
+          :icon="ASSET_CLASS_ICONS[ac]"
+        >
+          <span
+            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] capitalize"
+            :class="CATALOG_FACET_COLORS.asset_class.chip"
+          >
+            <UIcon
+              v-if="ASSET_CLASS_ICONS[ac]"
+              :name="ASSET_CLASS_ICONS[ac]"
+              class="size-3 shrink-0"
+            />
+            {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
+          </span>
+        </SidebarCatalogFacetHint>
+      </div>
+
+      <div v-if="venue.instrument_types.length" class="flex flex-wrap items-center gap-1">
+        <SidebarCatalogFacetHint
+          v-for="it in venue.instrument_types"
+          :key="`it-${it}`"
+          :label="INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ')"
+          :description="$t(instrumentTypeDescriptionKey(it))"
+          :icon="INSTRUMENT_TYPE_ICONS[it]"
+        >
+          <span
+            class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] capitalize"
+            :class="CATALOG_FACET_COLORS.instrument_type.chip"
+          >
+            <UIcon
+              v-if="INSTRUMENT_TYPE_ICONS[it]"
+              :name="INSTRUMENT_TYPE_ICONS[it]"
+              class="size-3 shrink-0"
+            />
+            {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
+          </span>
+        </SidebarCatalogFacetHint>
+      </div>
     </div>
 
     <!-- Connect / status -->
@@ -235,6 +367,17 @@ async function onAdd() {
           />
         </template>
 
+        <a
+          v-if="venue.links?.apiKey"
+          :href="venue.links.apiKey.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex w-fit items-center gap-1 text-[11px] text-primary hover:underline"
+        >
+          {{ venue.links.apiKey.label }}
+          <UIcon name="i-lucide-external-link" class="size-3 shrink-0" />
+        </a>
+
         <USelect
           v-if="envItems.length"
           v-model="environment"
@@ -268,28 +411,71 @@ async function onAdd() {
         <p v-if="error" class="text-[11px] text-error">{{ error }}</p>
       </div>
 
-      <!-- Browser-direct routing — only venues whose CORS allows it expose this.
-           Off = calls go through the Nexow server; on = straight from this
-           browser. Takes effect on the next request, no reload. -->
+      <!-- Browser-direct routing. CORS-friendly venues get a working toggle (off =
+           calls go through the Nexow server; on = straight from this browser, next
+           request, no reload). Venues that can't go direct show the same row but
+           DISABLED, so the option reads as considered, not missing: 'blocked' in an
+           amber caution tone (proxy-only by design), 'local' in a green reassuring
+           tone (already on the user's machine, e.g. Interactive Brokers). -->
       <div
-        v-if="supportsDirect(venue.id)"
-        class="flex items-start gap-2 rounded-lg border border-default p-2"
+        v-if="direct !== 'none'"
+        class="flex items-start gap-2 rounded-lg border p-2"
+        :class="
+          direct === 'local' ? 'border-success/40 bg-success/5'
+          : direct === 'blocked' ? 'border-warning/40 bg-warning/5'
+          : 'border-default'
+        "
       >
         <div class="min-w-0 flex-1">
-          <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.directTitle') }}</span>
-          <p class="mt-0.5 text-[11px] text-dimmed">{{ $t('connectors.detail.directHint') }}</p>
+          <span class="flex items-center gap-1 text-[11px] font-medium text-muted">
+            <UIcon v-if="direct === 'local'" name="i-lucide-shield-check" class="size-3 text-success" />
+            <UIcon v-else-if="direct === 'blocked'" name="i-lucide-shield-alert" class="size-3 text-warning" />
+            {{ $t(direct === 'local' ? 'connectors.detail.directLocalTitle' : 'connectors.detail.directTitle') }}
+          </span>
+          <p
+            class="mt-0.5 text-[11px]"
+            :class="direct === 'local' ? 'text-success' : direct === 'blocked' ? 'text-warning' : 'text-dimmed'"
+          >
+            {{ directLocked && directBlockedKey ? $t(directBlockedKey) : $t('connectors.detail.directHint') }}
+          </p>
         </div>
-        <USwitch v-model="directConnect" size="sm" :aria-label="$t('connectors.detail.directTitle')" />
+        <!-- A 'local' venue (e.g. Interactive Brokers) is already as private as it
+             gets, so there's no toggle to offer — a disabled switch would only imply
+             a withheld "more direct" mode. The reassuring status line stands alone.
+             'blocked' venues keep the disabled switch so the option reads considered. -->
+        <USwitch
+          v-if="direct !== 'local'"
+          :model-value="directLocked ? false : directConnect"
+          :disabled="directLocked"
+          size="sm"
+          :aria-label="$t('connectors.detail.directTitle')"
+          @update:model-value="(on: boolean) => { if (!directLocked) directConnect = on }"
+        />
       </div>
       </template>
     </template>
 
     <!-- Documentation -->
-    <div v-if="docText" class="border-t border-default pt-2">
-      <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-        {{ $t('connectors.detail.documentation') }}
-      </span>
-      <ConnectionsMarkdownView :source="docText" class="mt-1" />
+    <div v-if="docText || venue.links?.officialDocs" class="border-t border-default pt-2">
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-0.5">
+        <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">
+          {{ $t('connectors.detail.documentation') }}
+        </span>
+        <a
+          v-if="venue.links?.officialDocs"
+          :href="venue.links.officialDocs.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+        >
+          {{ venue.links.officialDocs.label }}
+          <UIcon name="i-lucide-external-link" class="size-3 shrink-0" />
+        </a>
+      </div>
+      <ConnectionsMarkdownView v-if="docText" :source="docText" class="mt-1" />
+      <p v-else-if="!venue.links?.officialDocs" class="mt-1 px-0.5 text-[11px] text-dimmed">
+        {{ $t('connectors.detail.noDocs') }}
+      </p>
     </div>
   </div>
 </template>

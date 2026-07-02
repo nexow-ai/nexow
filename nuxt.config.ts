@@ -1,9 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import pkg from './package.json'
+import { localeFiles } from './i18n/locale-manifest'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n'],
+  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n', '@vite-pwa/nuxt'],
   css: ['~/assets/css/main.css'],
   // Path-prefixed component names: the folder a component lives in becomes part
   // of its auto-import name (e.g. components/ui/SegmentedControl.vue ->
@@ -11,15 +12,24 @@ export default defineNuxtConfig({
   // This is Nuxt's default; folders namespace components and keep call sites
   // self-documenting about where a component comes from.
   components: ['~/components'],
+  // Composables are grouped into domain subfolders (ai-codegen/, widgets/,
+  // links/, connections/, etc.). Nuxt only auto-scans the top level of
+  // composables/ by default, so opt into nested scanning. Call-site ergonomics
+  // are unchanged — useFoo() still resolves regardless of which folder it's in.
+  imports: {
+    dirs: ['~/composables/**']
+  },
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
-  // files live in i18n/locales/*.json; the chosen language persists in a cookie
-  // and is switched from Settings → General.
+  // files live in i18n/locales/{code}/*.json (one file per namespace); v10
+  // lazy-loads the active locale on startup and others on switch. Language
+  // persists in a cookie and is switched from Settings → General.
   i18n: {
+    langDir: 'locales',
     strategy: 'no_prefix',
     defaultLocale: 'en',
     locales: [
-      { code: 'en', name: 'English', file: 'en.json' },
-      { code: 'es', name: 'Español', file: 'es.json' }
+      { code: 'en', name: 'English', files: localeFiles('en') },
+      { code: 'es', name: 'Español', files: localeFiles('es') }
     ],
     detectBrowserLanguage: {
       useCookie: true,
@@ -31,7 +41,18 @@ export default defineNuxtConfig({
   // routes still run — used to proxy AI codegen so the Anthropic key stays
   // server-side. Deployment therefore needs a Node/serverless host.
   ssr: false,
+  // Disable server source maps in dev: nitropack's WASM-based `source-map`
+  // parser (via youch-core) traps with "unreachable" while symbolicating
+  // server error frames, flooding the terminal and burying the real error.
+  sourcemap: { server: false },
   nitro: {
+    // Rithmic protobuf codec uses BigInt literals (ES2020); default es2019 target
+    // triggers esbuild warnings and can mis-compile varint math in server/utils/rithmicProto.ts.
+    esbuild: {
+      options: {
+        target: 'es2020'
+      }
+    },
     // Expose the connection docs tree to the Nitro server as a bundled asset, so
     // platform-mode codegen can read deep API references on demand (the client
     // glob in app/utils/connectionDocs.ts never ships the heavy v20 tree to the
@@ -56,14 +77,49 @@ export default defineNuxtConfig({
   },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
+  pwa: {
+    registerType: 'autoUpdate',
+    includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+    manifest: {
+      name: 'Nexow — Dashboards',
+      short_name: 'Nexow',
+      description: 'Build and share live crypto dashboards with customizable widgets.',
+      theme_color: '#6366f1',
+      background_color: '#ffffff',
+      display: 'standalone',
+      start_url: '/',
+      icons: [
+        { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      ]
+    },
+    workbox: {
+      // SPA shell + precached build assets; API routes stay network-first.
+      navigateFallback: '/',
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
+    },
+    client: {
+      installPrompt: true,
+      periodicSyncForUpdates: 3600
+    },
+    devOptions: {
+      // Enable temporarily when testing install/offline in `bun run dev`.
+      enabled: false,
+      type: 'module'
+    }
+  },
   app: {
     head: {
       title: 'Nexow — Dashboards',
       link: [
-        { rel: 'icon', type: 'image/png', href: '/favicon.png' }
+        { rel: 'icon', type: 'image/png', href: '/favicon.png' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
       meta: [
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' }
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
+        { name: 'theme-color', content: '#6366f1' }
       ]
     }
   },
@@ -80,6 +136,7 @@ export default defineNuxtConfig({
         '@vue/devtools-kit',
         'codemirror',
         'idb',
+        'marked',
         'shiki'
       ]
     }

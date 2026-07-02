@@ -3,15 +3,15 @@
     "purpose": "Faceted classification model for a multi-broker/-exchange trading platform. Drives a searchable filter where users pick asset classes + instrument types to narrow the list of connectable API venues.",
     "audience": "Retail / professional / quant traders. Scope is venues that expose DATA and/or TRADING via API. Institutional OTC-dealer instruments (vanilla swaps, FRAs, swaptions, CLNs, NDFs) are intentionally excluded as un-reachable for this audience.",
     "filter_model": {
-      "primary_facets": ["asset_class", "instrument_type", "capability"],
-      "secondary_facets": ["venue_type", "access", "connectivity", "region"],
+      "primary_facets": ["asset_class", "instrument_type", "venue_type", "capability"],
+      "secondary_facets": ["connectivity", "region"],
       "principles": [
         "asset_class = WHAT the exposure is (the underlying). instrument_type = HOW it is delivered. They are orthogonal axes; a venue is a point in that grid.",
         "ETF/ETN/ETC is NOT an asset class. It is the instrument_type 'etp'. A user filtering 'ETFs' selects (any asset_class) + etp.",
         "'Futures' / 'Options' as a browse category = (any asset_class) + future / option. Do not duplicate them as asset classes.",
         "Use 'valid_instrument_types' on each asset_class to suppress empty filter combinations in the UI.",
         "A venue lists every (asset_class, instrument_type) pair it can actually route or stream, so filtering is set-membership: show venue if it covers ALL selected facet values.",
-        "capability is an EXCLUSIVE category, one bucket per connector: 'data' = read-only market-data feeds; 'trading' = venues you can place orders on (which also serve their own data); 'db' = database connectors. Derived from scope: scope 'data' -> 'data', scope 'trading'/'both' -> 'trading'. So filtering 'data' shows only data-only venues, NOT trading venues. db connectors carry no asset_class/instrument_type."
+        "capability facets are non-exclusive for market venues: market_data (all data APIs), trading (trading: true), economic_data (trading: false); db_sql / db_nosql / db_vector for database connectors. venue_type covers broker/exchange/etc. db connectors carry no asset_class/instrument_type."
       ]
     },
     "vocabularies": {
@@ -20,26 +20,28 @@
         "future": "Exchange-listed standardized dated contract.",
         "perpetual": "Crypto-native future with no expiry, anchored to spot via funding rate.",
         "option": "Listed right-to-transact (calls/puts) on a single name, index, or future.",
-        "cfd": "OTC cash-settled price-difference contract (common on FX/indices/commodities brokers; restricted in US).",
+        "cfd": "Contracts for difference (CFD) are OTC cash-settled price-difference contracts (common on FX/indices/commodities brokers; restricted in US).",
         "etp": "Exchange-traded product wrapper: ETF / ETN / ETC.",
         "bond": "Cash fixed-income security traded as a line item (govt/corp/muni).",
         "event_contract": "Binary or scalar prediction-market outcome contract."
       },
       "venue_type": {
-        "broker": "Intermediated access; routes your order to underlying venues (Alpaca, IBKR, OANDA).",
-        "exchange": "Direct centralized matching engine (CME, Coinbase, Binance).",
-        "dex": "On-chain / decentralized order book or AMM (Polymarket).",
-        "prediction_exchange": "Event-contract marketplace (Kalshi, PredictIt).",
-        "data_provider": "Market data only, no execution (Polygon, Databento).",
-        "aggregator": "Unifying layer over many venues (CCXT, Dome).",
-        "database": "Database / vector-store connector for persisting and querying your own data (SQL, document, key-value, vector). Not a market venue."
+        "broker": "Account-based access for market data, balances, positions, and order routing.",
+        "exchange": "Centralized trading venue with its own order book and matching engine.",
+        "dex": "On-chain trading venue using smart contracts, AMMs, or decentralized order books.",
+        "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
+        "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
+        "aggregator": "Unified API layer across multiple underlying venues or providers.",
+        "database": "Connector for querying user-owned SQL, document, or vector data."
       },
       "capability": {
-        "data": "Read-only market-data feeds (no trading).",
-        "trading": "Venues you can place and close orders on (they also serve their own data).",
-        "db": "Persist and query your own data in an external database / vector store."
+        "market_data": "Any connector that streams prices, history, or market feeds.",
+        "trading": "Venues where you can place, modify, and cancel orders.",
+        "economic_data": "Read-only macro, fundamental, and economic data feeds.",
+        "db_sql": "Relational SQL database connectors.",
+        "db_nosql": "Document and key-value database connectors.",
+        "db_vector": "Vector database connectors for embeddings and similarity search."
       },
-      "access": ["trading", "market_data", "both"],
       "connectivity": ["rest", "websocket", "fix", "on_chain", "sql", "driver"],
       "region": ["US", "EU", "UK", "global", "global_ex_us", "on_chain"]
     }

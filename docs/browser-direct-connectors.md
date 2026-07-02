@@ -143,7 +143,6 @@ partial. "Direct" assumes the auth header(s) listed.
 
 | Venue | Public | Private/trading | Auth | Notes |
 |---|---|---|---|---|
-| Deribit | ✅ | ✅ | `Authorization: Bearer` (OAuth2) | ACAO reflected; allows `Authorization, Content-Type`. Token via `/public/auth` (also CORS-ok) |
 | TradeStation | ✅ | ✅ | `Authorization: Bearer` (OAuth) | `ACAO:*`. Needs OAuth code flow for the token |
 | Polymarket (CLOB) | ✅ | ✅ | `POLY_ADDRESS/SIGNATURE/TIMESTAMP/API_KEY/PASSPHRASE` | `ACAO:*`, echoes the `POLY_*` headers. EIP-712 wallet signing |
 | Polygon.io | ✅ | — (data) | `Authorization` or `apiKey` param | ACAO reflected; allows `Authorization` |
@@ -158,14 +157,17 @@ partial. "Direct" assumes the auth header(s) listed.
 | Binance — Spot | ⚠️ | Public data ✅ (already). **Signed spot REST ❌** — preflight has `ACAO:*` but **no `allow-headers`**, so `X-MBX-APIKEY` is rejected. Use proxy, or the **WS API** (`ws-api.binance.com`). `listenKey` endpoint also ❌. |
 | Kalshi | ⚠️ | Public GETs ✅. **Private ❌** — `allow-headers` lists tracking headers but not `KALSHI-ACCESS-*` or `Authorization`. |
 | BitMEX | ⚠️ | **REST ❌** — returns *no* CORS headers at all. **WebSocket** (`wss://www.bitmex.com/realtime`) has no preflight → public **and** signed-subscribe both work browser-direct. |
+| Deribit | ⚠️ | **Wired.** Public data ✅ — candles + `chart.trades` WS stream browser-direct (keyless). **Private proxied by design (not by CORS):** REST *is* CORS-ok (ACAO reflected, allows `Authorization`), but auth is OAuth2 client-credentials, so the long-lived client secret is exchanged for a short-lived token **server-side** (`/api/connectors/deribit`) rather than minting tokens in the browser. |
 | Kraken | ❌ | OPTIONS → 404, no `ACAO` even on public REST → proxy. Public WS works; private WS needs a token from a CORS-blocked REST call. |
 | Coinbase (Advanced Trade) | ❌ | Returns `allow-headers`/`allow-methods` but **no `ACAO`** for third-party origins → proxy. WS may work (JWT computed client-side). |
+| FXCM | ❌ | **Fully proxy-only** (even charts). Every call needs `Authorization: Bearer <socket_id><token>`; the REST preflight doesn't whitelist `Authorization`, and the `socket_id` comes from a socket.io handshake that must be minted server-side per request. Wired via the Socket REST API (`api-demo.fxcm.com` / `api.fxcm.com`). |
 
 ### Not a CORS/browser story (different kind of "local")
 
 `interactive_brokers` (local Client Portal Gateway: browser → `localhost`),
 `iqfeed` (local `IQConnect` socket), `rithmic` (proprietary binary), `lmax`
-(FIX), `fxcm` (FIX/ForexConnect). These can't use the browser-direct toggle.
+(FIX). These can't use the browser-direct toggle. (FXCM is now wired via its
+Socket REST API and is listed in the blocked table above.)
 
 ---
 
@@ -254,8 +256,7 @@ show `ACAO`. Missing either → blocked, keep the proxy.
 
 Cleanest next additions (low/no security downside), once adapters exist:
 
-- **Data providers** — Polygon.io, Intrinio, Trading Economics (read-only keys).
-- **Deribit** — bearer token, full CORS, data + trading.
+- **Data providers** — Polygon.io, Trading Economics (read-only keys).
 - **TradeStation** — bearer token, full CORS (mind the OAuth flow).
 - **Polymarket** — CORS-open (wallet-signing model).
 

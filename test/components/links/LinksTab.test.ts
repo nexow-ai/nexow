@@ -29,9 +29,9 @@ const linksApi = {
   streamedCode: ref(''),
   error: ref<string | null>(null)
 }
-vi.mock('~/composables/useLinks', () => ({ useLinks: () => linksApi }))
-vi.mock('~/composables/useLinkLogs', () => ({ useLinkLogs: () => ({ get: () => [], clear: vi.fn(), append: vi.fn() }) }))
-vi.mock('~/utils/widgetDb', () => ({ getWidgetRecord: vi.fn(async () => null) }))
+vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => linksApi }))
+vi.mock('~/composables/links/useLinkLogs', () => ({ useLinkLogs: () => ({ get: () => [], clear: vi.fn(), append: vi.fn() }) }))
+vi.mock('~/widgets/db', () => ({ getWidgetRecord: vi.fn(async () => null) }))
 
 // The code editor / version history / log panel have their own suites; stub them
 // so the editor view stays light. The prompt <textarea> is the view discriminator.

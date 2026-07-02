@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CodeTab from '~/components/code/CodeTab.vue'
-import type { WidgetVersion } from '~/utils/widgetDb'
+import type { WidgetVersion } from '~/widgets/db'
 
 // Stub the heavy children (CodeBlock = Shiki, CodeEditor = CodeMirror) so the
 // tab's own logic — view/edit toggle, save-action visibility, emitted events —

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { highlightCode } from '~/utils/highlight'
+import { highlightCode } from '~/components/code/highlight'
 
 // Read-only, syntax-highlighted code view. Just the beautified source — no
 // chrome. Shiki produces themed `<span>`s; the `.shiki` class drives the

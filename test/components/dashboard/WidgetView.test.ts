@@ -2,18 +2,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed, defineComponent, h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetView from '~/components/dashboard/WidgetView.vue'
-import { useWidgetView } from '~/composables/useWidgetView'
-import { provideWidgetsActive } from '~/composables/useWidgetsActive'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
 // against useState, which is fine in the nuxt test env.
 const activeCode = ref('')
 const loadCode = vi.fn(async () => null)
-vi.mock('~/composables/useWidgetCode', () => ({
+vi.mock('~/composables/widgets/useWidgetCode', () => ({
   useWidgetCode: vi.fn(() => ({ activeCode, activeVersionId: ref<string | null>(null), loadCode }))
 }))
-vi.mock('~/composables/useWidgetLogs', () => ({
+vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   useWidgetLogs: vi.fn(() => ({
     logs: ref<any[]>([]),
     activeVersionId: ref<string | null>(null),

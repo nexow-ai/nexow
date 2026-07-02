@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { useWidgetBridge } from '~/composables/useWidgetBridge'
-import { widgetTheme } from '~/utils/widgetContract'
+import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
+import { widgetTheme } from '~/widgets/theme'
 
 // The bridge resolves data requests through useConnectors; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
-vi.mock('~/composables/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnectors', () => ({
   useConnectors: () => ({ connections: { value: {} }, runtimeConnFor: () => null })
 }))
 
 // The bridge also registers with the inter-widget routing hub; stub it so these
 // tests don't pull in the Links store / fetch.
-vi.mock('~/composables/useWidgetBus', () => ({
+vi.mock('~/composables/links/useWidgetBus', () => ({
   useWidgetBus: () => ({
     registerBridge: vi.fn(),
     unregisterBridge: vi.fn(),
@@ -77,7 +77,7 @@ describe('useWidgetBridge', () => {
   })
 
   it('persists widget state from a state:set message (flushed on dispose)', async () => {
-    const { getWidgetState } = await import('~/utils/widgetDb')
+    const { getWidgetState } = await import('~/widgets/db')
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'state:set', state: { symbol: 'ETHUSDT' } }))
     // Debounced — flush it immediately by disposing the bridge.
     h.bridge.dispose()
@@ -106,5 +106,36 @@ describe('useWidgetBridge', () => {
       expect.objectContaining({ __nexow: true, type: 'theme:update', theme: widgetTheme(false) }),
       '*'
     )
+  })
+
+  describe('capture (Download image)', () => {
+    it('posts a capture:request and resolves on the matching capture:result', async () => {
+      const p = h.bridge.capture({ pixelRatio: 2, backgroundColor: '#fff' })
+      expect(h.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __nexow: true,
+          type: 'capture:request',
+          reqId: 1,
+          opts: { pixelRatio: 2, backgroundColor: '#fff' }
+        }),
+        '*'
+      )
+      h.bridge.onMessage(
+        h.evt({ __nexow: true, type: 'capture:result', reqId: 1, dataUrl: 'data:image/png;base64,AAA', width: 100, height: 50 })
+      )
+      await expect(p).resolves.toEqual({ dataUrl: 'data:image/png;base64,AAA', width: 100, height: 50 })
+    })
+
+    it('rejects when the capture reports an error', async () => {
+      const p = h.bridge.capture({ pixelRatio: 1 })
+      h.bridge.onMessage(h.evt({ __nexow: true, type: 'capture:result', reqId: 1, error: 'tainted canvas' }))
+      await expect(p).rejects.toThrow('tainted canvas')
+    })
+
+    it('rejects an in-flight capture when the bridge is disposed', async () => {
+      const p = h.bridge.capture({ pixelRatio: 1 })
+      h.bridge.dispose()
+      await expect(p).rejects.toThrow('Widget closed')
+    })
   })
 })

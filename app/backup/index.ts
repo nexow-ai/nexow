@@ -1,0 +1,122 @@
+// Export/import the user's entire local state as a single versioned JSON bundle
+// (SCALABILITY_FINDINGS #27). For a local-first, no-server app this is the only
+// recovery path off one browser profile: clearing site data, switching machines,
+// or a quota eviction otherwise wipes every generated widget, dashboard, link and
+// stored key with no way back.
+//
+// Import is REPLACE semantics — the whole record graph (widgets, links, runtime
+// state, groups) is restored verbatim, so ids stay consistent and cascade/link
+// integrity is preserved without id remapping. A merge/append import is a harder,
+// separate feature and is intentionally out of scope here.
+//
+// Credentials (venue keys, the BYOK Anthropic key) live in IndexedDB and are only
+// included when the user explicitly opts in; localStorage holds no secrets, so it
+// always travels with the bundle.
+
+import { exportWidgetDb, importWidgetDb, type WidgetDbDump } from '~/widgets/db'
+import { exportConnections, importConnections } from '~/connectors/connectorDb'
+import { exportSecrets, importSecrets } from '~/utils/persistence/settingsDb'
+import type { Connection } from '~/connectors/connectionTypes'
+
+export const BUNDLE_FORMAT = 'nexow-backup'
+export const BUNDLE_VERSION = 1
+
+export interface BackupBundle {
+  format: typeof BUNDLE_FORMAT
+  bundleVersion: number
+  exportedAt: number
+  includesSecrets: boolean
+  /** localStorage keys we own (workspace layout, appearance, prefs). No secrets. */
+  local: Record<string, string>
+  widgets: WidgetDbDump
+  /** Venue connections (carry credentials) — empty unless secrets were included. */
+  connections: Connection[]
+  /** Secrets store (BYOK Anthropic key) — empty unless secrets were included. */
+  secrets: { name: string; value: string }[]
+}
+
+function isOwnedKey(k: string): boolean {
+  return k.startsWith('nexow:') || k.startsWith('nexow-')
+}
+
+function dumpLocal(): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (typeof localStorage === 'undefined') return out
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (!k || !isOwnedKey(k)) continue
+    const v = localStorage.getItem(k)
+    if (v != null) out[k] = v
+  }
+  return out
+}
+
+/** Snapshot all local state into a bundle. */
+export async function exportBundle(opts: { includeSecrets: boolean }): Promise<BackupBundle> {
+  const [widgets, connections, secrets] = await Promise.all([
+    exportWidgetDb(),
+    opts.includeSecrets ? exportConnections() : Promise.resolve<Connection[]>([]),
+    opts.includeSecrets ? exportSecrets() : Promise.resolve<{ name: string; value: string }[]>([])
+  ])
+  return {
+    format: BUNDLE_FORMAT,
+    bundleVersion: BUNDLE_VERSION,
+    exportedAt: Date.now(),
+    includesSecrets: opts.includeSecrets,
+    local: dumpLocal(),
+    widgets,
+    connections,
+    secrets
+  }
+}
+
+/** Parse + validate untrusted JSON text into a bundle, or throw a friendly error. */
+export function parseBundle(text: string): BackupBundle {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('That file is not valid JSON.')
+  }
+  if (!parsed || typeof parsed !== 'object') throw new Error('That file is not a Nexow backup.')
+  const b = parsed as Partial<BackupBundle>
+  if (b.format !== BUNDLE_FORMAT) throw new Error('That file is not a Nexow backup.')
+  if (typeof b.bundleVersion !== 'number' || b.bundleVersion > BUNDLE_VERSION) {
+    throw new Error('This backup was made by a newer version of Nexow and can’t be imported here.')
+  }
+  return {
+    format: BUNDLE_FORMAT,
+    bundleVersion: b.bundleVersion,
+    exportedAt: typeof b.exportedAt === 'number' ? b.exportedAt : 0,
+    includesSecrets: !!b.includesSecrets,
+    local: b.local && typeof b.local === 'object' ? b.local : {},
+    widgets: (b.widgets ?? {}) as WidgetDbDump,
+    connections: Array.isArray(b.connections) ? b.connections : [],
+    secrets: Array.isArray(b.secrets) ? b.secrets : []
+  }
+}
+
+/**
+ * Restore a bundle, replacing local state. IndexedDB stores are rewritten first,
+ * then localStorage. The caller should reload the page afterwards so the in-memory
+ * useState singletons re-read the restored storage.
+ */
+export async function importBundle(bundle: BackupBundle): Promise<void> {
+  await importWidgetDb(bundle.widgets ?? {})
+  if (bundle.includesSecrets) {
+    await importConnections(bundle.connections ?? [])
+    await importSecrets(bundle.secrets ?? [])
+  }
+  if (typeof localStorage !== 'undefined') {
+    // Clean-replace the keys we own so a restore doesn't leave stale state behind.
+    const toRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && isOwnedKey(k)) toRemove.push(k)
+    }
+    for (const k of toRemove) localStorage.removeItem(k)
+    for (const [k, v] of Object.entries(bundle.local ?? {})) {
+      if (typeof v === 'string') localStorage.setItem(k, v)
+    }
+  }
+}

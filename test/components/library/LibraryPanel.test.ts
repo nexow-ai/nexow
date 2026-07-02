@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LibraryPanel from '~/components/library/LibraryPanel.vue'
-import { useDashboards } from '~/composables/useDashboards'
-import { useWidgetLibrary } from '~/composables/useWidgetLibrary'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
 // LibraryPanel has three tabs (Widgets / Groups / Links). The Widgets tab
 // lists open widgets ("On canvas") and persisted ones ("Saved widgets"), driven

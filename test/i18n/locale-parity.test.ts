@@ -4,8 +4,7 @@
 // new string added to one file but not the other fails CI instead of rendering a
 // raw key path at runtime.
 import { describe, it, expect } from 'vitest'
-import en from '@@/i18n/locales/en.json'
-import es from '@@/i18n/locales/es.json'
+import { mergeLocale } from '@@/i18n/mergeLocale'
 
 type Json = { [k: string]: unknown }
 
@@ -20,8 +19,10 @@ function leafKeys(obj: Json, prefix = ''): string[] {
 }
 
 describe('i18n locale parity', () => {
-  const enKeys = leafKeys(en as Json).sort()
-  const esKeys = leafKeys(es as Json).sort()
+  const en = mergeLocale('en') as Json
+  const es = mergeLocale('es') as Json
+  const enKeys = leafKeys(en).sort()
+  const esKeys = leafKeys(es).sort()
 
   it('es has every key en has (no missing translations)', () => {
     const missing = enKeys.filter((k) => !esKeys.includes(k))

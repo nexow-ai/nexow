@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AccountPanel from '~/components/sidebar/AccountPanel.vue'
-import { useAccount } from '~/composables/useAccount'
+import { useAccount } from '~/composables/ui-chrome/useAccount'
 
 describe('AccountPanel', () => {
   it('shows the account placeholder when open', async () => {

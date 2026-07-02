@@ -1,0 +1,25 @@
+{
+  "links": {
+    "unknownWidget": "Unknown widget",
+    "newLink": "New link",
+    "addWidgetToLink": "Add another widget to this screen to link with.",
+    "linkToWidget": "Link to widget…",
+    "twoWay": "Two-way",
+    "create": "Create",
+    "noLinksForWidget": "No links yet. Link this widget to another so they react to each other.",
+    "disableLink": "Disable link",
+    "enableLink": "Enable link",
+    "deleteLink": "Delete link",
+    "backToLinks": "Back to links",
+    "endpointsNeedEvents": "One of these widgets may not emit/react to events yet. Re-prompt it (e.g. “emit symbol changes”) to make the link work.",
+    "describePlaceholder": "Describe the link — e.g. 'when I change the symbol here, change it in the other widget, and vice-versa'",
+    "regenerate": "Regenerate",
+    "generate": "Generate",
+    "stop": "Stop",
+    "enabled": "Enabled",
+    "generatingComment": "// Generating…",
+    "code": "Code",
+    "logs": "Logs",
+    "iframeTitle": "link"
+  }
+}

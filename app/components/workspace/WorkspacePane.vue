@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Workspace } from '~/composables/useDashboards'
+import type { Workspace } from '~/composables/widgets/useDashboards'
 
 // One workspace pane = the horizontal track of that workspace's screens, sliding
 // like OS workspaces (unchanged from the previous single-track app.vue layout).

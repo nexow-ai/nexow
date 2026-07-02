@@ -5,7 +5,7 @@
 // from the browser (see useApiKey / useAnthropicStream). "Platform" mode (use the
 // host's keys) is gated behind sign-in, which doesn't exist yet — shown disabled.
 
-import { CODEGEN_MODELS } from '~/utils/models'
+import { CODEGEN_MODELS } from '~/ai-codegen/config'
 
 const { locale, locales, setLocale } = useI18n()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
@@ -98,6 +98,9 @@ async function test() {
         <p class="pt-1.5 text-xs text-dimmed">{{ $t('settings.general.language.hint') }}</p>
       </div>
     </section>
+
+    <!-- Install PWA -->
+    <SettingsInstall />
 
     <!-- AI provider -->
     <section class="mb-3">

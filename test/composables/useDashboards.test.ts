@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 // Stub the persistence layer so removeWidget/clearWidgets' archiveWidget never
 // touches IndexedDB and so we can keep the state mutations deterministic.
-vi.mock('~/utils/widgetDb', () => ({
+vi.mock('~/widgets/db', () => ({
   getWidgetRecord: vi.fn(async () => null),
   deleteWidgetRecord: vi.fn(async () => {}),
   saveToLibrary: vi.fn(async () => {}),
@@ -14,7 +14,7 @@ vi.mock('~/utils/widgetDb', () => ({
   restoreWidgetFromRecycle: vi.fn(async () => {})
 }))
 
-import { useDashboards, normalize, migrate, SCHEMA_VERSION, type PersistedState } from '~/composables/useDashboards'
+import { useDashboards, normalize, migrate, SCHEMA_VERSION, type PersistedState } from '~/composables/widgets/useDashboards'
 
 // useState is module-global within this file, so tests assert deltas / target a
 // freshly-added screen rather than relying on a pristine global store.

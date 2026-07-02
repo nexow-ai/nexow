@@ -13,7 +13,7 @@ import {
   DEFAULT_PX,
   MIN_PX,
   type PxRect
-} from '~/utils/layout'
+} from '~/utils/dashboard/layout'
 
 describe('tileMembers', () => {
   it('returns [] for non-positive counts', () => {

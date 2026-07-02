@@ -1,19 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
 import {
   getWidgetRecord,
   addVersion,
   setActiveVersion,
   updateVersionCode,
   type WidgetRecord
-} from '~/utils/widgetDb'
-import { useWidgetAI } from '~/composables/useWidgetAI'
-import { useConnectors } from '~/composables/useConnectors'
-import { useWidgetVersions } from '~/composables/useWidgetVersions'
-import { useWidgetGeneration } from '~/composables/useWidgetGeneration'
+} from '~/widgets/db'
+import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
 
 // Persistence + AI + connectors are external boundaries; stub them so the tests
 // assert the composable's orchestration deterministically.
-vi.mock('~/utils/widgetDb', () => ({
+vi.mock('~/widgets/db', () => ({
   getWidgetRecord: vi.fn(),
   addVersion: vi.fn(),
   setActiveVersion: vi.fn(),
@@ -22,14 +23,21 @@ vi.mock('~/utils/widgetDb', () => ({
 
 const generateCode = vi.fn()
 const generateTitle = vi.fn()
-vi.mock('~/composables/useWidgetAI', () => ({
-  useWidgetAI: () => ({ generate: generateCode, generateTitle })
+vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
+  useWidgetAI: () => ({
+    generate: generateCode,
+    generateTitle,
+    generating: ref(false),
+    streamedCode: ref(''),
+    error: ref<string | null>(null),
+    abort: vi.fn()
+  })
 }))
 
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
 const connectedVenueBriefs = vi.fn(async () => [] as { id: string; brief: string }[])
 const connectedVenueDocs = vi.fn(() => [] as { id: string; name: string; paths: string[] }[])
-vi.mock('~/composables/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnectors', () => ({
   useConnectors: () => ({ providerInfo, connectedVenueBriefs, connectedVenueDocs })
 }))
 

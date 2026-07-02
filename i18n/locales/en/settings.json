@@ -1,0 +1,201 @@
+{
+  "settings": {
+    "title": "Settings",
+    "close": "Close settings",
+    "tabs": {
+      "general": "General",
+      "appearance": "Appearance",
+      "shortcuts": "Shortcuts"
+    },
+    "reset": {
+      "shortcuts": "Reset shortcuts",
+      "appearance": "Reset appearance",
+      "confirm": "Reset",
+      "shortcutsTitle": "Reset shortcuts?",
+      "appearanceTitle": "Reset appearance?",
+      "shortcutsDescription": "Restore all keyboard shortcuts to their defaults. This can’t be undone.",
+      "appearanceDescription": "Restore all appearance settings to their defaults. This can’t be undone."
+    },
+    "appearance": {
+      "mode": "Mode",
+      "theme": "Theme",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System",
+      "editingTheme": "Editing the {theme} theme.",
+      "custom": "Custom",
+      "deleteSavedTheme": "Delete saved theme {name}",
+      "importExportTheme": "Import / export theme",
+      "accent": "Accent",
+      "customColor": "Custom color",
+      "customAccentColor": "Custom accent color",
+      "neutral": "Neutral",
+      "customNeutral": "Custom neutral",
+      "neutralHint": "Sets the page background, panels, borders and text tone. Override the background explicitly in {target}.",
+      "neutralHintTarget": "Surfaces → Background",
+      "radius": "Radius",
+      "app": "App",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Density",
+      "logoTitle": "Logo",
+      "internalWidgets": "Internal Widgets",
+      "nameToSave": "Name to save this theme (optional)",
+      "copied": "Copied",
+      "copyJson": "Copy JSON",
+      "downloadJson": "Download JSON file",
+      "appliedNote": "Applied — {note}",
+      "importFile": "Import file",
+      "close": "Close",
+      "save": "Save",
+      "apply": "Apply",
+      "clipboardUnavailable": "Clipboard unavailable",
+      "invalidJson": "Invalid JSON",
+      "couldNotReadFile": "Could not read file",
+      "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default.",
+      "resetToDefault": "Reset to default",
+      "auto": "Auto",
+      "changeColor": "Change color",
+      "setColor": "Set color",
+      "resetToAuto": "Reset to auto",
+      "density": {
+        "comfortable": "Comfortable",
+        "compact": "Compact",
+        "spacious": "Spacious"
+      },
+      "logo": {
+        "full": "Full",
+        "short": "Icon",
+        "none": "None"
+      },
+      "surfaces": {
+        "title": "Surfaces",
+        "background": "Background",
+        "elevated": "Elevated",
+        "border": "Border"
+      },
+      "text": {
+        "title": "Text",
+        "heading": "Heading",
+        "body": "Body",
+        "muted": "Muted"
+      },
+      "widgets": {
+        "up": "Up / bullish",
+        "down": "Down / bearish",
+        "grid": "Grid",
+        "accent": "Accent"
+      },
+      "fonts": {
+        "title": "Fonts",
+        "sans": "Sans",
+        "mono": "Mono"
+      }
+    },
+    "shortcuts": {
+      "pressKeys": "Press keys…",
+      "notSet": "Not set",
+      "resetToDefault": "Reset to default",
+      "groups": {
+        "General": "General",
+        "Widgets": "Widgets",
+        "Screens": "Screens",
+        "Panels": "Panels"
+      },
+      "defs": {
+        "undo": "Undo",
+        "redo": "Redo",
+        "toggle-color-mode": "Toggle color mode",
+        "toggle-lock": "Lock / unlock dashboard",
+        "add-widget": "Add widget",
+        "toggle-edit": "Toggle prompt editor",
+        "toggle-maximize": "Maximize / restore",
+        "toggle-header": "Toggle header",
+        "remove-widget": "Remove widget",
+        "deselect-widget": "Deselect widget",
+        "add-screen": "Add screen",
+        "prev-screen": "Previous screen",
+        "next-screen": "Next screen",
+        "toggle-connectors": "Connectors",
+        "toggle-library": "Widget library",
+        "toggle-account": "Account",
+        "toggle-community": "Community",
+        "toggle-settings": "Settings"
+      },
+      "fixed": {
+        "screen-1-9": "Go to screen 1–9",
+        "submit-prompt": "Submit prompt"
+      }
+    },
+    "general": {
+      "language": {
+        "title": "Language",
+        "hint": "Changes the app language. More languages coming soon."
+      },
+      "install": {
+        "title": "Install app",
+        "hint": "Install Nexow on your device for quick access from the home screen or taskbar.",
+        "button": "Install",
+        "installed": "Nexow is installed on this device."
+      },
+      "ai": {
+        "title": "AI provider",
+        "modePrivate": "Private — your API key",
+        "modePrivateHint": "Runs in your browser. Your key goes straight to Anthropic and never touches our servers.",
+        "modePlatform": "Platform keys",
+        "modePlatformSoon": "Sign in — coming soon",
+        "modelLabel": "Model",
+        "modelHint": "The Claude model used to generate widgets and links.",
+        "keyLabel": "Anthropic API key",
+        "keyPlaceholder": "sk-ant-…",
+        "save": "Save",
+        "test": "Test",
+        "clear": "Clear",
+        "saved": "Saved",
+        "testOk": "Key works",
+        "testFail": "Key check failed",
+        "stored": "A key is saved in this browser.",
+        "privacyNote": "Your key is stored only in this browser (IndexedDB) and is sent directly to Anthropic. It never reaches our servers.",
+        "getKey": "Get an Anthropic API key"
+      },
+      "backup": {
+        "title": "Backup & restore",
+        "hint": "Everything lives in this browser. Export a backup file to keep a copy, move to another machine, or recover after clearing site data.",
+        "includeSecrets": "Include connections & API keys",
+        "includeSecretsWarn": "The file will contain your broker credentials and Anthropic key in plain text. Keep it somewhere private.",
+        "export": "Export backup",
+        "import": "Restore from file",
+        "exported": "Backup downloaded",
+        "exportFailed": "Export failed",
+        "importFailed": "That file couldn’t be imported",
+        "confirmTitle": "Restore from backup?",
+        "confirmBody": "This replaces all widgets, dashboards, links and preferences in this browser with the contents of the backup, then reloads. This can’t be undone.",
+        "confirmNoSecrets": "This backup doesn’t include connections or API keys, so your current ones are left untouched.",
+        "cancel": "Cancel",
+        "replaceConfirm": "Replace & restore"
+      },
+      "about": {
+        "beta": "Beta"
+      },
+      "report": {
+        "title": "Feedback",
+        "hint": "Hit a bug or something looks off? Let us know and we'll take a look.",
+        "button": "Report a bug",
+        "modalTitle": "Report a bug",
+        "modalDescription": "Tell us what went wrong and we'll look into it.",
+        "fieldTitle": "Summary",
+        "fieldTitlePlaceholder": "Briefly, what happened?",
+        "fieldDescription": "Details",
+        "fieldDescriptionPlaceholder": "What did you do, what did you expect, and what happened instead?",
+        "includeDiagnostics": "Include diagnostics",
+        "includeDiagnosticsHint": "Attaches your browser and current URL to help us reproduce it. No personal data.",
+        "version": "Version",
+        "titleRequired": "Add a short summary.",
+        "descriptionRequired": "Describe what happened.",
+        "cancel": "Cancel",
+        "submit": "Send report",
+        "sent": "Thanks — your report was sent",
+        "failed": "Couldn’t send your report"
+      }
+    }
+  }
+}

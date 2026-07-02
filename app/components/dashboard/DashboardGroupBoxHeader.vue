@@ -4,7 +4,7 @@
 // Group or mosaic shows one named header. Plus the fan-out controls (layout
 // toggle, edit-all-prompts, maximize, lock/remove). Pure chrome — every action
 // bubbles to GroupBox, which owns the group state.
-import type { Group, Widget } from '~/composables/useDashboards'
+import type { Group, Widget } from '~/composables/widgets/useDashboards'
 
 defineProps<{
   group: Group
@@ -69,6 +69,8 @@ const emit = defineEmits<{
     </div>
 
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
+      <!-- Data connections across every widget in the group (one block per member). -->
+      <DashboardWidgetConnectionsButton :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
       <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
         <UButton
           icon="i-lucide-layout-grid"

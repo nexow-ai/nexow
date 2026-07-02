@@ -26,8 +26,8 @@ import {
   snapshotWidgetForRecycle,
   restoreWidgetFromRecycle,
   type WidgetVersion
-} from '~/utils/widgetDb'
-import { addLink, getLink, addLinkVersion } from '~/utils/linkDb'
+} from '~/widgets/db'
+import { addLink, getLink, addLinkVersion } from '~/widgets/db/linkDb'
 
 // Unique ids per test so the module's cached IndexedDB connection (which isn't
 // reset between cases) never causes cross-test interference.

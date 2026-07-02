@@ -20,6 +20,48 @@ const menuY = computed(() => toValue(props.y))
 
 const groups = computed(() => props.items.filter((group) => group.length))
 
+// This is a hand-rolled overlay (not Nuxt UI's UContextMenu), so it doesn't get
+// Floating UI's collision handling for free — we position it ourselves. Anchor the
+// menu at the cursor, then SHIFT it the minimum amount needed to stay on-screen
+// (rather than flipping it fully above/left, which reads as detached near an edge)
+// so it keeps hugging the cursor. Re-runs whenever it opens or the anchor coords
+// change (a member can forward a fresh right-click without closing first).
+const panel = ref<HTMLElement | null>(null)
+const pos = ref({ x: 0, y: 0 })
+const MARGIN = 8
+// Lift the menu so the pointer lands just inside its top edge (roughly on the first
+// item) instead of sitting flush at the very top — otherwise the whole menu reads
+// as opening below the cursor.
+const CURSOR_INSET = 6
+
+function clamp(v: number, min: number, max: number) {
+  return Math.min(Math.max(v, min), max)
+}
+
+function place() {
+  const el = panel.value
+  if (!el) return
+  const w = el.offsetWidth
+  const h = el.offsetHeight
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  pos.value = {
+    x: clamp(menuX.value, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
+    y: clamp(menuY.value - CURSOR_INSET, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
+  }
+}
+
+watch(
+  () => [isOpen.value, menuX.value, menuY.value] as const,
+  async ([open]) => {
+    if (!open) return
+    // Paint at the cursor first so the element exists to measure, then correct.
+    pos.value = { x: menuX.value, y: menuY.value }
+    await nextTick()
+    place()
+  }
+)
+
 function runItem(item: ContextMenuItem) {
   if (item.disabled) return
   item.onSelect?.(new Event('select'))
@@ -57,8 +99,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
       @contextmenu.prevent="emit('close')"
     >
       <div
+        ref="panel"
         class="absolute min-w-44 overflow-hidden rounded-md bg-default shadow-lg ring ring-default flex flex-col"
-        :style="{ left: `${menuX}px`, top: `${menuY}px` }"
+        :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
