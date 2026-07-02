@@ -3,12 +3,17 @@
   "main": ".output/server/index.mjs",
   "compatibility_date": "2025-07-15",
   "compatibility_flags": ["nodejs_compat"],
+  // Nitro already bundles the worker; wrangler's default esbuild pass rebundles
+  // .output/server and breaks CJS/ESM interop in pg (Pool extends pg-pool), which
+  // fails deploy validation with "Class extends value [object Module] is not a
+  // constructor or null". Upload the prebuilt ESM graph instead.
+  "no_bundle": true,
+  "find_additional_modules": true,
   "assets": {
     "directory": ".output/public",
     "binding": "ASSETS"
   },
   "observability": {
     "enabled": true
-  },
-  "minify": true
+  }
 }

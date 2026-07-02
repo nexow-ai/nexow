@@ -60,8 +60,14 @@ export default defineNuxtConfig({
     },
     // `pg` optionally imports `pg-native` (libpq bindings); stub it so the
     // Cloudflare Workers bundle succeeds — we only use the pure-JS client path.
+    // `undici` is a Node HTTP client with no workerd build; bundling it crashes
+    // worker init (`class Dispatcher extends EventEmitter` → `Class extends
+    // [object Module]`). Its only user is the Interactive Brokers connector,
+    // which targets a localhost gateway a Worker can't reach — so swap in an inert
+    // Workers stub. See server/utils/undiciStub.ts.
     alias: {
-      'pg-native': 'unenv/mock/empty'
+      'pg-native': 'unenv/mock/empty',
+      undici: fileURLToPath(new URL('./server/utils/undiciStub.ts', import.meta.url))
     },
     // pg uses pg-cloudflare on Workers, which imports the runtime builtin
     // `cloudflare:sockets` — keep it external so the bundle step succeeds.
