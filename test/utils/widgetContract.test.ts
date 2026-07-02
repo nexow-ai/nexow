@@ -18,8 +18,8 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
 
   it('documents the host-rendered media embed API', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.media')
-    expect(WIDGET_CONTRACT_PROMPT).toContain('YouTube')
-    expect(WIDGET_CONTRACT_PROMPT).toContain('RTS/SRF/RSI/RTR')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('host error message as-is')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('do not hard-code or explain a fixed platform whitelist')
   })
 })
 
