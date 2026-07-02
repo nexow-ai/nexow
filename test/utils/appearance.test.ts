@@ -64,7 +64,7 @@ describe('buildAppearanceCss', () => {
     p.radius = 'xl'
     p.fonts.mono = 'jetbrains-mono'
     const css = buildAppearanceCss(p, 'light')
-    expect(css).toContain('--ui-radius:0.5rem;')
+    expect(css).toContain('--ui-radius:1rem;')
     expect(css).toContain('--font-mono:')
     expect(css).not.toContain('--font-sans:') // still default
   })

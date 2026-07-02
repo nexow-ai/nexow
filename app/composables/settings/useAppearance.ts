@@ -31,7 +31,7 @@ export type Neutral = (typeof NEUTRALS)[number]
 export const DEFAULT_NEUTRAL: Neutral = 'zinc'
 
 export const RADII = {
-  none: '0rem', sm: '0.125rem', md: '0.25rem', lg: '0.375rem', xl: '0.5rem'
+  none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.6rem', xl: '1rem'
 } as const
 export type RadiusKey = keyof typeof RADII
 
