@@ -2,9 +2,9 @@ name: Release
 
 # Commit-driven releases: semantic-release reads the Conventional Commits since
 # the last release, determines the next version, regenerates CHANGELOG.md, tags,
-# and creates a GitHub Release. The "[skip release]" in its release commit prevents
-# this workflow from re-triggering itself while still allowing Cloudflare Workers
-# Builds to deploy the version bump.
+# and creates a GitHub Release. The "[skip actions]" in its release commit prevents
+# the Release workflow from re-triggering itself while Cloudflare Workers Builds
+# still deploys the version bump.
 #   - push to main: cuts a stable release (e.g. 1.3.0)
 #   - push to dev:  cuts a prerelease (e.g. 1.3.0-dev.1) + GitHub pre-release,
 #                   so the integration branch has installable, versioned builds
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[skip actions]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
