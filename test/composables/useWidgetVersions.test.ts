@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
 import {
   getWidgetRecord,
   addVersion,
@@ -23,7 +24,14 @@ vi.mock('~/widgets/db', () => ({
 const generateCode = vi.fn()
 const generateTitle = vi.fn()
 vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
-  useWidgetAI: () => ({ generate: generateCode, generateTitle })
+  useWidgetAI: () => ({
+    generate: generateCode,
+    generateTitle,
+    generating: ref(false),
+    streamedCode: ref(''),
+    error: ref<string | null>(null),
+    abort: vi.fn()
+  })
 }))
 
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])

@@ -69,7 +69,7 @@ export function useWidgetDrag(opts: {
     origH = p.h
     // Capture the pointer so a release outside the window still delivers pointerup
     // (otherwise listeners stay attached and the widget "sticks" to the cursor).
-    ;(e.target as Element).setPointerCapture?.(e.pointerId)
+    ;(e.target as Element | null)?.setPointerCapture?.(e.pointerId)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
