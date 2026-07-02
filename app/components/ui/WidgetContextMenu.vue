@@ -21,14 +21,18 @@ const menuY = computed(() => toValue(props.y))
 const groups = computed(() => props.items.filter((group) => group.length))
 
 // This is a hand-rolled overlay (not Nuxt UI's UContextMenu), so it doesn't get
-// Floating UI's collision handling for free — we position it ourselves. Open at the
-// cursor, but flip above / left of it when the menu would spill past the viewport
-// edge, then clamp so a menu taller/wider than the cursor's margins still fits
-// fully on-screen. Re-runs whenever it opens or the anchor coords change (a member
-// can forward a fresh right-click without closing first).
+// Floating UI's collision handling for free — we position it ourselves. Anchor the
+// menu at the cursor, then SHIFT it the minimum amount needed to stay on-screen
+// (rather than flipping it fully above/left, which reads as detached near an edge)
+// so it keeps hugging the cursor. Re-runs whenever it opens or the anchor coords
+// change (a member can forward a fresh right-click without closing first).
 const panel = ref<HTMLElement | null>(null)
 const pos = ref({ x: 0, y: 0 })
 const MARGIN = 8
+// Lift the menu so the pointer lands just inside its top edge (roughly on the first
+// item) instead of sitting flush at the very top — otherwise the whole menu reads
+// as opening below the cursor.
+const CURSOR_INSET = 6
 
 function clamp(v: number, min: number, max: number) {
   return Math.min(Math.max(v, min), max)
@@ -41,13 +45,9 @@ function place() {
   const h = el.offsetHeight
   const vw = window.innerWidth
   const vh = window.innerHeight
-  let x = menuX.value
-  let y = menuY.value
-  if (x + w > vw - MARGIN) x -= w
-  if (y + h > vh - MARGIN) y -= h
   pos.value = {
-    x: clamp(x, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
-    y: clamp(y, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
+    x: clamp(menuX.value, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
+    y: clamp(menuY.value - CURSOR_INSET, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
   }
 }
 
