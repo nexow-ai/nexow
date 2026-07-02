@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.3.2-dev.1](https://github.com/nexow-ai/nexow/compare/v0.3.1...v0.3.2-dev.1) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** configure Cloudflare Workers preset and wrangler ([94e4a2c](https://github.com/nexow-ai/nexow/commit/94e4a2cf4b78d263c97f0b164b22e8abd6fdaf38))
+
 ## [0.3.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.3.0...v0.3.1-dev.1) (2026-07-02)
 
 
