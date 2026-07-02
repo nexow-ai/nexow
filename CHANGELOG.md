@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.3.6](https://github.com/nexow-ai/nexow/compare/v0.3.5...v0.3.6) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** disable Nitro deployConfig override on Cloudflare CI ([da17cac](https://github.com/nexow-ai/nexow/commit/da17cac7bc3a48cbda9635b8e1a56165a076d110))
+
 ## [0.3.5](https://github.com/nexow-ai/nexow/compare/v0.3.4...v0.3.5) (2026-07-02)
 
 
