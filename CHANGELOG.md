@@ -8,8 +8,14 @@ All notable changes to this project are documented here. This file is generated 
 ### Bug Fixes
 
 * **build:** configure Cloudflare Workers preset and wrangler ([94e4a2c](https://github.com/nexow-ai/nexow/commit/94e4a2cf4b78d263c97f0b164b22e8abd6fdaf38))
+<<<<<<< HEAD
 
 ## [0.3.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.3.0...v0.3.1-dev.1) (2026-07-02)
+=======
+* **ci:** prevent release loop without blocking Cloudflare deploys ([6dadf12](https://github.com/nexow-ai/nexow/commit/6dadf12dcb502bfdf21310a4ab83cdb937c14a13))
+
+## [0.3.1](https://github.com/nexow-ai/nexow/compare/v0.3.0...v0.3.1) (2026-07-02)
+>>>>>>> main
 
 
 ### Bug Fixes
