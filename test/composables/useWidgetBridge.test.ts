@@ -130,7 +130,7 @@ describe('useWidgetBridge', () => {
 
     await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenLastCalledWith(null))
     await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 2, error: expect.stringContaining('Unsupported media URL') }),
+      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 2, error: expect.stringContaining('not an embeddable media source') }),
       '*'
     ))
   })
