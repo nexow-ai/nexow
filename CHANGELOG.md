@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.3.4](https://github.com/nexow-ai/nexow/compare/v0.3.3...v0.3.4) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** run nuxt cleanup before production build ([a65c8a2](https://github.com/nexow-ai/nexow/commit/a65c8a224fb5a9e2b918e60adff0a6d1d1151233))
+
 ## [0.3.3](https://github.com/nexow-ai/nexow/compare/v0.3.2...v0.3.3) (2026-07-02)
 
 
