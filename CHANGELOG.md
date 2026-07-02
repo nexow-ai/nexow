@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.3.5](https://github.com/nexow-ai/nexow/compare/v0.3.4...v0.3.5) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** clear .wrangler cache before Cloudflare build ([89281ac](https://github.com/nexow-ai/nexow/commit/89281acbd98235bcaf092847cfcbd0ff7109d6f4))
+
 ## [0.3.4](https://github.com/nexow-ai/nexow/compare/v0.3.3...v0.3.4) (2026-07-02)
 
 
