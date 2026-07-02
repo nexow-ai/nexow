@@ -151,7 +151,7 @@ async function onAdd() {
         <div
           class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md"
           :class="venue.logoUrl
-            ? venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
+            ? venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
             : 'bg-elevated'"
         >
           <img

@@ -15,7 +15,7 @@ defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
         <span
           class="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded"
           :class="row.venue?.logoUrl
-            ? row.venue.logoFit === 'cover' ? 'bg-default' : 'bg-white'
+            ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
             : 'bg-elevated'"
         >
           <img
