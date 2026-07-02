@@ -9,6 +9,13 @@
   // constructor or null". Upload the prebuilt ESM graph instead.
   "no_bundle": true,
   "find_additional_modules": true,
+  // find_additional_modules only attaches files matching these rules, and
+  // wrangler's defaults have no ESModule glob — without this the deploy uploads
+  // just the 255 B index.mjs (Total Upload: 0.25 KiB) and the Worker fails
+  // validation because ./chunks/nitro/nitro.mjs is missing from the upload.
+  "rules": [
+    { "type": "ESModule", "globs": ["**/*.mjs"] }
+  ],
   "assets": {
     "directory": ".output/public",
     "binding": "ASSETS"
