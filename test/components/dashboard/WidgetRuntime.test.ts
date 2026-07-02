@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { nextTick } from 'vue'
 import WidgetRuntime from '~/components/dashboard/WidgetRuntime.vue'
+import type { EmbeddedMedia } from '~/widgets/embedMedia'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
 // stub it so the mount stays inert and deterministic (no real protocol, no
@@ -10,8 +12,9 @@ const onMessage = vi.fn()
 const clearSubs = vi.fn()
 const postTheme = vi.fn()
 const dispose = vi.fn()
+const capture = vi.fn()
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
-  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, postTheme, dispose }))
+  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, postTheme, capture, dispose }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
@@ -46,6 +49,28 @@ describe('WidgetRuntime', () => {
     expect(opts.code()).toBe('export function render(){}')
     expect(typeof opts.onContextMenu).toBe('function')
     expect(typeof opts.onLog).toBe('function')
+    expect(typeof opts.onEmbed).toBe('function')
+  })
+
+  it('renders host-provided iframe embeds over the sandbox', async () => {
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed({
+      kind: 'iframe',
+      provider: 'youtube',
+      url: 'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE',
+      title: 'Demo',
+      allow: 'encrypted-media'
+    } satisfies EmbeddedMedia)
+    await nextTick()
+
+    const players = wrapper.findAll('iframe')
+    expect(players).toHaveLength(2)
+    expect(players[1]!.attributes('src')).toBe('https://www.youtube-nocookie.com/embed/M7lc1UVf-VE')
+    expect(players[1]!.attributes('allow')).toBe('encrypted-media')
   })
 
   it('mounts and unmounts without error for empty code', async () => {

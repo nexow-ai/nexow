@@ -7,6 +7,7 @@ import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
 
 const props = defineProps<{ code: string; widgetId: string; zoom?: number }>()
 
@@ -46,6 +47,12 @@ const theme = computed(() => {
 })
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
+const embeddedMedia = ref<EmbeddedMedia | null>(null)
+
+function setEmbeddedMedia(media: EmbeddedMedia | null) {
+  if (sameEmbeddedMedia(embeddedMedia.value, media)) return
+  embeddedMedia.value = media
+}
 
 // Structural rebuild key: a fresh iframe document is created only when the code or
 // the light/dark mode changes. Theme COLORS are intentionally NOT in the key —
@@ -87,6 +94,7 @@ const bridge = useWidgetBridge({
   onContextMenu: (p) => emit('contextmenu', p),
   onDblClick: () => emit('dblclick'),
   onLog: (e) => emit('log', e),
+  onEmbed: setEmbeddedMedia,
 })
 
 // Route this iframe's messages through the shared host dispatcher (one window
@@ -136,7 +144,10 @@ watch(dark, () => { if (themeTimer) { clearTimeout(themeTimer); themeTimer = nul
 
 // When the iframe is recreated (key change), Vue swaps the element — clear the
 // old document's host subscriptions; the new document re-handshakes via 'ready'.
-watch(frameKey, () => bridge.clearSubs())
+watch(frameKey, () => {
+  setEmbeddedMedia(null)
+  bridge.clearSubs()
+})
 
 onBeforeUnmount(() => {
   if (themeTimer) clearTimeout(themeTimer)
@@ -148,13 +159,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <iframe
-    :key="frameKey"
-    ref="iframeEl"
-    :srcdoc="SANDBOX_SRCDOC"
-    sandbox="allow-scripts"
-    class="h-full w-full border-0 bg-transparent"
-    :style="zoomStyle"
-    :title="$t('widget.iframeTitle')"
-  />
+  <div class="relative h-full w-full overflow-hidden bg-default">
+    <iframe
+      :key="frameKey"
+      ref="iframeEl"
+      :srcdoc="SANDBOX_SRCDOC"
+      sandbox="allow-scripts"
+      class="h-full w-full border-0 bg-transparent"
+      :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"
+      :style="zoomStyle"
+      :title="$t('widget.iframeTitle')"
+    />
+
+    <DashboardWidgetMediaEmbed v-if="embeddedMedia" :media="embeddedMedia" />
+  </div>
 </template>

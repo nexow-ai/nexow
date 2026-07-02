@@ -15,6 +15,12 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.state')
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.setState')
   })
+
+  it('documents the host-rendered media embed API', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.media')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('YouTube')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('RTS/SRF/RSI/RTR')
+  })
 })
 
 describe('widgetTheme', () => {

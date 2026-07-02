@@ -61,4 +61,10 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("type:'capture:result'") // pixels posted back
     expect(SANDBOX_SRCDOC).toContain('html-to-image') // rasterizer pulled from the CDN
   })
+
+  it('wires the host-rendered media embed channel', () => {
+    expect(SANDBOX_SRCDOC).toContain("type:'embed:request'")
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response'")
+    expect(SANDBOX_SRCDOC).toContain('embed, theme: currentTheme')
+  })
 })
