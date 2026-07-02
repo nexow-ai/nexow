@@ -77,6 +77,113 @@ function cancelEdit() {
   iconTouched.value = false
 }
 
+// ---- Vertical overflow (mirrors the screen-tab overflow) -------------------
+// When there are too many workspaces or the screen is short, fit as many squares
+// as the rail's list area allows and push the rest into a "+N" popover, keeping the
+// active workspace visible. Entering overflow adds the "+N" chip to the shrink-0
+// footer, which shrinks the flex-1 list area we measure — a feedback path, but a
+// convergent one: fitCount is monotonic in the list height and overflow only ever
+// shrinks it, so the fixed points are self-consistent (no oscillation; a ~one-item
+// hysteresis band at the boundary). The squares are uniform size-8, so no per-item
+// mirror is needed; one measured item height + gap drives the fit.
+const listEl = ref<HTMLElement | null>(null)
+const addBtnEl = ref<HTMLElement | null>(null)
+const railMetrics = reactive({ availableH: 0, itemH: 32, gapH: 6 })
+
+let ro: ResizeObserver | null = null
+let rafId: number | null = null
+
+function scheduleMeasure() {
+  if (typeof requestAnimationFrame === 'undefined') { measureRail(); return }
+  if (rafId != null) return
+  rafId = requestAnimationFrame(() => { rafId = null; measureRail() })
+}
+
+function measureRail() {
+  const el = listEl.value
+  if (!el) return
+  const cs = getComputedStyle(el)
+  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+  railMetrics.availableH = Math.max(0, Math.round(el.clientHeight - padY))
+  const gap = parseFloat(cs.rowGap)
+  if (!Number.isNaN(gap)) railMetrics.gapH = gap
+  if (addBtnEl.value) railMetrics.itemH = Math.round(addBtnEl.value.offsetHeight)
+}
+
+// How many squares fit in the list area (the "+N" chip + add button live in an
+// always-visible footer, so nothing is reserved here).
+const fitCount = computed(() => {
+  const n = workspaces.value.length
+  if (railMetrics.availableH <= 0) return n // unmeasured / SSR → show all
+  const step = railMetrics.itemH + railMetrics.gapH
+  if (step <= 0) return n
+  const k = Math.floor((railMetrics.availableH + railMetrics.gapH) / step)
+  return Math.max(0, Math.min(n, k))
+})
+
+const rawLayout = computed(() => {
+  const all = workspaces.value
+  const k = fitCount.value
+  if (k >= all.length) return { visible: all, overflow: [] as Workspace[] }
+  if (k <= 0) return { visible: [] as Workspace[], overflow: all }
+  const activeIdx = Math.max(0, all.findIndex(w => w.id === activeWorkspaceId.value))
+  const idxs = new Set<number>()
+  for (let i = 0; i < k; i++) idxs.add(i)
+  // Guarantee the active workspace is visible: evict the last kept for it.
+  if (!idxs.has(activeIdx)) { idxs.delete(Math.max(...idxs)); idxs.add(activeIdx) }
+  return {
+    visible: all.filter((_, i) => idxs.has(i)),
+    overflow: all.filter((_, i) => !idxs.has(i))
+  }
+})
+
+// Freeze the layout while the "+N" popover or an inline editor is open, so a resize
+// can't reshuffle squares under the pointer; flush the pending plan on close.
+const overflowOpen = ref(false)
+const appliedLayout = ref<{ visible: Workspace[]; overflow: Workspace[] }>({
+  visible: workspaces.value,
+  overflow: []
+})
+const layoutLocked = computed(() => overflowOpen.value || editingId.value !== null)
+watch([rawLayout, layoutLocked], () => {
+  if (layoutLocked.value) return
+  appliedLayout.value = rawLayout.value
+}, { immediate: true })
+
+const visibleWorkspaces = computed(() => {
+  const vis = new Set(appliedLayout.value.visible.map(w => w.id))
+  const known = new Set(
+    [...appliedLayout.value.visible, ...appliedLayout.value.overflow].map(w => w.id)
+  )
+  // Show: the fitted squares, plus a just-added workspace not yet in either set,
+  // plus the workspace being renamed — its inline editor is only anchored in this
+  // list, so it must stay visible even if a reflow (e.g. a resize while the
+  // right-click menu was open) pushed it into overflow.
+  return workspaces.value.filter(
+    w => vis.has(w.id) || !known.has(w.id) || w.id === editingId.value
+  )
+})
+const overflowWorkspaces = computed(() => {
+  const set = new Set(appliedLayout.value.overflow.map(w => w.id))
+  // Never overflow the workspace being renamed (it's pinned visible above), so it
+  // can't render in both lists.
+  return workspaces.value.filter(w => set.has(w.id) && w.id !== editingId.value)
+})
+
+function activateOverflow(ws: Workspace) {
+  setActiveWorkspace(ws.id)
+  overflowOpen.value = false
+}
+
+onMounted(() => {
+  measureRail()
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(scheduleMeasure)
+    if (listEl.value) ro.observe(listEl.value)
+    if (addBtnEl.value) ro.observe(addBtnEl.value)
+  }
+})
+
 // ---- Remove (confirm only when it still holds widgets) ---------------------
 const pendingRemove = ref<Workspace | null>(null)
 
@@ -164,7 +271,12 @@ function scheduleHideRail() {
   hideTimer = setTimeout(() => { revealed.value = false; hideTimer = null }, 150)
 }
 
-onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer) })
+onBeforeUnmount(() => {
+  if (hideTimer) clearTimeout(hideTimer)
+  ro?.disconnect()
+  ro = null
+  if (rafId != null) { cancelAnimationFrame(rafId); rafId = null }
+})
 
 // Docked = takes up layout width (a normal, always-visible rail). In auto-hide
 // mode it's an overlay instead, so the spacer collapses and the canvas reclaims
@@ -195,9 +307,10 @@ const railVisible = computed(
     @mouseleave="scheduleHideRail"
   >
     <div class="flex h-full w-9 flex-col">
-      <div class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto py-1.5">
+      <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit). -->
+      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-hidden py-1.5">
       <UPopover
-        v-for="ws in workspaces"
+        v-for="ws in visibleWorkspaces"
         :key="ws.id"
         :open="editingId === ws.id"
         :content="{ side: 'right', align: 'center' }"
@@ -248,18 +361,61 @@ const railVisible = computed(
           </div>
         </template>
       </UPopover>
+      </div>
 
-      <!-- Add button, right after the last workspace. -->
-      <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
-        <button
-          type="button"
-          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
-          :aria-label="$t('workspaces.add')"
-          @click="onAdd"
+      <!-- Always-visible footer: the "+N" overflow popover + the add button. -->
+      <div class="flex shrink-0 flex-col items-center gap-1.5 pb-1.5">
+        <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
+        <UPopover
+          v-if="overflowWorkspaces.length"
+          v-model:open="overflowOpen"
+          :content="{ side: 'right', align: 'start' }"
         >
-          <UIcon name="i-lucide-plus" class="size-4" />
-        </button>
-      </UTooltip>
+          <UTooltip
+            :text="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
+            :content="{ side: 'right' }"
+          >
+            <button
+              type="button"
+              class="flex size-8 shrink-0 items-center justify-center rounded-md border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-default"
+              :class="overflowOpen ? 'bg-elevated text-highlighted' : ''"
+              :aria-label="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
+            >
+              +{{ overflowWorkspaces.length }}
+            </button>
+          </UTooltip>
+
+          <template #content>
+            <div class="flex max-h-80 w-56 flex-col overflow-y-auto p-1">
+              <button
+                v-for="ws in overflowWorkspaces"
+                :key="ws.id"
+                type="button"
+                class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+                :class="ws.id === activeWorkspaceId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated'"
+                @click="activateOverflow(ws)"
+              >
+                <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
+                  {{ letter(ws) }}
+                </span>
+                <span class="flex-1 truncate">{{ ws.name }}</span>
+              </button>
+            </div>
+          </template>
+        </UPopover>
+
+        <!-- Add button. -->
+        <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
+          <button
+            ref="addBtnEl"
+            type="button"
+            class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+            :aria-label="$t('workspaces.add')"
+            @click="onAdd"
+          >
+            <UIcon name="i-lucide-plus" class="size-4" />
+          </button>
+        </UTooltip>
       </div>
     </div>
 
