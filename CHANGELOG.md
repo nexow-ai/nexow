@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.4.0-dev.2](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.1...v0.4.0-dev.2) (2026-07-02)
+
+
+### Features
+
+* support live media embed links ([c688f5a](https://github.com/nexow-ai/nexow/commit/c688f5afd12ede00b7d0c0fa7ff5fae0c8a64f38))
+
 # [0.4.0-dev.1](https://github.com/nexow-ai/nexow/compare/v0.3.6...v0.4.0-dev.1) (2026-07-02)
 
 
