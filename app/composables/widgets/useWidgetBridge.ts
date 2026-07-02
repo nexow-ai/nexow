@@ -17,12 +17,13 @@ import type {
   QueryParams
 } from '~/connectors/contract'
 import type { WidgetTheme } from '~/widgets/theme'
-import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
+import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
+import { resolveMediaEmbed, type EmbeddedMedia } from '~/widgets/embedMedia'
 
 // Account / trading / query / vector: when no provider is named, pick the first
 // connected venue that exposes the requested capability (a broker for
@@ -36,6 +37,8 @@ type BrokerCapability =
   | 'query'
   | 'vectorSearch'
 
+type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
+
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
   widgetId: () => string
@@ -44,6 +47,7 @@ export function useWidgetBridge(opts: {
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
   onLog: (e: WidgetLogEntry) => void
+  onEmbed: (media: EmbeddedMedia | null) => void
 }): {
   onMessage(e: MessageEvent): void
   clearSubs(): void
@@ -190,6 +194,42 @@ export function useWidgetBridge(opts: {
     post({ type: 'theme:update', theme: opts.theme() })
   }
 
+  function postEmbedResponse(reqId: unknown, result: unknown, error?: unknown) {
+    post({ type: 'embed:response', reqId, ...(error === undefined ? { result } : { error }) })
+  }
+
+  function resolveEmbedParams(params: unknown): { url: string; title?: string } {
+    const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>
+    return {
+      url: String(p.url ?? ''),
+      title: typeof p.title === 'string' ? p.title : undefined
+    }
+  }
+
+  function handleEmbedRequest(m: EmbedRequestMessage) {
+    if (m.method === 'media') {
+      Promise.resolve()
+        .then(() => {
+          const params = resolveEmbedParams(m.params)
+          const media = resolveMediaEmbed(params.url, params)
+          opts.onEmbed(media)
+          return media
+        })
+        .then((result) => postEmbedResponse(m.reqId, result))
+        .catch((err) => {
+          opts.onEmbed(null)
+          postEmbedResponse(m.reqId, null, String(err?.message ?? err))
+        })
+      return
+    }
+    if (m.method === 'clear') {
+      opts.onEmbed(null)
+      postEmbedResponse(m.reqId, true)
+      return
+    }
+    postEmbedResponse(m.reqId, null, `Unknown embed method: ${m.method}`)
+  }
+
   // Each handler receives the validated message; the dispatch below picks one by
   // m.type. parseBridgeMessage() narrows/validates inbound messages at the seam,
   // so the map is keyed by the known BridgeMessageType union (a new message type
@@ -226,6 +266,7 @@ export function useWidgetBridge(opts: {
       // this document is booting (a regeneration may use different venues); the
       // static scan still covers venues the fresh boot hasn't requested yet.
       clearSubs()
+      opts.onEmbed(null)
       widgetConn.clear(opts.widgetId())
       // (Re)register this widget with the routing hub so Links can deliver into
       // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
@@ -256,6 +297,9 @@ export function useWidgetBridge(opts: {
         stateTimer = null
         flushState()
       }, 300)
+    },
+    'embed:request'(m) {
+      handleEmbedRequest(m)
     },
     'data:request'(m) {
       if (m.method === 'history') {
@@ -405,6 +449,7 @@ export function useWidgetBridge(opts: {
       settleCapture(reqId, (p) => p.reject(new Error('Widget closed')))
     }
     bus.unregisterBridge(opts.widgetId())
+    opts.onEmbed(null)
   }
 
   return { onMessage, clearSubs, postTheme, capture, dispose }

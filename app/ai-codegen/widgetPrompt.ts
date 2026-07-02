@@ -40,6 +40,8 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.count({ collection, filter, provider }) -> Promise<number>  // count points (optionally filtered).
 - ctx.data.upsert({ collection, points, provider }) -> Promise<{ status, operationId }>  // points: [{ id, vector, payload }]. WRITES real data — gate behind an explicit user action + confirmation, like orders.
 - ctx.data.delete({ collection, ids, filter, provider }) -> Promise<{ status, operationId }>  // delete points by id list or filter. DESTRUCTIVE — confirm first.
+- ctx.embed.media({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a trusted media player over this widget for supported URLs: YouTube, Vimeo, RTS/SRF/RSI/RTR/Swissinfo Play links with a URN, or direct HTTPS video files such as .mp4/.webm/.ogg/.mov/.m3u8. Use this whenever the user asks to show/play/embed/watch a video or media URL. The host validates and renders the iframe/video; do NOT create third-party iframe/video embeds yourself for these URLs.
+- ctx.embed.clear() -> Promise<void>  // removes a host-rendered media player, returning to your own widget DOM.
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
 - ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
@@ -54,6 +56,11 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 - Prefer CONNECTED venues. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
 - You MAY mix providers within one widget to cross-reference markets (e.g. a crypto venue alongside an FX venue).
 - A venue may expose SEVERAL accounts (sub-accounts on one credential) or several connections (e.g. a practice and a live key). Every data/account/order call accepts an optional \`account\` (matches an account id or a connection label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
+
+EMBEDDED MEDIA
+- When the user provides a video/media URL and asks to display, play, embed, or watch it, call \`await ctx.embed.media({ url, title })\` from render(). This is the preferred path for YouTube, Vimeo, RTS/SRF/RSI/RTR/Swissinfo Play pages, and direct HTTPS video files.
+- Do NOT build your own external \`<iframe>\` or \`<video>\` for supported media URLs. The host owns the trusted embed, validates the URL, and avoids punching holes in the sandbox CSP.
+- Keep your own DOM minimal for media widgets: render a small loading/error label in \`ctx.mount\`, call \`ctx.embed.media\`, and catch rejection to display the message. Call \`ctx.embed.clear()\` only when the user explicitly removes/switches away from the media.
 
 DATABASE VENUES (SQL)
 - A card whose \`can\` line lists \`query (SQL)\` (e.g. clickhouse) is a DATABASE, not a market feed. It has no symbols, intervals, history() or subscribe() — read from it ONLY with ctx.data.query({ sql, provider: '<id>' }), passing the venue id explicitly.

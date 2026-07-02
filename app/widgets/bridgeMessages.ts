@@ -15,6 +15,7 @@ export type BridgeMessage =
   | { type: 'ready' }
   | { type: 'bus:emit'; topic: unknown; payload?: unknown }
   | { type: 'state:set'; state?: unknown }
+  | { type: 'embed:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:subscribe'; subId: unknown; params: DataParams }
   | { type: 'data:unsubscribe'; subId: unknown }
@@ -33,6 +34,7 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'ready',
   'bus:emit',
   'state:set',
+  'embed:request',
   'data:request',
   'data:subscribe',
   'data:unsubscribe',
