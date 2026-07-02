@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityPanel from '~/components/sidebar/CommunityPanel.vue'
-import { useCommunity } from '~/composables/useCommunity'
+import { useCommunity } from '~/composables/ui-chrome/useCommunity'
 
 describe('CommunityPanel', () => {
   it('shows the community placeholder when open', async () => {

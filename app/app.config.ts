@@ -1,7 +1,7 @@
 export default defineAppConfig({
   ui: {
     colors: {
-      primary: 'indigo',
+      primary: 'teal',
       neutral: 'zinc'
     },
     // A genuine sub-`xs` button size for the tiny inline icon affordances (the

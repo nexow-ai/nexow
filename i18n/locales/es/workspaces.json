@@ -1,0 +1,18 @@
+{
+  "workspaces": {
+    "add": "Añadir espacio de trabajo",
+    "moreWorkspaces": "{count} espacios de trabajo más",
+    "hideSidebar": "Ocultar barra lateral",
+    "showSidebar": "Mostrar barra lateral",
+    "rename": "Renombrar",
+    "renameTitle": "Renombrar espacio de trabajo",
+    "renameConfirm": "Guardar",
+    "namePlaceholder": "Nombre del espacio",
+    "iconLabel": "Letra del icono",
+    "cancel": "Cancelar",
+    "remove": "Eliminar espacio de trabajo",
+    "removeTitle": "¿Eliminar espacio de trabajo?",
+    "removeDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s) en todas sus pantallas. No se puede deshacer.",
+    "removeConfirm": "Eliminar espacio de trabajo"
+  }
+}

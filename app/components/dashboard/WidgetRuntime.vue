@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { widgetTheme } from '~/utils/widgetContract'
-import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/utils/widgetSandbox'
-import { registerFrameHandler } from '~/utils/hostMessageRouter'
-import type { WidgetLogEntry } from '~/utils/widgetDb'
-import { useConnectors } from '~/composables/useConnectors'
-import { useWidgetBridge } from '~/composables/useWidgetBridge'
+import { widgetTheme } from '~/widgets/theme'
+import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
+import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import type { WidgetLogEntry } from '~/widgets/db'
+import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
+import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 
 const props = defineProps<{ code: string; widgetId: string; zoom?: number }>()
 
@@ -98,6 +99,29 @@ if (import.meta.client) {
   })
 }
 
+// Register a capture fn for the "Download image" action. Only this sandboxed
+// context can rasterize the widget's DOM, so we hand the host a thunk that asks
+// the iframe over the bridge. pixelRatio bakes in devicePixelRatio × the current
+// zoom so the PNG matches the on-screen (zoomed) appearance; the host composites
+// these for groups/mosaics using the members' live rects.
+const capture = useWidgetCapture()
+const captureEntry = {
+  capture: (opts?: { backgroundColor?: string }) =>
+    bridge.capture({
+      pixelRatio: (import.meta.client ? window.devicePixelRatio || 1 : 1) * (props.zoom ?? 1),
+      backgroundColor: opts?.backgroundColor
+    }),
+  iframe: () => iframeEl.value
+}
+onMounted(() => capture.register(props.widgetId, captureEntry))
+watch(
+  () => props.widgetId,
+  (id, old) => {
+    capture.unregister(old, captureEntry)
+    capture.register(id, captureEntry)
+  }
+)
+
 // Push theme COLOR changes into the live iframe (delivered to ctx.onThemeChange)
 // rather than rebuilding it. A picker drag streams intermediate values, so
 // debounce to the settled color.
@@ -116,6 +140,7 @@ watch(frameKey, () => bridge.clearSubs())
 
 onBeforeUnmount(() => {
   if (themeTimer) clearTimeout(themeTimer)
+  capture.unregister(props.widgetId, captureEntry)
   bridge.dispose()
   unregisterMsg?.()
 })

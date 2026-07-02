@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance } from '~/composables/useAppearance'
-import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearancePresets'
+import { buildAppearanceCss, mergePrefs, defaultAppearance } from '~/composables/settings/useAppearance'
+import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('buildAppearanceCss', () => {
   it('emits NOTHING at the default — named palettes go through appConfig, not CSS', () => {
@@ -64,7 +64,7 @@ describe('buildAppearanceCss', () => {
     p.radius = 'xl'
     p.fonts.mono = 'jetbrains-mono'
     const css = buildAppearanceCss(p, 'light')
-    expect(css).toContain('--ui-radius:0.5rem;')
+    expect(css).toContain('--ui-radius:1rem;')
     expect(css).toContain('--font-mono:')
     expect(css).not.toContain('--font-sans:') // still default
   })

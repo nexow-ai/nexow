@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { defaultProviderFor } from '~/utils/providers'
+import { defaultProviderFor } from '~/connectors'
 
 describe('defaultProviderFor', () => {
   it('routes underscored instruments to OANDA', () => {

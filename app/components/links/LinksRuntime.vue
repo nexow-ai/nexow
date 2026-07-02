@@ -5,10 +5,10 @@
 // `feed` with the routing hub so the hub can push source events in, and forward
 // the Link's toA/toB outputs back to the hub for delivery into the target widget.
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { SANDBOX_SRCDOC, hash } from '~/utils/widgetSandbox'
-import { registerFrameHandler } from '~/utils/hostMessageRouter'
-import { useWidgetBus } from '~/composables/useWidgetBus'
-import { useLinkLogs } from '~/composables/useLinkLogs'
+import { SANDBOX_SRCDOC, hash } from '~/widgets/sandbox'
+import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import { useWidgetBus } from '~/composables/links/useWidgetBus'
+import { useLinkLogs } from '~/composables/links/useLinkLogs'
 
 const props = defineProps<{ linkId: string; code: string }>()
 

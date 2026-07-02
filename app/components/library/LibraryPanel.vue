@@ -10,9 +10,9 @@ const { t } = useI18n()
 
 const tab = ref<'widgets' | 'groups' | 'links'>('widgets')
 const tabItems = computed(() => [
-  { value: 'widgets', label: t('library.tabWidgets') },
-  { value: 'groups', label: t('library.tabGroups') },
-  { value: 'links', label: t('library.tabLinks') }
+  { value: 'widgets', label: t('library.tabWidgets'), icon: 'i-lucide-box' },
+  { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
+  { value: 'links', label: t('library.tabLinks'), icon: 'i-lucide-link' }
 ])
 
 // Refresh every persisted store whenever the panel is opened.

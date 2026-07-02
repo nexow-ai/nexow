@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { encodeWidgetDnd, decodeWidgetDnd, WIDGET_DND_MIME } from '~/composables/useWidgetDnD'
+import { encodeWidgetDnd, decodeWidgetDnd, WIDGET_DND_MIME } from '~/composables/widgets/useWidgetDnD'
 
 describe('widget DnD payload', () => {
   it('round-trips library and open payloads', () => {

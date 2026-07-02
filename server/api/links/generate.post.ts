@@ -3,9 +3,9 @@
 // text. Mirrors server/api/widgets/generate.post.ts.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/utils/linkContract'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/utils/models'
-import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/utils/codegenConfig'
+import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/ai-codegen/linkContract'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/ai-codegen/config'
+import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/ai-codegen/config'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
 
 interface Endpoint {

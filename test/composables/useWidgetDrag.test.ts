@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { useWidgetDrag } from '~/composables/useWidgetDrag'
+import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
 
 // useWidgetDrag registers onBeforeUnmount, so it must run inside a component setup.
 // Mount a host that wires configurable getters + spy callbacks and exposes the API.

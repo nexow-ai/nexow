@@ -2,7 +2,7 @@
 // The Groups tab of the library panel: groups currently on a canvas ("On canvas")
 // plus the persisted group library ("Saved groups"). Reads the shared stores
 // directly; the parent only loads them when the panel opens.
-import type { GroupLibraryEntry } from '~/utils/widgetDb'
+import type { GroupLibraryEntry } from '~/widgets/db'
 
 const { dashboards, deployGroup, updateGroup, setActive } = useDashboards()
 const { groupLibrary, renameGroupLibrary, removeFromGroupLibrary } = useGroupLibrary()

@@ -4,9 +4,9 @@ import {
   WIDGET_CONTRACT_PROMPT,
   buildGenerationPrompt,
   buildRepairPrompt,
-  lintWidgetCode,
-  widgetTheme
-} from '~/utils/widgetContract'
+  lintWidgetCode
+} from '~/ai-codegen/widgetPrompt'
+import { widgetTheme } from '~/widgets/theme'
 
 const SEP = '\n\n---\n\n'
 

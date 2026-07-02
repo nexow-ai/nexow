@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { useWidgetContextMenu } from '~/composables/useWidgetContextMenu'
+import { useWidgetContextMenu } from '~/composables/widgets/useWidgetContextMenu'
 
 describe('useWidgetContextMenu', () => {
   beforeEach(async () => {

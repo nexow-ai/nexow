@@ -10,13 +10,13 @@ const onMessage = vi.fn()
 const clearSubs = vi.fn()
 const postTheme = vi.fn()
 const dispose = vi.fn()
-vi.mock('~/composables/useWidgetBridge', () => ({
+vi.mock('~/composables/widgets/useWidgetBridge', () => ({
   useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, postTheme, dispose }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
 // never touches the IndexedDB-backed connector store.
-vi.mock('~/composables/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnectors', () => ({
   useConnectors: vi.fn(() => ({ ensureLoaded: vi.fn() }))
 }))
 
@@ -37,7 +37,7 @@ describe('WidgetRuntime', () => {
   })
 
   it('wires the bridge: registers its message handler and exposes clearSubs', async () => {
-    const { useWidgetBridge } = await import('~/composables/useWidgetBridge')
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
     await mountSuspended(WidgetRuntime, { props: { code: 'export function render(){}', widgetId: 'w1' } })
     // The component constructs the bridge with the accessor/callback options.
     expect(vi.mocked(useWidgetBridge)).toHaveBeenCalled()

@@ -14,6 +14,7 @@ useAppShortcuts()
 </script>
 
 <template>
+  <NuxtPwaManifest />
   <UApp>
     <div class="flex h-full bg-default text-default">
       <!-- App column: header on top (full width), then [rail | canvas] below it.

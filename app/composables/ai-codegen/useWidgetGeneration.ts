@@ -1,0 +1,82 @@
+// Per-widget codegen lifecycle state, lifted into shared useState (keyed by
+// widget id) for the same reason as useWidgetView: the prompt panel is mounted
+// with v-if and unmounts the moment the user toggles to the running-widget view.
+// If `generating` / `streamedCode` lived in the panel's own refs, switching away
+// mid-generation and back would drop the live stream (and the in-flight run would
+// finish into an orphaned, unmounted closure). Keying the state by widget id lets
+// any panel instance — and WidgetView itself — observe the SAME generation.
+//
+//   - generating / streamedCode / error: the live streaming preview, so it keeps
+//     rendering after a remount instead of resetting to idle.
+//   - revision: a counter bumped after a generation (or restore/save) has been
+//     PERSISTED to IndexedDB. WidgetView watches it to reload the running code,
+//     so the result lands even if the panel that started the run is gone. It is
+//     deliberately separate from `generating`, which flips false when streaming
+//     ends — a beat before the new version is written.
+
+import type { Ref } from 'vue'
+
+export interface WidgetGeneration {
+  /** True while a generation request is streaming. */
+  generating: Ref<boolean>
+  /** The generated code as it streams in (for a live preview). */
+  streamedCode: Ref<string>
+  /** The last generation error message, or null. */
+  error: Ref<string | null>
+  /** Bumped once a new active version is persisted; a completion signal. */
+  revision: Ref<number>
+}
+
+// In-flight generation controllers, keyed by widget id, so a run can be cancelled
+// (Stop button) or aborted when the widget is removed. Kept here — alongside the
+// rest of the per-widget generation lifecycle — rather than in useWidgetAI so the
+// removal path (clearWidgetGeneration) can reach it without an AI instance.
+const _controllers = new Map<string, AbortController>()
+
+/** Start an abortable run: cancels any prior in-flight run for this widget and
+ *  returns the fresh controller (pass its signal to the transport). */
+export function beginWidgetAbort(widgetId: string): AbortController {
+  _controllers.get(widgetId)?.abort()
+  const controller = new AbortController()
+  _controllers.set(widgetId, controller)
+  return controller
+}
+
+/** Clear the stored controller once a run settles (no-op if a newer run replaced it). */
+export function endWidgetAbort(widgetId: string, controller: AbortController): void {
+  if (_controllers.get(widgetId) === controller) _controllers.delete(widgetId)
+}
+
+/** Cancel an in-flight run for a widget (Stop button / removal). */
+export function abortWidgetGeneration(widgetId: string): void {
+  const controller = _controllers.get(widgetId)
+  if (controller) {
+    controller.abort()
+    _controllers.delete(widgetId)
+  }
+}
+
+export function useWidgetGeneration(widgetId: string): WidgetGeneration {
+  return {
+    generating: useState<boolean>(`nexow-widget-generating-${widgetId}`, () => false),
+    streamedCode: useState<string>(`nexow-widget-streamed-${widgetId}`, () => ''),
+    error: useState<string | null>(`nexow-widget-generror-${widgetId}`, () => null),
+    revision: useState<number>(`nexow-widget-revision-${widgetId}`, () => 0)
+  }
+}
+
+/**
+ * Reset a removed widget's generation state so the global useState registry —
+ * notably the (potentially large) streamedCode string — doesn't retain entries for
+ * widgets that no longer exist across a long authoring session
+ * (SCALABILITY_FINDINGS #49). Call on actual removal, not on a view toggle.
+ */
+export function clearWidgetGeneration(widgetId: string): void {
+  // Cancel any in-flight generation so a removed widget's request stops streaming.
+  abortWidgetGeneration(widgetId)
+  const g = useWidgetGeneration(widgetId)
+  g.generating.value = false
+  g.streamedCode.value = ''
+  g.error.value = null
+  g.revision.value = 0
+}

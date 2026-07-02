@@ -1,54 +1,216 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CAPABILITY_BADGES, type CatalogVenue } from '~/utils/connectionCatalog'
+import {
+  ASSET_CLASS_BY_ID,
+  ASSET_CLASS_ICONS,
+  CAPABILITY_BADGES,
+  CAPABILITY_ICONS,
+  CATALOG_FACET_COLORS,
+  INSTRUMENT_TYPE_BY_ID,
+  INSTRUMENT_TYPE_ICONS,
+  VENUE_TYPE_ICONS,
+  venueTypeLabelKey,
+  type CatalogFacetGroup,
+  type CatalogVenue
+} from '~/connectors/connectionCatalog'
 
 const props = defineProps<{ venue: CatalogVenue; connectionCount: number }>()
 defineEmits<{ select: [] }>()
 
-const cap = computed(() => CAPABILITY_BADGES[props.venue.capabilities[0] ?? 'data'])
+const { t } = useI18n()
+
+const isConnected = computed(() => props.connectionCount > 0)
+
+const tooltipUi = {
+  content:
+    'flex items-center gap-1.5 bg-default text-highlighted shadow-sm rounded-sm ring ring-default h-auto min-h-6 px-2.5 py-1 text-xs select-none'
+}
+
+interface TraitItem {
+  key: string
+  icon: string
+  label: string
+  facet: CatalogFacetGroup
+}
+
+/** Flat trait row: venue type → asset classes → instrument types → capabilities. */
+const traitIcons = computed(() => {
+  const items: TraitItem[] = []
+
+  const vt = props.venue.venue_type
+  if (VENUE_TYPE_ICONS[vt]) {
+    items.push({
+      key: `vt-${vt}`,
+      icon: VENUE_TYPE_ICONS[vt],
+      label: t(venueTypeLabelKey(vt)),
+      facet: 'venue_type'
+    })
+  }
+
+  for (const cap of props.venue.capabilities) {
+    items.push({
+      key: `cap-${cap}`,
+      icon: CAPABILITY_ICONS[cap],
+      label: t(CAPABILITY_BADGES[cap].labelKey),
+      facet: 'capability'
+    })
+  }
+
+  for (const ac of props.venue.asset_classes) {
+    const icon = ASSET_CLASS_ICONS[ac]
+    if (!icon) continue
+    items.push({
+      key: `ac-${ac}`,
+      icon,
+      label: ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' '),
+      facet: 'asset_class'
+    })
+  }
+
+  for (const it of props.venue.instrument_types) {
+    const icon = INSTRUMENT_TYPE_ICONS[it]
+    if (!icon) continue
+    items.push({
+      key: `it-${it}`,
+      icon,
+      label: INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' '),
+      facet: 'instrument_type'
+    })
+  }
+
+  return items
+})
 </script>
 
 <template>
   <button
     type="button"
-    class="flex w-full items-center gap-2.5 rounded-lg border border-default p-2 text-left transition hover:border-primary/50 hover:bg-elevated/50"
-    :class="venue.available ? '' : 'opacity-70'"
+    class="venue-card flex w-full items-center gap-2.5 rounded-lg border p-2 text-left transition"
+    :class="[
+      venue.available ? '' : 'opacity-70',
+      isConnected
+        ? 'venue-card--connected'
+        : 'border-default hover:border-primary/50 hover:bg-elevated/50'
+    ]"
     @click="$emit('select')"
   >
-    <!-- Logo or monogram fallback. Logo tile is always white (both themes) so
-         dark-on-transparent logos stay legible in dark mode. -->
     <div
       class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md"
-      :class="venue.logoUrl ? 'bg-white' : 'bg-elevated'"
+      :class="venue.logoUrl
+        ? venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+        : 'bg-elevated'"
     >
-      <img v-if="venue.logoUrl" :src="venue.logoUrl" :alt="venue.name" class="size-full object-contain p-1">
+      <img
+        v-if="venue.logoUrl"
+        :src="venue.logoUrl"
+        :alt="venue.name"
+        class="size-full object-center"
+        :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
+      />
       <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
     </div>
 
     <div class="min-w-0 flex-1">
-      <div class="flex items-center gap-1.5">
+      <div class="flex min-w-0 flex-wrap items-center gap-1">
         <span class="truncate text-sm font-medium text-highlighted">{{ venue.name }}</span>
-      </div>
-      <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
         <span
-          class="rounded px-1.5 py-0.5 text-[10px] font-medium"
-          :class="cap.class"
-        >{{ $t(cap.labelKey) }}</span>
+          v-if="venue.beta"
+          class="mb-0.5 shrink-0 rounded bg-warning/15 px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-warning"
+        >{{ $t('connectors.catalog.beta') }}</span>
         <span
-          v-if="venue.available"
-          class="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-medium text-success"
-        >{{ $t('connectors.catalog.available') }}</span>
-        <span
-          v-else
-          class="rounded bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-dimmed"
+          v-else-if="!venue.available"
+          class="mb-0.5 shrink-0 rounded bg-elevated px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-dimmed"
         >{{ $t('connectors.catalog.comingSoon') }}</span>
-        <span
+        <UTooltip
           v-if="connectionCount > 0"
-          class="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary"
-        >{{ $t('connectors.catalog.accounts', { count: connectionCount }) }}</span>
+          :content="{ side: 'top' }"
+          :ui="tooltipUi"
+          class="mb-0.5 inline-flex shrink-0"
+        >
+          <span class="inline-flex size-4 shrink-0 items-center justify-center rounded bg-primary/15 text-primary">
+            <UIcon name="i-lucide-plug" class="size-2.5" />
+          </span>
+          <template #content>
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <UIcon name="i-lucide-plug" class="size-3.5 shrink-0" />
+              <span>{{ $t('connectors.catalog.accounts', { count: connectionCount }, connectionCount) }}</span>
+            </span>
+          </template>
+        </UTooltip>
+      </div>
+      <div class="mt-0.5 flex flex-wrap items-center gap-1">
+        <UTooltip
+          v-for="trait in traitIcons"
+          :key="trait.key"
+          :content="{ side: 'top' }"
+          :ui="tooltipUi"
+        >
+          <span
+            class="inline-flex size-5 shrink-0 items-center justify-center rounded"
+            :class="CATALOG_FACET_COLORS[trait.facet].icon"
+          >
+            <UIcon :name="trait.icon" class="size-3" />
+          </span>
+          <template #content>
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <UIcon :name="trait.icon" class="size-3.5 shrink-0" />
+              <span>{{ trait.label }}</span>
+            </span>
+          </template>
+        </UTooltip>
       </div>
     </div>
 
     <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
   </button>
 </template>
+
+<style scoped>
+@property --venue-connected-border-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.venue-card--connected {
+  --venue-connected-card-bg: color-mix(in oklch, var(--ui-bg) 96%, var(--ui-primary));
+  --venue-connected-card-bg-hover: color-mix(
+    in oklch,
+    var(--ui-bg-elevated, var(--ui-bg)) 94%,
+    var(--ui-primary)
+  );
+  --venue-connected-border: conic-gradient(
+    from var(--venue-connected-border-angle),
+    transparent 0deg,
+    transparent 215deg,
+    color-mix(in oklch, var(--ui-primary) 12%, transparent) 250deg,
+    color-mix(in oklch, var(--ui-primary) 90%, white) 300deg,
+    color-mix(in oklch, var(--ui-primary) 12%, transparent) 335deg,
+    transparent 360deg
+  );
+
+  border-color: transparent;
+  background:
+    linear-gradient(var(--venue-connected-card-bg), var(--venue-connected-card-bg)) padding-box,
+    var(--venue-connected-border) border-box;
+  animation: venue-connected-border-spin 2.8s linear infinite;
+}
+
+.venue-card--connected:hover {
+  background:
+    linear-gradient(var(--venue-connected-card-bg-hover), var(--venue-connected-card-bg-hover)) padding-box,
+    var(--venue-connected-border) border-box;
+}
+
+@keyframes venue-connected-border-spin {
+  to {
+    --venue-connected-border-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .venue-card--connected {
+    animation: none;
+  }
+}
+</style>

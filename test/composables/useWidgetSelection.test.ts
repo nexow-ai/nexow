@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useWidgetSelection } from '~/composables/useWidgetSelection'
+import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 
 describe('useWidgetSelection', () => {
   beforeEach(() => useWidgetSelection().clear())

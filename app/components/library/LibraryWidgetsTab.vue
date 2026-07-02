@@ -2,7 +2,7 @@
 // The Widgets tab of the library panel: every on-canvas widget grouped by title
 // ("On canvas") plus the persisted widget library ("Saved widgets"). Reads the
 // shared stores directly; the parent only loads them when the panel opens.
-import type { LibraryEntry } from '~/utils/widgetDb'
+import type { LibraryEntry } from '~/widgets/db'
 
 const {
   activeId,

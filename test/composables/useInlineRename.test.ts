@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { useInlineRename } from '~/composables/useInlineRename'
+import { useInlineRename } from '~/composables/ui-chrome/useInlineRename'
 
 describe('useInlineRename', () => {
   it('starts editing seeded with the current value', () => {

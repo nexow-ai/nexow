@@ -1,0 +1,162 @@
+// "Download image" plumbing. A widget renders inside an opaque-origin
+// `sandbox="allow-scripts"` iframe, so the host can't read its DOM — only the
+// iframe itself can rasterize its content (see sandbox.ts `capture()`). Each live
+// WidgetRuntime registers a capture fn here; the host asks for a PNG over the
+// bridge and either downloads it directly (single widget / active Join tab) or
+// composites several onto a canvas (frozen Group / Mosaic) using the members'
+// real on-screen rects, so the download mirrors the layout exactly — zoom included
+// (the runtime bakes devicePixelRatio × its own zoom into the capture).
+
+export interface WidgetCaptureResult {
+  dataUrl: string
+  width: number
+  height: number
+}
+
+interface CaptureEntry {
+  capture: (opts?: { backgroundColor?: string }) => Promise<WidgetCaptureResult>
+  iframe: () => HTMLIFrameElement | null
+}
+
+// Module-level registry, shared across every caller (mirrors useWidgetFocus).
+const registry = new Map<string, CaptureEntry>()
+
+/** True when a CSS color string is fully transparent (or unset). */
+function isTransparent(color: string): boolean {
+  if (!color) return true
+  const c = color.replace(/\s+/g, '')
+  return c === 'transparent' || c === 'rgba(0,0,0,0)' || /,0\)$/.test(c)
+}
+
+/** The page's opaque background — a safe, on-theme backdrop for the PNG. */
+function pageBackground(): string {
+  if (typeof document === 'undefined') return '#ffffff'
+  const bg = getComputedStyle(document.body).backgroundColor
+  return isTransparent(bg) ? '#ffffff' : bg
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('Failed to decode captured image'))
+    img.src = src
+  })
+}
+
+/** Save a data URL to disk as `<name>.png`. */
+function saveUrl(url: string, filename: string) {
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
+/** Turn a widget/group title into a safe PNG filename. */
+function toFilename(title: string | undefined): string {
+  const base = (title ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
+  return `${base || 'widget'}.png`
+}
+
+export function useWidgetCapture() {
+  function register(widgetId: string, entry: CaptureEntry) {
+    registry.set(widgetId, entry)
+  }
+
+  // Only drop the entry if it's still the one being unregistered — a fast
+  // remount can register the replacement before the old instance tears down.
+  function unregister(widgetId: string, entry?: CaptureEntry) {
+    if (!entry || registry.get(widgetId) === entry) registry.delete(widgetId)
+  }
+
+  /** Whether this widget currently has a live, capturable runtime. */
+  function isCapturable(widgetId: string): boolean {
+    return registry.has(widgetId)
+  }
+
+  function captureWidget(widgetId: string, opts?: { backgroundColor?: string }): Promise<WidgetCaptureResult> {
+    const entry = registry.get(widgetId)
+    if (!entry) return Promise.reject(new Error(`Widget ${widgetId} is not running`))
+    return entry.capture(opts)
+  }
+
+  /** Capture one widget and download it (single widget or the active Join tab). */
+  async function downloadWidget(widget: { id: string; title?: string }) {
+    const { dataUrl } = await captureWidget(widget.id, { backgroundColor: pageBackground() })
+    if (!dataUrl) throw new Error('Empty capture')
+    saveUrl(dataUrl, toFilename(widget.title))
+  }
+
+  // Composite several members onto one canvas, placed by their live on-screen
+  // rects relative to `container` (the group body). Reading real rects — rather
+  // than recomputing from stored fractions — means header height, tile padding
+  // and any layout quirk are reproduced for free. Members capture transparent so
+  // the container's fill shows through the tile gaps, matching the screen.
+  async function downloadComposite(opts: {
+    container: HTMLElement
+    memberIds: string[]
+    title?: string
+  }): Promise<void> {
+    const rect0 = opts.container.getBoundingClientRect()
+    const dpr = window.devicePixelRatio || 1
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(rect0.width * dpr))
+    canvas.height = Math.max(1, Math.round(rect0.height * dpr))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas unavailable')
+
+    // Opaque page base, then the container's own (often translucent) surface tint.
+    ctx.fillStyle = pageBackground()
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    const tint = getComputedStyle(opts.container).backgroundColor
+    if (!isTransparent(tint)) {
+      ctx.fillStyle = tint
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+
+    // Snapshot each member's rect up front, then capture all in parallel.
+    const shots = await Promise.all(
+      opts.memberIds.map(async (id) => {
+        const entry = registry.get(id)
+        const iframe = entry?.iframe()
+        if (!entry || !iframe) return null
+        const r = iframe.getBoundingClientRect()
+        try {
+          const shot = await entry.capture()
+          return { shot, r }
+        } catch {
+          return null
+        }
+      })
+    )
+
+    let drew = false
+    for (const s of shots) {
+      if (!s || !s.shot.dataUrl) continue
+      const img = await loadImage(s.shot.dataUrl)
+      ctx.drawImage(
+        img,
+        (s.r.left - rect0.left) * dpr,
+        (s.r.top - rect0.top) * dpr,
+        s.r.width * dpr,
+        s.r.height * dpr
+      )
+      drew = true
+    }
+    if (!drew) throw new Error('No capturable members')
+
+    const url = await new Promise<string>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(URL.createObjectURL(blob))
+        else reject(new Error('Failed to encode image'))
+      }, 'image/png')
+    })
+    saveUrl(url, toFilename(opts.title))
+    // The anchor has already fired synchronously; free the blob next tick.
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+
+  return { register, unregister, isCapturable, captureWidget, downloadWidget, downloadComposite }
+}

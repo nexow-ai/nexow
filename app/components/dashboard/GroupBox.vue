@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Group, Widget } from '~/composables/useDashboards'
-import { useDashboards } from '~/composables/useDashboards'
-import { useWidgetDrag } from '~/composables/useWidgetDrag'
-import { useWidgetView } from '~/composables/useWidgetView'
+import type { Group, Widget } from '~/composables/widgets/useDashboards'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
 
@@ -132,6 +134,31 @@ function showGroupMenuAt(p: { x: number; y: number }) {
 
 const isJoin = computed(() => props.group.layout === 'tabs' || props.group.layout === 'mosaic')
 
+// "Download image". A Join in tabs mode exports only the active tab; a frozen
+// Group or a Mosaic composites every member onto one canvas, laid out from the
+// members' live rects inside the body (bodyEl). Each capture runs inside its own
+// sandboxed iframe — see useWidgetCapture.
+const capture = useWidgetCapture()
+const bodyEl = ref<HTMLElement>()
+async function downloadImage() {
+  try {
+    if (props.group.layout === 'tabs') {
+      const m = activeMember.value
+      if (!m) throw new Error('No active tab')
+      await capture.downloadWidget({ id: m.id, title: props.group.title || m.title })
+    } else {
+      if (!bodyEl.value) throw new Error('Group body not mounted')
+      await capture.downloadComposite({
+        container: bodyEl.value,
+        memberIds: props.members.map((m) => m.id),
+        title: props.group.title
+      })
+    }
+  } catch {
+    notify({ level: 'error', title: t('widget.downloadImageError') })
+  }
+}
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
@@ -153,6 +180,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       label: props.group.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.group.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       onSelect: () => toggleGroupHeader(props.group.id, props.dashboardId)
+    },
+    // Export: the active tab, or the whole Group/Mosaic composited. Disabled while
+    // every member is in prompt mode — there's nothing rendered to capture.
+    {
+      label: t('widget.downloadImage'),
+      icon: 'i-lucide-image-down',
+      disabled: allPrompt.value,
+      onSelect: downloadImage
     }
   ]
   // A locked group is read-only: no prompt editing, layout changes or ungrouping.
@@ -196,7 +231,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 <template>
   <div
     :data-group-id="group.id"
-    style="border-radius: var(--nexow-widget-radius, 0.75rem)"
+    style="border-radius: var(--ui-radius)"
     class="group/box absolute flex flex-col overflow-hidden border bg-elevated/40 shadow-sm backdrop-blur-sm"
     :class="[
       active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md',
@@ -235,7 +270,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     />
 
     <!-- Body -->
-    <div class="relative min-h-0 flex-1">
+    <div ref="bodyEl" class="relative min-h-0 flex-1">
       <!-- Tabs: only the active member is mounted/visible. -->
       <template v-if="group.layout === 'tabs'">
         <div v-if="activeMember" class="absolute inset-0 flex flex-col">

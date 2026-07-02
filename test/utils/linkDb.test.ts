@@ -7,8 +7,8 @@ import {
   getLinksForWidget,
   setLinkEnabled,
   activeLinkCode
-} from '~/utils/linkDb'
-import { deleteWidgetRecord } from '~/utils/widgetDb'
+} from '~/widgets/db/linkDb'
+import { deleteWidgetRecord } from '~/widgets/db'
 
 // Unique ids per test so the module's cached IndexedDB connection (not reset
 // between cases) never causes cross-test interference. Mirrors widgetDb.test.ts.

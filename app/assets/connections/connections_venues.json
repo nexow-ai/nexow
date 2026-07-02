@@ -1,401 +1,3184 @@
 {
   "schema": {
-    "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes × instrument_types + venue_type/access/region/connectivity) for filtering, plus connection metadata: status (available|coming_soon), logo filename, summary docs path(s), scope, and a declarative auth spec.",
+    "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes × instrument_types + venue_type/region/connectivity) for filtering, plus connection metadata: status, logos, docs, trading (bool), and a declarative auth spec.",
     "fields": {
       "status": "'available' (a registry adapter exists and it is connectable) or 'coming_soon' (browsable only).",
-      "logo": "Filename under assets/connections/logos/, or null (UI shows a monogram placeholder).",
+      "logo": "Path under assets/connections/logos/ (flat or nested), or null (UI shows a monogram placeholder).",
+      "bannerLogo": "Optional wide cover image for the venue detail header.",
+      "logoFit": "'cover' | 'contain' — how the list/avatar logo fills its tile.",
       "docs": "Path(s) under assets/connections/docs/ to a short summary doc; the first is used as the codegen brief.",
-      "scope": "'data' | 'trading' | 'both' — what a connection to this venue can do.",
-      "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool)."
+      "links": "Optional outbound links: website (detail header), apiKey (add-connection form), officialDocs (documentation header). Each has url + label.",
+      "dbType": "'sql' | 'nosql' | 'vector' — database engine class for kind=db connectors.",
+      "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool).",
+      "trading": "Whether the venue supports order execution (true) or is data-only (false)."
     }
   },
-
   "venues": [
     {
       "id": "interactive_brokers",
       "name": "Interactive Brokers",
       "venue_type": "broker",
-      "access": "both",
-      "region": ["global"],
-      "connectivity": ["rest", "fix", "websocket"],
-      "asset_classes": ["equities", "indices", "fixed_income", "fx", "commodities", "crypto", "volatility"],
-      "instrument_types": ["spot", "future", "option", "bond", "etp", "cfd"],
-      "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. TWS/Gateway socket API plus Web API and FIX.",
-      "status": "coming_soon",
-      "logo": "interactivebrokers.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "fix",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income",
+        "fx",
+        "commodities",
+        "crypto",
+        "volatility"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "option",
+        "bond",
+        "etp",
+        "cfd"
+      ],
+      "notes": "Widest multi-asset API coverage; the natural 'covers-everything' anchor connection. CFDs/FX outside US. Connects via the local Client Portal Web API gateway (run it on your machine and log in); requests reach it through the Nexow server, so self-host alongside the gateway.",
+      "status": "available",
+      "logo": "interactivebrokers/interactivebrokers-icon.png",
+      "bannerLogo": "interactivebrokers/interactivebrokers-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "interactive-brokers/INTERACTIVE_BROKERS.md"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client Portal Gateway URL",
+            "type": "text",
+            "value": "https://localhost:5000/v1/api",
+            "placeholder": "https://localhost:5000/v1/api"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.interactivebrokers.com/",
+          "label": "Interactive Brokers"
+        }
+      }
     },
     {
       "id": "alpaca",
       "name": "Alpaca",
       "venue_type": "broker",
-      "access": "both",
-      "region": ["US", "global"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["equities", "crypto"],
-      "instrument_types": ["spot", "option", "etp"],
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp"
+      ],
       "instrument_types_notes": "Index exposure only via equity ETFs (etp).",
       "notes": "API-first; best developer experience and paper-trading sandbox. US equities/options/crypto.",
       "status": "available",
-      "logo": "alpaca.png",
-      "docs": ["alpaca/ALPACA.md"],
-      "scope": "both",
+      "logo": "alpaca/alpaca-icon.png",
+      "bannerLogo": "alpaca/alpaca-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "alpaca/ALPACA.md"
+      ],
       "auth": {
         "fields": [
-          { "key": "apiKey", "label": "API key ID", "type": "password", "placeholder": "APCA-API-KEY-ID" },
-          { "key": "apiSecret", "label": "API secret key", "type": "password", "placeholder": "APCA-API-SECRET-KEY" }
+          {
+            "key": "apiKey",
+            "label": "API key ID",
+            "type": "password",
+            "placeholder": "APCA-API-KEY-ID"
+          },
+          {
+            "key": "apiSecret",
+            "label": "API secret key",
+            "type": "password",
+            "placeholder": "APCA-API-SECRET-KEY"
+          }
         ],
         "environments": [
-          { "value": "demo", "label": "Paper trading" },
-          { "value": "live", "label": "Live trading" }
+          {
+            "value": "demo",
+            "label": "Paper trading"
+          },
+          {
+            "value": "live",
+            "label": "Live trading"
+          }
         ],
         "multiAccount": false
+      },
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://alpaca.markets/",
+          "label": "Alpaca"
+        }
       }
     },
     {
       "id": "tradestation",
       "name": "TradeStation",
       "venue_type": "broker",
-      "access": "both",
-      "region": ["US"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["equities", "indices", "commodities", "crypto", "volatility"],
-      "instrument_types": ["spot", "option", "future", "etp"],
-      "notes": "Equities + listed futures + crypto.",
-      "status": "coming_soon",
-      "logo": "trade-station.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "commodities",
+        "crypto",
+        "volatility"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "future",
+        "etp"
+      ],
+      "notes": "US equities, options and listed futures (plus index/ETF products). OAuth2 v3 API with a full simulated (paper) environment — charts, balances, positions and order routing.",
+      "status": "available",
+      "logo": "tradestation/tradestation-icon.png",
+      "bannerLogo": "tradestation/tradestation-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "tradestation/TRADESTATION.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://developer.tradestation.com/",
+          "label": "Create a TradeStation API key"
+        },
+        "officialDocs": {
+          "url": "https://api.tradestation.com/docs/",
+          "label": "Official TradeStation API documentation"
+        },
+        "website": {
+          "url": "https://www.tradestation.com/",
+          "label": "TradeStation"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key (client ID)",
+            "type": "password",
+            "placeholder": "Your TradeStation API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret (client secret)",
+            "type": "password",
+            "placeholder": "Your TradeStation API secret"
+          },
+          {
+            "key": "refreshToken",
+            "label": "Refresh token",
+            "type": "password",
+            "placeholder": "OAuth refresh token (offline_access scope)"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Simulator (paper)"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
     },
     {
       "id": "oanda",
       "name": "OANDA",
       "venue_type": "broker",
-      "access": "both",
-      "region": ["global"],
-      "connectivity": ["rest", "fix", "websocket"],
-      "asset_classes": ["fx", "indices", "commodities", "fixed_income"],
-      "instrument_types": ["spot", "cfd"],
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "fix",
+        "websocket"
+      ],
+      "asset_classes": [
+        "fx",
+        "indices",
+        "commodities",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "cfd"
+      ],
       "notes": "FX spot plus CFDs on indices/commodities/bonds. High rate limits; strong for FX quants.",
       "status": "available",
-      "logo": "oanda.png",
-      "docs": ["oanda/OANDA.md"],
-      "scope": "both",
+      "logo": "oanda/oanda-icon.png",
+      "bannerLogo": "oanda/oanda-logo.png",
+      "logoFit": "cover",
+      "docs": [
+        "oanda/OANDA.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.oanda.com/account/tpa/personal_token",
+          "label": "Get your API token"
+        },
+        "officialDocs": {
+          "url": "https://developer.oanda.com/rest-live-v20/introduction/",
+          "label": "Official OANDA v20 documentation"
+        },
+        "website": {
+          "url": "https://www.oanda.com/",
+          "label": "OANDA"
+        }
+      },
       "auth": {
         "fields": [
-          { "key": "apiKey", "label": "API token", "type": "password", "placeholder": "Paste your OANDA v20 API token" }
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your OANDA v20 API token"
+          }
         ],
         "environments": [
-          { "value": "demo", "label": "Practice (fxpractice)" },
-          { "value": "live", "label": "Live (fxtrade)" }
+          {
+            "value": "demo",
+            "label": "Practice (fxpractice)"
+          },
+          {
+            "value": "live",
+            "label": "Live (fxtrade)"
+          }
         ],
         "multiAccount": true
-      }
+      },
+      "trading": true
     },
     {
       "id": "fxcm",
       "name": "FXCM",
       "venue_type": "broker",
-      "access": "both",
-      "region": ["global"],
-      "connectivity": ["rest", "websocket", "fix"],
-      "asset_classes": ["fx", "indices", "commodities"],
-      "instrument_types": ["spot", "cfd"],
-      "notes": "Retail FX/CFD broker with REST and FIX APIs. Covers major/minor/exotic FX pairs plus index and commodity CFDs.",
-      "status": "coming_soon",
-      "logo": "fxcm.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "fx",
+        "indices",
+        "commodities"
+      ],
+      "instrument_types": [
+        "spot",
+        "cfd"
+      ],
+      "notes": "Retail FX/CFD broker with REST and FIX APIs. Covers major/minor/exotic FX pairs plus index and commodity CFDs. REST auth uses a persistent access token from Trading Station Web.",
+      "status": "available",
+      "logo": "fxcm/fxcm-icon.jpeg",
+      "bannerLogo": "fxcm/fxcm-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "fxcm/FXCM.md"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Access token",
+            "type": "password",
+            "placeholder": "Trading Station Web access token"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo (api-demo)"
+          },
+          {
+            "value": "live",
+            "label": "Live (api)"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.fxcm.com/",
+          "label": "FXCM"
+        }
+      }
     },
     {
       "id": "lmax",
       "name": "LMAX Exchange",
       "venue_type": "exchange",
-      "access": "both",
-      "region": ["global"],
-      "connectivity": ["rest", "fix", "websocket"],
-      "asset_classes": ["fx", "indices", "commodities", "crypto"],
-      "instrument_types": ["spot", "cfd"],
-      "notes": "Institutional-grade FX ECN with transparent order book. Low-latency execution favored by algo and HFT traders.",
-      "status": "coming_soon",
-      "logo": "lmax.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "fx",
+        "commodities",
+        "indices"
+      ],
+      "instrument_types": [
+        "spot",
+        "cfd"
+      ],
+      "notes": "Institutional-grade FX ECN with a transparent order book. Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
+      "status": "available",
+      "logo": "lmax/lmax-icon.png",
+      "bannerLogo": "lmax/lmax-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "lmax/LMAX.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://docs.lmax.com/account-api/",
+          "label": "Create an LMAX API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.lmax.com/public-data-api/",
+          "label": "LMAX Public Data API documentation"
+        },
+        "website": {
+          "url": "https://www.lmax.com/",
+          "label": "LMAX Exchange"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key (client key id)",
+            "type": "password",
+            "placeholder": "LMAX Account API client key id"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "LMAX Account API secret (base64)"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo (london-demo)"
+          },
+          {
+            "value": "live",
+            "label": "Live (london)"
+          }
+        ],
+        "multiAccount": false
+      },
+      "trading": true
+    },
+    {
+      "id": "lmax_digital",
+      "name": "LMAX Digital",
+      "venue_type": "exchange",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot"
+      ],
+      "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
+      "status": "available",
+      "logo": "lmaxdigital/lmaxdigital-icon.jpg",
+      "bannerLogo": "lmaxdigital/lmaxdigital-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "lmax-digital/LMAX_DIGITAL.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://docs.lmax.com/account-api/",
+          "label": "Create an LMAX API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.lmax.com/public-data-api/",
+          "label": "LMAX Public Data API documentation"
+        },
+        "website": {
+          "url": "https://www.lmax.com/",
+          "label": "LMAX Digital"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key (client key id)",
+            "type": "password",
+            "placeholder": "LMAX Account API client key id"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "LMAX Account API secret (base64)"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo (digital-uat)"
+          },
+          {
+            "value": "live",
+            "label": "Live (london-digital)"
+          }
+        ],
+        "multiAccount": false
+      },
+      "trading": true
     },
     {
       "id": "rithmic",
       "name": "Rithmic",
       "venue_type": "broker",
-      "access": "both",
-      "region": ["US", "global"],
-      "connectivity": ["rest", "fix"],
-      "asset_classes": ["commodities", "indices", "fixed_income", "fx", "volatility"],
-      "instrument_types": ["future", "option"],
-      "notes": "Low-latency futures execution and market data infrastructure. Used by prop firms and active futures traders via R | API.",
-      "status": "coming_soon",
-      "logo": "rithmic.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "commodities",
+        "indices",
+        "fixed_income",
+        "fx",
+        "volatility"
+      ],
+      "instrument_types": [
+        "future"
+      ],
+      "notes": "Low-latency futures execution and market data used by prop firms (Apex, TopstepTrader) and active futures traders. Connects over the R | Protocol API — Protocol Buffers over a secure WebSocket, routed through the Nexow server (Rithmic has no REST API). Historical candles, account, positions and trading; symbols are a futures root (ES) or dated contract (ESM5.CME). Needs a Rithmic-approved app and credentials; the test gateway carries no historical data.",
+      "status": "available",
+      "logo": "rithmic/rithmic-icon.jpg",
+      "bannerLogo": "rithmic/rithmic-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "rithmic/RITHMIC.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.rithmic.com/apis",
+          "label": "Request Rithmic API access"
+        },
+        "officialDocs": {
+          "url": "https://www.rithmic.com/products/api-suite",
+          "label": "Rithmic API suite"
+        },
+        "website": {
+          "url": "https://www.rithmic.com/",
+          "label": "Rithmic"
+        }
+      },
+      "auth": {
+        "multiAccount": true,
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "Rithmic login username"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Rithmic password"
+          },
+          {
+            "key": "system",
+            "label": "System name",
+            "type": "text",
+            "value": "Rithmic Test",
+            "placeholder": "e.g. Rithmic Paper Trading, Apex, TopstepTrader"
+          },
+          {
+            "key": "gateway",
+            "label": "Gateway URL",
+            "type": "text",
+            "value": "wss://rituz00100.rithmic.com:443",
+            "placeholder": "wss://<gateway>.rithmic.com:443"
+          },
+          {
+            "key": "appName",
+            "label": "App name",
+            "type": "text",
+            "placeholder": "Your Rithmic-approved app name"
+          },
+          {
+            "key": "appVersion",
+            "label": "App version",
+            "type": "text",
+            "value": "1.0.0.0",
+            "optional": true
+          }
+        ]
+      },
+      "trading": true
     },
     {
       "id": "coinbase",
-      "name": "Coinbase (Advanced Trade)",
+      "name": "Coinbase",
       "venue_type": "exchange",
-      "access": "both",
-      "region": ["US", "global"],
-      "connectivity": ["rest", "websocket", "fix"],
-      "asset_classes": ["crypto"],
-      "instrument_types": ["spot"],
-      "notes": "US-regulated spot crypto.",
-      "status": "coming_soon",
-      "logo": "coinbase.svg",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot"
+      ],
+      "notes": "US-regulated spot crypto. CDP API key (key name + EC private key); live only — no sandbox.",
+      "status": "available",
+      "logo": "coinbase/coinbase-icon.jpeg",
+      "bannerLogo": "coinbase/coinbase-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "coinbase/COINBASE.md"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key name",
+            "type": "password",
+            "placeholder": "organizations/{org}/apiKeys/{key}"
+          },
+          {
+            "key": "apiSecret",
+            "label": "Private key (PEM)",
+            "type": "password",
+            "placeholder": "-----BEGIN EC PRIVATE KEY-----"
+          }
+        ],
+        "multiAccount": false
+      },
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.coinbase.com/",
+          "label": "Coinbase"
+        }
+      }
     },
     {
       "id": "kraken",
       "name": "Kraken",
       "venue_type": "exchange",
-      "access": "both",
-      "region": ["global"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["crypto"],
-      "instrument_types": ["spot", "future", "perpetual"],
-      "notes": "Spot plus Kraken Futures (dated + perpetual).",
-      "status": "coming_soon",
-      "logo": "kraken.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "perpetual",
+        "future"
+      ],
+      "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys — one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
+      "status": "available",
+      "logo": "kraken/kraken-icon.webp",
+      "bannerLogo": "kraken/kraken-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "kraken/KRAKEN.md",
+        "kraken/futures/KRAKEN_FUTURES.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.kraken.com/u/security/api",
+          "label": "Create a spot API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.kraken.com/api/",
+          "label": "Official Kraken API documentation"
+        },
+        "website": {
+          "url": "https://www.kraken.com/",
+          "label": "Kraken"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Spot API key",
+            "type": "password",
+            "optional": true,
+            "placeholder": "Kraken spot API key (for spot account/trading)"
+          },
+          {
+            "key": "secret",
+            "label": "Spot private key",
+            "type": "password",
+            "optional": true,
+            "placeholder": "The spot API key's private (secret) key"
+          },
+          {
+            "key": "futuresApiKey",
+            "label": "Futures API key",
+            "type": "password",
+            "optional": true,
+            "placeholder": "Kraken Futures API key (for futures account/trading)"
+          },
+          {
+            "key": "futuresSecret",
+            "label": "Futures private key",
+            "type": "password",
+            "optional": true,
+            "placeholder": "The Futures API key's private (secret) key"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Futures demo"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
     },
     {
       "id": "binance",
       "name": "Binance",
       "venue_type": "exchange",
-      "access": "both",
-      "region": ["global_ex_us"],
-      "connectivity": ["rest", "websocket", "fix"],
-      "asset_classes": ["crypto"],
-      "instrument_types": ["spot", "perpetual", "future", "option"],
+      "region": [
+        "global_ex_us"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "perpetual",
+        "future",
+        "option"
+      ],
       "notes": "Deepest crypto liquidity. US users restricted; treat region carefully in the filter. Public spot market data is keyless; trading (Spot + USD-M Futures) needs an API key, with a full Testnet demo.",
       "status": "available",
-      "logo": "binance-use.png",
-      "docs": ["binance/BINANCE.md"],
-      "scope": "both",
+      "logo": "binance/binance-icon.png",
+      "bannerLogo": "binance/binance-banner.jpeg",
+      "logoFit": "cover",
+      "docs": [
+        "binance/BINANCE.md"
+      ],
       "auth": {
         "fields": [
-          { "key": "apiKey", "label": "API key", "type": "password", "placeholder": "Spot key (or your live key for both markets)" },
-          { "key": "secret", "label": "Secret key", "type": "password", "placeholder": "Secret for the API key above" },
-          { "key": "futuresApiKey", "label": "Futures API key (optional)", "type": "password", "optional": true, "placeholder": "Only if USD-M uses a separate key (e.g. testnet)" },
-          { "key": "futuresSecret", "label": "Futures secret (optional)", "type": "password", "optional": true, "placeholder": "Secret for the futures key" }
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Spot key (or your live key for both markets)"
+          },
+          {
+            "key": "secret",
+            "label": "Secret key",
+            "type": "password",
+            "placeholder": "Secret for the API key above"
+          },
+          {
+            "key": "futuresApiKey",
+            "label": "Futures API key (optional)",
+            "type": "password",
+            "optional": true,
+            "placeholder": "Only if USD-M uses a separate key (e.g. testnet)"
+          },
+          {
+            "key": "futuresSecret",
+            "label": "Futures secret (optional)",
+            "type": "password",
+            "optional": true,
+            "placeholder": "Secret for the futures key"
+          }
         ],
         "environments": [
-          { "value": "demo", "label": "Testnet (demo)" },
-          { "value": "live", "label": "Live" }
+          {
+            "value": "demo",
+            "label": "Testnet (demo)"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
         ],
         "multiAccount": true
+      },
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.binance.com/",
+          "label": "Binance"
+        }
       }
     },
     {
       "id": "bitmex",
       "name": "BitMEX",
       "venue_type": "exchange",
-      "access": "both",
-      "region": ["global_ex_us"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["crypto"],
-      "instrument_types": ["spot", "perpetual", "future"],
-      "notes": "Pioneer crypto derivatives exchange. Perpetual swaps and dated futures on BTC/ETH and altcoins.",
-      "status": "coming_soon",
-      "logo": "bitmex.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "global_ex_us"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "perpetual",
+        "future"
+      ],
+      "notes": "Pioneer crypto derivatives exchange. Perpetual swaps and dated futures on BTC/ETH and altcoins (Bitcoin is XBT). Public market data is keyless; trading needs an API key, with a full Testnet demo.",
+      "status": "available",
+      "logo": "bitmex/bitmex-icon.png",
+      "bannerLogo": "bitmex/bitmex-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "bitmex/BITMEX.md"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "BitMEX API key ID"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Secret for the API key above"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Testnet (demo)"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": false
+      },
+      "trading": true,
+      "links": {
+        "website": {
+          "url": "https://www.bitmex.com/",
+          "label": "BitMEX"
+        }
+      }
     },
     {
       "id": "deribit",
       "name": "Deribit",
       "venue_type": "exchange",
-      "access": "both",
-      "region": ["global_ex_us"],
-      "connectivity": ["rest", "websocket", "fix"],
-      "asset_classes": ["crypto"],
-      "instrument_types": ["option", "perpetual", "future"],
-      "notes": "Dominant venue for crypto options; key for derivatives/vol quants.",
-      "status": "coming_soon",
-      "logo": "deribit.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "global_ex_us"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "option",
+        "perpetual",
+        "future"
+      ],
+      "notes": "Dominant venue for crypto options; key for derivatives/vol quants. Public market data is keyless; account data and trading use an OAuth2 API key (client id + secret), with a full Testnet demo.",
+      "status": "available",
+      "logo": "deribit/deribit-icon.png",
+      "bannerLogo": "deribit/deribit-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "deribit/DERIBIT.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.deribit.com/account/BTC/API",
+          "label": "Create an API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.deribit.com/",
+          "label": "Official Deribit API v2 documentation"
+        },
+        "website": {
+          "url": "https://www.deribit.com/",
+          "label": "Deribit"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "password",
+            "placeholder": "Deribit API client id"
+          },
+          {
+            "key": "secret",
+            "label": "Client secret",
+            "type": "password",
+            "placeholder": "Secret for the client id above"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Testnet (demo)"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
     },
     {
       "id": "kalshi",
       "name": "Kalshi",
       "venue_type": "prediction_exchange",
-      "access": "both",
-      "region": ["US"],
-      "connectivity": ["rest", "websocket", "fix"],
-      "asset_classes": ["prediction_markets", "crypto"],
-      "instrument_types": ["event_contract", "perpetual"],
-      "notes": "CFTC-regulated. Event contracts via REST/WS/FIX; recently added margin perpetual futures. FIX 4.4 eases integration for firms with existing infra.",
-      "status": "coming_soon",
-      "logo": "kalshi.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "fix"
+      ],
+      "asset_classes": [
+        "prediction_markets",
+        "crypto"
+      ],
+      "instrument_types": [
+        "event_contract",
+        "perpetual"
+      ],
+      "notes": "CFTC-regulated event-contract exchange. Binary YES/NO markets priced in cents (the implied probability). Public market data — markets and candlesticks — is keyless; account and trading need an API key id plus its RSA private key. Live updates are polled off the candlesticks endpoint. Every call routes through the Nexow server (Kalshi's REST has no CORS and signs each private call with your RSA key). Has a demo (mock-funds) environment with its own account.",
+      "status": "available",
+      "logo": "kalshi/kalshi-icon.png",
+      "bannerLogo": "kalshi/kalshi-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "kalshi/KALSHI.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://kalshi.com/account/profile",
+          "label": "Create a Kalshi API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.kalshi.com/",
+          "label": "Official Kalshi API documentation"
+        },
+        "website": {
+          "url": "https://kalshi.com/",
+          "label": "Kalshi"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key id",
+            "type": "password",
+            "placeholder": "Kalshi API key id (UUID)"
+          },
+          {
+            "key": "secret",
+            "label": "RSA private key",
+            "type": "password",
+            "placeholder": "-----BEGIN RSA PRIVATE KEY----- … (PEM)"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo (mock funds)"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": false
+      },
+      "trading": true
     },
     {
       "id": "polymarket",
       "name": "Polymarket",
       "venue_type": "dex",
-      "access": "both",
-      "region": ["on_chain", "global_ex_us"],
-      "connectivity": ["rest", "websocket", "on_chain"],
-      "asset_classes": ["prediction_markets"],
-      "instrument_types": ["event_contract"],
-      "notes": "On-chain CLOB (Polygon). Largest prediction volume. WebSocket order/market channels; US access restricted.",
-      "status": "coming_soon",
-      "logo": "polymarket.png",
-      "docs": [],
-      "scope": "both",
-      "auth": { "fields": [] }
+      "region": [
+        "on_chain",
+        "global_ex_us"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "on_chain"
+      ],
+      "asset_classes": [
+        "prediction_markets"
+      ],
+      "instrument_types": [
+        "event_contract"
+      ],
+      "notes": "On-chain CLOB on Polygon — the largest prediction market by volume. Each market is a binary YES/NO outcome priced 0–1 (the implied probability). Public market data — price history and order book — is keyless and called straight from your browser (no key, no Nexow server). Add a public wallet address for a read-only portfolio view (positions, value, P&L). Order placement is not supported here: Polymarket orders are signed on-chain with your wallet's private key and need USDC/CTF allowances, so trade with Polymarket's own client. US access restricted.",
+      "status": "available",
+      "logo": "polymarket/polymarket-icon.png",
+      "bannerLogo": "polymarket/polymarket-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "polymarket/POLYMARKET.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://polymarket.com/",
+          "label": "Find your Polymarket wallet address"
+        },
+        "officialDocs": {
+          "url": "https://docs.polymarket.com/",
+          "label": "Polymarket API documentation"
+        },
+        "website": {
+          "url": "https://polymarket.com/",
+          "label": "Polymarket"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, for read-only positions & value"
+          }
+        ]
+      },
+      "trading": false
     },
     {
       "id": "alpha_vantage",
       "name": "Alpha Vantage",
       "venue_type": "data_provider",
-      "access": "market_data",
-      "region": ["US", "global"],
-      "connectivity": ["rest"],
-      "asset_classes": ["equities", "fx", "crypto", "commodities"],
-      "instrument_types": ["spot", "etp"],
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "fx",
+        "crypto",
+        "commodities"
+      ],
+      "instrument_types": [
+        "spot",
+        "etp"
+      ],
       "notes": "Free-tier market data API covering stocks, forex, crypto, and commodities. Good for prototyping and lightweight backtesting.",
       "status": "available",
-      "logo": "alpha-vantage.png",
-      "docs": ["alpha-vantage/ALPHA_VANTAGE.md"],
-      "scope": "data",
+      "logo": "alphavantage/alphavantage-icon.jpg",
+      "bannerLogo": "alphavantage/alphavantage-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "alpha-vantage/ALPHA_VANTAGE.md"
+      ],
       "auth": {
         "fields": [
-          { "key": "apiKey", "label": "API Key", "type": "password", "placeholder": "Paste your Alpha Vantage API key" }
+          {
+            "key": "apiKey",
+            "label": "API Key",
+            "type": "password",
+            "placeholder": "Paste your Alpha Vantage API key"
+          }
         ]
+      },
+      "trading": false,
+      "links": {
+        "website": {
+          "url": "https://www.alphavantage.co/",
+          "label": "Alpha Vantage"
+        }
       }
     },
     {
       "id": "polygon_io",
       "name": "Polygon.io",
       "venue_type": "data_provider",
-      "access": "market_data",
-      "region": ["US", "global"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["equities", "indices", "fx", "crypto"],
-      "instrument_types": ["spot", "option", "etp"],
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp"
+      ],
       "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds.",
-      "status": "coming_soon",
-      "logo": "polygon.png",
-      "docs": [],
-      "scope": "data",
-      "auth": { "fields": [] }
+      "status": "available",
+      "logo": "polygon/polygon-icon.jpg",
+      "bannerLogo": "polygon/polygon-banner.jpeg",
+      "logoFit": "cover",
+      "docs": [
+        "polygon/POLYGON.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://polygon.io/dashboard/api-keys",
+          "label": "Create a Polygon.io API key"
+        },
+        "officialDocs": {
+          "url": "https://polygon.io/docs/rest/quickstart",
+          "label": "Official Polygon.io API documentation"
+        },
+        "website": {
+          "url": "https://polygon.io/",
+          "label": "Polygon.io"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API Key",
+            "type": "password",
+            "placeholder": "Paste your Polygon.io API key"
+          }
+        ]
+      },
+      "trading": false
     },
     {
       "id": "iqfeed",
       "name": "IQFeed (DTN)",
       "venue_type": "data_provider",
-      "access": "market_data",
-      "region": ["US"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["equities", "indices", "commodities", "fx"],
-      "instrument_types": ["spot", "future", "option", "etp"],
-      "notes": "Low-latency streaming and historical market data for US equities, futures, and options. Popular with active day traders and algo developers.",
-      "status": "coming_soon",
-      "logo": "iqfeed.png",
-      "docs": [],
-      "scope": "data",
-      "auth": { "fields": [] }
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "socket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "commodities",
+        "fx"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "option",
+        "etp"
+      ],
+      "notes": "Low-latency historical market data for US equities, futures, and options. Popular with active day traders and algo developers. Connects via the local IQConnect client (run it on your machine and log in); requests reach it through the Nexow server, so self-host alongside IQConnect.",
+      "status": "available",
+      "logo": "iqfeed/iqfeed-icon.png",
+      "bannerLogo": "iqfeed/iqfeed-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "iqfeed/IQFEED.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "http://www.iqfeed.net/dev/main.cfm",
+          "label": "IQFeed developer docs"
+        },
+        "website": {
+          "url": "https://www.iqfeed.net/",
+          "label": "IQFeed (DTN)"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "IQConnect host",
+            "type": "text",
+            "value": "127.0.0.1",
+            "placeholder": "127.0.0.1"
+          },
+          {
+            "key": "port",
+            "label": "Lookup port",
+            "type": "text",
+            "value": "9100",
+            "placeholder": "9100",
+            "optional": true
+          }
+        ]
+      },
+      "trading": false
     },
     {
       "id": "intrinio",
       "name": "Intrinio",
       "venue_type": "data_provider",
-      "access": "market_data",
-      "region": ["US"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["equities", "indices"],
-      "instrument_types": ["spot", "option", "etp"],
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp"
+      ],
       "notes": "Financial data API with fundamentals, real-time/delayed prices, and options data. Good for building screeners and analytics.",
-      "status": "coming_soon",
-      "logo": "intrinio.png",
-      "docs": [],
-      "scope": "data",
-      "auth": { "fields": [] }
+      "status": "available",
+      "logo": "intrinio/intrinio-icon.jpeg",
+      "bannerLogo": "intrinio/intrinio-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "intrinio/INTRINIO.md"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API Key",
+            "type": "password",
+            "placeholder": "Paste your Intrinio API key"
+          }
+        ]
+      },
+      "trading": false,
+      "links": {
+        "website": {
+          "url": "https://intrinio.com/",
+          "label": "Intrinio"
+        }
+      }
     },
     {
       "id": "trading_economics",
       "name": "Trading Economics",
       "venue_type": "data_provider",
-      "access": "market_data",
-      "region": ["global"],
-      "connectivity": ["rest", "websocket"],
-      "asset_classes": ["equities", "indices", "fx", "commodities", "fixed_income"],
-      "instrument_types": ["spot", "future", "bond"],
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "commodities",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "bond"
+      ],
       "notes": "Global macro and financial data API — economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
-      "status": "coming_soon",
-      "logo": "trading-economics.jpeg",
-      "docs": [],
-      "scope": "data",
-      "auth": { "fields": [] }
+      "status": "available",
+      "logo": "tradingeconomics/tradingeconomics-icon.png",
+      "bannerLogo": "tradingeconomics/tradingeconomics-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "trading-economics/TRADING-ECONOMICS.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://tradingeconomics.com/api/",
+          "label": "Get a Trading Economics API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.tradingeconomics.com/",
+          "label": "Official Trading Economics API documentation"
+        },
+        "website": {
+          "url": "https://tradingeconomics.com/",
+          "label": "Trading Economics"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API Key",
+            "type": "password",
+            "placeholder": "Paste your Trading Economics API key (client:secret)"
+          }
+        ]
+      },
+      "trading": false
     },
-
     {
       "id": "postgres",
       "name": "PostgreSQL",
       "kind": "db",
+      "dbType": "sql",
       "venue_type": "database",
-      "region": ["global"],
-      "connectivity": ["sql"],
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql"
+      ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Relational SQL database — persist signals, store backtest results, or query your own tables from a widget.",
-      "status": "coming_soon",
-      "logo": "postgres.png",
-      "docs": [],
-      "auth": { "fields": [] }
+      "notes": "Relational SQL database — read your own signals, backtest results, or tables from a widget. Read-only.",
+      "status": "available",
+      "logo": "postgres/postgres-icon.png",
+      "bannerLogo": "postgres/postgres-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "postgres/POSTGRES.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.postgresql.org/docs/current/",
+          "label": "PostgreSQL documentation"
+        },
+        "website": {
+          "url": "https://www.postgresql.org/",
+          "label": "PostgreSQL"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "host",
+            "label": "Host",
+            "type": "text",
+            "placeholder": "localhost",
+            "value": "localhost"
+          },
+          {
+            "key": "port",
+            "label": "Port",
+            "type": "text",
+            "placeholder": "5432",
+            "value": "5432"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "postgres"
+          },
+          {
+            "key": "user",
+            "label": "User",
+            "type": "text",
+            "placeholder": "postgres",
+            "value": "postgres"
+          },
+          {
+            "key": "sslmode",
+            "label": "SSL mode",
+            "type": "select",
+            "value": "disable",
+            "options": [
+              {
+                "label": "Disable (local)",
+                "value": "disable"
+              },
+              {
+                "label": "Require (cloud)",
+                "value": "require"
+              },
+              {
+                "label": "Verify full",
+                "value": "verify-full"
+              }
+            ]
+          },
+          {
+            "key": "apiKey",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Database password"
+          }
+        ]
+      }
     },
     {
       "id": "clickhouse",
       "name": "ClickHouse",
       "kind": "db",
+      "dbType": "sql",
       "venue_type": "database",
-      "region": ["global"],
-      "connectivity": ["sql"],
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql"
+      ],
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Columnar OLAP database — store and query large tick/bar history at speed.",
-      "status": "coming_soon",
-      "logo": "clickhouse.svg",
-      "docs": [],
-      "auth": { "fields": [] }
+      "status": "available",
+      "logo": "clickhouse/clickhouse-icon.jpeg",
+      "bannerLogo": "clickhouse/clickhouse-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "clickhouse/CLICKHOUSE.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://clickhouse.com/docs/en/interfaces/http",
+          "label": "ClickHouse HTTP interface"
+        },
+        "website": {
+          "url": "https://clickhouse.com/",
+          "label": "ClickHouse"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "HTTP endpoint",
+            "type": "text",
+            "placeholder": "https://your-instance.clickhouse.cloud:8443"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "default",
+            "value": "default",
+            "optional": true
+          },
+          {
+            "key": "username",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "default",
+            "value": "default"
+          },
+          {
+            "key": "apiKey",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Database password"
+          }
+        ]
+      }
     },
     {
       "id": "qdrant",
       "name": "Qdrant",
       "kind": "db",
+      "dbType": "vector",
       "venue_type": "database",
-      "region": ["global"],
-      "connectivity": ["driver"],
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Vector database — store embeddings for similarity search and AI-driven features.",
+      "notes": "Vector database — store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
+      "status": "available",
+      "logo": "qdrant/qdrant-icon.png",
+      "bannerLogo": "qdrant/qdrant-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "qdrant/QDRANT.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://cloud.qdrant.io/",
+          "label": "Get a Qdrant Cloud API key"
+        },
+        "officialDocs": {
+          "url": "https://qdrant.tech/documentation/",
+          "label": "Qdrant documentation"
+        },
+        "website": {
+          "url": "https://qdrant.tech/",
+          "label": "Qdrant"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "URL",
+            "type": "text",
+            "placeholder": "http://localhost:6333",
+            "value": "http://localhost:6333"
+          },
+          {
+            "key": "secret",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Qdrant Cloud API key (leave blank for local)",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "charles_schwab",
+      "name": "Charles Schwab",
+      "venue_type": "broker",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp",
+        "bond"
+      ],
+      "notes": "US brokerage API for Schwab accounts, including market data and order workflows through the Schwab developer platform.",
       "status": "coming_soon",
-      "logo": "qdrant.svg",
+      "logo": "charles_schwab/charles_schwab-icon.png",
+      "bannerLogo": "charles_schwab/charles_schwab-banner.jpg",
+      "logoFit": "cover",
       "docs": [],
-      "auth": { "fields": [] }
+      "links": {
+        "apiKey": {
+          "url": "https://developer.schwab.com/",
+          "label": "Create a Schwab developer app"
+        },
+        "officialDocs": {
+          "url": "https://developer.schwab.com/",
+          "label": "Schwab developer documentation"
+        },
+        "website": {
+          "url": "https://www.schwab.com/",
+          "label": "Charles Schwab"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "App key",
+            "type": "password",
+            "placeholder": "Schwab app key"
+          },
+          {
+            "key": "secret",
+            "label": "App secret",
+            "type": "password",
+            "placeholder": "Schwab app secret"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "tastytrade",
+      "name": "tastytrade",
+      "venue_type": "broker",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "commodities"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "future",
+        "etp"
+      ],
+      "notes": "Options-first brokerage API with market data, account state, and order routing for active derivatives workflows.",
+      "status": "coming_soon",
+      "logo": "tastytrade/tastytrade-icon.png",
+      "bannerLogo": "tastytrade/tastytrade-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://developer.tastytrade.com/",
+          "label": "tastytrade developer documentation"
+        },
+        "website": {
+          "url": "https://tastytrade.com/",
+          "label": "tastytrade"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "tastytrade username"
+          },
+          {
+            "key": "secret",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "tastytrade password"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Certification"
+          },
+          {
+            "value": "live",
+            "label": "Production"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "tradovate",
+      "name": "Tradovate",
+      "venue_type": "broker",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "indices",
+        "commodities",
+        "fixed_income",
+        "fx"
+      ],
+      "instrument_types": [
+        "future",
+        "option"
+      ],
+      "notes": "Cloud futures brokerage API with REST/WebSocket access for accounts, margin, market data, and futures order routing.",
+      "status": "coming_soon",
+      "logo": "tradovate/tradovate-icon.png",
+      "bannerLogo": "tradovate/tradovate-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://api.tradovate.com/",
+          "label": "Tradovate API documentation"
+        },
+        "website": {
+          "url": "https://www.tradovate.com/",
+          "label": "Tradovate"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "Tradovate username"
+          },
+          {
+            "key": "secret",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Tradovate password"
+          },
+          {
+            "key": "appId",
+            "label": "App ID",
+            "type": "text",
+            "placeholder": "Tradovate app ID",
+            "optional": true
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "saxo_bank",
+      "name": "Saxo Bank",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "oauth"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income",
+        "fx",
+        "commodities",
+        "volatility"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "future",
+        "bond",
+        "etp",
+        "cfd"
+      ],
+      "notes": "Global multi-asset OpenAPI covering market data, portfolios, and order workflows across Saxo-supported regions.",
+      "status": "coming_soon",
+      "logo": "saxo_bank/saxo_bank-icon.png",
+      "bannerLogo": "saxo_bank/saxo_bank-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.developer.saxo/",
+          "label": "Create a Saxo OpenAPI app"
+        },
+        "officialDocs": {
+          "url": "https://www.developer.saxo/openapi/learn",
+          "label": "Saxo OpenAPI documentation"
+        },
+        "website": {
+          "url": "https://www.home.saxo/",
+          "label": "Saxo Bank"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "password",
+            "placeholder": "Saxo client ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client secret",
+            "type": "password",
+            "placeholder": "Saxo client secret"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Simulation"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "okx",
+      "name": "OKX",
+      "venue_type": "exchange",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "perpetual",
+        "option"
+      ],
+      "notes": "Global crypto exchange API with spot, margin, futures, perpetual swaps, and options market data and trading.",
+      "status": "coming_soon",
+      "logo": "okx/okx-icon.png",
+      "bannerLogo": "okx/okx-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.okx.com/account/my-api",
+          "label": "Create an OKX API key"
+        },
+        "officialDocs": {
+          "url": "https://www.okx.com/docs-v5/en/",
+          "label": "OKX API documentation"
+        },
+        "website": {
+          "url": "https://www.okx.com/",
+          "label": "OKX"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "OKX API key"
+          },
+          {
+            "key": "secret",
+            "label": "Secret key",
+            "type": "password",
+            "placeholder": "OKX secret key"
+          },
+          {
+            "key": "passphrase",
+            "label": "Passphrase",
+            "type": "password",
+            "placeholder": "OKX API passphrase"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "bybit",
+      "name": "Bybit",
+      "venue_type": "exchange",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "perpetual",
+        "option"
+      ],
+      "notes": "Crypto exchange API for spot and derivatives, including unified account trading, market streams, and private order updates.",
+      "status": "coming_soon",
+      "logo": "bybit/bybit-icon.png",
+      "bannerLogo": "bybit/bybit-banner.jpeg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.bybit.com/app/user/api-management",
+          "label": "Create a Bybit API key"
+        },
+        "officialDocs": {
+          "url": "https://bybit-exchange.github.io/docs/v5/intro",
+          "label": "Bybit API documentation"
+        },
+        "website": {
+          "url": "https://www.bybit.com/",
+          "label": "Bybit"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Bybit API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Bybit API secret"
+          }
+        ],
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Testnet"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "kucoin",
+      "name": "KuCoin",
+      "venue_type": "exchange",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "perpetual"
+      ],
+      "notes": "Crypto exchange API with broad spot listings plus futures/perpetual markets and streaming market data.",
+      "status": "coming_soon",
+      "logo": "kucoin/kucoin-icon.png",
+      "bannerLogo": "kucoin/kucoin-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.kucoin.com/account/api",
+          "label": "Create a KuCoin API key"
+        },
+        "officialDocs": {
+          "url": "https://www.kucoin.com/docs-new",
+          "label": "KuCoin API documentation"
+        },
+        "website": {
+          "url": "https://www.kucoin.com/",
+          "label": "KuCoin"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "KuCoin API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "KuCoin API secret"
+          },
+          {
+            "key": "passphrase",
+            "label": "Passphrase",
+            "type": "password",
+            "placeholder": "KuCoin API passphrase"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "finnhub",
+      "name": "Finnhub",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "crypto",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "etp",
+        "bond"
+      ],
+      "notes": "Market data API for equities, fundamentals, news, forex, crypto, bonds, and economic data with REST and WebSocket endpoints.",
+      "status": "coming_soon",
+      "logo": "finnhub/finnhub-icon.png",
+      "bannerLogo": "finnhub/finnhub-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://finnhub.io/dashboard",
+          "label": "Get a Finnhub API key"
+        },
+        "officialDocs": {
+          "url": "https://finnhub.io/docs/api",
+          "label": "Finnhub API documentation"
+        },
+        "website": {
+          "url": "https://finnhub.io/",
+          "label": "Finnhub"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Finnhub API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "twelve_data",
+      "name": "Twelve Data",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "crypto",
+        "commodities"
+      ],
+      "instrument_types": [
+        "spot",
+        "etp"
+      ],
+      "notes": "Developer-friendly market data API for real-time and historical prices across stocks, ETFs, forex, crypto, and indices.",
+      "status": "coming_soon",
+      "logo": "twelve_data/twelve_data-icon.png",
+      "bannerLogo": "twelve_data/twelve_data-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://twelvedata.com/account/api-keys",
+          "label": "Get a Twelve Data API key"
+        },
+        "officialDocs": {
+          "url": "https://twelvedata.com/docs",
+          "label": "Twelve Data API documentation"
+        },
+        "website": {
+          "url": "https://twelvedata.com/",
+          "label": "Twelve Data"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Twelve Data API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "eodhd",
+      "name": "EODHD",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "crypto",
+        "commodities",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "future",
+        "bond",
+        "etp"
+      ],
+      "notes": "Broad financial data API for EOD/intraday prices, fundamentals, options, bonds, forex, crypto, news, and macro datasets.",
+      "status": "coming_soon",
+      "logo": "eodhd/eodhd-icon.png",
+      "bannerLogo": "eodhd/eodhd-banner.jpeg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://eodhd.com/cp/settings",
+          "label": "Get an EODHD API key"
+        },
+        "officialDocs": {
+          "url": "https://eodhd.com/financial-apis/api-docs/",
+          "label": "EODHD API documentation"
+        },
+        "website": {
+          "url": "https://eodhd.com/",
+          "label": "EODHD"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your EODHD API token"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "snowflake",
+      "name": "Snowflake",
+      "kind": "db",
+      "dbType": "sql",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql",
+        "driver"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Cloud data warehouse connector for querying your own analytics, signals, and research tables from widgets.",
+      "status": "coming_soon",
+      "logo": "snowflake/snowflake-icon.png",
+      "bannerLogo": "snowflake/snowflake-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.snowflake.com/en/developer-guide/drivers",
+          "label": "Snowflake drivers documentation"
+        },
+        "website": {
+          "url": "https://www.snowflake.com/",
+          "label": "Snowflake"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "account",
+            "label": "Account identifier",
+            "type": "text",
+            "placeholder": "org-account"
+          },
+          {
+            "key": "user",
+            "label": "User",
+            "type": "text",
+            "placeholder": "snowflake user"
+          },
+          {
+            "key": "apiKey",
+            "label": "Password or token",
+            "type": "password",
+            "placeholder": "Snowflake password or token"
+          },
+          {
+            "key": "warehouse",
+            "label": "Warehouse",
+            "type": "text",
+            "placeholder": "COMPUTE_WH",
+            "optional": true
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "Database name",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "bigquery",
+      "name": "BigQuery",
+      "kind": "db",
+      "dbType": "sql",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "sql",
+        "sdk"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Google Cloud analytics warehouse connector for reading research datasets, feature stores, and backtest outputs from BigQuery.",
+      "status": "coming_soon",
+      "logo": "bigquery/bigquery-icon.png",
+      "bannerLogo": "bigquery/bigquery-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://cloud.google.com/bigquery/docs",
+          "label": "BigQuery documentation"
+        },
+        "website": {
+          "url": "https://cloud.google.com/bigquery",
+          "label": "BigQuery"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "projectId",
+            "label": "Project ID",
+            "type": "text",
+            "placeholder": "your-gcp-project"
+          },
+          {
+            "key": "apiKey",
+            "label": "Service account JSON",
+            "type": "password",
+            "placeholder": "Paste service account JSON"
+          },
+          {
+            "key": "dataset",
+            "label": "Default dataset",
+            "type": "text",
+            "placeholder": "dataset",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "weaviate",
+      "name": "Weaviate",
+      "kind": "db",
+      "dbType": "vector",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "graphql"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Vector database connector for semantic search over embeddings, metadata, and research documents stored in Weaviate collections.",
+      "status": "coming_soon",
+      "logo": "weaviate/weaviate-icon.jpeg",
+      "bannerLogo": "weaviate/weaviate-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://console.weaviate.cloud/",
+          "label": "Get a Weaviate Cloud API key"
+        },
+        "officialDocs": {
+          "url": "https://weaviate.io/developers/weaviate",
+          "label": "Weaviate documentation"
+        },
+        "website": {
+          "url": "https://weaviate.io/",
+          "label": "Weaviate"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "URL",
+            "type": "text",
+            "placeholder": "https://your-cluster.weaviate.network"
+          },
+          {
+            "key": "secret",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Weaviate API key",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pinecone",
+      "name": "Pinecone",
+      "kind": "db",
+      "dbType": "vector",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "grpc"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Managed vector database connector for querying embeddings and metadata from Pinecone indexes.",
+      "status": "coming_soon",
+      "logo": "pinecone/pinecone-icon.png",
+      "bannerLogo": "pinecone/pinecone-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://app.pinecone.io/",
+          "label": "Get a Pinecone API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.pinecone.io/",
+          "label": "Pinecone documentation"
+        },
+        "website": {
+          "url": "https://www.pinecone.io/",
+          "label": "Pinecone"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Pinecone API key"
+          },
+          {
+            "key": "indexHost",
+            "label": "Index host",
+            "type": "text",
+            "placeholder": "https://your-index.svc.region.pinecone.io"
+          }
+        ]
+      }
+    },
+    {
+      "id": "massive",
+      "name": "Massive",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "crypto",
+        "commodities"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "future",
+        "etp"
+      ],
+      "notes": "Financial market data API formerly known as Polygon.io, covering stocks, options, indices, forex, crypto, and futures through REST and WebSocket endpoints.",
+      "status": "coming_soon",
+      "logo": "massive/massive-icon.png",
+      "bannerLogo": "massive/massive-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://massive.com/dashboard/api-keys",
+          "label": "Get a Massive API key"
+        },
+        "officialDocs": {
+          "url": "https://massive.com/docs",
+          "label": "Massive API documentation"
+        },
+        "website": {
+          "url": "https://massive.com/",
+          "label": "Massive"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Massive API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "milvus",
+      "name": "Milvus",
+      "kind": "db",
+      "dbType": "vector",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "grpc",
+        "rest",
+        "sdk"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open-source vector database connector for similarity search over embeddings, metadata, and high-scale AI retrieval collections.",
+      "status": "coming_soon",
+      "logo": "milvus/milvus-icon.png",
+      "bannerLogo": "milvus/milvus-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://milvus.io/docs",
+          "label": "Milvus documentation"
+        },
+        "website": {
+          "url": "https://milvus.io/",
+          "label": "Milvus"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "uri",
+            "label": "URI",
+            "type": "text",
+            "placeholder": "http://localhost:19530",
+            "value": "http://localhost:19530"
+          },
+          {
+            "key": "apiKey",
+            "label": "Token",
+            "type": "password",
+            "placeholder": "Milvus token or Zilliz Cloud API key",
+            "optional": true
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "default",
+            "value": "default",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "mongodb",
+      "name": "MongoDB",
+      "kind": "db",
+      "dbType": "nosql",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "driver",
+        "mongodb"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Document database connector for reading your own collections, signals, market metadata, and research documents from MongoDB or Atlas.",
+      "status": "coming_soon",
+      "logo": "mongodb/mongodb-icon.svg",
+      "bannerLogo": "mongodb/mongodb-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.mongodb.com/docs/",
+          "label": "MongoDB documentation"
+        },
+        "website": {
+          "url": "https://www.mongodb.com/",
+          "label": "MongoDB"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "uri",
+            "label": "Connection URI",
+            "type": "password",
+            "placeholder": "mongodb+srv://user:password@cluster.mongodb.net"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "Database name",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "mysql",
+      "name": "MySQL",
+      "kind": "db",
+      "dbType": "sql",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql",
+        "driver"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Relational SQL database connector for reading tables, research datasets, and application data from MySQL-compatible databases.",
+      "status": "coming_soon",
+      "logo": "mysql/mysql-icon.svg",
+      "bannerLogo": "mysql/mysql-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://dev.mysql.com/doc/",
+          "label": "MySQL documentation"
+        },
+        "website": {
+          "url": "https://www.mysql.com/",
+          "label": "MySQL"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "host",
+            "label": "Host",
+            "type": "text",
+            "placeholder": "localhost",
+            "value": "localhost"
+          },
+          {
+            "key": "port",
+            "label": "Port",
+            "type": "text",
+            "placeholder": "3306",
+            "value": "3306"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "Database name"
+          },
+          {
+            "key": "user",
+            "label": "User",
+            "type": "text",
+            "placeholder": "root"
+          },
+          {
+            "key": "apiKey",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Database password"
+          }
+        ]
+      }
+    },
+    {
+      "id": "databento",
+      "name": "Databento",
+      "venue_type": "data_provider",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "sdk"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income",
+        "fx",
+        "commodities",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "option",
+        "bond",
+        "etp"
+      ],
+      "notes": "Developer-first market data API for historical and live tick, order book, bar, and reference data across equities, futures, options, FX, and crypto datasets.",
+      "status": "coming_soon",
+      "logo": "databento/databento-icon.png",
+      "bannerLogo": "databento/databento-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://databento.com/portal/keys",
+          "label": "Get a Databento API key"
+        },
+        "officialDocs": {
+          "url": "https://databento.com/docs",
+          "label": "Databento documentation"
+        },
+        "website": {
+          "url": "https://databento.com/",
+          "label": "Databento"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Databento API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "predictit",
+      "name": "PredictIt",
+      "venue_type": "prediction_exchange",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "prediction_markets"
+      ],
+      "instrument_types": [
+        "event_contract"
+      ],
+      "notes": "Prediction market data source for US political event contracts. The public API is read-only, so this connector is for market data and sentiment research rather than automated trading.",
+      "status": "coming_soon",
+      "logo": "predictit/predictit-icon.png",
+      "bannerLogo": "predictit/predictit-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.predictit.org/api/marketdata/all/",
+          "label": "PredictIt market data feed"
+        },
+        "website": {
+          "url": "https://www.predictit.org/",
+          "label": "PredictIt"
+        }
+      },
+      "auth": {
+        "fields": []
+      },
+      "trading": false
+    },
+    {
+      "id": "ccxt",
+      "name": "CCXT",
+      "venue_type": "aggregator",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "perpetual",
+        "option"
+      ],
+      "notes": "Unified crypto exchange API layer for normalizing market data, balances, and trading workflows across many retail-accessible centralized exchanges.",
+      "status": "coming_soon",
+      "logo": "ccxt/ccxt-icon.svg",
+      "bannerLogo": "ccxt/ccxt-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.ccxt.com/",
+          "label": "CCXT documentation"
+        },
+        "website": {
+          "url": "https://ccxt.com/",
+          "label": "CCXT"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "exchangeId",
+            "label": "Exchange ID",
+            "type": "text",
+            "placeholder": "binance, coinbase, kraken, okx"
+          },
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Exchange API key",
+            "optional": true
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Exchange API secret",
+            "optional": true
+          },
+          {
+            "key": "passphrase",
+            "label": "Passphrase",
+            "type": "password",
+            "placeholder": "Exchange API passphrase",
+            "optional": true
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "dome",
+      "name": "Dome",
+      "venue_type": "aggregator",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "sdk"
+      ],
+      "asset_classes": [
+        "prediction_markets"
+      ],
+      "instrument_types": [
+        "event_contract"
+      ],
+      "notes": "Unified prediction-market API for cross-platform prices, candlesticks, wallet analytics, and order tracking across Polymarket and Kalshi.",
+      "status": "coming_soon",
+      "logo": "dome/dome-icon.svg",
+      "bannerLogo": "dome/dome-banner.jpeg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://docs.domeapi.io/",
+          "label": "Get a Dome API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.domeapi.io/",
+          "label": "Dome API documentation"
+        },
+        "website": {
+          "url": "https://domeapi.io/",
+          "label": "Dome"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Dome API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "robinhood",
+      "name": "Robinhood",
+      "venue_type": "broker",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp"
+      ],
+      "notes": "Retail brokerage connector for US stocks, ETFs, options, and crypto account workflows where API access is available.",
+      "status": "coming_soon",
+      "logo": "robinhood/robinhood-icon.svg",
+      "bannerLogo": "robinhood/robinhood-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://robinhood.com/",
+          "label": "Robinhood"
+        },
+        "website": {
+          "url": "https://robinhood.com/",
+          "label": "Robinhood"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Robinhood API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Robinhood API secret"
+          }
+        ],
+        "multiAccount": false
+      },
+      "trading": true
+    },
+    {
+      "id": "uniswap",
+      "name": "Uniswap",
+      "venue_type": "dex",
+      "region": [
+        "on_chain"
+      ],
+      "connectivity": [
+        "on_chain",
+        "rest"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot"
+      ],
+      "notes": "Decentralized exchange protocol for token swaps and AMM liquidity across Ethereum and supported EVM networks.",
+      "status": "coming_soon",
+      "logo": "uniswap/uniswap-icon.png",
+      "bannerLogo": "uniswap/uniswap-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.uniswap.org/",
+          "label": "Uniswap documentation"
+        },
+        "website": {
+          "url": "https://uniswap.org/",
+          "label": "Uniswap"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x...",
+            "optional": true
+          },
+          {
+            "key": "rpcUrl",
+            "label": "RPC URL",
+            "type": "text",
+            "placeholder": "https://...",
+            "optional": true
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "jupiter",
+      "name": "Jupiter",
+      "venue_type": "dex",
+      "region": [
+        "on_chain"
+      ],
+      "connectivity": [
+        "rest",
+        "on_chain"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "perpetual"
+      ],
+      "notes": "Solana liquidity aggregator and trading API for token swaps, routing, and on-chain execution workflows.",
+      "status": "coming_soon",
+      "logo": "jupiter/jupiter-icon.png",
+      "bannerLogo": "jupiter/jupiter-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://dev.jup.ag/",
+          "label": "Jupiter developer documentation"
+        },
+        "website": {
+          "url": "https://jup.ag/",
+          "label": "Jupiter"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Solana wallet address",
+            "optional": true
+          },
+          {
+            "key": "rpcUrl",
+            "label": "Solana RPC URL",
+            "type": "text",
+            "placeholder": "https://api.mainnet-beta.solana.com",
+            "optional": true
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "hyperliquid",
+      "name": "Hyperliquid",
+      "venue_type": "dex",
+      "region": [
+        "on_chain"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "on_chain"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "perpetual"
+      ],
+      "notes": "On-chain order book exchange for crypto spot and perpetual markets with API access for market data and trading.",
+      "status": "coming_soon",
+      "logo": "hyperliquid/hyperliquid-icon.webp",
+      "bannerLogo": "hyperliquid/hyperliquid-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api",
+          "label": "Hyperliquid API documentation"
+        },
+        "website": {
+          "url": "https://hyperliquid.xyz/",
+          "label": "Hyperliquid"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x..."
+          },
+          {
+            "key": "apiKey",
+            "label": "Private key or API wallet key",
+            "type": "password",
+            "placeholder": "Private key"
+          }
+        ],
+        "multiAccount": true
+      },
+      "trading": true
+    },
+    {
+      "id": "pancakeswap",
+      "name": "PancakeSwap",
+      "venue_type": "dex",
+      "region": [
+        "on_chain"
+      ],
+      "connectivity": [
+        "on_chain",
+        "rest"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "perpetual"
+      ],
+      "notes": "Decentralized exchange and liquidity protocol for token swaps, pools, and derivatives across BNB Chain and supported EVM networks.",
+      "status": "coming_soon",
+      "logo": "pancakeswap/pancakeswap-icon.png",
+      "bannerLogo": "pancakeswap/pancakeswap-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://developer.pancakeswap.finance/",
+          "label": "PancakeSwap developer documentation"
+        },
+        "website": {
+          "url": "https://pancakeswap.finance/",
+          "label": "PancakeSwap"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x...",
+            "optional": true
+          },
+          {
+            "key": "rpcUrl",
+            "label": "RPC URL",
+            "type": "text",
+            "placeholder": "https://...",
+            "optional": true
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "curve_finance",
+      "name": "Curve Finance",
+      "venue_type": "dex",
+      "region": [
+        "on_chain"
+      ],
+      "connectivity": [
+        "on_chain",
+        "rest"
+      ],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot"
+      ],
+      "notes": "Decentralized exchange protocol focused on stablecoin, pegged-asset, and concentrated liquidity pools across EVM networks.",
+      "status": "coming_soon",
+      "logo": "curve_finance/curve_finance-icon.png",
+      "bannerLogo": "curve_finance/curve_finance-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.curve.finance/",
+          "label": "Curve Finance documentation"
+        },
+        "website": {
+          "url": "https://curve.fi/",
+          "label": "Curve Finance"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x...",
+            "optional": true
+          },
+          {
+            "key": "rpcUrl",
+            "label": "RPC URL",
+            "type": "text",
+            "placeholder": "https://...",
+            "optional": true
+          }
+        ]
+      },
+      "trading": true
     }
   ]
 }
