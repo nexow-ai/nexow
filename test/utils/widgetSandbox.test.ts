@@ -64,6 +64,7 @@ describe('SANDBOX_SRCDOC', () => {
 
   it('wires the host-rendered media embed channel', () => {
     expect(SANDBOX_SRCDOC).toContain("type:'embed:request'")
+    expect(SANDBOX_SRCDOC).toContain("web: (params) => embedRequest('web', params)")
     expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response'")
     expect(SANDBOX_SRCDOC).toContain('embed, theme: currentTheme')
   })

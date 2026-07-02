@@ -23,7 +23,7 @@ import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connec
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
-import { resolveMediaEmbed, type EmbeddedMedia } from '~/widgets/embedMedia'
+import { resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia } from '~/widgets/embedMedia'
 
 // Account / trading / query / vector: when no provider is named, pick the first
 // connected venue that exposes the requested capability (a broker for
@@ -207,11 +207,13 @@ export function useWidgetBridge(opts: {
   }
 
   function handleEmbedRequest(m: EmbedRequestMessage) {
-    if (m.method === 'media') {
+    if (m.method === 'media' || m.method === 'web') {
       Promise.resolve()
         .then(() => {
           const params = resolveEmbedParams(m.params)
-          const media = resolveMediaEmbed(params.url, params)
+          const media = m.method === 'web'
+            ? resolveWebEmbed(params.url, params)
+            : resolveMediaEmbed(params.url, params)
           opts.onEmbed(media)
           return media
         })
