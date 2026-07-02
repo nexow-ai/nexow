@@ -24,6 +24,7 @@ interface IbProxyBody {
 }
 
 const ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'DELETE']
+type IbGatewayFetchInit = NonNullable<Parameters<typeof undiciFetch>[1]> & { dispatcher: typeof ibGatewayAgent }
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<IbProxyBody>(event)
@@ -52,12 +53,13 @@ export default defineEventHandler(async (event) => {
 
   let res: Awaited<ReturnType<typeof undiciFetch>>
   try {
-    res = await undiciFetch(url, {
+    const init = {
       method,
       headers,
       body: method === 'GET' ? undefined : JSON.stringify(body?.body ?? {}),
       dispatcher: ibGatewayAgent
-    })
+    } as IbGatewayFetchInit
+    res = await undiciFetch(url, init)
   } catch (err: unknown) {
     // The gateway isn't running / not reachable — the single most common failure.
     const code = (err as { cause?: { code?: string }; code?: string })?.cause?.code ?? (err as { code?: string })?.code

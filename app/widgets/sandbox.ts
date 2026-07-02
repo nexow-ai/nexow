@@ -13,6 +13,10 @@ import type { WidgetTheme } from '~/widgets/theme'
 export interface RenderCtx {
   mount: HTMLElement
   data: WidgetDataApi
+  embed: {
+    media: (params: { url: string; title?: string }) => Promise<unknown>
+    clear: () => Promise<unknown>
+  }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
    *  ctx.theme.colors at any time returns the current value. */
   theme: WidgetTheme
@@ -130,6 +134,12 @@ function request(method, params){
     parent.postMessage({ __nexow:true, type:'data:request', reqId, method, params }, '*');
   });
 }
+function embedRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'embed:request', reqId, method, params }, '*');
+  });
+}
 const data = {
   history: (params) => request('history', params),
   account: (params) => request('account', params),
@@ -150,6 +160,10 @@ const data = {
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
     return () => { subs.delete(subId); parent.postMessage({ __nexow:true, type:'data:unsubscribe', subId }, '*'); };
   }
+};
+const embed = {
+  media: (params) => embedRequest('media', params),
+  clear: () => embedRequest('clear', {})
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes
 // it through any Links; deliveries from the host fan out to local on() handlers.
@@ -232,7 +246,7 @@ async function boot(code, theme, mode, state){
     } else {
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, theme: currentTheme, onThemeChange, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const ctx = { mount: root, data, embed, theme: currentTheme, onThemeChange, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -242,7 +256,7 @@ window.addEventListener('message', (e) => {
   if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
   else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }

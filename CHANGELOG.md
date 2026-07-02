@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.4.0-dev.1](https://github.com/nexow-ai/nexow/compare/v0.3.6...v0.4.0-dev.1) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** harden Cloudflare Workers bundle for wrangler deploy ([0110331](https://github.com/nexow-ai/nexow/commit/01103317d61ea9fe3a51e8ea1e44f29cc7569831))
+* **build:** include .mjs chunks in wrangler module upload ([dc68883](https://github.com/nexow-ai/nexow/commit/dc688837fd7c1819486081d417370ff4ee3aeb86))
+* type ib gateway fetch options ([4a285d5](https://github.com/nexow-ai/nexow/commit/4a285d5c550b8870a7c55b7be5fe846bfeb2da75))
+
+
+### Features
+
+* add widget media embeds ([ec8ef71](https://github.com/nexow-ai/nexow/commit/ec8ef7162ca6d293d6b769e736ab624535a8e9aa))
+
 ## [0.3.6](https://github.com/nexow-ai/nexow/compare/v0.3.5...v0.3.6) (2026-07-02)
 
 
