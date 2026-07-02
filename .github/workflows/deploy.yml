@@ -1,0 +1,60 @@
+name: Deploy
+
+# Push to Cloudflare Pages after Release succeeds so appVersion matches the
+# semantic-release bump. Map branches via GitHub Environments:
+#   production (main) → vars.CLOUDFLARE_PAGES_PROJECT
+#   staging (dev)     → vars.CLOUDFLARE_PAGES_PROJECT
+#
+# Required repository secrets (shared):
+#   CLOUDFLARE_API_TOKEN
+#   CLOUDFLARE_ACCOUNT_ID
+#
+# Disable Cloudflare Dashboard → Workers & Pages → Git integration for this repo
+# if you use this workflow, otherwise every push deploys twice.
+on:
+  workflow_run:
+    workflows: [Release]
+    branches: [main, dev]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to deploy
+        required: true
+        default: main
+        type: choice
+        options: [main, dev]
+
+concurrency:
+  group: deploy-${{ github.event.workflow_run.head_branch || github.event.inputs.branch }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: ${{ (github.event.workflow_run.head_branch || github.event.inputs.branch) == 'main' && 'production' || 'staging' }}
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Latest on the branch (includes the release commit when triggered via Release).
+          ref: ${{ github.event.workflow_run.head_branch || github.event.inputs.branch }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build for Cloudflare Pages
+        run: bunx nuxi build --preset=cloudflare_pages
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ github.event.workflow_run.head_branch || github.event.inputs.branch }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
