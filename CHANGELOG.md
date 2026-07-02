@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.3.1](https://github.com/nexow-ai/nexow/compare/v0.3.0...v0.3.1) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** stub pg-native for Cloudflare Pages bundle ([99e2534](https://github.com/nexow-ai/nexow/commit/99e253461c6c1809432621ec61f5fc88488ee235))
+
 # [0.3.0](https://github.com/nexow-ai/nexow/compare/v0.2.0...v0.3.0) (2026-07-02)
 
 
