@@ -121,7 +121,14 @@ function confirmClear() {
           class="h-7 w-auto"
           @load="reportChromeEls({})"
         />
-        <NuxtImg v-else src="/favicon.png" alt="Nexow" class="h-7 w-auto" />
+        <UColorModeImage 
+          v-else 
+          light="/favicon-black.png"
+          dark="/favicon.png"
+          alt="Nexow"
+          class="h-7 w-auto"
+          @load="reportChromeEls({})"
+        />
       </div>
     </template>
 
