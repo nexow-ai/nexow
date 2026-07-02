@@ -46,6 +46,18 @@ export default defineNuxtConfig({
   // server error frames, flooding the terminal and burying the real error.
   sourcemap: { server: false },
   nitro: {
+    // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
+    // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
+    // forces `no_nodejs_compat_v2` into the compat flags. That pins the worker to
+    // Node-compat v1, which does NOT provide `node:console` (a v2 module the bundle
+    // imports) — the deploy then fails validation with `No such module "node:console"`.
+    // Disabling deployConfig stops that override so `wrangler deploy` uses our own
+    // wrangler.jsonc (plain `nodejs_compat`, which is v2 at compatibility_date
+    // 2025-07-15 and provides node:console). Node-compat for the bundle stays on
+    // because wrangler.jsonc declares nodejs_compat.
+    cloudflare: {
+      deployConfig: false
+    },
     // `pg` optionally imports `pg-native` (libpq bindings); stub it so the
     // Cloudflare Workers bundle succeeds — we only use the pure-JS client path.
     alias: {
