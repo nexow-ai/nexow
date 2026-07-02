@@ -46,10 +46,28 @@ export default defineNuxtConfig({
   // server error frames, flooding the terminal and burying the real error.
   sourcemap: { server: false },
   nitro: {
+    // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
+    // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
+    // forces `no_nodejs_compat_v2` into the compat flags. That pins the worker to
+    // Node-compat v1, which does NOT provide `node:console` (a v2 module the bundle
+    // imports) — the deploy then fails validation with `No such module "node:console"`.
+    // Disabling deployConfig stops that override so `wrangler deploy` uses our own
+    // wrangler.jsonc (plain `nodejs_compat`, which is v2 at compatibility_date
+    // 2025-07-15 and provides node:console). Node-compat for the bundle stays on
+    // because wrangler.jsonc declares nodejs_compat.
+    cloudflare: {
+      deployConfig: false
+    },
     // `pg` optionally imports `pg-native` (libpq bindings); stub it so the
     // Cloudflare Workers bundle succeeds — we only use the pure-JS client path.
+    // `undici` is a Node HTTP client with no workerd build; bundling it crashes
+    // worker init (`class Dispatcher extends EventEmitter` → `Class extends
+    // [object Module]`). Its only user is the Interactive Brokers connector,
+    // which targets a localhost gateway a Worker can't reach — so swap in an inert
+    // Workers stub. See server/utils/undiciStub.ts.
     alias: {
-      'pg-native': 'unenv/mock/empty'
+      'pg-native': 'unenv/mock/empty',
+      undici: fileURLToPath(new URL('./server/utils/undiciStub.ts', import.meta.url))
     },
     // pg uses pg-cloudflare on Workers, which imports the runtime builtin
     // `cloudflare:sockets` — keep it external so the bundle step succeeds.
@@ -91,8 +109,8 @@ export default defineNuxtConfig({
     registerType: 'autoUpdate',
     includeAssets: ['favicon.png', 'apple-touch-icon.png'],
     manifest: {
-      name: 'Nexow — Dashboards',
-      short_name: 'Nexow',
+      name: 'NEXOW',
+      short_name: 'NEXOW',
       description: 'Build and share live crypto dashboards with customizable widgets.',
       theme_color: '#6366f1',
       background_color: '#ffffff',
@@ -121,7 +139,7 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'Nexow — Dashboards',
+      title: 'NEXOW',
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }

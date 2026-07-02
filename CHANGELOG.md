@@ -2,31 +2,50 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.3.2-dev.1](https://github.com/nexow-ai/nexow/compare/v0.3.1...v0.3.2-dev.1) (2026-07-02)
+## [0.3.6](https://github.com/nexow-ai/nexow/compare/v0.3.5...v0.3.6) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** disable Nitro deployConfig override on Cloudflare CI ([da17cac](https://github.com/nexow-ai/nexow/commit/da17cac7bc3a48cbda9635b8e1a56165a076d110))
+
+## [0.3.5](https://github.com/nexow-ai/nexow/compare/v0.3.4...v0.3.5) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** clear .wrangler cache before Cloudflare build ([89281ac](https://github.com/nexow-ai/nexow/commit/89281acbd98235bcaf092847cfcbd0ff7109d6f4))
+
+## [0.3.4](https://github.com/nexow-ai/nexow/compare/v0.3.3...v0.3.4) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** run nuxt cleanup before production build ([a65c8a2](https://github.com/nexow-ai/nexow/commit/a65c8a224fb5a9e2b918e60adff0a6d1d1151233))
+
+## [0.3.3](https://github.com/nexow-ai/nexow/compare/v0.3.2...v0.3.3) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** use cloudflare_module preset for Nuxt build ([10e368e](https://github.com/nexow-ai/nexow/commit/10e368e7dfb4fa5dfb93d4fb83fdc774f805cc05))
+
+## [0.3.2](https://github.com/nexow-ai/nexow/compare/v0.3.1...v0.3.2) (2026-07-02)
 
 
 ### Bug Fixes
 
 * **build:** configure Cloudflare Workers preset and wrangler ([94e4a2c](https://github.com/nexow-ai/nexow/commit/94e4a2cf4b78d263c97f0b164b22e8abd6fdaf38))
-<<<<<<< HEAD
-
-## [0.3.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.3.0...v0.3.1-dev.1) (2026-07-02)
-=======
 * **ci:** prevent release loop without blocking Cloudflare deploys ([6dadf12](https://github.com/nexow-ai/nexow/commit/6dadf12dcb502bfdf21310a4ab83cdb937c14a13))
 
 ## [0.3.1](https://github.com/nexow-ai/nexow/compare/v0.3.0...v0.3.1) (2026-07-02)
->>>>>>> main
 
 
 ### Bug Fixes
 
 * **build:** stub pg-native for Cloudflare Pages bundle ([99e2534](https://github.com/nexow-ai/nexow/commit/99e253461c6c1809432621ec61f5fc88488ee235))
 
-<<<<<<< HEAD
-# [0.3.0-dev.1](https://github.com/nexow-ai/nexow/compare/v0.2.0...v0.3.0-dev.1) (2026-07-02)
-=======
 # [0.3.0](https://github.com/nexow-ai/nexow/compare/v0.2.0...v0.3.0) (2026-07-02)
->>>>>>> main
 
 
 ### Bug Fixes
