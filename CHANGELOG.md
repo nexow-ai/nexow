@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.3.3](https://github.com/nexow-ai/nexow/compare/v0.3.2...v0.3.3) (2026-07-02)
+
+
+### Bug Fixes
+
+* **build:** use cloudflare_module preset for Nuxt build ([10e368e](https://github.com/nexow-ai/nexow/commit/10e368e7dfb4fa5dfb93d4fb83fdc774f805cc05))
+
 ## [0.3.2](https://github.com/nexow-ai/nexow/compare/v0.3.1...v0.3.2) (2026-07-02)
 
 
