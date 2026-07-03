@@ -12,7 +12,10 @@ const {
   setActiveWorkspace,
   addWorkspace,
   removeWorkspace,
-  updateWorkspace
+  updateWorkspace,
+  moveWorkspace,
+  beginGesture,
+  endGesture
 } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
@@ -57,6 +60,33 @@ function onAdd() {
   iconTouched.value = false
   editName.value = ''
   editIcon.value = ''
+}
+
+// ---- Drag-to-reorder (mirrors the screen tabs) ----------------------------
+// Reordering happens live as the dragged square enters another, so the rail
+// rearranges under the pointer. The layout freezes for the duration (via
+// layoutLocked) so squares can't reshuffle between the list and the "+N"
+// overflow mid-drag.
+const draggingId = ref<string | null>(null)
+
+function onDragStart(id: string, e: DragEvent) {
+  draggingId.value = id
+  beginGesture()
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', id)
+  }
+}
+
+function onDragEnter(id: string) {
+  if (draggingId.value && draggingId.value !== id) {
+    moveWorkspace(draggingId.value, id)
+  }
+}
+
+function onDragEnd() {
+  draggingId.value = null
+  endGesture()
 }
 
 function commitEdit() {
@@ -110,15 +140,17 @@ function measureRail() {
   if (addBtnEl.value) railMetrics.itemH = Math.round(addBtnEl.value.offsetHeight)
 }
 
-// How many squares fit in the list area (the "+N" chip + add button live in an
-// always-visible footer, so nothing is reserved here).
+// How many squares fit in the list area. The add button now sits in the list
+// right after the workspaces, so it claims one slot — reserved here so the
+// fitted squares + the add button never overflow. (The "+N" chip stays in the
+// always-visible footer.)
 const fitCount = computed(() => {
   const n = workspaces.value.length
   if (railMetrics.availableH <= 0) return n // unmeasured / SSR → show all
   const step = railMetrics.itemH + railMetrics.gapH
   if (step <= 0) return n
-  const k = Math.floor((railMetrics.availableH + railMetrics.gapH) / step)
-  return Math.max(0, Math.min(n, k))
+  const slots = Math.floor((railMetrics.availableH + railMetrics.gapH) / step)
+  return Math.max(0, Math.min(n, slots - 1))
 })
 
 const rawLayout = computed(() => {
@@ -144,7 +176,9 @@ const appliedLayout = ref<{ visible: Workspace[]; overflow: Workspace[] }>({
   visible: workspaces.value,
   overflow: []
 })
-const layoutLocked = computed(() => overflowOpen.value || editingId.value !== null)
+const layoutLocked = computed(
+  () => overflowOpen.value || editingId.value !== null || draggingId.value !== null
+)
 watch([rawLayout, layoutLocked], () => {
   if (layoutLocked.value) return
   appliedLayout.value = rawLayout.value
@@ -320,13 +354,21 @@ const railVisible = computed(
           <UTooltip :text="ws.name" :content="{ side: 'right' }" :disabled="editingId === ws.id">
             <button
               type="button"
-              class="flex size-8 shrink-0 items-center justify-center rounded-md border text-xs font-semibold uppercase transition-colors"
-              :class="ws.id === activeWorkspaceId
-                ? 'border-primary/50 bg-primary/10 text-highlighted'
-                : 'border-transparent text-muted hover:bg-elevated hover:text-default'"
+              draggable="true"
+              class="flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md border text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
+              :class="[
+                ws.id === activeWorkspaceId
+                  ? 'border-primary/50 bg-primary/10 text-highlighted'
+                  : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+                draggingId === ws.id ? 'opacity-50' : ''
+              ]"
               :aria-label="ws.name"
               @click="setActiveWorkspace(ws.id)"
               @contextmenu.prevent.stop="onContextMenu($event, ws)"
+              @dragstart="onDragStart(ws.id, $event)"
+              @dragenter.prevent="onDragEnter(ws.id)"
+              @dragover.prevent
+              @dragend="onDragEnd"
             >
               {{ letter(ws) }}
             </button>
@@ -361,13 +403,26 @@ const railVisible = computed(
           </div>
         </template>
       </UPopover>
+
+      <!-- Add: sits right after the last workspace. Its ref doubles as the
+           item-height probe for the vertical fit. -->
+      <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
+        <button
+          ref="addBtnEl"
+          type="button"
+          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          :aria-label="$t('workspaces.add')"
+          @click="onAdd"
+        >
+          <UIcon name="i-lucide-plus" class="size-4" />
+        </button>
+      </UTooltip>
       </div>
 
-      <!-- Always-visible footer: the "+N" overflow popover + the add button. -->
-      <div class="flex shrink-0 flex-col items-center gap-1.5 pb-1.5">
+      <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
+      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-center gap-1.5 pb-1.5">
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
-          v-if="overflowWorkspaces.length"
           v-model:open="overflowOpen"
           :content="{ side: 'right', align: 'start' }"
         >
@@ -403,19 +458,6 @@ const railVisible = computed(
             </div>
           </template>
         </UPopover>
-
-        <!-- Add button. -->
-        <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
-          <button
-            ref="addBtnEl"
-            type="button"
-            class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
-            :aria-label="$t('workspaces.add')"
-            @click="onAdd"
-          >
-            <UIcon name="i-lucide-plus" class="size-4" />
-          </button>
-        </UTooltip>
       </div>
     </div>
 
