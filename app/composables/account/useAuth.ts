@@ -1,0 +1,208 @@
+// Account identity + auth actions, wrapping the @nuxtjs/supabase client.
+//
+// Singleton (module-level refs) so the auth modal, the account panel, the profile
+// editor and the sync engine all share one reactive source — mirrors the
+// useApiKey.ts pattern. The Supabase user itself comes from the module's reactive
+// useSupabaseUser(); we add the loaded profile row and the higher-level flows the
+// UI needs (email-first check, sign-up/-in, Google, password reset, profile edit).
+//
+// This is client-only surface: methods that touch window/origin guard on
+// import.meta.client. Auth errors are returned (not thrown) so form steps can show
+// them inline; unexpected failures still throw.
+
+import { ref, computed } from 'vue'
+
+export interface Profile {
+  id: string
+  display_name: string | null
+  description: string | null
+  avatar_url: string | null
+  banner_url: string | null
+  username: string | null
+  updated_at: string
+}
+
+export type ImageBucket = 'avatars' | 'banners'
+
+export interface EmailLookup {
+  exists: boolean
+  providers: string[]
+}
+
+const _profile = ref<Profile | null>(null)
+const _profileLoading = ref(false)
+
+function appOrigin(): string {
+  return import.meta.client ? window.location.origin : ''
+}
+
+/** Normalize a Supabase error into a short, user-facing string. */
+function msg(error: { message?: string } | null | undefined, fallback = 'Something went wrong'): string {
+  return error?.message?.trim() || fallback
+}
+
+export function useAuth() {
+  const client = useSupabaseClient()
+  const user = useSupabaseUser()
+
+  const isAuthenticated = computed(() => !!user.value)
+  // useSupabaseUser() holds the JWT claims (not a User), so the id is `sub`.
+  const userId = computed<string | null>(() => user.value?.sub ?? user.value?.id ?? null)
+  const email = computed(() => user.value?.email ?? null)
+  // A user that only signed up through Google has no password identity, so
+  // "change password" is hidden for them.
+  const providers = computed<string[]>(() => {
+    const list = (user.value?.app_metadata as { providers?: string[] } | undefined)?.providers
+    return Array.isArray(list) ? list : []
+  })
+  const hasPassword = computed(() => providers.value.includes('email'))
+
+  // ---- email-first flow ----------------------------------------------------
+
+  /** Ask the server whether an email is already registered (and via which
+   *  providers) so the modal can branch to login vs. sign-up. */
+  async function checkEmail(rawEmail: string): Promise<EmailLookup> {
+    const email = rawEmail.trim().toLowerCase()
+    return await $fetch<EmailLookup>('/api/auth/exists', {
+      method: 'POST',
+      body: { email }
+    })
+  }
+
+  // ---- auth actions --------------------------------------------------------
+
+  async function signInWithPassword(rawEmail: string, password: string): Promise<{ error?: string }> {
+    const { error } = await client.auth.signInWithPassword({
+      email: rawEmail.trim().toLowerCase(),
+      password
+    })
+    return error ? { error: msg(error, 'Could not sign in') } : {}
+  }
+
+  /** Create an account. With email confirmations on (our default), no session is
+   *  returned yet — the caller shows a "check your email" step. */
+  async function signUp(rawEmail: string, password: string): Promise<{ error?: string; needsConfirmation: boolean }> {
+    const { data, error } = await client.auth.signUp({
+      email: rawEmail.trim().toLowerCase(),
+      password,
+      options: { emailRedirectTo: `${appOrigin()}/` }
+    })
+    if (error) return { error: msg(error, 'Could not create account'), needsConfirmation: false }
+    // session present ⇒ confirmations are off and the user is already in.
+    return { needsConfirmation: !data.session }
+  }
+
+  async function signInWithGoogle(): Promise<{ error?: string }> {
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${appOrigin()}/`,
+        // Some Google accounts fail without an explicit email scope.
+        scopes: 'https://www.googleapis.com/auth/userinfo.email'
+      }
+    })
+    return error ? { error: msg(error, 'Could not start Google sign-in') } : {}
+  }
+
+  async function resetPassword(rawEmail: string): Promise<{ error?: string }> {
+    // The ?mode=reset marker lets the client open the "set new password" step on
+    // return — PKCE fires SIGNED_IN, not PASSWORD_RECOVERY, so we can't rely on
+    // the event alone.
+    const { error } = await client.auth.resetPasswordForEmail(rawEmail.trim().toLowerCase(), {
+      redirectTo: `${appOrigin()}/?mode=reset`
+    })
+    return error ? { error: msg(error, 'Could not send reset email') } : {}
+  }
+
+  async function updatePassword(password: string): Promise<{ error?: string }> {
+    const { error } = await client.auth.updateUser({ password })
+    return error ? { error: msg(error, 'Could not update password') } : {}
+  }
+
+  async function signOut(): Promise<void> {
+    await client.auth.signOut()
+    _profile.value = null
+  }
+
+  // ---- profile -------------------------------------------------------------
+
+  async function loadProfile(): Promise<void> {
+    const id = userId.value
+    if (!id) {
+      _profile.value = null
+      return
+    }
+    _profileLoading.value = true
+    try {
+      const { data, error } = await client
+        .from('profiles')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle()
+      if (error) {
+        console.warn('[nexow] could not load profile', error)
+        return
+      }
+      _profile.value = data ?? null
+    } finally {
+      _profileLoading.value = false
+    }
+  }
+
+  async function updateProfile(fields: Partial<Omit<Profile, 'id' | 'updated_at'>>): Promise<{ error?: string }> {
+    const id = userId.value
+    if (!id) return { error: 'Not signed in' }
+    const patch = { ...fields, id, updated_at: new Date().toISOString() }
+    const { data, error } = await client
+      .from('profiles')
+      .upsert(patch, { onConflict: 'id' })
+      .select()
+      .single()
+    if (error) return { error: msg(error, 'Could not save profile') }
+    if (data) _profile.value = data
+    return {}
+  }
+
+  /** Upload a profile image to its bucket and point the profile field at it. */
+  async function uploadImage(file: File, bucket: ImageBucket): Promise<{ url?: string; error?: string }> {
+    const id = userId.value
+    if (!id) return { error: 'Not signed in' }
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
+    const kind = bucket === 'avatars' ? 'avatar' : 'banner'
+    const path = `${id}/${kind}-${Date.now()}.${ext}`
+    const { error: upErr } = await client.storage
+      .from(bucket)
+      .upload(path, file, { upsert: true, cacheControl: '3600', contentType: file.type || undefined })
+    if (upErr) return { error: msg(upErr, 'Could not upload image') }
+    const { data } = client.storage.from(bucket).getPublicUrl(path)
+    const field = bucket === 'avatars' ? 'avatar_url' : 'banner_url'
+    const res = await updateProfile({ [field]: data.publicUrl })
+    if (res.error) return { error: res.error }
+    return { url: data.publicUrl }
+  }
+
+  return {
+    // state
+    user,
+    userId,
+    profile: _profile,
+    profileLoading: _profileLoading,
+    isAuthenticated,
+    email,
+    providers,
+    hasPassword,
+    // email-first
+    checkEmail,
+    // auth
+    signInWithPassword,
+    signUp,
+    signInWithGoogle,
+    resetPassword,
+    updatePassword,
+    signOut,
+    // profile
+    loadProfile,
+    updateProfile,
+    uploadImage
+  }
+}

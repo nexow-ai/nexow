@@ -35,7 +35,15 @@ export interface BackupBundle {
   secrets: { name: string; value: string }[]
 }
 
+// Cloud-sync bookkeeping (revision, last-synced checksum, device id, per-device
+// prefs) is written under this prefix. It is deliberately NOT part of a bundle:
+// it's device-local, and round-tripping it through the synced snapshot would let
+// one device's revision clobber another's and make the checksum self-referential.
+// See app/sync/index.ts and app/composables/account/useSync.ts.
+const SYNC_STATE_PREFIX = 'nexow-sync-'
+
 function isOwnedKey(k: string): boolean {
+  if (k.startsWith(SYNC_STATE_PREFIX)) return false
   return k.startsWith('nexow:') || k.startsWith('nexow-')
 }
 

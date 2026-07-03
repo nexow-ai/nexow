@@ -17,10 +17,10 @@ function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string
 }
 
 describe('AccountPanel', () => {
-  it('opens on the Profile tab with its placeholder', async () => {
+  it('opens on the Profile tab with the signed-out sign-in prompt', async () => {
     const wrapper = await openPanel()
     expect(wrapper.find('aside').classes()).toContain('w-80')
-    expect(wrapper.text()).toContain('Profile coming soon.')
+    expect(wrapper.text()).toContain('Sign in to set up your profile.')
   })
 
   it('switches to the Usage tab and shows the empty usage history', async () => {
@@ -28,13 +28,13 @@ describe('AccountPanel', () => {
     await tabButton(wrapper, 'Usage').trigger('click')
     // Fresh DB -> no events; the IndexedDB load is async, so poll for the result.
     await vi.waitFor(() => expect(wrapper.text()).toContain('No AI usage yet'))
-    expect(wrapper.text()).not.toContain('Profile coming soon.')
+    expect(wrapper.text()).not.toContain('Sign in to set up your profile.')
   })
 
-  it('switches to the Security tab placeholder', async () => {
+  it('switches to the Security tab with the signed-out sign-in prompt', async () => {
     const wrapper = await openPanel()
     await tabButton(wrapper, 'Security').trigger('click')
-    expect(wrapper.text()).toContain('Security coming soon.')
+    expect(wrapper.text()).toContain('Sign in to manage your account.')
   })
 
   it('the close button collapses the panel', async () => {

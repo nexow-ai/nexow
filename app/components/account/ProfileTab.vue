@@ -1,7 +1,134 @@
+<script setup lang="ts">
+// Account → Profile. Signed out: a prompt to sign in. Signed in: the profile
+// editor — banner + avatar (uploaded to Storage), display name, description.
+import { notify } from '~/utils/notify'
+
+const { t } = useI18n()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+
+const name = ref('')
+const description = ref('')
+const saving = ref(false)
+const uploadingAvatar = ref(false)
+const uploadingBanner = ref(false)
+const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
+const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
+
+// Keep the form in step with the loaded profile.
+watch(
+  () => auth.profile.value,
+  (p) => {
+    name.value = p?.display_name ?? ''
+    description.value = p?.description ?? ''
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  if (auth.isAuthenticated.value && !auth.profile.value) void auth.loadProfile()
+})
+
+async function onPick(e: Event, bucket: 'avatars' | 'banners') {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // let the same file be re-picked later
+  if (!file) return
+  const flag = bucket === 'avatars' ? uploadingAvatar : uploadingBanner
+  flag.value = true
+  const { error } = await auth.uploadImage(file, bucket)
+  flag.value = false
+  if (error) notify({ level: 'error', title: t('account.profile.uploadFailed'), description: error })
+}
+
+async function save() {
+  saving.value = true
+  const { error } = await auth.updateProfile({
+    display_name: name.value.trim() || null,
+    description: description.value.trim() || null
+  })
+  saving.value = false
+  if (error) notify({ level: 'error', title: error })
+  else notify({ level: 'success', title: t('account.profile.saved') })
+}
+</script>
+
 <template>
-  <!-- Placeholder until accounts/auth land (see useApiKey — auth is deferred). -->
-  <div class="flex flex-col items-center justify-center gap-2 p-6 text-center">
+  <!-- Signed out -->
+  <div v-if="!auth.isAuthenticated.value" class="flex flex-col items-center justify-center gap-3 p-6 text-center">
     <UIcon name="i-lucide-user" class="size-8 text-dimmed" />
-    <p class="text-sm text-muted">{{ $t('account.profileComingSoon') }}</p>
+    <p class="text-sm text-muted">{{ $t('account.profile.signInPrompt') }}</p>
+    <UButton :label="$t('account.signIn')" icon="i-lucide-log-in" color="primary" size="sm" @click="openAuth('email')" />
+  </div>
+
+  <!-- Signed in: editor -->
+  <div v-else class="flex flex-col gap-3">
+    <!-- Banner + avatar -->
+    <div class="relative">
+      <div
+        class="h-24 w-full overflow-hidden rounded-md border border-default bg-elevated bg-cover bg-center"
+        :style="auth.profile.value?.banner_url ? { backgroundImage: `url(${auth.profile.value.banner_url})` } : undefined"
+      >
+        <UButton
+          icon="i-lucide-image"
+          :label="$t('account.profile.banner')"
+          color="neutral"
+          variant="solid"
+          size="xs"
+          class="absolute right-1.5 top-1.5 opacity-90"
+          :loading="uploadingBanner"
+          @click="bannerInput?.click()"
+        />
+      </div>
+      <div class="absolute -bottom-5 left-3">
+        <div class="relative">
+          <UAvatar
+            :src="auth.profile.value?.avatar_url ?? undefined"
+            :alt="name || auth.email.value || 'avatar'"
+            size="xl"
+            class="ring-2 ring-default"
+          />
+          <UButton
+            icon="i-lucide-camera"
+            color="neutral"
+            variant="solid"
+            size="3xs"
+            square
+            class="absolute -bottom-0.5 -right-0.5"
+            :loading="uploadingAvatar"
+            :aria-label="$t('account.profile.change')"
+            @click="avatarInput?.click()"
+          />
+        </div>
+      </div>
+    </div>
+
+    <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onPick($event, 'avatars')">
+    <input ref="bannerInput" type="file" accept="image/*" class="hidden" @change="onPick($event, 'banners')">
+
+    <div class="mt-5 flex flex-col gap-3">
+      <UFormField :label="$t('account.profile.displayName')">
+        <UInput v-model="name" :placeholder="$t('account.profile.displayNamePlaceholder')" size="sm" class="w-full" />
+      </UFormField>
+      <UFormField :label="$t('account.profile.description')">
+        <UTextarea
+          v-model="description"
+          :rows="3"
+          :placeholder="$t('account.profile.descriptionPlaceholder')"
+          size="sm"
+          class="w-full"
+          autoresize
+        />
+      </UFormField>
+      <UButton
+        :label="$t('account.profile.save')"
+        icon="i-lucide-check"
+        color="primary"
+        size="sm"
+        class="w-fit"
+        :loading="saving"
+        @click="save"
+      />
+    </div>
   </div>
 </template>

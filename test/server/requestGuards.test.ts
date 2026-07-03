@@ -2,6 +2,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   FIELD_CAPS,
+  RATE_RULES,
+  MAX_BODY_BYTES,
   guardScope,
   validateWidgetGenerateBody,
   validateLinkGenerateBody,
@@ -24,6 +26,14 @@ describe('guardScope', () => {
   })
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')
+  })
+  it('maps auth routes to the auth scope', () => {
+    expect(guardScope('/api/auth/exists')).toBe('auth')
+    expect(guardScope('/api/auth/exists?x=1')).toBe('auth')
+  })
+  it('has a rate rule and a tight body cap for the auth scope', () => {
+    expect(RATE_RULES.auth.limit).toBeGreaterThan(0)
+    expect(MAX_BODY_BYTES.auth).toBeLessThanOrEqual(8 * 1024) // small — email only
   })
   it('ignores a trailing query string', () => {
     expect(guardScope('/api/widgets/generate?x=1')).toBe('codegen')

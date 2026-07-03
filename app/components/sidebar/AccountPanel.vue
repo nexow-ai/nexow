@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // The account side panel shell: header + the Profile / Usage / Security tab bar
 // and the active tab body (mirrors LibraryPanel). Each tab component owns its own
-// data; Usage is the AI accounting history, the other two await accounts/auth.
+// data; Usage is the AI accounting history, Profile/Security drive auth + sync.
 const { accountOpen } = useAccount()
 const { t } = useI18n()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
 
 const tab = ref<'profile' | 'usage' | 'security'>('profile')
 const tabItems = computed(() => [
@@ -20,19 +22,42 @@ const tabItems = computed(() => [
   >
     <div class="flex h-full w-80 flex-col">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-circle-user" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('account.title') }}</span>
+        <div class="flex min-w-0 items-center gap-2">
+          <template v-if="auth.isAuthenticated.value">
+            <UAvatar
+              :src="auth.profile.value?.avatar_url ?? undefined"
+              :alt="auth.profile.value?.display_name ?? auth.email.value ?? 'account'"
+              size="2xs"
+            />
+            <span class="truncate text-sm font-semibold text-highlighted">
+              {{ auth.profile.value?.display_name || auth.email.value }}
+            </span>
+          </template>
+          <template v-else>
+            <UIcon name="i-lucide-circle-user" class="size-4 text-muted" />
+            <span class="text-sm font-semibold text-highlighted">{{ $t('account.title') }}</span>
+          </template>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('account.close')"
-          @click="accountOpen = false"
-        />
+        <div class="flex shrink-0 items-center gap-1">
+          <UButton
+            v-if="!auth.isAuthenticated.value"
+            :label="$t('account.signIn')"
+            icon="i-lucide-log-in"
+            color="primary"
+            variant="subtle"
+            size="3xs"
+            @click="openAuth('email')"
+          />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('account.close')"
+            @click="accountOpen = false"
+          />
+        </div>
       </header>
 
       <!-- Tabs -->
@@ -47,5 +72,10 @@ const tabItems = computed(() => [
         <AccountSecurityTab v-else />
       </div>
     </div>
+
+    <!-- Auth + sync-reconcile modals teleport to <body>, so they show even when
+         the panel is collapsed to width 0. -->
+    <AccountAuthModal />
+    <AccountSyncReconcileModal />
   </aside>
 </template>

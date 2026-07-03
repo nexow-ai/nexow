@@ -1,0 +1,303 @@
+// Cloud-sync orchestration (last-write-wins snapshots).
+//
+// Singleton that drives app/sync/index.ts around the auth lifecycle:
+//   - onSignIn  → reconcile local vs. cloud (establish, adopt, pull, push, or ask)
+//   - auto-push → on a debounce/interval + when the tab is hidden, if a fresh
+//                 checksum shows local state changed since the last sync
+//   - focus-pull→ when the tab becomes visible, pull if the cloud moved ahead
+//   - conflict  → a CAS miss or a divergent first-link surfaces a reconcile choice
+//
+// Dirtiness is derived by hashing exportBundle() (the one module that already
+// knows the whole state graph) rather than instrumenting every write path — most
+// writes bypass the storage funnels, so a hash compare is the reliable signal.
+//
+// Device-local bookkeeping (revision / last-synced checksum / device id / prefs)
+// is persisted under `nexow-sync-*`, which app/backup/index.ts deliberately keeps
+// out of the synced bundle.
+
+import { ref, watch, type Ref } from 'vue'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { notify } from '~/utils/notify'
+import {
+  buildSnapshot,
+  bundleHasContent,
+  pullMeta,
+  pushSnapshot,
+  pullSnapshot,
+  type SyncMeta
+} from '~/sync'
+
+export type SyncStatus = 'idle' | 'syncing' | 'error' | 'reconcile'
+
+const AUTO_KEY = 'nexow-sync-auto'
+const SECRETS_KEY = 'nexow-sync-secrets'
+const REV_KEY = 'nexow-sync-revision'
+const CHECKSUM_KEY = 'nexow-sync-checksum'
+const LAST_KEY = 'nexow-sync-last'
+const DEVICE_KEY = 'nexow-sync-device'
+const AUTO_PUSH_INTERVAL_MS = 20_000
+
+// Runtime state (not persisted).
+const _status = ref<SyncStatus>('idle')
+const _error = ref<string | null>(null)
+const _reconcile = ref<SyncMeta | null>(null)
+
+// Persisted mirrors.
+const _localRevision = ref(0)
+const _lastChecksum = ref<string | null>(null)
+const _lastSyncedAt = ref<number | null>(null)
+const _deviceId = ref('')
+
+// Captured singletons + prefs (set on first init inside a Nuxt context).
+// useSupabaseUser() holds the JWT claims (not a User), so the id is `sub`.
+let _client: SupabaseClient | null = null
+let _user: Ref<{ sub?: string; id?: string } | null> | null = null
+let _autoSync: Ref<boolean> | null = null
+let _syncSecretsRef: Ref<boolean> | null = null
+let _busy = false
+let _initialized = false
+let _listenersBound = false
+
+/** The signed-in user's id from the JWT claims (`sub`), or null. */
+function uid(): string | null {
+  const u = _user?.value
+  return u?.sub ?? u?.id ?? null
+}
+function secretsOn(): boolean {
+  return _syncSecretsRef?.value ?? false
+}
+function autoOn(): boolean {
+  return _autoSync?.value ?? false
+}
+
+function setStatus(s: SyncStatus) {
+  _status.value = s
+  _busy = s === 'syncing'
+  if (s !== 'error') _error.value = null
+}
+
+function setLocalState(rev: number, checksum: string | null) {
+  _localRevision.value = rev
+  _lastChecksum.value = checksum
+  if (!import.meta.client) return
+  localStorage.setItem(REV_KEY, String(rev))
+  if (checksum) localStorage.setItem(CHECKSUM_KEY, checksum)
+  else localStorage.removeItem(CHECKSUM_KEY)
+}
+
+function touchSynced() {
+  _lastSyncedAt.value = Date.now()
+  if (import.meta.client) localStorage.setItem(LAST_KEY, String(_lastSyncedAt.value))
+}
+
+function fail(e: unknown) {
+  _error.value = e instanceof Error ? e.message : String(e ?? 'Sync failed')
+  _status.value = 'error'
+  _busy = false
+  notify({ level: 'error', title: 'Sync failed', description: _error.value })
+}
+
+// ---- core operations -------------------------------------------------------
+
+async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildSnapshot>>['bundle'], checksum: string) {
+  const id = uid()
+  if (!_client || !id) return
+  setStatus('syncing')
+  try {
+    const res = await pushSnapshot({
+      client: _client,
+      userId: id,
+      expectedRevision: expected,
+      includeSecrets: secretsOn(),
+      deviceId: _deviceId.value,
+      bundle,
+      checksum
+    })
+    if (res.ok) {
+      setLocalState(res.revision, res.checksum)
+      touchSynced()
+      setStatus('idle')
+    } else if (res.conflict) {
+      // Another device pushed since our revision → offer a reconcile choice.
+      _reconcile.value = await pullMeta(_client, id)
+      setStatus('reconcile')
+      _busy = false
+    } else {
+      fail(res.error)
+    }
+  } catch (e) {
+    fail(e)
+  }
+}
+
+async function applyPull(meta: SyncMeta) {
+  if (!_client) return
+  setStatus('syncing')
+  try {
+    const res = await pullSnapshot(_client, meta)
+    if (!res.ok) {
+      fail(res.error)
+      return
+    }
+    // Adopt the pulled revision BEFORE reload so we boot already in sync.
+    setLocalState(meta.revision, meta.checksum ?? null)
+    touchSynced()
+    if (import.meta.client) window.location.reload()
+  } catch (e) {
+    fail(e)
+  }
+}
+
+/** Full reconcile: establish / adopt / pull / push / or ask. Used on sign-in and
+ *  by the manual "Sync now". */
+async function reconcile() {
+  const id = uid()
+  if (!_client || !id || _busy) return
+  setStatus('syncing')
+  try {
+    const { bundle, checksum } = await buildSnapshot(secretsOn())
+    const localHasContent = bundleHasContent(bundle)
+    const meta = await pullMeta(_client, id)
+
+    if (!meta || meta.revision === 0 || !meta.storage_path) {
+      // Cloud is empty → establish it from this device.
+      await doPush(0, bundle, checksum)
+      return
+    }
+    if (meta.checksum && meta.checksum === checksum) {
+      // Identical content already — just adopt the server revision.
+      setLocalState(meta.revision, checksum)
+      touchSynced()
+      setStatus('idle')
+      return
+    }
+    // Content differs.
+    if (localHasContent && _localRevision.value === 0) {
+      // First link on a device that already has its own data → let the user pick.
+      _reconcile.value = meta
+      setStatus('reconcile')
+      _busy = false
+      return
+    }
+    if (meta.revision > _localRevision.value) {
+      await applyPull(meta) // server newer → pull + reload
+    } else {
+      await doPush(_localRevision.value, bundle, checksum) // local newer → push
+    }
+  } catch (e) {
+    fail(e)
+  }
+}
+
+/** Push only if local state changed since the last sync. */
+async function maybeAutoPush() {
+  if (!_client || !uid() || !autoOn() || _busy || _reconcile.value) return
+  try {
+    const { bundle, checksum } = await buildSnapshot(secretsOn())
+    if (checksum === _lastChecksum.value) return // not dirty
+    await doPush(_localRevision.value, bundle, checksum)
+  } catch (e) {
+    fail(e)
+  }
+}
+
+/** Cheap metadata check; pull only if the cloud moved ahead of us. */
+async function onFocusPull() {
+  const id = uid()
+  if (!_client || !id || !autoOn() || _busy || _reconcile.value) return
+  const meta = await pullMeta(_client, id)
+  if (meta && meta.revision > _localRevision.value) await applyPull(meta)
+}
+
+function bindListeners() {
+  if (_listenersBound || !import.meta.client) return
+  _listenersBound = true
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void maybeAutoPush()
+    else void onFocusPull()
+  })
+  // Best-effort flush on unload (can't await; catches most same-session edits).
+  window.addEventListener('beforeunload', () => void maybeAutoPush())
+  window.setInterval(() => void maybeAutoPush(), AUTO_PUSH_INTERVAL_MS)
+}
+
+export function useSync() {
+  const autoSync = usePersistedBooleanState(AUTO_KEY, true)
+  const syncSecrets = usePersistedBooleanState(SECRETS_KEY, false)
+
+  if (import.meta.client && !_initialized) {
+    _initialized = true
+    _client = useSupabaseClient() as unknown as SupabaseClient
+    _user = useSupabaseUser() as unknown as Ref<{ sub?: string; id?: string } | null>
+    _autoSync = autoSync
+    _syncSecretsRef = syncSecrets
+
+    _localRevision.value = Number(localStorage.getItem(REV_KEY) || '0') || 0
+    _lastChecksum.value = localStorage.getItem(CHECKSUM_KEY)
+    const last = localStorage.getItem(LAST_KEY)
+    _lastSyncedAt.value = last ? Number(last) : null
+    let dev = localStorage.getItem(DEVICE_KEY)
+    if (!dev) {
+      dev = crypto.randomUUID()
+      localStorage.setItem(DEVICE_KEY, dev)
+    }
+    _deviceId.value = dev
+
+    // Toggling "sync credentials" changes what a snapshot contains → push it.
+    watch(syncSecrets, () => void maybeAutoPush())
+
+    bindListeners()
+  }
+
+  return {
+    // state
+    status: _status,
+    error: _error,
+    reconcile: _reconcile,
+    localRevision: _localRevision,
+    lastSyncedAt: _lastSyncedAt,
+    autoSync,
+    syncSecrets,
+    // lifecycle (called by the auth plugin)
+    onSignIn: reconcile,
+    onSignOut,
+    // user actions
+    syncNow: reconcile,
+    resolveUseThisDevice,
+    resolveUseCloud,
+    dismissReconcile
+  }
+}
+
+// ---- reconcile resolvers + sign-out ---------------------------------------
+
+async function resolveUseCloud() {
+  const meta = _reconcile.value
+  _reconcile.value = null
+  if (meta) await applyPull(meta)
+}
+
+async function resolveUseThisDevice() {
+  const meta = _reconcile.value
+  _reconcile.value = null
+  if (!meta) return
+  const { bundle, checksum } = await buildSnapshot(secretsOn())
+  // Overwrite the cloud: CAS against the CURRENT server revision so it lands.
+  await doPush(meta.revision, bundle, checksum)
+}
+
+function dismissReconcile() {
+  _reconcile.value = null
+  setStatus('idle')
+}
+
+function onSignOut() {
+  // Keep local data, but reset the sync bookkeeping so signing into any account
+  // next treats this device as "has content, unlinked" → the reconcile prompt,
+  // never a silent cross-account clobber.
+  _reconcile.value = null
+  _lastSyncedAt.value = null
+  setLocalState(0, null)
+  if (import.meta.client) localStorage.removeItem(LAST_KEY)
+  setStatus('idle')
+}
