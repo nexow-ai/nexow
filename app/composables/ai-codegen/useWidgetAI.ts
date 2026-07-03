@@ -11,6 +11,7 @@ import {
 } from '~/ai-codegen/widgetPrompt'
 import { WIDGET_DOC_TOOLS } from '~/ai-codegen/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
+import { addUsage, type TokenUsage } from '~/ai-codegen/usage'
 import { loadDoc } from '~/connectors/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'
@@ -32,6 +33,13 @@ export interface GenerateInput {
   providers?: GenProvider[]
   /** Deep reference docs the model may pull via get_venue_doc, per venue. */
   docIndex?: { id: string; name: string; paths: string[] }[]
+}
+
+export interface GenerateResult {
+  code: string
+  /** Total tokens the generation spent (all turns + repair pass), or null when
+   *  no transport path reported usage. */
+  usage: TokenUsage | null
 }
 
 /** Client-side executor for get_venue_doc: reads the requested reference from the
@@ -71,7 +79,11 @@ export function useWidgetAI(widgetId: string) {
 
   // One generation turn over the shared transport (same path for the initial pass
   // and the repair pass; works in both platform and private/BYOK mode).
-  function streamOnce(input: GenerateInput, signal?: AbortSignal): Promise<string> {
+  function streamOnce(
+    input: GenerateInput,
+    signal: AbortSignal | undefined,
+    onUsage: (u: TokenUsage) => void
+  ): Promise<string> {
     // Expose the retrieval tool only when there are docs to retrieve. In private
     // mode the executor reads them in-browser; in platform mode the server runs the
     // loop and ignores the executor (it reads docs server-side).
@@ -87,21 +99,26 @@ export function useWidgetAI(widgetId: string) {
       tools: hasDocs ? WIDGET_DOC_TOOLS : undefined,
       executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
       signal,
-      onText: (full) => { streamedCode.value = full }
+      onText: (full) => { streamedCode.value = full },
+      onUsage
     })
   }
 
   /** Generate widget code; streams into `streamedCode` and resolves with the final
-   *  source. After the first pass, a static check (lintWidgetCode) verifies the
-   *  code targets real providers; if not, ONE repair turn corrects it. A clean
-   *  widget — the common case — skips the repair, so it costs nothing extra. */
-  async function generate(input: GenerateInput): Promise<string> {
+   *  source plus the total token spend. After the first pass, a static check
+   *  (lintWidgetCode) verifies the code targets real providers; if not, ONE repair
+   *  turn corrects it. A clean widget — the common case — skips the repair, so it
+   *  costs nothing extra. The repair pass's tokens count toward the same total:
+   *  they were spent producing this version. */
+  async function generate(input: GenerateInput): Promise<GenerateResult> {
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
     streamedCode.value = ''
     error.value = null
+    let usage: TokenUsage | null = null
+    const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
     try {
-      let code = sanitizeCode(await streamOnce(input, controller.signal))
+      let code = sanitizeCode(await streamOnce(input, controller.signal, trackUsage))
       streamedCode.value = code
 
       const issues = lintWidgetCode(code, input.providers)
@@ -110,7 +127,8 @@ export function useWidgetAI(widgetId: string) {
           const repaired = sanitizeCode(
             await streamOnce(
               { ...input, previousCode: code, prompt: buildRepairPrompt(input.prompt, issues) },
-              controller.signal
+              controller.signal,
+              trackUsage
             )
           )
           // Accept the repair only if it actually reduced the problems; otherwise
@@ -123,7 +141,7 @@ export function useWidgetAI(widgetId: string) {
         }
         streamedCode.value = code
       }
-      return code
+      return { code, usage }
     } catch (e) {
       // A user/removal cancel isn't an error: leave error null so the caller
       // (useWidgetVersions) just no-ops and no version is written.

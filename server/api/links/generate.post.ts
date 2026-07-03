@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/ai-codegen/linkContract'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/ai-codegen/config'
 import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/ai-codegen/config'
+import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/ai-codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
 
 interface Endpoint {
@@ -83,7 +84,11 @@ export default defineEventHandler(async (event) => {
           { signal: ac.signal }
         )
         ms.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
-        await ms.finalMessage()
+        const message = await ms.finalMessage()
+        // Token spend rides at the end of the stream behind the usage marker —
+        // the client transport strips it and records the accounting event.
+        const usage = usageFromMessage(message)
+        if (usage && totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
         controller.close()
       } catch (err) {
         if (!cancelled) controller.error(err)

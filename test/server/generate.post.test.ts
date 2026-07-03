@@ -238,6 +238,33 @@ describe('POST /api/widgets/generate', () => {
     expect(streamed).not.toContain('\f')
   })
 
+  it('appends the usage trailer (\\x1f + camelCase JSON) after the final text', async () => {
+    streamState.deltas = ['export async function render(){}']
+    streamState.finalMessage = vi.fn(async () => ({
+      id: 'msg_1',
+      usage: { input_tokens: 1200, output_tokens: 640, cache_read_input_tokens: 30, cache_creation_input_tokens: 8 }
+    }))
+
+    const streamed = await drain(await handler(fakeEvent()))
+
+    const [text, trailer, extra] = streamed.split('\x1f')
+    expect(text).toBe('export async function render(){}')
+    expect(extra).toBeUndefined() // exactly one trailer
+    expect(JSON.parse(trailer!)).toEqual({
+      inputTokens: 1200,
+      outputTokens: 640,
+      cacheReadTokens: 30,
+      cacheWriteTokens: 8
+    })
+  })
+
+  it('sends no trailer when the SDK reports no usage (mock/partial response)', async () => {
+    streamState.deltas = ['code']
+    const streamed = await drain(await handler(fakeEvent()))
+    expect(streamed).toBe('code')
+    expect(streamed).not.toContain('\x1f')
+  })
+
   it('does NOT offer tools when no docIndex is sent', async () => {
     bodyToReturn = { prompt: 'a plain chart' }
     streamState.deltas = ['code']

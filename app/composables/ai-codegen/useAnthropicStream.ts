@@ -13,6 +13,15 @@ import { useApiKey, createBrowserAnthropic } from '~/composables/ai-codegen/useA
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/ai-codegen/titleContract'
 import { runWidgetToolLoop, type ToolDef } from '~/ai-codegen/widgetToolLoop'
 import { cachedSystem, normalizeThinking } from '~/ai-codegen/config'
+import {
+  USAGE_MARKER,
+  coerceUsage,
+  splitUsageTrailer,
+  totalTokens,
+  usageFromMessage,
+  type TokenUsage
+} from '~/ai-codegen/usage'
+import { recordUsage } from '~/composables/account/useUsage'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -33,6 +42,10 @@ export interface StreamOptions {
   body: unknown
   /** Called with the full accumulated text each time more arrives. */
   onText: (full: string) => void
+  /** Token-usage deltas as they become known: per turn in the private tool loop,
+   *  once per single-turn request, once (the run's total) per platform stream.
+   *  Callers accumulate with addUsage(). */
+  onUsage?: (usage: TokenUsage) => void
   /** Retrieval tools. When present (and an executor is given), private mode runs a
    *  client-side tool loop; platform mode runs the same loop server-side. */
   tools?: ToolDef[]
@@ -75,7 +88,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onDelta: (delta) => {
           turnBuf += delta
           opts.onText(turnBuf)
-        }
+        },
+        onUsage: opts.onUsage
       })
     }
 
@@ -92,7 +106,9 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       buffer += delta
       opts.onText(buffer)
     })
-    await stream.finalMessage()
+    const message = await stream.finalMessage()
+    const usage = usageFromMessage(message as { usage?: unknown })
+    if (usage) opts.onUsage?.(usage)
     return buffer
   }
 
@@ -118,28 +134,41 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     const i = buffer.lastIndexOf(TURN_RESET)
     if (i >= 0) buffer = buffer.slice(i + 1)
   }
+  // The usage trailer (marker + JSON, possibly split across chunks) is transport
+  // metadata — never show it as text.
+  const visible = () => {
+    const i = buffer.indexOf(USAGE_MARKER)
+    return i >= 0 ? buffer.slice(0, i) : buffer
+  }
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
     keepLastTurn()
-    opts.onText(buffer)
+    opts.onText(visible())
   }
   buffer += decoder.decode()
   keepLastTurn()
-  opts.onText(buffer)
-  return buffer
+  const { text, usage } = splitUsageTrailer(buffer)
+  if (usage) opts.onUsage?.(usage)
+  opts.onText(text)
+  return text
 }
 
 /**
  * Short human title for a prompt. Mirrors server/api/widgets/title.post.ts in
  * private mode. Never throws — returns '' so auto-naming fails silently and the
- * default title stays in place.
+ * default title stays in place. Auto-naming spends (a few dozen) tokens too, so
+ * each successful call records a 'title' event in the usage history.
  */
 export async function generateTitle(prompt: string): Promise<string> {
   const text = prompt.trim()
   if (!text) return ''
   const { mode, apiKey } = useApiKey()
+  const logUsage = (usage: TokenUsage | null) => {
+    if (!usage || totalTokens(usage) === 0) return
+    void recordUsage({ kind: 'title', mode: mode.value, model: TITLE_MODEL, label: text, usage })
+  }
   try {
     if (mode.value === 'private') {
       if (!apiKey.value) return ''
@@ -150,6 +179,7 @@ export async function generateTitle(prompt: string): Promise<string> {
         system: TITLE_SYSTEM_PROMPT,
         messages: [{ role: 'user', content: text }]
       })
+      logUsage(usageFromMessage(message))
       const raw = message.content
         .map((b) => (b.type === 'text' ? b.text : ''))
         .join('')
@@ -161,7 +191,8 @@ export async function generateTitle(prompt: string): Promise<string> {
       body: JSON.stringify({ prompt: text })
     })
     if (!res.ok) return ''
-    const data = (await res.json()) as { title?: string }
+    const data = (await res.json()) as { title?: string; usage?: unknown }
+    logUsage(coerceUsage(data.usage))
     return (data.title ?? '').trim()
   } catch {
     return ''

@@ -91,6 +91,18 @@ describe('POST /api/widgets/title', () => {
     expect(result).toEqual({ title: 'BTC Candles' })
   })
 
+  it('returns the camelCase token usage alongside the title when the SDK reports it', async () => {
+    sdkState.response = {
+      content: [{ type: 'text', text: 'BTC Candles' }],
+      usage: { input_tokens: 40, output_tokens: 8, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
+    }
+    const result = await handler(fakeEvent())
+    expect(result).toEqual({
+      title: 'BTC Candles',
+      usage: { inputTokens: 40, outputTokens: 8, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    })
+  })
+
   it('sanitizes surrounding quotes, extra lines, and trailing punctuation', async () => {
     sdkState.response = { content: [{ type: 'text', text: '"BTC Price Chart."\nignored second line' }] }
     const result = await handler(fakeEvent())

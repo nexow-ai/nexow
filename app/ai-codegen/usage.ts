@@ -1,0 +1,104 @@
+// Token-usage accounting for AI codegen — the shared vocabulary for how many
+// tokens a generation spent. DOM-free and SDK-free so the client composables, the
+// shared tool loop AND the Nitro proxy routes all use the same shape (mirrors
+// config.ts). Two wire formats meet here:
+//
+//   - Anthropic's snake_case `message.usage` (usageFromMessage), read wherever a
+//     finalMessage() is available (browser client or server client), and
+//   - our own camelCase JSON, appended by the platform proxy routes to the end of
+//     the text stream behind USAGE_MARKER (encode/splitUsageTrailer) — usage is
+//     only known when the stream ends, so it can't travel in a header.
+
+export interface TokenUsage {
+  inputTokens: number
+  outputTokens: number
+  /** Prompt tokens served from the Anthropic prompt cache (cheaper). */
+  cacheReadTokens: number
+  /** Prompt tokens written to the cache (the contract prefix, first request). */
+  cacheWriteTokens: number
+}
+
+export function zeroUsage(): TokenUsage {
+  return { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
+}
+
+export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens
+  }
+}
+
+/** Every token the generation consumed, whatever the billing rate per bucket. */
+export function totalTokens(u: TokenUsage): number {
+  return u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens
+}
+
+const asCount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
+
+/** TokenUsage from an Anthropic message's snake_case `usage`, or null when the
+ *  response carried none (a fake/partial message). Unknown fields count as 0. */
+export function usageFromMessage(msg: { usage?: unknown } | null | undefined): TokenUsage | null {
+  const u = msg?.usage
+  if (!u || typeof u !== 'object') return null
+  const r = u as Record<string, unknown>
+  return {
+    inputTokens: asCount(r.input_tokens),
+    outputTokens: asCount(r.output_tokens),
+    cacheReadTokens: asCount(r.cache_read_input_tokens),
+    cacheWriteTokens: asCount(r.cache_creation_input_tokens)
+  }
+}
+
+/** Validate our own camelCase wire shape (usage trailer / title route JSON). */
+export function coerceUsage(v: unknown): TokenUsage | null {
+  if (!v || typeof v !== 'object') return null
+  const r = v as Record<string, unknown>
+  const usage = {
+    inputTokens: asCount(r.inputTokens),
+    outputTokens: asCount(r.outputTokens),
+    cacheReadTokens: asCount(r.cacheReadTokens),
+    cacheWriteTokens: asCount(r.cacheWriteTokens)
+  }
+  return totalTokens(usage) > 0 ? usage : null
+}
+
+// ─────────────────────────── stream trailer protocol ───────────────────────────
+// The platform proxy streams plain text; after the last text byte it appends
+// USAGE_MARKER + JSON.stringify(TokenUsage). ASCII "unit separator" — a control
+// character that can never appear in generated source — so the client can split
+// on it unambiguously. An old/other server that sends no trailer parses as
+// usage: null, and everything stays plain text.
+
+export const USAGE_MARKER = '\x1f'
+
+export function encodeUsageTrailer(u: TokenUsage): string {
+  return USAGE_MARKER + JSON.stringify(u)
+}
+
+/** Split a fully-received stream buffer into visible text + the trailer's usage
+ *  (null when absent or malformed — never throws on a bad trailer). */
+export function splitUsageTrailer(buffer: string): { text: string; usage: TokenUsage | null } {
+  const i = buffer.indexOf(USAGE_MARKER)
+  if (i < 0) return { text: buffer, usage: null }
+  let usage: TokenUsage | null = null
+  try {
+    usage = coerceUsage(JSON.parse(buffer.slice(i + 1)))
+  } catch {
+    // Truncated/garbled trailer — keep the text, drop the accounting.
+  }
+  return { text: buffer.slice(0, i), usage }
+}
+
+/** Compact human token count: 850, 12.4k, 1.2M. */
+export function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${trimZero((n / 1_000_000).toFixed(1))}M`
+  if (n >= 1_000) return `${trimZero((n / 1_000).toFixed(1))}k`
+  return String(Math.round(n))
+}
+
+function trimZero(s: string): string {
+  return s.endsWith('.0') ? s.slice(0, -2) : s
+}

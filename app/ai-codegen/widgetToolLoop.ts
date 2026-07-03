@@ -9,6 +9,7 @@
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
 import { cachedSystem, normalizeThinking } from './config'
+import { usageFromMessage, type TokenUsage } from './usage'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -54,7 +55,7 @@ interface ContentBlock {
 }
 interface MessageStreamLike {
   on(event: 'text', cb: (delta: string) => void): unknown
-  finalMessage(): Promise<{ content?: ContentBlock[] }>
+  finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown }>
 }
 interface MessageParam {
   role: 'user' | 'assistant'
@@ -83,6 +84,10 @@ export interface WidgetToolLoopOptions {
   /** Fired when a new assistant turn begins (after the first), so the consumer can
    *  reset its display — the final, code-bearing turn replaces the previous one. */
   onTurnBoundary?: () => void
+  /** Fired after each completed assistant turn with THAT TURN's token usage (tool
+   *  turns included — they're billed too). The caller accumulates; turns whose
+   *  response carries no usage (fakes/partials) report nothing. */
+  onUsage?: (turnUsage: TokenUsage) => void
   /** Hard cap on assistant turns (tool round-trips + 1). */
   maxRounds?: number
   /** Aborts the in-flight generation — wired by the server route to a client
@@ -135,6 +140,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       opts.onDelta(delta)
     })
     const msg = await stream.finalMessage()
+    const turnUsage = usageFromMessage(msg)
+    if (turnUsage) opts.onUsage?.(turnUsage)
     lastTurnText = turnText
 
     const content = Array.isArray(msg.content) ? msg.content : []

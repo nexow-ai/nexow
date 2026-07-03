@@ -6,6 +6,7 @@ import { ref } from 'vue'
 import { sanitizeCode } from '~/composables/ai-codegen/useWidgetAI'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/ai-codegen/linkContract'
 import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
+import { addUsage, type TokenUsage } from '~/ai-codegen/usage'
 import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'
 
@@ -24,6 +25,12 @@ export interface LinkGenerateInput {
   target: LinkEndpointInfo
 }
 
+export interface LinkGenerateResult {
+  code: string
+  /** Tokens the generation spent, or null when no transport path reported usage. */
+  usage: TokenUsage | null
+}
+
 export function useLinkAI() {
   const { model } = useApiKey()
   const generating = ref(false)
@@ -33,13 +40,14 @@ export function useLinkAI() {
   // instance that owns the Stop button, so the controller need not be keyed by id.
   let controller: AbortController | null = null
 
-  async function generate(input: LinkGenerateInput): Promise<string> {
+  async function generate(input: LinkGenerateInput): Promise<LinkGenerateResult> {
     controller?.abort()
     controller = new AbortController()
     const { signal } = controller
     generating.value = true
     streamedCode.value = ''
     error.value = null
+    let usage: TokenUsage | null = null
     try {
       const raw = await streamCompletion({
         model: model.value,
@@ -57,11 +65,12 @@ export function useLinkAI() {
         endpoint: '/api/links/generate',
         body: input,
         signal,
-        onText: (full) => { streamedCode.value = full }
+        onText: (full) => { streamedCode.value = full },
+        onUsage: (u) => { usage = usage ? addUsage(usage, u) : u }
       })
       const code = sanitizeCode(raw)
       streamedCode.value = code
-      return code
+      return { code, usage }
     } catch (e) {
       // A cancel isn't an error: leave error null so useLinks.generate no-ops.
       if (signal.aborted) throw e

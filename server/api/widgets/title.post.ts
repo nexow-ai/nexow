@@ -4,6 +4,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/ai-codegen/titleContract'
+import { usageFromMessage } from '../../../app/ai-codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
 
 interface TitleBody {
@@ -44,5 +45,7 @@ export default defineEventHandler(async (event) => {
     .map((block) => block.text)
     .join('')
 
-  return { title: sanitizeTitle(text) }
+  // Usage rides along so the client can record the (small) title spend in the
+  // account's token-usage history.
+  return { title: sanitizeTitle(text), usage: usageFromMessage(message) ?? undefined }
 })
