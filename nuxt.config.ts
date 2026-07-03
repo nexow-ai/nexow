@@ -4,7 +4,7 @@ import { localeFiles } from './i18n/locale-manifest'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n', '@vite-pwa/nuxt'],
+  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n', '@vite-pwa/nuxt', '@nuxtjs/supabase'],
   css: ['~/assets/css/main.css'],
   // Path-prefixed component names: the folder a component lives in becomes part
   // of its auto-import name (e.g. components/ui/SegmentedControl.vue ->
@@ -35,6 +35,26 @@ export default defineNuxtConfig({
       useCookie: true,
       cookieKey: 'nexow-locale',
       redirectOn: 'root'
+    }
+  },
+  // Supabase powers accounts / auth / profiles and cloud sync. The module
+  // auto-reads SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY (client, inlined at build
+  // since ssr:false) and SUPABASE_SECRET_KEY (server-only service role; on Workers
+  // override at runtime with the NUXT_SUPABASE_SECRET_KEY secret). We set only what
+  // differs from defaults:
+  //  - redirect:false — this app is a single canvas page (no pages router / no
+  //    <NuxtPage>), so the module's global auth-redirect middleware + /confirm page
+  //    aren't used. OAuth + email links land on '/?code=…' and the browser client
+  //    completes the PKCE exchange in place via detectSessionInUrl.
+  supabase: {
+    redirect: false,
+    clientOptions: {
+      auth: {
+        flowType: 'pkce',
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true
+      }
     }
   },
   // Client-rendered SPA (all UI state lives in the browser), but Nitro server
