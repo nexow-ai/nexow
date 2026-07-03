@@ -4,6 +4,9 @@
 // (useWidgetBus) reads to decide where events go, so every mutation refreshes it.
 
 import { computed } from 'vue'
+import { totalTokens } from '~/ai-codegen/usage'
+import { recordUsage } from '~/composables/account/useUsage'
+import { useApiKey } from '~/composables/ai-codegen/useApiKey'
 import { useLinkAI } from '~/composables/ai-codegen/useLinkAI'
 import { getWidgetRecord, type WidgetRecord } from '~/widgets/db'
 import {
@@ -32,6 +35,8 @@ export function useLinks() {
   // One AI instance per composable use; the editing panel reads these for its
   // live streaming preview. The hub's use of this composable ignores them.
   const { generate: generateCode, generateTitle, generating, streamedCode, error, abort } = useLinkAI()
+  // For stamping usage events with what actually ran (model + who paid).
+  const { mode, model } = useApiKey()
 
   async function load() {
     if (import.meta.client) links.value = await getAllLinks()
@@ -74,7 +79,7 @@ export function useLinks() {
         getWidgetRecord(link.sourceWidgetId),
         getWidgetRecord(link.targetWidgetId)
       ])
-      const code = await generateCode({
+      const { code, usage } = await generateCode({
         prompt: text,
         bidirectional: link.bidirectional,
         previousCode: activeLinkCode(link) || undefined,
@@ -84,6 +89,10 @@ export function useLinks() {
       })
       await addLinkVersion(id, { prompt: text, code, parentId: link.activeVersionId ?? undefined })
       await load()
+      // Account the spend (fire-and-forget) against this link.
+      if (usage && totalTokens(usage) > 0) {
+        void recordUsage({ kind: 'link', mode: mode.value, model: model.value, label: text, linkId: id, usage })
+      }
       return { savedVersion: true }
     } catch {
       return null

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { WidgetVersion } from '~/widgets/db'
+import { formatTokens, totalTokens } from '~/ai-codegen/usage'
 
 // Version history list for the Prompt tab. Click a version to restore it
 // (version-control rollback). Markup moved verbatim from WidgetPromptPanel.vue.
+// Generated versions carry their token spend; manual saves and pre-accounting
+// versions have none and show only the timestamp.
 defineProps<{
   history: WidgetVersion[]
   activeVersionId: string | null
@@ -12,6 +15,15 @@ const emit = defineEmits<{ restore: [versionId: string] }>()
 
 function shortTime(ts: number): string {
   return new Date(ts).toLocaleString()
+}
+
+/** Input/output breakdown for the hover title on the token count. */
+function usageDetail(v: WidgetVersion): string {
+  if (!v.usage) return ''
+  const cache = v.usage.cacheReadTokens + v.usage.cacheWriteTokens
+  const parts = [`in ${formatTokens(v.usage.inputTokens)}`, `out ${formatTokens(v.usage.outputTokens)}`]
+  if (cache) parts.push(`cache ${formatTokens(cache)}`)
+  return parts.join(' · ')
 }
 </script>
 
@@ -30,7 +42,12 @@ function shortTime(ts: number): string {
         @click="emit('restore', v.id)"
       >
         <div class="truncate text-xs text-highlighted">{{ v.prompt }}</div>
-        <div class="text-[10px] text-dimmed">{{ shortTime(v.createdAt) }}</div>
+        <div class="flex items-center justify-between gap-2 text-[10px] text-dimmed">
+          <span>{{ shortTime(v.createdAt) }}</span>
+          <span v-if="v.usage" class="shrink-0" :title="usageDetail(v)">
+            {{ $t('library.versionTokens', { tokens: formatTokens(totalTokens(v.usage)) }) }}
+          </span>
+        </div>
       </button>
     </div>
   </div>

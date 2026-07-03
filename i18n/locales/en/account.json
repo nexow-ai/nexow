@@ -2,6 +2,22 @@
   "account": {
     "title": "Account",
     "close": "Close account",
-    "comingSoon": "Account coming soon."
+    "tabProfile": "Profile",
+    "tabUsage": "Usage",
+    "tabSecurity": "Security",
+    "profileComingSoon": "Profile coming soon.",
+    "securityComingSoon": "Security coming soon.",
+    "usage": {
+      "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
+      "generations": "{count} generation | {count} generations",
+      "input": "Input",
+      "output": "Output",
+      "cache": "Cache",
+      "clear": "Clear",
+      "tokens": "{tokens} tokens",
+      "kindWidget": "Widget",
+      "kindLink": "Link",
+      "kindTitle": "Title"
+    }
   }
 }

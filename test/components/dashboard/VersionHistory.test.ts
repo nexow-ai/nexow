@@ -9,7 +9,8 @@ function makeVersion(over: Partial<WidgetVersion> = {}): WidgetVersion {
     prompt: over.prompt ?? 'a prompt',
     code: over.code ?? '',
     createdAt: over.createdAt ?? 1_700_000_000_000,
-    parentId: over.parentId
+    parentId: over.parentId,
+    usage: over.usage
   }
 }
 
@@ -39,6 +40,25 @@ describe('VersionHistory', () => {
     const rows = wrapper.findAll('button')
     await rows[1]!.trigger('click')
     expect(wrapper.emitted('restore')?.[0]).toEqual(['v2'])
+  })
+
+  it('shows the token spend only on versions that carry usage', async () => {
+    const history = [
+      makeVersion({
+        id: 'v1',
+        prompt: 'generated',
+        usage: { inputTokens: 11_800, outputTokens: 600, cacheReadTokens: 40, cacheWriteTokens: 0 }
+      }),
+      makeVersion({ id: 'v2', prompt: 'manual save' }) // no usage -> no token line
+    ]
+    const wrapper = await mountSuspended(VersionHistory, {
+      props: { history, activeVersionId: 'v1' }
+    })
+    // 11.8k in + 600 out + 40 cache = 12.4k total, formatted compactly.
+    expect(wrapper.text()).toContain('12.4k tokens')
+    expect(wrapper.text().match(/tokens/g)).toHaveLength(1)
+    // The breakdown is on the hover title.
+    expect(wrapper.html()).toContain('in 11.8k · out 600 · cache 40')
   })
 
   it('shows the empty-state text when history is empty', async () => {

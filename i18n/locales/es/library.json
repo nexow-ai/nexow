@@ -33,6 +33,7 @@
     "deleteSavedGroupDesc": "Esto eliminará «{title}» de tu biblioteca de forma permanente. No se puede deshacer.",
     "delete": "Eliminar",
     "history": "Historial",
-    "noVersions": "Aún no hay versiones."
+    "noVersions": "Aún no hay versiones.",
+    "versionTokens": "{tokens} tokens"
   }
 }

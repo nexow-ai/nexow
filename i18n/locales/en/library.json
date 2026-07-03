@@ -33,6 +33,7 @@
     "deleteSavedGroupDesc": "This permanently removes “{title}” from your library. This can't be undone.",
     "delete": "Delete",
     "history": "History",
-    "noVersions": "No versions yet."
+    "noVersions": "No versions yet.",
+    "versionTokens": "{tokens} tokens"
   }
 }

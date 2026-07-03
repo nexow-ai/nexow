@@ -1,5 +1,16 @@
 <script setup lang="ts">
+// The account side panel shell: header + the Profile / Usage / Security tab bar
+// and the active tab body (mirrors LibraryPanel). Each tab component owns its own
+// data; Usage is the AI accounting history, the other two await accounts/auth.
 const { accountOpen } = useAccount()
+const { t } = useI18n()
+
+const tab = ref<'profile' | 'usage' | 'security'>('profile')
+const tabItems = computed(() => [
+  { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
+  { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
+  { value: 'security', label: t('account.tabSecurity'), icon: 'i-lucide-shield' }
+])
 </script>
 
 <template>
@@ -24,11 +35,16 @@ const { accountOpen } = useAccount()
         />
       </header>
 
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <div class="flex flex-col items-center justify-center gap-2 p-6 text-center">
-          <UIcon name="i-lucide-circle-user" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">{{ $t('account.comingSoon') }}</p>
-        </div>
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <UiSegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+      </div>
+
+      <!-- Active tab body -->
+      <div class="min-h-0 flex-1 overflow-y-auto p-2">
+        <AccountProfileTab v-if="tab === 'profile'" />
+        <AccountUsageTab v-else-if="tab === 'usage'" />
+        <AccountSecurityTab v-else />
       </div>
     </div>
   </aside>

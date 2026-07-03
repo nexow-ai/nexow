@@ -13,6 +13,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
+import type { TokenUsage } from '~/ai-codegen/usage'
 
 export interface WidgetVersion {
   id: string
@@ -20,6 +21,9 @@ export interface WidgetVersion {
   code: string
   createdAt: number
   parentId?: string
+  /** Tokens spent generating this version — absent on manual saves and on
+   *  versions that predate usage accounting. */
+  usage?: TokenUsage
 }
 
 export interface WidgetRecord {
@@ -58,7 +62,9 @@ const DB_NAME = 'nexow-widgets'
 //   v6     added sourceWidgetId + targetWidgetId indexes to the links store so
 //          cascade-delete and per-widget link lookups stop scanning the whole
 //          store (SCALABILITY_FINDINGS #26, #51).
-const DB_VERSION = 6
+//   v7     added the usage store (+ time index): per-generation token-usage
+//          events for the Account → Usage history (see app/account/usageDb.ts).
+const DB_VERSION = 7
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -75,6 +81,10 @@ const LINK_STORE = 'links'
 const STATE_STORE = 'state'
 // Saved/reusable Groups, keyed by their own entry id (see useGroupLibrary).
 const GROUP_LIBRARY_STORE = 'groups'
+// Token-usage events (one per completed AI generation), keyed by their own id
+// (see app/account/usageDb.ts). Co-located here so the account's usage history
+// travels with the rest of the local state in backup export/import.
+const USAGE_STORE = 'usage'
 const MAX_LOGS = 500
 // Cap retained version snapshots per widget/link. Each version stores the full
 // code string, so an aggressively iterated widget would otherwise grow its record
@@ -157,6 +167,14 @@ export function getDb(): Promise<IDBPDatabase> {
         if (!linkStore.indexNames.contains('targetWidgetId')) {
           linkStore.createIndex('targetWidgetId', 'targetWidgetId')
         }
+        // v7: usage events, indexed by time so history reads newest-first and
+        // pruning walks oldest-first without scanning the whole store.
+        const usageStore = database.objectStoreNames.contains(USAGE_STORE)
+          ? tx.objectStore(USAGE_STORE)
+          : database.createObjectStore(USAGE_STORE, { keyPath: 'id' })
+        if (!usageStore.indexNames.contains('time')) {
+          usageStore.createIndex('time', 'time')
+        }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
       // open; without these handlers the new tab's open() hangs forever.
@@ -209,7 +227,7 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
 /** Append a new version and make it active. Returns the created version. */
 export async function addVersion(
   widgetId: string,
-  input: { prompt: string; code: string; parentId?: string }
+  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage }
 ): Promise<WidgetVersion> {
   const database = await db()
   const version: WidgetVersion = {
@@ -217,7 +235,8 @@ export async function addVersion(
     prompt: input.prompt,
     code: input.code,
     createdAt: Date.now(),
-    parentId: input.parentId
+    parentId: input.parentId,
+    usage: input.usage
   }
   // Single transaction: read the current record and write the appended one
   // atomically so a concurrent writer can't clobber the result.
@@ -526,7 +545,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -535,19 +554,23 @@ export interface WidgetDbDump {
   links: unknown[]
   state: WidgetStateRecord[]
   groups: GroupLibraryEntry[]
+  /** Token-usage events (typed in app/account/usageDb.ts; opaque here like links).
+   *  Optional so bundles exported before v7 import cleanly. */
+  usage?: unknown[]
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   const database = await db()
-  const [widgets, logs, library, links, state, groups] = await Promise.all([
+  const [widgets, logs, library, links, state, groups, usage] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
     database.getAll(LINK_STORE),
     database.getAll(STATE_STORE),
-    database.getAll(GROUP_LIBRARY_STORE)
+    database.getAll(GROUP_LIBRARY_STORE),
+    database.getAll(USAGE_STORE)
   ])
-  return { widgets, logs, library, links, state, groups }
+  return { widgets, logs, library, links, state, groups, usage }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -563,7 +586,8 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(LIBRARY_STORE, dump.library),
     ...put(LINK_STORE, dump.links),
     ...put(STATE_STORE, dump.state),
-    ...put(GROUP_LIBRARY_STORE, dump.groups)
+    ...put(GROUP_LIBRARY_STORE, dump.groups),
+    ...put(USAGE_STORE, dump.usage)
   ])
   await tx.done
 }

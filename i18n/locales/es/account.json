@@ -2,6 +2,22 @@
   "account": {
     "title": "Cuenta",
     "close": "Cerrar cuenta",
-    "comingSoon": "Cuenta próximamente."
+    "tabProfile": "Perfil",
+    "tabUsage": "Uso",
+    "tabSecurity": "Seguridad",
+    "profileComingSoon": "Perfil próximamente.",
+    "securityComingSoon": "Seguridad próximamente.",
+    "usage": {
+      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
+      "generations": "{count} generación | {count} generaciones",
+      "input": "Entrada",
+      "output": "Salida",
+      "cache": "Caché",
+      "clear": "Borrar",
+      "tokens": "{tokens} tokens",
+      "kindWidget": "Widget",
+      "kindLink": "Link",
+      "kindTitle": "Título"
+    }
   }
 }

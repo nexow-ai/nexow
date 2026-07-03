@@ -1,15 +1,40 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AccountPanel from '~/components/sidebar/AccountPanel.vue'
 import { useAccount } from '~/composables/ui-chrome/useAccount'
 
+async function openPanel() {
+  const { accountOpen } = useAccount()
+  accountOpen.value = true
+  return mountSuspended(AccountPanel)
+}
+
+/** The tab bar's button whose label matches (SegmentedControl renders UButtons). */
+function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string) {
+  const btn = wrapper.findAll('button').find((b) => b.text() === label)
+  if (!btn) throw new Error(`tab button "${label}" not found`)
+  return btn
+}
+
 describe('AccountPanel', () => {
-  it('shows the account placeholder when open', async () => {
-    const { accountOpen } = useAccount()
-    accountOpen.value = true
-    const wrapper = await mountSuspended(AccountPanel)
+  it('opens on the Profile tab with its placeholder', async () => {
+    const wrapper = await openPanel()
     expect(wrapper.find('aside').classes()).toContain('w-80')
-    expect(wrapper.text()).toContain('Account coming soon.')
+    expect(wrapper.text()).toContain('Profile coming soon.')
+  })
+
+  it('switches to the Usage tab and shows the empty usage history', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Usage').trigger('click')
+    // Fresh DB -> no events; the IndexedDB load is async, so poll for the result.
+    await vi.waitFor(() => expect(wrapper.text()).toContain('No AI usage yet'))
+    expect(wrapper.text()).not.toContain('Profile coming soon.')
+  })
+
+  it('switches to the Security tab placeholder', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Security').trigger('click')
+    expect(wrapper.text()).toContain('Security coming soon.')
   })
 
   it('the close button collapses the panel', async () => {
