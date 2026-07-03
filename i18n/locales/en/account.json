@@ -13,7 +13,6 @@
       "input": "Input",
       "output": "Output",
       "cache": "Cache",
-      "clear": "Clear",
       "tokens": "{tokens} tokens",
       "kindWidget": "Widget",
       "kindLink": "Link",

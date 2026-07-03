@@ -13,17 +13,21 @@ defineProps<{
 
 const emit = defineEmits<{ restore: [versionId: string] }>()
 
+const { t } = useI18n()
+
 function shortTime(ts: number): string {
   return new Date(ts).toLocaleString()
 }
 
-/** Input/output breakdown for the hover title on the token count. */
+/** Input/output(/cache) breakdown shown in the token count's tooltip. */
 function usageDetail(v: WidgetVersion): string {
   if (!v.usage) return ''
+  const input = formatTokens(v.usage.inputTokens)
+  const output = formatTokens(v.usage.outputTokens)
   const cache = v.usage.cacheReadTokens + v.usage.cacheWriteTokens
-  const parts = [`in ${formatTokens(v.usage.inputTokens)}`, `out ${formatTokens(v.usage.outputTokens)}`]
-  if (cache) parts.push(`cache ${formatTokens(cache)}`)
-  return parts.join(' · ')
+  return cache
+    ? t('library.versionTokensDetailCache', { input, output, cache: formatTokens(cache) })
+    : t('library.versionTokensDetail', { input, output })
 }
 </script>
 
@@ -44,9 +48,11 @@ function usageDetail(v: WidgetVersion): string {
         <div class="truncate text-xs text-highlighted">{{ v.prompt }}</div>
         <div class="flex items-center justify-between gap-2 text-[10px] text-dimmed">
           <span>{{ shortTime(v.createdAt) }}</span>
-          <span v-if="v.usage" class="shrink-0" :title="usageDetail(v)">
-            {{ $t('library.versionTokens', { tokens: formatTokens(totalTokens(v.usage)) }) }}
-          </span>
+          <UTooltip v-if="v.usage" :text="usageDetail(v)">
+            <span class="shrink-0">
+              {{ $t('library.versionTokens', { tokens: formatTokens(totalTokens(v.usage)) }) }}
+            </span>
+          </UTooltip>
         </div>
       </button>
     </div>

@@ -5,7 +5,7 @@
 import type { UsageEvent } from '~/account/usageDb'
 import { formatTokens, totalTokens } from '~/ai-codegen/usage'
 
-const { events, loaded, load, clear, totals } = useUsage()
+const { events, loaded, load, totals } = useUsage()
 onMounted(() => { void load() })
 
 const KIND_ICON: Record<UsageEvent['kind'], string> = {
@@ -33,19 +33,10 @@ function shortTime(ts: number): string {
   <div class="flex flex-col gap-2">
     <!-- Lifetime totals across the retained history. -->
     <div class="rounded-md border border-default p-2">
-      <div class="mb-1 flex items-center justify-between">
+      <div class="mb-1">
         <span class="text-xs font-medium text-muted">
           {{ $t('account.usage.generations', events.length) }}
         </span>
-        <UButton
-          v-if="events.length"
-          icon="i-lucide-trash-2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          :label="$t('account.usage.clear')"
-          @click="clear()"
-        />
       </div>
       <div class="grid grid-cols-3 gap-2 text-center">
         <div>
@@ -75,7 +66,9 @@ function shortTime(ts: number): string {
       >
         <div class="flex items-center gap-1.5">
           <UIcon :name="KIND_ICON[e.kind]" class="size-3 shrink-0 text-muted" />
-          <span class="min-w-0 flex-1 truncate text-xs text-highlighted" :title="e.label">{{ e.label }}</span>
+          <UTooltip :text="e.label" class="min-w-0 flex-1">
+            <span class="block truncate text-xs text-highlighted">{{ e.label }}</span>
+          </UTooltip>
           <span class="shrink-0 text-[10px] font-medium text-muted">
             {{ $t('account.usage.tokens', { tokens: formatTokens(totalTokens(e.usage)) }) }}
           </span>

@@ -52,13 +52,17 @@ describe('VersionHistory', () => {
       makeVersion({ id: 'v2', prompt: 'manual save' }) // no usage -> no token line
     ]
     const wrapper = await mountSuspended(VersionHistory, {
-      props: { history, activeVersionId: 'v1' }
+      props: { history, activeVersionId: 'v1' },
+      // Render the UTooltip's `text` prop so we can assert the breakdown that a
+      // real tooltip would reveal on hover (the global stub drops it).
+      global: { stubs: { UTooltip: { props: ['text'], template: '<div><slot /><i class="tip">{{ text }}</i></div>' } } }
     })
     // 11.8k in + 600 out + 40 cache = 12.4k total, formatted compactly.
     expect(wrapper.text()).toContain('12.4k tokens')
-    expect(wrapper.text().match(/tokens/g)).toHaveLength(1)
-    // The breakdown is on the hover title.
-    expect(wrapper.html()).toContain('in 11.8k · out 600 · cache 40')
+    // The breakdown rides in the tooltip, not a title attribute.
+    expect(wrapper.find('i.tip').text()).toBe('in 11.8k · out 600 · cache 40')
+    // The second (manual-save) version has no usage → no tooltip breakdown.
+    expect(wrapper.findAll('i.tip')).toHaveLength(1)
   })
 
   it('shows the empty-state text when history is empty', async () => {

@@ -34,6 +34,8 @@
     "delete": "Eliminar",
     "history": "Historial",
     "noVersions": "Aún no hay versiones.",
-    "versionTokens": "{tokens} tokens"
+    "versionTokens": "{tokens} tokens",
+    "versionTokensDetail": "entrada {input} · salida {output}",
+    "versionTokensDetailCache": "entrada {input} · salida {output} · caché {cache}"
   }
 }
