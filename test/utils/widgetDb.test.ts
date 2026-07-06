@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
+import { reactive } from 'vue'
 import {
   addVersion,
   getActiveVersion,
@@ -160,6 +161,17 @@ describe('widgetDb — logs', () => {
     expect(recent.map((e) => e.message)).toEqual(['m3', 'm4'])
     await clearVersionLogs(vId)
     expect(await getVersionLogs(vId)).toEqual([])
+  })
+
+  it('saves logs from a reactive Vue array as plain IndexedDB data', async () => {
+    const vId = `v-${Date.now()}-${n++}`
+    const entries = reactive([{ level: 'error' as const, message: 'bluewin failed', time: 1 }])
+
+    await saveVersionLogs(vId, entries)
+
+    expect(await getVersionLogs(vId)).toEqual([
+      { level: 'error', message: 'bluewin failed', time: 1 }
+    ])
   })
 })
 

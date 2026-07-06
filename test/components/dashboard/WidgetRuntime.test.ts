@@ -73,6 +73,31 @@ describe('WidgetRuntime', () => {
     expect(players[1]!.attributes('allow')).toBe('encrypted-media')
   })
 
+  it('applies sandbox attributes to host-provided web embeds', async () => {
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed({
+      kind: 'iframe',
+      provider: 'web',
+      url: 'https://tvgd.roundshot.com/bretaye/#/',
+      title: 'Villars livecam',
+      allow: 'fullscreen',
+      sandbox: 'allow-scripts allow-same-origin'
+    } satisfies EmbeddedMedia)
+    await nextTick()
+
+    const players = wrapper.findAll('iframe')
+    expect(players[1]!.attributes('src')).toBe('https://tvgd.roundshot.com/bretaye/#/')
+    expect(players[1]!.attributes('sandbox')).toBe('allow-scripts allow-same-origin')
+    expect(players[1]!.attributes('allowfullscreen')).toBeUndefined()
+    const fallback = wrapper.find('a[href="https://tvgd.roundshot.com/bretaye/#/"]')
+    expect(fallback.exists()).toBe(true)
+    expect(fallback.text()).toBe('Open original')
+  })
+
   it('mounts and unmounts without error for empty code', async () => {
     const wrapper = await mountSuspended(WidgetRuntime, { props: { code: '', widgetId: 'w1' } })
     expect(wrapper.find('iframe').exists()).toBe(true)

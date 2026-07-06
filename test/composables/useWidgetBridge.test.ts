@@ -135,6 +135,27 @@ describe('useWidgetBridge', () => {
     ))
   })
 
+  it('forwards regular page URLs through the web embed method', async () => {
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 3,
+      method: 'web',
+      params: { url: 'https://tvgd.roundshot.com/bretaye/#/', title: 'Villars livecam' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'iframe',
+      provider: 'web',
+      url: 'https://tvgd.roundshot.com/bretaye/#/',
+      sandbox: expect.stringContaining('allow-scripts')
+    })))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 3, result: expect.any(Object) }),
+      '*'
+    ))
+  })
+
   it('postTheme pushes the current theme to the live iframe as a theme:update', () => {
     h.bridge.postTheme()
     expect(h.win.postMessage).toHaveBeenCalledWith(
