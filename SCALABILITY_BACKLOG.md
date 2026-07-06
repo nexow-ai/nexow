@@ -14,8 +14,8 @@ The review was written through a "scaling toward a hosted, multi-user launch" le
 - **Hosting / auth (dormant until hosted):** #4 connector caller-auth · #5 `script-src` tightening · #6 order-confirmation gate · #57 proxy-error normalization · #58 server-side BYOK secrets.
 - **Large maintainability refactors (regression risk, zero local-phase gain — do when the next venue/feature lands):** #16 providers.ts per-venue split · #18 / #19 useDashboards decomposition · #20 / #21 box composable + prop-drilling.
 - **Multi-tab / cross-tab:** #40 BroadcastChannel reconciliation + `storage` listener · #41 undo-stack reset-on-workspace-switch.
-- **Live-data optional optimizations:** #32 socket/poll multiplexing · #33 request dedup/cache.
-- **Virtualization follow-ups:** #13 per-screen gating + concurrency cap _(per-workspace gating already shipped and visually verified 2026-06-29)_.
+- ~~**Live-data optional optimizations:** #32 socket/poll multiplexing · #33 request dedup/cache.~~ ✅ DONE 2026-07-06 — host-side market-data hub (`app/connectors/dataHub.ts`: ref-counted multiplexer + in-flight/TTL history coalescing + tab-visibility pause) wired at the `useWidgetBridge` history/subscribe seam, plus a server-side public-read cache (`server/utils/proxyCache.ts`) on the binance/kraken/bitmex/kalshi proxies.
+- ~~**Virtualization follow-ups:** #13 per-screen gating + concurrency cap~~ ✅ DONE 2026-07-06 — per-screen liveness gate (DashboardCanvas provides a screen-narrowed active flag) + a global live-runtime cap (`app/composables/widgets/useWidgetRuntimeBudget.ts`). _(per-workspace gating already shipped and visually verified 2026-06-29.)_
 - **Low-value / speculative:** #45 deeper per-provider mapping tests · #52 link-routing index · #55 browser-direct flag dedup · #56 echo-window heuristic · #59 appearance singleton · #62 MarketProvider future asset shapes.
 
 ---
@@ -46,7 +46,7 @@ Recommendation is sound and well-shaped (keep allow-listing; add throttle + auth
 
 ## 🟠 HIGH theme · Reactivity & render hotspots that grow O(N) with board size  _(effort L)_
 
-### 13. No virtualization: every widget mounts a live sandboxed iframe at once  🟡 PARTIAL (per-workspace gating shipped + ✅ visually verified 2026-06-29; per-screen + concurrency cap TODO)
+### 13. No virtualization: every widget mounts a live sandboxed iframe at once  ✅ DONE 2026-07-06 (per-workspace gating shipped + visually verified 2026-06-29; per-screen gating + global concurrency cap added — `useWidgetRuntimeBudget`, DashboardCanvas screen-active provide)
 `🟠 HIGH` · **category:** scalability · **effort:** L · **confidence:** high · **found by:** ui-components
 
 - **Files:** `app/components/dashboard/DashboardCanvas.vue:305-339`, `app/components/dashboard/WidgetView.vue:157-165`, `app/components/dashboard/WidgetRuntime.vue:95-131`
@@ -118,7 +118,7 @@ Recommendation is sound and idiomatic (provide/inject a useCanvasContext exposin
 
 ## 🟡 MEDIUM theme · Live-data resilience: subscription multiplexing, backoff & error surfacing  _(effort L)_
 
-### 32. Each Binance subscription opens its own WebSocket — no multiplexing across widgets  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 32. Each Binance subscription opens its own WebSocket — no multiplexing across widgets  ✅ DONE 2026-07-06 — `app/connectors/dataHub.ts` ref-counts subscribers per (venue,connection,symbol,interval); the first opens one upstream WS/poll, the rest join the fan-out, and the upstream closes on the last unsubscribe. Covers WS and poll venues alike. Wired at `useWidgetBridge` `data:subscribe`.
 `🟡 MEDIUM` · **category:** scalability · **effort:** M · **confidence:** high · **found by:** sandbox-bridge
 
 - **Files:** `app/utils/marketData.ts:35-60`, `app/composables/useWidgetBridge.ts:200-213`, `app/utils/widgetSandbox.ts:106-110`
@@ -131,7 +131,7 @@ Two corrections to the framing: (1) The "exhaust the socket budget" / browser-ca
 
 Severity medium and effort M are both fair. The recommendation (host-side multiplexer keyed by provider+symbol+interval, refcounted, closing upstream on last unsub, centralizing reconnect/backoff) is the correct architecture; I'd extend it to cover the poller providers, not just Binance WS, and note it pairs naturally with adding the reconnect/backoff that subscribe() currently lacks entirely.
 
-### 33. No request dedup/caching across widgets — fan-out scales linearly with widget count  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 33. No request dedup/caching across widgets — fan-out scales linearly with widget count  ✅ DONE 2026-07-06 — `app/connectors/dataHub.ts` `hubHistory` coalesces concurrent identical `fetchHistory` calls and briefly TTL-caches the result (keyed by venue,connection,symbol,interval,limit). Wired at `useWidgetBridge` `data:request/history`. Server-side counterpart for cross-tab/user bursts: `server/utils/proxyCache.ts` on the public proxy reads.
 `🟡 MEDIUM` · **category:** performance · **effort:** M · **confidence:** medium · **found by:** providers
 
 - **Files:** `app/composables/useWidgetBridge.ts:162-213`, `app/utils/marketData.ts:16-32`, `app/utils/providers.ts:574-584`
