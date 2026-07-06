@@ -3,16 +3,19 @@
 // For the CORS-friendly venues (OANDA, Alpaca, Alpha Vantage) the browser can
 // call the venue's API straight, skipping the Nitro proxy. The routing decision
 // is read synchronously on the hot request path by connectorDirectEnabled() in
-// utils/providers.ts straight off localStorage; this composable is the reactive
-// MIRROR the UI binds to. Both share the same localStorage keys
-// (`nexow:<key>-direct`), so a toggle here is picked up by the next request with
-// no reload. Non-secret preference → localStorage (mirrors useApiKey's mode).
+// ~/connectors/providers/lib/direct.ts straight off localStorage; this composable
+// is the reactive MIRROR the UI binds to. Both build the same localStorage keys
+// through directFlagStorageKey() (`nexow:<key>-direct`), so a toggle here is picked
+// up by the next request with no reload. Non-secret preference → localStorage
+// (mirrors useApiKey's mode).
 //
 // Module-level refs make this a singleton so every venue card and any future
-// settings surface share one reactive source.
+// settings surface share one reactive source. A `storage` listener keeps that
+// mirror accurate when the flag is toggled in ANOTHER tab (the router reads live,
+// so routing is never stale — this only fixes cross-tab UI display).
 
 import { ref } from 'vue'
-import { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, DIRECT_LOCAL_VENUES, type DirectFlagKey } from '~/connectors'
+import { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, DIRECT_LOCAL_VENUES, directFlagStorageKey, type DirectFlagKey } from '~/connectors'
 
 /** Direct-routing availability for a venue:
  *   - 'available' — a working toggle (CORS lets the browser call the venue direct).
@@ -30,14 +33,29 @@ const _state = ref<Record<DirectFlagKey, boolean>>(
 )
 let _initialized = false
 
+// storageKey -> flag key, so a cross-tab `storage` event maps back to its flag.
+const KEY_BY_STORAGE = new Map<string, DirectFlagKey>(FLAG_KEYS.map((k) => [directFlagStorageKey(k), k]))
+
 function flagKeyFor(venueId: string): DirectFlagKey | undefined {
   return (DIRECT_FLAG_KEYS as Record<string, DirectFlagKey>)[venueId]
+}
+
+function hydrateFlags() {
+  for (const k of FLAG_KEYS) _state.value[k] = localStorage.getItem(directFlagStorageKey(k)) === '1'
 }
 
 export function useConnectorDirect() {
   if (import.meta.client && !_initialized) {
     _initialized = true
-    for (const k of FLAG_KEYS) _state.value[k] = localStorage.getItem(`nexow:${k}-direct`) === '1'
+    hydrateFlags()
+    // Keep the mirror in sync when the flag is toggled in another tab. (The `storage`
+    // event fires only in tabs OTHER than the one that wrote it — same-tab updates go
+    // through setDirect below.) A null key means localStorage was cleared → re-hydrate.
+    window.addEventListener('storage', (e) => {
+      if (e.key === null) return hydrateFlags()
+      const k = KEY_BY_STORAGE.get(e.key)
+      if (k) _state.value[k] = e.newValue === '1'
+    })
   }
 
   /** Whether a venue (by registry/catalog id) can be called browser-direct. */
@@ -59,7 +77,7 @@ export function useConnectorDirect() {
     return DIRECT_BLOCKED_VENUES[venueId]
   }
 
-  /** Reactive read for the UI. (providers.ts reads localStorage directly.) */
+  /** Reactive read for the UI. (The router reads localStorage directly.) */
   function isDirect(venueId: string): boolean {
     const k = flagKeyFor(venueId)
     return k ? _state.value[k] : false
@@ -70,8 +88,8 @@ export function useConnectorDirect() {
     if (!k) return
     _state.value[k] = on
     if (!import.meta.client) return
-    if (on) localStorage.setItem(`nexow:${k}-direct`, '1')
-    else localStorage.removeItem(`nexow:${k}-direct`)
+    if (on) localStorage.setItem(directFlagStorageKey(k), '1')
+    else localStorage.removeItem(directFlagStorageKey(k))
   }
 
   return { supportsDirect, directStatus, directBlockedReason, isDirect, setDirect }

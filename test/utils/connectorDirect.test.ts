@@ -5,7 +5,7 @@
 // Runs in the default `nuxt` environment so `import.meta.client` is true and
 // localStorage (happy-dom) is available.
 import { describe, it, expect, beforeEach } from 'vitest'
-import { connectorDirectEnabled, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, type DirectFlagKey } from '~/connectors'
+import { connectorDirectEnabled, directFlagStorageKey, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, type DirectFlagKey } from '~/connectors'
 import { useConnectorDirect } from '~/composables/connections/useConnectorDirect'
 
 const VENUES = Object.values(DIRECT_FLAG_KEYS) as DirectFlagKey[]
@@ -69,5 +69,42 @@ describe('useConnectorDirect.directStatus', () => {
     // unknown/unconfigured id) shows no toggle at all — the fall-through case.
     expect(directStatus('__not_a_venue__')).toBe('none')
     expect(directBlockedReason('__not_a_venue__')).toBeUndefined()
+  })
+})
+
+describe('directFlagStorageKey', () => {
+  it('builds the canonical nexow:<key>-direct localStorage key', () => {
+    expect(directFlagStorageKey('oanda')).toBe('nexow:oanda-direct')
+    expect(directFlagStorageKey('av')).toBe('nexow:av-direct')
+  })
+})
+
+describe('useConnectorDirect cross-tab sync', () => {
+  const { isDirect } = useConnectorDirect()
+
+  beforeEach(() => {
+    for (const v of VENUES) localStorage.removeItem(directFlagStorageKey(v))
+    // Reset the mirror to a known state via a storage clear event.
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+  })
+
+  it('updates the reactive mirror when another tab toggles a flag (storage event)', () => {
+    expect(isDirect('oanda')).toBe(false)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'nexow:oanda-direct', newValue: '1' }))
+    expect(isDirect('oanda')).toBe(true)
+    // Only the touched venue changes.
+    expect(isDirect('alpaca')).toBe(false)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'nexow:oanda-direct', newValue: null }))
+    expect(isDirect('oanda')).toBe(false)
+  })
+
+  it('re-hydrates every flag when another tab clears localStorage (null key)', () => {
+    localStorage.setItem('nexow:alpaca-direct', '1')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'nexow:alpaca-direct', newValue: '1' }))
+    expect(isDirect('alpaca')).toBe(true)
+    // localStorage.clear() in another tab fires a storage event with a null key.
+    localStorage.removeItem('nexow:alpaca-direct')
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(isDirect('alpaca')).toBe(false)
   })
 })

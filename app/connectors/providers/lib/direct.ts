@@ -16,6 +16,13 @@
 export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', polygon_io: 'polygon', trading_economics: 'te' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
+/** The single source of truth for the `nexow:<key>-direct` localStorage key. Both
+ *  the hot-path router (connectorDirectEnabled, below) and the UI mirror
+ *  (useConnectorDirect) build the key through here so the template can't drift. */
+export function directFlagStorageKey(venue: DirectFlagKey): string {
+  return `nexow:${venue}-direct`
+}
+
 /** Venues that are DELIBERATELY proxy-only and surface a DISABLED direct toggle
  *  with an explanation, instead of silently hiding it — so the option reads as
  *  "considered and unavailable" rather than "forgotten". Maps venue id → the i18n
@@ -155,7 +162,7 @@ export const DIRECT_LOCAL_VENUES = new Set<string>(['interactive_brokers', 'iqfe
 export function connectorDirectEnabled(venue: DirectFlagKey): boolean {
   if (!import.meta.client) return false
   try {
-    return localStorage.getItem(`nexow:${venue}-direct`) === '1'
+    return localStorage.getItem(directFlagStorageKey(venue)) === '1'
   } catch {
     return false
   }

@@ -8,6 +8,7 @@ export {
   DIRECT_BLOCKED_VENUES,
   DIRECT_LOCAL_VENUES,
   connectorDirectEnabled,
+  directFlagStorageKey,
   type DirectFlagKey
 } from './lib/direct'
 export { PROVIDERS, PROVIDER_LIST, defaultProviderFor } from './lib/registry'
