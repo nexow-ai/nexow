@@ -98,7 +98,7 @@
       "googleOnlyTitle": "Usa Google para iniciar sesión",
       "googleOnlyDescription": "Este correo está registrado con Google. Continúa con Google para iniciar sesión.",
       "claimUsernameTitle": "Elige tu nombre de usuario",
-      "claimUsernameDescription": "Elige un @usuario único: así te conocerá la comunidad.",
+      "claimUsernameDescription": "Elige un {'@'}usuario único: así te conocerá la comunidad.",
       "accountCreated": "Cuenta creada.",
       "welcome": "Sesión iniciada.",
       "done": "Listo",

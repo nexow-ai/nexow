@@ -143,14 +143,23 @@ export async function pushSnapshot(opts: {
   return { ok: true, revision, checksum: opts.checksum, path }
 }
 
-export type PullResult = { ok: true } | { ok: false; error: string }
+export type PullResult = { ok: true } | { ok: false; error: string; refusedEmpty?: boolean }
 
 /**
  * Download the snapshot referenced by `meta` and REPLACE local state with it.
  * The caller must reload the page afterwards so the in-memory useState singletons
  * re-read the restored storage.
+ *
+ * When `opts.refuseEmpty` is set (the caller passes this only when local has real
+ * data), an EMPTY remote snapshot is refused instead of imported — that snapshot
+ * only exists when the cloud was poisoned by an empty push, and importing it would
+ * silently wipe a populated device. The caller surfaces a reconcile choice instead.
  */
-export async function pullSnapshot(client: SupabaseClient, meta: SyncMeta): Promise<PullResult> {
+export async function pullSnapshot(
+  client: SupabaseClient,
+  meta: SyncMeta,
+  opts?: { refuseEmpty?: boolean }
+): Promise<PullResult> {
   if (!meta.storage_path) return { ok: false, error: 'No snapshot to pull' }
   const { data, error } = await client.storage.from(BUCKET).download(meta.storage_path)
   if (error || !data) return { ok: false, error: error?.message ?? 'Could not download snapshot' }
@@ -159,6 +168,9 @@ export async function pullSnapshot(client: SupabaseClient, meta: SyncMeta): Prom
     bundle = parseBundle(await data.text())
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Corrupt snapshot' }
+  }
+  if (opts?.refuseEmpty && !bundleHasContent(bundle)) {
+    return { ok: false, error: 'Remote snapshot is empty', refusedEmpty: true }
   }
   await importBundle(bundle)
   return { ok: true }

@@ -98,7 +98,7 @@
       "googleOnlyTitle": "Use Google to sign in",
       "googleOnlyDescription": "This email is registered with Google. Continue with Google to sign in.",
       "claimUsernameTitle": "Pick your username",
-      "claimUsernameDescription": "Choose a unique @handle — this is how the community will know you.",
+      "claimUsernameDescription": "Choose a unique {'@'}handle — this is how the community will know you.",
       "accountCreated": "Account created.",
       "welcome": "Signed in.",
       "done": "Done",

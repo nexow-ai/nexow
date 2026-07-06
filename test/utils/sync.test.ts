@@ -132,4 +132,19 @@ describe('pullSnapshot', () => {
     const res = await pullSnapshot(client, meta)
     expect(res).toMatchObject({ ok: false, error: 'gone' })
   })
+
+  it('refuses an EMPTY remote snapshot when refuseEmpty is set (guards against a wipe)', async () => {
+    const text = JSON.stringify(emptyBundle())
+    const { client } = mockClient({ download: () => ({ data: { text: async () => text }, error: null }) })
+    const res = await pullSnapshot(client, meta, { refuseEmpty: true })
+    expect(res).toMatchObject({ ok: false, refusedEmpty: true })
+  })
+
+  it('still imports a NON-empty remote snapshot with refuseEmpty set', async () => {
+    const full = emptyBundle({ widgets: { ...emptyBundle().widgets, widgets: [{ widgetId: 'w' } as never] } })
+    const text = JSON.stringify(full)
+    const { client } = mockClient({ download: () => ({ data: { text: async () => text }, error: null }) })
+    const res = await pullSnapshot(client, meta, { refuseEmpty: true })
+    expect(res).toEqual({ ok: true })
+  })
 })

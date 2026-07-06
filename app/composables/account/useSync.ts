@@ -130,12 +130,30 @@ async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildS
   }
 }
 
-async function applyPull(meta: SyncMeta) {
+async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
   if (!_client) return
   setStatus('syncing')
   try {
-    const res = await pullSnapshot(_client, meta)
+    // Guard the destructive import: refuse to REPLACE a populated local with an
+    // EMPTY remote snapshot (the poisoned-cloud scenario). Only guard when local
+    // actually has data — pulling empty over empty is harmless — and never when the
+    // user explicitly chose "use cloud" (force).
+    let refuseEmpty = false
+    if (!opts?.force) {
+      const { bundle: localBundle } = await buildSnapshot(secretsOn())
+      refuseEmpty = bundleHasContent(localBundle)
+    }
+    const res = await pullSnapshot(_client, meta, { refuseEmpty })
     if (!res.ok) {
+      if (res.refusedEmpty) {
+        // Cloud is empty but we hold real data → don't wipe. Surface a reconcile
+        // choice: the user can push this device up, or explicitly accept the empty
+        // cloud (resolveUseCloud → a forced pull).
+        _reconcile.value = meta
+        setStatus('reconcile')
+        _busy = false
+        return
+      }
       fail(res.error)
       return
     }
@@ -160,8 +178,10 @@ async function reconcile() {
     const meta = await pullMeta(_client, id)
 
     if (!meta || meta.revision === 0 || !meta.storage_path) {
-      // Cloud is empty → establish it from this device.
-      await doPush(0, bundle, checksum)
+      // Cloud is empty → establish it from this device, but only if we actually have
+      // something to store. Never seed the cloud with an empty snapshot.
+      if (localHasContent) await doPush(0, bundle, checksum)
+      else setStatus('idle')
       return
     }
     if (meta.checksum && meta.checksum === checksum) {
@@ -172,7 +192,16 @@ async function reconcile() {
       return
     }
     // Content differs.
-    if (localHasContent && _localRevision.value === 0) {
+    if (!localHasContent) {
+      // Local is empty — cleared storage, a fresh device, or an error state. NEVER
+      // push this empty state up (that is the cloud-poisoning bug that wipes every
+      // other device). Instead, if the cloud holds a snapshot, PULL it to RESTORE
+      // local; otherwise there's nothing to reconcile.
+      if (meta.storage_path && meta.revision > 0) await applyPull(meta)
+      else setStatus('idle')
+      return
+    }
+    if (_localRevision.value === 0) {
       // First link on a device that already has its own data → let the user pick.
       _reconcile.value = meta
       setStatus('reconcile')
@@ -180,9 +209,9 @@ async function reconcile() {
       return
     }
     if (meta.revision > _localRevision.value) {
-      await applyPull(meta) // server newer → pull + reload
+      await applyPull(meta) // server newer → pull + reload (guarded against an empty remote)
     } else {
-      await doPush(_localRevision.value, bundle, checksum) // local newer → push
+      await doPush(_localRevision.value, bundle, checksum) // local newer → push (local has content here)
     }
   } catch (e) {
     fail(e)
@@ -195,6 +224,12 @@ async function maybeAutoPush() {
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
     if (checksum === _lastChecksum.value) return // not dirty
+    // Never AUTO-push an empty snapshot. An empty local is almost always transient
+    // (fresh reload, cleared storage, a second profile) and pushing it would bump
+    // the cloud revision and make every other device auto-pull the wipe. A genuine
+    // "delete everything" is rare and reaches the cloud via an explicit action, not
+    // the 20s autosave. This is the primary guard against poisoning the cloud.
+    if (!bundleHasContent(bundle)) return
     await doPush(_localRevision.value, bundle, checksum)
   } catch (e) {
     fail(e)
@@ -274,7 +309,9 @@ export function useSync() {
 async function resolveUseCloud() {
   const meta = _reconcile.value
   _reconcile.value = null
-  if (meta) await applyPull(meta)
+  // The user explicitly chose the cloud copy — force the pull past the empty-remote
+  // guard (they may be intentionally adopting an empty/reset cloud).
+  if (meta) await applyPull(meta, { force: true })
 }
 
 async function resolveUseThisDevice() {
