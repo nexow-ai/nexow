@@ -36,6 +36,10 @@ create policy "Users manage their own profile images (update)"
   using (
     bucket_id in ('avatars', 'banners')
     and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id in ('avatars', 'banners')
+    and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
 drop policy if exists "Users manage their own profile images (delete)" on storage.objects;
@@ -70,6 +74,10 @@ create policy "Users write their own sync bundles (update)"
   using (
     bucket_id = 'sync'
     and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'sync'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
 drop policy if exists "Users write their own sync bundles (delete)" on storage.objects;
@@ -79,3 +87,8 @@ create policy "Users write their own sync bundles (delete)"
     bucket_id = 'sync'
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
+
+-- API roles need table privileges on storage.*; RLS policies above restrict rows.
+grant select on storage.buckets to anon, authenticated;
+grant select on storage.objects to anon;
+grant select, insert, update, delete on storage.objects to authenticated;

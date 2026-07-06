@@ -34,7 +34,10 @@ create policy "Users can insert their own profile"
 drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
   on public.profiles for update
-  using ((select auth.uid()) = id);
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
+
+grant select, insert, update on table public.profiles to authenticated;
 
 -- Seed a profile row when a new auth user is created, carrying over any name /
 -- avatar that an OAuth provider (Google) supplied in the user metadata.
