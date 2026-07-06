@@ -14,7 +14,7 @@
 export default defineNuxtPlugin(() => {
   const client = useSupabaseClient()
   const user = useSupabaseUser()
-  const { loadProfile } = useAuth()
+  const { loadProfile, profile } = useAuth()
   const { openAuth } = useAuthModal()
   const sync = useSync()
 
@@ -27,7 +27,14 @@ export default defineNuxtPlugin(() => {
     (u, prev) => {
       if (u && !prev) {
         // Signed in (fresh login, OAuth/email callback, or restored session).
-        void loadProfile()
+        void loadProfile().then(() => {
+          // Gate: an account with no @handle yet (e.g. a Google sign-up, which
+          // never runs the sign-up form) must claim one before continuing. Skip
+          // during password recovery — that flow owns the modal.
+          if (!wantsReset && profile.value && !profile.value.username) {
+            openAuth('claim-username')
+          }
+        })
         if (wantsReset) {
           openAuth('set-password')
           cleanUrl()

@@ -97,6 +97,8 @@
       "passwordUpdated": "Password updated.",
       "googleOnlyTitle": "Use Google to sign in",
       "googleOnlyDescription": "This email is registered with Google. Continue with Google to sign in.",
+      "claimUsernameTitle": "Pick your username",
+      "claimUsernameDescription": "Choose a unique @handle — this is how the community will know you.",
       "accountCreated": "Account created.",
       "welcome": "Signed in.",
       "done": "Done",
@@ -111,6 +113,9 @@
         "error": "Couldn't check that username. Try again.",
         "required": "Choose a username.",
         "checkFirst": "Wait for the username check to finish.",
+        "claim": "Claim username",
+        "claimed": "Username claimed.",
+        "signOutInstead": "Sign out instead",
         "invalid": {
           "short": "Use at least 3 characters.",
           "long": "Use at most 24 characters.",

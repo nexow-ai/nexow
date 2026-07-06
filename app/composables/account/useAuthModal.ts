@@ -8,6 +8,7 @@ export type AuthStep =
   | 'email' // ask for the email, then branch
   | 'password' // known email → sign in
   | 'signup' // new email → create account
+  | 'claim-username' // signed in with no @handle yet (e.g. Google) → pick one
   | 'reset' // send a password-reset email
   | 'check-email' // post sign-up: confirm your email
   | 'set-password' // password-recovery deep link → choose a new password

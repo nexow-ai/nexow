@@ -11,7 +11,7 @@
 // Open-state + initial step come from useAuthModal() so any surface can pop it;
 // the actions live in useAuth().
 import { notify } from '~/utils/notify'
-import { useUsernameAvailability, useUsernameFeedback, checkUsernameFormat, normalizeUsername } from '~/composables/account/useUsername'
+import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
 
 const { t } = useI18n()
 const { open, step, presetEmail, closeAuth } = useAuthModal()
@@ -24,8 +24,8 @@ const confirmPassword = ref('')
 const busy = ref(false)
 const error = ref<string | null>(null)
 
-// Live "@handle is available / taken" state, driven by the username field.
-const { status: usernameStatus } = useUsernameAvailability(username)
+// Live "@handle is available / taken" state, reported up by the UsernameField child.
+const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 8
@@ -92,22 +92,23 @@ async function onSignIn() {
   closeAuth()
 }
 
-async function onSignUp() {
+/** Validate the claimed @handle (format + availability). Returns an i18n error
+ *  string, or null when it's good to submit. Shared by sign-up and the gate. */
+function usernameError(): string | null {
   const uname = normalizeUsername(username.value)
   const fmt = checkUsernameFormat(uname)
   if (fmt !== 'ok') {
-    error.value = t(fmt === 'empty' ? 'account.auth.username.required' : `account.auth.username.invalid.${fmt}`)
-    return
+    return t(fmt === 'empty' ? 'account.auth.username.required' : `account.auth.username.invalid.${fmt}`)
   }
-  if (usernameStatus.value.state === 'taken') {
-    error.value = t('account.auth.username.taken')
-    return
-  }
+  if (usernameStatus.value.state === 'taken') return t('account.auth.username.taken')
   // 'checking' / 'error' — make them wait for a definitive answer.
-  if (usernameStatus.value.state !== 'available') {
-    error.value = t('account.auth.username.checkFirst')
-    return
-  }
+  if (usernameStatus.value.state !== 'available') return t('account.auth.username.checkFirst')
+  return null
+}
+
+async function onSignUp() {
+  const uErr = usernameError()
+  if (uErr) { error.value = uErr; return }
   if (password.value.length < MIN_PASSWORD) {
     error.value = t('account.auth.passwordTooShort')
     return
@@ -118,7 +119,7 @@ async function onSignUp() {
   }
   busy.value = true
   error.value = null
-  const { error: err, needsConfirmation } = await auth.signUp(email.value, password.value, uname)
+  const { error: err, needsConfirmation } = await auth.signUp(email.value, password.value, normalizeUsername(username.value))
   busy.value = false
   if (err) { error.value = err; return }
   if (needsConfirmation) {
@@ -127,6 +128,28 @@ async function onSignUp() {
     notify({ level: 'success', title: t('account.auth.accountCreated') })
     closeAuth()
   }
+}
+
+// The gate: a signed-in user with no handle yet (e.g. a Google sign-up) must
+// claim one before continuing. The modal is non-dismissible on this step; the
+// only ways out are claiming a handle or signing out.
+async function onClaimUsername() {
+  const uErr = usernameError()
+  if (uErr) { error.value = uErr; return }
+  busy.value = true
+  error.value = null
+  const { error: err } = await auth.updateProfile({ username: normalizeUsername(username.value) })
+  busy.value = false
+  if (err) { error.value = err; return }
+  notify({ level: 'success', title: t('account.auth.username.claimed') })
+  closeAuth()
+}
+
+async function onSignOutFromGate() {
+  busy.value = true
+  await auth.signOut()
+  busy.value = false
+  closeAuth()
 }
 
 async function onReset() {
@@ -169,6 +192,7 @@ function onPrimary() {
     case 'email': return onContinue()
     case 'password': return onSignIn()
     case 'signup': return onSignUp()
+    case 'claim-username': return onClaimUsername()
     case 'reset': return onReset()
     case 'set-password': return onSetPassword()
     case 'check-email': return closeAuth()
@@ -181,6 +205,7 @@ const primaryLabel = computed(() => {
     case 'email': return t('account.auth.continue')
     case 'password': return t('account.auth.signInAction')
     case 'signup': return t('account.auth.createAccount')
+    case 'claim-username': return t('account.auth.username.claim')
     case 'reset': return t('account.auth.sendReset')
     case 'set-password': return t('account.auth.updatePassword')
     case 'check-email': return t('account.auth.done')
@@ -188,20 +213,20 @@ const primaryLabel = computed(() => {
   }
 })
 
-// Hold "Create account" until we have a definitely-free handle.
-const primaryDisabled = computed(() => step.value === 'signup' && usernameStatus.value.state !== 'available')
-
-// Presentational bits for the @handle field (shared with the profile editor).
-const {
-  message: usernameMessage,
-  toneClass: usernameToneClass,
-  color: usernameColor,
-  icon: usernameIcon
-} = useUsernameFeedback(usernameStatus)
+// Steps that carry the @handle field. On these the primary button waits for a
+// definitely-free handle before it enables.
+const needsUsername = computed(() => step.value === 'signup' || step.value === 'claim-username')
+const primaryDisabled = computed(() => needsUsername.value && usernameStatus.value.state !== 'available')
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="title" :description="description">
+  <UModal
+    v-model:open="open"
+    :title="title"
+    :description="description"
+    :dismissible="step !== 'claim-username'"
+    :close="step !== 'claim-username'"
+  >
     <template #body>
       <form class="flex flex-col gap-3" @submit.prevent="onPrimary">
         <!-- Chosen-email pill (sign-in + sign-up). The whole row goes back to the
@@ -253,33 +278,21 @@ const {
         <!-- Sign up: claim a community @handle, then set + confirm a password. -->
         <template v-else-if="step === 'signup'">
           <UFormField :label="$t('account.auth.username.label')" name="username">
-            <UInput
-              :model-value="username"
-              autocomplete="username"
-              autocapitalize="none"
-              spellcheck="false"
-              autofocus
-              :placeholder="$t('account.auth.username.placeholder')"
-              :color="usernameColor"
-              :highlight="usernameStatus.state === 'taken' || usernameStatus.state === 'invalid'"
-              size="md"
-              class="w-full"
-              @update:model-value="username = String($event).toLowerCase()"
-            >
-              <template #leading>
-                <span class="text-sm text-dimmed">@</span>
-              </template>
-              <template #trailing>
-                <UIcon v-if="usernameIcon" :name="usernameIcon.name" :class="usernameIcon.class" />
-              </template>
-            </UInput>
-            <p class="mt-1 text-xs" :class="usernameToneClass">{{ usernameMessage.text }}</p>
+            <AccountUsernameField v-model="username" autofocus @update:status="usernameStatus = $event" />
           </UFormField>
           <UFormField :label="$t('account.auth.passwordLabel')" name="password">
             <UInput v-model="password" type="password" autocomplete="new-password" size="md" class="w-full" />
           </UFormField>
           <UFormField :label="$t('account.auth.confirmPasswordLabel')" name="confirmPassword">
             <UInput v-model="confirmPassword" type="password" autocomplete="new-password" size="md" class="w-full" />
+          </UFormField>
+        </template>
+
+        <!-- Pick-a-handle gate: signed in but no @handle yet (e.g. a Google
+             sign-up). Non-dismissible; the escape hatch is "sign out" below. -->
+        <template v-else-if="step === 'claim-username'">
+          <UFormField :label="$t('account.auth.username.label')" name="username">
+            <AccountUsernameField v-model="username" autofocus @update:status="usernameStatus = $event" />
           </UFormField>
         </template>
 
@@ -318,6 +331,17 @@ const {
           :loading="busy"
           :disabled="primaryDisabled"
         />
+
+        <!-- Gate escape hatch: leave by signing out rather than claiming a handle. -->
+        <button
+          v-if="step === 'claim-username'"
+          type="button"
+          class="mx-auto w-fit text-xs text-muted hover:text-highlighted"
+          :disabled="busy"
+          @click="onSignOutFromGate"
+        >
+          {{ $t('account.auth.username.signOutInstead') }}
+        </button>
 
         <!-- Google (login == signup); shown on the email + google-only steps -->
         <template v-if="step === 'email' || step === 'google-only'">

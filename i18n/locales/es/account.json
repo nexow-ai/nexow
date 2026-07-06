@@ -97,6 +97,8 @@
       "passwordUpdated": "Contraseña actualizada.",
       "googleOnlyTitle": "Usa Google para iniciar sesión",
       "googleOnlyDescription": "Este correo está registrado con Google. Continúa con Google para iniciar sesión.",
+      "claimUsernameTitle": "Elige tu nombre de usuario",
+      "claimUsernameDescription": "Elige un @usuario único: así te conocerá la comunidad.",
       "accountCreated": "Cuenta creada.",
       "welcome": "Sesión iniciada.",
       "done": "Listo",
@@ -111,6 +113,9 @@
         "error": "No se pudo comprobar el nombre de usuario. Inténtalo de nuevo.",
         "required": "Elige un nombre de usuario.",
         "checkFirst": "Espera a que termine la comprobación del nombre de usuario.",
+        "claim": "Reservar nombre",
+        "claimed": "Nombre de usuario reservado.",
+        "signOutInstead": "Cerrar sesión",
         "invalid": {
           "short": "Usa al menos 3 caracteres.",
           "long": "Usa como máximo 24 caracteres.",
