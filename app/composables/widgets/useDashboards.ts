@@ -1,10 +1,7 @@
 import {
   getWidgetRecord,
   createWidgetRecord,
-  snapshotWidgetForRecycle,
-  restoreWidgetFromRecycle,
   type LibraryEntry,
-  type RecycledWidget,
   type WidgetVersion
 } from '~/widgets/db'
 import {
@@ -21,6 +18,7 @@ import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
+import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 
 export interface Widget {
   id: string
@@ -132,17 +130,9 @@ interface TopGeom {
   fh: number
 }
 
-// ---- Undo / redo lives in useUndoHistory (module-level stacks + snapshot/gesture),
-// wired below via the orchestrator so consumers keep the same facade. ----
-// Recycle bin: a removed widget's full IDB state (code/versions + runtime state +
-// links), captured before deletion so an undo can restore the data, not just the
-// layout box (SCALABILITY_FINDINGS #39). Bounded; in-memory, session-scoped.
-const _recycleBin = new Map<string, RecycledWidget>()
-const _MAX_RECYCLE = 100
-// In-flight recycle snapshots, keyed by widget id. A removal kicks off an async
-// snapshot-then-hard-delete; an immediate undo must wait for these so the recycle
-// bin is populated (and the delete has landed) before it tries to restore records.
-const _inFlightRecycle = new Map<string, Promise<void>>()
+// Undo/redo history (module-level stacks + snapshot/gesture) lives in useUndoHistory;
+// the removed-widget recycle bin (SCALABILITY_FINDINGS #39) lives in useRecycleBin.
+// Both are wired below via the orchestrator so consumers keep the same facade.
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
@@ -371,11 +361,12 @@ export function useDashboards() {
   // Live pixel size of the visible canvas, reported by DashboardCanvas.
   const canvasSize = useState('nexow-canvas-size', () => ({ w: 0, h: 0 }))
 
-  // ---- Undo / redo (extracted to useUndoHistory; the module-level stacks + the
-  // snapshot/gesture machinery live there, wired here so the facade is unchanged).
-  // restoreMissingRecords is a hoisted function declaration below, so passing it here
-  // is fine. `resetUndo`/`isGesturing` are used by setActiveWorkspace + the cross-tab
-  // storage listener. ----
+  // ---- Removed-widget recovery + undo/redo history, both extracted to focused
+  // modules and wired here so the useDashboards facade is unchanged (#18/#19).
+  // recycleAndArchive is used by removeWidget/clearWidgets/removeGroup; undo/redo
+  // consume restoreMissingRecords to recreate records a restored layout brings back.
+  // `resetUndo`/`isGesturing` are used by setActiveWorkspace + the cross-tab listener.
+  const { recycleAndArchive, restoreMissingRecords } = useRecycleBin()
   const { snapshot, beginGesture, endGesture, undo, redo, canUndo, canRedo, resetUndo, isGesturing } =
     useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
 
@@ -569,80 +560,10 @@ export function useDashboards() {
     return true
   }
 
-  // The saved-widget library is its own store; the dashboard store only needs
-  // archiveWidget (to archive widgets on close/clear).
-  const { archiveWidget } = useWidgetLibrary()
-  // The saved-group library: archive a group's config on close, before its
-  // member widget records are deleted.
+  // The saved-group library: archive a group's config on close, before its member
+  // widget records are deleted. (Widget archiving + the recycle bin — recycleAndArchive
+  // / restoreMissingRecords — live in useRecycleBin, wired above.)
   const { archiveGroup: archiveGroupToLibrary } = useGroupLibrary()
-
-  // In-memory per-widget stores keyed by id; cleared on removal so they don't
-  // retain entries for widgets that no longer exist (SCALABILITY_FINDINGS #49, #50).
-  const widgetView = useWidgetView()
-  const linkLogs = useLinkLogs()
-
-  // Capture a widget's full IDB state into the recycle bin BEFORE archiveWidget
-  // hard-deletes it, so an undo restores code + runtime state + links (not just the
-  // empty layout box). Best-effort — archiving still runs even if the snapshot fails.
-  function recycleAndArchive(widget: { id: string; title: string }): Promise<void> {
-    const p = _doRecycleAndArchive(widget).finally(() => {
-      if (_inFlightRecycle.get(widget.id) === p) _inFlightRecycle.delete(widget.id)
-    })
-    _inFlightRecycle.set(widget.id, p)
-    return p
-  }
-
-  async function _doRecycleAndArchive(widget: { id: string; title: string }) {
-    try {
-      const snap = await snapshotWidgetForRecycle(widget.id)
-      if (snap) {
-        _recycleBin.set(widget.id, snap)
-        if (_recycleBin.size > _MAX_RECYCLE) {
-          const oldest = _recycleBin.keys().next().value
-          if (oldest !== undefined) _recycleBin.delete(oldest)
-        }
-        // Drop log buckets for the links this removal cascades away.
-        for (const l of snap.links) {
-          const id = (l as { id?: string })?.id
-          if (id) linkLogs.remove(id)
-        }
-      }
-    } catch (err) {
-      console.warn('[nexow] could not snapshot widget for undo recovery', err)
-    }
-    // Forget the removed widget's ephemeral view + generation state.
-    widgetView.clear(widget.id)
-    clearWidgetGeneration(widget.id)
-    await archiveWidget(widget)
-  }
-
-  // Before applying a restored layout, recreate any IDB record an undo/redo brings
-  // back that was deleted on removal. Runs before the layout is assigned so the
-  // widget's box mounts against an already-restored record (no empty-flash race).
-  async function restoreMissingRecords(state: PersistedState): Promise<void> {
-    if (!import.meta.client) return
-    // Wait for any in-flight removal to finish snapshotting into the bin (and to
-    // finish its hard-delete) so a fast undo doesn't race it into an empty box.
-    if (_inFlightRecycle.size) await Promise.allSettled([..._inFlightRecycle.values()])
-    if (!_recycleBin.size) return
-    const ids: string[] = []
-    const seen = new Set<string>()
-    for (const ws of state.workspaces)
-      for (const d of ws.dashboards)
-        for (const w of d.widgets)
-          if (_recycleBin.has(w.id) && !seen.has(w.id)) {
-            seen.add(w.id)
-            ids.push(w.id)
-          }
-    for (const id of ids) {
-      try {
-        if (await getWidgetRecord(id)) continue
-        await restoreWidgetFromRecycle(_recycleBin.get(id)!)
-      } catch (err) {
-        console.warn('[nexow] could not restore widget data on undo/redo', err)
-      }
-    }
-  }
 
   function removeWidget(dashboardId: string, widgetId: string) {
     const d = getDashboard(dashboardId)
