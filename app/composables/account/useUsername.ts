@@ -27,6 +27,30 @@ export function checkUsernameFormat(raw: string): UsernameReason {
   return 'ok'
 }
 
+/** Turn an arbitrary string (a name or email) into a handle-shaped candidate:
+ *  the email local-part, accent-stripped, lowercased, non-[a-z0-9_] dropped, and
+ *  capped at the max length. May come back shorter than the minimum (or empty). */
+export function toHandleCandidate(raw: string | null | undefined): string {
+  if (!raw) return ''
+  const base = raw.includes('@') ? raw.split('@')[0] ?? '' : raw
+  return base
+    .normalize('NFKD') // decompose accents: "José" → "Jose"
+    .replace(/[̀-ͯ]/g, '') // strip the combining diacritical marks
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '')
+    .slice(0, USERNAME_MAX)
+}
+
+/** Best-effort handle suggestion from ordered seeds (e.g. display name, then
+ *  email). Returns the first seed that yields a valid-length handle, else ''. */
+export function suggestUsername(...seeds: Array<string | null | undefined>): string {
+  for (const seed of seeds) {
+    const candidate = toHandleCandidate(seed)
+    if (candidate.length >= USERNAME_MIN) return candidate
+  }
+  return ''
+}
+
 export type UsernameState = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'error'
 
 export interface UsernameStatus {

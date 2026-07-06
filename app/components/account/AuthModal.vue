@@ -11,7 +11,7 @@
 // Open-state + initial step come from useAuthModal() so any surface can pop it;
 // the actions live in useAuth().
 import { notify } from '~/utils/notify'
-import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
+import { checkUsernameFormat, normalizeUsername, suggestUsername, type UsernameStatus } from '~/composables/account/useUsername'
 
 const { t } = useI18n()
 const { open, step, presetEmail, closeAuth } = useAuthModal()
@@ -34,7 +34,12 @@ const MIN_PASSWORD = 8
 watch(open, (isOpen) => {
   if (!isOpen) return
   email.value = presetEmail.value || ''
-  username.value = ''
+  // On the pick-a-handle gate, prefill a suggestion from the Google display name
+  // / email so most people can claim in one click; the live check + unique index
+  // still guard collisions, and they can edit it.
+  username.value = step.value === 'claim-username'
+    ? suggestUsername(auth.profile.value?.display_name, auth.email.value)
+    : ''
   password.value = ''
   confirmPassword.value = ''
   error.value = null

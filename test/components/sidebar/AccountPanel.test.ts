@@ -17,10 +17,10 @@ function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string
 }
 
 describe('AccountPanel', () => {
-  it('opens on the Profile tab with the signed-out sign-in prompt', async () => {
+  it('opens on the Profile tab with the signed-out upsell', async () => {
     const wrapper = await openPanel()
     expect(wrapper.find('aside').classes()).toContain('w-80')
-    expect(wrapper.text()).toContain('Sign in to set up your profile.')
+    expect(wrapper.text()).toContain('Unlock the full Nexow')
   })
 
   it('switches to the Usage tab and shows the empty usage history', async () => {
@@ -28,7 +28,7 @@ describe('AccountPanel', () => {
     await tabButton(wrapper, 'Usage').trigger('click')
     // Fresh DB -> no events; the IndexedDB load is async, so poll for the result.
     await vi.waitFor(() => expect(wrapper.text()).toContain('No AI usage yet'))
-    expect(wrapper.text()).not.toContain('Sign in to set up your profile.')
+    expect(wrapper.text()).not.toContain('Unlock the full Nexow')
   })
 
   it('switches to the Security tab with the signed-out sign-in prompt', async () => {

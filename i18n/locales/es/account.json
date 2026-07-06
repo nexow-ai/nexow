@@ -11,6 +11,7 @@
       "title": "Desbloquea todo Nexow",
       "subtitle": "Crea una cuenta gratis y obtén:",
       "soon": "Pronto",
+      "live": "Activo",
       "cta": "Crear cuenta gratis",
       "ctaHint": "Gratis · sin tarjeta · 30 segundos",
       "items": {
@@ -45,11 +46,17 @@
       }
     },
     "welcome": {
-      "title": "Bienvenido a Nexow",
-      "intro": "Tu centro de control local-first para mercados, datos e IA.",
-      "localNote": "¿Prefieres mantener la privacidad? Usa Nexow totalmente en local con tus propias claves de API: tus datos nunca salen de este navegador.",
+      "a11yTitle": "Bienvenido a Nexow",
+      "eyebrow": "Crea tu cuenta gratis de Nexow",
+      "headline": "Conéctate a la",
+      "headlineAccent": "red",
+      "sub": "Una cuenta gratis desbloquea créditos de IA, sincronización entre dispositivos, un mercado de widgets, agentes en la nube y señales de estrategias auditadas, con un mundo de creadores construyendo a tu lado.",
+      "creditsLabel": "créditos de IA gratis para empezar: crea widgets y agentes sin necesidad de tu propia clave.",
+      "localNote": "¿Prefieres total privacidad? Nexow funciona 100% en local con tus propias claves de API: tus datos nunca salen de este navegador. La cuenta siempre es opcional.",
       "createAccount": "Crear cuenta gratis",
-      "continueLocal": "Continuar en local"
+      "continueLocal": "Continuar en local",
+      "reassure": "Sin tarjeta · 30 segundos",
+      "close": "Cerrar"
     },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// First-run welcome. Pitches what an account unlocks (SignInBenefits) while being
-// upfront that Nexow also runs fully local with your own keys. Shows once for
-// signed-out newcomers; dismissing (button, X or backdrop) remembers it.
+// First-run welcome. Hosts the immersive WelcomeExperience inside UModal's #content
+// slot (so we own the whole dark surface — no default header/body chrome). Shows
+// once for signed-out newcomers; any close path (button, backdrop, Esc) remembers.
 const { open, seen, dismiss } = useWelcome()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -10,7 +10,6 @@ onMounted(() => {
   if (!seen.value && !auth.isAuthenticated.value) open.value = true
 })
 
-// Any close path (X / backdrop / Esc) counts as "seen".
 function onOpenChange(v: boolean) {
   if (!v) dismiss()
 }
@@ -24,41 +23,16 @@ function createAccount() {
 <template>
   <UModal
     :open="open"
-    :title="$t('account.welcome.title')"
-    :description="$t('account.welcome.intro')"
+    :close="false"
+    scrollable
+    :ui="{
+      overlay: 'bg-black/80 backdrop-blur-sm',
+      content: 'w-[calc(100vw-2rem)] max-w-2xl p-0 rounded-3xl ring-1 ring-white/10 bg-[#06070e] shadow-2xl overflow-hidden'
+    }"
     @update:open="onOpenChange"
   >
-    <template #body>
-      <div class="flex flex-col gap-4">
-        <AccountSignInBenefits :show-cta="false" compact />
-
-        <!-- Local-first reassurance -->
-        <div class="flex items-start gap-2.5 rounded-xl border border-default bg-muted p-3">
-          <UIcon name="i-lucide-shield-check" class="mt-0.5 size-5 shrink-0 text-primary" />
-          <p class="text-xs leading-snug text-muted">{{ $t('account.welcome.localNote') }}</p>
-        </div>
-
-        <!-- Actions -->
-        <div class="flex flex-col gap-2">
-          <UButton
-            :label="$t('account.welcome.createAccount')"
-            icon="i-lucide-sparkles"
-            color="primary"
-            size="md"
-            block
-            @click="createAccount"
-          />
-          <UButton
-            :label="$t('account.welcome.continueLocal')"
-            icon="i-lucide-monitor"
-            color="neutral"
-            variant="subtle"
-            size="md"
-            block
-            @click="dismiss"
-          />
-        </div>
-      </div>
+    <template #content>
+      <AccountWelcomeExperience @create="createAccount" @dismiss="dismiss" />
     </template>
   </UModal>
 </template>

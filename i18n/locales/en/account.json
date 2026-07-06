@@ -11,6 +11,7 @@
       "title": "Unlock the full Nexow",
       "subtitle": "Create a free account and get:",
       "soon": "Soon",
+      "live": "Live",
       "cta": "Create free account",
       "ctaHint": "Free · no credit card · 30 seconds",
       "items": {
@@ -45,11 +46,17 @@
       }
     },
     "welcome": {
-      "title": "Welcome to Nexow",
-      "intro": "Your local-first command center for markets, data and AI.",
-      "localNote": "Prefer to keep it private? Use Nexow fully locally with your own API keys — your data never leaves this browser.",
+      "a11yTitle": "Welcome to Nexow",
+      "eyebrow": "Create your free Nexow account",
+      "headline": "Plug into the",
+      "headlineAccent": "network",
+      "sub": "One free account unlocks AI credits, cross-device sync, a widget marketplace, cloud agents and audited strategy signals — with a world of makers building alongside you.",
+      "creditsLabel": "free AI credits to start — build widgets and agents with no key of your own.",
+      "localNote": "Rather stay fully private? Nexow runs 100% locally with your own API keys — your data never leaves this browser. An account is always optional.",
       "createAccount": "Create free account",
-      "continueLocal": "Continue locally"
+      "continueLocal": "Continue locally",
+      "reassure": "No credit card · 30 seconds",
+      "close": "Close"
     },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
