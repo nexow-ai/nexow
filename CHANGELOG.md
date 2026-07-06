@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.5.0](https://github.com/nexow-ai/nexow/compare/v0.4.0...v0.5.0) (2026-07-06)
+
+
+### Bug Fixes
+
+* persist widget logs as plain data ([3de1f33](https://github.com/nexow-ai/nexow/commit/3de1f33af470884cc5e4f931e51f2ed99f85ed84))
+
+
+### Features
+
+* support live media embed links ([c688f5a](https://github.com/nexow-ai/nexow/commit/c688f5afd12ede00b7d0c0fa7ff5fae0c8a64f38))
+* support web page embeds ([a9cc508](https://github.com/nexow-ai/nexow/commit/a9cc5083eb07d3494f9b99ab6371c1565e1fa5b9))
+
 # [0.4.0](https://github.com/nexow-ai/nexow/compare/v0.3.6...v0.4.0) (2026-07-02)
 
 
