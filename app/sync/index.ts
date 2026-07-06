@@ -125,7 +125,11 @@ export async function pushSnapshot(opts: {
     p_checksum: opts.checksum,
     p_device: opts.deviceId,
     p_includes_secrets: opts.includeSecrets,
-    p_bundle_version: opts.bundle.bundleVersion
+    p_bundle_version: opts.bundle.bundleVersion,
+    // Report whether this snapshot holds real data so the server can refuse an empty
+    // push over a non-empty snapshot — the server-side backstop for the useSync
+    // guards (protects even a stale/buggy client from wiping the cloud).
+    p_has_content: bundleHasContent(opts.bundle)
   })
 
   // sync_push returns the new revision, or NULL on a CAS miss (conflict).
