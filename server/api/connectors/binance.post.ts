@@ -7,6 +7,7 @@
 // | live); see server/utils/binance.ts for the base-URL matrix and signer.
 
 import { binanceBaseUrl, signParams } from '../../utils/binance'
+import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
 
 interface BinanceProxyBody {
   apiKey?: string
@@ -57,11 +58,21 @@ export default defineEventHandler(async (event) => {
   // every method, so the body stays empty.
   const url = `${binanceBaseUrl(market, environment)}${path}?${params.toString()}`
 
+  const upstream = () =>
+    $fetch(url, { method: method as 'GET' | 'POST' | 'DELETE', headers: { 'X-MBX-APIKEY': apiKey } })
+
   try {
-    return await $fetch(url, {
-      method: method as 'GET' | 'POST' | 'DELETE',
-      headers: { 'X-MBX-APIKEY': apiKey }
-    })
+    // Public (unsigned GET) market data is identical for every caller, so coalesce
+    // + briefly cache it to spare the shared egress IP. Signed calls bypass the
+    // cache entirely (per-caller, key-bearing) — the key here carries no credential.
+    if (!signed && method === 'GET') {
+      return await cachedProxyFetch({
+        key: `binance:${market}:${environment}:${path}?${params.toString()}`,
+        ttlMs: PUBLIC_READ_TTL_MS,
+        fetch: upstream
+      })
+    }
+    return await upstream()
   } catch (err: unknown) {
     const e = err as {
       statusCode?: number

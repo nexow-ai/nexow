@@ -20,6 +20,7 @@ import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
+import { hubHistory, hubSubscribe } from '~/connectors/dataHub'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
@@ -309,7 +310,10 @@ export function useWidgetBridge(opts: {
         Promise.resolve()
           .then(() => {
             const { provider, conn } = resolve(params)
-            return provider.fetchHistory(params, conn)
+            // Route history through the shared hub: coalesces concurrent identical
+            // fetches and briefly TTL-caches, so N widgets on the same
+            // (venue,symbol,interval) don't each hit the venue (SCALABILITY #33).
+            return hubHistory(provider, params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
@@ -394,7 +398,12 @@ export function useWidgetBridge(opts: {
       try {
         const params = m.params as DataParams
         const { provider, conn } = resolve(params)
-        const unsub = provider.subscribe(
+        // Route the subscription through the shared hub: the first subscriber for
+        // a (venue,connection,symbol,interval) opens ONE upstream WS/poll and every
+        // later widget joins the fan-out, so a dashboard of duplicate charts opens
+        // one stream, not N (SCALABILITY #32).
+        const unsub = hubSubscribe(
+          provider,
           params,
           conn,
           (candle) => post({ type: 'data:tick', subId, candle }),

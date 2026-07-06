@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
+import { resetProxyCache } from '~~/server/utils/proxyCache'
 import { generateKeyPairSync, createVerify, constants } from 'node:crypto'
 import { kalshiAuthMessage } from '~~/server/utils/kalshi'
 
@@ -33,6 +34,7 @@ beforeAll(async () => {
 beforeEach(() => {
   fetchMock.mockReset()
   bodyToReturn = undefined
+  resetProxyCache()
 })
 
 const fakeEvent = () => ({}) as unknown

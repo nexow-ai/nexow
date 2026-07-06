@@ -18,6 +18,7 @@ import {
   krakenNonce,
   krakenSign
 } from '../../utils/kraken'
+import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
 
 interface KrakenProxyBody {
   apiKey?: string
@@ -75,28 +76,48 @@ async function handleSpot(body: KrakenProxyBody) {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(body?.query ?? {})) params.set(k, String(v))
 
+  // Public spot data (OHLC / ticker) is identical for every caller — coalesce +
+  // briefly cache it to spare the shared egress IP. The target URL is credential-
+  // free, so it's a complete cache key; the fetch shapes the success value and
+  // throws on error, so error responses are never cached. Signed calls stay
+  // per-caller below.
+  if (!signed) {
+    const qs = params.toString()
+    const target = `${KRAKEN_BASE_URL}${path}${qs ? `?${qs}` : ''}`
+    return cachedProxyFetch({
+      key: `kraken:spot:${target}`,
+      ttlMs: PUBLIC_READ_TTL_MS,
+      fetch: async () => {
+        let r: KrakenSpotResponse
+        try {
+          r = await $fetch<KrakenSpotResponse>(target)
+        } catch (err: unknown) {
+          throw upstreamError(err, 'Kraken request failed')
+        }
+        if (r?.error?.length) throw createError({ statusCode: 400, statusMessage: r.error.join('; ') })
+        return r?.result ?? {}
+      }
+    })
+  }
+
+  // Signed (POST to /0/private/) — per-caller, never cached.
   let res: KrakenSpotResponse
   try {
-    if (signed) {
-      // The signature binds to the exact body we POST (nonce included), so sign the
-      // serialized form and send that same string.
-      const nonce = krakenNonce()
-      params.set('nonce', nonce)
-      const postData = params.toString()
-      const sign = krakenSign(path, postData, nonce, secret!)
-      res = await $fetch<KrakenSpotResponse>(`${KRAKEN_BASE_URL}${path}`, {
-        method: 'POST',
-        headers: {
-          'API-Key': apiKey!,
-          'API-Sign': sign,
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: postData
-      })
-    } else {
-      const qs = params.toString()
-      res = await $fetch<KrakenSpotResponse>(`${KRAKEN_BASE_URL}${path}${qs ? `?${qs}` : ''}`)
-    }
+    // The signature binds to the exact body we POST (nonce included), so sign the
+    // serialized form and send that same string.
+    const nonce = krakenNonce()
+    params.set('nonce', nonce)
+    const postData = params.toString()
+    const sign = krakenSign(path, postData, nonce, secret!)
+    res = await $fetch<KrakenSpotResponse>(`${KRAKEN_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: {
+        'API-Key': apiKey!,
+        'API-Sign': sign,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: postData
+    })
   } catch (err: unknown) {
     throw upstreamError(err, 'Kraken request failed')
   }
@@ -136,6 +157,30 @@ async function handleFutures(body: KrakenProxyBody) {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(body?.query ?? {})) params.set(k, String(v))
   const postData = params.toString()
+
+  // Public Futures charts (unsigned GET) are identical for every caller — coalesce
+  // + briefly cache to spare the shared egress IP. `base` encodes the environment,
+  // so the URL is a complete, credential-free key. Signed calls stay per-caller.
+  if (!signed && method === 'GET') {
+    const target = `${base}${path}${postData ? `?${postData}` : ''}`
+    return cachedProxyFetch({
+      key: `kraken:futures:${target}`,
+      ttlMs: PUBLIC_READ_TTL_MS,
+      fetch: async () => {
+        let r: KrakenFuturesResponse
+        try {
+          r = await $fetch<KrakenFuturesResponse>(target)
+        } catch (err: unknown) {
+          throw upstreamError(err, 'Kraken Futures request failed')
+        }
+        if (r?.result === 'error' || r?.error || r?.errors?.length) {
+          const msg = r.error || r.errors?.map((e) => e.message).filter(Boolean).join('; ') || 'Kraken Futures error'
+          throw createError({ statusCode: 400, statusMessage: msg })
+        }
+        return r
+      }
+    })
+  }
 
   let res: KrakenFuturesResponse
   try {

@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
+import { resetProxyCache } from '~~/server/utils/proxyCache'
 
 let bodyToReturn: unknown
 const fetchMock = vi.fn()
@@ -32,6 +33,7 @@ beforeAll(async () => {
 beforeEach(() => {
   fetchMock.mockReset()
   bodyToReturn = undefined
+  resetProxyCache()
 })
 
 const fakeEvent = () => ({}) as unknown

@@ -10,6 +10,7 @@
 // /trade-api/v2, and the signature binds to METHOD + path (never the query string).
 
 import { kalshiAuthMessage, kalshiBaseUrl, kalshiSign, KALSHI_PATH_PREFIX } from '../../utils/kalshi'
+import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
 
 interface KalshiProxyBody {
   apiKey?: string
@@ -65,12 +66,22 @@ export default defineEventHandler(async (event) => {
     headers['KALSHI-ACCESS-SIGNATURE'] = signature
   }
 
-  try {
-    return await $fetch(url, {
+  const upstream = () =>
+    $fetch(url, {
       method: method as 'GET' | 'POST' | 'DELETE',
       headers,
       body: method === 'GET' ? undefined : (body?.body ?? {})
     })
+
+  try {
+    // Public (unsigned GET) market data is identical for every caller — coalesce +
+    // briefly cache to spare the shared egress IP. The URL carries host + path +
+    // query only (no credential), so it's a safe, complete cache key. Signed calls
+    // (/portfolio) bypass entirely.
+    if (!signed && method === 'GET') {
+      return await cachedProxyFetch({ key: `kalshi:${url}`, ttlMs: PUBLIC_READ_TTL_MS, fetch: upstream })
+    }
+    return await upstream()
   } catch (err: unknown) {
     const e = err as {
       statusCode?: number

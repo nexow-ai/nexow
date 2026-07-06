@@ -8,6 +8,7 @@
 // the WebSocket (no CORS preflight) — that path never touches this proxy.
 
 import { bitmexBaseUrl, signRequest } from '../../utils/bitmex'
+import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
 
 interface BitmexProxyBody {
   apiKey?: string
@@ -68,13 +69,25 @@ export default defineEventHandler(async (event) => {
 
   const url = `${bitmexBaseUrl(environment)}${pathWithQuery}`
 
-  try {
-    return await $fetch(url, {
+  const upstream = () =>
+    $fetch(url, {
       method: method as 'GET' | 'POST' | 'DELETE',
       headers,
       // Pass the already-serialized string so the wire body matches what we signed.
       body: hasBody ? dataStr : undefined
     })
+
+  try {
+    // Public (unsigned GET) market data is identical for every caller — coalesce +
+    // briefly cache to spare the shared egress IP. Signed calls bypass entirely.
+    if (!signed && method === 'GET') {
+      return await cachedProxyFetch({
+        key: `bitmex:${environment}:${pathWithQuery}`,
+        ttlMs: PUBLIC_READ_TTL_MS,
+        fetch: upstream
+      })
+    }
+    return await upstream()
   } catch (err: unknown) {
     const e = err as {
       statusCode?: number

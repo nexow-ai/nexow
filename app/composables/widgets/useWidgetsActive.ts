@@ -8,13 +8,14 @@ import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 // (a JS VM + CDN imports + a data subscription) simultaneously. That sets a hard
 // memory/CPU ceiling that grows with total widget count (SCALABILITY_FINDINGS #13).
 //
-// A workspace pane provides this flag (false when it's off-screen); WidgetView reads
-// it and renders a lightweight placeholder instead of the runtime when inactive, so
-// only the visible workspace's widgets are live. Gating per-WORKSPACE (not per
-// screen) keeps it Link-safe: links are created between widgets on the same screen,
-// so both endpoints always mount/unmount together with their workspace.
+// The flag is provided at TWO levels and narrows as it descends: the workspace pane
+// provides it (false when the pane is off-screen), then each DashboardCanvas re-
+// provides it ANDed with "am I the active screen" — so WidgetView ends up live only
+// on the visible screen of the visible workspace and renders a lightweight
+// placeholder everywhere else. Both endpoints of a link live on the same screen, so
+// they always mount/unmount together (Link-safe) at either granularity.
 //
-// Defaults to `true` when no pane provides it (standalone widgets, unit tests), so
+// Defaults to `true` when nobody provides it (standalone widgets, unit tests), so
 // behaviour is unchanged outside the workspace tree.
 const KEY: InjectionKey<Ref<boolean>> = Symbol('nexow:widgetsActive')
 

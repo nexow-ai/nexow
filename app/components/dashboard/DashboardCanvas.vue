@@ -3,7 +3,19 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 
-const props = defineProps<{ dashboard: Dashboard }>()
+// `active` = this is the visible screen of its workspace. Defaults true so a
+// standalone canvas (tests / non-workspace hosts) stays fully live.
+const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean }>(), { active: true })
+
+// Per-screen liveness: narrow the workspace-level flag from the pane down to THIS
+// screen, then provide it so descendant widgets mount live runtimes only when this
+// is the active screen of the visible workspace — not merely somewhere in it. This
+// bounds live iframes to one screen's worth instead of every screen of the active
+// workspace at once (SCALABILITY_FINDINGS #13). Both endpoints of a link live on
+// the same screen, so they always gate together (Link-safe).
+const workspaceActive = useWidgetsActive()
+const screenActive = computed(() => workspaceActive.value && props.active)
+provideWidgetsActive(screenActive)
 
 const { t } = useI18n()
 

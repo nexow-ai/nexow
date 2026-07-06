@@ -42,10 +42,16 @@ const { saveWidgetToLibrary } = useWidgetLibrary()
 const code = useWidgetCode()
 const activeCode = code.activeCode
 
-// False when this widget's workspace is off-screen — render a placeholder instead
-// of mounting the heavy sandboxed iframe runtime (SCALABILITY_FINDINGS #13). On
-// reactivation the runtime mounts and restores persisted state via the bridge.
+// False when this widget's screen (or workspace) is off-screen — render a
+// placeholder instead of mounting the heavy sandboxed iframe runtime
+// (SCALABILITY_FINDINGS #13). On reactivation the runtime mounts and restores
+// persisted state via the bridge; the shared data hub makes its re-subscribe cheap.
 const widgetsActive = useWidgetsActive()
+
+// A global concurrency cap on top of the screen gate: even on the visible screen,
+// only up to a fixed number of runtimes go live at once (the rest fall through to
+// the placeholder). `isLive` is the screen gate ANDed with a granted budget slot.
+const runtimeLive = useWidgetRuntimeBudget(() => props.widget.id, widgetsActive)
 
 // Locking forces the widget back to its running view, so unlocking later doesn't
 // drop the user straight into the prompt editor they were in when they locked.
@@ -160,7 +166,7 @@ watch(
       @link-generated="view.set(widget.id, 'ui')"
     />
     <DashboardWidgetRuntime
-      v-else-if="activeCode && widgetsActive"
+      v-else-if="activeCode && runtimeLive"
       :code="activeCode"
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
