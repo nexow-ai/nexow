@@ -195,9 +195,18 @@ async function reconcile() {
     if (!localHasContent) {
       // Local is empty — cleared storage, a fresh device, or an error state. NEVER
       // push this empty state up (that is the cloud-poisoning bug that wipes every
-      // other device). Instead, if the cloud holds a snapshot, PULL it to RESTORE
-      // local; otherwise there's nothing to reconcile.
-      if (meta.storage_path && meta.revision > 0) await applyPull(meta)
+      // other device). Instead, if the cloud moved AHEAD of the revision we already
+      // adopted, PULL it to RESTORE local; otherwise there's nothing to reconcile.
+      //
+      // Guard on `> _localRevision.value`, NOT `> 0`: applyPull adopts the pulled
+      // revision then reloads, and this reconcile re-runs on every boot (the auth
+      // plugin calls onSignIn for each restored session). If the pulled snapshot is
+      // itself content-empty per bundleHasContent (e.g. dashboards/appearance but no
+      // widgets, secrets off), localHasContent stays false after the import — so an
+      // unguarded `> 0` re-pulls → reload → forever (an infinite reload loop, seen on
+      // the claim-username onboarding). Matching the has-content path below and
+      // onFocusPull means we restore at most once per distinct cloud revision.
+      if (meta.storage_path && meta.revision > _localRevision.value) await applyPull(meta)
       else setStatus('idle')
       return
     }
