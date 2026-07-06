@@ -275,7 +275,32 @@ function migratePrefs(input: unknown): unknown {
 const STORAGE_KEY = 'nexow-appearance'
 const THEMES_KEY = 'nexow-appearance-themes'
 const STYLE_ID = 'nexow-appearance'
+
+// The apply layer is intentionally a once-per-app-lifetime singleton, gated by the
+// same `import.meta.client && !_initialized` convention used across the composable
+// family (useConnectorDirect, useWorkspaceRail, useToolbar, useApiKey,
+// useShortcutConfig, useHeaderChrome, useSync). It wires a FIXED set of watchers
+// that live for the app's lifetime by design — not a growing leak. The stop-handles
+// + timer are captured below so that lifetime is explicit and tearable via
+// __resetAppearanceApplyLayer() (for tests, and any future multi-root/SSR-readiness
+// work); normal single-SPA operation never resets it.
 let _initialized = false
+const _stops: Array<() => void> = []
+let _persistTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Tear down the boot-time apply layer: stop the watchers, clear the pending
+ *  persist timer, remove the injected <style>, and let the wiring re-init on the
+ *  next useAppearance() call. Contained teardown for the module-level singleton;
+ *  not used in normal operation. */
+export function __resetAppearanceApplyLayer() {
+  for (const stop of _stops.splice(0)) stop()
+  if (_persistTimer) {
+    clearTimeout(_persistTimer)
+    _persistTimer = null
+  }
+  if (import.meta.client) document.getElementById(STYLE_ID)?.remove()
+  _initialized = false
+}
 
 // ---- apply layer -----------------------------------------------------------
 
@@ -382,7 +407,7 @@ export function useAppearance() {
     // Apply the theme immediately (during setup, before paint) and on every
     // change. Color-mode is handled separately below — not here — so that
     // simply *reading* saved prefs never writes colorMode.preference at boot.
-    watchEffect(() => {
+    _stops.push(watchEffect(() => {
       const p = prefs.value
       const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
       const t = p.themes[key]
@@ -393,29 +418,28 @@ export function useAppearance() {
       cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : DEFAULT_ACCENT
       cfgColors.neutral = t.neutral
       applyCss(p, key)
-    })
+    }))
 
     // Push mode → colorMode on change only (no `immediate`): on reload colorMode
     // restores its own persisted preference, and writing it during setup throws
     // under happy-dom. This catches preset/import which reassign prefs wholesale;
     // explicit toggles go through setMode which also writes colorMode directly.
-    watch(() => prefs.value.mode, (m) => { colorMode.preference = m })
+    _stops.push(watch(() => prefs.value.mode, (m) => { colorMode.preference = m }))
 
     // Persist on change, debounced: a color-picker drag mutates prefs on every
     // frame and there's no need to hit localStorage for each intermediate value.
-    let persistTimer: ReturnType<typeof setTimeout> | null = null
-    watch(prefs, () => {
-      if (persistTimer) clearTimeout(persistTimer)
-      persistTimer = setTimeout(() => {
+    _stops.push(watch(prefs, () => {
+      if (_persistTimer) clearTimeout(_persistTimer)
+      _persistTimer = setTimeout(() => {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs.value)) }
         catch {}
       }, 200)
-    }, { deep: true })
+    }, { deep: true }))
 
-    watch(userThemes, (v) => {
+    _stops.push(watch(userThemes, (v) => {
       try { localStorage.setItem(THEMES_KEY, JSON.stringify(v)) }
       catch {}
-    }, { deep: true })
+    }, { deep: true }))
   }
 
   // The theme the user is currently looking at (and therefore editing). When the
