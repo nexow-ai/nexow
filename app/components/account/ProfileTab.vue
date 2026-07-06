@@ -1,19 +1,31 @@
 <script setup lang="ts">
 // Account → Profile. Signed out: a prompt to sign in. Signed in: the profile
-// editor — banner + avatar (uploaded to Storage), display name, description.
+// editor — banner + avatar (uploaded to Storage), community @handle, display
+// name, description.
 import { notify } from '~/utils/notify'
+import { useUsernameAvailability, useUsernameFeedback, checkUsernameFormat, normalizeUsername } from '~/composables/account/useUsername'
 
 const { t } = useI18n()
 const auth = useAuth()
-const { openAuth } = useAuthModal()
 
 const name = ref('')
 const description = ref('')
+const username = ref('')
 const saving = ref(false)
 const uploadingAvatar = ref(false)
 const uploadingBanner = ref(false)
 const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
 const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
+
+// Live availability, ignoring the user's own current handle (editing it back to
+// itself isn't "taken").
+const { status: usernameStatus } = useUsernameAvailability(username, { ignore: () => auth.profile.value?.username })
+const {
+  message: usernameMessage,
+  toneClass: usernameToneClass,
+  color: usernameColor,
+  icon: usernameIcon
+} = useUsernameFeedback(usernameStatus)
 
 // Keep the form in step with the loaded profile.
 watch(
@@ -21,6 +33,7 @@ watch(
   (p) => {
     name.value = p?.display_name ?? ''
     description.value = p?.description ?? ''
+    username.value = p?.username ?? ''
   },
   { immediate: true }
 )
@@ -42,10 +55,29 @@ async function onPick(e: Event, bucket: 'avatars' | 'banners') {
 }
 
 async function save() {
+  const uname = normalizeUsername(username.value)
+  const current = normalizeUsername(auth.profile.value?.username ?? '')
+  // Validate only when they actually set or changed the handle.
+  if (uname && uname !== current) {
+    const fmt = checkUsernameFormat(uname)
+    if (fmt !== 'ok') {
+      notify({ level: 'error', title: t(`account.auth.username.invalid.${fmt === 'empty' ? 'short' : fmt}`) })
+      return
+    }
+    if (usernameStatus.value.state === 'taken') {
+      notify({ level: 'error', title: t('account.auth.username.taken') })
+      return
+    }
+    if (usernameStatus.value.state !== 'available') {
+      notify({ level: 'error', title: t('account.auth.username.checkFirst') })
+      return
+    }
+  }
   saving.value = true
   const { error } = await auth.updateProfile({
     display_name: name.value.trim() || null,
-    description: description.value.trim() || null
+    description: description.value.trim() || null,
+    username: uname || null
   })
   saving.value = false
   if (error) notify({ level: 'error', title: error })
@@ -54,12 +86,8 @@ async function save() {
 </script>
 
 <template>
-  <!-- Signed out -->
-  <div v-if="!auth.isAuthenticated.value" class="flex flex-col items-center justify-center gap-3 p-6 text-center">
-    <UIcon name="i-lucide-user" class="size-8 text-dimmed" />
-    <p class="text-sm text-muted">{{ $t('account.profile.signInPrompt') }}</p>
-    <UButton :label="$t('account.signIn')" icon="i-lucide-log-in" color="primary" size="sm" @click="openAuth('email')" />
-  </div>
+  <!-- Signed out: the full sign-in pitch -->
+  <AccountSignInBenefits v-if="!auth.isAuthenticated.value" compact class="p-1" />
 
   <!-- Signed in: editor -->
   <div v-else class="flex flex-col gap-3">
@@ -107,6 +135,29 @@ async function save() {
     <input ref="bannerInput" type="file" accept="image/*" class="hidden" @change="onPick($event, 'banners')">
 
     <div class="mt-5 flex flex-col gap-3">
+      <UFormField :label="$t('account.auth.username.label')" :hint="$t('account.profile.usernameHint')">
+        <UInput
+          :model-value="username"
+          autocapitalize="none"
+          spellcheck="false"
+          :placeholder="$t('account.auth.username.placeholder')"
+          :color="usernameColor"
+          :highlight="usernameStatus.state === 'taken' || usernameStatus.state === 'invalid'"
+          size="sm"
+          class="w-full"
+          @update:model-value="username = String($event).toLowerCase()"
+        >
+          <template #leading>
+            <span class="text-sm text-dimmed">@</span>
+          </template>
+          <template #trailing>
+            <UIcon v-if="usernameIcon" :name="usernameIcon.name" :class="usernameIcon.class" />
+          </template>
+        </UInput>
+        <p v-if="usernameStatus.state !== 'idle'" class="mt-1 text-xs" :class="usernameToneClass">
+          {{ usernameMessage.text }}
+        </p>
+      </UFormField>
       <UFormField :label="$t('account.profile.displayName')">
         <UInput v-model="name" :placeholder="$t('account.profile.displayNamePlaceholder')" size="sm" class="w-full" />
       </UFormField>

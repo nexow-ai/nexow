@@ -19,12 +19,20 @@ supabase db push        # applies supabase/migrations/*.sql in order
 | `0004_user_sync.sql` | `user_sync` table + `sync_push()` compare-and-swap RPC |
 | `0005_user_sync_grants.sql` | `user_sync` SELECT grant + `sync_push()` SECURITY DEFINER fix |
 | `0006_profile_storage_grants.sql` | `profiles` + Storage grants for avatar/banner uploads |
+| `0007_username_claim.sql` | `username` format + case-insensitive uniqueness, `handle_new_user` seeds the handle from sign-up metadata, `username_available()` availability check |
 
 ## 2. Auth configuration (dashboard)
 
 - **Authentication → URL Configuration → Redirect URLs**: add
   `http://localhost:3000/**` (dev) and your production origin (e.g. `https://app.nexow.ai/**`).
 - **Authentication → Providers → Email**: enable, keep **Confirm email** ON.
+- **Authentication → SMTP Settings — configure a custom SMTP provider.** This is
+  required for confirmation + password-reset emails to actually arrive. Supabase's
+  built-in email service is demonstration-only: it is rate-limited to ~30 emails/hour
+  project-wide and is best-effort, so with **Confirm email** ON but no custom SMTP,
+  sign-ups silently never receive their confirmation link. Point it at a real sender
+  (Resend / Postmark / SES / etc.) and set the sender address + name. See
+  https://supabase.com/docs/guides/auth/auth-smtp.
 - **Authentication → Providers → Google**: enable, paste the Google OAuth client
   ID + secret (create them in Google Cloud Console; authorized redirect URI is
   `https://<project-ref>.supabase.co/auth/v1/callback`).

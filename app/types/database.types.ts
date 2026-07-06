@@ -89,6 +89,10 @@ export interface Database {
         Args: { p_email: string }
         Returns: { exists: boolean; providers: string[] }[]
       }
+      username_available: {
+        Args: { p_username: string }
+        Returns: boolean
+      }
       sync_push: {
         Args: {
           p_expected: number

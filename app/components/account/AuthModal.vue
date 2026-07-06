@@ -11,16 +11,21 @@
 // Open-state + initial step come from useAuthModal() so any surface can pop it;
 // the actions live in useAuth().
 import { notify } from '~/utils/notify'
+import { useUsernameAvailability, useUsernameFeedback, checkUsernameFormat, normalizeUsername } from '~/composables/account/useUsername'
 
 const { t } = useI18n()
 const { open, step, presetEmail, closeAuth } = useAuthModal()
 const auth = useAuth()
 
 const email = ref('')
+const username = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 const busy = ref(false)
 const error = ref<string | null>(null)
+
+// Live "@handle is available / taken" state, driven by the username field.
+const { status: usernameStatus } = useUsernameAvailability(username)
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 8
@@ -29,6 +34,7 @@ const MIN_PASSWORD = 8
 watch(open, (isOpen) => {
   if (!isOpen) return
   email.value = presetEmail.value || ''
+  username.value = ''
   password.value = ''
   confirmPassword.value = ''
   error.value = null
@@ -87,6 +93,21 @@ async function onSignIn() {
 }
 
 async function onSignUp() {
+  const uname = normalizeUsername(username.value)
+  const fmt = checkUsernameFormat(uname)
+  if (fmt !== 'ok') {
+    error.value = t(fmt === 'empty' ? 'account.auth.username.required' : `account.auth.username.invalid.${fmt}`)
+    return
+  }
+  if (usernameStatus.value.state === 'taken') {
+    error.value = t('account.auth.username.taken')
+    return
+  }
+  // 'checking' / 'error' — make them wait for a definitive answer.
+  if (usernameStatus.value.state !== 'available') {
+    error.value = t('account.auth.username.checkFirst')
+    return
+  }
   if (password.value.length < MIN_PASSWORD) {
     error.value = t('account.auth.passwordTooShort')
     return
@@ -97,7 +118,7 @@ async function onSignUp() {
   }
   busy.value = true
   error.value = null
-  const { error: err, needsConfirmation } = await auth.signUp(email.value, password.value)
+  const { error: err, needsConfirmation } = await auth.signUp(email.value, password.value, uname)
   busy.value = false
   if (err) { error.value = err; return }
   if (needsConfirmation) {
@@ -166,12 +187,36 @@ const primaryLabel = computed(() => {
     default: return ''
   }
 })
+
+// Hold "Create account" until we have a definitely-free handle.
+const primaryDisabled = computed(() => step.value === 'signup' && usernameStatus.value.state !== 'available')
+
+// Presentational bits for the @handle field (shared with the profile editor).
+const {
+  message: usernameMessage,
+  toneClass: usernameToneClass,
+  color: usernameColor,
+  icon: usernameIcon
+} = useUsernameFeedback(usernameStatus)
 </script>
 
 <template>
   <UModal v-model:open="open" :title="title" :description="description">
     <template #body>
       <form class="flex flex-col gap-3" @submit.prevent="onPrimary">
+        <!-- Chosen-email pill (sign-in + sign-up). The whole row goes back to the
+             email step so the address stays editable. -->
+        <button
+          v-if="step === 'password' || step === 'signup'"
+          type="button"
+          class="flex items-center gap-2 rounded-lg border border-default px-3 py-2 text-left transition hover:bg-elevated"
+          @click="goBack"
+        >
+          <UIcon name="i-lucide-mail" class="size-4 shrink-0 text-dimmed" />
+          <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ email }}</span>
+          <span class="shrink-0 text-xs font-medium text-primary">{{ $t('account.auth.change') }}</span>
+        </button>
+
         <!-- Email step -->
         <template v-if="step === 'email'">
           <UFormField :label="$t('account.auth.emailLabel')" name="email">
@@ -189,7 +234,6 @@ const primaryLabel = computed(() => {
 
         <!-- Password (sign in) -->
         <template v-else-if="step === 'password'">
-          <p class="truncate text-xs text-muted">{{ email }}</p>
           <UFormField :label="$t('account.auth.passwordLabel')" name="password">
             <UInput
               v-model="password"
@@ -206,18 +250,33 @@ const primaryLabel = computed(() => {
           </button>
         </template>
 
-        <!-- Sign up (create account, double confirm) -->
+        <!-- Sign up: claim a community @handle, then set + confirm a password. -->
         <template v-else-if="step === 'signup'">
-          <p class="truncate text-xs text-muted">{{ email }}</p>
-          <UFormField :label="$t('account.auth.passwordLabel')" name="password">
+          <UFormField :label="$t('account.auth.username.label')" name="username">
             <UInput
-              v-model="password"
-              type="password"
-              autocomplete="new-password"
+              :model-value="username"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
               autofocus
+              :placeholder="$t('account.auth.username.placeholder')"
+              :color="usernameColor"
+              :highlight="usernameStatus.state === 'taken' || usernameStatus.state === 'invalid'"
               size="md"
               class="w-full"
-            />
+              @update:model-value="username = String($event).toLowerCase()"
+            >
+              <template #leading>
+                <span class="text-sm text-dimmed">@</span>
+              </template>
+              <template #trailing>
+                <UIcon v-if="usernameIcon" :name="usernameIcon.name" :class="usernameIcon.class" />
+              </template>
+            </UInput>
+            <p class="mt-1 text-xs" :class="usernameToneClass">{{ usernameMessage.text }}</p>
+          </UFormField>
+          <UFormField :label="$t('account.auth.passwordLabel')" name="password">
+            <UInput v-model="password" type="password" autocomplete="new-password" size="md" class="w-full" />
           </UFormField>
           <UFormField :label="$t('account.auth.confirmPasswordLabel')" name="confirmPassword">
             <UInput v-model="confirmPassword" type="password" autocomplete="new-password" size="md" class="w-full" />
@@ -257,6 +316,7 @@ const primaryLabel = computed(() => {
           size="md"
           block
           :loading="busy"
+          :disabled="primaryDisabled"
         />
 
         <!-- Google (login == signup); shown on the email + google-only steps -->
@@ -278,9 +338,10 @@ const primaryLabel = computed(() => {
           />
         </template>
 
-        <!-- Back link on branched steps -->
+        <!-- Back link on branched steps. (Password + signup steps get their own
+             "change email" pill above, so they're excluded here.) -->
         <button
-          v-if="['password', 'signup', 'reset', 'google-only'].includes(step)"
+          v-if="['reset', 'google-only'].includes(step)"
           type="button"
           class="mx-auto w-fit text-xs text-muted hover:text-highlighted"
           @click="goBack"

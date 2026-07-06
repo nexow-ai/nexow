@@ -7,6 +7,50 @@
     "tabSecurity": "Security",
     "signIn": "Sign in",
     "signedInAs": "Signed in as",
+    "benefits": {
+      "title": "Unlock the full Nexow",
+      "subtitle": "Create a free account and get:",
+      "soon": "Soon",
+      "cta": "Create free account",
+      "ctaHint": "Free · no credit card · 30 seconds",
+      "items": {
+        "credits": {
+          "title": "10,000 free AI credits",
+          "desc": "Generate widgets, links and agents — no API key of your own needed."
+        },
+        "sync": {
+          "title": "Sync every device",
+          "desc": "Your workspaces, widgets, connections and themes, everywhere you sign in."
+        },
+        "community": {
+          "title": "Worldwide community",
+          "desc": "Discover makers across the globe and share what you build."
+        },
+        "marketplace": {
+          "title": "Widget marketplace",
+          "desc": "Buy and sell widgets crafted by the community."
+        },
+        "server": {
+          "title": "Server components",
+          "desc": "Run bots, processors and trading agents in the cloud."
+        },
+        "strategies": {
+          "title": "Publish & follow strategies",
+          "desc": "Audited track records — subscribe to signals and earn on them."
+        },
+        "rewards": {
+          "title": "Earn XP & rewards",
+          "desc": "Level up as you build and turn activity into rewards."
+        }
+      }
+    },
+    "welcome": {
+      "title": "Welcome to Nexow",
+      "intro": "Your local-first command center for markets, data and AI.",
+      "localNote": "Prefer to keep it private? Use Nexow fully locally with your own API keys — your data never leaves this browser.",
+      "createAccount": "Create free account",
+      "continueLocal": "Continue locally"
+    },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "generations": "{count} generation | {count} generations",
@@ -34,7 +78,7 @@
       "signInAction": "Sign in",
       "forgot": "Forgot password?",
       "signupTitle": "Create your account",
-      "signupDescription": "Choose a password to finish creating your account.",
+      "signupDescription": "Claim your username and set a password to finish.",
       "confirmPasswordLabel": "Confirm password",
       "createAccount": "Create account",
       "passwordMismatch": "Passwords don't match.",
@@ -55,10 +99,28 @@
       "googleOnlyDescription": "This email is registered with Google. Continue with Google to sign in.",
       "accountCreated": "Account created.",
       "welcome": "Signed in.",
-      "done": "Done"
+      "done": "Done",
+      "change": "Change",
+      "username": {
+        "label": "Username",
+        "placeholder": "yourhandle",
+        "hint": "3–24 characters · lowercase letters, numbers and _",
+        "checking": "Checking availability…",
+        "available": "That username is available.",
+        "taken": "That username is already taken.",
+        "error": "Couldn't check that username. Try again.",
+        "required": "Choose a username.",
+        "checkFirst": "Wait for the username check to finish.",
+        "invalid": {
+          "short": "Use at least 3 characters.",
+          "long": "Use at most 24 characters.",
+          "charset": "Only lowercase letters, numbers and _"
+        }
+      }
     },
     "profile": {
       "signInPrompt": "Sign in to set up your profile.",
+      "usernameHint": "Your public community handle",
       "displayName": "Name",
       "displayNamePlaceholder": "Your name",
       "description": "Description",

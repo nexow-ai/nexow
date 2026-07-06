@@ -29,6 +29,11 @@ export interface EmailLookup {
   providers: string[]
 }
 
+export interface UsernameLookup {
+  available: boolean
+  valid: boolean
+}
+
 const _profile = ref<Profile | null>(null)
 const _profileLoading = ref(false)
 
@@ -69,6 +74,16 @@ export function useAuth() {
     })
   }
 
+  /** Ask the server whether a community handle is still free (the browser can't
+   *  read profiles pre-sign-in). Returns { available, valid }. */
+  async function checkUsername(rawUsername: string): Promise<UsernameLookup> {
+    const username = rawUsername.trim().toLowerCase()
+    return await $fetch<UsernameLookup>('/api/auth/username', {
+      method: 'POST',
+      body: { username }
+    })
+  }
+
   // ---- auth actions --------------------------------------------------------
 
   async function signInWithPassword(rawEmail: string, password: string): Promise<{ error?: string }> {
@@ -79,13 +94,18 @@ export function useAuth() {
     return error ? { error: msg(error, 'Could not sign in') } : {}
   }
 
-  /** Create an account. With email confirmations on (our default), no session is
-   *  returned yet — the caller shows a "check your email" step. */
-  async function signUp(rawEmail: string, password: string): Promise<{ error?: string; needsConfirmation: boolean }> {
+  /** Create an account, claiming the community handle. With email confirmations
+   *  on (our default), no session is returned yet — the caller shows a "check your
+   *  email" step. The username rides along as user metadata and is written into the
+   *  profile row (reserving the handle) by the handle_new_user trigger. */
+  async function signUp(rawEmail: string, password: string, username: string): Promise<{ error?: string; needsConfirmation: boolean }> {
     const { data, error } = await client.auth.signUp({
       email: rawEmail.trim().toLowerCase(),
       password,
-      options: { emailRedirectTo: `${appOrigin()}/` }
+      options: {
+        emailRedirectTo: `${appOrigin()}/`,
+        data: { username: username.trim().toLowerCase() }
+      }
     })
     if (error) return { error: msg(error, 'Could not create account'), needsConfirmation: false }
     // session present ⇒ confirmations are off and the user is already in.
@@ -193,6 +213,7 @@ export function useAuth() {
     hasPassword,
     // email-first
     checkEmail,
+    checkUsername,
     // auth
     signInWithPassword,
     signUp,
