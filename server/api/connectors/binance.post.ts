@@ -8,6 +8,7 @@
 
 import { binanceBaseUrl, signParams } from '../../utils/binance'
 import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
+import { proxyErrorResponse } from '../../utils/proxyError'
 
 interface BinanceProxyBody {
   apiKey?: string
@@ -74,14 +75,6 @@ export default defineEventHandler(async (event) => {
     }
     return await upstream()
   } catch (err: unknown) {
-    const e = err as {
-      statusCode?: number
-      status?: number
-      data?: { msg?: string; code?: number }
-      message?: string
-    }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.msg || e.message || 'Binance request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'Binance'))
   }
 })

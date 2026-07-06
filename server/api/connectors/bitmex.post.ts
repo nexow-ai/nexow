@@ -9,6 +9,7 @@
 
 import { bitmexBaseUrl, signRequest } from '../../utils/bitmex'
 import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
+import { proxyErrorResponse } from '../../utils/proxyError'
 
 interface BitmexProxyBody {
   apiKey?: string
@@ -89,14 +90,6 @@ export default defineEventHandler(async (event) => {
     }
     return await upstream()
   } catch (err: unknown) {
-    const e = err as {
-      statusCode?: number
-      status?: number
-      data?: { error?: { message?: string; name?: string } }
-      message?: string
-    }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.error?.message || e.message || 'BitMEX request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'BitMEX'))
   }
 })

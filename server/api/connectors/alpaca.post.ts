@@ -25,6 +25,8 @@ const TRADING_BASE: Record<string, string> = {
   live: 'https://api.alpaca.markets'
 }
 
+import { proxyErrorResponse } from '../../utils/proxyError'
+
 export default defineEventHandler(async (event) => {
   const body = await readBody<AlpacaProxyBody>(event)
   const apiKey = body?.apiKey?.trim()
@@ -59,9 +61,6 @@ export default defineEventHandler(async (event) => {
       body: method === 'GET' ? undefined : (body?.body ?? {})
     })
   } catch (err: unknown) {
-    const e = err as { statusCode?: number; status?: number; data?: { message?: string }; message?: string }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.message || e.message || 'Alpaca request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'Alpaca'))
   }
 })

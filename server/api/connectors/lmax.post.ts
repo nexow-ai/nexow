@@ -9,6 +9,7 @@
 // it never comes through here — it's called straight from the browser.
 
 import { lmaxServerRequest } from '../../utils/lmax'
+import { proxyErrorResponse } from '../../utils/proxyError'
 
 interface LmaxProxyBody {
   venueId?: string
@@ -59,14 +60,6 @@ export default defineEventHandler(async (event) => {
       body: body?.body
     })
   } catch (err: unknown) {
-    const e = err as {
-      statusCode?: number
-      status?: number
-      data?: { message?: string; error?: string }
-      message?: string
-    }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.message || e.data?.error || e.message || 'LMAX request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'LMAX'))
   }
 })

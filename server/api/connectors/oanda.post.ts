@@ -21,6 +21,8 @@ const BASE: Record<string, string> = {
   live: 'https://api-fxtrade.oanda.com'
 }
 
+import { proxyErrorResponse } from '../../utils/proxyError'
+
 export default defineEventHandler(async (event) => {
   const body = await readBody<OandaProxyBody>(event)
   const apiKey = body?.apiKey?.trim()
@@ -51,9 +53,6 @@ export default defineEventHandler(async (event) => {
       body: method === 'GET' ? undefined : (body?.body ?? {})
     })
   } catch (err: unknown) {
-    const e = err as { statusCode?: number; status?: number; data?: { errorMessage?: string }; message?: string }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.errorMessage || e.message || 'OANDA request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'OANDA'))
   }
 })

@@ -14,6 +14,8 @@ const BASE_URL = 'https://api-v2.intrinio.com'
 // Only the read-only price endpoints the adapter actually uses are reachable.
 const ALLOWED_PREFIXES = ['/securities/']
 
+import { proxyErrorResponse } from '../../utils/proxyError'
+
 export default defineEventHandler(async (event) => {
   const body = await readBody<IntrinioProxyBody>(event)
   const apiKey = body?.apiKey?.trim()
@@ -38,14 +40,6 @@ export default defineEventHandler(async (event) => {
       headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json' }
     })
   } catch (err: unknown) {
-    const e = err as {
-      statusCode?: number
-      status?: number
-      data?: { message?: string; error?: string }
-      message?: string
-    }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.message || e.data?.error || e.message || 'Intrinio request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'Intrinio'))
   }
 })

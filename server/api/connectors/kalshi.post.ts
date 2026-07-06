@@ -11,6 +11,7 @@
 
 import { kalshiAuthMessage, kalshiBaseUrl, kalshiSign, KALSHI_PATH_PREFIX } from '../../utils/kalshi'
 import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
+import { proxyErrorResponse } from '../../utils/proxyError'
 
 interface KalshiProxyBody {
   apiKey?: string
@@ -83,14 +84,6 @@ export default defineEventHandler(async (event) => {
     }
     return await upstream()
   } catch (err: unknown) {
-    const e = err as {
-      statusCode?: number
-      status?: number
-      data?: { message?: string; error?: { message?: string } }
-      message?: string
-    }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.error?.message || e.data?.message || e.message || 'Kalshi request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'Kalshi'))
   }
 })

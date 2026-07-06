@@ -15,6 +15,8 @@ const BASE_URL = 'https://api.polygon.io'
 // Only the read-only aggregate (bars / previous-close) endpoints the adapter uses.
 const ALLOWED_PREFIXES = ['/v2/aggs/']
 
+import { proxyErrorResponse } from '../../utils/proxyError'
+
 export default defineEventHandler(async (event) => {
   const body = await readBody<PolygonProxyBody>(event)
   const apiKey = body?.apiKey?.trim()
@@ -39,14 +41,6 @@ export default defineEventHandler(async (event) => {
       headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json' }
     })
   } catch (err: unknown) {
-    const e = err as {
-      statusCode?: number
-      status?: number
-      data?: { message?: string; error?: string }
-      message?: string
-    }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.message || e.data?.error || e.message || 'Polygon.io request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'Polygon.io'))
   }
 })

@@ -1,12 +1,18 @@
 <script setup lang="ts">
-// Renders trusted, app-authored connection docs (markdown) to HTML. The source
-// is our own bundled markdown, so v-html is safe here (no untrusted input).
+// Renders trusted, app-authored connection docs (markdown) to HTML. The source is
+// our own bundled markdown (connectionDocs' import.meta.glob), so this v-html is safe
+// by construction — no untrusted input reaches it (see docs/SECURITY.md). The output
+// is still run through sanitizeDocHtml() as defense-in-depth so that a future change
+// which ever routes untrusted markdown here can't inject script/handlers.
 import { computed } from 'vue'
 import { marked } from 'marked'
+import { sanitizeDocHtml } from '~/utils/security/sanitizeDocHtml'
 
 const props = defineProps<{ source: string }>()
 
-const html = computed(() => marked.parse(props.source ?? '', { gfm: true, breaks: false }) as string)
+const html = computed(() =>
+  sanitizeDocHtml(marked.parse(props.source ?? '', { gfm: true, breaks: false }) as string)
+)
 </script>
 
 <template>

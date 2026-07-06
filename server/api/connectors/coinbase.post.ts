@@ -7,6 +7,7 @@
 // /api/v3/brokerage/.
 
 import { COINBASE_BASE_URL, coinbaseJwt } from '../../utils/coinbase'
+import { proxyErrorResponse } from '../../utils/proxyError'
 
 interface CoinbaseProxyBody {
   apiKey?: string
@@ -60,14 +61,6 @@ export default defineEventHandler(async (event) => {
       body: method === 'GET' ? undefined : (body?.body ?? {})
     })
   } catch (err: unknown) {
-    const e = err as {
-      statusCode?: number
-      status?: number
-      data?: { message?: string; error?: string }
-      message?: string
-    }
-    const statusCode = e.statusCode || e.status || 502
-    const statusMessage = e.data?.message || e.data?.error || e.message || 'Coinbase request failed'
-    throw createError({ statusCode, statusMessage })
+    throw createError(proxyErrorResponse(err, 'Coinbase'))
   }
 })
