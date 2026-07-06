@@ -365,7 +365,12 @@ export async function getVersionLogs(versionId: string, limit?: number): Promise
 /** Replace a version's persisted logs, keeping only the most recent MAX_LOGS. */
 export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry[]): Promise<void> {
   const trimmed = entries.length > MAX_LOGS ? entries.slice(entries.length - MAX_LOGS) : entries
-  await (await db()).put(LOG_STORE, { versionId, entries: trimmed })
+  const persisted = trimmed.map((entry) => ({
+    level: entry.level,
+    message: entry.message,
+    time: entry.time
+  }))
+  await (await db()).put(LOG_STORE, { versionId, entries: persisted })
 }
 
 /** Forget a version's logs (used by the Logs tab's clear button). */

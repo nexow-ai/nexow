@@ -30,7 +30,8 @@ function makeBridge() {
   const cb = {
     onContextMenu: vi.fn(),
     onDblClick: vi.fn(),
-    onLog: vi.fn()
+    onLog: vi.fn(),
+    onEmbed: vi.fn()
   }
   const bridge = useWidgetBridge({
     iframe: () => iframe,
@@ -98,6 +99,61 @@ describe('useWidgetBridge', () => {
 
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'error', message: 'boom' }))
     expect(h.cb.onLog).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', message: 'boom' }))
+  })
+
+  it('forwards valid media embeds and clears the host embed after invalid URLs', async () => {
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 1,
+      method: 'media',
+      params: { url: 'https://youtu.be/M7lc1UVf-VE', title: 'Demo' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'iframe',
+      provider: 'youtube',
+      url: expect.stringContaining('/embed/M7lc1UVf-VE')
+    })))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 1, result: expect.any(Object) }),
+      '*'
+    ))
+
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 2,
+      method: 'media',
+      params: { url: 'https://example.com/not-a-video' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenLastCalledWith(null))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 2, error: expect.stringContaining('not an embeddable media source') }),
+      '*'
+    ))
+  })
+
+  it('forwards regular page URLs through the web embed method', async () => {
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 3,
+      method: 'web',
+      params: { url: 'https://tvgd.roundshot.com/bretaye/#/', title: 'Villars livecam' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'iframe',
+      provider: 'web',
+      url: 'https://tvgd.roundshot.com/bretaye/#/',
+      sandbox: expect.stringContaining('allow-scripts')
+    })))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 3, result: expect.any(Object) }),
+      '*'
+    ))
   })
 
   it('postTheme pushes the current theme to the live iframe as a theme:update', () => {

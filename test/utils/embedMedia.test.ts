@@ -1,0 +1,94 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { resolveMediaEmbed, resolveWebEmbed, sameEmbeddedMedia } from '~/widgets/embedMedia'
+
+describe('resolveMediaEmbed', () => {
+  it('converts YouTube watch URLs to nocookie embeds', () => {
+    const media = resolveMediaEmbed('https://www.youtube.com/watch?v=M7lc1UVf-VE&t=1m30s')
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('youtube')
+    const url = new URL(media.url)
+    expect(url.origin).toBe('https://www.youtube-nocookie.com')
+    expect(url.pathname).toBe('/embed/M7lc1UVf-VE')
+    expect(url.searchParams.get('start')).toBe('90')
+  })
+
+  it('supports short YouTube and Shorts URLs', () => {
+    expect(resolveMediaEmbed('https://youtu.be/M7lc1UVf-VE').url).toContain('/embed/M7lc1UVf-VE')
+    expect(resolveMediaEmbed('https://www.youtube.com/shorts/M7lc1UVf-VE').url).toContain('/embed/M7lc1UVf-VE')
+  })
+
+  it('converts SRG SSR Play URLs with URNs to their official embed URL', () => {
+    const media = resolveMediaEmbed(
+      'https://www.rts.ch/play/tv/19h30/video/19h30?urn=urn:rts:video:913125ca-f57e-34f2-833c-c3bdc44f154c'
+    )
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('srg-ssr')
+    const url = new URL(media.url)
+    expect(url.origin).toBe('https://www.rts.ch')
+    expect(url.pathname).toBe('/play/embed')
+    expect(url.searchParams.get('urn')).toBe('urn:rts:video:913125ca-f57e-34f2-833c-c3bdc44f154c')
+  })
+
+  it('converts SRG SSR live URLs with live IDs to their official embed URL', () => {
+    const media = resolveMediaEmbed('https://www.rts.ch/play/tv/direct/rts-2?tvLiveId=3608517')
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('srg-ssr')
+    const url = new URL(media.url)
+    expect(url.origin).toBe('https://www.rts.ch')
+    expect(url.pathname).toBe('/play/embed')
+    expect(url.searchParams.get('urn')).toBe('urn:rts:video:3608517')
+  })
+
+  it('supports Vimeo page URLs', () => {
+    const media = resolveMediaEmbed('https://vimeo.com/123456789')
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('vimeo')
+    expect(media.url).toBe('https://player.vimeo.com/video/123456789')
+  })
+
+  it('supports direct HTTPS video files', () => {
+    const media = resolveMediaEmbed('https://cdn.example.com/path/video.webm?token=ok', { title: 'Demo' })
+    expect(media).toEqual({
+      kind: 'video',
+      provider: 'direct',
+      url: 'https://cdn.example.com/path/video.webm?token=ok',
+      title: 'Demo',
+      contentType: 'video/webm'
+    })
+  })
+
+  it('renders regular HTTPS pages through the web embed path only', () => {
+    const media = resolveWebEmbed('https://tvgd.roundshot.com/bretaye/#/', { title: 'Villars livecam' })
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('web')
+    expect(media.url).toBe('https://tvgd.roundshot.com/bretaye/#/')
+    expect(media.title).toBe('Villars livecam')
+    expect(media.allow).toContain('fullscreen')
+    expect(media.sandbox).toContain('allow-scripts')
+    expect(media.sandbox).toContain('allow-same-origin')
+
+    expect(() => resolveMediaEmbed('https://tvgd.roundshot.com/bretaye/#/')).toThrow(
+      'not an embeddable media source'
+    )
+  })
+
+  it('rejects unsupported or non-HTTPS URLs', () => {
+    expect(() => resolveMediaEmbed('http://example.com/video.mp4')).toThrow('HTTPS')
+    expect(() => resolveWebEmbed('http://example.com')).toThrow('HTTPS')
+    expect(() => resolveMediaEmbed('https://example.com/page')).toThrow(
+      'This URL is not an embeddable media source. Use an embeddable media link or a direct HTTPS video file.'
+    )
+  })
+
+  it('compares embedded media by player-relevant fields', () => {
+    const a = resolveMediaEmbed('https://youtu.be/M7lc1UVf-VE', { title: 'A' })
+    const b = resolveMediaEmbed('https://www.youtube.com/watch?v=M7lc1UVf-VE', { title: 'A' })
+    const c = resolveMediaEmbed('https://www.youtube.com/watch?v=M7lc1UVf-VE', { title: 'B' })
+
+    expect(sameEmbeddedMedia(a, b)).toBe(true)
+    expect(sameEmbeddedMedia(a, c)).toBe(false)
+    expect(sameEmbeddedMedia(a, null)).toBe(false)
+    expect(sameEmbeddedMedia(null, null)).toBe(true)
+  })
+})
