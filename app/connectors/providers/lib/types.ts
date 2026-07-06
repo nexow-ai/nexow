@@ -7,6 +7,13 @@
 // the keys. CORS-friendly venues call the API straight from the browser; the rest
 // route through the Nitro proxy at /api/connectors/* while the key still
 // originates in the browser (see ./direct for the per-venue browser-direct flag).
+//
+// Candle history/subscribe is the BASELINE; every other data shape (account, trading,
+// SQL query, vector search) is an OPTIONAL capability method returning its own
+// normalized shape — presence of the method IS the capability. To add a new data
+// shape (quotes, order book, options chain, …) follow docs/provider-capabilities.md
+// rather than overloading Candle. Add such seams only when wiring a real adapter that
+// needs them (SCALABILITY_BACKLOG #62), not speculatively.
 
 import type {
   AccountSummary,

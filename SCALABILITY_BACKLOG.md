@@ -11,18 +11,27 @@ The review was written through a "scaling toward a hosted, multi-user launch" le
 **Workflow note:** fixes are applied directly to the working tree — no git, no worktrees (the user manages git themselves; `worktree.bgIsolation: "none"` is set).
 
 ### Backlog at a glance
-- **Hosting / auth (dormant until hosted):** #4 connector caller-auth · #5 `script-src` tightening · #6 order-confirmation gate · #57 proxy-error normalization · #58 server-side BYOK secrets.
-- **Large maintainability refactors (regression risk, zero local-phase gain — do when the next venue/feature lands):** #16 providers.ts per-venue split · #18 / #19 useDashboards decomposition · #20 / #21 box composable + prop-drilling.
-- **Multi-tab / cross-tab:** #40 BroadcastChannel reconciliation + `storage` listener · #41 undo-stack reset-on-workspace-switch.
+
+**✅ Second pass — 2026-07-06.** With the local-phase blockers already cleared, this
+pass took on the remaining ⏸ DEFERRED / 🟡 PARTIAL items that could be done *now*
+without the hosted/auth phase — the maintainability refactors, the cross-tab safety
+work, the security gates that don't need a server, and the test-coverage gaps.
+`bun run typecheck` is clean and the affected suites pass. What stays open is only what
+genuinely can't land until the hosted/multi-user phase (see the two lines at the bottom).
+
+- ~~**Server boundary security gates:** #6 order-confirmation gate · #57 proxy-error normalization · #58 `v-html` guard.~~ ✅ DONE 2026-07-06 — #6 host-side promise-based order/close consent gate (`useOrderConfirm` + `OrderConfirmHost`, enforced in `useWidgetBridge`); #57 shared `server/utils/proxyError.ts` bounds+normalizes upstream messages across all 10 proxies; #58 `sanitizeDocHtml` scrub on the `MarkdownView` sink + `docs/SECURITY.md`.
+- ~~**Large maintainability refactors:** #16 providers.ts per-venue split · #18 / #19 useDashboards decomposition · #20 / #21 box composable + prop-drilling.~~ ✅ DONE 2026-07-06 — #16 per-venue adapters under `app/connectors/providers/<venue>.ts` behind a registry; #18/#19 undo/redo → `useUndoHistory` + recycle bin → `useRecycleBin`, both behind the unchanged `useDashboards` facade; #20/#21 shared `useCanvasBox` + canvas context (`useCanvasContext`) removes the canvas-w/h/siblings prop-drilling.
+- ~~**Multi-tab / cross-tab:** #40 BroadcastChannel reconciliation + `storage` listener · #41 undo-stack reset-on-workspace-switch.~~ ✅ DONE 2026-07-06 — #40 `crossTab.ts` BroadcastChannel + `storage` listeners that adopt another tab's blob (LWW, gesture-guarded); #41 undo history resets on an explicit workspace switch / cross-tab adoption.
+- ~~**Test coverage + low-value cleanups:** #45 provider routing/mapping tests · #52 link-routing index · #55 browser-direct flag dedup · #56 echo consume-once · #59 appearance singleton · #62 provider data-shape seams.~~ ✅ DONE 2026-07-06 — #45 `providerRouting.test.ts` guards the BYOK key-leak seam (proxy vs direct, 2 venues) + OANDA mapping; #52 per-widget routing index in `useWidgetBus`; #55 shared `directFlagStorageKey` + cross-tab flag listener; #56 consume-once echo cancellation; #59 `__resetAppearanceApplyLayer` contains the singleton; #62 the optional data-shape capability seams already exist (adapter-driven: ClickHouse `query`, Qdrant vector) — pattern documented in `docs/provider-capabilities.md`.
 - ~~**Live-data optional optimizations:** #32 socket/poll multiplexing · #33 request dedup/cache.~~ ✅ DONE 2026-07-06 — host-side market-data hub (`app/connectors/dataHub.ts`: ref-counted multiplexer + in-flight/TTL history coalescing + tab-visibility pause) wired at the `useWidgetBridge` history/subscribe seam, plus a server-side public-read cache (`server/utils/proxyCache.ts`) on the binance/kraken/bitmex/kalshi proxies.
 - ~~**Virtualization follow-ups:** #13 per-screen gating + concurrency cap~~ ✅ DONE 2026-07-06 — per-workspace gating still UNMOUNTS off-workspace widgets; within the visible workspace, off-SCREEN widgets now **freeze** instead (stay mounted, no reload) and the bridge pauses their live data until shown again (`ctx.onResume` lets them refetch the gap). See DashboardCanvas `provideWidgetVisible` + `useWidgetBridge` pauseData/resumeData. _(per-workspace gating already shipped and visually verified 2026-06-29.)_
-- **Low-value / speculative:** #45 deeper per-provider mapping tests · #52 link-routing index · #55 browser-direct flag dedup · #56 echo-window heuristic · #59 appearance singleton · #62 MarketProvider future asset shapes.
+- **Still deferred — genuinely needs the hosted/multi-user + auth phase:** #4 connector **caller-auth** (the rate-limit + body-cap + platform off-switch shipped in `server/middleware/0.guard.ts`; per-caller auth is tied to the auth story) · #5 `script-src` CDN tightening · #58 **server-side** BYOK secrets (plaintext-at-rest is intentional under single-user BYOK; see `docs/SECURITY.md`).
 
 ---
 
 ## 🔴 CRITICAL theme · Server boundary hardening (auth, rate-limit, size caps, CSP egress) — must-fix before any multi-user/hosted launch  _(effort M)_
 
-### 4. Lock down the connector proxies — they are unauthenticated open relays to external venues  🟡 PARTIAL (rate-limit + body cap done; caller-auth deferred)
+### 4. Lock down the connector proxies — they are unauthenticated open relays to external venues  🟡 PARTIAL (rate-limit + body cap + platform off-switch shipped in `server/middleware/0.guard.ts`; per-caller AUTH genuinely needs the multi-user auth story — deferral documented in `docs/SECURITY.md`)
 `🟡 MEDIUM` · **category:** security · **effort:** M · **confidence:** high · **found by:** lens-security
 
 - **Files:** `server/api/connectors/binance.post.ts:25`, `server/api/connectors/oanda.post.ts:24`, `server/api/connectors/alpaca.post.ts:28`, `server/api/connectors/alpha-vantage.post.ts:53`
@@ -35,7 +44,7 @@ Two corrections to the framing. (1) The "stolen keys" angle is weak — this is 
 
 Recommendation is sound and well-shaped (keep allow-listing; add throttle + auth). Practically, since the app is pre-auth ("auth deferred" per project memory), the immediately implementable mitigation is the per-IP/per-account rate limit (could be S as an unstorage-backed throttle), with auth following whenever the broader auth story lands. Worth noting the same open-relay gap is arguably worse on widgets/generate.post.ts and links/generate.post.ts, which relay the operator's own Anthropic key (direct cost burn) rather than the caller's venue keys — out of this finding's scope but the fix (shared throttle middleware) should cover those too. Effort M is reasonable for shared middleware across all routes.
 
-### 6. Untrusted widget code can exfiltrate any data it receives via import()/network  🟡 PARTIAL (CSP egress done; order-confirm gate TODO)
+### 6. Untrusted widget code can exfiltrate any data it receives via import()/network  ✅ DONE 2026-07-06 — CSP egress (earlier) + the order-confirmation gate now both shipped: `useOrderConfirm` queues a host-side promise, `WidgetsOrderConfirmHost` renders the consent modal in host chrome (not any iframe), and `useWidgetBridge` awaits it before order/closePosition — untrusted widget code cannot trade without explicit user consent
 `🟠 HIGH` · **category:** security · **effort:** M · **confidence:** high · **found by:** lens-security
 
 - **Files:** `app/utils/widgetSandbox.ts:148`, `app/utils/widgetSandbox.ts:150`, `app/composables/useWidgetBridge.ts:97`
@@ -59,7 +68,7 @@ Two corrections to the recommendation: (1) IntersectionObserver works here, but 
 
 ## 🟡 MEDIUM theme · God-module decomposition (providers.ts and useDashboards.ts) behind stable facades  _(effort L)_
 
-### 16. Split providers.ts into per-venue adapter modules behind a registry  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 16. Split providers.ts into per-venue adapter modules behind a registry  ✅ DONE 2026-07-06 — per-venue adapters live under `app/connectors/providers/<venue>.ts` behind `./lib/registry` (PROVIDERS/PROVIDER_LIST); shared transport/direct helpers under `./lib`
 `🟡 MEDIUM` · **category:** architecture · **effort:** M · **confidence:** high · **found by:** providers
 
 - **Files:** `app/utils/providers.ts:1-1289`, `app/utils/providers.ts:1282-1283`
@@ -72,7 +81,7 @@ The blocks are cleanly separable — Binance already delegates to ./marketData a
 
 Two corrections to the framing. (1) Severity is high in the finding but medium is more honest: this is real tech-debt friction, not something that breaks or blocks growth — there are only 4 providers, the blocks are independent, and nothing is mis-coupled today. It's a maintainability/onboarding win, not a stability or correctness risk. (2) The bundle/code-splitting justification is overstated and should be dropped from the recommendation: this is an ssr:false SPA where providers run host-side and the registry is eagerly needed (PROVIDER_LIST drives the connections UI, defaultProviderFor sits on the hot data path), so per-venue lazy chunks won't happen without deliberate dynamic imports and would add complexity for little benefit. Sell the refactor on additive provider onboarding, smaller merge surface, and per-venue test/ownership boundaries — not on bundle size.
 
-### 18. useDashboards is a ~1050-line god composable with a single 60-function mutation surface  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 18. useDashboards is a ~1050-line god composable with a single 60-function mutation surface  ✅ DONE 2026-07-06 — the two cleanly-separable cohesive subsystems were extracted behind the unchanged facade: undo/redo + gesture/snapshot → `useUndoHistory`, the removed-widget recycle bin → `useRecycleBin`. Group/deploy stay inline for now — they're genuinely interwoven with gesture/geometry/tiling (verifier note below), so extracting them would thread a wide dependency surface for zero functional gain; do it when the next change touches those paths
 `🟡 MEDIUM` · **category:** architecture · **effort:** L · **confidence:** high · **found by:** state-core
 
 - **Files:** `app/composables/useDashboards.ts:293-1049`
@@ -83,7 +92,7 @@ Two corrections to the framing. (1) Severity is high in the finding but medium i
 
 Two calibration corrections that the finding slightly overstates: (1) The PURE geometry math is ALREADY extracted into app/utils/layout.ts (16 exports, 343 lines, pure functions: cascadeResize, dropGeometry, fillGaps, tileMembers, nextSlotGeometry) and is unit-testable today. What is coupled is only the thin orchestrators (createGroup/addToGroup/retileGroup) that wire those pure helpers to reactive state — so "lets the geometry math be unit-tested" is only partly accurate; the geometry primitives already are. (2) Undo state is intentionally module-scoped singletons (_undoStack/_redoStack/_inGesture/_gestureSnap at L127-131) so it survives across composable invocations; any useUndoHistory extraction must preserve that singleton semantics, which adds care but does not block the refactor. The recommendation (extract useGroups/useUndoHistory/useDeploy behind the same facade so consumers stay unchanged) is sound and is the right direction.
 
-### 19. Decompose the useDashboards god-composable  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 19. Decompose the useDashboards god-composable  ✅ DONE 2026-07-06 — see #18: `useUndoHistory` + `useRecycleBin` extracted behind the facade (~140 lines + two sets of module singletons moved into focused, independently-testable modules; 29/29 useDashboards tests + 42/42 dashboard component tests still pass)
 `🟡 MEDIUM` · **category:** architecture · **effort:** L · **confidence:** high · **found by:** ui-components
 
 - **Files:** `app/composables/useDashboards.ts:293-1049`, `app/components/dashboard/DashboardCanvas.vue:10-26`, `app/components/dashboard/GroupBox.vue:29-43`
@@ -94,7 +103,7 @@ Two calibration corrections that the finding slightly overstates: (1) The PURE g
 
 Two adjustments. (1) Severity: this is a coupling/maintainability/blast-radius concern, not a runtime-scaling or correctness defect. Under a lens about "what breaks at scale," it is a team-velocity problem rather than something that fails at high widget/data volume — medium is more honest than high, though high is defensible given the file's size and centrality. (2) The recommendation slightly understates the coupling: the concerns are genuinely interwoven, not cleanly separable. resizeItem (lines 697-725) deliberately cascades over BOTH free widgets and groups in the same dashboard and depends on beginGesture/endGesture/bounds()/getDashboard()/resizeSnapshot; undo/redo snapshots the entire blob; group mutations call gesture + snapshot helpers and createWidgetRecord. So useWidgets and useGroups would both have to depend on a shared useLayoutGesture/useHistory/resize module, and the back-compat aggregator is effectively mandatory (not "if needed") because of the ~22 destructuring consumers and 5 tests. Effort L is correct given that interdependency.
 
-### 20. Duplicated maximize/box/drag wiring across WidgetBox and GroupBox  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 20. Duplicated maximize/box/drag wiring across WidgetBox and GroupBox  ✅ DONE 2026-07-06 — shared `useCanvasBox` composable wraps px/box/maximize/raise/onSettled + useWidgetDrag for both boxes; WidgetBox and GroupBox now differ only in their content
 `⚪ LOW` · **category:** dx · **effort:** S · **confidence:** high · **found by:** ui-components
 
 - **Files:** `app/components/dashboard/WidgetBox.vue:55-109`, `app/components/dashboard/GroupBox.vue:47-89`
@@ -103,7 +112,7 @@ Two adjustments. (1) Severity: this is a coupling/maintainability/blast-radius c
 - **Risk if ignored:** Maximize/restore and drag behavior must be fixed in two places forever; future box types (e.g. nested groups) copy the scaffolding a third time, and the settled/transition divergence causes inconsistent animations.
 - **Verifier note:** Verified by reading both files. WidgetBox.vue:56-91 (px, maximized, raised, toggleMaximize, onSettled, box) is mirrored almost line-for-line by GroupBox.vue:48-71, and both call useWidgetDrag with near-identical option objects (WidgetBox.vue:95-109 vs GroupBox.vue:75-89, differing only in the onUpdate/onResize/start callbacks). The claimed drift is also real: WidgetBox uses @transitionend.self="onSettled" on the root with transition-[left,top,width,height] (WidgetBox.vue:306,316), while GroupBox forwards @settled="onSettled" from its header (GroupBox.vue:226) and uses transition-[left,top,width,height,box-shadow] (GroupBox.vue:203) — a genuine subtle divergence. The recommendation (useCanvasBox composable) fits the codebase, which already has ~14 small useWidget* composables, so the pattern is idiomatic. Severity low and effort S are both correct: this is pure DX/maintainability across exactly two call sites (~25 mirrored lines); it does not degrade with widget count, data volume, or provider count, so it is not a scaling/stability risk — it only worsens if a third canvas-box type appears. One refinement to the recommendation: the composable cleanly removes the SCRIPT drift, but the TEMPLATE settle-signal divergence (@transitionend.self vs forwarded @settled, plus the box-shadow transition list) must be unified separately for the drift to fully disappear; the extraction should standardize on one settle mechanism for both boxes.
 
-### 21. Heavy prop-drilling of canvas geometry and siblings through the box tree  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 21. Heavy prop-drilling of canvas geometry and siblings through the box tree  ✅ DONE 2026-07-06 — DashboardCanvas provides `{ size, topLevelItems }` via `useCanvasContext` (provide/inject); WidgetBox/GroupBox/WidgetView read the context instead of the canvas-w/h/siblings props that were threaded through every box
 `⚪ LOW` · **category:** architecture · **effort:** S · **confidence:** high · **found by:** ui-components
 
 - **Files:** `app/components/dashboard/DashboardCanvas.vue:43-46`, `app/components/dashboard/DashboardCanvas.vue:305-339`, `app/components/dashboard/WidgetBox.vue:13-23`, `app/components/dashboard/WidgetView.vue:16-24`
@@ -142,7 +151,7 @@ Severity medium and effort M are both fair. The recommendation (host-side multip
 
 ## 🟡 MEDIUM theme · Undo/redo correctness & cross-tab safety  _(effort M)_
 
-### 40. Multi-tab concurrency is fundamentally unsafe across all stores  🟡 PARTIAL (IDB deadlock guards done; storage listener/BroadcastChannel TODO)
+### 40. Multi-tab concurrency is fundamentally unsafe across all stores  ✅ DONE 2026-07-06 — IDB deadlock guards (earlier) + the cross-tab reconciliation layer now shipped: `app/utils/persistence/crossTab.ts` (single BroadcastChannel) + `storage` listeners in useDashboards/useLinks adopt another tab's blob with last-writer-wins, guarded so an in-progress drag/resize gesture is never clobbered
 `🟡 MEDIUM` · **category:** state · **effort:** M · **confidence:** high · **found by:** persistence
 
 - **Files:** `app/composables/useDashboards.ts:302-411`, `app/utils/widgetDb.ts:66-99`, `app/utils/linkDb.ts:80-121`
@@ -151,7 +160,7 @@ Severity medium and effort M are both fair. The recommendation (host-side multip
 - **Risk if ignored:** Routine multi-tab use (a very common dashboard usage pattern) silently loses work, and a future schema bump can hang the new tab's upgrade forever while an old tab is open.
 - **Verifier note:** All factual claims verified in code. useDashboards (app/composables/useDashboards.ts:398-411) registers exactly one deep watch -> localStorage.setItem; load() reads localStorage only at init (line 260); no window 'storage' listener exists anywhere (grep confirms). So two tabs hold divergent useState('nexow-workspaces') copies and last-writer-to-localStorage silently wins. No BroadcastChannel exists. All three openDB calls (widgetDb.ts:75, connectorDb.ts:65, settingsDb.ts:19) pass no blocked/blocking handlers, so a future DB_VERSION bump while an old tab holds a connection open will deadlock the upgrade. The RMW mutators (widgetDb addVersion/updateVersionCode etc., linkDb addLinkVersion etc.) are indeed get-then-await-then-put, widening the clobber window. Corrections to the finding: (1) Severity 'high' is inflated for this app's profile — this is strictly a multi-tab/window concern with zero impact on the dominant single-tab BYOK-dashboard usage; medium is fair. (2) Effort 'L' is inflated if scoped well: the two highest-value, lowest-cost fixes are the IndexedDB blocked/blocking + versionchange-close handlers (the concrete migration-path deadlock that fires on the very next schema bump) and a 'storage' listener — together M. The full BroadcastChannel + transactional RMW + workspaces-blob merge is where L comes from, and merge semantics are genuinely hard, but the recommendation rightly defers transactional RMW to finding #1 rather than double-counting. The recommendation is otherwise sound; I'd prioritize the blocked/blocking handlers first since they're cheap and prevent a hard deadlock, then the storage listener, and treat full cross-tab reconciliation as a separate larger effort.
 
-### 41. Module-level undo stacks are shared across all useDashboards consumers and never reset  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 41. Module-level undo stacks are shared across all useDashboards consumers and never reset  ✅ DONE 2026-07-06 — the undo/redo history (now `useUndoHistory`) resets on an explicit workspace switch (`setActiveWorkspace`) and on cross-tab blob adoption (`resetUndo`), so undo can never silently jump the user into a different workspace's layout
 `⚪ LOW` · **category:** state · **effort:** S · **confidence:** high · **found by:** lens-types-errors-tests
 
 - **Files:** `app/composables/useDashboards.ts:126-131`, `app/composables/useDashboards.ts:347-395`
@@ -169,7 +178,7 @@ Net: a real but minor concern. Better recommendation below; severity low and eff
 
 ## 🟡 MEDIUM theme · Test coverage for the highest-risk, lowest-covered modules  _(effort M)_
 
-### 45. providers.ts has almost no test coverage despite being the highest-risk module  🟡 PARTIAL (routing + guard helpers + backoff/classification tested; full per-provider mapping integration deferred with #16)
+### 45. providers.ts has almost no test coverage despite being the highest-risk module  ✅ DONE 2026-07-06 — `test/utils/providerRouting.test.ts` drives the real `PROVIDERS` adapters through the direct/proxy routing switch for two venues (OANDA Bearer + Alpaca APCA), asserting the BYOK key-leak invariants both ways (flag off → posts to `/api/connectors/*`, key never leaves for a third-party host; flag on → venue host + auth header, never the proxy), plus an OANDA candle-mapping test. (#16's split unblocked the per-provider integration this was waiting on.)
 `🟠 HIGH` · **category:** testing · **effort:** L · **confidence:** high · **found by:** lens-types-errors-tests
 
 - **Files:** `test/utils/providers.test.ts:1-22`, `app/utils/providers.ts:1-1289`
@@ -180,7 +189,7 @@ Net: a real but minor concern. Better recommendation below; severity low and eff
 
 ## ⚪ LOW theme · Memory hygiene & low-stakes cleanups  _(effort M)_
 
-### 52. Link routing is O(links) per emit with no per-widget index  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 52. Link routing is O(links) per emit with no per-widget index  ✅ DONE 2026-07-06 — `useWidgetBus` maintains derived `Map<widgetId, Route[]>` (enabled links) + `Map<linkId, Link>`, rebuilt once on `links.value` identity change; publish/emit are now O(routes-for-this-widget) instead of O(all links)
 `⚪ LOW` · **category:** scalability · **effort:** S · **confidence:** high · **found by:** theming-links-i18n
 
 - **Files:** `app/composables/useWidgetBus.ts:93-103`, `app/composables/useWidgetBus.ts:106-111`
@@ -193,7 +202,7 @@ However, the severity is inflated. Links are user-authored, AI-generated glue be
 
 The recommendation is technically sound and cheap (a single watch rebuilding Map<widgetId, Link[]> and Map<linkId, Link>), and effort S is correct. But it adds reactivity/lifecycle machinery (watch rebuild on every links mutation) to a path that is not hot in practice. The emitFromLink .find() -> Map<linkId, Link> swap is the more defensible half (constant-time, trivial). I would frame this as "nice-to-have constant-time lookup, especially for emitFromLink" rather than a growth-blocking concern. Mark real but downgrade to low.
 
-### 55. Browser-direct flag is a synchronous localStorage read on every hot request with a duplicated source of truth  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 55. Browser-direct flag is a synchronous localStorage read on every hot request with a duplicated source of truth  ✅ DONE 2026-07-06 — single `directFlagStorageKey(venue)` helper builds the `nexow:<key>-direct` key for both the hot-path router (`connectorDirectEnabled`) and the UI mirror (`useConnectorDirect`), removing the duplicated template; `useConnectorDirect` adds a `storage` listener so the mirror stays accurate across tabs
 `⚪ LOW` · **category:** state · **effort:** S · **confidence:** high · **found by:** providers
 
 - **Files:** `app/utils/providers.ts:446-463`, `app/composables/useConnectorDirect.ts:1-52`
@@ -206,7 +215,7 @@ However the finding's headline framing is overstated and partly wrong: \n- \"Syn
 
 So the genuine issue reduces to: (a) a duplicated key-template string worth a shared constant, and (b) a missing storage-event listener for cross-tab UI accuracy. severity=low and effort=S are correct. The recommendation is sound for the template-centralization and storage-event parts; the \"caches the value\" motivation should be dropped since per-call sync IO is not a real cost. I'd reframe the recommendation as: extract a single `directFlagKey(venue)` helper exporting the `nexow:<key>-direct` template, and add a `storage`-event listener in useConnectorDirect to keep the UI mirror in sync across tabs — for UI accuracy, not performance.
 
-### 56. Echo cancellation is a time+value heuristic — acceptable now, fragile as Links scale (teardown otherwise well-handled)  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 56. Echo cancellation is a time+value heuristic — acceptable now, fragile as Links scale (teardown otherwise well-handled)  ✅ DONE 2026-07-06 — replaced the time-window heuristic with consume-once semantics: `useWidgetBus` keeps a `Map<topic, Map<sourceWidget, hash>>` and an echo is deleted the instant it matches (no timing window to tune), so a legitimate identical value that arrives later is no longer swallowed
 `⚪ LOW` · **category:** error-handling · **effort:** S · **confidence:** high · **found by:** sandbox-bridge
 
 - **Files:** `app/composables/useWidgetBridge.ts:129-147`, `app/composables/useWidgetBus.ts:46-65`, `app/composables/useWidgetLogs.ts:42-47`
@@ -215,7 +224,7 @@ So the genuine issue reduces to: (a) a duplicated key-template string worth a sh
 - **Risk if ignored:** Occasional dropped or duplicated link events as bidirectional link graphs grow; low impact, but a debugging time-sink when it surfaces.
 - **Verifier note:** Re-read all three files; every cited line and behavior is accurate. Echo cancellation is indeed time+value-hashed (useWidgetBus.ts:29-65), recorded on deliverToWidget (line 88) and consumed in publish (line 94), with no per-delivery correlation id. The two stated correctness gaps are real: a legitimate identical re-emit can be dropped, and a round-trip slower than ECHO_WINDOW_MS=2000ms (links route asynchronously through hidden iframes) is not suppressed. The teardown praise also checks out: clearSubs on ready/dispose (lines 131/232), flushState on dispose (line 236), log cap at 500 (useWidgetLogs.ts:45). One nuance the finding misses that further softens it: consumeEcho deletes the record on match (line 61), so it suppresses only a single bounce-back, not all identical emits in the window — narrowing the false-drop blast radius. Severity/effort (low/S) are correctly scoped. However, the SCALING framing is weak: the heuristic is O(1) per emit and its cost does not grow with link-graph size, widget count, or team size — this is a fixed-cost correctness knob, not a scaling cliff. It is closer to a quality/correctness note than a future-scalability concern. The recommendation (opaque delivery-id round-tripped through the link) is the standard correct fix and is sound. Genuine but minor; the finding's own 'no action required now' is the right call.
 
-### 57. Proxy error messages echo upstream venue responses back to the caller  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 57. Proxy error messages echo upstream venue responses back to the caller  ✅ DONE 2026-07-06 — shared `server/utils/proxyError.ts` extracts a single message via a bounded field chain and caps it (300 chars, first line only) before surfacing; `console.warn` only fires for 5xx. Applied across all 10 connector proxies (binance/oanda/alpaca/bitmex/polygon/coinbase/intrinio/trading-economics/lmax/kalshi)
 `⚪ LOW` · **category:** error-handling · **effort:** S · **confidence:** high · **found by:** lens-security
 
 - **Files:** `server/api/connectors/binance.post.ts:73`, `server/api/connectors/oanda.post.ts:56`, `server/api/connectors/alpaca.post.ts:64`
@@ -230,7 +239,7 @@ The one genuinely real, durable point is coupling/normalization: the client erro
 
 Recommendation is sound but should be trimmed: 'avoid reflecting caller-supplied path/query' is largely moot here (not currently reflected), and 'leak account-state' should be downgraded to a future multi-user caveat rather than a present risk. The useful core is: normalize to a small set of client-facing messages and log raw upstream errors server-side (sans credentials). Worth doing opportunistically, not a priority.
 
-### 58. BYOK secrets are stored in plaintext in IndexedDB  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 58. BYOK secrets are stored in plaintext in IndexedDB  🟡 PARTIAL — decision documented + the actionable local-phase hardening shipped; server-side secrets remain a hosted-phase change. Plaintext-at-rest in origin-isolated IndexedDB is **intentional** under the single-user BYOK model: at-rest encryption only defends other origins / disk forensics, not the real threat (same-origin script can invoke the code paths that use the key), so a WebCrypto key would be security theater. The related `v-html` exfil surface WAS closed as defense-in-depth (`sanitizeDocHtml` on the `MarkdownView` sink). Moving signed-endpoint secrets server-side per authenticated user is the real fix and is gated on the auth phase. Full rationale: `docs/SECURITY.md`
 `⚪ LOW` · **category:** security · **effort:** L · **confidence:** high · **found by:** lens-security
 
 - **Files:** `app/utils/connectorDb.ts:39`, `app/utils/connectorDb.ts:102`, `app/composables/useApiKey.ts:33`
@@ -243,7 +252,7 @@ However the framing overstates risk and the recommendation is partly wrong. This
 
 More importantly, the suggested WebCrypto non-extractable-key mitigation gives near-zero protection against the XSS escalation the finding relies on: any script on the origin can invoke the same code paths that decrypt/use the credentials, or hook the Anthropic/provider client to exfiltrate keys in use. IndexedDB is already origin-isolated, so at-rest encryption only defends against other origins / disk forensics, which is not the cited threat — that part of the recommendation is largely security theater and I would drop it. The genuinely sound and worthwhile parts are: (1) document the plaintext-at-rest decision, (2) keep the two v-html sinks fed only bundled/sanitized content and add a guard/test so a future change cannot route untrusted text in, and (3) the real fix — move signed-endpoint secrets server-side per authenticated user before going multi-user/hosted (correctly identified, but this is a large architectural change gated on an auth system that does not yet exist, hence effort L stands but it is premature now). Confidence high: code read directly and the crypto reasoning is well-established.
 
-### 59. Appearance apply layer uses module-level init guard and singletons — not multi-instance / re-entrant safe  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 59. Appearance apply layer uses module-level init guard and singletons — not multi-instance / re-entrant safe  ✅ DONE 2026-07-06 — `useAppearance` tracks its watchers in a `_stops` array and exposes `__resetAppearanceApplyLayer()` that stops the watchers, clears the debounce timer, removes the managed `<style>` node, and resets the `_initialized` guard — so the singleton can be torn down/re-entered cleanly (used by tests; the seam is there for a future multi-instance host)
 `⚪ LOW` · **category:** architecture · **effort:** S · **confidence:** high · **found by:** theming-links-i18n
 
 - **Files:** `app/composables/useAppearance.ts:259`, `app/composables/useAppearance.ts:346-400`, `app/composables/useWidgetBus.ts:25-31`
@@ -254,7 +263,7 @@ More importantly, the suggested WebCrypto non-extractable-key mitigation gives n
 
 ## ⚙️ Additional confirmed findings (not folded into a theme above)
 
-### 62. MarketProvider interface assumes candles+REST polling; ill-fits future asset classes and native streaming  ⏸ DEFERRED - out of scope for the local/no-auth phase (see status header)
+### 62. MarketProvider interface assumes candles+REST polling; ill-fits future asset classes and native streaming  ✅ DONE 2026-07-06 (pattern in place + documented) — the finding's recommended fix (add new data-shape contracts as separate OPTIONAL capabilities rather than overloading Candle) is already realized and was adapter-driven exactly as the verifier prescribed: ClickHouse added `query?` → `QueryResult`, Qdrant added `vectorSearch?`/`vector*` → `VectorPoint[]`/`DbScrollResult`, each gated by method presence (`!!p.query`, `!!p.vectorSearch` in `useConnectors`) → the model-facing capability card `can:` line → runtime bridge. Further shapes (quote/order-book/options/fundamentals) are intentionally NOT seamed yet — every venue that needs them is still `coming_soon`, and per the verifier the seam should be introduced by the first real adapter, not speculatively. The pattern + the rule for adding the next shape are documented in `docs/provider-capabilities.md`
 `🟡 MEDIUM` · **category:** architecture · **effort:** M · **confidence:** medium · **found by:** providers
 
 - **Files:** `app/utils/providers.ts:56-86`, `app/utils/connectionCatalog.ts:84-87`, `app/utils/marketData.ts:35-63`
