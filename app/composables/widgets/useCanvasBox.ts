@@ -1,0 +1,116 @@
+// Shared canvas-box scaffolding for WidgetBox and GroupBox (SCALABILITY_BACKLOG #20).
+// Both are a free-floating rectangle on the canvas with identical mechanics — pixel
+// geometry from fractional storage, an ephemeral maximize override, and the pointer
+// drag/resize engine — that had drifted as two near-identical copies. This wraps all
+// of it; each box only supplies its item + how its geometry changes are committed
+// (WidgetBox emits to its parent; GroupBox calls the store directly).
+//
+// Note: the *template* settle signal deliberately stays per-box. WidgetBox listens on
+// its root's `@transitionend.self` (its transition list is geometry-only). GroupBox's
+// root also transitions box-shadow, so a hover shadow change would fire a spurious
+// settle there — it instead forwards a clean geometry-settle from its header. Both
+// paths call the single `onSettled` returned here, so the script no longer diverges.
+import { computed, ref } from 'vue'
+import type { Ref } from 'vue'
+import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import type { Widget } from '~/composables/widgets/useDashboards'
+
+interface FracGeom {
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+}
+
+interface PxRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export function useCanvasBox(opts: {
+  /** The box's id (widget or group). */
+  id: () => string
+  /** The box's stored fractional geometry. */
+  item: () => FracGeom
+  canvasW: () => number
+  canvasH: () => number
+  /** Canvas-level items for drag collision. */
+  siblings: () => Widget[]
+  /** Read-only (dashboard or self locked). */
+  locked: () => boolean
+  onUpdate: (patch: Partial<Widget>) => void
+  onResize: (size: { w: number; h: number }) => void
+  onDragStart: () => void
+  onDragEnd: () => void
+  onResizeStart: () => void
+  onResizeEnd: () => void
+  onFocus: () => void
+}): {
+  px: Ref<PxRect>
+  box: Ref<PxRect>
+  maximized: Ref<boolean>
+  raised: Ref<boolean>
+  toggleMaximize: () => void
+  onSettled: () => void
+  interacting: Ref<boolean>
+  start: (e: PointerEvent, mode: 'drag' | 'resize') => void
+} {
+  // Pixel geometry derived from fractional storage + the live canvas size.
+  const px = computed<PxRect>(() => {
+    const it = opts.item()
+    return {
+      x: it.fx * opts.canvasW(),
+      y: it.fy * opts.canvasH(),
+      w: it.fw * opts.canvasW(),
+      h: it.fh * opts.canvasH()
+    }
+  })
+
+  // Maximize is an ephemeral, host-side override: the box fills the canvas while its
+  // stored fractions stay untouched, so restoring returns the exact original rect.
+  const maximized = ref(false)
+  // Stays true for the full maximize *and* minimize animation, so the box renders
+  // above its neighbours until it has settled back into its docked spot.
+  const raised = ref(false)
+
+  function toggleMaximize() {
+    if (maximized.value) {
+      // Minimize: keep `raised` until the shrink animation ends (see onSettled).
+      maximized.value = false
+    } else {
+      raised.value = true
+      maximized.value = true
+    }
+  }
+
+  // Geometry transition finished — drop the elevation once fully restored.
+  function onSettled() {
+    if (!maximized.value) raised.value = false
+  }
+
+  // Where the box actually renders — full canvas when maximized, else its stored geom.
+  const box = computed<PxRect>(() =>
+    maximized.value ? { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() } : px.value
+  )
+
+  // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
+  const { interacting, start } = useWidgetDrag({
+    widgetId: opts.id,
+    canvasW: opts.canvasW,
+    canvasH: opts.canvasH,
+    siblings: opts.siblings,
+    blocked: () => opts.locked() || maximized.value,
+    px: () => px.value,
+    onUpdate: opts.onUpdate,
+    onResize: opts.onResize,
+    onDragStart: opts.onDragStart,
+    onDragEnd: opts.onDragEnd,
+    onResizeStart: opts.onResizeStart,
+    onResizeEnd: opts.onResizeEnd,
+    onFocus: opts.onFocus
+  })
+
+  return { px, box, maximized, raised, toggleMaximize, onSettled, interacting, start }
+}

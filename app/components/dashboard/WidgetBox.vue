@@ -2,7 +2,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
@@ -12,17 +12,15 @@ import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
 
-const props = withDefaults(
-  defineProps<{
-    widget: Widget
-    canvasW: number
-    canvasH: number
-    active?: boolean
-    locked?: boolean
-    siblings?: Widget[]
-  }>(),
-  { siblings: () => [] }
-)
+const props = defineProps<{
+  widget: Widget
+  active?: boolean
+  locked?: boolean
+}>()
+
+// Canvas size + sibling set come from the canvas context (provided by
+// DashboardCanvas) instead of prop-drilling (SCALABILITY_BACKLOG #21).
+const canvas = useCanvasContext()
 
 const emit = defineEmits<{
   update: [patch: Partial<Widget>]
@@ -54,53 +52,16 @@ const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
 // any custom rebinding done in the settings panel.
 const { kbdsFor } = useShortcutConfig()
 
-// Pixel geometry derived from fractional storage + the live canvas size.
-const px = computed(() => ({
-  x: props.widget.fx * props.canvasW,
-  y: props.widget.fy * props.canvasH,
-  w: props.widget.fw * props.canvasW,
-  h: props.widget.fh * props.canvasH
-}))
-
-// Maximize is an ephemeral, host-side override: the widget fills the canvas
-// while its stored fractions stay untouched, so minimizing restores the exact
-// original size and position.
-const maximized = ref(false)
-
-// Stays true for the full maximize *and* minimize animation, so the widget
-// renders above its neighbours until it has settled back into its docked spot.
-const raised = ref(false)
-
-function toggleMaximize() {
-  if (maximized.value) {
-    // Minimize: keep `raised` until the shrink animation ends (see onSettled).
-    maximized.value = false
-  } else {
-    raised.value = true
-    maximized.value = true
-  }
-}
-
-// Geometry transition finished — drop the elevation once fully restored.
-function onSettled() {
-  if (!maximized.value) raised.value = false
-}
-
-// Where the box actually renders — full canvas when maximized, otherwise its
-// stored geometry.
-const box = computed(() =>
-  maximized.value ? { x: 0, y: 0, w: props.canvasW, h: props.canvasH } : px.value
-)
-
-// Pointer drag/resize interaction (collision/clamp + cascade resize live in the
-// composable). `interacting` toggles the geometry transition while moving.
-const { interacting, start } = useWidgetDrag({
-  widgetId: () => props.widget.id,
-  canvasW: () => props.canvasW,
-  canvasH: () => props.canvasH,
-  siblings: () => props.siblings,
-  blocked: () => isLocked.value || maximized.value,
-  px: () => px.value,
+// Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
+// drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
+// the canvas, which drives the store.
+const { box, maximized, raised, toggleMaximize, onSettled, interacting, start } = useCanvasBox({
+  id: () => props.widget.id,
+  item: () => props.widget,
+  canvasW: () => canvas.size.value.w,
+  canvasH: () => canvas.size.value.h,
+  siblings: () => canvas.topLevelItems.value,
+  locked: () => isLocked.value,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
   onDragStart: () => emit('dragStart'),
@@ -121,7 +82,7 @@ const pickTargetable = computed(
 // Highlight the rhombus port while this widget is the one being dragged from.
 const linkDragging = computed(() => linkPick.dragging.value && isPickSource.value)
 // Whether to offer the drag-to-link port at all (standalone, unlocked, with peers).
-const canLink = computed(() => !isLocked.value && !maximized.value && props.siblings.length > 1)
+const canLink = computed(() => !isLocked.value && !maximized.value && canvas.topLevelItems.value.length > 1)
 
 // Drag from the bottom rhombus port: start the link drag. The canvas takes over
 // (pointer-capturing overlay + geometry hit-test) to resolve the drop target.
@@ -302,7 +263,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     onSelect: () => view.toggle(props.widget.id)
   })
 
-  if (props.siblings.length > 1) {
+  if (canvas.topLevelItems.value.length > 1) {
     main.splice(1, 0, { label: t('widget.linkTo'), icon: 'i-lucide-link', onSelect: startLinking })
     main.splice(2, 0, { label: t('widget.groupWith'), icon: 'i-lucide-group', onSelect: startGroupSelect })
     main.splice(3, 0, { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining })
@@ -382,7 +343,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :widget="widget"
       :is-locked="isLocked"
       :maximized="maximized"
-      :siblings="siblings"
+      :siblings="canvas.topLevelItems.value"
       @update="emit('update', $event)"
       @toggle-header="emit('toggleHeader')"
       @remove="requestRemove"

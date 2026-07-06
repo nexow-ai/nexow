@@ -190,6 +190,10 @@ const canvasEl = ref<HTMLElement | null>(null)
 // so they scale proportionally whenever the screen resizes.
 const size = ref({ w: 0, h: 0 })
 
+// Boxes read the canvas size + sibling set from here by inject, instead of having
+// them prop-drilled (SCALABILITY_BACKLOG #21).
+provideCanvasContext({ size, topLevelItems })
+
 function measure() {
   const el = canvasEl.value
   if (!el) return
@@ -323,9 +327,6 @@ function confirmClear() {
         v-for="w in freeWidgets"
         :key="w.id"
         :widget="w"
-        :siblings="topLevelItems"
-        :canvas-w="size.w"
-        :canvas-h="size.h"
         :active="focusedWidgetId === w.id"
         :locked="locked"
         @focus="focusedWidgetId = w.id"
@@ -346,9 +347,6 @@ function confirmClear() {
         :key="g.id"
         :group="g"
         :members="membersOf(g)"
-        :siblings="topLevelItems"
-        :canvas-w="size.w"
-        :canvas-h="size.h"
         :active="focusedWidgetId === g.id"
         :locked="locked"
         :dashboard-id="props.dashboard.id"

@@ -51,9 +51,12 @@ const members = [member('a', 'Alpha'), member('b', 'Beta')]
 
 beforeEach(() => vi.clearAllMocks())
 
+// canvasW/canvasH/siblings are no longer props (#21); GroupBox reads them from the
+// canvas context, which falls back to an empty canvas when unprovided. These tests
+// mock useWidgetDrag and don't assert geometry, so the fallback is fine.
 async function mount(group = makeGroup()) {
   return mountSuspended(GroupBox, {
-    props: { group, members, canvasW: 1000, canvasH: 800, dashboardId: 'd1' },
+    props: { group, members, dashboardId: 'd1' },
     global: { stubs }
   })
 }

@@ -2,7 +2,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { notify } from '~/utils/notify'
@@ -14,19 +14,19 @@ const props = withDefaults(
     group: Group
     // Member widget objects, in memberIds order.
     members: Widget[]
-    canvasW: number
-    canvasH: number
-    // Top-level items (free widgets + other groups) for drag collision.
-    siblings?: Widget[]
     active?: boolean
     // Dashboard-wide lock.
     locked?: boolean
     dashboardId: string
   }>(),
-  { siblings: () => [], members: () => [] }
+  { members: () => [] }
 )
 
 const emit = defineEmits<{ focus: [] }>()
+
+// Canvas size + sibling set (free widgets + other groups, for drag collision) come
+// from the canvas context instead of prop-drilling (SCALABILITY_BACKLOG #21).
+const canvas = useCanvasContext()
 
 const {
   updateGroup,
@@ -46,41 +46,16 @@ const {
 
 const isLocked = computed(() => props.locked || !!props.group.locked)
 
-// Pixel geometry from the group's canvas-relative fractions.
-const px = computed(() => ({
-  x: props.group.fx * props.canvasW,
-  y: props.group.fy * props.canvasH,
-  w: props.group.fw * props.canvasW,
-  h: props.group.fh * props.canvasH
-}))
-
-// Group-level maximize (mirror of WidgetBox): fill the canvas without touching
-// stored fractions, so restore is exact.
-const maximized = ref(false)
-const raised = ref(false)
-function toggleMaximize() {
-  if (maximized.value) maximized.value = false
-  else {
-    raised.value = true
-    maximized.value = true
-  }
-}
-function onSettled() {
-  if (!maximized.value) raised.value = false
-}
-const box = computed(() =>
-  maximized.value ? { x: 0, y: 0, w: props.canvasW, h: props.canvasH } : px.value
-)
-
-// Move/resize the whole group (reuses the widget drag engine; the group is just
-// another canvas-level rectangle that cascades against free widgets + groups).
-const { interacting, start } = useWidgetDrag({
-  widgetId: () => props.group.id,
-  canvasW: () => props.canvasW,
-  canvasH: () => props.canvasH,
-  siblings: () => props.siblings,
-  blocked: () => isLocked.value || maximized.value,
-  px: () => px.value,
+// Shared canvas-box scaffolding (see useCanvasBox): the group is just another
+// canvas-level rectangle that cascades against free widgets + groups. Unlike
+// WidgetBox, the group commits its geometry changes straight to the store.
+const { box, maximized, raised, toggleMaximize, onSettled, interacting, start } = useCanvasBox({
+  id: () => props.group.id,
+  item: () => props.group,
+  canvasW: () => canvas.size.value.w,
+  canvasH: () => canvas.size.value.h,
+  siblings: () => canvas.topLevelItems.value,
+  locked: () => isLocked.value,
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
   onResize: (size) => resizeGroup(props.dashboardId, props.group.id, size.w, size.h),
   onDragStart: () => beginGesture(),
