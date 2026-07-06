@@ -58,6 +58,13 @@ useAppShortcuts()
       <SidebarAccountPanel />
       <SidebarCommunityPanel />
       <SettingsPanel />
+
+      <!-- First-run welcome (teleports to <body>). -->
+      <AccountWelcomeModal />
     </div>
+
+    <!-- Host-side consent gate for broker actions requested by untrusted widget code
+         (SCALABILITY_BACKLOG #6). Mounted once; renders in host chrome, not any iframe. -->
+    <WidgetsOrderConfirmHost />
   </UApp>
 </template>

@@ -25,6 +25,7 @@ import { hubHistory, hubSubscribe } from '~/connectors/dataHub'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
+import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia } from '~/widgets/embedMedia'
 
 // Account / trading / query / vector: when no provider is named, pick the first
@@ -62,6 +63,7 @@ export function useWidgetBridge(opts: {
   const { connections, runtimeConnFor } = useConnectors()
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
+  const orderConfirm = useOrderConfirm()
 
   // A request may target a specific account on a venue via connectionId/account;
   // otherwise it resolves to that venue's default connection.
@@ -380,12 +382,36 @@ export function useWidgetBridge(opts: {
       } else if (m.method === 'order' || m.method === 'closePosition') {
         const params = m.params as (OrderParams & ClosePositionParams) | undefined
         Promise.resolve()
-          .then((): Promise<unknown> => {
+          .then(async (): Promise<unknown> => {
+            // Untrusted (LLM-authored) widget code reached a REAL broker action. Gate it
+            // behind an explicit host-side confirmation (SCALABILITY_BACKLOG #6) before
+            // any money moves; a decline surfaces as a normal error to the widget.
             if (m.method === 'order') {
               const { provider, conn } = resolveCapable(params, 'placeOrder')
-              return provider.placeOrder!(params as OrderParams, conn)
+              const p = params as OrderParams
+              const proceed = await orderConfirm.requestOrderConfirm({
+                kind: 'order',
+                venue: provider.id,
+                account: p?.account,
+                symbol: String(p?.symbol ?? ''),
+                side: (p?.units ?? 0) < 0 ? 'sell' : 'buy',
+                units: p?.units != null ? Math.abs(p.units) : undefined,
+                type: p?.type,
+                price: p?.price
+              })
+              if (!proceed) throw new Error('Order cancelled: not confirmed by the user')
+              return provider.placeOrder!(p, conn)
             }
             const { provider, conn } = resolveCapable(params, 'closePosition')
+            const p = params as ClosePositionParams & { account?: string }
+            const proceed = await orderConfirm.requestOrderConfirm({
+              kind: 'closePosition',
+              venue: provider.id,
+              account: p?.account,
+              symbol: String(p?.symbol ?? ''),
+              side: p?.side
+            })
+            if (!proceed) throw new Error('Close cancelled: not confirmed by the user')
             return provider.closePosition!(params as ClosePositionParams, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
