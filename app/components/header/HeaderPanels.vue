@@ -84,6 +84,15 @@ const panels = computed(() =>
     .filter((p): p is PanelDesc => p !== null)
 )
 
+// Every panel toggle, including hidden ones — used by the empty-state popover.
+const allPanels = computed(() =>
+  PANEL_ACTIONS
+    .map(a => panelButton(a.id))
+    .filter((p): p is PanelDesc => p !== null)
+)
+
+const panelsEmpty = computed(() => panels.value.length === 0)
+
 const anyOpen = computed(() => panels.value.some(p => p.isOpen()))
 
 // Merge into a single popover only when collapsed AND ≥2 buttons (a 1-item popover
@@ -133,7 +142,8 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 <template>
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-center gap-1 px-1.5"
+    class="flex h-full shrink-0 items-center gap-1"
+    :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
     <!-- Merged: one trigger (active dot when any panel is open) + popover. -->
@@ -192,9 +202,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </UTooltip>
     </template>
 
-    <!-- Every button hidden: a dimmed placeholder keeps a right-click (and click)
-         target so the strip can always be brought back. -->
-    <UTooltip v-else :text="$t('header.panelButtons.empty')">
+    <!-- Every button hidden: popover lists all panels (click), right-click toggles
+         visibility via the root handler above. -->
+    <UPopover v-else v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
       <UButton
         icon="i-lucide-panel-right"
         color="neutral"
@@ -203,9 +213,30 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         square
         class="opacity-40"
         :aria-label="$t('header.panelButtons.empty')"
-        @click="onPanelsContextMenu($event)"
+        :class="popoverOpen ? 'bg-elevated' : ''"
       />
-    </UTooltip>
+
+      <template #content>
+        <div class="flex w-52 flex-col p-1">
+          <button
+            v-for="p in allPanels"
+            :key="p.id"
+            type="button"
+            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+            :class="p.isOpen()
+              ? 'bg-elevated text-highlighted'
+              : 'text-default hover:bg-elevated'"
+            @click="selectPanel(p)"
+          >
+            <UIcon :name="p.icon" class="size-4 shrink-0" />
+            <span class="flex-1 truncate">{{ p.label }}</span>
+            <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
+              <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
+            </span>
+          </button>
+        </div>
+      </template>
+    </UPopover>
 
     <!-- Panel button show/hide menu -->
     <UiWidgetContextMenu

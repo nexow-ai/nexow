@@ -103,7 +103,7 @@ function confirmClear() {
     class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-default bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
-      compact ? 'gap-1.5 px-1' : 'gap-3 px-3'
+      compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5'
     ]"
     @contextmenu.prevent.stop="onHeaderContextMenu"
     @mouseenter="revealHeader"
@@ -135,16 +135,15 @@ function confirmClear() {
     <!-- 2. Screen tabs -->
     <HeaderScreenTabs />
 
-    <!-- 3. Toolbar zone — dividers + actions; the toolbar owns the full height
-         between the rules so right-click works on empty space, not just buttons. -->
+    <!-- 3. Toolbar + panel button zones — one flex child so there's no header gap
+         between the strips; dividers frame each side of the toolbar and separate it
+         from the panel toggles. -->
     <div class="flex h-full shrink-0 items-stretch">
-      <div class="w-px shrink-0 bg-border" aria-hidden="true" />
+      <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />
       <HeaderToolbar />
-      <div class="w-px shrink-0 bg-border" aria-hidden="true" />
+      <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />
+      <HeaderPanels />
     </div>
-
-    <!-- 4. Sidebar panel buttons (collapse to a popover when compact). -->
-    <HeaderPanels />
 
     <!-- Header right-click menu (auto-hide toggle) -->
     <UiWidgetContextMenu
