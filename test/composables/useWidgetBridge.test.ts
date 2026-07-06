@@ -4,8 +4,24 @@ import { widgetTheme } from '~/widgets/theme'
 
 // The bridge resolves data requests through useConnectors; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
+// runtimeConnFor returns a dummy connection so resolve() doesn't reject a keyed
+// provider before a subscribe reaches the hub.
 vi.mock('~/composables/connections/useConnectors', () => ({
-  useConnectors: () => ({ connections: { value: {} }, runtimeConnFor: () => null })
+  useConnectors: () => ({
+    connections: { value: {} },
+    runtimeConnFor: () => ({ providerId: 'binance', apiKey: 'k' })
+  })
+}))
+
+// Mock the data hub so a subscribe never opens a real WebSocket/poll; capture the
+// hub calls + hand back a controllable unsubscribe so pause/resume can be asserted.
+const { hubSubscribeSpy, hubUnsub } = vi.hoisted(() => ({ hubSubscribeSpy: vi.fn(), hubUnsub: vi.fn() }))
+vi.mock('~/connectors/dataHub', () => ({
+  hubSubscribe: (...args: unknown[]) => {
+    hubSubscribeSpy(...args)
+    return hubUnsub
+  },
+  hubHistory: vi.fn(async () => [])
 }))
 
 // The bridge also registers with the inter-widget routing hub; stub it so these
@@ -154,6 +170,55 @@ describe('useWidgetBridge', () => {
       expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 3, result: expect.any(Object) }),
       '*'
     ))
+  })
+
+  describe('data pause/resume (off-screen freeze)', () => {
+    beforeEach(() => {
+      hubSubscribeSpy.mockClear()
+      hubUnsub.mockClear()
+    })
+
+    const subscribe = (subId = 1) =>
+      h.bridge.onMessage(h.evt({ __nexow: true, type: 'data:subscribe', subId, params: { symbol: 'BTCUSDT', interval: '1h' } }))
+
+    it('opens one hub subscription per subscribe and tears it down on pause', () => {
+      subscribe(1)
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
+      h.bridge.pauseData()
+      expect(hubUnsub).toHaveBeenCalledTimes(1)
+    })
+
+    it('re-subscribes and signals the widget (data:resume) on resume', () => {
+      subscribe(1)
+      h.bridge.pauseData()
+      hubSubscribeSpy.mockClear()
+
+      h.bridge.resumeData()
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1) // re-opened
+      expect(h.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ __nexow: true, type: 'data:resume' }),
+        '*'
+      )
+    })
+
+    it('does not open an upstream for a subscribe that arrives while paused', () => {
+      h.bridge.pauseData()
+      subscribe(1)
+      expect(hubSubscribeSpy).not.toHaveBeenCalled()
+
+      h.bridge.resumeData()
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('a double pause/resume is idempotent', () => {
+      subscribe(1)
+      h.bridge.pauseData()
+      h.bridge.pauseData()
+      expect(hubUnsub).toHaveBeenCalledTimes(1)
+      h.bridge.resumeData()
+      h.bridge.resumeData()
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(2) // initial + one re-open
+    })
   })
 
   it('postTheme pushes the current theme to the live iframe as a theme:update', () => {

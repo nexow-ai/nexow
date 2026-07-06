@@ -7,15 +7,14 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 // standalone canvas (tests / non-workspace hosts) stays fully live.
 const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean }>(), { active: true })
 
-// Per-screen liveness: narrow the workspace-level flag from the pane down to THIS
-// screen, then provide it so descendant widgets mount live runtimes only when this
-// is the active screen of the visible workspace — not merely somewhere in it. This
-// bounds live iframes to one screen's worth instead of every screen of the active
-// workspace at once (SCALABILITY_FINDINGS #13). Both endpoints of a link live on
-// the same screen, so they always gate together (Link-safe).
+// Screens within the visible workspace stay MOUNTED (so horizontal switches don't
+// reload), but only the active screen should POLL data. Narrow the pane's workspace
+// flag to this screen and provide it as the DATA gate; WidgetRuntime pauses an
+// off-screen widget's live subscriptions until its screen is shown again
+// (SCALABILITY_FINDINGS #13). Links are intra-screen, so both endpoints gate together.
 const workspaceActive = useWidgetsActive()
-const screenActive = computed(() => workspaceActive.value && props.active)
-provideWidgetsActive(screenActive)
+const screenVisible = computed(() => workspaceActive.value && props.active)
+provideWidgetVisible(screenVisible)
 
 const { t } = useI18n()
 

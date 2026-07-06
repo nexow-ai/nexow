@@ -42,16 +42,16 @@ const { saveWidgetToLibrary } = useWidgetLibrary()
 const code = useWidgetCode()
 const activeCode = code.activeCode
 
-// False when this widget's screen (or workspace) is off-screen — render a
-// placeholder instead of mounting the heavy sandboxed iframe runtime
-// (SCALABILITY_FINDINGS #13). On reactivation the runtime mounts and restores
-// persisted state via the bridge; the shared data hub makes its re-subscribe cheap.
+// MOUNT gate: false when this widget's WORKSPACE is off-screen — render a
+// placeholder instead of the heavy sandboxed iframe (SCALABILITY_FINDINGS #13). On
+// reactivation the runtime mounts and restores persisted state via the bridge.
 const widgetsActive = useWidgetsActive()
 
-// A global concurrency cap on top of the screen gate: even on the visible screen,
-// only up to a fixed number of runtimes go live at once (the rest fall through to
-// the placeholder). `isLive` is the screen gate ANDed with a granted budget slot.
-const runtimeLive = useWidgetRuntimeBudget(() => props.widget.id, widgetsActive)
+// DATA gate: false when this widget's SCREEN is off-screen (but its workspace is
+// visible, so it stays mounted). WidgetRuntime pauses the widget's live data
+// subscriptions while `paused`, so an off-screen widget keeps its DOM + state but
+// stops polling — and refetches on the way back in.
+const widgetVisible = useWidgetVisible()
 
 // Locking forces the widget back to its running view, so unlocking later doesn't
 // drop the user straight into the prompt editor they were in when they locked.
@@ -166,10 +166,11 @@ watch(
       @link-generated="view.set(widget.id, 'ui')"
     />
     <DashboardWidgetRuntime
-      v-else-if="activeCode && runtimeLive"
+      v-else-if="activeCode && widgetsActive"
       :code="activeCode"
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
+      :paused="!widgetVisible"
       @contextmenu="emit('contextmenu', $event)"
       @dblclick="emit('requestMaximize')"
       @log="onLog"

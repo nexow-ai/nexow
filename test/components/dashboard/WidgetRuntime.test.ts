@@ -10,11 +10,13 @@ import type { EmbeddedMedia } from '~/widgets/embedMedia'
 // sandbox iframe and wires the bridge in.
 const onMessage = vi.fn()
 const clearSubs = vi.fn()
+const pauseData = vi.fn()
+const resumeData = vi.fn()
 const postTheme = vi.fn()
 const dispose = vi.fn()
 const capture = vi.fn()
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
-  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, postTheme, capture, dispose }))
+  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, postTheme, capture, dispose }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test

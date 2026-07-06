@@ -27,6 +27,7 @@ const REQUIRED_CTX_METHODS = [
   'subscribe',
   'setState',
   'onThemeChange',
+  'onResume',
   'onCleanup'
 ]
 

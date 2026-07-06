@@ -9,7 +9,7 @@ import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
 
-const props = defineProps<{ code: string; widgetId: string; zoom?: number }>()
+const props = defineProps<{ code: string; widgetId: string; zoom?: number; paused?: boolean }>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
 // the host's DOM. The iframe forwards them and we re-emit in viewport
@@ -148,6 +148,19 @@ watch(frameKey, () => {
   setEmbeddedMedia(null)
   bridge.clearSubs()
 })
+
+// Off-screen (its screen isn't the visible one): keep the iframe mounted but pause
+// its live data — the bridge drops the widget's upstream subscriptions so it stops
+// polling, then re-subscribes and signals the widget to refetch on the way back in.
+// `immediate` so a widget that mounts off-screen never opens a stream to begin with.
+watch(
+  () => props.paused,
+  (paused) => {
+    if (paused) bridge.pauseData()
+    else bridge.resumeData()
+  },
+  { immediate: true }
+)
 
 onBeforeUnmount(() => {
   if (themeTimer) clearTimeout(themeTimer)

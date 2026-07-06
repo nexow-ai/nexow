@@ -5,6 +5,7 @@
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
 import type {
+  Candle,
   ClosePositionParams,
   DataParams,
   DbCountParams,
@@ -52,6 +53,8 @@ export function useWidgetBridge(opts: {
 }): {
   onMessage(e: MessageEvent): void
   clearSubs(): void
+  pauseData(): void
+  resumeData(): void
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   dispose(): void
@@ -113,8 +116,52 @@ export function useWidgetBridge(opts: {
     )
   }
 
-  // Host-side subscriptions for the live iframe, keyed by the iframe's subId.
-  const hostSubs = new Map<number, () => void>()
+  // Host-side subscriptions for the live iframe, keyed by the iframe's subId. Each
+  // keeps enough to RE-subscribe (provider + params + conn + the tick/error posters)
+  // so an off-screen widget can be paused (upstream dropped, iframe kept) and
+  // resumed without the widget's code knowing. `unsub` is null while paused.
+  type HostSub = {
+    provider: (typeof PROVIDERS)[string]
+    params: DataParams
+    conn: ProviderConnection | null
+    onCandle: (c: Candle) => void
+    onError: (message: string) => void
+    unsub: (() => void) | null
+  }
+  const hostSubs = new Map<number, HostSub>()
+  // When true (widget's screen is off), no upstream is opened — subscriptions are
+  // registered but dormant until resumeData() reopens them.
+  let dataPaused = false
+
+  function openSub(entry: HostSub): void {
+    if (entry.unsub || dataPaused) return
+    entry.unsub = hubSubscribe(entry.provider, entry.params, entry.conn, entry.onCandle, entry.onError)
+  }
+
+  // Pause every live subscription: drop its upstream (the hub closes the shared
+  // WS/poll once its last subscriber leaves) but keep the entry so it can resume.
+  function pauseData(): void {
+    if (dataPaused) return
+    dataPaused = true
+    for (const entry of hostSubs.values()) {
+      try {
+        entry.unsub?.()
+      } catch {
+        // ignore
+      }
+      entry.unsub = null
+    }
+  }
+
+  // Resume: reopen every subscription (the hub replays the last candle immediately,
+  // and a poll fires at once, so the latest bar catches up), then signal the widget
+  // via ctx.onResume so it can refetch history to fill any gap opened while paused.
+  function resumeData(): void {
+    if (!dataPaused) return
+    dataPaused = false
+    for (const entry of hostSubs.values()) openSub(entry)
+    post({ type: 'data:resume' })
+  }
 
   // In-flight "Download image" captures, keyed by a host-side reqId the iframe
   // echoes back on 'capture:result'. Each carries a timeout so a wedged capture
@@ -174,9 +221,9 @@ export function useWidgetBridge(opts: {
   }
 
   function clearSubs() {
-    for (const unsub of hostSubs.values()) {
+    for (const entry of hostSubs.values()) {
       try {
-        unsub()
+        entry.unsub?.()
       } catch {
         // ignore
       }
@@ -398,20 +445,24 @@ export function useWidgetBridge(opts: {
       try {
         const params = m.params as DataParams
         const { provider, conn } = resolve(params)
-        // Route the subscription through the shared hub: the first subscriber for
-        // a (venue,connection,symbol,interval) opens ONE upstream WS/poll and every
-        // later widget joins the fan-out, so a dashboard of duplicate charts opens
-        // one stream, not N (SCALABILITY #32).
-        const unsub = hubSubscribe(
+        // Register the subscription, then open it through the shared hub — the first
+        // subscriber for a (venue,connection,symbol,interval) opens ONE upstream
+        // WS/poll and every later widget joins the fan-out, so a dashboard of
+        // duplicate charts opens one stream, not N (SCALABILITY #32). openSub is a
+        // no-op while the widget's screen is off (dataPaused), so an off-screen
+        // widget never opens a stream until it's shown.
+        const entry: HostSub = {
           provider,
           params,
           conn,
-          (candle) => post({ type: 'data:tick', subId, candle }),
+          onCandle: (candle) => post({ type: 'data:tick', subId, candle }),
           // A terminal stream error (auth/quota) — surface it the same way an
           // unresolvable subscribe does so the widget stops waiting silently.
-          (message) => post({ type: 'data:tick', subId, error: message })
-        )
-        hostSubs.set(subId, unsub)
+          onError: (message) => post({ type: 'data:tick', subId, error: message }),
+          unsub: null
+        }
+        hostSubs.set(subId, entry)
+        openSub(entry)
       } catch (err) {
         // Unresolvable subscription (e.g. provider not connected). subscribe() is
         // fire-and-forget with no reqId to reject, so surface the error as a
@@ -421,9 +472,9 @@ export function useWidgetBridge(opts: {
       }
     },
     'data:unsubscribe'(m) {
-      const unsub = hostSubs.get(m.subId as number)
-      if (unsub) {
-        unsub()
+      const entry = hostSubs.get(m.subId as number)
+      if (entry) {
+        entry.unsub?.()
         hostSubs.delete(m.subId as number)
       }
     },
@@ -463,5 +514,5 @@ export function useWidgetBridge(opts: {
     opts.onEmbed(null)
   }
 
-  return { onMessage, clearSubs, postTheme, capture, dispose }
+  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, dispose }
 }
