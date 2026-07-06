@@ -14,7 +14,11 @@ const busy = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const confirmOpen = ref(false)
-const pending = ref<BackupBundle | null>(null)
+// shallowRef, NOT ref: a ref deep-wraps the parsed bundle in a reactive Proxy, and
+// IndexedDB's structured clone throws "could not be cloned" on a Proxy (its
+// [[ProxyTarget]]/[[ProxyHandler]] internal slots). shallowRef keeps the raw parsed
+// object so importBundle → importWidgetDb.put() gets plain, cloneable records.
+const pending = shallowRef<BackupBundle | null>(null)
 
 async function exportNow() {
   busy.value = true
