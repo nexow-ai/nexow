@@ -35,12 +35,17 @@ create policy "Users insert their own sync row"
 drop policy if exists "Users update their own sync row" on public.user_sync;
 create policy "Users update their own sync row"
   on public.user_sync for update
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
--- Compare-and-swap push. Runs as the caller (SECURITY INVOKER) so RLS applies and
--- a user can only ever touch their own row. Returns the new revision, or NULL when
--- the caller's p_expected doesn't match the current server revision (conflict —
--- another device pushed first; the client should pull and retry).
+-- Clients read metadata directly (pullMeta); writes go only through sync_push().
+grant select on table public.user_sync to authenticated;
+
+-- Compare-and-swap push. SECURITY DEFINER so callers don't need direct INSERT/UPDATE
+-- grants (which would also let them bypass CAS via a raw upsert). Authorization is
+-- enforced inside the function via auth.uid(). Returns the new revision, or NULL
+-- when p_expected doesn't match the current server revision (conflict — another
+-- device pushed first; the client should pull and retry).
 create or replace function public.sync_push(
   p_expected         bigint,
   p_path             text,
@@ -51,7 +56,7 @@ create or replace function public.sync_push(
 )
 returns bigint
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare

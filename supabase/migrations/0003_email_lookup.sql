@@ -10,7 +10,7 @@
 -- The browser never has the service key, so it cannot call this directly.
 
 create or replace function public.email_lookup(p_email text)
-returns table (exists boolean, providers text[])
+returns table ("exists" boolean, providers text[])
 language plpgsql
 security definer
 set search_path = ''

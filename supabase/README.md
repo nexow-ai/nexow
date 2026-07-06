@@ -17,6 +17,7 @@ supabase db push        # applies supabase/migrations/*.sql in order
 | `0002_storage.sql`  | `avatars`, `banners` (public) and `sync` (private) buckets + policies |
 | `0003_email_lookup.sql` | `email_lookup()` — service-role-only email existence check |
 | `0004_user_sync.sql` | `user_sync` table + `sync_push()` compare-and-swap RPC |
+| `0005_user_sync_grants.sql` | `user_sync` SELECT grant + `sync_push()` SECURITY DEFINER fix |
 
 ## 2. Auth configuration (dashboard)
 
