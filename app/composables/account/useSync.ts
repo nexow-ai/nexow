@@ -26,6 +26,7 @@ import {
   pullSnapshot,
   type SyncMeta
 } from '~/sync'
+import { decideReconcile } from '~/sync/reconcile'
 
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'reconcile'
 
@@ -167,60 +168,46 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
 }
 
 /** Full reconcile: establish / adopt / pull / push / or ask. Used on sign-in and
- *  by the manual "Sync now". */
+ *  by the manual "Sync now". The branch policy lives in the pure `decideReconcile`
+ *  (app/sync/reconcile.ts, unit-tested there); this only performs the I/O. */
 async function reconcile() {
   const id = uid()
   if (!_client || !id || _busy) return
   setStatus('syncing')
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
-    const localHasContent = bundleHasContent(bundle)
     const meta = await pullMeta(_client, id)
-
-    if (!meta || meta.revision === 0 || !meta.storage_path) {
-      // Cloud is empty → establish it from this device, but only if we actually have
-      // something to store. Never seed the cloud with an empty snapshot.
-      if (localHasContent) await doPush(0, bundle, checksum)
-      else setStatus('idle')
-      return
-    }
-    if (meta.checksum && meta.checksum === checksum) {
-      // Identical content already — just adopt the server revision.
-      setLocalState(meta.revision, checksum)
-      touchSynced()
-      setStatus('idle')
-      return
-    }
-    // Content differs.
-    if (!localHasContent) {
-      // Local is empty — cleared storage, a fresh device, or an error state. NEVER
-      // push this empty state up (that is the cloud-poisoning bug that wipes every
-      // other device). Instead, if the cloud moved AHEAD of the revision we already
-      // adopted, PULL it to RESTORE local; otherwise there's nothing to reconcile.
-      //
-      // Guard on `> _localRevision.value`, NOT `> 0`: applyPull adopts the pulled
-      // revision then reloads, and this reconcile re-runs on every boot (the auth
-      // plugin calls onSignIn for each restored session). If the pulled snapshot is
-      // itself content-empty per bundleHasContent (e.g. dashboards/appearance but no
-      // widgets, secrets off), localHasContent stays false after the import — so an
-      // unguarded `> 0` re-pulls → reload → forever (an infinite reload loop, seen on
-      // the claim-username onboarding). Matching the has-content path below and
-      // onFocusPull means we restore at most once per distinct cloud revision.
-      if (meta.storage_path && meta.revision > _localRevision.value) await applyPull(meta)
-      else setStatus('idle')
-      return
-    }
-    if (_localRevision.value === 0) {
-      // First link on a device that already has its own data → let the user pick.
-      _reconcile.value = meta
-      setStatus('reconcile')
-      _busy = false
-      return
-    }
-    if (meta.revision > _localRevision.value) {
-      await applyPull(meta) // server newer → pull + reload (guarded against an empty remote)
-    } else {
-      await doPush(_localRevision.value, bundle, checksum) // local newer → push (local has content here)
+    const action = decideReconcile({
+      localHasContent: bundleHasContent(bundle),
+      localChecksum: checksum,
+      localRevision: _localRevision.value,
+      meta
+    })
+    // 'adopt' | 'pull' | 'prompt' are only returned when meta is non-null.
+    switch (action) {
+      case 'establish':
+        await doPush(0, bundle, checksum) // seed the cloud from this device
+        break
+      case 'adopt':
+        setLocalState(meta!.revision, checksum) // identical content — just record the revision
+        touchSynced()
+        setStatus('idle')
+        break
+      case 'pull':
+        await applyPull(meta!) // server newer → pull + reload (guarded against an empty remote)
+        break
+      case 'prompt':
+        _reconcile.value = meta // divergent first-link → let the user pick
+        setStatus('reconcile')
+        _busy = false
+        break
+      case 'push':
+        await doPush(_localRevision.value, bundle, checksum) // local newer → push
+        break
+      case 'idle':
+      default:
+        setStatus('idle')
+        break
     }
   } catch (e) {
     fail(e)
