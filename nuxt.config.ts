@@ -154,7 +154,7 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   pwa: {
     registerType: 'autoUpdate',
-    includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+    includeAssets: ['favicon.png', 'favicon-black.png', 'apple-touch-icon.png'],
     manifest: {
       name: 'NEXOW',
       short_name: 'NEXOW',
@@ -195,6 +195,8 @@ export default defineNuxtConfig({
     head: {
       title: 'NEXOW',
       link: [
+        { rel: 'icon', type: 'image/png', href: '/favicon-black.png', media: '(prefers-color-scheme: light)' },
+        { rel: 'icon', type: 'image/png', href: '/favicon.png', media: '(prefers-color-scheme: dark)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
