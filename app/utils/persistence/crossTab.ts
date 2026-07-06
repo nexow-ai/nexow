@@ -38,3 +38,10 @@ export function onStoreChange(store: CrossTabStore, cb: () => void): () => void 
   ch.addEventListener('message', handler)
   return () => ch.removeEventListener('message', handler)
 }
+
+/** Test-only: close and drop the memoized channel so the next call re-creates it
+ *  (e.g. against a stubbed BroadcastChannel). Not used in production. */
+export function __resetCrossTabChannel(): void {
+  _channel?.close()
+  _channel = null
+}
