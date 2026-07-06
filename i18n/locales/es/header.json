@@ -11,6 +11,9 @@
     "settings": "Ajustes",
     "moreActions": "Más acciones",
     "panels": "Paneles",
+    "panelButtons": {
+      "empty": "Paneles — clic derecho para mostrar botones"
+    },
     "toolbar": {
       "addWidget": "Añadir widget",
       "undo": "Deshacer",

@@ -135,14 +135,13 @@ function confirmClear() {
     <!-- 2. Screen tabs -->
     <HeaderScreenTabs />
 
-    <!-- Divider: screen tabs | toolbar -->
-    <div class="h-full w-px shrink-0 bg-border" />
-
-    <!-- 3. Toolbar — configurable fast actions (collapses to a popover when compact). -->
-    <HeaderToolbar />
-
-    <!-- Divider: toolbar | sidebar buttons -->
-    <div class="h-full w-px shrink-0 bg-border" />
+    <!-- 3. Toolbar zone — dividers + actions; the toolbar owns the full height
+         between the rules so right-click works on empty space, not just buttons. -->
+    <div class="flex h-full shrink-0 items-stretch">
+      <div class="w-px shrink-0 bg-border" aria-hidden="true" />
+      <HeaderToolbar />
+      <div class="w-px shrink-0 bg-border" aria-hidden="true" />
+    </div>
 
     <!-- 4. Sidebar panel buttons (collapse to a popover when compact). -->
     <HeaderPanels />

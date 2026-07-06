@@ -167,8 +167,8 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 <template>
   <div
     ref="rootEl"
-    class="flex shrink-0 items-center gap-1"
-    @contextmenu.prevent.stop="onToolbarContextMenu"
+    class="flex h-full shrink-0 items-center gap-1 px-1.5"
+    @contextmenu.capture.prevent.stop="onToolbarContextMenu"
   >
     <!-- Merged: one trigger + popover listing the same descriptors. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">

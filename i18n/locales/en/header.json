@@ -11,6 +11,9 @@
     "settings": "Settings",
     "moreActions": "More actions",
     "panels": "Panels",
+    "panelButtons": {
+      "empty": "Panels — right-click to show buttons"
+    },
     "toolbar": {
       "addWidget": "Add widget",
       "undo": "Undo",
