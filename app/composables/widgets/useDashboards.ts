@@ -20,6 +20,7 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
+import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 
 export interface Widget {
   id: string
@@ -131,12 +132,8 @@ interface TopGeom {
   fh: number
 }
 
-// ---- Undo / redo (client-only, module-level) ----
-const _undoStack: string[] = []
-const _redoStack: string[] = []
-let _inGesture = false
-let _gestureSnap: string | null = null
-const _MAX_UNDO = 50
+// ---- Undo / redo lives in useUndoHistory (module-level stacks + snapshot/gesture),
+// wired below via the orchestrator so consumers keep the same facade. ----
 // Recycle bin: a removed widget's full IDB state (code/versions + runtime state +
 // links), captured before deletion so an undo can restore the data, not just the
 // layout box (SCALABILITY_FINDINGS #39). Bounded; in-memory, session-scoped.
@@ -374,81 +371,13 @@ export function useDashboards() {
   // Live pixel size of the visible canvas, reported by DashboardCanvas.
   const canvasSize = useState('nexow-canvas-size', () => ({ w: 0, h: 0 }))
 
-  // ---- Undo / redo ----
-  const undoLen = useState('nexow-undo-len', () => 0)
-  const redoLen = useState('nexow-redo-len', () => 0)
-  const canUndo = computed(() => undoLen.value > 0)
-  const canRedo = computed(() => redoLen.value > 0)
-
-  function _snap(): string {
-    return JSON.stringify({ workspaces: workspaces.value, activeWorkspaceId: activeWorkspaceId.value })
-  }
-
-  function _pushUndo(serialized: string) {
-    _undoStack.push(serialized)
-    if (_undoStack.length > _MAX_UNDO) _undoStack.shift()
-    _redoStack.length = 0
-    undoLen.value = _undoStack.length
-    redoLen.value = 0
-  }
-
-  // Undo/redo history is scoped per workspace SESSION: an explicit workspace switch
-  // (or adopting another tab's blob) starts fresh, so undo can never silently jump
-  // the user back into a different workspace. Add/remove-workspace and undo/redo set
-  // activeWorkspaceId directly (not via setActiveWorkspace), so their own history
-  // entries survive — only an explicit navigation resets.
-  function _resetUndo() {
-    _undoStack.length = 0
-    _redoStack.length = 0
-    _inGesture = false
-    _gestureSnap = null
-    undoLen.value = 0
-    redoLen.value = 0
-  }
-
-  function snapshot() {
-    if (_inGesture) return
-    _pushUndo(_snap())
-  }
-
-  function beginGesture() {
-    if (!_inGesture) {
-      _gestureSnap = _snap()
-      _inGesture = true
-    }
-  }
-
-  function endGesture() {
-    if (_inGesture && _gestureSnap) {
-      _pushUndo(_gestureSnap)
-      _gestureSnap = null
-    }
-    _inGesture = false
-  }
-
-  async function undo(): Promise<boolean> {
-    if (!_undoStack.length) return false
-    _redoStack.push(_snap())
-    const prev = JSON.parse(_undoStack.pop()!) as PersistedState
-    await restoreMissingRecords(prev)
-    workspaces.value = prev.workspaces
-    activeWorkspaceId.value = prev.activeWorkspaceId
-    undoLen.value = _undoStack.length
-    redoLen.value = _redoStack.length
-    return true
-  }
-
-  async function redo(): Promise<boolean> {
-    if (!_redoStack.length) return false
-    _undoStack.push(_snap())
-    const next = JSON.parse(_redoStack.pop()!) as PersistedState
-    await restoreMissingRecords(next)
-    workspaces.value = next.workspaces
-    activeWorkspaceId.value = next.activeWorkspaceId
-    undoLen.value = _undoStack.length
-    redoLen.value = _redoStack.length
-    return true
-  }
+  // ---- Undo / redo (extracted to useUndoHistory; the module-level stacks + the
+  // snapshot/gesture machinery live there, wired here so the facade is unchanged).
+  // restoreMissingRecords is a hoisted function declaration below, so passing it here
+  // is fine. `resetUndo`/`isGesturing` are used by setActiveWorkspace + the cross-tab
+  // storage listener. ----
+  const { snapshot, beginGesture, endGesture, undo, redo, canUndo, canRedo, resetUndo, isGesturing } =
+    useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
 
   // Persist on any change (client only), registered a single time. Debounced
   // (200ms trailing) so a drag/resize burst collapses into one write instead of
@@ -483,12 +412,12 @@ export function useDashboards() {
     // instead of diverging. Skipped mid-gesture so an in-progress drag/resize isn't
     // clobbered; the adopted state invalidates the local undo history.
     window.addEventListener('storage', (e) => {
-      if (e.key !== STORAGE_KEY || e.newValue == null || _inGesture) return
+      if (e.key !== STORAGE_KEY || e.newValue == null || isGesturing()) return
       try {
         const incoming = normalize(JSON.parse(e.newValue))
         if (JSON.stringify(incoming) === JSON.stringify(persisted.value)) return
         persisted.value = incoming
-        _resetUndo()
+        resetUndo()
       } catch {
         /* ignore an unreadable cross-tab payload */
       }
@@ -531,7 +460,7 @@ export function useDashboards() {
     if (id === activeWorkspaceId.value) return
     if (workspaces.value.some((w) => w.id === id)) {
       activeWorkspaceId.value = id
-      _resetUndo()
+      resetUndo()
     }
   }
 
