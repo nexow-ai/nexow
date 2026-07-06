@@ -3,7 +3,7 @@
 // editor — banner + avatar (uploaded to Storage), community @handle, display
 // name, description.
 import { notify } from '~/utils/notify'
-import { useUsernameAvailability, useUsernameFeedback, checkUsernameFormat, normalizeUsername } from '~/composables/account/useUsername'
+import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
 
 const { t } = useI18n()
 const auth = useAuth()
@@ -17,15 +17,9 @@ const uploadingBanner = ref(false)
 const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
 const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
 
-// Live availability, ignoring the user's own current handle (editing it back to
-// itself isn't "taken").
-const { status: usernameStatus } = useUsernameAvailability(username, { ignore: () => auth.profile.value?.username })
-const {
-  message: usernameMessage,
-  toneClass: usernameToneClass,
-  color: usernameColor,
-  icon: usernameIcon
-} = useUsernameFeedback(usernameStatus)
+// @handle availability, reported up by the UsernameField child. The child ignores
+// the user's own current handle (editing it back to itself isn't "taken").
+const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
 // Keep the form in step with the loaded profile.
 watch(
@@ -136,27 +130,13 @@ async function save() {
 
     <div class="mt-5 flex flex-col gap-3">
       <UFormField :label="$t('account.auth.username.label')" :hint="$t('account.profile.usernameHint')">
-        <UInput
-          :model-value="username"
-          autocapitalize="none"
-          spellcheck="false"
-          :placeholder="$t('account.auth.username.placeholder')"
-          :color="usernameColor"
-          :highlight="usernameStatus.state === 'taken' || usernameStatus.state === 'invalid'"
+        <AccountUsernameField
+          v-model="username"
           size="sm"
-          class="w-full"
-          @update:model-value="username = String($event).toLowerCase()"
-        >
-          <template #leading>
-            <span class="text-sm text-dimmed">@</span>
-          </template>
-          <template #trailing>
-            <UIcon v-if="usernameIcon" :name="usernameIcon.name" :class="usernameIcon.class" />
-          </template>
-        </UInput>
-        <p v-if="usernameStatus.state !== 'idle'" class="mt-1 text-xs" :class="usernameToneClass">
-          {{ usernameMessage.text }}
-        </p>
+          hide-idle-message
+          :ignore="() => auth.profile.value?.username"
+          @update:status="usernameStatus = $event"
+        />
       </UFormField>
       <UFormField :label="$t('account.profile.displayName')">
         <UInput v-model="name" :placeholder="$t('account.profile.displayNamePlaceholder')" size="sm" class="w-full" />
