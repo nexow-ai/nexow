@@ -392,6 +392,20 @@ export function useDashboards() {
     redoLen.value = 0
   }
 
+  // Undo/redo history is scoped per workspace SESSION: an explicit workspace switch
+  // (or adopting another tab's blob) starts fresh, so undo can never silently jump
+  // the user back into a different workspace. Add/remove-workspace and undo/redo set
+  // activeWorkspaceId directly (not via setActiveWorkspace), so their own history
+  // entries survive — only an explicit navigation resets.
+  function _resetUndo() {
+    _undoStack.length = 0
+    _redoStack.length = 0
+    _inGesture = false
+    _gestureSnap = null
+    undoLen.value = 0
+    redoLen.value = 0
+  }
+
   function snapshot() {
     if (_inGesture) return
     _pushUndo(_snap())
@@ -461,6 +475,24 @@ export function useDashboards() {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushPersist()
     })
+
+    // Cross-tab: another tab wrote the workspaces blob. Without this, two tabs hold
+    // divergent in-memory copies and the last one to persist silently discards the
+    // other's screens/widgets. We adopt the incoming blob (last-writer-wins, the
+    // same model the localStorage persistence already uses) so this tab converges
+    // instead of diverging. Skipped mid-gesture so an in-progress drag/resize isn't
+    // clobbered; the adopted state invalidates the local undo history.
+    window.addEventListener('storage', (e) => {
+      if (e.key !== STORAGE_KEY || e.newValue == null || _inGesture) return
+      try {
+        const incoming = normalize(JSON.parse(e.newValue))
+        if (JSON.stringify(incoming) === JSON.stringify(persisted.value)) return
+        persisted.value = incoming
+        _resetUndo()
+      } catch {
+        /* ignore an unreadable cross-tab payload */
+      }
+    })
   }
 
   const activeIndex = computed(() =>
@@ -496,7 +528,11 @@ export function useDashboards() {
 
   // ---- Workspaces -----------------------------------------------------------
   function setActiveWorkspace(id: string) {
-    if (workspaces.value.some((w) => w.id === id)) activeWorkspaceId.value = id
+    if (id === activeWorkspaceId.value) return
+    if (workspaces.value.some((w) => w.id === id)) {
+      activeWorkspaceId.value = id
+      _resetUndo()
+    }
   }
 
   function addWorkspace() {

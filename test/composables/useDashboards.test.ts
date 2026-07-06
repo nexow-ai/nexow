@@ -313,6 +313,46 @@ describe('useDashboards — workspaces', () => {
     expect(await redo()).toBe(true)
     expect(dashboards.value.length).toBe(before + 1)
   })
+
+  it('scopes undo history per workspace: an explicit switch resets it (#41)', () => {
+    const { addWorkspace, setActiveWorkspace, addDashboard, canUndo } = useDashboards()
+    const a = addWorkspace()
+    addWorkspace() // active is now this second workspace
+    addDashboard() // an edit within the active workspace pushes an undo entry
+    expect(canUndo.value).toBe(true)
+    // Switching to a different, pre-existing workspace resets, so undo can't reach
+    // across the switch.
+    setActiveWorkspace(a.id)
+    expect(canUndo.value).toBe(false)
+  })
+
+  it('undo stays in the workspace the snapshot was taken in (self-consistent) (#41)', async () => {
+    const { addWorkspace, addDashboard, activeWorkspaceId, undo } = useDashboards()
+    const a = addWorkspace()
+    expect(activeWorkspaceId.value).toBe(a.id)
+    addDashboard() // snapshot captured with activeWorkspaceId === a
+    expect(await undo()).toBe(true)
+    // undo restores the whole blob incl. activeWorkspaceId, so you don't jump away.
+    expect(activeWorkspaceId.value).toBe(a.id)
+  })
+
+  it("adopts another tab's workspaces blob on a storage event (#40)", () => {
+    const api = useDashboards()
+    const blob = {
+      schemaVersion: 1,
+      workspaces: [
+        { id: 'ext-ws', name: 'External', dashboards: [{ id: 'ext-d', name: 'S', widgets: [] }], activeDashboardId: 'ext-d' }
+      ],
+      activeWorkspaceId: 'ext-ws'
+    }
+    // Simulate another tab writing the workspaces blob to localStorage.
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'nexow:workspaces:v1', newValue: JSON.stringify(blob) })
+    )
+    // This tab converges on the incoming blob instead of silently diverging.
+    expect(api.activeWorkspaceId.value).toBe('ext-ws')
+    expect(api.workspaces.value.some((w) => w.id === 'ext-ws')).toBe(true)
+  })
 })
 
 describe('useDashboards — normalize / migrate (#26, #46, #61)', () => {
