@@ -172,7 +172,14 @@ export default defineNuxtConfig({
     workbox: {
       // SPA shell + precached build assets; API routes stay network-first.
       navigateFallback: '/',
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+      // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
+      // exceeds workbox's default precache size cap and makes SW generation FAIL
+      // the whole build (`nuxt build`). A failed build means a stale/partial deploy
+      // whose old service worker keeps serving the previous bundle. Raise the cap so
+      // the big chunk is precached and the build completes. (Longer term: code-split
+      // Supabase out of the entry chunk to shrink this.)
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024
     },
     client: {
       installPrompt: true,
