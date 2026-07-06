@@ -29,6 +29,7 @@ export type Palette = (typeof PALETTES)[number]
 export const NEUTRALS = ['slate', 'gray', 'zinc', 'neutral', 'stone'] as const
 export type Neutral = (typeof NEUTRALS)[number]
 export const DEFAULT_NEUTRAL: Neutral = 'zinc'
+export const DEFAULT_ACCENT: Palette = 'cyan'
 
 export const RADII = {
   none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.6rem', xl: '1rem'
@@ -138,7 +139,7 @@ export interface SavedTheme {
 
 function defaultTheme(): ThemeDef {
   return {
-    accent: { type: 'palette', name: 'indigo' },
+    accent: { type: 'palette', name: DEFAULT_ACCENT },
     neutral: DEFAULT_NEUTRAL,
     neutralCustom: null,
     surfaces: { bg: null, elevated: null, border: null },
@@ -389,7 +390,7 @@ export function useAppearance() {
       // ramps the supported way). A custom-hex accent keeps a stable palette base
       // here and is layered on top by applyCss.
       const cfgColors = ((appConfig as any).ui ??= {}).colors ??= {}
-      cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : 'indigo'
+      cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : DEFAULT_ACCENT
       cfgColors.neutral = t.neutral
       applyCss(p, key)
     })

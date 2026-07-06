@@ -4,7 +4,34 @@ import { localeFiles } from './i18n/locale-manifest'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n', '@vite-pwa/nuxt', '@nuxtjs/supabase'],
+  modules: [
+    '@nuxt/ui',
+    '@nuxt/fonts',
+    '@nuxtjs/i18n',
+    '@vite-pwa/nuxt',
+    '@nuxtjs/supabase',
+    // Fail a production build LOUDLY when the Supabase client config is empty.
+    // Because ssr:false inlines runtimeConfig.public at BUILD time, an empty
+    // url/key ships a bundle where @nuxtjs/supabase's enforce:'pre' client plugin
+    // throws on boot (createBrowserClient requires both). A throw in that non-parallel
+    // pre-plugin aborts Nuxt's ENTIRE plugin chain — i18n never installs — so every
+    // component white-screens with "Need to install with `app.use`" and the app 500s.
+    // Catching it here turns that silent runtime meltdown into an obvious build error.
+    (_inlineOptions, nuxt) => {
+      nuxt.hook('build:before', () => {
+        if (nuxt.options.dev) return
+        const sb = (nuxt.options.runtimeConfig.public as Record<string, { url?: string, key?: string }>).supabase
+        if (!sb?.url || !sb?.key) {
+          throw new Error(
+            '[nexow] Supabase client config is empty at build time. Set SUPABASE_URL and '
+            + 'SUPABASE_PUBLISHABLE_KEY in the BUILD environment (Cloudflare/CI vars too) — '
+            + 'ssr:false inlines them into the client bundle. Without them the app '
+            + 'white-screens on boot (@nuxtjs/supabase pre-plugin throws → aborts i18n + all plugins).'
+          )
+        }
+      })
+    }
+  ],
   css: ['~/assets/css/main.css'],
   // Path-prefixed component names: the folder a component lives in becomes part
   // of its auto-import name (e.g. components/ui/SegmentedControl.vue ->
@@ -132,7 +159,7 @@ export default defineNuxtConfig({
       name: 'NEXOW',
       short_name: 'NEXOW',
       description: 'Build and share live crypto dashboards with customizable widgets.',
-      theme_color: '#6366f1',
+      theme_color: '#06b6d4',
       background_color: '#ffffff',
       display: 'standalone',
       start_url: '/',
@@ -167,7 +194,7 @@ export default defineNuxtConfig({
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
-        { name: 'theme-color', content: '#6366f1' }
+        { name: 'theme-color', content: '#06b6d4' }
       ]
     }
   },

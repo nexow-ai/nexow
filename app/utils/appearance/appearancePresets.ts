@@ -31,8 +31,8 @@ export const PRESETS: AppearancePreset[] = [
     label: 'Nexow',
     patch: () => ({
       themes: {
-        light: theme({ type: 'palette', name: 'indigo' }, 'zinc'),
-        dark: theme({ type: 'palette', name: 'indigo' }, 'zinc')
+        light: theme({ type: 'palette', name: 'cyan' }, 'zinc'),
+        dark: theme({ type: 'palette', name: 'cyan' }, 'zinc')
       } as AppearancePrefs['themes'],
       radius: 'md',
       widgetRadius: 'md',

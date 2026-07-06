@@ -4,6 +4,14 @@ import { reactive } from 'vue'
 import { buildAppearanceCss, mergePrefs, defaultAppearance } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
+describe('defaultAppearance', () => {
+  it('uses cyan as the default accent in both themes', () => {
+    const d = defaultAppearance()
+    expect(d.themes.light.accent).toEqual({ type: 'palette', name: 'cyan' })
+    expect(d.themes.dark.accent).toEqual({ type: 'palette', name: 'cyan' })
+  })
+})
+
 describe('buildAppearanceCss', () => {
   it('emits NOTHING at the default — named palettes go through appConfig, not CSS', () => {
     // The previous look must be byte-for-byte unchanged: no injected overrides.
@@ -160,14 +168,14 @@ describe('importAppearance sanitization', () => {
     expect(p.density).toBe('comfortable')
     expect(p.fonts).toEqual({ sans: 'default', mono: 'default' })
     // Unknown palette name / neutral fall back to the defaults.
-    expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'indigo' })
+    expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'cyan' })
     expect(p.themes.light.neutral).toBe('zinc')
     // A non-string surface is rejected to null.
     expect(p.themes.light.surfaces.bg).toBeNull()
     // A legacy `surfaces.text` migrates into the new text.body rung.
     expect(p.themes.light.text.body).toBe('#111111')
     // A non-hex custom accent can't reach the ramp → default accent instead.
-    expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'indigo' })
+    expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'cyan' })
     // Valid widget color kept; empty string normalised to null (Auto).
     expect(p.themes.dark.widgets.up).toBe('#00ff00')
     expect(p.themes.dark.widgets.down).toBeNull()

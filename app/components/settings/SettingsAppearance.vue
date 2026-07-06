@@ -76,7 +76,7 @@ function isPalette(name: string) {
   return activeTheme.value.accent.type === 'palette' && activeTheme.value.accent.name === name
 }
 const customHex = computed({
-  get: () => (activeTheme.value.accent.type === 'custom' ? activeTheme.value.accent.hex : '#6366f1'),
+  get: () => (activeTheme.value.accent.type === 'custom' ? activeTheme.value.accent.hex : PALETTE_HEX.cyan),
   set: (hex: string) => { activeTheme.value.accent = { type: 'custom', hex }; touched() }
 })
 const isCustomAccent = computed(() => activeTheme.value.accent.type === 'custom')
