@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { resolveMediaEmbed, sameEmbeddedMedia } from '~/widgets/embedMedia'
+import { resolveMediaEmbed, resolveWebEmbed, sameEmbeddedMedia } from '~/widgets/embedMedia'
 
 describe('resolveMediaEmbed', () => {
   it('converts YouTube watch URLs to nocookie embeds', () => {
@@ -30,6 +30,16 @@ describe('resolveMediaEmbed', () => {
     expect(url.searchParams.get('urn')).toBe('urn:rts:video:913125ca-f57e-34f2-833c-c3bdc44f154c')
   })
 
+  it('converts SRG SSR live URLs with live IDs to their official embed URL', () => {
+    const media = resolveMediaEmbed('https://www.rts.ch/play/tv/direct/rts-2?tvLiveId=3608517')
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('srg-ssr')
+    const url = new URL(media.url)
+    expect(url.origin).toBe('https://www.rts.ch')
+    expect(url.pathname).toBe('/play/embed')
+    expect(url.searchParams.get('urn')).toBe('urn:rts:video:3608517')
+  })
+
   it('supports Vimeo page URLs', () => {
     const media = resolveMediaEmbed('https://vimeo.com/123456789')
     expect(media.kind).toBe('iframe')
@@ -48,9 +58,27 @@ describe('resolveMediaEmbed', () => {
     })
   })
 
+  it('renders regular HTTPS pages through the web embed path only', () => {
+    const media = resolveWebEmbed('https://tvgd.roundshot.com/bretaye/#/', { title: 'Villars livecam' })
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('web')
+    expect(media.url).toBe('https://tvgd.roundshot.com/bretaye/#/')
+    expect(media.title).toBe('Villars livecam')
+    expect(media.allow).toContain('fullscreen')
+    expect(media.sandbox).toContain('allow-scripts')
+    expect(media.sandbox).toContain('allow-same-origin')
+
+    expect(() => resolveMediaEmbed('https://tvgd.roundshot.com/bretaye/#/')).toThrow(
+      'not an embeddable media source'
+    )
+  })
+
   it('rejects unsupported or non-HTTPS URLs', () => {
     expect(() => resolveMediaEmbed('http://example.com/video.mp4')).toThrow('HTTPS')
-    expect(() => resolveMediaEmbed('https://example.com/page')).toThrow('Unsupported media URL')
+    expect(() => resolveWebEmbed('http://example.com')).toThrow('HTTPS')
+    expect(() => resolveMediaEmbed('https://example.com/page')).toThrow(
+      'This URL is not an embeddable media source. Use an embeddable media link or a direct HTTPS video file.'
+    )
   })
 
   it('compares embedded media by player-relevant fields', () => {

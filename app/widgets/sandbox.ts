@@ -15,6 +15,7 @@ export interface RenderCtx {
   data: WidgetDataApi
   embed: {
     media: (params: { url: string; title?: string }) => Promise<unknown>
+    web: (params: { url: string; title?: string }) => Promise<unknown>
     clear: () => Promise<unknown>
   }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
@@ -163,6 +164,7 @@ const data = {
 };
 const embed = {
   media: (params) => embedRequest('media', params),
+  web: (params) => embedRequest('web', params),
   clear: () => embedRequest('clear', {})
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes

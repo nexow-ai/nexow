@@ -1,4 +1,4 @@
-export type EmbeddedMediaProvider = 'youtube' | 'vimeo' | 'srg-ssr' | 'direct'
+export type EmbeddedMediaProvider = 'youtube' | 'vimeo' | 'srg-ssr' | 'direct' | 'web'
 
 export type EmbeddedMedia =
   | {
@@ -7,6 +7,8 @@ export type EmbeddedMedia =
       url: string
       title: string
       allow: string
+      sandbox?: string
+      referrerPolicy?: ReferrerPolicy
     }
   | {
       kind: 'video'
@@ -30,29 +32,49 @@ const DIRECT_VIDEO_TYPES: Record<string, string> = {
 
 const YOUTUBE_ALLOW = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
 const EMBED_ALLOW = 'autoplay; encrypted-media; fullscreen; picture-in-picture'
+const WEB_ALLOW = 'fullscreen; picture-in-picture'
+const WEB_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups'
 const YOUTUBE_HOSTS = ['youtube.com', 'youtube-nocookie.com']
-const SRG_SSR_HOSTS = ['rts.ch', 'srf.ch', 'rsi.ch', 'rtr.ch', 'swissinfo.ch']
+const SRG_SSR_VENDOR_BY_DOMAIN = {
+  'rts.ch': 'rts',
+  'srf.ch': 'srf',
+  'rsi.ch': 'rsi',
+  'rtr.ch': 'rtr',
+  'swissinfo.ch': 'swi'
+} as const
 const VIMEO_HOSTS = ['vimeo.com']
 const YOUTUBE_PATH_PREFIXES = new Set(['embed', 'shorts', 'live'])
+const SRG_SSR_URN_RE = /^urn:(rts|srf|rsi|rtr|swi):(video|audio):[a-zA-Z0-9-]+$/
 const SUPPORTED_MEDIA_ERROR =
-  'Unsupported media URL. Try YouTube, RTS/SRF/RSI/RTR Play, Vimeo, or a direct MP4/WebM video URL.'
+  'This URL is not an embeddable media source. Use an embeddable media link or a direct HTTPS video file.'
 
-function parseUrl(rawUrl: string): URL {
+type SrgSsrVendor = (typeof SRG_SSR_VENDOR_BY_DOMAIN)[keyof typeof SRG_SSR_VENDOR_BY_DOMAIN]
+
+function parseUrl(rawUrl: string, label = 'media URL'): URL {
   const text = rawUrl.trim()
-  if (!text) throw new Error('Add a media URL to embed')
+  const displayLabel = `${label[0]?.toUpperCase() ?? ''}${label.slice(1)}`
+  if (!text) throw new Error(`Add a ${label} to embed`)
   let url: URL
   try {
     url = new URL(text)
   } catch {
-    throw new Error('Media URL is not valid')
+    throw new Error(`${displayLabel} is not valid`)
   }
-  if (url.protocol !== 'https:') throw new Error('Only HTTPS media URLs are supported')
+  if (url.protocol !== 'https:') throw new Error(`Only HTTPS ${label}s are supported`)
   return url
 }
 
 function hostMatches(hostname: string, domains: string[]): boolean {
   const host = hostname.toLowerCase()
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
+}
+
+function srgSsrVendorFrom(hostname: string): SrgSsrVendor | null {
+  const host = hostname.toLowerCase()
+  for (const [domain, vendor] of Object.entries(SRG_SSR_VENDOR_BY_DOMAIN)) {
+    if (host === domain || host.endsWith(`.${domain}`)) return vendor
+  }
+  return null
 }
 
 function youtubeIdFrom(url: URL): string | null {
@@ -112,10 +134,24 @@ function vimeoEmbed(url: URL, title?: string): EmbeddedMedia | null {
   }
 }
 
+function srgSsrUrnFrom(url: URL, vendor: SrgSsrVendor): string | null {
+  const urn = url.searchParams.get('urn')?.trim()
+  if (urn && SRG_SSR_URN_RE.test(urn)) return urn
+
+  const tvLiveId = url.searchParams.get('tvLiveId')?.trim()
+  if (tvLiveId && /^\d+$/.test(tvLiveId)) return `urn:${vendor}:video:${tvLiveId}`
+
+  const radioLiveId = url.searchParams.get('radioLiveId')?.trim()
+  if (radioLiveId && /^\d+$/.test(radioLiveId)) return `urn:${vendor}:audio:${radioLiveId}`
+
+  return null
+}
+
 function srgSsrEmbed(url: URL, title?: string): EmbeddedMedia | null {
-  if (!hostMatches(url.hostname, SRG_SSR_HOSTS)) return null
-  const urn = url.searchParams.get('urn')
-  if (!urn || !/^urn:(rts|srf|rsi|rtr|swi):(video|audio):[a-zA-Z0-9-]+$/.test(urn)) return null
+  const vendor = srgSsrVendorFrom(url.hostname)
+  if (!vendor) return null
+  const urn = srgSsrUrnFrom(url, vendor)
+  if (!urn) return null
   const embed = new URL(`${url.origin}/play/embed`)
   embed.searchParams.set('urn', urn)
   return {
@@ -140,6 +176,18 @@ function directVideo(url: URL, title?: string): EmbeddedMedia | null {
   }
 }
 
+function webPage(url: URL, title?: string): EmbeddedMedia {
+  return {
+    kind: 'iframe',
+    provider: 'web',
+    url: url.toString(),
+    title: title?.trim() || url.hostname,
+    allow: WEB_ALLOW,
+    sandbox: WEB_SANDBOX,
+    referrerPolicy: 'strict-origin-when-cross-origin'
+  }
+}
+
 const MEDIA_RESOLVERS: MediaResolver[] = [
   youtubeEmbed,
   srgSsrEmbed,
@@ -159,11 +207,18 @@ export function resolveMediaEmbed(rawUrl: string, opts: { title?: string } = {})
   return media
 }
 
+export function resolveWebEmbed(rawUrl: string, opts: { title?: string } = {}): EmbeddedMedia {
+  const url = parseUrl(rawUrl, 'web page URL')
+  return webPage(url, opts.title)
+}
+
 export function sameEmbeddedMedia(a: EmbeddedMedia | null, b: EmbeddedMedia | null): boolean {
   if (a === b) return true
   if (!a || !b) return false
   if (a.kind !== b.kind || a.provider !== b.provider || a.url !== b.url || a.title !== b.title) return false
-  if (a.kind === 'iframe' && b.kind === 'iframe') return a.allow === b.allow
+  if (a.kind === 'iframe' && b.kind === 'iframe') {
+    return a.allow === b.allow && a.sandbox === b.sandbox && a.referrerPolicy === b.referrerPolicy
+  }
   if (a.kind === 'video' && b.kind === 'video') return a.contentType === b.contentType
   return false
 }
