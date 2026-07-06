@@ -15,7 +15,7 @@ The review was written through a "scaling toward a hosted, multi-user launch" le
 - **Large maintainability refactors (regression risk, zero local-phase gain — do when the next venue/feature lands):** #16 providers.ts per-venue split · #18 / #19 useDashboards decomposition · #20 / #21 box composable + prop-drilling.
 - **Multi-tab / cross-tab:** #40 BroadcastChannel reconciliation + `storage` listener · #41 undo-stack reset-on-workspace-switch.
 - ~~**Live-data optional optimizations:** #32 socket/poll multiplexing · #33 request dedup/cache.~~ ✅ DONE 2026-07-06 — host-side market-data hub (`app/connectors/dataHub.ts`: ref-counted multiplexer + in-flight/TTL history coalescing + tab-visibility pause) wired at the `useWidgetBridge` history/subscribe seam, plus a server-side public-read cache (`server/utils/proxyCache.ts`) on the binance/kraken/bitmex/kalshi proxies.
-- ~~**Virtualization follow-ups:** #13 per-screen gating + concurrency cap~~ ✅ DONE 2026-07-06 — per-screen liveness gate (DashboardCanvas provides a screen-narrowed active flag) + a global live-runtime cap (`app/composables/widgets/useWidgetRuntimeBudget.ts`). _(per-workspace gating already shipped and visually verified 2026-06-29.)_
+- ~~**Virtualization follow-ups:** #13 per-screen gating + concurrency cap~~ ✅ DONE 2026-07-06 — per-workspace gating still UNMOUNTS off-workspace widgets; within the visible workspace, off-SCREEN widgets now **freeze** instead (stay mounted, no reload) and the bridge pauses their live data until shown again (`ctx.onResume` lets them refetch the gap). See DashboardCanvas `provideWidgetVisible` + `useWidgetBridge` pauseData/resumeData. _(per-workspace gating already shipped and visually verified 2026-06-29.)_
 - **Low-value / speculative:** #45 deeper per-provider mapping tests · #52 link-routing index · #55 browser-direct flag dedup · #56 echo-window heuristic · #59 appearance singleton · #62 MarketProvider future asset shapes.
 
 ---
@@ -46,7 +46,7 @@ Recommendation is sound and well-shaped (keep allow-listing; add throttle + auth
 
 ## 🟠 HIGH theme · Reactivity & render hotspots that grow O(N) with board size  _(effort L)_
 
-### 13. No virtualization: every widget mounts a live sandboxed iframe at once  ✅ DONE 2026-07-06 (per-workspace gating shipped + visually verified 2026-06-29; per-screen gating + global concurrency cap added — `useWidgetRuntimeBudget`, DashboardCanvas screen-active provide)
+### 13. No virtualization: every widget mounts a live sandboxed iframe at once  ✅ DONE 2026-07-06 (per-workspace gating shipped + visually verified 2026-06-29; off-screen-within-workspace widgets now FREEZE — mounted but data paused via `useWidgetVisible` + bridge pauseData/resumeData + `ctx.onResume`, so no reload flash on screen switch and no polling while hidden)
 `🟠 HIGH` · **category:** scalability · **effort:** L · **confidence:** high · **found by:** ui-components
 
 - **Files:** `app/components/dashboard/DashboardCanvas.vue:305-339`, `app/components/dashboard/WidgetView.vue:157-165`, `app/components/dashboard/WidgetRuntime.vue:95-131`
