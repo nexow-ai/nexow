@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import CommunityPanel from '~/components/sidebar/CommunityPanel.vue'
+import CommunityPanel from '~/components/community/CommunityPanel.vue'
 import { useCommunity } from '~/composables/ui-chrome/useCommunity'
 
 describe('CommunityPanel', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import AccountPanel from '~/components/sidebar/AccountPanel.vue'
+import AccountPanel from '~/components/account/AccountPanel.vue'
 import { useAccount } from '~/composables/ui-chrome/useAccount'
 
 async function openPanel() {

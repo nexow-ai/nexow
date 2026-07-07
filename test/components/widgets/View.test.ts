@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed, defineComponent, h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import WidgetView from '~/components/dashboard/WidgetView.vue'
+import WidgetView from '~/components/widgets/View.vue'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 
@@ -24,7 +24,7 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   }))
 }))
 
-const stubs = { DashboardWidgetPromptPanel: true, DashboardWidgetRuntime: true }
+const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
 const widget = { id: 'wv1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 
 beforeEach(() => {
@@ -43,17 +43,17 @@ describe('WidgetView', () => {
   it('shows the empty state when there is no code, then switches to the prompt editor on click', async () => {
     const wrapper = await mount({ widget: { ...widget, id: 'empty1' } })
     expect(wrapper.text()).toContain('Describe this widget')
-    expect(wrapper.findComponent({ name: 'DashboardWidgetPromptPanel' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'WidgetsPromptPanel' }).exists()).toBe(false)
 
     await wrapper.find('button').trigger('click')
     expect(useWidgetView().get('empty1')).toBe('prompt')
-    expect(wrapper.findComponent({ name: 'DashboardWidgetPromptPanel' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'WidgetsPromptPanel' }).exists()).toBe(true)
   })
 
   it('renders the runtime when active code exists', async () => {
     activeCode.value = 'export function render(){}'
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
-    expect(wrapper.findComponent({ name: 'DashboardWidgetRuntime' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Describe this widget')
   })
 
@@ -72,7 +72,7 @@ describe('WidgetView', () => {
       global: { stubs }
     })
     // The heavy iframe runtime is replaced by a placeholder; no Describe prompt.
-    expect(wrapper.findComponent({ name: 'DashboardWidgetRuntime' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Describe this widget')
   })
 })

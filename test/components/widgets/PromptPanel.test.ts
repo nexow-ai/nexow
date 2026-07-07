@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import WidgetPromptPanel from '~/components/dashboard/WidgetPromptPanel.vue'
+import WidgetPromptPanel from '~/components/widgets/PromptPanel.vue'
 
 // --- Controlled version state -------------------------------------------------
 // The panel destructures { record, activeVersion, history } (reactive) and calls
@@ -58,8 +58,8 @@ const stubs = {
   CodeBlock: true,
   CodeEditor: true,
   CodeTab: true,
-  DashboardVersionHistory: true,
-  DashboardWidgetLogPanel: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' }
+  WidgetsVersionHistory: true,
+  WidgetsLogPanel: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' }
 }
 
 beforeEach(() => {

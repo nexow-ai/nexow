@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import VenueCard from '~/components/sidebar/VenueCard.vue'
+import VenueCard from '~/components/connections/VenueCard.vue'
 import { getVenue } from '~/connections/connectionCatalog'
 
 describe('VenueCard logos', () => {

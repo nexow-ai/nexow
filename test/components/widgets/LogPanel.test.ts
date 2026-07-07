@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import WidgetLogPanel from '~/components/dashboard/WidgetLogPanel.vue'
+import WidgetLogPanel from '~/components/widgets/LogPanel.vue'
 import type { WidgetLogEntry } from '~/widgets/db'
 
 function entry(over: Partial<WidgetLogEntry> = {}): WidgetLogEntry {

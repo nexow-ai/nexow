@@ -27,7 +27,7 @@ vi.mock('~/composables/widgets/useWidgetDrag', () => ({
   useWidgetDrag: () => ({ interacting: ref(false), start: vi.fn() })
 }))
 
-const stubs = { DashboardWidgetView: true, UiWidgetContextMenu: true }
+const stubs = { WidgetsView: true, UiContextMenu: true }
 
 function member(id: string, title: string, fx = 0, fy = 0, fw = 1, fh = 1) {
   return { id, title, fx, fy, fw, fh }
@@ -83,10 +83,10 @@ describe('GroupBox', () => {
 
   it('renders only the active member in tabs layout, all members in mosaic', async () => {
     const tabsWrap = await mount(makeGroup('tabs'))
-    expect(tabsWrap.findAllComponents({ name: 'DashboardWidgetView' })).toHaveLength(1)
+    expect(tabsWrap.findAllComponents({ name: 'WidgetsView' })).toHaveLength(1)
 
     const mosaicWrap = await mount(makeGroup('mosaic'))
-    expect(mosaicWrap.findAllComponents({ name: 'DashboardWidgetView' })).toHaveLength(2)
+    expect(mosaicWrap.findAllComponents({ name: 'WidgetsView' })).toHaveLength(2)
   })
 
   it('the edit-prompt control fans the view mode out to every member', async () => {

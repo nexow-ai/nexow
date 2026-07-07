@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { ContextMenuItem } from '@nuxt/ui'
-import WidgetContextMenu from '~/components/ui/WidgetContextMenu.vue'
+import WidgetContextMenu from '~/components/ui/ContextMenu.vue'
 
 function makeItems(): ContextMenuItem[][] {
   return [

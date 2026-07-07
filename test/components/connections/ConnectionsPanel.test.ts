@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import ConnectorsPanel from '~/components/sidebar/ConnectorsPanel.vue'
+import ConnectorsPanel from '~/components/connections/ConnectionsPanel.vue'
 import { useConnectorsPanel } from '~/composables/connections/useConnectorsPanel'
 
 // The catalog/detail bodies are exercised elsewhere; stub them so this suite
 // isolates the panel's open/close chrome.
-const stubs = { SidebarConnectorsCatalog: true, SidebarVenueDetail: true }
+const stubs = { ConnectionsCatalog: true, ConnectionsVenueDetail: true }
 
 describe('ConnectorsPanel', () => {
   it('collapses to zero width when closed and expands when open', async () => {

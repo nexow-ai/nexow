@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
-import WidgetRuntime from '~/components/dashboard/WidgetRuntime.vue'
+import WidgetRuntime from '~/components/widgets/Runtime.vue'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
