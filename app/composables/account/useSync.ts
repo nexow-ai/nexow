@@ -21,6 +21,7 @@ import { notify } from '~/utils/notify'
 import {
   buildSnapshot,
   bundleHasContent,
+  bundleHasSyncableState,
   pullMeta,
   pushSnapshot,
   pullSnapshot,
@@ -179,6 +180,7 @@ async function reconcile() {
     const meta = await pullMeta(_client, id)
     const action = decideReconcile({
       localHasContent: bundleHasContent(bundle),
+      localHasSyncableState: bundleHasSyncableState(bundle),
       localChecksum: checksum,
       localRevision: _localRevision.value,
       meta
@@ -220,12 +222,16 @@ async function maybeAutoPush() {
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
     if (checksum === _lastChecksum.value) return // not dirty
-    // Never AUTO-push an empty snapshot. An empty local is almost always transient
-    // (fresh reload, cleared storage, a second profile) and pushing it would bump
-    // the cloud revision and make every other device auto-pull the wipe. A genuine
-    // "delete everything" is rare and reaches the cloud via an explicit action, not
-    // the 20s autosave. This is the primary guard against poisoning the cloud.
-    if (!bundleHasContent(bundle)) return
+    // Never AUTO-push a snapshot with NOTHING in it — not even settings. A fully empty
+    // local is almost always transient (fresh reload, cleared storage, a second
+    // profile) and pushing it would bump the cloud revision. We DO allow a
+    // settings-only push (theme/language/layout with no widget yet) so those sync; the
+    // anti-wipe guarantee still holds because pushSnapshot reports the STRICT
+    // bundleHasContent as p_has_content, so the server refuses this push if it would
+    // overwrite a populated snapshot (a cleared-out device can't wipe the cloud — it
+    // gets a conflict and pulls its data back instead). A genuine "delete everything"
+    // reaches the cloud only via an explicit action, never the 20s autosave.
+    if (!bundleHasSyncableState(bundle)) return
     await doPush(_localRevision.value, bundle, checksum)
   } catch (e) {
     fail(e)

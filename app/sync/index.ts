@@ -56,7 +56,10 @@ export async function bundleChecksum(bundle: BackupBundle): Promise<string> {
 }
 
 /** Does this snapshot hold anything worth protecting from an overwrite? Used to
- *  decide whether a first sign-in on a device needs the reconcile prompt. */
+ *  decide whether a first sign-in on a device needs the reconcile prompt. This is the
+ *  STRICT anti-wipe signal — real user data only — and stays the guard for refusing
+ *  an empty remote and for the server's `p_has_content` check. Deliberately ignores
+ *  the `local` record (settings/layout); see bundleHasSyncableState for why. */
 export function bundleHasContent(bundle: BackupBundle): boolean {
   const w = bundle.widgets
   return (
@@ -65,6 +68,27 @@ export function bundleHasContent(bundle: BackupBundle): boolean {
     (w?.groups?.length ?? 0) > 0 ||
     (bundle.connections?.length ?? 0) > 0
   )
+}
+
+/**
+ * Does this snapshot hold anything worth SEEDING or PUSHING — INCLUDING settings-only
+ * state (appearance, language, panel/layout prefs) that `bundleHasContent` ignores?
+ *
+ * The strict `bundleHasContent` treats a device that has only customized settings —
+ * no widget yet — as empty, so those customizations would never seed the cloud and
+ * never auto-push: the user's theme/language wouldn't reach a second device until they
+ * happened to create a widget. This broader predicate also counts the `local` record,
+ * so settings-only state syncs.
+ *
+ * Loosening the seed/push gates with this is SAFE because the anti-wipe guards stay
+ * strict and layered on `bundleHasContent`: the server refuses any content-less push
+ * (`p_has_content=false`) over a populated snapshot, and pull still refuses an empty
+ * remote over populated local. Every owned settings key is written only on user change
+ * (never eagerly with defaults) and dumpLocal() already strips `nexow-sync-*`
+ * bookkeeping, so a non-empty `local` reliably means the user customized something.
+ */
+export function bundleHasSyncableState(bundle: BackupBundle): boolean {
+  return bundleHasContent(bundle) || Object.keys(bundle.local ?? {}).length > 0
 }
 
 /** Build a snapshot + its checksum for the given secret policy. */

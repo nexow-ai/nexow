@@ -17,8 +17,15 @@ export type ReconcileAction =
   | 'push' // local is newer → overwrite the cloud
 
 export interface ReconcileInput {
-  /** Does the current local snapshot hold anything worth protecting? */
+  /** Does the current local snapshot hold real user data (widgets/library/groups/
+   *  connections)? The STRICT anti-wipe signal — drives the adopt/pull/prompt/push
+   *  branches so a fresh device still silently adopts a populated cloud. */
   localHasContent: boolean
+  /** Does local hold anything worth SEEDING — including settings-only state that
+   *  `localHasContent` ignores (appearance, language, panel/layout prefs)? Used ONLY
+   *  for the empty-cloud establish gate, so a user who customized settings but hasn't
+   *  made a widget still seeds the cloud (and thus syncs those settings). */
+  localHasSyncableState: boolean
   /** Content checksum of the current local snapshot. */
   localChecksum: string
   /** Revision this device last adopted (0 if never synced here). */
@@ -36,14 +43,17 @@ export interface ReconcileInput {
  */
 export function decideReconcile({
   localHasContent,
+  localHasSyncableState,
   localChecksum,
   localRevision,
   meta
 }: ReconcileInput): ReconcileAction {
   // Cloud is empty (or never established) → seed from this device, but only if we
-  // actually have something. Never seed the cloud with an empty snapshot.
+  // actually have something. Never seed the cloud with a truly empty snapshot. Uses
+  // the BROADER signal so settings-only customizations (theme/language/layout, no
+  // widget yet) still seed and thus sync; the server CAS makes establishing safe.
   if (!meta || meta.revision === 0 || !meta.storage_path) {
-    return localHasContent ? 'establish' : 'idle'
+    return localHasSyncableState ? 'establish' : 'idle'
   }
   // Identical content already — adopt the server revision without touching data.
   if (meta.checksum && meta.checksum === localChecksum) return 'adopt'
