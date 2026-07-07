@@ -192,12 +192,13 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
           <UButton
             v-if="editable"
             icon="i-lucide-image"
-            :label="$t('account.profile.banner')"
             color="neutral"
             variant="solid"
             size="xs"
+            square
             class="absolute right-2 top-2 opacity-90"
             :loading="uploadingBanner"
+            :aria-label="$t('account.profile.banner')"
             @click="bannerInput?.click()"
           />
         </div>
