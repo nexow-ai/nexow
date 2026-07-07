@@ -299,7 +299,8 @@ function polymarketPollMs(interval?: string): number {
 
 async function fetchPortfolio<T>(base: string, path: string, address: string): Promise<T> {
   try {
-    return await $fetch<T>(`${base}${path}`, { query: { user: address } })
+    const data = await $fetch<T>(`${base}${path}`, { query: { user: address } })
+    return data as T
   } catch (err) {
     throw polymarketErr(err, 'Polymarket portfolio request failed')
   }
