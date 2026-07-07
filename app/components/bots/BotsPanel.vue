@@ -7,7 +7,7 @@
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
 // widgets. Condition processors default to notify; digests to bus. Narrow (320px)
 // panel, so the layout stays vertical and terse.
-import { generateBot } from '~/composables/ai-codegen/useBotAI'
+import { generateBot } from '~/composables/codegen/useBotAI'
 import { defaultDeliveryFor, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 import type { RunResult, BotRow } from '~/composables/bots/useBots'
@@ -18,6 +18,7 @@ const auth = useAuth()
 const { t } = useI18n()
 const { botsOpen } = useBotsPanel()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('bots')
 const store = useBots()
 const { bots, loaded } = store
 const inbox = useBotInbox()
@@ -193,8 +194,10 @@ function fmtPayload(payload: Record<string, unknown>): string {
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: botsOpen ? widthFor('bots') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'bots'" />
+    <UiPanelInfoMenu :panel-id="'bots'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('bots') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">

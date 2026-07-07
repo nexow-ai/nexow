@@ -4,6 +4,7 @@ import { getVenue } from '~/connections/connectionCatalog'
 
 const { connectionsOpen, selectedVenueId } = useConnectionsPanel()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('connectors')
 
 // Master-detail within the panel: a selected venue swaps the catalog list for
 // its detail (docs + accounts). Resolves to null if the id is unknown.
@@ -19,8 +20,10 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'connectors'" />
+    <UiPanelInfoMenu :panel-id="'connectors'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('connectors') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">

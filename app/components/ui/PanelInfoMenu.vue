@@ -1,0 +1,68 @@
+<script setup lang="ts">
+// The right-click info card shown on a top-level panel. Reads the shared scoped
+// state for this panel id (opened by the panel's root @contextmenu via
+// usePanelInfoMenu) and renders, through the shared UiContextMenu overlay, an info
+// header (icon + title + description) plus quick actions: close the panel, hide its
+// button from the panel bar, and jump to the panel settings.
+//
+// Content is derived from PANEL_ACTIONS (icon + labelKey) + i18n, so adding a panel
+// to the registry is enough — no per-panel wiring here.
+import type { ContextMenuItem } from '@nuxt/ui'
+
+const props = defineProps<{ panelId: string }>()
+
+const { t } = useI18n()
+const { open, x, y, close } = usePanelInfoMenu(() => props.panelId)
+const { setPanelOpen } = usePanelBehavior()
+const { toggle } = usePanels()
+const { openSettings } = useSettings()
+
+const def = computed(() => PANEL_ACTIONS.find(a => a.id === props.panelId) ?? null)
+
+const header = computed(() => {
+  const d = def.value
+  if (!d) return undefined
+  return {
+    icon: d.icon,
+    title: t(`header.${d.labelKey}`),
+    description: t(`header.descriptions.${d.labelKey}`)
+  }
+})
+
+const items = computed<ContextMenuItem[][]>(() => {
+  const d = def.value
+  if (!d) return []
+  return [
+    [
+      {
+        label: t('header.info.close'),
+        icon: 'i-lucide-panel-right-close',
+        onSelect: () => setPanelOpen(d.id, false)
+      },
+      {
+        label: t('header.info.hide'),
+        icon: 'i-lucide-eye-off',
+        onSelect: () => toggle(d.id)
+      }
+    ],
+    [
+      {
+        label: t('header.info.settings'),
+        icon: 'i-lucide-settings-2',
+        onSelect: () => openSettings('appearance')
+      }
+    ]
+  ]
+})
+</script>
+
+<template>
+  <UiContextMenu
+    :open="open"
+    :x="x"
+    :y="y"
+    :header="header"
+    :items="items"
+    @close="close"
+  />
+</template>

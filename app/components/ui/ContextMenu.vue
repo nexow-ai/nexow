@@ -6,6 +6,10 @@ const props = defineProps<{
   x: MaybeRefOrGetter<number>
   y: MaybeRefOrGetter<number>
   items: ContextMenuItem[][]
+  // Optional non-interactive info block rendered above the items (icon + title +
+  // description), used by the panel "what is this?" right-click card. Omitted for
+  // plain action menus (canvas, tabs, …).
+  header?: { icon?: string, title: string, description?: string }
 }>()
 
 const emit = defineEmits<{
@@ -106,6 +110,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
         @contextmenu.prevent.stop
       >
         <div class="relative flex flex-col divide-y divide-default">
+          <!-- Info header (hover-card style, non-interactive): icon + title + blurb. -->
+          <div v-if="header" class="flex max-w-72 flex-col gap-1.5 p-2.5">
+            <div class="flex items-center gap-1.5">
+              <UIcon v-if="header.icon" :name="header.icon" class="size-3.5 shrink-0 text-primary" />
+              <span class="text-xs font-semibold text-highlighted">{{ header.title }}</span>
+            </div>
+            <p v-if="header.description" class="text-[11px] leading-snug text-muted">{{ header.description }}</p>
+          </div>
           <div v-for="(group, groupIndex) in groups" :key="groupIndex" class="isolate p-1">
             <template v-for="(item, index) in group" :key="`${groupIndex}-${index}`">
               <div

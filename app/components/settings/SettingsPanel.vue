@@ -4,6 +4,7 @@ const { t } = useI18n()
 // deep-link to a tab when opening the panel.
 const { settingsOpen, settingsTab: tab } = useSettings()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('settings')
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
 const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
 
@@ -83,8 +84,10 @@ watch(tab, () => { recording.value = null })
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: settingsOpen ? widthFor('settings') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'settings'" />
+    <UiPanelInfoMenu :panel-id="'settings'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('settings') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">

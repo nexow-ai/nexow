@@ -16,6 +16,20 @@
     "panelButtons": {
       "empty": "Paneles — clic derecho para mostrar botones"
     },
+    "descriptions": {
+      "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
+      "library": "Explora widgets, grupos y enlaces para añadir a tu panel.",
+      "bots": "Automatizaciones en la nube que vigilan tus datos y envían señales y alertas a tus widgets.",
+      "copilot": "Asistente de IA para crear y entender tu espacio de trabajo. Próximamente.",
+      "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
+      "community": "Explora y comparte paneles y widgets de la comunidad.",
+      "settings": "Apariencia, idioma, atajos de teclado y privacidad."
+    },
+    "info": {
+      "close": "Cerrar panel",
+      "hide": "Ocultar de la barra de paneles",
+      "settings": "Ajustes de paneles…"
+    },
     "toolbar": {
       "addWidget": "Añadir widget",
       "undo": "Deshacer",

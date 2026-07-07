@@ -7,6 +7,7 @@ import { wipeLocalData } from '~/backup'
 
 const { accountOpen } = useAccount()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -62,8 +63,10 @@ const tabItems = computed(() => [
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: accountOpen ? widthFor('account') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'account'" />
+    <UiPanelInfoMenu :panel-id="'account'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('account') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex min-w-0 items-center gap-2">

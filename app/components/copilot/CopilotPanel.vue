@@ -13,6 +13,7 @@ import { notify } from '~/utils/notify'
 
 const { copilotOpen } = useCopilotPanel()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('copilot')
 const copilot = useCopilot()
 const { messages, status, pending, isEmpty } = copilot
 const { t } = useI18n()
@@ -84,8 +85,10 @@ function useExample(text: string) {
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'copilot'" />
+    <UiPanelInfoMenu :panel-id="'copilot'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('copilot') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">

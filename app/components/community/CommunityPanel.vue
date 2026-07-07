@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { communityOpen } = useCommunity()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('community')
 </script>
 
 <template>
@@ -12,8 +13,10 @@ const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior(
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: communityOpen ? widthFor('community') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'community'" />
+    <UiPanelInfoMenu :panel-id="'community'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('community') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">

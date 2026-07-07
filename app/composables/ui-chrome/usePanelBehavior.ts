@@ -81,6 +81,12 @@ export function usePanelBehavior() {
     }, { deep: true })
   }
 
+  // Open/close a panel by id (used by the panel-info right-click card's "Close").
+  function setPanelOpen(id: string, value: boolean) {
+    const openRef = openById[id]
+    if (openRef) openRef.value = value
+  }
+
   function widthFor(id: string): number {
     return widths.value[id] ?? DEFAULT_WIDTHS[id] ?? 320
   }
@@ -136,6 +142,6 @@ export function usePanelBehavior() {
   return {
     panelSwitcher, panelOverlay, panelResizable,
     switcherActive, switcherLocked,
-    widthFor, setWidth, isResizing
+    widthFor, setWidth, setPanelOpen, isResizing
   }
 }
