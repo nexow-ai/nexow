@@ -174,8 +174,8 @@ export default defineNuxtConfig({
     registerType: 'autoUpdate',
     includeAssets: ['favicon.png', 'favicon-black.png', 'apple-touch-icon.png'],
     manifest: {
-      name: 'NEXOW',
-      short_name: 'NEXOW',
+      name: 'nexow',
+      short_name: 'x',
       description: 'Build and share live crypto dashboards with customizable widgets.',
       theme_color: '#22c55e',
       background_color: '#ffffff',
@@ -211,7 +211,7 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'NEXOW',
+      title: '',
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon-black.png', media: '(prefers-color-scheme: light)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png', media: '(prefers-color-scheme: dark)' },
