@@ -173,7 +173,7 @@ const { openAuth } = useAuthModal()
   animation: live-pulse 2.4s ease-out infinite;
 }
 .cta-card {
-  border-color: color-mix(in oklch, var(--ui-primary) 24%, var(--ui-border));
+  border-color: color-mix(in oklch, var(--ui-primary) 42%, transparent);
   background:
     linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 9%, transparent), transparent),
     color-mix(in oklch, var(--ui-bg-elevated) 86%, transparent);
