@@ -22,7 +22,7 @@ import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
-import { useConnectors } from '~/composables/connections/useConnections'
+import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
@@ -60,7 +60,7 @@ export function useWidgetBridge(opts: {
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   dispose(): void
 } {
-  const { connections, runtimeConnFor } = useConnectors()
+  const { connections, runtimeConnFor } = useConnections()
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
   const orderConfirm = useOrderConfirm()

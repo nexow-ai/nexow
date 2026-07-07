@@ -4,7 +4,7 @@
 // credential into meta). Trading is single-account, so no accountId in paths.
 //
 // Browser-direct is the same flag-gated experiment as OANDA (see ./direct and
-// connectorDirectEnabled / nexow:alpaca-direct): with the flag on, calls go
+// connectionDirectEnabled / nexow:alpaca-direct): with the flag on, calls go
 // straight to Alpaca from the browser, which serves `ACAO: *` and whitelists the
 // two APCA auth headers on both its data and trading hosts (verified live).
 // Note vs OANDA: the DATA host's preflight does NOT allow Content-Type, so we
@@ -15,7 +15,7 @@ import type { Candle, DataParams, OrderResult, Position } from '~/connections/co
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
-import { connectorDirectEnabled } from './lib/direct'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** Crypto symbols carry a separator (BTC/USD, BTC-USD); equities do not (AAPL). */
@@ -94,7 +94,7 @@ async function alpacaFetch(
   }
 ): Promise<unknown> {
   const method = opts.method ?? 'GET'
-  if (connectorDirectEnabled('alpaca')) {
+  if (connectionDirectEnabled('alpaca')) {
     const base = opts.service === 'data' ? ALPACA_DATA_BASE : ALPACA_TRADING_BASE[auth.environment]
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(opts.query ?? {})) qs.set(k, String(v))

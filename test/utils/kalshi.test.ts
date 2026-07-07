@@ -235,7 +235,7 @@ describe('kalshi wiring (registry + catalog + direct)', () => {
   })
 
   it('is proxy-only: blocked from browser-direct, never in the direct flag keys', () => {
-    expect(DIRECT_BLOCKED_VENUES.kalshi).toBe('connectors.detail.directBlockedKalshi')
+    expect(DIRECT_BLOCKED_VENUES.kalshi).toBe('connections.detail.directBlockedKalshi')
     expect(Object.keys(DIRECT_FLAG_KEYS)).not.toContain('kalshi')
   })
 })

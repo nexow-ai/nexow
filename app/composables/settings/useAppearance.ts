@@ -278,7 +278,7 @@ const STYLE_ID = 'nexow-appearance'
 
 // The apply layer is intentionally a once-per-app-lifetime singleton, gated by the
 // same `import.meta.client && !_initialized` convention used across the composable
-// family (useConnectorDirect, useWorkspaceRail, useToolbar, useApiKey,
+// family (useConnectionDirect, useWorkspaceRail, useToolbar, useApiKey,
 // useShortcutConfig, useHeaderChrome, useSync). It wires a FIXED set of watchers
 // that live for the app's lifetime by design — not a growing leak. The stop-handles
 // + timer are captured below so that lifetime is explicit and tearable via

@@ -3,14 +3,14 @@
 // by default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA/Alpaca (see ./direct
-// and connectorDirectEnabled / nexow:av-direct), and the simplest case: AV serves
+// and connectionDirectEnabled / nexow:av-direct), and the simplest case: AV serves
 // `ACAO: *` and the call is a plain GET with the key as a query param and NO
 // custom headers, so it's a "simple" request with no CORS preflight at all.
 
 import type { Candle, DataParams } from '~/connections/contract'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
-import { connectorDirectEnabled } from './lib/direct'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** Nexow interval -> { avFunction, avInterval }. Intraday uses TIME_SERIES_INTRADAY
@@ -73,7 +73,7 @@ const AV_BASE_URL = 'https://www.alphavantage.co/query'
 /** Reach Alpha Vantage either browser-direct (flag on) or via the Nitro proxy
  *  (default). Both modes resolve to the SAME AV JSON, so callers stay unchanged. */
 async function avFetch(apiKey: string, fn: string, params: Record<string, string | number>): Promise<unknown> {
-  if (connectorDirectEnabled('av')) {
+  if (connectionDirectEnabled('av')) {
     // The proxy's allow-list of function names is a server-side guard; here the
     // function only ever comes from our own code, not user input. The proxy's
     // User-Agent header is a browser-forbidden header we neither can nor need.

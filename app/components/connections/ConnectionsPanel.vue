@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { getVenue } from '~/connections/connectionCatalog'
 
-const { connectorsOpen, selectedVenueId } = useConnectorsPanel()
+const { connectionsOpen, selectedVenueId } = useConnectionsPanel()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 
 // Master-detail within the panel: a selected venue swaps the catalog list for
@@ -15,17 +15,17 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      connectorsOpen ? 'border-l border-default' : '',
+      connectionsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="{ width: connectorsOpen ? widthFor('connectors') + 'px' : '0px' }"
+    :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
   >
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'connectors'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('connectors') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-plug" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('connectors.title') }}</span>
+          <span class="text-sm font-semibold text-highlighted">{{ $t('connections.title') }}</span>
         </div>
         <UButton
           icon="i-lucide-x"
@@ -33,8 +33,8 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
           variant="ghost"
           size="xs"
           square
-          :aria-label="$t('connectors.close')"
-          @click="connectorsOpen = false"
+          :aria-label="$t('connections.close')"
+          @click="connectionsOpen = false"
         />
       </header>
 

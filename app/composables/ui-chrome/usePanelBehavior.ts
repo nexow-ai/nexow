@@ -5,7 +5,7 @@
 //   - panelResizable: panels can be drag-resized (width persisted per panel)
 //
 // Open/close state itself still lives in the individual panel composables
-// (useConnectorsPanel / useWidgetLibrary / useAccount / useCommunity /
+// (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
 // useSettings); this only coordinates them. Persistence reuses the idioms in
 // usePersistedState.ts and the map-persist pattern in usePanels.ts. The switcher
 // watch is wired once (module guard) the first time the composable mounts — call
@@ -34,7 +34,7 @@ let _switcherWired = false
 let _widthInitialized = false
 
 export function usePanelBehavior() {
-  const { connectorsOpen } = useConnectorsPanel()
+  const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
   const { accountOpen } = useAccount()
@@ -43,7 +43,7 @@ export function usePanelBehavior() {
 
   // id → its open ref (same ids as PANEL_ACTIONS).
   const openById: Record<string, Ref<boolean>> = {
-    connectors: connectorsOpen,
+    connectors: connectionsOpen,
     library: libraryOpen,
     bots: botsOpen,
     account: accountOpen,

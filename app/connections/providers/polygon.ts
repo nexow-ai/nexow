@@ -3,7 +3,7 @@
 // /api/connections/polygon by default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA/Alpaca/Alpha
-// Vantage/Intrinio (see ./lib/direct and connectorDirectEnabled /
+// Vantage/Intrinio (see ./lib/direct and connectionDirectEnabled /
 // nexow:polygon-direct), and the simple case: Polygon serves `ACAO: *` and every
 // call is a plain GET with the key as an `apiKey` query param and NO custom
 // headers, so it's a "simple" request with no CORS preflight at all.
@@ -11,7 +11,7 @@
 import type { Candle, DataParams } from '~/connections/contract'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
-import { connectorDirectEnabled } from './lib/direct'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const POLYGON_BASE_URL = 'https://api.polygon.io'
@@ -107,7 +107,7 @@ async function polygonFetch(
   path: string,
   params: Record<string, string | number> = {}
 ): Promise<PolygonAggResponse> {
-  if (connectorDirectEnabled('polygon')) {
+  if (connectionDirectEnabled('polygon')) {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) {
       if (k !== 'apiKey' && k !== 'apikey') qs.set(k, String(v))

@@ -50,7 +50,7 @@ vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
 
 const ensureLoaded = vi.fn()
 vi.mock('~/composables/connections/useConnections', () => ({
-  useConnectors: vi.fn(() => ({ ensureLoaded, providerInfo: vi.fn(() => []) }))
+  useConnections: vi.fn(() => ({ ensureLoaded, providerInfo: vi.fn(() => []) }))
 }))
 
 // Stub the heavy / DB-driven children so the panel renders deterministically.

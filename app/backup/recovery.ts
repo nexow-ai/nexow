@@ -27,7 +27,7 @@ export interface RecoverySnapshot {
   bundle: BackupBundle
   /** Device-key-sealed JSON of `{connections, secrets}`, or absent when the snapshot
    *  had no credentials. Sealed with the non-extractable per-device key (deviceVault),
-   *  mirroring how settingsDb/connectorDb protect secrets at rest — so a browser
+   *  mirroring how settingsDb/connectionDb protect secrets at rest — so a browser
    *  profile copy of this DB yields ciphertext, not keys. */
   credentialsSealed?: SealedValue
 }

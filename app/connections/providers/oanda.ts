@@ -6,7 +6,7 @@
 // whitelist Authorization/Content-Type/Accept-Datetime-Format in the CORS
 // preflight, so no proxy is needed for cross-origin reads OR writes. The proxy
 // stays the default and the fallback — flip nexow:oanda-direct on (see
-// connectorDirectEnabled) only to verify that browser-direct works.
+// connectionDirectEnabled) only to verify that browser-direct works.
 // Trade-off when on: the bearer token rides browser→OANDA directly instead of
 // browser→our server→OANDA. The token already lives in browser IndexedDB (BYOK,
 // the user's own key), so this doesn't change where the secret is exposed.
@@ -16,7 +16,7 @@ import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
-import { connectorDirectEnabled } from './lib/direct'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** EUR/USD, eurusd, EUR-USD -> EUR_USD ; passes through already-underscored. */
@@ -91,7 +91,7 @@ async function oandaFetch(
   opts: { method?: 'GET' | 'POST' | 'PUT'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
   const method = opts.method ?? 'GET'
-  if (connectorDirectEnabled('oanda')) {
+  if (connectionDirectEnabled('oanda')) {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(opts.query ?? {})) qs.set(k, String(v))
     const url = `${OANDA_HOSTS[auth.environment]}${opts.path}${qs.toString() ? `?${qs}` : ''}`

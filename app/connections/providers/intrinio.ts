@@ -3,7 +3,7 @@
 // proxy at /api/connections/intrinio by default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA/Alpaca/Alpha Vantage
-// (see ./lib/direct and connectorDirectEnabled / nexow:intrinio-direct), and the
+// (see ./lib/direct and connectionDirectEnabled / nexow:intrinio-direct), and the
 // simplest case: Intrinio serves `ACAO: *` and every call is a plain GET with the
 // key as an `api_key` query param and NO custom headers, so it's a "simple"
 // request with no CORS preflight at all.
@@ -11,7 +11,7 @@
 import type { Candle, DataParams } from '~/connections/contract'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
-import { connectorDirectEnabled } from './lib/direct'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const INTRINIO_BASE_URL = 'https://api-v2.intrinio.com'
@@ -70,7 +70,7 @@ async function intrinioFetch(
   path: string,
   params: Record<string, string | number> = {}
 ): Promise<unknown> {
-  if (connectorDirectEnabled('intrinio')) {
+  if (connectionDirectEnabled('intrinio')) {
     const qs = new URLSearchParams()
     qs.set('api_key', apiKey)
     for (const [k, v] of Object.entries(params)) if (k !== 'api_key') qs.set(k, String(v))

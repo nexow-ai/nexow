@@ -4,7 +4,7 @@
 // /api/connections/* (the key transits our server, never persisted). As a
 // flag-gated EXPERIMENT a venue can instead be called straight from the browser
 // when its CORS allows it. The connections UI writes these same flags (see
-// useConnectorDirect); this is the synchronous read on the hot request path, so
+// useConnectionDirect); this is the synchronous read on the hot request path, so
 // it stays a plain helper. Design + per-venue CORS matrix + how to add one:
 // docs/browser-direct-connectors.md
 
@@ -17,8 +17,8 @@ export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantag
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
 /** The single source of truth for the `nexow:<key>-direct` localStorage key. Both
- *  the hot-path router (connectorDirectEnabled, below) and the UI mirror
- *  (useConnectorDirect) build the key through here so the template can't drift. */
+ *  the hot-path router (connectionDirectEnabled, below) and the UI mirror
+ *  (useConnectionDirect) build the key through here so the template can't drift. */
 export function directFlagStorageKey(venue: DirectFlagKey): string {
   return `nexow:${venue}-direct`
 }
@@ -129,21 +129,21 @@ export function directFlagStorageKey(venue: DirectFlagKey): string {
  *  set) off the wire to anyone but the user's own instance. Shown locked-off (not
  *  hidden), like the venues above. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
-  clickhouse: 'connectors.detail.directBlockedClickhouse',
-  postgres: 'connectors.detail.directBlockedPostgres',
-  qdrant: 'connectors.detail.directBlockedQdrant',
-  coinbase: 'connectors.detail.directBlockedCoinbase',
-  kalshi: 'connectors.detail.directBlockedKalshi',
-  kraken: 'connectors.detail.directBlockedKraken',
-  bitmex: 'connectors.detail.directBlockedBitmex',
-  fxcm: 'connectors.detail.directBlockedFxcm',
-  binance: 'connectors.detail.directBlockedBinance',
-  deribit: 'connectors.detail.directBlockedDeribit',
-  lmax: 'connectors.detail.directBlockedLmax',
-  lmax_digital: 'connectors.detail.directBlockedLmax',
-  interactive_brokers: 'connectors.detail.directBlockedIb',
-  iqfeed: 'connectors.detail.directBlockedIqfeed',
-  tradestation: 'connectors.detail.directBlockedTradestation'
+  clickhouse: 'connections.detail.directBlockedClickhouse',
+  postgres: 'connections.detail.directBlockedPostgres',
+  qdrant: 'connections.detail.directBlockedQdrant',
+  coinbase: 'connections.detail.directBlockedCoinbase',
+  kalshi: 'connections.detail.directBlockedKalshi',
+  kraken: 'connections.detail.directBlockedKraken',
+  bitmex: 'connections.detail.directBlockedBitmex',
+  fxcm: 'connections.detail.directBlockedFxcm',
+  binance: 'connections.detail.directBlockedBinance',
+  deribit: 'connections.detail.directBlockedDeribit',
+  lmax: 'connections.detail.directBlockedLmax',
+  lmax_digital: 'connections.detail.directBlockedLmax',
+  interactive_brokers: 'connections.detail.directBlockedIb',
+  iqfeed: 'connections.detail.directBlockedIqfeed',
+  tradestation: 'connections.detail.directBlockedTradestation'
 }
 
 /** The subset of DIRECT_BLOCKED_VENUES whose locked-off toggle is REASSURING, not
@@ -159,7 +159,7 @@ export const DIRECT_LOCAL_VENUES = new Set<string>(['interactive_brokers', 'iqfe
  *    localStorage.setItem('nexow:oanda-direct', '1')   // on
  *    localStorage.removeItem('nexow:oanda-direct')     // off
  *  Exported for tests that guard the default-off (proxy) invariant. */
-export function connectorDirectEnabled(venue: DirectFlagKey): boolean {
+export function connectionDirectEnabled(venue: DirectFlagKey): boolean {
   if (!import.meta.client) return false
   try {
     return localStorage.getItem(directFlagStorageKey(venue)) === '1'

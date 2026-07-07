@@ -11,7 +11,7 @@ export {
   DIRECT_FLAG_KEYS,
   DIRECT_BLOCKED_VENUES,
   DIRECT_LOCAL_VENUES,
-  connectorDirectEnabled,
+  connectionDirectEnabled,
   directFlagStorageKey,
   type DirectFlagKey
 } from './providers'

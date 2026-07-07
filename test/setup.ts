@@ -1,7 +1,7 @@
 // Global test setup, loaded before every test file (see vitest.config.ts).
 
 // happy-dom / node have no IndexedDB; the persistence layer (app/utils/widgetDb,
-// connectorDb) talks to it via `idb`. Polyfill a real in-memory implementation
+// connectionDb) talks to it via `idb`. Polyfill a real in-memory implementation
 // so those modules work without mocking when a test exercises them directly.
 import 'fake-indexeddb/auto'
 

@@ -20,7 +20,7 @@ export function useAppShortcuts() {
     undo,
     redo
   } = useDashboards()
-  const { connectorsOpen } = useConnectorsPanel()
+  const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
   const { accountOpen } = useAccount()
@@ -54,7 +54,7 @@ export function useAppShortcuts() {
       const idx = activeIndex.value
       if (idx < dashboards.value.length - 1) goTo(idx + 1)
     },
-    'toggle-connectors': () => { connectorsOpen.value = !connectorsOpen.value },
+    'toggle-connectors': () => { connectionsOpen.value = !connectionsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
     'toggle-bots': () => { botsOpen.value = !botsOpen.value },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
@@ -95,7 +95,7 @@ export function useAppShortcuts() {
     // shortcut still closes/switches panels). Escape and digits are left for the
     // panel's own handling.
     const panelOpen =
-      connectorsOpen.value || libraryOpen.value || botsOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+      connectionsOpen.value || libraryOpen.value || botsOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
 
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)

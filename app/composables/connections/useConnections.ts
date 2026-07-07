@@ -27,7 +27,7 @@ export interface AddConnectionInput {
   label?: string
 }
 
-export function useConnectors() {
+export function useConnections() {
   // connectionId -> connection. Reactive and global.
   const connections = useState<Record<string, Connection>>('nexow:connections', () => ({}))
   const loaded = useState<boolean>('nexow:connections:loaded', () => false)

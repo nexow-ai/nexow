@@ -4,7 +4,7 @@ import { widgetTheme } from '~/widgets/theme'
 import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import type { WidgetLogEntry } from '~/widgets/db'
-import { useConnectors } from '~/composables/connections/useConnections'
+import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
@@ -21,7 +21,7 @@ const emit = defineEmits<{
   log: [WidgetLogEntry]
 }>()
 
-const { ensureLoaded } = useConnectors()
+const { ensureLoaded } = useConnections()
 onMounted(ensureLoaded)
 
 const colorMode = useColorMode()

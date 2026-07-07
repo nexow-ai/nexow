@@ -2,7 +2,7 @@
 //
 // For the CORS-friendly venues (OANDA, Alpaca, Alpha Vantage) the browser can
 // call the venue's API straight, skipping the Nitro proxy. The routing decision
-// is read synchronously on the hot request path by connectorDirectEnabled() in
+// is read synchronously on the hot request path by connectionDirectEnabled() in
 // ~/connections/providers/lib/direct.ts straight off localStorage; this composable
 // is the reactive MIRROR the UI binds to. Both build the same localStorage keys
 // through directFlagStorageKey() (`nexow:<key>-direct`), so a toggle here is picked
@@ -44,7 +44,7 @@ function hydrateFlags() {
   for (const k of FLAG_KEYS) _state.value[k] = localStorage.getItem(directFlagStorageKey(k)) === '1'
 }
 
-export function useConnectorDirect() {
+export function useConnectionDirect() {
   if (import.meta.client && !_initialized) {
     _initialized = true
     hydrateFlags()

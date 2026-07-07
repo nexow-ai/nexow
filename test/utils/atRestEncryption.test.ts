@@ -91,7 +91,7 @@ describe('settingsDb at-rest', () => {
   })
 })
 
-describe('connectorDb at-rest', () => {
+describe('connectionDb at-rest', () => {
   it('seals only credentials, keeps venueId indexable, round-trips, migrates legacy', async () => {
     await saveConnection(conn({ id: 'c-live', venueId: 'binance', credentials: { apiKey: 'AK-live', secret: 'S-live' } }))
 

@@ -23,11 +23,11 @@ import {
   validVenueTypesFor,
   type Capability
 } from '~/connections/connectionCatalog'
-import { useConnectors } from '~/composables/connections/useConnections'
-import { useConnectorsPanel } from '~/composables/connections/useConnectionsPanel'
+import { useConnections } from '~/composables/connections/useConnections'
+import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 
-const { ensureLoaded, connectionsForVenue } = useConnectors()
-const { selectedVenueId } = useConnectorsPanel()
+const { ensureLoaded, connectionsForVenue } = useConnections()
+const { selectedVenueId } = useConnectionsPanel()
 
 onMounted(ensureLoaded)
 
@@ -223,7 +223,7 @@ const venues = computed(() => {
           :class="CATALOG_FACET_COLORS.asset_class.dot"
           aria-hidden="true"
         />
-        {{ $t('connectors.catalog.assetClass') }}
+        {{ $t('connections.catalog.assetClass') }}
       </span>
       <div class="flex flex-wrap gap-1">
         <ConnectionsCatalogFacetHint
@@ -261,7 +261,7 @@ const venues = computed(() => {
           :class="CATALOG_FACET_COLORS.instrument_type.dot"
           aria-hidden="true"
         />
-        {{ $t('connectors.catalog.instrumentType') }}
+        {{ $t('connections.catalog.instrumentType') }}
       </span>
       <div class="flex flex-wrap gap-1">
         <ConnectionsCatalogFacetHint
@@ -305,7 +305,7 @@ const venues = computed(() => {
           :class="CATALOG_FACET_COLORS.venue_type.dot"
           aria-hidden="true"
         />
-        {{ $t('connectors.catalog.venueType') }}
+        {{ $t('connections.catalog.venueType') }}
       </span>
       <div class="flex flex-wrap gap-1">
         <ConnectionsCatalogFacetHint
@@ -349,7 +349,7 @@ const venues = computed(() => {
           :class="CATALOG_FACET_COLORS.capability.dot"
           aria-hidden="true"
         />
-        {{ $t('connectors.catalog.capability') }}
+        {{ $t('connections.catalog.capability') }}
       </span>
       <div class="flex flex-wrap gap-1">
         <ConnectionsCatalogFacetHint
@@ -395,14 +395,14 @@ const venues = computed(() => {
         @click="toggleConnectedOnly"
       >
         <UIcon name="i-lucide-plug" class="size-3 shrink-0" />
-        {{ $t('connectors.catalog.connectedOnly') }}
+        {{ $t('connections.catalog.connectedOnly') }}
       </button>
     </div>
 
     <div v-if="hasFilters" class="flex items-center justify-between px-0.5">
       <span class="text-[11px] text-dimmed">{{ venues.length }}</span>
       <button type="button" class="text-[11px] text-primary hover:underline" @click="clearFilters">
-        {{ $t('connectors.catalog.clearFilters') }}
+        {{ $t('connections.catalog.clearFilters') }}
       </button>
     </div>
 
@@ -424,7 +424,7 @@ const venues = computed(() => {
     </TransitionGroup>
     <Transition name="venue-empty">
       <p v-if="!venues.length" class="px-1 py-6 text-center text-xs text-dimmed">
-        {{ $t('connectors.catalog.noResults') }}
+        {{ $t('connections.catalog.noResults') }}
       </p>
     </Transition>
   </div>

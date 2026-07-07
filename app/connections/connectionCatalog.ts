@@ -155,37 +155,37 @@ export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon
 
 /** Per-capability label i18n key + badge classes, shared by the catalog UI. */
 export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: string }> = {
-  market_data: { labelKey: 'connectors.catalog.capabilities.market_data', class: 'bg-info/15 text-info' },
-  trading: { labelKey: 'connectors.catalog.capabilities.trading', class: 'bg-success/15 text-success' },
-  economic_data: { labelKey: 'connectors.catalog.capabilities.economic_data', class: 'bg-info/15 text-info' },
-  db_sql: { labelKey: 'connectors.catalog.capabilities.db_sql', class: 'bg-warning/15 text-warning' },
-  db_nosql: { labelKey: 'connectors.catalog.capabilities.db_nosql', class: 'bg-warning/15 text-warning' },
-  db_vector: { labelKey: 'connectors.catalog.capabilities.db_vector', class: 'bg-warning/15 text-warning' }
+  market_data: { labelKey: 'connections.catalog.capabilities.market_data', class: 'bg-info/15 text-info' },
+  trading: { labelKey: 'connections.catalog.capabilities.trading', class: 'bg-success/15 text-success' },
+  economic_data: { labelKey: 'connections.catalog.capabilities.economic_data', class: 'bg-info/15 text-info' },
+  db_sql: { labelKey: 'connections.catalog.capabilities.db_sql', class: 'bg-warning/15 text-warning' },
+  db_nosql: { labelKey: 'connections.catalog.capabilities.db_nosql', class: 'bg-warning/15 text-warning' },
+  db_vector: { labelKey: 'connections.catalog.capabilities.db_vector', class: 'bg-warning/15 text-warning' }
 }
 
 /** i18n keys for facet tooltip descriptions in the connections catalog UI. */
 export function capabilityDescriptionKey(cap: Capability): string {
-  return `connectors.catalog.descriptions.capabilities.${cap}`
+  return `connections.catalog.descriptions.capabilities.${cap}`
 }
 
 export function capabilityLabelKey(cap: Capability): string {
-  return `connectors.catalog.capabilities.${cap}`
+  return `connections.catalog.capabilities.${cap}`
 }
 
 export function assetClassDescriptionKey(id: string): string {
-  return `connectors.catalog.descriptions.assetClasses.${id}`
+  return `connections.catalog.descriptions.assetClasses.${id}`
 }
 
 export function instrumentTypeDescriptionKey(id: string): string {
-  return `connectors.catalog.descriptions.instrumentTypes.${id}`
+  return `connections.catalog.descriptions.instrumentTypes.${id}`
 }
 
 export function venueTypeDescriptionKey(id: string): string {
-  return `connectors.catalog.descriptions.venueTypes.${id}`
+  return `connections.catalog.descriptions.venueTypes.${id}`
 }
 
 export function venueTypeLabelKey(id: string): string {
-  return `connectors.catalog.venueTypes.${id}`
+  return `connections.catalog.venueTypes.${id}`
 }
 
 /** Infer db bucket from explicit dbType or connectivity hints. */

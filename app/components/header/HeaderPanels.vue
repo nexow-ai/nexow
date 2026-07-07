@@ -8,7 +8,7 @@
 // unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
 
-const { connectorsOpen } = useConnectorsPanel()
+const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
 const { botsOpen } = useBotsPanel()
 const { accountOpen } = useAccount()
@@ -39,8 +39,8 @@ function panelButton(id: string): PanelDesc | null {
         icon: 'i-lucide-plug',
         label: t('header.connectors'),
         kbds: kbdsFor('toggle-connectors'),
-        isOpen: () => connectorsOpen.value,
-        toggle: () => { connectorsOpen.value = !connectorsOpen.value }
+        isOpen: () => connectionsOpen.value,
+        toggle: () => { connectionsOpen.value = !connectionsOpen.value }
       }
     case 'library':
       return {

@@ -57,7 +57,7 @@ export interface WidgetLogEntry {
 const DB_NAME = 'nexow-widgets'
 // Schema timeline (all upgrades are additive so far; the upgrade() below branches
 // on oldVersion so the next structural change has a defined home — mirrors the
-// versioned migration connectorDb.ts already uses):
+// versioned migration connectionDb.ts already uses):
 //   v1-v5  created the widgets / logs / library / links / state / groups stores.
 //   v6     added sourceWidgetId + targetWidgetId indexes to the links store so
 //          cascade-delete and per-widget link lookups stop scanning the whole

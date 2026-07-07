@@ -1,5 +1,5 @@
 // IndexedDB persistence for app-level secrets (currently the user's own Anthropic
-// API key for "private mode"). Mirrors connectorDb.ts: secrets live here rather
+// API key for "private mode"). Mirrors connectionDb.ts: secrets live here rather
 // than in the localStorage dashboards blob, and never leave the browser except —
 // in private mode — going straight to api.anthropic.com.
 //

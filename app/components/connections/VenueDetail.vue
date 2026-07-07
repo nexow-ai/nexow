@@ -19,8 +19,8 @@ import {
 import type { ConnectionEnv, ConnectionScope } from '~/connections/connectionTypes'
 import { PROVIDERS } from '~/connections'
 import { loadDoc } from '~/connections/connectionDocs'
-import { useConnectors } from '~/composables/connections/useConnections'
-import { useConnectorDirect } from '~/composables/connections/useConnectionDirect'
+import { useConnections } from '~/composables/connections/useConnections'
+import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
 // from the selected venue — no per-venue reset logic needed here.
@@ -28,8 +28,8 @@ const props = defineProps<{ venue: CatalogVenue }>()
 defineEmits<{ back: [] }>()
 
 const { t } = useI18n()
-const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnectors()
-const { directStatus, directBlockedReason, isDirect, setDirect } = useConnectorDirect()
+const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnections()
+const { directStatus, directBlockedReason, isDirect, setDirect } = useConnectionDirect()
 
 // "Connect directly from the browser". CORS-friendly venues get a working toggle;
 // venues that can't go direct surface a DISABLED toggle with an explanation rather
@@ -74,9 +74,9 @@ const envItems = computed(() => environments.map((e) => ({ label: e.label, value
 const scopeItems = computed(() =>
   scopes.map((s) => ({
     label:
-      s === 'data' ? t('connectors.detail.scopeData')
-      : s === 'trading' ? t('connectors.detail.scopeTrading')
-      : t('connectors.detail.scopeBoth'),
+      s === 'data' ? t('connections.detail.scopeData')
+      : s === 'trading' ? t('connections.detail.scopeTrading')
+      : t('connections.detail.scopeBoth'),
     value: s
   }))
 )
@@ -88,7 +88,7 @@ function setDefaultAccount(connectionId: string, accountId: string) {
 
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
-    error.value = t('connectors.apiKeyRequired')
+    error.value = t('connections.apiKeyRequired')
     return
   }
   busy.value = true
@@ -127,7 +127,7 @@ async function onAdd() {
           size="xs"
           square
           class="absolute left-1.5 top-1.5 bg-default/80 backdrop-blur-sm"
-          :aria-label="$t('connectors.detail.close')"
+          :aria-label="$t('connections.detail.close')"
           @click="$emit('back')"
         />
       </div>
@@ -142,7 +142,7 @@ async function onAdd() {
       size="xs"
       square
       class="self-start"
-      :aria-label="$t('connectors.detail.close')"
+      :aria-label="$t('connections.detail.close')"
       @click="$emit('back')"
     />
 
@@ -172,7 +172,7 @@ async function onAdd() {
               target="_blank"
               rel="noopener noreferrer"
               class="inline-flex shrink-0 rounded p-0.5 text-dimmed transition hover:bg-elevated hover:text-highlighted"
-              :aria-label="venue.links.website.label || $t('connectors.detail.visitWebsite', { name: venue.name })"
+              :aria-label="venue.links.website.label || $t('connections.detail.visitWebsite', { name: venue.name })"
             >
               <UIcon name="i-lucide-external-link" class="size-3 mb-0.5" />
             </a>
@@ -267,7 +267,7 @@ async function onAdd() {
     <template v-if="!venue.available">
       <div class="flex items-center gap-1.5 rounded-md bg-elevated px-2 py-1.5 text-xs text-muted">
         <UIcon name="i-lucide-clock" class="size-3.5" />
-        {{ $t('connectors.detail.comingSoon') }}
+        {{ $t('connections.detail.comingSoon') }}
       </div>
     </template>
 
@@ -278,7 +278,7 @@ async function onAdd() {
         class="flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-1.5 text-xs text-success"
       >
         <UIcon name="i-lucide-check" class="size-3.5 shrink-0" />
-        {{ $t('connectors.detail.publicNoKey') }}
+        {{ $t('connections.detail.publicNoKey') }}
       </div>
 
       <!-- Venues that collect credentials show the connect/manage UI. For a
@@ -288,10 +288,10 @@ async function onAdd() {
       <!-- Existing accounts -->
       <div class="flex flex-col gap-1.5">
         <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-          {{ $t('connectors.detail.yourConnections') }}
+          {{ $t('connections.detail.yourConnections') }}
         </span>
         <p v-if="!venueConnections.length" class="px-0.5 text-[11px] text-dimmed">
-          {{ $t('connectors.detail.noConnections') }}
+          {{ $t('connections.detail.noConnections') }}
         </p>
         <div
           v-for="(c, i) in venueConnections"
@@ -307,7 +307,7 @@ async function onAdd() {
                 :class="c.environment === 'live' ? 'bg-warning/15 text-warning' : 'bg-elevated text-muted'"
               >{{ c.environment }}</span>
               <span v-if="i === 0" class="rounded bg-primary/15 px-1 py-0.5 text-[9px] text-primary">
-                {{ $t('connectors.detail.default') }}
+                {{ $t('connections.detail.default') }}
               </span>
             </div>
             <!-- Accounts this credential reaches. >1 -> click to set the default. -->
@@ -319,7 +319,7 @@ async function onAdd() {
                 class="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left"
                 :class="c.accounts.length > 1 ? 'hover:bg-elevated' : 'cursor-default'"
                 :disabled="c.accounts.length <= 1"
-                :title="c.accounts.length > 1 ? $t('connectors.detail.setDefaultAccount') : undefined"
+                :title="c.accounts.length > 1 ? $t('connections.detail.setDefaultAccount') : undefined"
                 @click="setDefaultAccount(c.id, a.id)"
               >
                 <UIcon
@@ -339,7 +339,7 @@ async function onAdd() {
             variant="ghost"
             size="xs"
             square
-            :aria-label="$t('connectors.detail.remove')"
+            :aria-label="$t('connections.detail.remove')"
             @click="removeConnection(c.id)"
           />
         </div>
@@ -347,7 +347,7 @@ async function onAdd() {
 
       <!-- Add connection form -->
       <div class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
-        <span class="text-[11px] font-medium text-muted">{{ $t('connectors.detail.addConnection') }}</span>
+        <span class="text-[11px] font-medium text-muted">{{ $t('connections.detail.addConnection') }}</span>
         <template v-for="f in fields" :key="f.key">
           <USelect
             v-if="f.type === 'select'"
@@ -394,13 +394,13 @@ async function onAdd() {
         />
         <UInput
           v-model="label"
-          :placeholder="$t('connectors.detail.labelPlaceholder')"
+          :placeholder="$t('connections.detail.labelPlaceholder')"
           size="xs"
           class="w-full"
         />
 
         <UButton
-          :label="$t('connectors.detail.addConnection')"
+          :label="$t('connections.detail.addConnection')"
           icon="i-lucide-plus"
           color="primary"
           size="xs"
@@ -430,13 +430,13 @@ async function onAdd() {
           <span class="flex items-center gap-1 text-[11px] font-medium text-muted">
             <UIcon v-if="direct === 'local'" name="i-lucide-shield-check" class="size-3 text-success" />
             <UIcon v-else-if="direct === 'blocked'" name="i-lucide-shield-alert" class="size-3 text-warning" />
-            {{ $t(direct === 'local' ? 'connectors.detail.directLocalTitle' : 'connectors.detail.directTitle') }}
+            {{ $t(direct === 'local' ? 'connections.detail.directLocalTitle' : 'connections.detail.directTitle') }}
           </span>
           <p
             class="mt-0.5 text-[11px]"
             :class="direct === 'local' ? 'text-success' : direct === 'blocked' ? 'text-warning' : 'text-dimmed'"
           >
-            {{ directLocked && directBlockedKey ? $t(directBlockedKey) : $t('connectors.detail.directHint') }}
+            {{ directLocked && directBlockedKey ? $t(directBlockedKey) : $t('connections.detail.directHint') }}
           </p>
         </div>
         <!-- A 'local' venue (e.g. Interactive Brokers) is already as private as it
@@ -448,7 +448,7 @@ async function onAdd() {
           :model-value="directLocked ? false : directConnect"
           :disabled="directLocked"
           size="sm"
-          :aria-label="$t('connectors.detail.directTitle')"
+          :aria-label="$t('connections.detail.directTitle')"
           @update:model-value="(on: boolean) => { if (!directLocked) directConnect = on }"
         />
       </div>
@@ -459,7 +459,7 @@ async function onAdd() {
     <div v-if="docText || venue.links?.officialDocs" class="border-t border-default pt-2">
       <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-0.5">
         <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">
-          {{ $t('connectors.detail.documentation') }}
+          {{ $t('connections.detail.documentation') }}
         </span>
         <a
           v-if="venue.links?.officialDocs"
@@ -474,7 +474,7 @@ async function onAdd() {
       </div>
       <ConnectionsMarkdownView v-if="docText" :source="docText" class="mt-1" />
       <p v-else-if="!venue.links?.officialDocs" class="mt-1 px-0.5 text-[11px] text-dimmed">
-        {{ $t('connectors.detail.noDocs') }}
+        {{ $t('connections.detail.noDocs') }}
       </p>
     </div>
   </div>

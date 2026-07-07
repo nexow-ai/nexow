@@ -116,11 +116,11 @@ const traitIcons = computed(() => {
         <span
           v-if="venue.beta"
           class="mb-0.5 shrink-0 rounded bg-warning/15 px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-warning"
-        >{{ $t('connectors.catalog.beta') }}</span>
+        >{{ $t('connections.catalog.beta') }}</span>
         <span
           v-else-if="!venue.available"
           class="mb-0.5 shrink-0 rounded bg-elevated px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-dimmed"
-        >{{ $t('connectors.catalog.comingSoon') }}</span>
+        >{{ $t('connections.catalog.comingSoon') }}</span>
         <UTooltip
           v-if="connectionCount > 0"
           :content="{ side: 'top' }"
@@ -133,7 +133,7 @@ const traitIcons = computed(() => {
           <template #content>
             <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
               <UIcon name="i-lucide-plug" class="size-3.5 shrink-0" />
-              <span>{{ $t('connectors.catalog.accounts', { count: connectionCount }, connectionCount) }}</span>
+              <span>{{ $t('connections.catalog.accounts', { count: connectionCount }, connectionCount) }}</span>
             </span>
           </template>
         </UTooltip>

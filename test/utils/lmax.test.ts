@@ -152,8 +152,8 @@ describe('LMAX provider adapters', () => {
     // sign with the secret server-side, so neither venue is a working direct flag.
     expect(DIRECT_FLAG_KEYS).not.toHaveProperty('lmax')
     expect(DIRECT_FLAG_KEYS).not.toHaveProperty('lmax_digital')
-    expect(DIRECT_BLOCKED_VENUES.lmax).toBe('connectors.detail.directBlockedLmax')
-    expect(DIRECT_BLOCKED_VENUES.lmax_digital).toBe('connectors.detail.directBlockedLmax')
+    expect(DIRECT_BLOCKED_VENUES.lmax).toBe('connections.detail.directBlockedLmax')
+    expect(DIRECT_BLOCKED_VENUES.lmax_digital).toBe('connections.detail.directBlockedLmax')
   })
 })
 

@@ -4,7 +4,7 @@
 // default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA / Alpaca / Alpha
-// Vantage / Intrinio / Polygon (see ./lib/direct and connectorDirectEnabled /
+// Vantage / Intrinio / Polygon (see ./lib/direct and connectionDirectEnabled /
 // nexow:te-direct): Trading Economics reflects the request Origin in its
 // Access-Control-Allow-Origin header and every call is a plain GET with the key as
 // a `c` query param and NO custom headers, so it's a "simple" CORS request with no
@@ -18,7 +18,7 @@
 import type { Candle, DataParams } from '~/connections/contract'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
-import { connectorDirectEnabled } from './lib/direct'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const TE_BASE_URL = 'https://api.tradingeconomics.com'
@@ -124,7 +124,7 @@ async function teFetch(
   path: string,
   params: Record<string, string> = {}
 ): Promise<unknown> {
-  if (connectorDirectEnabled('te')) {
+  if (connectionDirectEnabled('te')) {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) if (k !== 'c') qs.set(k, v)
     qs.set('c', apiKey)

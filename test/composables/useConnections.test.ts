@@ -19,13 +19,13 @@ vi.mock('~/connections/connectionDocs', () => ({
   listDocs: vi.fn(() => [])
 }))
 
-import { useConnectors } from '~/composables/connections/useConnections'
+import { useConnections } from '~/composables/connections/useConnections'
 import { saveConnection, deleteConnectionById } from '~/connections/connectionDb'
 
-describe('useConnectors', () => {
+describe('useConnections', () => {
   beforeEach(() => {
     // Reset the shared (useState) connection map between tests.
-    useConnectors().connections.value = {}
+    useConnections().connections.value = {}
     vi.clearAllMocks()
     // Binance's validate() probes the proxy via $fetch; resolve it so account
     // discovery succeeds without a server. Each market verify returns {}.
@@ -33,7 +33,7 @@ describe('useConnectors', () => {
   })
 
   it('addConnection stores a connection and persists it', async () => {
-    const { addConnection, connectionsForVenue, isVenueConnected } = useConnectors()
+    const { addConnection, connectionsForVenue, isVenueConnected } = useConnections()
     const c = await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'A' })
 
     expect(c.venueId).toBe('binance')
@@ -43,7 +43,7 @@ describe('useConnectors', () => {
   })
 
   it('supports multiple accounts per venue and resolves by id / account / default', async () => {
-    const { addConnection, connectionsForVenue, defaultConnectionForVenue, runtimeConnFor } = useConnectors()
+    const { addConnection, connectionsForVenue, defaultConnectionForVenue, runtimeConnFor } = useConnections()
     const a = await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'first' })
     const b = await addConnection('binance', { credentials: { apiKey: 'k2', secret: 's2' }, label: 'second' })
 
@@ -57,7 +57,7 @@ describe('useConnectors', () => {
   })
 
   it('discovers Binance spot + usdm markets as accounts and routes by market', async () => {
-    const { addConnection, runtimeConnFor } = useConnectors()
+    const { addConnection, runtimeConnFor } = useConnections()
     const c = await addConnection('binance', {
       credentials: { apiKey: 'spotK', secret: 'spotS', futuresApiKey: 'futK', futuresSecret: 'futS' },
       environment: 'demo',
@@ -80,7 +80,7 @@ describe('useConnectors', () => {
   })
 
   it('resolves a specific account within a single multi-account connection', () => {
-    const { connections, runtimeConnFor } = useConnectors()
+    const { connections, runtimeConnFor } = useConnections()
     // One connection (one token) reaching two OANDA sub-accounts.
     connections.value = {
       x: {
@@ -109,7 +109,7 @@ describe('useConnectors', () => {
   })
 
   it('removeConnection drops it from state and persistence', async () => {
-    const { addConnection, removeConnection, connectionsForVenue } = useConnectors()
+    const { addConnection, removeConnection, connectionsForVenue } = useConnections()
     const c = await addConnection('binance', { credentials: { apiKey: 'k', secret: 's' } })
 
     await removeConnection(c.id)
@@ -119,12 +119,12 @@ describe('useConnectors', () => {
   })
 
   it('addConnection rejects a venue with no registry adapter', async () => {
-    const { addConnection } = useConnectors()
+    const { addConnection } = useConnections()
     await expect(addConnection('nope', { credentials: {} })).rejects.toThrow(/not available/)
   })
 
   it('providerInfo marks keyless venues connected and key-required ones not', () => {
-    const { providerInfo } = useConnectors()
+    const { providerInfo } = useConnections()
     const info = providerInfo()
     // Keyless providers (binance) are always usable.
     expect(info.find((p) => p.id === 'binance')?.connected).toBe(true)

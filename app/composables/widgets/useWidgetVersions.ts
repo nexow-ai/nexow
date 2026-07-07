@@ -15,7 +15,7 @@ import { recordUsage } from '~/composables/account/useUsage'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'
 import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
-import { useConnectors } from '~/composables/connections/useConnections'
+import { useConnections } from '~/composables/connections/useConnections'
 import {
   addVersion,
   getWidgetRecord,
@@ -66,7 +66,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // started here keeps streaming into whatever panel instance is mounted next.
   const { generate: generateCode, generateTitle, generating, streamedCode, error, abort } = useWidgetAI(widgetId())
   const { revision } = useWidgetGeneration(widgetId())
-  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnectors()
+  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
   // For stamping usage events with what actually ran (model + who paid).
   const { mode, model } = useApiKey()
 

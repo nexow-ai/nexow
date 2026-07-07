@@ -32,7 +32,7 @@ type StoredConnection = Omit<Connection, 'credentials'> & {
   credentials: SealedValue | Record<string, string>
 }
 
-interface ConnectorDBSchema extends DBSchema {
+interface ConnectionDBSchema extends DBSchema {
   connections: {
     key: string
     value: StoredConnection
@@ -97,14 +97,14 @@ function migrateLegacy(old: LegacyConnection): Connection {
   }
 }
 
-let dbPromise: Promise<IDBPDatabase<ConnectorDBSchema>> | null = null
+let dbPromise: Promise<IDBPDatabase<ConnectionDBSchema>> | null = null
 
-function db(): Promise<IDBPDatabase<ConnectorDBSchema>> {
+function db(): Promise<IDBPDatabase<ConnectionDBSchema>> {
   if (!import.meta.client) {
-    return Promise.reject(new Error('connectorDb is client-only'))
+    return Promise.reject(new Error('connectionDb is client-only'))
   }
   if (!dbPromise) {
-    dbPromise = openDB<ConnectorDBSchema>(DB_NAME, DB_VERSION, {
+    dbPromise = openDB<ConnectionDBSchema>(DB_NAME, DB_VERSION, {
       async upgrade(database, oldVersion, _newVersion, tx) {
         // Fresh install — create the v2 store directly.
         if (oldVersion < 1) {
@@ -128,7 +128,7 @@ function db(): Promise<IDBPDatabase<ConnectorDBSchema>> {
       // See widgetDb.getDb: keep a future version bump from deadlocking against a
       // stale tab, and don't cache a failed open for the tab's lifetime.
       blocked() {
-        console.warn('[nexow] connectorDb upgrade is blocked by another open Nexow tab — close it to continue.')
+        console.warn('[nexow] connectionDb upgrade is blocked by another open Nexow tab — close it to continue.')
       },
       blocking() {
         void dbPromise?.then((d) => d.close()).catch(() => {})

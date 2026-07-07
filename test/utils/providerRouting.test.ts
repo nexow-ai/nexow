@@ -1,6 +1,6 @@
 // SCALABILITY_BACKLOG #45 — the highest-value slice: drive the real provider
 // adapters (via the exported PROVIDERS registry) and assert the direct/proxy
-// ROUTING SWITCH end-to-end, not just the flag read (connectorDirect.test.ts covers
+// ROUTING SWITCH end-to-end, not just the flag read (connectionDirect.test.ts covers
 // the read). This guards the BYOK key-leak seam directly:
 //   • flag OFF (default) → the call posts to our own /api/connections/* proxy and the
 //     raw key/secret NEVER travels to a third-party host.
@@ -11,7 +11,7 @@
 //
 // Runs in the default `nuxt` environment so `import.meta.client` is true (the flag
 // short-circuits to false on the server), localStorage (happy-dom) exists, and
-// `$fetch` is a stubbable global — mirroring useConnectors.test.ts / connectorDirect.
+// `$fetch` is a stubbable global — mirroring useConnections.test.ts / connectionDirect.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { PROVIDERS, directFlagStorageKey } from '~/connections'
 

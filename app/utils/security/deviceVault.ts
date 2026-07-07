@@ -1,5 +1,5 @@
 // Encrypt-at-rest for the two client-side secret stores: the BYOK Anthropic key
-// (settingsDb) and connector credentials (connectorDb). Values are sealed with a
+// (settingsDb) and connector credentials (connectionDb). Values are sealed with a
 // per-device AES-GCM key generated in-browser and persisted as a NON-EXTRACTABLE
 // CryptoKey — script can ask it to encrypt/decrypt, but WebCrypto never lets the
 // raw bytes back out, so the key can't be lifted off disk or exfiltrated even by

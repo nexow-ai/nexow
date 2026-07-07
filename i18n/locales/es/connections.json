@@ -1,5 +1,5 @@
 {
-  "connectors": {
+  "connections": {
     "title": "Conectores",
     "close": "Cerrar conectores",
     "dataProviders": "Proveedores de datos",

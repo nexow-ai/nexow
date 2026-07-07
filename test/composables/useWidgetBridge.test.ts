@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/widgets/theme'
 
-// The bridge resolves data requests through useConnectors; stub it so the tests
+// The bridge resolves data requests through useConnections; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
 // runtimeConnFor returns a dummy connection so resolve() doesn't reject a keyed
 // provider before a subscribe reaches the hub.
 vi.mock('~/composables/connections/useConnections', () => ({
-  useConnectors: () => ({
+  useConnections: () => ({
     connections: { value: {} },
     runtimeConnFor: () => ({ providerId: 'binance', apiKey: 'k' })
   })
