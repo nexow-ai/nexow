@@ -85,6 +85,7 @@
       "emailLabel": "Correo",
       "emailPlaceholder": "tu{'@'}ejemplo.com",
       "continue": "Continuar",
+      "securityHint": "Seguridad SOC · cifrado · privacidad primero",
       "or": "o",
       "google": "Google",
       "lastUsed": "Último uso",

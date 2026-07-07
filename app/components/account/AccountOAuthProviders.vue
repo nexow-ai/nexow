@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
+import { oauthShortcutKey, type OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
 
 const props = withDefaults(defineProps<{
   enabled?: OAuthProviderId[]
@@ -17,12 +17,13 @@ const { lastUsed } = useLastOAuthProvider()
 interface ProviderDef {
   id: OAuthProviderId
   icon: string
+  shortcutKey: string
 }
 
 const ALL: ProviderDef[] = [
-  { id: 'google', icon: 'google' },
-  { id: 'apple', icon: 'i-simple-icons-apple' },
-  { id: 'github', icon: 'i-simple-icons-github' }
+  { id: 'google', icon: 'google', shortcutKey: oauthShortcutKey('google') },
+  { id: 'apple', icon: 'i-simple-icons-apple', shortcutKey: oauthShortcutKey('apple') },
+  { id: 'github', icon: 'i-simple-icons-github', shortcutKey: oauthShortcutKey('github') }
 ]
 
 const providers = computed(() => {
@@ -44,7 +45,7 @@ const providers = computed(() => {
       v-for="p in providers"
       :key="p.id"
       type="button"
-      class="relative flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-default bg-default px-2 py-2.5 text-sm text-highlighted transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-60"
+      class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg border border-default bg-default px-2 py-2.5 text-sm text-highlighted transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-60"
       :disabled="loading"
       :aria-label="$t(`account.auth.providers.${p.id}`)"
       @click="emit('select', p.id)"
@@ -56,10 +57,16 @@ const providers = computed(() => {
         {{ $t('account.auth.lastUsed') }}
       </span>
 
-      <AccountGoogleIcon v-if="p.icon === 'google'" />
-      <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
+      <span class="flex min-w-0 items-center justify-center gap-2">
+        <AccountGoogleIcon v-if="p.icon === 'google'" />
+        <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
+        <span class="truncate">{{ $t(`account.auth.providers.${p.id}`) }}</span>
+      </span>
 
-      <span class="truncate">{{ $t(`account.auth.providers.${p.id}`) }}</span>
+      <span class="flex items-center gap-0.5">
+        <UKbd value="meta" size="sm" />
+        <UKbd :value="p.shortcutKey" size="sm" />
+      </span>
 
       <UIcon
         v-if="loading && loadingProvider === p.id"

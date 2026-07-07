@@ -13,7 +13,7 @@
 import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, suggestUsername, type UsernameStatus } from '~/composables/account/useUsername'
 import { matchesEvent } from '~/composables/shortcuts/useShortcutConfig'
-import { isOAuthProviderId, type OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
+import { isOAuthProviderId, OAUTH_PROVIDER_SHORTCUTS, type OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
 import type { AuthStep } from '~/composables/account/useAuthModal'
 
 const { t } = useI18n()
@@ -294,9 +294,14 @@ function onAuthKeyDown(e: KeyboardEvent) {
     return
   }
 
-  if ((step.value === 'email' || step.value === 'google-only') && matchesEvent('meta_g', e)) {
+  if (step.value !== 'email' && step.value !== 'google-only') return
+
+  for (const [provider, combo] of Object.entries(OAUTH_PROVIDER_SHORTCUTS) as [OAuthProviderId, string][]) {
+    if (!matchesEvent(combo, e)) continue
+    if (step.value === 'google-only' && !registeredOAuthProviders.value.includes(provider)) continue
     e.preventDefault()
-    onOAuth('google')
+    onOAuth(provider)
+    return
   }
 }
 
@@ -376,6 +381,7 @@ onBeforeUnmount(() => {
                       leading-icon="i-lucide-mail"
                       :placeholder="$t('account.auth.emailPlaceholder')"
                       size="md"
+                      :ui="{ base: 'rounded-full' }"
                       class="min-w-0 flex-1"
                     />
                     <UButton
@@ -528,7 +534,7 @@ onBeforeUnmount(() => {
           <!-- Reassurance at the bottom of account-creation flows. -->
           <p v-if="showReassure" class="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-dimmed">
             <UIcon name="i-lucide-shield-check" class="size-3.5" />
-            {{ $t('account.benefits.ctaHint') }}
+            {{ $t('account.auth.securityHint') }}
           </p>
         </form>
       </section>
@@ -570,16 +576,15 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: 9999px;
   color: var(--ui-text-dimmed);
-  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
-  border: 1px solid color-mix(in oklch, var(--ui-border) 60%, transparent);
-  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
+  background: transparent;
+  border: none;
+  transition: color 0.2s, background-color 0.2s;
 }
 .close:hover {
   color: var(--ui-text-highlighted);
-  background: var(--ui-bg-elevated);
-  border-color: color-mix(in oklch, var(--ui-border) 90%, transparent);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 20%, transparent);
 }
 .close:focus-visible {
   outline: 2px solid var(--a);
