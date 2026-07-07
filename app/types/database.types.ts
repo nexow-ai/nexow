@@ -80,6 +80,180 @@ export interface Database {
         }
         Relationships: []
       }
+      bots: {
+        Row: {
+          id: string
+          user_id: string
+          title: string
+          kind: string
+          spec: Json
+          code: string | null
+          versions: Json
+          active_version: string | null
+          trigger_type: string
+          schedule: string
+          enabled: boolean
+          delivery: string
+          state: Json
+          last_run_at: string | null
+          last_status: string | null
+          last_error: string | null
+          next_run_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          title?: string
+          kind?: string
+          spec?: Json
+          code?: string | null
+          versions?: Json
+          active_version?: string | null
+          trigger_type?: string
+          schedule?: string
+          enabled?: boolean
+          delivery?: string
+          state?: Json
+          last_run_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          next_run_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          title?: string
+          kind?: string
+          spec?: Json
+          code?: string | null
+          versions?: Json
+          active_version?: string | null
+          trigger_type?: string
+          schedule?: string
+          enabled?: boolean
+          delivery?: string
+          state?: Json
+          last_run_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          next_run_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bot_runs: {
+        Row: {
+          id: string
+          bot_id: string
+          user_id: string
+          started_at: string
+          finished_at: string | null
+          status: string
+          duration_ms: number | null
+          logs: Json
+          usage: Json | null
+          error: string | null
+        }
+        Insert: {
+          id?: string
+          bot_id: string
+          user_id: string
+          started_at?: string
+          finished_at?: string | null
+          status?: string
+          duration_ms?: number | null
+          logs?: Json
+          usage?: Json | null
+          error?: string | null
+        }
+        Update: {
+          id?: string
+          bot_id?: string
+          user_id?: string
+          started_at?: string
+          finished_at?: string | null
+          status?: string
+          duration_ms?: number | null
+          logs?: Json
+          usage?: Json | null
+          error?: string | null
+        }
+        Relationships: []
+      }
+      bot_signals: {
+        Row: {
+          id: string
+          bot_id: string
+          user_id: string
+          topic: string
+          payload: Json
+          delivery: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          bot_id: string
+          user_id: string
+          topic: string
+          payload?: Json
+          delivery?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          bot_id?: string
+          user_id?: string
+          topic?: string
+          payload?: Json
+          delivery?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      bot_connections: {
+        Row: {
+          id: string
+          user_id: string
+          provider_id: string
+          label: string
+          environment: string | null
+          account_id: string | null
+          meta: Json
+          secret_ciphertext: string
+          secret_iv: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          provider_id: string
+          label?: string
+          environment?: string | null
+          account_id?: string | null
+          meta?: Json
+          secret_ciphertext: string
+          secret_iv: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          provider_id?: string
+          label?: string
+          environment?: string | null
+          account_id?: string | null
+          meta?: Json
+          secret_ciphertext?: string
+          secret_iv?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
