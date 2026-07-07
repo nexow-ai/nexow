@@ -189,23 +189,28 @@ export function useCopilot() {
 
   // ---- Widget context-menu entry points ----
 
+  /** Stage an already-rasterized PNG (opens the panel + toasts). Shared by the
+   *  widget and group image sends. */
+  function stageImage(opts: { dataUrl: string, title?: string, fallback?: string }) {
+    open()
+    addAttachment({
+      id: uid(),
+      kind: 'image',
+      name: `${slug(opts.title, opts.fallback ?? 'widget')}.png`,
+      mediaType: 'image/png',
+      url: opts.dataUrl,
+      size: Math.round((opts.dataUrl.length * 3) / 4),
+      source: opts.title
+    })
+    notify({ level: 'success', title: t('copilot.attachedImage', { name: opts.title || t('copilot.widget') }) })
+  }
+
   /** "Send image to Copilot": rasterize the widget and stage it as an attachment. */
   async function sendWidgetImage(widget: { id: string, title?: string }) {
     open()
     try {
-      const { dataUrl, width, height } = await capture.snapshotWidget({ id: widget.id })
-      addAttachment({
-        id: uid(),
-        kind: 'image',
-        name: `${slug(widget.title, 'widget')}.png`,
-        mediaType: 'image/png',
-        url: dataUrl,
-        size: Math.round((dataUrl.length * 3) / 4),
-        source: widget.title
-      })
-      notify({ level: 'success', title: t('copilot.attachedImage', { name: widget.title || t('copilot.widget') }) })
-      void width
-      void height
+      const { dataUrl } = await capture.snapshotWidget({ id: widget.id })
+      stageImage({ dataUrl, title: widget.title })
     }
     catch {
       notify({ level: 'error', title: t('copilot.sendError') })
@@ -252,6 +257,7 @@ export function useCopilot() {
     stop,
     regenerate,
     clearConversation,
+    stageImage,
     sendWidgetImage,
     sendWidgetData
   }

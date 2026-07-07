@@ -8,7 +8,7 @@
 //
 // The <aside> shell (width-collapse "drawer", resize handle, overlay/push tinting)
 // mirrors BotsPanel so Copilot behaves like every other panel.
-import type { CopilotMessage, CopilotPart } from '~/composables/copilot/useCopilot'
+import type { CopilotPart } from '~/composables/copilot/useCopilot'
 import { notify } from '~/utils/notify'
 
 const { copilotOpen } = useCopilotPanel()
@@ -43,9 +43,10 @@ async function onFilesPicked(e: Event) {
   el.value = '' // reset so the same file can be re-selected
 }
 
-// Copy an assistant reply's text to the clipboard.
-async function copyMessage(_e: MouseEvent, message: CopilotMessage) {
-  const text = (message.parts as CopilotPart[])
+// Copy an assistant reply's text to the clipboard. `message` is the UIMessage-shaped
+// object from ChatMessages (typed loosely here — our parts are a superset).
+async function copyMessage(_e: MouseEvent, message: any) {
+  const text = ((message?.parts ?? []) as CopilotPart[])
     .filter((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')
     .map(p => p.text)
     .join('\n\n')

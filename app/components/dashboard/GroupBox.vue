@@ -136,6 +136,29 @@ async function downloadImage() {
   }
 }
 
+// "Send image to Copilot": same capture as Download image (active tab, or the whole
+// Group/Mosaic composited), forwarded into the Copilot chat instead of downloaded.
+const copilot = useCopilot()
+async function sendImageToCopilot() {
+  try {
+    if (props.group.layout === 'tabs') {
+      const m = activeMember.value
+      if (!m) throw new Error('No active tab')
+      const shot = await capture.snapshotWidget({ id: m.id })
+      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title || m.title, fallback: 'group' })
+    } else {
+      if (!bodyEl.value) throw new Error('Group body not mounted')
+      const shot = await capture.snapshotComposite({
+        container: bodyEl.value,
+        memberIds: props.members.map((m) => m.id)
+      })
+      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title, fallback: 'group' })
+    }
+  } catch {
+    notify({ level: 'error', title: t('copilot.sendError') })
+  }
+}
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
@@ -165,6 +188,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       icon: 'i-lucide-image-down',
       disabled: allPrompt.value,
       onSelect: downloadImage
+    },
+    {
+      label: t('widget.sendImageToCopilot'),
+      icon: 'i-lucide-brain',
+      disabled: allPrompt.value,
+      onSelect: sendImageToCopilot
     }
   ]
   // A locked group is read-only: no prompt editing, layout changes or ungrouping.
