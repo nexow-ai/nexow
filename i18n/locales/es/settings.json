@@ -131,6 +131,7 @@
         "toggle-lock": "Bloquear / desbloquear panel",
         "add-widget": "Añadir widget",
         "toggle-edit": "Alternar editor de prompts",
+        "toggle-widget-lock": "Bloquear / desbloquear widget",
         "toggle-maximize": "Maximizar / restaurar",
         "toggle-header": "Alternar cabecera",
         "remove-widget": "Eliminar widget",

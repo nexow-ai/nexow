@@ -15,6 +15,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 
   { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
   { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
+  { id: 'toggle-widget-lock', label: 'Lock / unlock widget', group: 'Widgets', defaultCombo: 'alt_l' },
   { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'f' },
   { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'h' },
   { id: 'remove-widget', label: 'Remove widget', group: 'Widgets', defaultCombo: 'backspace' },

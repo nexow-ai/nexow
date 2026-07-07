@@ -17,15 +17,17 @@ const props = withDefaults(
   defineProps<{
     widget: Widget
     isLocked?: boolean
+    dashboardLocked?: boolean
     maximized?: boolean
     siblings?: Widget[]
   }>(),
-  { isLocked: false, maximized: false, siblings: () => [] }
+  { isLocked: false, dashboardLocked: false, maximized: false, siblings: () => [] }
 )
 
 const emit = defineEmits<{
   update: [patch: Partial<Widget>]
   toggleHeader: []
+  toggleLock: []
   remove: []
   requestMaximize: []
   contextmenu: [{ x: number; y: number }]
@@ -125,6 +127,9 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
   switch (action) {
     case 'toggle-edit':
       if (!props.isLocked) view.toggle(props.widget.id)
+      break
+    case 'toggle-lock':
+      if (!props.dashboardLocked) emit('toggleLock')
       break
     case 'toggle-maximize':
       emit('requestMaximize')

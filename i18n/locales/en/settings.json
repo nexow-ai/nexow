@@ -131,6 +131,7 @@
         "toggle-lock": "Lock / unlock dashboard",
         "add-widget": "Add widget",
         "toggle-edit": "Toggle prompt editor",
+        "toggle-widget-lock": "Lock / unlock widget",
         "toggle-maximize": "Maximize / restore",
         "toggle-header": "Toggle header",
         "remove-widget": "Remove widget",

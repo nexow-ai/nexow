@@ -1,4 +1,4 @@
-export type WidgetAction = 'toggle-edit' | 'toggle-maximize' | 'toggle-header' | 'remove'
+export type WidgetAction = 'toggle-edit' | 'toggle-lock' | 'toggle-maximize' | 'toggle-header' | 'remove'
 
 type ActionHandler = (action: WidgetAction) => void
 

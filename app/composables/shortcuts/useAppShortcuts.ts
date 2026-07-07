@@ -41,6 +41,7 @@ export function useAppShortcuts() {
     'toggle-lock': () => toggleLock(),
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
+    'toggle-widget-lock': () => dispatchAction('toggle-lock'),
     'toggle-maximize': () => dispatchAction('toggle-maximize'),
     'toggle-header': () => dispatchAction('toggle-header'),
     'remove-widget': () => dispatchAction('remove'),
