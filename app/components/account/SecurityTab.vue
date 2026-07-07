@@ -2,6 +2,7 @@
 // Account → Security. Signed out: a prompt to sign in. Signed in: account email,
 // change/set password, sign out, and the cloud-sync controls.
 import { notify } from '~/utils/notify'
+import { wipeLocalData } from '~/backup'
 
 const { t } = useI18n()
 const auth = useAuth()
@@ -43,11 +44,38 @@ const secretsConfirm = computed(() =>
       }
 )
 
-async function signOut() {
+// Sign-out routes through a choice modal: keep this device's data (safe default) or
+// erase it (shared/public computer). A plain sign-out never wipes on its own.
+const signOutOpen = ref(false)
+
+function requestSignOut() {
+  signOutOpen.value = true
+}
+
+/** Keep local data — just drop the session. */
+async function signOutKeep() {
   signingOut.value = true
-  await auth.signOut()
-  signingOut.value = false
-  notify({ level: 'success', title: t('account.security.signOut') })
+  try {
+    await auth.signOut()
+    signOutOpen.value = false
+    notify({ level: 'success', title: t('account.security.signOut') })
+  } finally {
+    signingOut.value = false
+  }
+}
+
+/** Remove this device's data — sign out, wipe all local Nexow state, then reload so
+ *  the app boots pristine. Cloud data (if the user synced) is untouched. */
+async function signOutClear() {
+  signingOut.value = true
+  try {
+    await auth.signOut()
+    await wipeLocalData()
+    if (import.meta.client) window.location.reload()
+  } catch (e) {
+    signingOut.value = false
+    notify({ level: 'error', title: t('account.security.signOut'), description: e instanceof Error ? e.message : String(e) })
+  }
 }
 
 const lastSyncedLabel = computed(() => {
@@ -89,7 +117,7 @@ const lastSyncedLabel = computed(() => {
           variant="subtle"
           size="xs"
           :loading="signingOut"
-          @click="signOut"
+          @click="requestSignOut"
         />
       </div>
     </section>
@@ -144,6 +172,14 @@ const lastSyncedLabel = computed(() => {
       :confirm-icon="secretsConfirm.confirmIcon"
       :cancel-label="$t('account.security.sync.secretsConfirm.cancel')"
       @confirm="confirmSecretsToggle"
+    />
+
+    <!-- Sign out: keep or remove this device's local data -->
+    <AccountSignOutModal
+      v-model:open="signOutOpen"
+      :busy="signingOut"
+      @keep="signOutKeep"
+      @clear="signOutClear"
     />
   </div>
 </template>

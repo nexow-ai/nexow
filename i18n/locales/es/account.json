@@ -182,6 +182,15 @@
           "offConfirm": "Desactivar",
           "cancel": "Cancelar"
         }
+      },
+      "signOutConfirm": {
+        "title": "Cerrar sesión",
+        "description": "Conserva tus widgets y ajustes en este dispositivo, o elimínalos si no es tu dispositivo.",
+        "keepTitle": "Conservar mis datos en este dispositivo",
+        "keepHint": "Cierra sesión pero mantén aquí tus widgets, diseños y ajustes. Recomendado en tu propio dispositivo.",
+        "clearTitle": "Eliminar mis datos de este dispositivo",
+        "clearHint": "Cierra sesión y borra todos los datos de Nexow de este navegador — úsalo en un equipo compartido o público. Todo lo que hayas sincronizado permanece a salvo en la nube.",
+        "cancel": "Cancelar"
       }
     }
   }

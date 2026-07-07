@@ -182,6 +182,15 @@
           "offConfirm": "Turn off",
           "cancel": "Cancel"
         }
+      },
+      "signOutConfirm": {
+        "title": "Sign out",
+        "description": "Keep your widgets and settings on this device, or remove them if this isn't your device.",
+        "keepTitle": "Keep my data on this device",
+        "keepHint": "Sign out but keep your widgets, layouts and settings here. Recommended on your own device.",
+        "clearTitle": "Remove my data from this device",
+        "clearHint": "Sign out and erase all Nexow data from this browser — use on a shared or public computer. Anything you synced stays safe in the cloud.",
+        "cancel": "Cancel"
       }
     }
   }

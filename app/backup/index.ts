@@ -140,3 +140,38 @@ export async function importBundle(bundle: BackupBundle): Promise<void> {
     }
   }
 }
+
+/**
+ * Erase ALL of this device's local Nexow state — every widget store, connections,
+ * secrets, layout, appearance/settings, AND the sync bookkeeping. Used by "sign out &
+ * remove from this device" on a shared/public computer. The caller should reload
+ * afterwards so the in-memory useState singletons reset to a clean install.
+ *
+ * This does NOT touch the cloud: a user who synced keeps their data in the cloud and
+ * can restore it by signing in on their own device. Removing only clears the browser.
+ */
+export async function wipeLocalData(): Promise<void> {
+  // An empty, secrets-inclusive bundle drives importBundle's clean-replace: it clears
+  // every widget store, connections, secrets, and all owned localStorage keys.
+  await importBundle({
+    format: BUNDLE_FORMAT,
+    bundleVersion: BUNDLE_VERSION,
+    exportedAt: 0,
+    includesSecrets: true,
+    local: {},
+    widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+    connections: [],
+    secrets: []
+  })
+  // importBundle deliberately leaves `nexow-sync-*` bookkeeping alone (it's device
+  // state, not synced content). A full device wipe must clear it too, so the next
+  // sign-in on this browser starts as a pristine, unlinked device.
+  if (typeof localStorage !== 'undefined') {
+    const toRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(SYNC_STATE_PREFIX)) toRemove.push(k)
+    }
+    for (const k of toRemove) localStorage.removeItem(k)
+  }
+}
