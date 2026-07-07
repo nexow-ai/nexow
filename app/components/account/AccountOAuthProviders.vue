@@ -57,10 +57,12 @@ const providers = computed(() => {
         {{ $t('account.auth.lastUsed') }}
       </span>
 
-      <span class="flex min-w-0 items-center justify-center gap-2">
-        <AccountGoogleIcon v-if="p.icon === 'google'" />
-        <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
-        <span class="truncate">{{ $t(`account.auth.providers.${p.id}`) }}</span>
+      <span class="inline-flex h-4 min-w-0 items-center justify-center gap-1.5">
+        <span class="inline-flex size-4 shrink-0 items-center justify-center [&_svg]:block [&_svg]:size-4">
+          <AccountGoogleIcon v-if="p.icon === 'google'" />
+          <UIcon v-else :name="p.icon" class="size-4" />
+        </span>
+        <span class="inline-flex h-4 items-center truncate text-sm leading-none">{{ $t(`account.auth.providers.${p.id}`) }}</span>
       </span>
 
       <span class="flex items-center gap-0.5">
