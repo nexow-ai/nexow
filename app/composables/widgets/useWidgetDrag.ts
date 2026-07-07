@@ -13,7 +13,15 @@ import type { Widget } from '~/composables/widgets/useDashboards'
 
 const MAGNET_SNAP_PX = 3
 const BORDER_MERGE_PX = 1
-export type WidgetResizeEdge = 'top' | 'right' | 'bottom' | 'left' | 'bottom-right'
+export type WidgetResizeEdge =
+  | 'top'
+  | 'right'
+  | 'bottom'
+  | 'left'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right'
 
 interface PxRect {
   x: number
@@ -92,6 +100,9 @@ export function useWidgetDrag(opts: {
     const pending = pendingResize
     if (!pending) return
     pendingResize = null
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return
 
     if (pending.edge === 'right') {
       opts.onResize({ w: origW + pending.dx, h: origH })
@@ -105,11 +116,29 @@ export function useWidgetDrag(opts: {
       opts.onResize({ w: origW + pending.dx, h: origH + pending.dy })
       return
     }
+    if (pending.edge === 'top-right') {
+      opts.onResize({ w: origW + pending.dx, h: origH })
+      updateNearEdgeResize('top', pending.dx, pending.dy, otherRects(), cw, ch)
+      return
+    }
+    if (pending.edge === 'bottom-left') {
+      opts.onResize({ w: origW, h: origH + pending.dy })
+      updateNearEdgeResize('left', pending.dx, pending.dy, otherRects(), cw, ch)
+      return
+    }
 
-    const cw = opts.canvasW()
-    const ch = opts.canvasH()
-    if (!cw || !ch) return
-    const next = resolveEdgeResize(pending.edge, pending.dx, pending.dy, otherRects(), cw, ch)
+    updateNearEdgeResize(pending.edge, pending.dx, pending.dy, otherRects(), cw, ch)
+  }
+
+  function updateNearEdgeResize(
+    edge: WidgetResizeEdge,
+    dx: number,
+    dy: number,
+    others: PxRect[],
+    cw: number,
+    ch: number
+  ) {
+    const next = resolveEdgeResize(edge, dx, dy, others, cw, ch)
     const patch: Partial<Widget> = {}
     if (Math.abs(next.x - origX) > 0.01) patch.fx = next.x / cw
     if (Math.abs(next.y - origY) > 0.01) patch.fy = next.y / ch
@@ -269,7 +298,7 @@ export function useWidgetDrag(opts: {
   ): PxRect {
     const right = origX + origW
     const bottom = origY + origH
-    if (edge === 'left') {
+    if (edge === 'left' || edge === 'top-left' || edge === 'bottom-left') {
       let x = Math.min(Math.max(0, origX + dx), right - MIN_PX.w)
       if (x < origX) {
         for (const o of others) {
@@ -279,10 +308,16 @@ export function useWidgetDrag(opts: {
         }
       }
       const next = { x, y: origY, w: right - x, h: origH }
+      if (edge === 'bottom-left') return hits(next, others) ? { x: origX, y: origY, w: origW, h: origH } : next
+      if (edge === 'top-left') {
+        const topNext = resolveEdgeResize('top', dx, dy, others, cw, ch)
+        const combined = { x, y: topNext.y, w: right - x, h: bottom - topNext.y }
+        return hits(combined, others) ? { x: origX, y: origY, w: origW, h: origH } : combined
+      }
       return hits(next, others) ? { x: origX, y: origY, w: origW, h: origH } : next
     }
 
-    if (edge === 'top') {
+    if (edge === 'top' || edge === 'top-right') {
       let y = Math.min(Math.max(0, origY + dy), bottom - MIN_PX.h)
       if (y < origY) {
         for (const o of others) {

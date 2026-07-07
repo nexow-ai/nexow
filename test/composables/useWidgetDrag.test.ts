@@ -132,6 +132,49 @@ describe('useWidgetDrag', () => {
     expect(spies.onUpdate).toHaveBeenCalledWith({ fy: 50 / 800, fh: 210 / 800 })
   })
 
+  it('top-left corner resize moves both near edges and keeps bottom-right fixed', async () => {
+    const { api, spies } = await mountDrag({
+      px: () => ({ x: 100, y: 80, w: 200, h: 180 })
+    })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'top-left')
+    fireMove(-40, -30)
+    await flushFrame()
+
+    expect(spies.onUpdate).toHaveBeenCalledWith({
+      fx: 60 / 1000,
+      fy: 50 / 800,
+      fw: 240 / 1000,
+      fh: 210 / 800
+    })
+  })
+
+  it('top-right corner resize changes width and moves the top edge', async () => {
+    const { api, spies } = await mountDrag({
+      px: () => ({ x: 100, y: 80, w: 200, h: 180 })
+    })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'top-right')
+    fireMove(40, -30)
+    await flushFrame()
+
+    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 180 })
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fy: 50 / 800, fh: 210 / 800 })
+  })
+
+  it('bottom-left corner resize moves the left edge and changes height', async () => {
+    const { api, spies } = await mountDrag({
+      px: () => ({ x: 100, y: 80, w: 200, h: 180 })
+    })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'bottom-left')
+    fireMove(-40, 30)
+    await flushFrame()
+
+    expect(spies.onResize).toHaveBeenCalledWith({ w: 200, h: 210 })
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 60 / 1000, fw: 240 / 1000 })
+  })
+
   it('drag onResizeEnd is not called on pointerup (only resize finishes the cascade)', async () => {
     const { api, spies } = await mountDrag()
     api().start(pointerDown(), 'drag')
