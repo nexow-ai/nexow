@@ -22,12 +22,15 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (done) return
     done = true
     win.nexowSplashSetProgress?.(100)
-    splash.classList.add('nexow-splash--hide')
-    const drop = () => splash.remove()
-    splash.addEventListener('transitionend', drop, { once: true })
-    // Fallback: transitionend can be skipped (reduced-motion, interrupted, display
-    // changes) — make sure the node is always cleaned up shortly after the fade.
-    setTimeout(drop, 700)
+
+    setTimeout(() => {
+      splash.classList.add('nexow-splash--hide')
+      const drop = () => splash.remove()
+      splash.addEventListener('transitionend', drop, { once: true })
+      // Fallback: transitionend can be skipped (reduced-motion, interrupted, display
+      // changes) — make sure the node is always cleaned up shortly after the fade.
+      setTimeout(drop, 700)
+    }, 280)
   }
 
   // Fade once the initial render has resolved and the browser has had two frames
