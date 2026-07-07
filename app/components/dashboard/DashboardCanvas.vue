@@ -462,7 +462,7 @@ function confirmClear() {
         @dragenter.prevent
         @dragover.prevent="onDragOver"
         @dragleave="clearDropPreview"
-        @drop.prevent="onDrop"
+        @drop.prevent.stop="onDrop"
       >
         <div
           v-show="!locked"
