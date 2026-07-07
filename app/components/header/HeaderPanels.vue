@@ -15,15 +15,7 @@ const { accountOpen } = useAccount()
 const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
-const auth = useAuth()
 const { t } = useI18n()
-
-// Bots is a logged-in-only panel; every other panel is always available. Used to
-// drop the Bots button (and its show/hide menu entry) while signed out.
-function isAvailable(id: string): boolean {
-  return id !== 'bots' || auth.isAuthenticated.value
-}
-const availableActions = computed(() => PANEL_ACTIONS.filter(a => isAvailable(a.id)))
 
 const { isVisible, toggle, visiblePanels } = usePanels()
 const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked } = usePanelBehavior()
@@ -100,14 +92,13 @@ function panelButton(id: string): PanelDesc | null {
 
 const panels = computed(() =>
   visiblePanels.value
-    .filter(a => isAvailable(a.id))
     .map(a => panelButton(a.id))
     .filter((p): p is PanelDesc => p !== null)
 )
 
 // Every panel toggle, including hidden ones — used by the empty-state popover.
 const allPanels = computed(() =>
-  availableActions.value
+  PANEL_ACTIONS
     .map(a => panelButton(a.id))
     .filter((p): p is PanelDesc => p !== null)
 )
@@ -130,7 +121,7 @@ const {
 } = useScopedOverlayContextMenu('header-panels')
 
 const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
-  availableActions.value.map(a => ({
+  PANEL_ACTIONS.map(a => ({
     label: t(`header.${a.labelKey}`),
     icon: a.icon,
     type: 'checkbox' as const,

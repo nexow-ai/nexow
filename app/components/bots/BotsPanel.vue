@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The Bots side panel — a top-level panel (after Library) that graduated from an
-// Account tab. Gated to authenticated users: the header strip only surfaces the
-// button when logged in, and this panel force-closes on logout. Two sub-views:
+// Account tab. Signed out: the same sign-in pitch as Account → Profile. Signed in,
+// two sub-views:
 //   - Inbox:  received alerts (notify-delivery signals) — the "where do I get it".
 //   - Manage: create from a prompt, then a list of bots (run / enable / delete).
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
@@ -11,8 +11,8 @@ import { generateBot } from '~/composables/ai-codegen/useBotAI'
 import { defaultDeliveryFor, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 import type { RunResult, BotRow } from '~/composables/bots/useBots'
-import { listConnections } from '~/connectors/connectorDb'
-import type { Connection } from '~/connectors/connectionTypes'
+import { listConnections } from '~/connections/connectorDb'
+import type { Connection } from '~/connections/connectionTypes'
 
 const auth = useAuth()
 const { t } = useI18n()
@@ -42,9 +42,6 @@ onMounted(refresh)
 watch(auth.isAuthenticated, (v) => { if (v) refresh() })
 // Refresh persisted state each time the panel is opened (mirrors LibraryPanel).
 watch(botsOpen, (v) => { if (v) refresh() })
-// The panel is authenticated-only: if the session ends while it's open, close it
-// (the strip button is already hidden by then).
-watch(auth.isAuthenticated, (v) => { if (!v) botsOpen.value = false })
 // Capture the read watermark when the inbox is shown (for per-item highlighting),
 // and only advance it (mark seen) when the user leaves the inbox or the tab unmounts
 // — otherwise the unread badge would clear before they've actually looked.
@@ -215,10 +212,8 @@ function fmtPayload(payload: Record<string, unknown>): string {
         />
       </header>
 
-      <!-- Signed out (defensive — the strip button is hidden while logged out). -->
-      <div v-if="!auth.isAuthenticated.value" class="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-8 text-center">
-        <UIcon name="i-lucide-bot" class="size-6 text-muted" />
-        <p class="text-sm text-muted">{{ $t('bots.signInNudge') }}</p>
+      <div v-if="!auth.isAuthenticated.value" class="min-h-0 flex-1 overflow-y-auto p-2">
+        <AccountSignInBenefits compact class="p-1" />
       </div>
 
       <template v-else>

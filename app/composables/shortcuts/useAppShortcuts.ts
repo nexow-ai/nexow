@@ -26,7 +26,6 @@ export function useAppShortcuts() {
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
-  const auth = useAuth()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
   const { toggleMode } = useAppearance()
   const { getCombo, recording, setCombo } = useShortcutConfig()
@@ -57,8 +56,7 @@ export function useAppShortcuts() {
     },
     'toggle-connectors': () => { connectorsOpen.value = !connectorsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
-    // Bots is logged-in only — the shortcut is a no-op while signed out.
-    'toggle-bots': () => { if (auth.isAuthenticated.value) botsOpen.value = !botsOpen.value },
+    'toggle-bots': () => { botsOpen.value = !botsOpen.value },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
