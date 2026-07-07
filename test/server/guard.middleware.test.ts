@@ -65,7 +65,7 @@ beforeEach(() => {
   delete process.env.NUXT_CODEGEN_SECRET
   delete process.env.NEXOW_CODEGEN_RPM
   delete process.env.NEXOW_TITLE_RPM
-  delete process.env.NEXOW_CONNECTOR_RPM
+  delete process.env.NEXOW_CONNECTION_RPM
   delete process.env.NEXOW_TRUST_PROXY
   // Most tests below exercise the rate-limit / secret / size behavior, which only
   // runs once platform codegen is enabled. The dedicated off-switch tests delete
@@ -190,10 +190,10 @@ describe('server guard middleware', () => {
   })
 
   it('applies the smaller connector body cap', () => {
-    const overConnector = String(32 * 1024 + 1) // within codegen cap, over connector cap
+    const overConnection = String(32 * 1024 + 1) // within codegen cap, over connector cap
     expect(
       statusOf(() =>
-        guard(event('/api/connections/binance', { ip: 'cz1', headers: { 'content-length': overConnector } }))
+        guard(event('/api/connections/binance', { ip: 'cz1', headers: { 'content-length': overConnection } }))
       )
     ).toBe(413)
   })

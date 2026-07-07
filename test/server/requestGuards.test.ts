@@ -20,9 +20,9 @@ describe('guardScope', () => {
     expect(guardScope('/api/widgets/title')).toBe('title')
     expect(guardScope('/api/widgets/title?x=1')).toBe('title')
   })
-  it('maps connector routes to the connector scope', () => {
-    expect(guardScope('/api/connections/binance')).toBe('connector')
-    expect(guardScope('/api/connections/oanda')).toBe('connector')
+  it('maps connection routes to the connection scope', () => {
+    expect(guardScope('/api/connections/binance')).toBe('connection')
+    expect(guardScope('/api/connections/oanda')).toBe('connection')
   })
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')

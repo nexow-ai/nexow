@@ -49,7 +49,7 @@ function boolEnv(name: string): boolean {
 const RPM_ENV: Record<GuardScope, string> = {
   codegen: 'NEXOW_CODEGEN_RPM',
   title: 'NEXOW_TITLE_RPM',
-  connector: 'NEXOW_CONNECTOR_RPM',
+  connection: 'NEXOW_CONNECTION_RPM',
   community: 'NEXOW_COMMUNITY_RPM',
   auth: 'NEXOW_AUTH_RPM',
   bot: 'NEXOW_BOT_RPM'
