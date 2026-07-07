@@ -9,7 +9,7 @@
 import { getDb, newId } from '~/widgets/db'
 import type { TokenUsage } from '~/ai-codegen/usage'
 
-export type UsageKind = 'widget' | 'link' | 'title'
+export type UsageKind = 'widget' | 'link' | 'title' | 'bot'
 
 export interface UsageEvent {
   id: string

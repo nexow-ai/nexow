@@ -7,9 +7,10 @@ const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 
-const tab = ref<'profile' | 'usage' | 'security'>('profile')
+const tab = ref<'profile' | 'bots' | 'usage' | 'security'>('profile')
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
+  { value: 'bots', label: t('account.tabBots'), icon: 'i-lucide-bot' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'security', label: t('account.tabSecurity'), icon: 'i-lucide-shield' }
 ])
@@ -68,6 +69,7 @@ const tabItems = computed(() => [
       <!-- Active tab body -->
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
         <AccountProfileTab v-if="tab === 'profile'" />
+        <AccountBotsTab v-else-if="tab === 'bots'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountSecurityTab v-else />
       </div>

@@ -17,7 +17,7 @@ export const BENEFITS: BenefitMeta[] = [
   { key: 'credits', icon: 'i-lucide-sparkles', accent: '#b072ff', status: 'soon' },
   { key: 'community', icon: 'i-lucide-globe', accent: '#5b8cff', status: 'soon' },
   { key: 'marketplace', icon: 'i-lucide-store', accent: '#38bdf8', status: 'soon' },
-  { key: 'server', icon: 'i-lucide-bot', accent: '#2dd4bf', status: 'soon' },
+  { key: 'bots', icon: 'i-lucide-bot', accent: '#2dd4bf', status: 'live' },
   { key: 'strategies', icon: 'i-lucide-radio-tower', accent: '#6d8bff', status: 'soon' },
   { key: 'rewards', icon: 'i-lucide-trophy', accent: '#f6c25a', status: 'soon' }
 ]

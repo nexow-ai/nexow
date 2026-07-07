@@ -11,11 +11,19 @@ onMounted(() => { void load() })
 const KIND_ICON: Record<UsageEvent['kind'], string> = {
   widget: 'i-lucide-box',
   link: 'i-lucide-link',
-  title: 'i-lucide-type'
+  title: 'i-lucide-type',
+  bot: 'i-lucide-bot'
+}
+
+const KIND_LABEL: Record<UsageEvent['kind'], string> = {
+  widget: 'account.usage.kindWidget',
+  link: 'account.usage.kindLink',
+  title: 'account.usage.kindTitle',
+  bot: 'account.usage.kindBot'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {
-  return kind === 'widget' ? 'account.usage.kindWidget' : kind === 'link' ? 'account.usage.kindLink' : 'account.usage.kindTitle'
+  return KIND_LABEL[kind]
 }
 
 /** 'claude-opus-4-8' → 'opus-4-8' — enough to tell models apart in a tight row. */
