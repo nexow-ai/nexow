@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('defaultAppearance', () => {
@@ -9,6 +9,20 @@ describe('defaultAppearance', () => {
     const d = defaultAppearance()
     expect(d.themes.light.accent).toEqual({ type: 'palette', name: 'cyan' })
     expect(d.themes.dark.accent).toEqual({ type: 'palette', name: 'cyan' })
+  })
+
+  it('defaults the minimum widget width to a readable, reflow-on value', () => {
+    expect(defaultAppearance().minWidgetWidth).toBe('md')
+  })
+})
+
+describe('minWidgetWidth sanitize', () => {
+  it('falls back to the default for an unknown value', () => {
+    expect(sanitizePrefs({ minWidgetWidth: 'nonsense' }).minWidgetWidth).toBe('md')
+  })
+  it('keeps a recognised value (including the "off" sentinel)', () => {
+    expect(sanitizePrefs({ minWidgetWidth: 'off' }).minWidgetWidth).toBe('off')
+    expect(sanitizePrefs({ minWidgetWidth: 'lg' }).minWidgetWidth).toBe('lg')
   })
 })
 
