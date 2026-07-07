@@ -22,5 +22,12 @@
   },
   "observability": {
     "enabled": true
+  },
+  // Bots scheduler. Nitro's `scheduledTasks` wires a `scheduled()`
+  // handler that runs the `bots:tick` task, but because nitro.cloudflare
+  // .deployConfig is false the deploy uses THIS file (not Nitro's generated
+  // wrangler.json) — so the cron trigger must be declared here to fire the sweep.
+  "triggers": {
+    "crons": ["* * * * *"]
   }
 }

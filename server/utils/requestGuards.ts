@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connector' | 'community' | 'auth'
+export type GuardScope = 'codegen' | 'title' | 'connector' | 'community' | 'auth' | 'bot'
 
 export interface RateRule {
   limit: number
@@ -29,7 +29,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   community: { limit: 10, windowMs: 60_000 },
   // Auth routes (email-existence lookup) are an enumeration oracle by design —
   // the email-first sign-in UX needs them — so keep the per-IP budget tight.
-  auth: { limit: 30, windowMs: 60_000 }
+  auth: { limit: 30, windowMs: 60_000 },
+  // Manual bot runs (dry-runs from the editor + one-off runs). Each does a keyless
+  // data fetch, so it's connector-like — a moderate budget. (The bot CODEGEN route
+  // maps to the codegen scope, not this one.)
+  bot: { limit: 60, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -41,7 +45,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   connector: 32 * 1024,
   community: 32 * 1024,
   // Auth bodies carry just an email — keep the cap small.
-  auth: 4 * 1024
+  auth: 4 * 1024,
+  // A run body is an id + optional inline spec — small.
+  bot: 32 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -73,6 +79,11 @@ export function guardScope(path: string): GuardScope | null {
   const p = path.split('?')[0] ?? path
   if (p.startsWith('/api/widgets/title')) return 'title'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
+  // Bot codegen spends the operator key, so it shares the codegen scope (and its
+  // platform-mode off-switch); the run path is its own lighter scope. Match the
+  // specific generate prefix first, like title-before-widgets above.
+  if (p.startsWith('/api/bots/generate')) return 'codegen'
+  if (p.startsWith('/api/bots/')) return 'bot'
   if (p.startsWith('/api/connectors/')) return 'connector'
   if (p.startsWith('/api/community/')) return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'

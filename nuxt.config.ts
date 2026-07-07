@@ -93,6 +93,17 @@ export default defineNuxtConfig({
   // server error frames, flooding the terminal and burying the real error.
   sourcemap: { server: false },
   nitro: {
+    // Nitro Tasks power the bots scheduler. `experimental.tasks`
+    // enables defineTask + runTask; `scheduledTasks` maps a cron expression to the
+    // `bots:tick` sweep and wires a Cloudflare scheduled() handler. The cron
+    // TRIGGER itself is declared in wrangler.jsonc (cloudflare.deployConfig is
+    // false, so the deploy uses that file rather than Nitro's generated wrangler).
+    experimental: {
+      tasks: true
+    },
+    scheduledTasks: {
+      '* * * * *': ['bots:tick']
+    },
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
     // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
     // forces `no_nodejs_compat_v2` into the compat flags. That pins the worker to
@@ -143,6 +154,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Override with NUXT_ANTHROPIC_API_KEY in the environment.
     anthropicApiKey: '',
+    // AES key material for the Tier-2 broker-credential vault (server/utils/secretBox).
+    // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
+    // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
+    secretsKey: '',
     public: {
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
