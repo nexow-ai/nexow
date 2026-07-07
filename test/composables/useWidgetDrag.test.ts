@@ -139,7 +139,7 @@ describe('useWidgetDrag', () => {
     expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 301 / 1000, fy: 80 / 800 })
   })
 
-  it('magnetizes a tiny edge gap closed without overlapping the sibling', async () => {
+  it('magnetizes a tiny edge gap into a 1px merged-border overlap', async () => {
     const sibling = { id: 's-2', fx: 0.5, fy: 0, fw: 0.2, fh: 0.5 } as never
     const { api, spies } = await mountDrag({ siblings: () => [sibling] })
 

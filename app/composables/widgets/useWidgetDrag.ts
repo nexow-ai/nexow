@@ -3,9 +3,9 @@
 // pointermove/pointerup wiring, and reports geometry changes back to the host via
 // callbacks (so the store stays the single source of truth).
 //
-// Dragging clamps the widget inside the canvas and prevents overlap, allowing it
-// to slide along a neighbour's edge by trying each axis independently. Resizing
-// just hands the desired size to the cascade engine (which pushes neighbours).
+// Dragging clamps the widget inside the canvas and prevents content overlap,
+// allowing a 1px border merge so magnetized neighbours don't draw a double border.
+// Resizing just hands the desired size to the cascade engine (which pushes neighbours).
 import type { Ref } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
 
