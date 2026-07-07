@@ -7,8 +7,17 @@
 // to slide along a neighbour's edge by trying each axis independently. Resizing
 // just hands the desired size to the cascade engine (which pushes neighbours).
 import type { Ref } from 'vue'
-import { rectsOverlap } from '~/utils/dashboard/layout'
 import type { Widget } from '~/composables/widgets/useDashboards'
+
+const MAGNET_SNAP_PX = 3
+const BORDER_MERGE_PX = 1
+
+interface PxRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
 
 export function useWidgetDrag(opts: {
   widgetId: () => string
@@ -38,12 +47,39 @@ export function useWidgetDrag(opts: {
   let origH = 0
   let hasMoved = false
 
-  // Resize is rAF-throttled: a high-rate pointer fires several pointermoves per
-  // frame and each resize runs the O(n²) cascade, so coalesce to one cascade per
-  // frame on the latest desired size. (Drag is left synchronous — its per-move
-  // work is only an O(n) collision check.)
+  // Pointer work is rAF-throttled: high-rate pointer devices can fire several
+  // moves per frame, and drag collision checks still read sibling geometry.
+  let dragRaf: number | null = null
+  let pendingDrag: { x: number; y: number } | null = null
+
+  // Resize uses the same coalescing; each frame runs the O(n²) cascade once.
   let resizeRaf: number | null = null
   let pendingResize: { w: number; h: number } | null = null
+
+  function flushDrag() {
+    dragRaf = null
+    const pending = pendingDrag
+    if (!pending) return
+    pendingDrag = null
+
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return
+
+    const others = otherRects()
+    const cur = opts.px()
+    const w = cur.w
+    const h = cur.h
+    const rawX = Math.min(Math.max(0, pending.x), Math.max(0, cw - w))
+    const rawY = Math.min(Math.max(0, pending.y), Math.max(0, ch - h))
+    const next = resolveDragRect({ x: cur.x, y: cur.y, w, h }, rawX, rawY, others)
+
+    const patch: Partial<Widget> = {}
+    if (Math.abs(next.x - cur.x) > 0.01) patch.fx = next.x / cw
+    if (Math.abs(next.y - cur.y) > 0.01) patch.fy = next.y / ch
+    if ('fx' in patch || 'fy' in patch) opts.onUpdate(patch)
+  }
+
   function flushResize() {
     resizeRaf = null
     if (pendingResize) {
@@ -78,7 +114,7 @@ export function useWidgetDrag(opts: {
   }
 
   // Other widgets as pixel rectangles (for drag collision).
-  function otherRects() {
+  function otherRects(): PxRect[] {
     return opts
       .siblings()
       .filter((s) => s.id !== opts.widgetId())
@@ -90,11 +126,109 @@ export function useWidgetDrag(opts: {
       }))
   }
 
-  function onMove(e: PointerEvent) {
-    const cw = opts.canvasW()
-    const ch = opts.canvasH()
-    if (!cw || !ch) return
+  function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number) {
+    return aStart < bEnd && aEnd > bStart
+  }
 
+  function hits(r: PxRect, others: PxRect[]) {
+    return others.some(
+      (o) =>
+        r.x < o.x + o.w - BORDER_MERGE_PX &&
+        r.x + r.w - BORDER_MERGE_PX > o.x &&
+        r.y < o.y + o.h - BORDER_MERGE_PX &&
+        r.y + r.h - BORDER_MERGE_PX > o.y
+    )
+  }
+
+  function snapX(x: number, y: number, w: number, h: number, others: PxRect[]) {
+    let best = x
+    let bestGap = MAGNET_SNAP_PX + 1
+    for (const o of others) {
+      if (!rangesOverlap(y, y + h, o.y, o.y + o.h)) continue
+      for (const edge of [o.x - w + BORDER_MERGE_PX, o.x + o.w - BORDER_MERGE_PX]) {
+        const gap = Math.abs(x - edge)
+        if (gap <= MAGNET_SNAP_PX && gap < bestGap && !hits({ x: edge, y, w, h }, others)) {
+          best = edge
+          bestGap = gap
+        }
+      }
+    }
+    return best
+  }
+
+  function snapY(x: number, y: number, w: number, h: number, others: PxRect[]) {
+    let best = y
+    let bestGap = MAGNET_SNAP_PX + 1
+    for (const o of others) {
+      if (!rangesOverlap(x, x + w, o.x, o.x + o.w)) continue
+      for (const edge of [o.y - h + BORDER_MERGE_PX, o.y + o.h - BORDER_MERGE_PX]) {
+        const gap = Math.abs(y - edge)
+        if (gap <= MAGNET_SNAP_PX && gap < bestGap && !hits({ x, y: edge, w, h }, others)) {
+          best = edge
+          bestGap = gap
+        }
+      }
+    }
+    return best
+  }
+
+  function constrainX(fromX: number, toX: number, y: number, w: number, h: number, others: PxRect[]) {
+    let x = toX
+    if (toX > fromX) {
+      for (const o of others) {
+        if (rangesOverlap(y, y + h, o.y, o.y + o.h) && fromX + w <= o.x && toX + w > o.x) {
+          x = Math.min(x, o.x - w + BORDER_MERGE_PX)
+        }
+      }
+    } else if (toX < fromX) {
+      for (const o of others) {
+        if (rangesOverlap(y, y + h, o.y, o.y + o.h) && fromX >= o.x + o.w && toX < o.x + o.w) {
+          x = Math.max(x, o.x + o.w - BORDER_MERGE_PX)
+        }
+      }
+    }
+    return snapX(x, y, w, h, others)
+  }
+
+  function constrainY(fromY: number, toY: number, x: number, w: number, h: number, others: PxRect[]) {
+    let y = toY
+    if (toY > fromY) {
+      for (const o of others) {
+        if (rangesOverlap(x, x + w, o.x, o.x + o.w) && fromY + h <= o.y && toY + h > o.y) {
+          y = Math.min(y, o.y - h + BORDER_MERGE_PX)
+        }
+      }
+    } else if (toY < fromY) {
+      for (const o of others) {
+        if (rangesOverlap(x, x + w, o.x, o.x + o.w) && fromY >= o.y + o.h && toY < o.y + o.h) {
+          y = Math.max(y, o.y + o.h - BORDER_MERGE_PX)
+        }
+      }
+    }
+    return snapY(x, y, w, h, others)
+  }
+
+  function resolveDragRect(cur: PxRect, rawX: number, rawY: number, others: PxRect[]): PxRect {
+    const x = snapX(rawX, rawY, cur.w, cur.h, others)
+    const y = snapY(x, rawY, cur.w, cur.h, others)
+    const full = { ...cur, x, y }
+    if (!hits(full, others)) return full
+
+    const cx = constrainX(cur.x, rawX, rawY, cur.w, cur.h, others)
+    const cy = constrainY(cur.y, rawY, cx, cur.w, cur.h, others)
+    const constrained = { ...cur, x: cx, y: cy }
+    if (!hits(constrained, others)) return constrained
+
+    const onlyX = constrainX(cur.x, rawX, cur.y, cur.w, cur.h, others)
+    if (!hits({ ...cur, x: onlyX }, others)) return { ...cur, x: onlyX }
+
+    const onlyY = constrainY(cur.y, rawY, cur.x, cur.w, cur.h, others)
+    if (!hits({ ...cur, y: onlyY }, others)) return { ...cur, y: onlyY }
+
+    return cur
+  }
+
+  function onMove(e: PointerEvent) {
     if (!hasMoved) {
       hasMoved = true
       if (mode === 'drag') opts.onDragStart?.()
@@ -104,20 +238,8 @@ export function useWidgetDrag(opts: {
     const dy = e.clientY - startY
 
     if (mode === 'drag') {
-      const others = otherRects()
-      const hits = (r: { x: number; y: number; w: number; h: number }) =>
-        others.some((o) => rectsOverlap(r, o))
-      const cur = opts.px()
-      const w = cur.w
-      const h = cur.h
-      // Lock inside the canvas.
-      const x = Math.min(Math.max(0, origX + dx), Math.max(0, cw - w))
-      const y = Math.min(Math.max(0, origY + dy), Math.max(0, ch - h))
-      // Prevent overlap; allow sliding along a neighbour's edge by trying each axis.
-      if (!hits({ x, y, w, h })) opts.onUpdate({ fx: x / cw, fy: y / ch })
-      else if (!hits({ x, y: cur.y, w, h })) opts.onUpdate({ fx: x / cw })
-      else if (!hits({ x: cur.x, y, w, h })) opts.onUpdate({ fy: y / ch })
-      // else: fully blocked — keep the current position.
+      pendingDrag = { x: origX + dx, y: origY + dy }
+      if (dragRaf == null) dragRaf = requestAnimationFrame(flushDrag)
     } else if (mode === 'resize') {
       // Hand the desired size to the cascade engine (which pushes neighbours),
       // coalesced to one run per frame on the latest size.
@@ -129,6 +251,10 @@ export function useWidgetDrag(opts: {
   function onUp() {
     // Apply the final size synchronously so the gesture ends on the exact release
     // position, not the last frame's coalesced value.
+    if (dragRaf != null) {
+      cancelAnimationFrame(dragRaf)
+      flushDrag()
+    }
     if (resizeRaf != null) {
       cancelAnimationFrame(resizeRaf)
       flushResize()
@@ -137,6 +263,7 @@ export function useWidgetDrag(opts: {
     else if (mode === 'drag' && hasMoved) opts.onDragEnd?.()
     mode = null
     interacting.value = false
+    pendingDrag = null
     pendingResize = null
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)

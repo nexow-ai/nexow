@@ -53,8 +53,8 @@ function fireUp() {
   window.dispatchEvent(new Event('pointerup'))
 }
 
-// Resize is rAF-throttled, so the cascade callback fires on the next frame rather
-// than synchronously during the pointermove. Await one frame to let it run.
+// Drag/resize are rAF-throttled, so callbacks fire on the next frame rather than
+// synchronously during pointermove. Await one frame to let them run.
 function flushFrame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 }
@@ -73,6 +73,7 @@ describe('useWidgetDrag', () => {
 
     // Drag 100px right / 50px down from origin (0,0) on a 1000x800 canvas.
     fireMove(110, 60)
+    await flushFrame()
     expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 100 / 1000, fy: 50 / 800 })
 
     fireUp()
@@ -132,8 +133,22 @@ describe('useWidgetDrag', () => {
     api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
     // Try to move fully into the sibling (far right) and down.
     fireMove(600, 80)
+    await flushFrame()
 
-    // Combined move overlaps the sibling, so only the vertical axis is applied.
-    expect(spies.onUpdate).toHaveBeenCalledWith({ fy: 80 / 800 })
+    // The x move is clamped to a 1px merged-border overlap and the y move still applies.
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 301 / 1000, fy: 80 / 800 })
+  })
+
+  it('magnetizes a tiny edge gap closed without overlapping the sibling', async () => {
+    const sibling = { id: 's-2', fx: 0.5, fy: 0, fw: 0.2, fh: 0.5 } as never
+    const { api, spies } = await mountDrag({ siblings: () => [sibling] })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+    // Raw x=298 leaves a 2px gap before the sibling at x=500, so it snaps to
+    // x=301: a 1px overlap that lets the active widget border sit on top.
+    fireMove(298, 0)
+    await flushFrame()
+
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 301 / 1000 })
   })
 })
