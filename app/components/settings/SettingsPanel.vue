@@ -3,6 +3,8 @@ const { t } = useI18n()
 // `settingsTab` is shared state so other surfaces (e.g. the keyless nudge) can
 // deep-link to a tab when opening the panel.
 const { settingsOpen, settingsTab: tab } = useSettings()
+const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('settings')
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
 const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
 
@@ -75,10 +77,18 @@ watch(tab, () => { recording.value = null })
 
 <template>
   <aside
-    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
-    :class="settingsOpen ? 'w-80 border-l border-default' : 'w-0'"
+    class="relative h-full shrink-0 overflow-hidden"
+    :class="[
+      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      settingsOpen ? 'border-l border-default' : '',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+    ]"
+    :style="{ width: settingsOpen ? widthFor('settings') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <div class="flex h-full w-80 flex-col">
+    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'settings'" />
+    <UiPanelInfoMenu :panel-id="'settings'" />
+    <div class="flex h-full flex-col" :style="{ width: widthFor('settings') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-settings" class="size-4 text-muted" />

@@ -6,7 +6,7 @@
 // Kept here, framework-free, so the iframe glue is lintable / testable and
 // WidgetRuntime.vue stays thin.
 
-import type { WidgetDataApi } from '~/connectors/contract'
+import type { WidgetDataApi } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 
 /** The context object passed to a widget's exported `render` function. */
@@ -27,6 +27,13 @@ export interface RenderCtx {
    *  that cached colors. Returns an unsubscribe. Widgets that read ctx.theme.colors
    *  live (via CSS/inline styles) don't need this. */
   onThemeChange: (cb: (theme: WidgetTheme) => void) => () => void
+  /** Register a callback fired when the widget becomes visible again after its
+   *  screen was hidden. While off-screen the host PAUSES the widget's live data
+   *  (subscriptions stop polling) but keeps the widget mounted; on return the
+   *  subscriptions resume (the latest bar catches up automatically) and this fires
+   *  so the widget can refetch history to fill any gap that opened while paused.
+   *  Returns an unsubscribe. Subscribe-only widgets usually don't need it. */
+  onResume: (cb: () => void) => () => void
   /** Persisted runtime state for this widget, restored across reloads. `{}` on
    *  first run. Read it to restore the last selection; write via setState. */
   state: Record<string, unknown>
@@ -225,11 +232,14 @@ function setState(patch){ if(patch && typeof patch === 'object'){ Object.assign(
 // widget reading ctx.theme later sees current colors) and fires onThemeChange
 // callbacks so widgets can repaint without the iframe being rebuilt.
 let currentTheme = {}; let themeCbs = [];
+// Callbacks fired when the widget's screen is shown again after being paused
+// off-screen — see the host bridge's resumeData() and ctx.onResume.
+let resumeCbs = [];
 function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
 async function boot(code, theme, mode, state){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
-  themeCbs = []; setTheme(theme);
+  themeCbs = []; resumeCbs = []; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
   try {
@@ -248,7 +258,8 @@ async function boot(code, theme, mode, state){
     } else {
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, theme: currentTheme, onThemeChange, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
+      const ctx = { mount: root, data, embed, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -258,10 +269,20 @@ window.addEventListener('message', (e) => {
   if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
+  else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response' || m.type === 'embed:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
   else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
+});
+window.addEventListener('pointerdown', () => {
+  parent.postMessage({ __nexow:true, type:'focus' }, '*');
+});
+window.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t && t.isContentEditable)) return;
+  parent.postMessage({ __nexow:true, type:'keydown', key: e.key, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey }, '*');
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && ['e','f','h','l','backspace'].includes(e.key.toLowerCase())) e.preventDefault();
 });
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();

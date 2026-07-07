@@ -25,6 +25,9 @@ jobs:
   release:
     if: ${{ !contains(github.event.head_commit.message, '[skip actions]') }}
     runs-on: ubuntu-latest
+    env:
+      NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
     steps:
       - uses: actions/checkout@v4
         with:

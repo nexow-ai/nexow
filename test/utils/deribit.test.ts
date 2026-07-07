@@ -17,7 +17,7 @@ import {
   mapDeribitOrder,
   mapDeribitChart,
   DERIBIT_CURRENCIES
-} from '~/connectors/providers/deribit'
+} from '~/connections/providers/deribit'
 
 describe('deribitInstrument', () => {
   it('expands a bare currency to its perpetual', () => {

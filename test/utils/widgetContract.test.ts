@@ -5,7 +5,7 @@ import {
   buildGenerationPrompt,
   buildRepairPrompt,
   lintWidgetCode
-} from '~/ai-codegen/widgetPrompt'
+} from '~/codegen/widgetPrompt'
 import { widgetTheme } from '~/widgets/theme'
 
 const SEP = '\n\n---\n\n'

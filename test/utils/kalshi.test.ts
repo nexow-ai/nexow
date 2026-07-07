@@ -18,9 +18,9 @@ import {
   mapKalshiCandles,
   mapKalshiOrderResult,
   mapKalshiPositions
-} from '~/connectors/providers/kalshi'
-import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connectors'
-import { getVenue } from '~/connectors/connectionCatalog'
+} from '~/connections/providers/kalshi'
+import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
+import { getVenue } from '~/connections/connectionCatalog'
 import { kalshiAuthMessage, kalshiBaseUrl, kalshiSign, KALSHI_DEMO_HOST, KALSHI_LIVE_HOST } from '~~/server/utils/kalshi'
 
 describe('kalshiTicker + kalshiSeriesTicker', () => {
@@ -235,7 +235,7 @@ describe('kalshi wiring (registry + catalog + direct)', () => {
   })
 
   it('is proxy-only: blocked from browser-direct, never in the direct flag keys', () => {
-    expect(DIRECT_BLOCKED_VENUES.kalshi).toBe('connectors.detail.directBlockedKalshi')
+    expect(DIRECT_BLOCKED_VENUES.kalshi).toBe('connections.detail.directBlockedKalshi')
     expect(Object.keys(DIRECT_FLAG_KEYS)).not.toContain('kalshi')
   })
 })

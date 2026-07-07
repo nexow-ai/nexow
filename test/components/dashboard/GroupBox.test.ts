@@ -24,10 +24,10 @@ const store = {
 }
 vi.mock('~/composables/widgets/useDashboards', () => ({ useDashboards: () => store }))
 vi.mock('~/composables/widgets/useWidgetDrag', () => ({
-  useWidgetDrag: () => ({ interacting: ref(false), start: vi.fn() })
+  useWidgetDrag: () => ({ interacting: ref(false), cursor: ref(''), start: vi.fn() })
 }))
 
-const stubs = { DashboardWidgetView: true, UiWidgetContextMenu: true }
+const stubs = { WidgetsView: true, UiContextMenu: true }
 
 function member(id: string, title: string, fx = 0, fy = 0, fw = 1, fh = 1) {
   return { id, title, fx, fy, fw, fh }
@@ -51,9 +51,12 @@ const members = [member('a', 'Alpha'), member('b', 'Beta')]
 
 beforeEach(() => vi.clearAllMocks())
 
+// canvasW/canvasH/siblings are no longer props (#21); GroupBox reads them from the
+// canvas context, which falls back to an empty canvas when unprovided. These tests
+// mock useWidgetDrag and don't assert geometry, so the fallback is fine.
 async function mount(group = makeGroup()) {
   return mountSuspended(GroupBox, {
-    props: { group, members, canvasW: 1000, canvasH: 800, dashboardId: 'd1' },
+    props: { group, members, dashboardId: 'd1' },
     global: { stubs }
   })
 }
@@ -80,10 +83,10 @@ describe('GroupBox', () => {
 
   it('renders only the active member in tabs layout, all members in mosaic', async () => {
     const tabsWrap = await mount(makeGroup('tabs'))
-    expect(tabsWrap.findAllComponents({ name: 'DashboardWidgetView' })).toHaveLength(1)
+    expect(tabsWrap.findAllComponents({ name: 'WidgetsView' })).toHaveLength(1)
 
     const mosaicWrap = await mount(makeGroup('mosaic'))
-    expect(mosaicWrap.findAllComponents({ name: 'DashboardWidgetView' })).toHaveLength(2)
+    expect(mosaicWrap.findAllComponents({ name: 'WidgetsView' })).toHaveLength(2)
   })
 
   it('the edit-prompt control fans the view mode out to every member', async () => {

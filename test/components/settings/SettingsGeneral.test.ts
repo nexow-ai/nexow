@@ -14,7 +14,7 @@ const validateKey = vi.fn(async () => {})
 const setMode = vi.fn((m: 'platform' | 'private') => { mode.value = m })
 const setModel = vi.fn((m: string) => { model.value = m })
 
-vi.mock('~/composables/ai-codegen/useApiKey', () => ({
+vi.mock('~/composables/codegen/useApiKey', () => ({
   useApiKey: () => ({ mode, model, apiKey, hasKey, setKey, clearKey, validateKey, setMode, setModel })
 }))
 

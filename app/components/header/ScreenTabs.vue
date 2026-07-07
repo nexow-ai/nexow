@@ -240,7 +240,7 @@ onBeforeUnmount(() => { if (overflowOpen.value) unlock() })
       </template>
     </UPopover>
 
-    <UiWidgetContextMenu
+    <UiContextMenu
       :open="tabMenuOpen"
       :x="tabMenuX"
       :y="tabMenuY"

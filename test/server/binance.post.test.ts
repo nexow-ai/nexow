@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the Binance REST proxy `server/api/connectors/binance.post.ts`.
+// Unit tests for the Binance REST proxy `server/api/connections/binance.post.ts`.
 // Same harness as the OANDA proxy test: install the Nitro auto-imports on
 // globalThis, then dynamically import the handler. `$fetch` is a stub whose call
 // arguments (signed URL / method / headers) every test asserts. Signing runs for
@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
+import { resetProxyCache } from '~~/server/utils/proxyCache'
 
 let bodyToReturn: unknown
 const fetchMock = vi.fn()
@@ -25,18 +26,19 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/binance.post')
+  const mod = await import('~~/server/api/connections/binance.post')
   handler = mod.default as unknown as Handler
 })
 
 beforeEach(() => {
   fetchMock.mockReset()
   bodyToReturn = undefined
+  resetProxyCache()
 })
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/binance', () => {
+describe('POST /api/connections/binance', () => {
   it('signs a spot read to the testnet host and sets the API-key header', async () => {
     bodyToReturn = {
       apiKey: '  key-1  ',

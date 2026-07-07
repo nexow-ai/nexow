@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { classifyPollError, pollingSubscribe } from '~/connectors/providers/lib/poll'
+import { classifyPollError, pollingSubscribe } from '~/connections/providers/lib/poll'
 
 describe('classifyPollError', () => {
   it('treats 401/403 as fatal auth errors', () => {

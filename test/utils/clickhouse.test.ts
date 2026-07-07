@@ -5,7 +5,7 @@
 // network — the proxy round-trip is covered in test/server/clickhouse.post.test.ts.
 
 import { describe, it, expect } from 'vitest'
-import { mapClickhouseResult } from '~/connectors/providers/clickhouse'
+import { mapClickhouseResult } from '~/connections/providers/clickhouse'
 import { isReadOnlySql, clickhouseBaseUrl } from '~~/server/utils/clickhouse'
 
 describe('mapClickhouseResult', () => {

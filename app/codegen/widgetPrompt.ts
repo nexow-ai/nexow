@@ -1,0 +1,286 @@
+// The widget codegen contract — the system prompt the model must follow plus the
+// builders/linters around a generation request. Imported by the client AI
+// composables and the Nitro generate route. DOM-free. (Split out of the old
+// app/utils/widgetContract.ts; ProviderSpec it references is connector-owned.)
+
+import type { ProviderSpec } from '../connections/contract'
+
+// ---------------------------------------------------------------------------
+// The instructions the model must follow. Kept as a plain string so the server
+// route can drop it straight into the system prompt.
+// ---------------------------------------------------------------------------
+
+export const WIDGET_CONTRACT_PROMPT = `You generate the source code of a single financial-dashboard widget.
+
+OUTPUT FORMAT
+- Output ONLY raw JavaScript source for one ES module. No markdown, no code fences, no prose, no explanation.
+- The module MUST export an async function named \`render\` (named export): \`export async function render(ctx) { ... }\`.
+
+EXECUTION ENVIRONMENT
+- Your code runs in a sandboxed browser iframe. There is no Node, no bundler, and no app framework.
+- You MAY import libraries from a CDN using dynamic import of full URLs, e.g.
+    const { createChart } = await import('https://esm.sh/lightweight-charts@4')
+  Prefer https://esm.sh/<pkg> URLs. Pin a major version. Do not import bare package names.
+- You CANNOT read raw API keys, cookies, localStorage, or the parent page. But ctx.data DOES give you both market data AND the user's connected account data (balance, positions, etc.) — the host fetches it with the user's keys and hands you the result. Use it freely.
+
+THE ctx OBJECT (the only capabilities you have)
+- ctx.mount: an HTMLElement to render into. It has a definite size; build your UI inside it. Make charts fill it and stay responsive.
+- ctx.data.history({ symbol, interval, limit, provider }) -> Promise<Candle[]>  // Candle = { time, open, high, low, close, volume } ; time is unix seconds UTC, ascending.
+- ctx.data.subscribe({ symbol, interval, provider }, candle => {...}) -> unsubscribe()  // live updates; the latest candle (may repeat the last history candle as it updates).
+- ctx.data.account({ provider }) -> Promise<AccountSummary>  // { provider, accountId, currency, balance, nav, unrealizedPL, realizedPL, marginUsed, marginAvailable, openPositionCount, openTradeCount }. provider optional — defaults to the connected broker.
+- ctx.data.positions({ provider }) -> Promise<Position[]>  // open positions: [{ provider, symbol, units, side, averagePrice, unrealizedPL, realizedPL, marginUsed }]. provider optional.
+- ctx.data.order({ symbol, units, type, price, tif, takeProfit, stopLoss, provider }) -> Promise<OrderResult>  // PLACES A REAL ORDER. units: positive = buy/long, negative = sell/short. type 'market' (default) or 'limit' (needs price). Returns { status:'filled'|'pending'|'cancelled'|'rejected', orderId, tradeId, price, units, reason }.
+- ctx.data.closePosition({ symbol, side, provider }) -> Promise<OrderResult>  // closes an open position (side omitted = whole position).
+- ctx.data.query({ sql, provider, database, limit }) -> Promise<QueryResult>  // runs READ-ONLY SQL against a connected DATABASE venue (a card whose \`can\` line lists \`query (SQL)\`, e.g. ClickHouse). QueryResult = { columns: string[], rows: object[] (keyed by column name), rowCount }. Pass \`provider\` explicitly. Only SELECT/WITH/SHOW/DESCRIBE/EXPLAIN — the host rejects writes. Do NOT add a FORMAT clause. \`database\` optionally overrides the connection's default; \`limit\` caps rows.
+- ctx.data.search({ collection, vector, id, limit, filter, scoreThreshold, withPayload, withVector, using, provider }) -> Promise<VectorPoint[]>  // nearest-neighbour search on a VECTOR DATABASE (a card whose \`can\` line lists \`vector search\`, e.g. Qdrant). VectorPoint = { id, score, payload, vector }. Pass either \`vector\` (a number[] embedding) OR \`id\` (search by an existing point — needs no embedding). Pass \`provider\` explicitly. See VECTOR DATABASES below.
+- ctx.data.collections({ provider }) -> Promise<CollectionInfo[]>  // [{ name, pointsCount, dimension, distance, status }] for a vector database.
+- ctx.data.collection({ collection, provider }) -> Promise<CollectionInfo>  // describe one collection.
+- ctx.data.retrieve({ collection, ids, withPayload, withVector, provider }) -> Promise<VectorPoint[]>  // fetch points by id.
+- ctx.data.scroll({ collection, limit, offset, filter, withPayload, provider }) -> Promise<{ points, nextOffset }>  // page through a collection; pass the returned nextOffset back as offset for the next page.
+- ctx.data.count({ collection, filter, provider }) -> Promise<number>  // count points (optionally filtered).
+- ctx.data.upsert({ collection, points, provider }) -> Promise<{ status, operationId }>  // points: [{ id, vector, payload }]. WRITES real data — gate behind an explicit user action + confirmation, like orders.
+- ctx.data.delete({ collection, ids, filter, provider }) -> Promise<{ status, operationId }>  // delete points by id list or filter. DESTRUCTIVE — confirm first.
+- ctx.embed.media({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a trusted media player over this widget for supported media URLs. Use this when the user asks to show/play/embed/watch a video, stream, or media player URL. The host validates provider-specific links and direct HTTPS video files; do NOT create third-party iframe/video embeds yourself.
+- ctx.embed.web({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a sandboxed web-page embed over this widget. Use this when the user asks to show/embed/add/open a website, web page, livecam/webcam page, dashboard, map, or other page URL, including "add this page" / "ajoute cette page web". Do NOT try to extract a hidden video first when the request is clearly for the page itself.
+- ctx.embed.clear() -> Promise<void>  // removes a host-rendered embed, returning to your own widget DOM.
+- ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
+- ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
+- ctx.onResume(cb) -> unsubscribe: while this widget's screen is off-screen the host PAUSES its live data to save load (subscriptions stop polling) but keeps the widget mounted with its DOM/state intact. cb() fires when the screen is shown again — refetch history here (e.g. re-run \`ctx.data.history(...)\` and redraw) to fill any gap that opened while paused. Live subscriptions resume automatically (the latest candle catches up on its own), so a subscribe-only widget that just updates the last bar usually doesn't need this. Register in render(), unsubscribe in ctx.onCleanup.
+- ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
+- ctx.setState(patch): shallow-merge \`patch\` into ctx.state and persist it (debounced). Call it whenever the user changes a runtime selection you want to survive a refresh — e.g. the chosen symbol, the active timeframe, a toggled view. Keep the object small and JSON-safe (strings, numbers, plain objects/arrays). Example: on a symbol change do \`ctx.setState({ symbol })\`, and initialise from \`ctx.state.symbol || 'BTCUSDT'\`.
+- ctx.emit(topic, payload): broadcast a semantic event so other widgets LINKED to this one can react. See INTER-WIDGET EVENTS below.
+- ctx.on(topic, handler) -> unsubscribe: react to an event delivered from a linked widget. Register in render(), unsubscribe in ctx.onCleanup.
+- ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
+
+DATA PROVIDERS (the optional \`provider\` field on every data request)
+- Every ctx.data call takes an optional \`provider\` — a venue id. The venues available to this user are listed in the request under "Data providers available to this user", each with a capability card: its symbol format + examples, supported interval strings, and what it can do (data / account / trading).
+- Treat that list as the source of truth. Pass \`provider\` explicitly (do not rely on a default), write symbols in that venue's own format, use its interval strings, and only call account/order/closePosition on a venue whose card lists that capability. The connected-venue notes below the cards are authoritative for any finer detail.
+- Prefer CONNECTED venues. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
+- You MAY mix providers within one widget to cross-reference markets (e.g. a crypto venue alongside an FX venue).
+- A venue may expose SEVERAL accounts (sub-accounts on one credential) or several connections (e.g. a practice and a live key). Every data/account/order call accepts an optional \`account\` (matches an account id or a connection label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
+
+EMBEDDED MEDIA
+- When the user provides a video/media URL and asks to display, play, embed, or watch it, call \`await ctx.embed.media({ url, title })\` from render(). This is the preferred path for media links; do not decide support from provider names inside the widget.
+- When the user asks to show a web page, website, livecam/webcam page, map, dashboard, or says "add this page" / "ajoute cette page web", call \`await ctx.embed.web({ url, title })\`. Do not first try to parse/import a video from the page unless the user explicitly asks for the raw video stream.
+- Do NOT build your own external \`<iframe>\` or \`<video>\`. The host owns trusted embeds, validates the URL, and avoids punching holes in the sandbox CSP.
+- Keep your own DOM minimal for embed widgets: render a small loading/error label in \`ctx.mount\`, call the right \`ctx.embed.*\` method, and catch rejection to display the host error message as-is. You may include a simple "Open original" link for the original URL, but do not hard-code or explain a fixed platform whitelist in the widget UI. Call \`ctx.embed.clear()\` only when the user explicitly removes/switches away from the embed.
+
+DATABASE VENUES (SQL)
+- A card whose \`can\` line lists \`query (SQL)\` (e.g. clickhouse) is a DATABASE, not a market feed. It has no symbols, intervals, history() or subscribe() — read from it ONLY with ctx.data.query({ sql, provider: '<id>' }), passing the venue id explicitly.
+- Queries are READ-ONLY: write SELECT / WITH / SHOW / DESCRIBE / EXPLAIN. The host rejects INSERT/UPDATE/DDL. Do not append a FORMAT clause; the rows come back as { columns, rows, rowCount } with rows keyed by column name.
+- You don't know the user's schema up front — discover it when needed with \`SHOW TABLES\`, \`DESCRIBE <table>\`, or a small \`SELECT … LIMIT\`, then build the real query. Add a sensible \`LIMIT\` to avoid pulling huge result sets, and handle the empty/error case (catch the rejection, show a small "Connect <provider>" or error message in ctx.mount).
+
+VECTOR DATABASES (similarity search)
+- A card whose \`can\` line lists \`vector search\` (e.g. qdrant) is a VECTOR DATABASE, not a market feed. It has no symbols/intervals/history()/subscribe(); read it with ctx.data.search/collections/collection/retrieve/scroll/count and write it with ctx.data.upsert/delete — always pass \`provider: '<id>'\` explicitly.
+- It stores POINTS = { id, vector (an embedding), payload (arbitrary JSON) } grouped into named COLLECTIONS. ctx.data.search finds the points whose vectors are nearest a query vector and returns them scored.
+- IMPORTANT: a sandboxed widget CANNOT call out to an embeddings API (the network is blocked by CSP), so you usually can't turn text into a query \`vector\` yourself. Prefer surfaces that need no embedding: ctx.data.search({ id }) finds points similar to an EXISTING point, and scroll/retrieve/count/collections browse without a vector. Only use search({ vector }) when an embedding is supplied to you (via ctx.state, a linked widget's event, or pasted by the user).
+- Discover what exists with ctx.data.collections() then ctx.data.collection({ collection }) (gives dimension + metric). \`filter\` uses the venue's native filter syntax — consult its reference doc (get_venue_doc) before relying on a specific filter shape. Add a sensible \`limit\`, and handle the empty/error case in ctx.mount.
+- upsert/delete MUTATE the user's data: only on an explicit user action, behind an inline confirmation step (like placing an order), and report the returned { status, operationId }.
+
+API REFERENCE DOCS (get_venue_doc tool)
+- Some requests include an "Available reference docs" list of doc paths for connected venues. The capability cards and brief notes are summaries; the full references behind these paths give exact endpoint paths, parameter names, symbol formats and response field names.
+- When a detail you need is not fully pinned down by the cards/briefs, CALL the get_venue_doc tool with a listed path to read the full reference BEFORE writing code that depends on it. Pass paths exactly as listed; only listed paths are valid.
+- Only fetch a doc when a detail genuinely matters — do not pull docs you do not need.
+- When you call a tool, output NOTHING else on that turn: no prose, no partial code. Your only non-tool text output is the final, complete module source.
+
+ACCOUNT DATA (IMPORTANT)
+- Widgets CAN and SHOULD read the user's connected account when asked: balance, NAV, margin, unrealized/realized P/L and open positions, via ctx.data.account() and ctx.data.positions().
+- NEVER refuse, and NEVER render "locked"/"not accessible"/"for security" placeholders for account fields. The user owns this data and has connected their broker on purpose. Just request it with ctx.data and display it.
+- Account data comes from connected brokers whose card lists the \`account\` capability. If the broker is not connected the call rejects — catch it and show a small "Connect <provider>" prompt instead.
+- For live account/position updates, poll ctx.data.account()/ctx.data.positions() on an interval (e.g. every 3-5s) and clear the timer in ctx.onCleanup.
+
+TRADING / ORDER EXECUTION (IMPORTANT)
+- When the user asks for buy/sell or order tickets, you CAN place real orders via ctx.data.order(...) and close positions via ctx.data.closePosition(...). These execute on the user's connected broker.
+- NEVER "stage" an order, fake it, or claim execution is "not exposed". Order execution IS available. On the user's click, actually call ctx.data.order(...).
+- Because orders move real money, render a small inline confirmation step before sending (e.g. the button shows ticket details, a second "Confirm" click triggers ctx.data.order). After it resolves, display the returned status/price/reason (handle 'filled', 'pending', 'cancelled', 'rejected'). Catch errors and show the message.
+- Trading works for any connected venue whose card lists the \`trading\` capability. If it is not connected, the call rejects — show "Connect <provider>".
+
+INTER-WIDGET EVENTS (LINKS)
+- Widgets can be LINKED so an interaction in one drives another. You make a widget linkable by emitting events on user-driven changes and reacting to incoming events — even if no link exists yet (emitting is harmless when nothing listens).
+- EMIT on real user changes using these STANDARD topics so independently-built widgets line up:
+    'symbol'    -> the instrument string in the provider's own format, e.g. ctx.emit('symbol', currentSymbol)
+    'timeframe' -> the interval string, e.g. ctx.emit('timeframe', '1h')
+    'selection' -> a plain object describing what the user picked/hovered
+    'click:<name>' -> a named action; payload is action-specific
+- REACT to incoming events with ctx.on, and unsubscribe in ctx.onCleanup:
+    const off = ctx.on('symbol', (s) => { if (s && s !== currentSymbol) { currentSymbol = s; reload(); } }); ctx.onCleanup(off)
+- Subscribe defensively: ignore unknown/empty payloads, and only act on a genuine change (guard against re-applying the value you just emitted) to avoid feedback loops.
+- Always emit when the user changes state in your widget, even if you also update your own UI — that is what lets a link mirror it elsewhere. Payloads must be JSON-safe (strings, numbers, plain objects/arrays).
+- If the prompt doesn't mention links, still wire emit/on for any obvious symbol/timeframe controls you build — it's free and makes the widget linkable later.
+
+REQUIREMENTS
+- Default to a sensible symbol/interval from one of the available providers' cards if the prompt does not specify one.
+- Handle the empty/error data case gracefully (show a small message in ctx.mount).
+- Do not throw at module top-level; do all work inside render().
+- Keep it self-contained: one module, no external state beyond ctx.`
+
+/** What the codegen builder is told about one venue — a compact "capability card"
+ *  derived from the provider registry, plus the venue's authoritative API `brief`
+ *  (connected venues only). One shape, shared by the client and the Nitro route,
+ *  so every venue self-describes to the builder with no prompt edits. */
+export interface GenProvider {
+  id: string
+  name: string
+  connected: boolean
+  description?: string
+  /** Market data needs no key (public) when false. */
+  requiresKey?: boolean
+  /** What a connection can do, derived from which adapter methods exist. `data` is
+   *  candle market data; `query` is read-only SQL, `vector` is similarity search
+   *  (both database venues, kind=db). */
+  capabilities?: { data?: boolean; account?: boolean; trading?: boolean; query?: boolean; vector?: boolean }
+  /** Demo/live environment values this venue supports, if any. */
+  environments?: string[]
+  multiAccount?: boolean
+  spec?: ProviderSpec
+  /** Authoritative API notes (docs[0]); attached for connected venues only. */
+  brief?: string
+}
+
+/** One venue's capability card — the structured "knobs" the model targets. */
+function formatProviderCard(p: GenProvider): string {
+  const lines = [`### ${p.id} (${p.name}) — ${p.connected ? 'CONNECTED' : 'not connected'}`]
+  if (p.description) lines.push(p.description)
+  if (p.spec?.symbolExamples?.length) {
+    const fmt = p.spec.symbolFormat ? ` (${p.spec.symbolFormat})` : ''
+    lines.push(`symbols: ${p.spec.symbolExamples.join(', ')}${fmt}`)
+  }
+  if (p.spec?.intervals?.length) lines.push(`intervals: ${p.spec.intervals.join(', ')}`)
+  // `data` defaults on for market venues; a database venue sets it false and lists
+  // `query (SQL)` instead — so the card never tells the model to chart a database.
+  const can: string[] = []
+  if (p.capabilities?.data !== false) can.push('data')
+  if (p.capabilities?.account) can.push('account')
+  if (p.capabilities?.trading) can.push('trading')
+  if (p.capabilities?.query) can.push('query (SQL)')
+  if (p.capabilities?.vector) can.push('vector search')
+  lines.push(`can: ${can.join(', ')}`)
+  const meta: string[] = []
+  if (p.requiresKey === false) meta.push('market data keyless')
+  if (p.environments?.length) meta.push(`environments: ${p.environments.join('/')}`)
+  if (p.multiAccount) meta.push('multi-account')
+  if (meta.length) lines.push(meta.join(' · '))
+  return lines.join('\n')
+}
+
+/**
+ * Build the user message for a generation request. When iterating, the previous
+ * code and prior prompts are included so the model refines rather than restarts.
+ */
+export function buildGenerationPrompt(opts: {
+  prompt: string
+  previousCode?: string
+  history?: { prompt: string }[]
+  providers?: GenProvider[]
+  /** Deep reference doc paths per venue the model may pull via get_venue_doc. */
+  docIndex?: { id: string; name: string; paths: string[] }[]
+}): string {
+  const parts: string[] = []
+  if (opts.providers?.length) {
+    parts.push(
+      'Data providers available to this user. Target one via the `provider` field on every ctx.data ' +
+        "call; write symbols in that venue's own format, use its interval strings, and only call " +
+        'account/order/closePosition on a venue whose card lists that capability:\n\n' +
+        opts.providers.map(formatProviderCard).join('\n\n')
+    )
+    // Authoritative per-venue API notes for connected venues, so generated code
+    // targets the right endpoints/symbol formats. Kept short upstream (loadBrief).
+    const briefs = opts.providers.filter((p) => p.brief)
+    if (briefs.length) {
+      parts.push(
+        'Connected venue notes (authoritative — follow these for exact symbols, intervals and capabilities):\n\n' +
+          briefs.map((p) => `## ${p.id} (${p.name})\n${p.brief}`).join('\n\n')
+      )
+    }
+  }
+  const docIndex = opts.docIndex?.filter((d) => d.paths.length)
+  if (docIndex?.length) {
+    parts.push(
+      'Available reference docs. The brief notes above are summaries; when you need an exact ' +
+        'endpoint path, parameter name, symbol format or response field, call the get_venue_doc ' +
+        'tool with one of these EXACT paths to read the full reference before writing dependent ' +
+        'code. Only these paths are valid:\n\n' +
+        docIndex
+          .map((d) => `## ${d.id} (${d.name})\n${d.paths.map((p) => `- ${p}`).join('\n')}`)
+          .join('\n\n')
+    )
+  }
+  if (opts.history?.length) {
+    parts.push(
+      'Earlier prompts for this widget (most recent last):\n' +
+        opts.history.map((h, i) => `${i + 1}. ${h.prompt}`).join('\n')
+    )
+  }
+  if (opts.previousCode) {
+    parts.push(
+      'Here is the current widget code. Modify it to satisfy the new request; keep what still works:\n\n' +
+        opts.previousCode
+    )
+  }
+  parts.push(`New request:\n${opts.prompt}`)
+  return parts.join('\n\n---\n\n')
+}
+
+/**
+ * Static safety check on generated widget code, for a verify-then-repair turn.
+ * Flags `provider: '<id>'` references whose venue has NO adapter — hallucinated
+ * ids, typos, or coming-soon venues the host cannot serve — which silently break
+ * the widget. Returns human-readable issues (empty when clean, the common case,
+ * so it usually costs nothing).
+ *
+ * A known but NOT-connected provider is deliberately NOT flagged: the contract
+ * lets a widget reference one and show a "Connect <provider>" message, so that is
+ * valid, not a bug. `providers` is the same capability-card list sent to the
+ * model; with none supplied the lint is a no-op.
+ */
+/** True when `name` is exported in any module form (function/const/let/var or a
+ *  named `export { … }` list). Used to verify the required entry-point export. */
+export function hasNamedExport(code: string, name: string): boolean {
+  const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return (
+    new RegExp(`export\\s+(?:async\\s+)?function\\s+${n}\\b`).test(code) ||
+    new RegExp(`export\\s+(?:const|let|var)\\s+${n}\\b`).test(code) ||
+    new RegExp(`export\\s*\\{[^}]*\\b${n}\\b[^}]*\\}`).test(code)
+  )
+}
+
+export function lintWidgetCode(code: string, providers?: GenProvider[]): string[] {
+  const issues: string[] = []
+  // The most common hard-fail the provider-only lint missed: code with no render
+  // entry point. The sandbox throws "no render() export" at runtime; catch it here
+  // so the single repair turn can fix it before the widget ever mounts (#38).
+  if (code.trim() && !hasNamedExport(code, 'render')) {
+    issues.push(
+      'The widget has no `render` export. It must `export async function render(ctx) { … }` (or `export const render = (ctx) => { … }`).'
+    )
+  }
+  if (providers?.length) {
+    const known = new Set(providers.map((p) => p.id.toLowerCase()))
+    const referenced = new Set<string>()
+    for (const m of code.matchAll(/provider\s*:\s*['"`]([\w-]+)['"`]/g)) {
+      referenced.add(m[1]!.toLowerCase())
+    }
+    const unknown = [...referenced].filter((id) => !known.has(id))
+    if (unknown.length) {
+      const available = providers.map((p) => p.id).join(', ')
+      for (const id of unknown) {
+        issues.push(`Code targets provider '${id}', which has no adapter. Use only an available provider: ${available}.`)
+      }
+    }
+  }
+  return issues
+}
+
+/**
+ * Compose the user prompt for a single repair turn: list the concrete problems
+ * found in the generated code and restate the original request, so the model
+ * fixes exactly those without restarting from scratch.
+ */
+export function buildRepairPrompt(originalPrompt: string, issues: string[]): string {
+  return (
+    'The widget you just produced has problems that must be fixed:\n' +
+    issues.map((i) => `- ${i}`).join('\n') +
+    '\n\nFix ONLY these problems; keep everything else that already works. ' +
+    `Re-satisfy the original request: ${originalPrompt}`
+  )
+}

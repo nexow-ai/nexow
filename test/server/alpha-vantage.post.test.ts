@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the Alpha Vantage REST proxy `server/api/connectors/alpha-vantage.post.ts`.
+// Unit tests for the Alpha Vantage REST proxy `server/api/connections/alpha-vantage.post.ts`.
 //
 // Same pattern as the OANDA proxy tests: we install Nitro auto-imports on
 // globalThis, stub $fetch, and assert the upstream URL and query parameters.
@@ -23,7 +23,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/alpha-vantage.post')
+  const mod = await import('~~/server/api/connections/alpha-vantage.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -34,7 +34,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/alpha-vantage', () => {
+describe('POST /api/connections/alpha-vantage', () => {
   it('forwards a TIME_SERIES_DAILY request with apikey in the query string', async () => {
     bodyToReturn = {
       apiKey: '  demo-key  ',

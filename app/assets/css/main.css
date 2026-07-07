@@ -89,6 +89,38 @@ body {
   color: var(--shiki-dark);
 }
 
+/* Glass surface for modals — translucent, blurred panel. Requires `bg-transparent`
+   on the same element so Nuxt UI's merged `bg-default` slot doesn't paint an opaque
+   surface over this (tv `extend` concatenates slots instead of replacing them). */
+.modal-glass {
+  border-radius: 1rem;
+  background:
+    linear-gradient(
+      145deg,
+      rgb(255 255 255 / 0.16) 0%,
+      rgb(255 255 255 / 0.04) 42%,
+      rgb(255 255 255 / 0.02) 100%
+    );
+  backdrop-filter: blur(48px) saturate(200%);
+  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow:
+    0 28px 90px -28px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -1px 0 rgb(255 255 255 / 0.06);
+}
+
+.dark .modal-glass {
+  background:
+    linear-gradient(
+      145deg,
+      rgb(255 255 255 / 0.11) 0%,
+      rgb(255 255 255 / 0.03) 42%,
+      rgb(255 255 255 / 0.015) 100%
+    );
+  border-color: rgb(255 255 255 / 0.1);
+}
+
 /* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens. */
 .canvas-grid {
   background-color: var(--ui-bg);

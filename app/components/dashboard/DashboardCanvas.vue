@@ -2,8 +2,21 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
+import { DEFAULT_PX, computeFlowLayout, type FlowItem } from '~/utils/dashboard/layout'
+import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 
-const props = defineProps<{ dashboard: Dashboard }>()
+// `active` = this is the visible screen of its workspace. Defaults true so a
+// standalone canvas (tests / non-workspace hosts) stays fully live.
+const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean }>(), { active: true })
+
+// Screens within the visible workspace stay MOUNTED (so horizontal switches don't
+// reload), but only the active screen should POLL data. Narrow the pane's workspace
+// flag to this screen and provide it as the DATA gate; WidgetRuntime pauses an
+// off-screen widget's live subscriptions until its screen is shown again
+// (SCALABILITY_FINDINGS #13). Links are intra-screen, so both endpoints gate together.
+const workspaceActive = useWidgetsActive()
+const screenVisible = computed(() => workspaceActive.value && props.active)
+provideWidgetVisible(screenVisible)
 
 const { t } = useI18n()
 
@@ -26,7 +39,7 @@ const {
 } = useDashboards()
 
 const { library } = useWidgetLibrary()
-const { readDrop } = useWidgetDnD()
+const { readDrop, libraryDragging, endLibraryDrag } = useWidgetDnD()
 const { links } = useLinks()
 const linkPick = useLinkPick()
 const selection = useWidgetSelection()
@@ -127,6 +140,9 @@ const linkLines = computed(() => {
   const w = size.value.w
   const h = size.value.h
   if (!w || !h) return []
+  // Reflow lays boxes out by the flow engine, not their fractions, so the
+  // fraction-based anchors below would be wrong — drop the cosmetic lines there.
+  if (reflow.value) return []
   // A link endpoint may be a grouped member, which has no canvas position — in
   // that case anchor the line to the member's GROUP centre instead.
   const idx = byId.value
@@ -161,6 +177,7 @@ const linkLines = computed(() => {
 // The live line drawn while dragging from a widget's rhombus port: from the
 // source widget's bottom-centre to the current cursor (mapped to canvas coords).
 const dragLine = computed(() => {
+  if (reflow.value) return null
   if (!linkPick.dragging.value || !linkPick.sourceId.value) return null
   const src = props.dashboard.widgets.find((w) => w.id === linkPick.sourceId.value)
   const el = canvasEl.value
@@ -178,6 +195,37 @@ const canvasEl = ref<HTMLElement | null>(null)
 // Live canvas size; widgets derive their pixel geometry from these + fractions,
 // so they scale proportionally whenever the screen resizes.
 const size = ref({ w: 0, h: 0 })
+
+// ---- Small-screen reflow (Appearance → Minimum widget width) ----------------
+// When the canvas is too narrow to keep every box above the configured minimum
+// width, the free canvas gives way to a wrapping flex layout: each box renders
+// from a flow-computed rect (see computeFlowLayout) instead of its fractions.
+const { prefs } = useAppearance()
+const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetWidth] ?? 0)
+
+// Reflow the moment the free-canvas layout would force any box below the minimum
+// width — i.e. exactly when a widget "can't get any smaller". Off (0) never reflows.
+const reflow = computed(() => {
+  const mw = minWidgetWidthPx.value
+  const w = size.value.w
+  if (!mw || !w) return false
+  return topLevelItems.value.some((it) => it.fw * w < mw)
+})
+
+// The flow layout (rects by id + total content height), recomputed only while
+// reflowing. Boxes read their rect from the context; the height sizes the scroller.
+const flow = computed(() => {
+  if (!reflow.value) return { rects: new Map(), height: 0 }
+  const items: FlowItem[] = topLevelItems.value.map((it) => ({
+    id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh
+  }))
+  return computeFlowLayout(items, size.value.w, minWidgetWidthPx.value, { canvasH: size.value.h })
+})
+const reflowRects = computed(() => flow.value.rects)
+
+// Boxes read the canvas size + sibling set + reflow state from here by inject,
+// instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
+provideCanvasContext({ size, topLevelItems, reflow, reflowRects })
 
 function measure() {
   const el = canvasEl.value
@@ -201,19 +249,59 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
   window.removeEventListener('keydown', onKeydown)
+  clearDropPreview()
 })
 
 const locked = computed(() => !!props.dashboard.locked)
+
+// Drop shield: while a library row is being dragged onto the active screen, a
+// full-canvas overlay captures drag events above widget iframes. HTML5 DnD over
+// sandboxed iframes forces expensive cross-process compositing and feels laggy.
+const showDropShield = computed(() => libraryDragging.value && props.active)
+
+// Drop-preview ghost — positioned via direct DOM writes (rAF-coalesced) so
+// dragover doesn't tick Vue's reactivity every pointer event.
+const dropPreviewEl = ref<HTMLElement | null>(null)
+let pendingDrop: { x: number; y: number } | null = null
+let dropPreviewRaf: number | null = null
+
+function paintDropPreview() {
+  dropPreviewRaf = null
+  const el = dropPreviewEl.value
+  const host = canvasEl.value
+  const at = pendingDrop
+  if (!el || !host || !at) return
+  const rect = host.getBoundingClientRect()
+  const x = Math.max(0, Math.min(at.x - rect.left - DEFAULT_PX.w / 2, rect.width - DEFAULT_PX.w))
+  const y = Math.max(0, Math.min(at.y - rect.top - DEFAULT_PX.h / 2, rect.height - DEFAULT_PX.h))
+  el.style.transform = `translate(${x}px, ${y}px)`
+}
+
+function scheduleDropPreview(clientX: number, clientY: number) {
+  pendingDrop = { x: clientX, y: clientY }
+  if (dropPreviewRaf === null) dropPreviewRaf = requestAnimationFrame(paintDropPreview)
+}
+
+function clearDropPreview() {
+  pendingDrop = null
+  if (dropPreviewRaf !== null) {
+    cancelAnimationFrame(dropPreviewRaf)
+    dropPreviewRaf = null
+  }
+}
 
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
 // preventDefault, mark the canvas as a valid drop target).
 function onDragOver(e: DragEvent) {
   if (e.dataTransfer) e.dataTransfer.dropEffect = locked.value ? 'none' : 'copy'
+  if (!locked.value && libraryDragging.value && props.active) scheduleDropPreview(e.clientX, e.clientY)
 }
 
 // Drop a widget dragged from the library panel — a saved entry (`library:<id>`)
 // or an open widget (`open:<id>`) — deploying a copy centred on the drop point.
 function onDrop(e: DragEvent) {
+  endLibraryDrag()
+  clearDropPreview()
   if (locked.value) return
   const payload = readDrop(e)
   const el = canvasEl.value
@@ -281,13 +369,22 @@ function confirmClear() {
 <template>
   <div
     ref="canvasEl"
-    class="canvas-grid relative h-full w-full overflow-hidden"
+    class="canvas-grid relative h-full w-full"
+    :class="reflow ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'"
     @pointerdown.self="onCanvasPointerDown"
     @contextmenu.self.prevent="onCanvasContextMenu"
     @dragenter.prevent
-    @dragover.prevent="onDragOver"
-    @drop.prevent="onDrop"
+    @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
+    @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
+      <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
+           height, so this in-flow block sizes the scroller to the wrapped content. -->
+      <div
+        v-if="reflow"
+        aria-hidden="true"
+        class="pointer-events-none w-px shrink-0"
+        :style="{ height: `${flow.height}px` }"
+      />
       <!-- Cosmetic SVG layer: resting connection lines + the live drag line. -->
       <DashboardLinkLines :lines="linkLines" :drag-line="dragLine" />
       <!-- Empty state -->
@@ -312,9 +409,6 @@ function confirmClear() {
         v-for="w in freeWidgets"
         :key="w.id"
         :widget="w"
-        :siblings="topLevelItems"
-        :canvas-w="size.w"
-        :canvas-h="size.h"
         :active="focusedWidgetId === w.id"
         :locked="locked"
         @focus="focusedWidgetId = w.id"
@@ -322,7 +416,7 @@ function confirmClear() {
         @drag-start="beginGesture()"
         @drag-end="endGesture()"
         @resize-start="startResize(props.dashboard.id, w.id)"
-        @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h)"
+        @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
         @remove="removeWidget(props.dashboard.id, w.id)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
@@ -335,9 +429,6 @@ function confirmClear() {
         :key="g.id"
         :group="g"
         :members="membersOf(g)"
-        :siblings="topLevelItems"
-        :canvas-w="size.w"
-        :canvas-h="size.h"
         :active="focusedWidgetId === g.id"
         :locked="locked"
         :dashboard-id="props.dashboard.id"
@@ -361,9 +452,28 @@ function confirmClear() {
         @pointermove="onPickMove"
         @pointerup="onPickUp"
       />
+
+      <!-- Drop shield + preview while dragging a library widget onto this screen.
+           Sits above widget iframes so dragover/drop stay smooth. -->
+      <div
+        v-if="showDropShield"
+        class="absolute inset-0 z-40"
+        :class="locked ? 'cursor-not-allowed' : 'cursor-copy'"
+        @dragenter.prevent
+        @dragover.prevent="onDragOver"
+        @dragleave="clearDropPreview"
+        @drop.prevent.stop="onDrop"
+      >
+        <div
+          v-show="!locked"
+          ref="dropPreviewEl"
+          class="pointer-events-none absolute left-0 top-0 rounded-xl border-2 border-dashed border-primary/50 bg-primary/5"
+          :style="{ width: `${DEFAULT_PX.w}px`, height: `${DEFAULT_PX.h}px` }"
+        />
+      </div>
     </div>
 
-  <UiWidgetContextMenu
+  <UiContextMenu
     :open="canvasMenuOpen"
     :x="canvasMenuX"
     :y="canvasMenuY"

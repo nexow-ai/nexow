@@ -5,7 +5,7 @@
 // network — the proxy round-trip is covered in test/server/qdrant.post.test.ts.
 
 import { describe, it, expect } from 'vitest'
-import { mapQdrantPoint, mapCollectionInfo, mapWriteResult } from '~/connectors/providers/qdrant'
+import { mapQdrantPoint, mapCollectionInfo, mapWriteResult } from '~/connections/providers/qdrant'
 import { qdrantBaseUrl, isAllowedQdrantPath, qdrantError, QDRANT_METHODS } from '~~/server/utils/qdrant'
 
 describe('mapQdrantPoint', () => {

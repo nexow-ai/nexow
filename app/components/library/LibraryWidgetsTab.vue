@@ -13,7 +13,7 @@ const {
   dashboards
 } = useDashboards()
 const { library, renameLibrary, removeFromLibrary } = useWidgetLibrary()
-const { startDrag } = useWidgetDnD()
+const { startDrag, endLibraryDrag } = useWidgetDnD()
 const { t } = useI18n()
 
 interface WidgetInstance {
@@ -88,6 +88,7 @@ async function confirmDelete() {
       :subtitle="groupScreens(g)"
       @rename="renameGroup(g, $event)"
       @dragstart="startDrag($event, 'open', g.instances[0]!.widgetId, g.title)"
+      @dragend="endLibraryDrag"
       @mouseenter="highlightGroup(g)"
       @mouseleave="highlightWidgetId = null"
     >
@@ -118,6 +119,7 @@ async function confirmDelete() {
       :subtitle="$t('library.versionCount', { count: entry.versions.length }, entry.versions.length)"
       @rename="renameLibrary(entry.id, $event)"
       @dragstart="startDrag($event, 'library', entry.id, entry.title)"
+      @dragend="endLibraryDrag"
     >
       <template #actions>
         <UButton

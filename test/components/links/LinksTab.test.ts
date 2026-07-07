@@ -35,7 +35,7 @@ vi.mock('~/widgets/db', () => ({ getWidgetRecord: vi.fn(async () => null) }))
 
 // The code editor / version history / log panel have their own suites; stub them
 // so the editor view stays light. The prompt <textarea> is the view discriminator.
-const stubs = { CodeTab: true, DashboardVersionHistory: true, DashboardWidgetLogPanel: true, CodeBlock: true }
+const stubs = { CodeTab: true, WidgetsVersionHistory: true, WidgetsLogPanel: true, CodeBlock: true }
 
 const self = { id: 'w1', title: 'W1', fx: 0, fy: 0, fw: 1, fh: 1 }
 const peer = { id: 'w2', title: 'W2', fx: 0, fy: 0, fw: 1, fh: 1 }

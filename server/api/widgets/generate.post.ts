@@ -8,10 +8,11 @@
 // client transport strips.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/ai-codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/ai-codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/ai-codegen/config'
-import { CODEGEN_MAX_TOKENS } from '../../../app/ai-codegen/config'
+import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/codegen/widgetToolLoop'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
+import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
+import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
 
@@ -97,6 +98,7 @@ export default defineEventHandler(async (event) => {
         // Stream live token-by-token. With no docs it's a single turn; with docs the
         // loop may take tool turns first (silent per the contract), then stream the
         // final code. A turn-reset marker separates turns as a safety net.
+        let usage = zeroUsage()
         await runWidgetToolLoop({
           client: client as never,
           model,
@@ -108,8 +110,12 @@ export default defineEventHandler(async (event) => {
           executeTool,
           signal: ac.signal,
           onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
-          onDelta: (delta) => controller.enqueue(encoder.encode(delta))
+          onDelta: (delta) => controller.enqueue(encoder.encode(delta)),
+          onUsage: (u) => { usage = addUsage(usage, u) }
         })
+        // Total spend (all turns) rides at the end of the stream behind the usage
+        // marker — the client transport strips it and records the accounting event.
+        if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
         controller.close()
       } catch (err) {
         // On a client-disconnect cancel the stream is already torn down, so only

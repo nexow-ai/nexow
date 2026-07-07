@@ -6,7 +6,7 @@ import {
   getVenue,
   validCapabilitiesFor,
   venueMatchesQuery
-} from '~/connectors/connectionCatalog'
+} from '~/connections/connectionCatalog'
 
 describe('connectionCatalog', () => {
   it('exposes the capability facet options', () => {

@@ -82,6 +82,7 @@ function build(): HeaderResponsiveApi {
   const { dashboards, activeId } = useDashboards()
   const { prefs } = useAppearance()
   const { visibleActions } = useToolbar()
+  const { visiblePanels } = usePanels()
 
   // --- Reactive measurement state -------------------------------------------
   const metrics = reactive({
@@ -263,7 +264,9 @@ function build(): HeaderResponsiveApi {
     // Savings mirror the render: the toolbar only merges at ≥2 actions and the
     // brand only downgrades from the full wordmark.
     metrics.saveToolbar = visibleActions.value.length >= 2 ? Math.max(0, toolbarW - mergedBtnW) : 0
-    metrics.saveSidebar = Math.max(0, sidebarW - mergedBtnW)
+    metrics.saveSidebar = visiblePanels.value.length >= 2
+      ? Math.max(0, sidebarW - mergedBtnW)
+      : 0
     metrics.saveLogo = prefs.value.logo === 'full' ? Math.max(0, brandW - mergedBtnW) : 0
 
     const gap = parseFloat(getComputedStyle(els.tabsNav).columnGap)
@@ -333,6 +336,7 @@ function build(): HeaderResponsiveApi {
     // changes (appearance, toolbar action count, screen count). Never on resize.
     watch(prefs, () => scheduleMeasure(), { deep: true })
     watch(() => visibleActions.value.length, () => scheduleMeasure())
+    watch(() => visiblePanels.value.length, () => scheduleMeasure())
     watch(() => dashboards.value.length, () => scheduleMeasure())
   })
 

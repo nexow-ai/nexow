@@ -4,9 +4,11 @@ export const LOCALE_NAMESPACES = [
   'workspaces',
   'settings',
   'library',
+  'bots',
+  'copilot',
   'links',
   'widget',
-  'connectors',
+  'connections',
   'account',
   'community'
 ] as const

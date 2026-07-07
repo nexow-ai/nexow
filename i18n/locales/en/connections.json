@@ -1,0 +1,122 @@
+{
+  "connections": {
+    "title": "Connectors",
+    "close": "Close connectors",
+    "dataProviders": "Data providers",
+    "connected": "Connected",
+    "public": "Public",
+    "disconnect": "Disconnect",
+    "pasteApiKey": "Paste API key / token",
+    "connect": "Connect",
+    "apiKeyRequired": "API key required",
+    "catalog": {
+      "search": "Search venues",
+      "capability": "Capability",
+      "assetClass": "Asset class",
+      "instrumentType": "Instrument type",
+      "venueType": "Provider type",
+      "capabilities": {
+        "market_data": "Market data",
+        "trading": "Trading",
+        "economic_data": "Economic data",
+        "db_sql": "SQL database",
+        "db_nosql": "NoSQL database",
+        "db_vector": "Vector database"
+      },
+      "allAssetClasses": "All asset classes",
+      "allInstrumentTypes": "All instruments",
+      "clearFilters": "Clear filters",
+      "connectedOnly": "Connected only",
+      "beta": "BETA",
+      "comingSoon": "Coming soon",
+      "accounts": "{count} connection | {count} connections",
+      "noResults": "No venues match these filters.",
+      "venueTypes": {
+        "broker": "Broker",
+        "exchange": "Exchange",
+        "dex": "DEX",
+        "prediction_exchange": "Prediction exchange",
+        "data_provider": "Data provider",
+        "aggregator": "Aggregator",
+        "database": "Database"
+      },
+      "descriptions": {
+        "capabilities": {
+          "market_data": "Any connector that streams prices, history, or market feeds.",
+          "trading": "Venues where you can place, modify, and cancel orders.",
+          "economic_data": "Read-only macro, fundamental, and economic data feeds (no trading).",
+          "db_sql": "Relational SQL databases — persist signals, backtests, and structured tables.",
+          "db_nosql": "Document and key-value stores for flexible or schemaless data.",
+          "db_vector": "Vector databases — embeddings and similarity search for AI features."
+        },
+        "assetClasses": {
+          "equities": "Single-name company shares and equity ETFs.",
+          "indices": "Equity/benchmark index exposure (S&P 500, Nasdaq, DAX, etc.). Technically a derivative on a basket; kept as a class because traders filter it separately. Overlaps equities.",
+          "fixed_income": "Government & corporate bonds and listed rate exposure. OTC rate swaps excluded (institutional-only).",
+          "fx": "Currency-pair exposure. Retail/quant access is spot, CFD, and listed futures; deliverable forwards/NDFs are dealer-only and excluded.",
+          "commodities": "Energy, metals, agriculture, environmental. Accessed via listed futures/options, CFDs, and ETCs.",
+          "crypto": "Native digital assets and their derivative markets. Deepest API coverage of any class for this audience.",
+          "volatility": "Volatility-of-an-index as the underlying (VIX complex). Reached through futures brokers; quant-relevant. Overlaps indices/equities.",
+          "prediction_markets": "Event-outcome contracts (politics, macro, sports, crypto settlement). Regulated (Kalshi/CFTC) and on-chain (Polymarket) variants."
+        },
+        "instrumentTypes": {
+          "spot": "Cash trade of the underlying itself (shares, coins, currency, physical-settled bills).",
+          "future": "Exchange-listed standardized dated contract.",
+          "perpetual": "Crypto-native future with no expiry, anchored to spot via funding rate.",
+          "option": "Listed right-to-transact (calls/puts) on a single name, index, or future.",
+          "cfd": "OTC cash-settled price-difference contract (common on FX/indices/commodities brokers; restricted in US).",
+          "etp": "Exchange-traded product wrapper: ETF / ETN / ETC.",
+          "bond": "Cash fixed-income security traded as a line item (govt/corp/muni).",
+          "event_contract": "Binary or scalar prediction-market outcome contract."
+        },
+        "venueTypes": {
+          "broker": "Account-based access for market data, balances, positions, and order routing.",
+          "exchange": "Centralized trading venue with its own order book and matching engine.",
+          "dex": "On-chain trading venue using smart contracts, AMMs, or decentralized order books.",
+          "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
+          "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
+          "aggregator": "Unified API layer across multiple underlying venues or providers.",
+          "database": "Connector for querying user-owned SQL, document, or vector data."
+        }
+      }
+    },
+    "detail": {
+      "close": "Close",
+      "visitWebsite": "Visit {name} website",
+      "documentation": "Documentation",
+      "noDocs": "No documentation yet for this venue.",
+      "comingSoon": "This connector is coming soon.",
+      "publicNoKey": "Public market data — no API key required for charts. To trade or read your account, add an API key below.",
+      "yourConnections": "Your connections",
+      "noConnections": "No connections yet.",
+      "addConnection": "Add connection",
+      "setDefaultAccount": "Set as default account",
+      "label": "Label",
+      "labelPlaceholder": "e.g. Main demo account",
+      "environment": "Environment",
+      "scope": "Use for",
+      "remove": "Remove",
+      "default": "Default",
+      "scopeData": "Data",
+      "scopeTrading": "Trading",
+      "scopeBoth": "Data & trading",
+      "directTitle": "Connect directly from your browser",
+      "directLocalTitle": "Fully local",
+      "directHint": "Skip the Nexow server and call this venue's API straight from your browser. Your key still lives only in this browser. Takes effect on the next request.",
+      "directBlockedCoinbase": "Partly available for Coinbase. Live charts already stream straight to your browser over Coinbase's public WebSocket — no key, no server. But account, history and trading calls can't: its REST API sends no CORS headers, and signing them in the browser would expose your private key, so they route through the Nexow server, which keeps your key off the wire to anyone but Coinbase.",
+      "directBlockedKraken": "Partly available for Kraken. Live charts already stream straight to your browser over Kraken's public WebSocket — no key, no server. But Kraken's REST API sends no CORS headers at all, so even keyless candle history — along with account and trading calls — routes through the Nexow server, which keeps your key off the wire to anyone but Kraken.",
+      "directBlockedBitmex": "Partly available for BitMEX. Live market data already streams straight to your browser over BitMEX's public WebSocket — no key, no server. But its REST API sends no CORS headers, so account and trading calls route through the Nexow server, which keeps your key off the wire to anyone but BitMEX.",
+      "directBlockedFxcm": "Not available for FXCM. Every FXCM request — even charts — must be authorized: it needs your token plus a socket.io session whose id signs each call. FXCM's API won't accept that authorization header from the browser (CORS), and the session has to be set up server-side, so all calls route through the Nexow server, which keeps your token off the wire to anyone but FXCM.",
+      "directBlockedBinance": "Partly available for Binance. Live market data already streams straight to your browser over Binance's public WebSocket — no key, no server. But signed account and trading calls have no CORS, and signing each one needs your secret key; routing them through the Nexow server keeps that secret off the wire — going direct would require your raw secret in the browser to sign every request.",
+      "directBlockedDeribit": "Partly available for Deribit. Live market data already streams straight to your browser over Deribit's public WebSocket — no key, no server. Authenticated account and trading calls route through the Nexow server because Deribit signs in with an OAuth2 client secret that's exchanged for a short-lived token; doing that exchange server-side keeps your long-lived secret from being held in the browser to mint tokens on every call.",
+      "directBlockedIb": "Interactive Brokers already runs on your own machine through the Client Portal Gateway, so your login and data never leave your computer. There's nothing to route directly.",
+      "directBlockedIqfeed": "Already local for IQFeed. Market data comes from the IQConnect client running on your own machine, so nothing leaves your computer either way. Turning this on would point your browser straight at IQConnect (localhost) and skip the Nexow server entirely — but browsers can't open the raw TCP sockets IQFeed uses. For now, calls hop through the Nexow server to your local IQConnect port; your DTN login and session never leave your machine.",
+      "directBlockedTradestation": "Not available for TradeStation. TradeStation signs in with OAuth2: your refresh token plus client secret are exchanged for a short-lived access token. Routing every call — charts included — through the Nexow server keeps that long-lived secret and refresh token off the wire; going direct would require holding them in the browser to mint a token on every request.",
+      "directBlockedLmax": "Partly available for LMAX. Live market data already streams straight to your browser over LMAX's public Data API WebSocket — no key, no server. But trading and account calls are signed: LMAX mints a session token by HMAC-signing a challenge with your API secret, and signing that in the browser would expose the secret, so those calls route through the Nexow server, which keeps your secret off the wire to anyone but LMAX.",
+      "directBlockedKalshi": "Not available for Kalshi. Kalshi's REST API sends no CORS headers, so even keyless candle history can't reach your browser directly. And every account and trading call is signed with your RSA private key — signing it in the browser would expose that key. So all calls — charts included — route through the Nexow server, which keeps your private key off the wire to anyone but Kalshi.",
+      "directBlockedClickhouse": "Not available for ClickHouse. A self-hosted ClickHouse endpoint sends no CORS headers, so your browser can't query it directly. And the Nexow server is also where queries are enforced read-only — writes are rejected and the result set capped before the SQL is forwarded — which can't be done from the browser. So every query routes through the Nexow server, which keeps your database password off the wire to anyone but your database.",
+      "directBlockedPostgres": "Not available for PostgreSQL. Postgres speaks a binary protocol over a raw TCP socket — there's no HTTP interface a browser can reach, so the Nexow server holds the connection. It's also where queries are enforced read-only — writes are rejected, the session is opened read-only, and the result set is capped before the SQL runs — which can't be done from the browser. So every query routes through the Nexow server, which keeps your database password off the wire to anyone but your database.",
+      "directBlockedQdrant": "Not available for Qdrant. A self-hosted Qdrant instance sits on localhost or a private network, and Qdrant Cloud sends no CORS headers for our origin, so your browser can't reach it directly. Routing through the Nexow server also keeps your Qdrant API key (when set) off the wire to anyone but your own instance. So every request — search included — goes through the Nexow server."
+    }
+  }
+}

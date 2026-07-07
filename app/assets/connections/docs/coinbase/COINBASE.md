@@ -10,7 +10,7 @@ documentation and cleaned for offline use.
 | --- | --- | --- |
 | **Advanced Trade** | `api.coinbase.com` | Candles, accounts, order placement (`/api/v3/brokerage/`). |
 
-All calls route through the Nexow Nitro proxy (`/api/connectors/coinbase`):
+All calls route through the Nexow Nitro proxy (`/api/connections/coinbase`):
 Coinbase serves no CORS headers for our origin, and every request must carry a
 short-lived **ES256 JWT** signed with the user's EC private key — minted
 server-side so the raw key never goes anywhere but Coinbase.

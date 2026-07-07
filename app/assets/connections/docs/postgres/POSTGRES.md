@@ -78,5 +78,5 @@ SELECT * FROM my_table LIMIT 5
 ## Nexow adapter notes
 
 - Adapter: `app/connectors/providers/postgres.ts` — a thin forwarder; the network + read-only guard live server-side.
-- Proxy: `server/api/connectors/postgres.post.ts` (uses the `pg` driver); SQL guard, port/ssl mappers and the result normalizer in `server/utils/postgres.ts`.
+- Proxy: `server/api/connections/postgres.post.ts` (uses the `pg` driver); SQL guard, port/ssl mappers and the result normalizer in `server/utils/postgres.ts`.
 - Scope is **data (query) only** — no account, positions, or trading. `fetchHistory`/`subscribe` exist only to satisfy the provider interface and throw, pointing the caller at `ctx.data.query`.

@@ -2,15 +2,34 @@
   "header": {
     "addWidget": "Add widget",
     "toggleColorMode": "Toggle color mode",
-    "hideHeader": "Hide header",
-    "showHeader": "Show header",
+    "autohideHeader": "Autohide the header",
+    "autohideWorkspace": "Autohide the workspace sidebar",
     "connectors": "Connectors",
     "library": "Library",
+    "bots": "Bots",
+    "copilot": "Copilot",
     "account": "Account",
     "community": "Community",
     "settings": "Settings",
     "moreActions": "More actions",
     "panels": "Panels",
+    "panelButtons": {
+      "empty": "Panels — right-click to show buttons"
+    },
+    "descriptions": {
+      "connectors": "Connect exchanges, brokers and data providers, then manage your accounts and API keys.",
+      "library": "Browse widgets, groups and links to add to your dashboard.",
+      "bots": "Cloud automations that watch your data and send signals and alerts to your widgets.",
+      "copilot": "AI assistant for building and understanding your workspace. Coming soon.",
+      "account": "Your profile, plan, token usage and cloud sync.",
+      "community": "Explore and share dashboards and widgets from the community.",
+      "settings": "Appearance, language, keyboard shortcuts and privacy."
+    },
+    "info": {
+      "close": "Close panel",
+      "hide": "Hide from panel bar",
+      "settings": "Panel settings…"
+    },
     "toolbar": {
       "addWidget": "Add widget",
       "undo": "Undo",

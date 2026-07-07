@@ -46,11 +46,23 @@ function boolEnv(name: string): boolean {
   return ['1', 'true', 'yes'].includes((process.env[name] || '').trim().toLowerCase())
 }
 
+/** Shared-secret gate for platform codegen. Prefer runtimeConfig (reliable on
+ *  Workers); fall back to process.env for dev/tests outside a Nitro context. */
+function sharedCodegenSecret(): string {
+  try {
+    return useRuntimeConfig().codegenSecret || ''
+  } catch {
+    return process.env.NUXT_CODEGEN_SECRET || ''
+  }
+}
+
 const RPM_ENV: Record<GuardScope, string> = {
   codegen: 'NEXOW_CODEGEN_RPM',
   title: 'NEXOW_TITLE_RPM',
-  connector: 'NEXOW_CONNECTOR_RPM',
-  community: 'NEXOW_COMMUNITY_RPM'
+  connection: 'NEXOW_CONNECTION_RPM',
+  community: 'NEXOW_COMMUNITY_RPM',
+  auth: 'NEXOW_AUTH_RPM',
+  bot: 'NEXOW_BOT_RPM'
 }
 
 function ruleFor(scope: GuardScope) {
@@ -82,7 +94,7 @@ export default defineEventHandler((event) => {
     }
     // 1. Shared-secret gate. Opt-in: once platform codegen is enabled this lets an
     //    operator additionally fence the key-spending routes off behind a header.
-    const secret = process.env.NUXT_CODEGEN_SECRET
+    const secret = sharedCodegenSecret()
     if (secret && getRequestHeader(event, 'x-nexow-codegen-secret') !== secret) {
       throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
     }

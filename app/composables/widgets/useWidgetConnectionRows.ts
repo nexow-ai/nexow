@@ -4,12 +4,12 @@
 // (scanWidgetCode) for venues named before a request runs plus any custom,
 // non-bridge fetch. Shared by the single-widget header button and the group
 // header (which shows one block per member). Kept out of useWidgetConnections so
-// the bridge's hot path doesn't pull in useConnectors.
-import { getVenue, type CatalogVenue } from '~/connectors/connectionCatalog'
-import { scanWidgetCode } from '~/connectors/scanWidgetCode'
-import { PROVIDERS } from '~/connectors'
+// the bridge's hot path doesn't pull in useConnections.
+import { getVenue, type CatalogVenue } from '~/connections/connectionCatalog'
+import { scanWidgetCode } from '~/connections/scanWidgetCode'
+import { PROVIDERS } from '~/connections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnections } from '~/composables/connections/useConnections'
 
 export interface ConnRow {
   id: string
@@ -31,7 +31,7 @@ export interface WidgetConnectionRows {
 
 export function useWidgetConnectionRows() {
   const { usageFor } = useWidgetConnections()
-  const { connectionsForVenue } = useConnectors()
+  const { connectionsForVenue } = useConnections()
 
   function buildRows(widgetId: string, code: string): WidgetConnectionRows {
     const ids = new Set<string>()

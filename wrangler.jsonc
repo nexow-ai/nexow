@@ -22,5 +22,20 @@
   },
   "observability": {
     "enabled": true
+  },
+  // Bots scheduler. Nitro's `scheduledTasks` wires a `scheduled()`
+  // handler that runs the `bots:tick` task, but because nitro.cloudflare
+  // .deployConfig is false the deploy uses THIS file (not Nitro's generated
+  // wrangler.json) — so the cron trigger must be declared here to fire the sweep.
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  // Dev/staging worker (nexow-dev → x.nexow.ai). Deploy with:
+  //   npx wrangler deploy --env dev
+  // Top-level "nexow" stays the production worker (app.nexow.ai).
+  "env": {
+    "dev": {
+      "name": "nexow-dev"
+    }
   }
 }

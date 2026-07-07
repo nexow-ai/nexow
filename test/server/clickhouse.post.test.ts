@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the ClickHouse HTTP proxy `server/api/connectors/clickhouse.post.ts`.
+// Unit tests for the ClickHouse HTTP proxy `server/api/connections/clickhouse.post.ts`.
 // Like the other connector proxies it's a Nitro h3 handler depending on
 // auto-imported globals (`defineEventHandler`, `readBody`, `createError`, `$fetch`),
 // installed on `globalThis` before the handler is dynamically imported.
@@ -23,7 +23,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/clickhouse.post')
+  const mod = await import('~~/server/api/connections/clickhouse.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -34,7 +34,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/clickhouse', () => {
+describe('POST /api/connections/clickhouse', () => {
   it('forwards a SELECT: POSTs the SQL with auth headers + read-only settings', async () => {
     bodyToReturn = {
       baseUrl: 'https://abc.clickhouse.cloud:8443',

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetBox from '~/components/dashboard/WidgetBox.vue'
+import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -30,7 +31,7 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
 
 // The body panels are exercised in their own suites; stub them so WidgetBox's
 // own behaviour (geometry, header, context menu, focus, rename) is isolated.
-const stubs = { DashboardWidgetPromptPanel: true, DashboardWidgetRuntime: true }
+const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
 
 const widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 
@@ -40,10 +41,16 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-async function mount(props: Record<string, unknown> = {}) {
+// Canvas size + siblings now come from the provided canvas context (#21), not props.
+async function mount(opts: { siblings?: unknown[] } = {}) {
   return mountSuspended(WidgetBox, {
-    props: { widget: { ...widget }, canvasW: 1000, canvasH: 800, ...props },
-    global: { stubs }
+    props: { widget: { ...widget } },
+    global: {
+      stubs,
+      provide: {
+        [CANVAS_CONTEXT_KEY]: { size: ref({ w: 1000, h: 800 }), topLevelItems: ref(opts.siblings ?? []), reflow: ref(false), reflowRects: ref(new Map()) }
+      }
+    }
   })
 }
 
@@ -88,7 +95,7 @@ describe('WidgetBox', () => {
     await wrapper.find('div.absolute').trigger('contextmenu')
     // The menu is teleported to <body>; assert against the document.
     expect(document.body.textContent).toContain('Maximize')
-    expect(document.body.textContent).toContain('Edit prompt')
+    expect(document.body.textContent).toContain('Edit widget')
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {
@@ -98,5 +105,13 @@ describe('WidgetBox', () => {
 
     const withPeers = await mount({ siblings: [widget, { ...widget, id: 'w2' }] })
     expect(withPeers.find(sel).exists()).toBe(true)
+  })
+
+  it('reads canvas size + siblings from the injected context (no props)', async () => {
+    // Belt-and-suspenders for #21: geometry uses the provided context size, and the
+    // link port keys off the context's topLevelItems, not any prop.
+    const wrapper = await mount({ siblings: [widget, { ...widget, id: 'w2' }] })
+    const style = wrapper.find('div.absolute').attributes('style') ?? ''
+    expect(style).toContain('width: 300px') // fw 0.3 * ctx width 1000
   })
 })

@@ -14,9 +14,10 @@
 // always travels with the bundle.
 
 import { exportWidgetDb, importWidgetDb, type WidgetDbDump } from '~/widgets/db'
-import { exportConnections, importConnections } from '~/connectors/connectorDb'
+import { exportConnections, importConnections } from '~/connections/connectionDb'
 import { exportSecrets, importSecrets } from '~/utils/persistence/settingsDb'
-import type { Connection } from '~/connectors/connectionTypes'
+import type { Connection } from '~/connections/connectionTypes'
+import type { EncryptedSecrets } from '~/backup/passphrase'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -29,13 +30,36 @@ export interface BackupBundle {
   /** localStorage keys we own (workspace layout, appearance, prefs). No secrets. */
   local: Record<string, string>
   widgets: WidgetDbDump
-  /** Venue connections (carry credentials) — empty unless secrets were included. */
+  /** Venue connections (carry credentials) — empty unless secrets were included.
+   *  For a CLOUD-SYNC snapshot these are sealed into the server vault instead and
+   *  this stays empty; see `credentialRef`. Local backup files keep them inline. */
   connections: Connection[]
-  /** Secrets store (BYOK Anthropic key) — empty unless secrets were included. */
+  /** Secrets store (BYOK Anthropic key) — empty unless secrets were included.
+   *  Sealed into the vault for cloud sync (see `credentialRef`); inline for backups. */
   secrets: { name: string; value: string }[]
+  /** CLOUD-SYNC ONLY: opaque reference to the encrypted-vault row holding this
+   *  snapshot's {connections, secrets}. Present only on snapshots uploaded to the
+   *  `sync` bucket by app/sync/credentials.ts; never written by a local backup export
+   *  (which keeps credentials inline when the user opts in). The reference itself is
+   *  not a secret — the ciphertext lives server-side, decryptable only via the
+   *  vault's key. See supabase/migrations/0011_sync_credentials.sql. */
+  credentialRef?: string
+  /** LOCAL BACKUP FILE ONLY: the {connections, secrets} payload sealed under the
+   *  user's passphrase (PBKDF2 -> AES-GCM). When present, `connections`/`secrets`
+   *  are empty and must be restored via openBundleWithPassphrase before import. This
+   *  is the file-portable analogue of `credentialRef`; see app/backup/passphrase.ts. */
+  secretsEnc?: EncryptedSecrets
 }
 
+// Cloud-sync bookkeeping (revision, last-synced checksum, device id, per-device
+// prefs) is written under this prefix. It is deliberately NOT part of a bundle:
+// it's device-local, and round-tripping it through the synced snapshot would let
+// one device's revision clobber another's and make the checksum self-referential.
+// See app/sync/index.ts and app/composables/account/useSync.ts.
+const SYNC_STATE_PREFIX = 'nexow-sync-'
+
 function isOwnedKey(k: string): boolean {
+  if (k.startsWith(SYNC_STATE_PREFIX)) return false
   return k.startsWith('nexow:') || k.startsWith('nexow-')
 }
 
@@ -92,7 +116,11 @@ export function parseBundle(text: string): BackupBundle {
     local: b.local && typeof b.local === 'object' ? b.local : {},
     widgets: (b.widgets ?? {}) as WidgetDbDump,
     connections: Array.isArray(b.connections) ? b.connections : [],
-    secrets: Array.isArray(b.secrets) ? b.secrets : []
+    secrets: Array.isArray(b.secrets) ? b.secrets : [],
+    // Carried through for cloud-sync snapshots; absent on local backup files.
+    ...(typeof b.credentialRef === 'string' ? { credentialRef: b.credentialRef } : {}),
+    // Carried through for passphrase-protected local backups; opened before import.
+    ...(b.secretsEnc && typeof b.secretsEnc === 'object' ? { secretsEnc: b.secretsEnc } : {})
   }
 }
 
@@ -102,6 +130,12 @@ export function parseBundle(text: string): BackupBundle {
  * useState singletons re-read the restored storage.
  */
 export async function importBundle(bundle: BackupBundle): Promise<void> {
+  // A passphrase-sealed bundle must be opened (openBundleWithPassphrase) first —
+  // otherwise its secrets are still ciphertext and importing would clear the
+  // device's existing credentials against empty arrays. Fail loudly instead.
+  if (bundle.secretsEnc) {
+    throw new Error('This backup is passphrase-protected — unlock it before restoring.')
+  }
   await importWidgetDb(bundle.widgets ?? {})
   if (bundle.includesSecrets) {
     await importConnections(bundle.connections ?? [])
@@ -118,5 +152,40 @@ export async function importBundle(bundle: BackupBundle): Promise<void> {
     for (const [k, v] of Object.entries(bundle.local ?? {})) {
       if (typeof v === 'string') localStorage.setItem(k, v)
     }
+  }
+}
+
+/**
+ * Erase ALL of this device's local Nexow state — every widget store, connections,
+ * secrets, layout, appearance/settings, AND the sync bookkeeping. Used by "sign out &
+ * remove from this device" on a shared/public computer. The caller should reload
+ * afterwards so the in-memory useState singletons reset to a clean install.
+ *
+ * This does NOT touch the cloud: a user who synced keeps their data in the cloud and
+ * can restore it by signing in on their own device. Removing only clears the browser.
+ */
+export async function wipeLocalData(): Promise<void> {
+  // An empty, secrets-inclusive bundle drives importBundle's clean-replace: it clears
+  // every widget store, connections, secrets, and all owned localStorage keys.
+  await importBundle({
+    format: BUNDLE_FORMAT,
+    bundleVersion: BUNDLE_VERSION,
+    exportedAt: 0,
+    includesSecrets: true,
+    local: {},
+    widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+    connections: [],
+    secrets: []
+  })
+  // importBundle deliberately leaves `nexow-sync-*` bookkeeping alone (it's device
+  // state, not synced content). A full device wipe must clear it too, so the next
+  // sign-in on this browser starts as a pristine, unlinked device.
+  if (typeof localStorage !== 'undefined') {
+    const toRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(SYNC_STATE_PREFIX)) toRemove.push(k)
+    }
+    for (const k of toRemove) localStorage.removeItem(k)
   }
 }

@@ -18,7 +18,7 @@
 // cert is publicly trusted, so a browser COULD in principle open the socket — but
 // (a) whether the production gateway accepts an arbitrary web Origin is unverified,
 // and (b) the protobuf + heartbeat state is better kept off the client. So this
-// routes through the Nitro proxy (server/api/connectors/rithmic.post.ts); the
+// routes through the Nitro proxy (server/api/connections/rithmic.post.ts); the
 // username/password transit it but are never persisted. The gateway host is locked
 // to *.rithmic.com so the proxy can't be turned into an SSRF gadget.
 //

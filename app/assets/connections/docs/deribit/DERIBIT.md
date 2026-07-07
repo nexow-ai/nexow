@@ -59,7 +59,7 @@ Deribit's REST **is** CORS-friendly (it echoes the page origin and whitelists
 **live** public data (testnet candles are too thin to chart).
 
 **Authenticated** calls (account / positions / orders) route through the Nitro
-proxy `/api/connectors/deribit`. Deribit auth is **OAuth2 client-credentials**: the
+proxy `/api/connections/deribit`. Deribit auth is **OAuth2 client-credentials**: the
 proxy exchanges the client id + secret for a short-lived bearer token, then calls
 the `private/*` method. Doing the exchange server-side keeps the long-lived secret
 from being held in the browser to mint tokens; the secret transits the proxy and is

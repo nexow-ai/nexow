@@ -14,7 +14,7 @@ import {
   replayWindowSeconds,
   mapRithmicBars,
   rithmicOrderArgs
-} from '~/connectors/providers/rithmic'
+} from '~/connections/providers/rithmic'
 
 describe('isDatedContract', () => {
   it('recognizes month+year contract codes', () => {

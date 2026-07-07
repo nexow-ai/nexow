@@ -29,9 +29,9 @@ function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 }
 
-// Default accent (indigo-500) used when an invalid hex would otherwise poison the
+// Default accent (green-500) used when an invalid hex would otherwise poison the
 // OKLCH math. Matches the custom-accent picker's initial value.
-const FALLBACK_HEX = '#6366f1'
+const FALLBACK_HEX = '#22c55e'
 const HEX_RE = /^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
 /** Whether `v` is a `#rgb` / `#rrggbb` string we can parse. A half-typed value

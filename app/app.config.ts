@@ -1,7 +1,7 @@
 export default defineAppConfig({
   ui: {
     colors: {
-      primary: 'teal',
+      primary: 'green',
       neutral: 'zinc'
     },
     // A genuine sub-`xs` button size for the tiny inline icon affordances (the
@@ -22,6 +22,67 @@ export default defineAppConfig({
       },
       compoundVariants: [
         { size: '3xs', square: true, class: 'p-0.5' }
+      ]
+    },
+    // Glassy modals — translucent panel + soft blurred backdrop, matching AuthModal.
+    modal: {
+      slots: {
+        overlay: 'fixed inset-0',
+        content: 'modal-glass bg-transparent divide-y divide-default/50 flex flex-col focus:outline-none',
+        header: 'flex items-center gap-1.5 p-4 sm:px-6 min-h-(--ui-header-height)',
+        wrapper: '',
+        body: 'flex-1 p-4 sm:p-6',
+        footer: 'flex items-center gap-1.5 p-4 sm:px-6',
+        title: 'text-highlighted font-semibold',
+        description: 'mt-1 text-muted text-sm',
+        close: 'absolute top-4 end-4'
+      },
+      variants: {
+        transition: {
+          true: {
+            overlay: 'data-[state=open]:animate-[fade-in_200ms_ease-out] data-[state=closed]:animate-[fade-out_200ms_ease-in]',
+            content: 'data-[state=open]:animate-[scale-in_200ms_ease-out] data-[state=closed]:animate-[scale-out_200ms_ease-in]'
+          }
+        },
+        fullscreen: {
+          true: {
+            content: 'inset-0 rounded-none border-0 shadow-none'
+          },
+          false: {
+            content: 'w-[calc(100vw-2rem)] max-w-lg rounded-2xl ring-0 shadow-none overflow-hidden'
+          }
+        },
+        overlay: {
+          true: {
+            overlay: 'bg-black/25 backdrop-blur-[2px]'
+          }
+        },
+        scrollable: {
+          true: {
+            overlay: 'overflow-y-auto',
+            content: 'relative'
+          },
+          false: {
+            content: 'fixed',
+            body: 'overflow-y-auto'
+          }
+        }
+      },
+      compoundVariants: [
+        {
+          scrollable: true,
+          fullscreen: false,
+          class: {
+            overlay: 'grid place-items-center p-4 sm:py-8'
+          }
+        },
+        {
+          scrollable: false,
+          fullscreen: false,
+          class: {
+            content: 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-4rem)] overflow-hidden'
+          }
+        }
       ]
     }
   }

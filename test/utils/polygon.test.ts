@@ -7,7 +7,7 @@
 // network / a key lives in the proxy and is not exercised here.
 
 import { describe, it, expect } from 'vitest'
-import { polygonPlanFor, polygonPollMs, mapPolygonBars } from '~/connectors/providers/polygon'
+import { polygonPlanFor, polygonPollMs, mapPolygonBars } from '~/connections/providers/polygon'
 
 describe('polygonPlanFor', () => {
   it('maps intraday intervals to minute/hour multipliers', () => {

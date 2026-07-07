@@ -17,6 +17,21 @@
       "appearanceDescription": "Restore all appearance settings to their defaults. This can’t be undone."
     },
     "appearance": {
+      "panels": {
+        "title": "Panels",
+        "switcher": "One panel at a time",
+        "switcherHint": "Opening a panel closes any other open panel.",
+        "switcherLocked": "Locked on small screens — only one panel fits at a time.",
+        "overlay": "Overlay the dashboard",
+        "overlayHint": "Panels float over the dashboard instead of resizing it.",
+        "resizable": "Resizable panels",
+        "resizableHint": "Drag a panel's edge to change its width."
+      },
+      "canvas": {
+        "title": "Canvas",
+        "resizeNeighbors": "Resize widget neighbors",
+        "resizeNeighborsHint": "Resizing a widget pushes adjacent widgets instead of stopping at them."
+      },
       "mode": "Mode",
       "theme": "Theme",
       "light": "Light",
@@ -39,6 +54,8 @@
       "densityTitle": "Density",
       "logoTitle": "Logo",
       "internalWidgets": "Internal Widgets",
+      "minWidthTitle": "Minimum widget width",
+      "minWidthHint": "On small screens, widgets stop shrinking at this width and wrap onto the next row.",
       "nameToSave": "Name to save this theme (optional)",
       "copied": "Copied",
       "copyJson": "Copy JSON",
@@ -66,6 +83,17 @@
         "full": "Full",
         "short": "Icon",
         "none": "None"
+      },
+      "splashLoaderTitle": "Loader",
+      "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
+      "splashLoader": {
+        "rounded": "Circular",
+        "horizontal": "Horizontal",
+        "fill": "Progress",
+        "background": "Background"
+      },
+      "minWidth": {
+        "off": "Off"
       },
       "surfaces": {
         "title": "Surfaces",
@@ -108,6 +136,7 @@
         "toggle-lock": "Lock / unlock dashboard",
         "add-widget": "Add widget",
         "toggle-edit": "Toggle prompt editor",
+        "toggle-widget-lock": "Lock / unlock widget",
         "toggle-maximize": "Maximize / restore",
         "toggle-header": "Toggle header",
         "remove-widget": "Remove widget",
@@ -161,7 +190,11 @@
         "title": "Backup & restore",
         "hint": "Everything lives in this browser. Export a backup file to keep a copy, move to another machine, or recover after clearing site data.",
         "includeSecrets": "Include connections & API keys",
-        "includeSecretsWarn": "The file will contain your broker credentials and Anthropic key in plain text. Keep it somewhere private.",
+        "includeSecretsWarn": "Your broker credentials and Anthropic key will be included, encrypted with a passphrase you choose below.",
+        "passphrasePlaceholder": "Encryption passphrase",
+        "passphraseConfirmPlaceholder": "Confirm passphrase",
+        "passphraseHint": "You’ll need this passphrase to restore the backup. It isn’t stored anywhere and can’t be recovered.",
+        "passphraseMismatch": "Passphrases don’t match.",
         "export": "Export backup",
         "import": "Restore from file",
         "exported": "Backup downloaded",
@@ -170,6 +203,9 @@
         "confirmTitle": "Restore from backup?",
         "confirmBody": "This replaces all widgets, dashboards, links and preferences in this browser with the contents of the backup, then reloads. This can’t be undone.",
         "confirmNoSecrets": "This backup doesn’t include connections or API keys, so your current ones are left untouched.",
+        "importPassphrasePrompt": "This backup’s connections & API keys are passphrase-protected. Enter the passphrase to restore them.",
+        "importPassphrasePlaceholder": "Backup passphrase",
+        "wrongPassphrase": "Wrong passphrase — check it and try again.",
         "cancel": "Cancel",
         "replaceConfirm": "Replace & restore"
       },

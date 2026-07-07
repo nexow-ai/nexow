@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
-import { useApiKey } from '~/composables/ai-codegen/useApiKey'
+import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
+import { useApiKey } from '~/composables/codegen/useApiKey'
 
 // These cases exercise the platform (Nitro proxy / fetch) codegen path. The app
 // now defaults to private/BYOK mode (the local, no-auth path), so select platform
@@ -45,9 +45,10 @@ describe('useWidgetAI.generate', () => {
     )
     const { generate, streamedCode, generating, error } = useWidgetAI('w-ai')
 
-    const code = await generate({ prompt: 'make a widget' })
+    const { code, usage } = await generate({ prompt: 'make a widget' })
 
     expect(code).toBe('const a = 1')
+    expect(usage).toBeNull() // plain text stream carried no usage trailer
     expect(streamedCode.value).toBe('const a = 1')
     expect(generating.value).toBe(false)
     expect(error.value).toBeNull()
@@ -57,7 +58,7 @@ describe('useWidgetAI.generate', () => {
     vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['foo', 'bar'])))
     const { generate, streamedCode } = useWidgetAI('w-ai')
 
-    const code = await generate({ prompt: 'x' })
+    const { code } = await generate({ prompt: 'x' })
 
     // Un-fenced text passes through; final value is the full concatenation.
     expect(code).toBe('foobar')
@@ -92,7 +93,7 @@ describe('useWidgetAI.generate', () => {
     vi.stubGlobal('fetch', fetchMock)
     const { generate, streamedCode } = useWidgetAI('w-ai')
 
-    const code = await generate({
+    const { code } = await generate({
       prompt: 'a btc chart',
       providers: [{ id: 'binance', name: 'Binance', connected: true }]
     })
@@ -117,7 +118,7 @@ describe('useWidgetAI.generate', () => {
     )
     const { generate } = useWidgetAI('w-ai')
 
-    const code = await generate({
+    const { code } = await generate({
       prompt: 'a btc chart',
       providers: [{ id: 'binance', name: 'Binance', connected: true }]
     })
@@ -138,7 +139,7 @@ describe('useWidgetAI.generate', () => {
     )
     const { generate } = useWidgetAI('w-ai')
 
-    const code = await generate({
+    const { code } = await generate({
       prompt: 'a btc chart',
       providers: [{ id: 'binance', name: 'Binance', connected: true }]
     })
@@ -159,7 +160,7 @@ describe('useWidgetAI.generate', () => {
 
     // Second call succeeds and resets error + streamedCode.
     vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['ok()'])))
-    const code = await ai.generate({ prompt: 'y' })
+    const { code } = await ai.generate({ prompt: 'y' })
     expect(code).toBe('ok()')
     expect(ai.error.value).toBeNull()
   })

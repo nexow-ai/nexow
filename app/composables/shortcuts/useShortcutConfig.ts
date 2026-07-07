@@ -15,6 +15,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 
   { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
   { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
+  { id: 'toggle-widget-lock', label: 'Lock / unlock widget', group: 'Widgets', defaultCombo: 'l' },
   { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'f' },
   { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'h' },
   { id: 'remove-widget', label: 'Remove widget', group: 'Widgets', defaultCombo: 'backspace' },
@@ -26,6 +27,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 
   { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'p' },
   { id: 'toggle-library', label: 'Widget library', group: 'Panels', defaultCombo: 'b' },
+  { id: 'toggle-bots', label: 'Bots', group: 'Panels', defaultCombo: 'o' },
   { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
   { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },

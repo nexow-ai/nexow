@@ -44,7 +44,7 @@ Account/positions/orders use the connection's selected environment.
 - **SIGNED** endpoints (account, positions, orders) need an `HMAC-SHA256`
   `signature` over the query string, plus `timestamp` (ms) and optional
   `recvWindow` (default 5000). Signing happens server-side in the Nitro proxy
-  `/api/connectors/binance` — the secret never reaches the widget.
+  `/api/connections/binance` — the secret never reaches the widget.
 - Security types: `NONE` (ping/time/exchangeInfo/klines/ticker/depth),
   `USER_DATA` (account/positions/order queries), `TRADE` (place/cancel orders).
 

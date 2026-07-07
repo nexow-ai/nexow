@@ -14,7 +14,7 @@ vi.mock('~/widgets/db', () => ({
   restoreWidgetFromRecycle: vi.fn(async () => {})
 }))
 
-import { useDashboards, normalize, migrate, SCHEMA_VERSION, type PersistedState } from '~/composables/widgets/useDashboards'
+import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, type PersistedState } from '~/composables/widgets/useDashboards'
 
 // useState is module-global within this file, so tests assert deltas / target a
 // freshly-added screen rather than relying on a pristine global store.
@@ -313,9 +313,67 @@ describe('useDashboards — workspaces', () => {
     expect(await redo()).toBe(true)
     expect(dashboards.value.length).toBe(before + 1)
   })
+
+  it('scopes undo history per workspace: an explicit switch resets it (#41)', () => {
+    const { addWorkspace, setActiveWorkspace, addDashboard, canUndo } = useDashboards()
+    const a = addWorkspace()
+    addWorkspace() // active is now this second workspace
+    addDashboard() // an edit within the active workspace pushes an undo entry
+    expect(canUndo.value).toBe(true)
+    // Switching to a different, pre-existing workspace resets, so undo can't reach
+    // across the switch.
+    setActiveWorkspace(a.id)
+    expect(canUndo.value).toBe(false)
+  })
+
+  it('undo stays in the workspace the snapshot was taken in (self-consistent) (#41)', async () => {
+    const { addWorkspace, addDashboard, activeWorkspaceId, undo } = useDashboards()
+    const a = addWorkspace()
+    expect(activeWorkspaceId.value).toBe(a.id)
+    addDashboard() // snapshot captured with activeWorkspaceId === a
+    expect(await undo()).toBe(true)
+    // undo restores the whole blob incl. activeWorkspaceId, so you don't jump away.
+    expect(activeWorkspaceId.value).toBe(a.id)
+  })
+
+  it("adopts another tab's workspaces blob on a storage event (#40)", () => {
+    const api = useDashboards()
+    const blob = {
+      schemaVersion: 1,
+      workspaces: [
+        { id: 'ext-ws', name: 'External', dashboards: [{ id: 'ext-d', name: 'S', widgets: [] }], activeDashboardId: 'ext-d' }
+      ],
+      activeWorkspaceId: 'ext-ws'
+    }
+    // Simulate another tab writing the workspaces blob to localStorage.
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'nexow:workspaces:v1', newValue: JSON.stringify(blob) })
+    )
+    // This tab converges on the incoming blob instead of silently diverging.
+    expect(api.activeWorkspaceId.value).toBe('ext-ws')
+    expect(api.workspaces.value.some((w) => w.id === 'ext-ws')).toBe(true)
+  })
 })
 
 describe('useDashboards — normalize / migrate (#26, #46, #61)', () => {
+  it('createDefaultState boots two workspaces and three screens in the first', () => {
+    const state = createDefaultState()
+    expect(state.workspaces).toHaveLength(2)
+    expect(state.workspaces[0]!.name).toBe('Workspace 1')
+    expect(state.workspaces[1]!.name).toBe('Workspace 2')
+    expect(state.workspaces[0]!.dashboards.map((d) => d.name)).toEqual(['Screen 1', 'Screen 2', 'Screen 3'])
+    expect(state.workspaces[1]!.dashboards.map((d) => d.name)).toEqual(['Screen 1'])
+    expect(state.activeWorkspaceId).toBe(state.workspaces[0]!.id)
+    expect(isDefaultLayout(state.workspaces)).toBe(true)
+  })
+
+  it('isDefaultLayout rejects renamed screens or placed widgets', () => {
+    const state = createDefaultState()
+    expect(isDefaultLayout(state.workspaces)).toBe(true)
+    state.workspaces[0]!.dashboards[0]!.name = 'Overview'
+    expect(isDefaultLayout(state.workspaces)).toBe(false)
+  })
+
   it('migrate stamps the current schemaVersion', () => {
     const out = migrate({ workspaces: [], activeWorkspaceId: 'x' })
     expect(out.schemaVersion).toBe(SCHEMA_VERSION)

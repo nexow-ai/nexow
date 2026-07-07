@@ -16,10 +16,9 @@ mockNuxtImport('useColorMode', () => () => colorModeState)
 // HeaderBar composes the brand image, ScreenTabs, the connectors menu, an
 // 'Add widget' button, the color-mode toggle and the library toggle button.
 describe('HeaderBar', () => {
-  it('renders the brand image and the screen tabs', async () => {
+  it('renders the brand and the screen tabs', async () => {
     const wrapper = await mountSuspended(HeaderBar)
-    // UColorModeImage resolves to an <img> with the Nexow alt text.
-    expect(wrapper.find('img[alt="Nexow"]').exists()).toBe(true)
+    expect(wrapper.find('header .flex.shrink-0.items-center').exists()).toBe(true)
     // ScreenTabs is embedded — its default screen name shows through.
     expect(wrapper.text()).toContain('Screen 1')
   })

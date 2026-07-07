@@ -41,6 +41,11 @@ export interface Bounds {
 export const DEFAULT_PX = { w: 280, h: 200 }
 export const MIN_PX = { w: 140, h: 100 }
 
+// How many pixels adjacent boxes overlap so their 1px borders merge into a single
+// seamless seam instead of reading as a doubled 2px divider. Shared by the drag
+// magnet and the cascade resize so both feel identical.
+export const BORDER_MERGE_PX = 1
+
 /** Axis-aligned rectangle intersection test (shared by drag/resize/placement). */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
@@ -193,7 +198,10 @@ export function cascadeResize(
   id: string,
   desiredW: number,
   desiredH: number,
-  screen: Bounds
+  screen: Bounds,
+  // Overlap each pushed/glued neighbour onto its pusher by this many pixels so the
+  // borders merge (the drag magnet's behaviour). 0 = exact adjacency.
+  merge = 0
 ): Map<string, PxRect> | null {
   const orig = new Map(rects.map((r) => [r.id, { ...r }]))
   const A = orig.get(id)
@@ -233,9 +241,13 @@ export function cascadeResize(
         if (Math.abs(o.x - (op.x + op.w)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
         else if (cand > gapMax) gapMax = cand
       }
-      const req = glued !== null ? (gapMax > o.x + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const req0 = glued !== null ? (gapMax > o.x + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
       const wi = work.get(o.id)!
-      if (Math.abs(req - o.x) > 0.01) {
+      if (Math.abs(req0 - o.x) > 0.01) {
+        // Overlap the pusher by `merge` so borders merge (magnet). The far edge is
+        // fixed, so the width grows by the same 1px and downstream neighbours still
+        // read this box's ORIGINAL far edge as their alignment point.
+        const req = req0 - merge
         const right = o.x + o.w // far edge fixed
         if (right - req >= MIN_PX.w - 0.01) {
           wi.x = req
@@ -272,9 +284,11 @@ export function cascadeResize(
         if (Math.abs(o.y - (op.y + op.h)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
         else if (cand > gapMax) gapMax = cand
       }
-      const req = glued !== null ? (gapMax > o.y + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const req0 = glued !== null ? (gapMax > o.y + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
       const wi = work.get(o.id)!
-      if (Math.abs(req - o.y) > 0.01) {
+      if (Math.abs(req0 - o.y) > 0.01) {
+        // Overlap the pusher by `merge` (mirror of resolveRight) for merged borders.
+        const req = req0 - merge
         const bottom = o.y + o.h
         if (bottom - req >= MIN_PX.h - 0.01) {
           wi.y = req
@@ -332,12 +346,142 @@ export function cascadeResize(
     }
   }
 
-  // Final guard: reject if the merged layout overlaps anywhere.
+  // Final guard: reject if the layout overlaps anywhere beyond the intentional
+  // `merge` seam (a 1px border overlap is by design, a real overlap is a bug).
   const arr = [...result.values()]
   for (let i = 0; i < arr.length; i++) {
     for (let j = i + 1; j < arr.length; j++) {
-      if (overlapEps(arr[i]!, arr[j]!)) return null
+      if (overlapEps(arr[i]!, arr[j]!, merge + 0.5)) return null
     }
   }
   return result
+}
+
+/**
+ * Resize from ANY edge/corner with the same cascading push as {@link cascadeResize}
+ * (which only grows toward bottom-right). Left/top gestures are handled by mirroring
+ * the layout on the moving axes, running the bottom-right cascade in that flipped
+ * space, then mirroring the result back — so the far corner stays fixed and
+ * neighbours on the moving side get pushed. `desiredW`/`desiredH` are A's target
+ * size; `fromLeft`/`fromTop` say which edges are moving.
+ */
+export function cascadeResizeEdge(
+  rects: PxRect[],
+  id: string,
+  desiredW: number,
+  desiredH: number,
+  screen: Bounds,
+  opts: { fromLeft?: boolean; fromTop?: boolean; merge?: number } = {}
+): Map<string, PxRect> | null {
+  const { fromLeft = false, fromTop = false, merge = 0 } = opts
+  if (!fromLeft && !fromTop) return cascadeResize(rects, id, desiredW, desiredH, screen, merge)
+
+  // Reflect a rect across the flipped axes (its own inverse, so the same call
+  // un-mirrors the result).
+  const flip = (r: PxRect): PxRect => ({
+    id: r.id,
+    x: fromLeft ? screen.w - (r.x + r.w) : r.x,
+    y: fromTop ? screen.h - (r.y + r.h) : r.y,
+    w: r.w,
+    h: r.h
+  })
+
+  const out = cascadeResize(rects.map(flip), id, desiredW, desiredH, screen, merge)
+  if (!out) return null
+  const result = new Map<string, PxRect>()
+  for (const [k, r] of out) result.set(k, flip(r))
+  return result
+}
+
+// ---------------------------------------------------------------------------
+// Flex-wrap reflow (small-screen layout)
+//
+// When the canvas is too narrow to keep every widget above the user's minimum
+// widget width, the free canvas gives way to a CSS-flexbox-style reflow: boxes
+// are laid out in reading order (top→bottom, left→right by their canvas
+// position), left-aligned, and WRAP onto a new row when the next box can't keep
+// its minimum width. Every box is at least `minW` wide; a row's leftover width is
+// distributed to its boxes in proportion to their fractional width, so the
+// relative sizing designed on the canvas is preserved. Rows stretch to their
+// tallest box (like `align-items: stretch`). This is a pure function so it stays
+// unit-testable and DOM-free, mirroring cascadeResize; DashboardCanvas feeds it
+// the live canvas size + the setting and hands each box its computed rect.
+// ---------------------------------------------------------------------------
+
+/** An item to reflow: fractional canvas geometry tagged with its box id. */
+export interface FlowItem extends FracGeom {
+  id: string
+}
+
+/** Result of {@link computeFlowLayout}: pixel rects by id + total content height. */
+export interface FlowLayout {
+  rects: Map<string, Rect>
+  height: number
+}
+
+export function computeFlowLayout(
+  items: FlowItem[],
+  canvasW: number,
+  minW: number,
+  opts: { canvasH?: number; gap?: number } = {}
+): FlowLayout {
+  const gap = opts.gap ?? 12
+  // Height reference for turning a box's fractional height into pixels. The live
+  // viewport height is used when known, floored so boxes never collapse on a
+  // short viewport; per-box heights are additionally floored to MIN_PX.h.
+  const refH = Math.max(opts.canvasH ?? 0, 320)
+  const rects = new Map<string, Rect>()
+  if (!items.length || canvasW <= 0 || minW <= 0) return { rects, height: 0 }
+
+  // Reading order: band rows by fy (10% of canvas height) so boxes on roughly the
+  // same row read left→right, then break ties by fx.
+  const band = 0.1
+  const ordered = [...items].sort((a, b) => {
+    const ra = Math.round(a.fy / band)
+    const rb = Math.round(b.fy / band)
+    return ra !== rb ? ra - rb : a.fx - b.fx
+  })
+
+  // flex-basis: a box's natural width, floored to the minimum and capped to the
+  // canvas (a lone box wider than the canvas fills it).
+  const baseW = (it: FlowItem) => Math.min(Math.max(it.fw * canvasW, minW), canvasW)
+
+  // Greedily pack boxes into rows: start a new row when the next box's base width
+  // (plus the gap) would push the row past the canvas.
+  const rows: FlowItem[][] = []
+  let row: FlowItem[] = []
+  let used = 0
+  for (const it of ordered) {
+    const b = baseW(it)
+    if (row.length && used + gap + b > canvasW + 0.5) {
+      rows.push(row)
+      row = [it]
+      used = b
+    } else {
+      used = row.length ? used + gap + b : b
+      row.push(it)
+    }
+  }
+  if (row.length) rows.push(row)
+
+  // Resolve each row: grow every box to fill the row (leftover width shared by
+  // fractional-width weight → wider boxes stay wider), then stretch all boxes to
+  // the row's tallest natural height.
+  let y = 0
+  for (const r of rows) {
+    const bases = r.map(baseW)
+    const totalBase = bases.reduce((s, v) => s + v, 0) + gap * (r.length - 1)
+    const extra = Math.max(0, canvasW - totalBase)
+    const weightSum = r.reduce((s, it) => s + it.fw, 0) || r.length
+    const rowH = Math.max(...r.map((it) => Math.max(it.fh * refH, MIN_PX.h)))
+    let x = 0
+    r.forEach((it, i) => {
+      const weight = it.fw || 1 / r.length
+      const w = Math.min(bases[i]! + (extra * weight) / weightSum, canvasW)
+      rects.set(it.id, { x, y, w, h: rowH })
+      x += w + gap
+    })
+    y += rowH + gap
+  }
+  return { rects, height: Math.max(0, y - gap) }
 }

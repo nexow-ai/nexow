@@ -42,7 +42,7 @@ const conn = { providerId: 'fxcm', apiKey: 'tok', meta: { environment: 'practice
 
 describe('fxcm provider', () => {
   it('resolves the offer_id then maps candles at the bid/ask mid price', async () => {
-    const { fxcm } = await import('~/connectors/providers/fxcm')
+    const { fxcm } = await import('~/connections/providers/fxcm')
     routeProxy({
       offers: { response: { executed: true }, offers: [{ offerId: 7, currency: 'EUR/USD' }] },
       // [time, bidOpen, bidClose, bidHigh, bidLow, askOpen, askClose, askHigh, askLow, tickQty]
@@ -67,7 +67,7 @@ describe('fxcm provider', () => {
   })
 
   it('discovers accounts on validate', async () => {
-    const { fxcm } = await import('~/connectors/providers/fxcm')
+    const { fxcm } = await import('~/connections/providers/fxcm')
     routeProxy({
       account: { response: { executed: true }, accounts: [{ accountId: '1027808', accountName: '01027808' }] }
     })
@@ -77,7 +77,7 @@ describe('fxcm provider', () => {
   })
 
   it('maps an open position to signed units (amountK x 1000, negative for sells)', async () => {
-    const { fxcm } = await import('~/connectors/providers/fxcm')
+    const { fxcm } = await import('~/connections/providers/fxcm')
     routeProxy({
       positions: {
         response: { executed: true },
@@ -102,7 +102,7 @@ describe('fxcm provider', () => {
   })
 
   it('converts units to FXCM lots (K) when placing a market order', async () => {
-    const { fxcm } = await import('~/connectors/providers/fxcm')
+    const { fxcm } = await import('~/connections/providers/fxcm')
     routeProxy({ write: { response: { executed: true }, data: { orderId: 42 } } })
 
     const result = await fxcm.placeOrder!({ symbol: 'EUR/USD', units: 10000, type: 'market' }, conn)
@@ -125,7 +125,7 @@ describe('fxcm provider', () => {
   })
 
   it('places a sell limit order via create_entry_order with the rate', async () => {
-    const { fxcm } = await import('~/connectors/providers/fxcm')
+    const { fxcm } = await import('~/connections/providers/fxcm')
     routeProxy({ write: { response: { executed: true }, data: { orderId: 99 } } })
 
     const result = await fxcm.placeOrder!({ symbol: 'GBP/JPY', units: -5000, type: 'limit', price: 190.5 }, conn)
@@ -144,14 +144,14 @@ describe('fxcm provider', () => {
   })
 
   it('rejects zero-unit and price-less limit orders before calling the proxy', async () => {
-    const { fxcm } = await import('~/connectors/providers/fxcm')
+    const { fxcm } = await import('~/connections/providers/fxcm')
     routeProxy({})
     await expect(fxcm.placeOrder!({ symbol: 'EUR/USD', units: 0 }, conn)).rejects.toThrow(/non-zero/)
     await expect(fxcm.placeOrder!({ symbol: 'EUR/USD', units: 1000, type: 'limit' }, conn)).rejects.toThrow(/price/)
   })
 
   it('surfaces a rejected FXCM response (executed:false)', async () => {
-    const { fxcm } = await import('~/connectors/providers/fxcm')
+    const { fxcm } = await import('~/connections/providers/fxcm')
     routeProxy({ positions: { response: { executed: false, error: 'Session expired' } } })
     await expect(fxcm.fetchPositions!(conn)).rejects.toThrow('Session expired')
   })

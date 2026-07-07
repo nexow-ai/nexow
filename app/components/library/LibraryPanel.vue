@@ -4,6 +4,8 @@
 // LibraryLinksTab) owns its own data + actions; this file only loads the persisted
 // stores when the panel opens and switches between them.
 const { libraryOpen, loadLibrary } = useWidgetLibrary()
+const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n()
@@ -27,10 +29,18 @@ watch(libraryOpen, (v) => {
 
 <template>
   <aside
-    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
-    :class="libraryOpen ? 'w-80 border-l border-default' : 'w-0'"
+    class="relative h-full shrink-0 overflow-hidden"
+    :class="[
+      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      libraryOpen ? 'border-l border-default' : '',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+    ]"
+    :style="{ width: libraryOpen ? widthFor('library') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <div class="flex h-full w-80 flex-col">
+    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'library'" />
+    <UiPanelInfoMenu :panel-id="'library'" />
+    <div class="flex h-full flex-col" :style="{ width: widthFor('library') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-library" class="size-4 text-muted" />

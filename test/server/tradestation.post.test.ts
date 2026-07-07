@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the TradeStation REST proxy `server/api/connectors/tradestation.post.ts`.
+// Unit tests for the TradeStation REST proxy `server/api/connections/tradestation.post.ts`.
 //
 // Like the OANDA/Deribit proxies this is a Nitro h3 handler depending on
 // auto-imported globals (`defineEventHandler`, `readBody`, `createError`,
@@ -27,7 +27,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/tradestation.post')
+  const mod = await import('~~/server/api/connections/tradestation.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -40,7 +40,7 @@ const fakeEvent = () => ({}) as unknown
 
 const creds = { apiKey: '  client-id  ', secret: '  client-secret  ', refreshToken: '  refresh-tok  ' }
 
-describe('POST /api/connectors/tradestation', () => {
+describe('POST /api/connections/tradestation', () => {
   it('mints a token then forwards a GET read to the simulator host with the bearer + query', async () => {
     bodyToReturn = {
       ...creds,

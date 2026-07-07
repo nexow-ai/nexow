@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { WIDGET_CONTRACT_PROMPT } from '~/ai-codegen/widgetPrompt'
+import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 import { SANDBOX_SRCDOC } from '~/widgets/sandbox'
 
 // Drift guard (#44): the contract prompt describes the ctx surface as prose, while
@@ -27,6 +27,7 @@ const REQUIRED_CTX_METHODS = [
   'subscribe',
   'setState',
   'onThemeChange',
+  'onResume',
   'onCleanup'
 ]
 

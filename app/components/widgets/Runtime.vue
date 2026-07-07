@@ -1,0 +1,194 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { widgetTheme } from '~/widgets/theme'
+import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
+import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import type { WidgetLogEntry } from '~/widgets/db'
+import { useConnections } from '~/composables/connections/useConnections'
+import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
+import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
+import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
+
+const props = defineProps<{ code: string; widgetId: string; zoom?: number; paused?: boolean }>()
+
+// Right-clicks land inside the sandboxed iframe document, so they can't reach
+// the host's DOM. The iframe forwards them and we re-emit in viewport
+// coordinates for WidgetBox to open its context menu. The iframe also forwards
+// its console output / runtime errors so the host can show them in a log view.
+const emit = defineEmits<{
+  contextmenu: [{ x: number; y: number }]
+  dblclick: []
+  focus: []
+  shortcutKey: [ForwardedShortcutKey]
+  log: [WidgetLogEntry]
+}>()
+
+const { ensureLoaded } = useConnections()
+onMounted(ensureLoaded)
+
+const colorMode = useColorMode()
+const dark = computed(() => colorMode.value === 'dark')
+
+// Tint the widget palette from the active appearance theme: explicit widget
+// colors win, then per-mode surfaces/text carry through so widgets match the app
+// — bg and body text directly, and the surface border as the grid color (grid
+// lines read as borders) unless the widget sets its own grid. Omitted fields fall
+// back to widgetTheme's built-in light/dark defaults.
+const { activeTheme } = useAppearance()
+const theme = computed(() => {
+  const w = activeTheme.value.widgets
+  const sf = activeTheme.value.surfaces
+  return widgetTheme(dark.value, {
+    up: w.up ?? undefined,
+    down: w.down ?? undefined,
+    grid: w.grid ?? sf.border ?? undefined,
+    accent: w.accent ?? undefined,
+    background: sf.bg ?? undefined,
+    text: activeTheme.value.text.body ?? undefined
+  })
+})
+
+const iframeEl = ref<HTMLIFrameElement | null>(null)
+const embeddedMedia = ref<EmbeddedMedia | null>(null)
+
+function setEmbeddedMedia(media: EmbeddedMedia | null) {
+  if (sameEmbeddedMedia(embeddedMedia.value, media)) return
+  embeddedMedia.value = media
+}
+
+// Structural rebuild key: a fresh iframe document is created only when the code or
+// the light/dark mode changes. Theme COLORS are intentionally NOT in the key —
+// they're pushed into the live iframe (see the watcher below), so a recolor no
+// longer tears down + re-imports + re-subscribes every widget. Light/dark stays
+// structural so a mode toggle re-skins even widgets that don't subscribe to theme
+// changes; the bridge reads the live `theme` on init, so a rebuild carries it.
+const frameKey = computed(() => buildFrameKey(props.code, dark.value))
+
+// Interior zoom: scale the iframe from its top-left and shrink its element to
+// 1/zoom of the container so it still exactly fills the body after scaling — the
+// inner document lays out at the smaller logical size, then is magnified (zoom in)
+// or laid out larger then shrunk (zoom out). Absolute-positioned while zoomed so
+// the over/under-sized element never disturbs the body's layout; the outer shell
+// clips the overflow. At 1× we keep the plain flow layout (no regression).
+const zoomStyle = computed(() => {
+  const z = props.zoom ?? 1
+  if (z === 1) return undefined
+  const pct = `${100 / z}%`
+  return {
+    position: 'absolute',
+    top: '0',
+    left: '0',
+    width: pct,
+    height: pct,
+    transform: `scale(${z})`,
+    transformOrigin: 'top left'
+  } as const
+})
+
+// Bridge owns the postMessage protocol (data requests, subscriptions, the ready
+// handshake). We hand it accessors for the live iframe/code/theme and wire its
+// callbacks straight to our emits.
+const bridge = useWidgetBridge({
+  iframe: () => iframeEl.value,
+  widgetId: () => props.widgetId,
+  code: () => props.code,
+  theme: () => theme.value,
+  onContextMenu: (p) => emit('contextmenu', p),
+  onDblClick: () => emit('dblclick'),
+  onFocus: () => emit('focus'),
+  onShortcutKey: (e) => emit('shortcutKey', e),
+  onLog: (e) => emit('log', e),
+  onEmbed: setEmbeddedMedia,
+})
+
+// Route this iframe's messages through the shared host dispatcher (one window
+// listener for all widgets/links) instead of adding a per-instance listener.
+let unregisterMsg: (() => void) | null = null
+if (import.meta.client) {
+  unregisterMsg = registerFrameHandler({
+    matches: (w) => w === iframeEl.value?.contentWindow,
+    handle: bridge.onMessage
+  })
+}
+
+// Register a capture fn for the "Download image" action. Only this sandboxed
+// context can rasterize the widget's DOM, so we hand the host a thunk that asks
+// the iframe over the bridge. pixelRatio bakes in devicePixelRatio × the current
+// zoom so the PNG matches the on-screen (zoomed) appearance; the host composites
+// these for groups/mosaics using the members' live rects.
+const capture = useWidgetCapture()
+const captureEntry = {
+  capture: (opts?: { backgroundColor?: string }) =>
+    bridge.capture({
+      pixelRatio: (import.meta.client ? window.devicePixelRatio || 1 : 1) * (props.zoom ?? 1),
+      backgroundColor: opts?.backgroundColor
+    }),
+  iframe: () => iframeEl.value
+}
+onMounted(() => capture.register(props.widgetId, captureEntry))
+watch(
+  () => props.widgetId,
+  (id, old) => {
+    capture.unregister(old, captureEntry)
+    capture.register(id, captureEntry)
+  }
+)
+
+// Push theme COLOR changes into the live iframe (delivered to ctx.onThemeChange)
+// rather than rebuilding it. A picker drag streams intermediate values, so
+// debounce to the settled color.
+let themeTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => theme.value.colors, () => {
+  if (themeTimer) clearTimeout(themeTimer)
+  themeTimer = setTimeout(() => { themeTimer = null; bridge.postTheme() }, 150)
+})
+// A light/dark toggle rebuilds via frameKey — cancel any pending color push so we
+// don't also post a redundant theme:update to the freshly booted iframe.
+watch(dark, () => { if (themeTimer) { clearTimeout(themeTimer); themeTimer = null } })
+
+// When the iframe is recreated (key change), Vue swaps the element — clear the
+// old document's host subscriptions; the new document re-handshakes via 'ready'.
+watch(frameKey, () => {
+  setEmbeddedMedia(null)
+  bridge.clearSubs()
+})
+
+// Off-screen (its screen isn't the visible one): keep the iframe mounted but pause
+// its live data — the bridge drops the widget's upstream subscriptions so it stops
+// polling, then re-subscribes and signals the widget to refetch on the way back in.
+// `immediate` so a widget that mounts off-screen never opens a stream to begin with.
+watch(
+  () => props.paused,
+  (paused) => {
+    if (paused) bridge.pauseData()
+    else bridge.resumeData()
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  if (themeTimer) clearTimeout(themeTimer)
+  capture.unregister(props.widgetId, captureEntry)
+  bridge.dispose()
+  unregisterMsg?.()
+})
+
+</script>
+
+<template>
+  <div class="relative h-full w-full overflow-hidden bg-default">
+    <iframe
+      :key="frameKey"
+      ref="iframeEl"
+      :srcdoc="SANDBOX_SRCDOC"
+      sandbox="allow-scripts"
+      class="h-full w-full border-0 bg-transparent"
+      :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"
+      :style="zoomStyle"
+      :title="$t('widget.iframeTitle')"
+    />
+
+    <WidgetsMediaEmbed v-if="embeddedMedia" :media="embeddedMedia" />
+  </div>
+</template>

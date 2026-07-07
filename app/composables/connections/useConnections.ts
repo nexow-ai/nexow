@@ -1,0 +1,260 @@
+// Reactive layer over the connector store. Holds every saved connection (keyed by
+// its unique id) and the add/remove flow. A venue can hold MANY connections — a
+// demo and a live account, several sub-accounts — so lookups go through
+// connectionsForVenue / defaultConnectionForVenue rather than a per-venue key.
+// Shared app-wide via useState so the header, the catalog UI and every widget
+// runtime see the same connections.
+
+import { PROVIDERS, PROVIDER_LIST, type ProviderConnection } from '~/connections'
+import {
+  defaultConnectionLabel,
+  toRuntimeConn,
+  type Connection,
+  type ConnectionAccount,
+  type ConnectionEnv,
+  type ConnectionScope
+} from '~/connections/connectionTypes'
+import { deleteConnectionById, listConnections, saveConnection } from '~/connections/connectionDb'
+import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
+import { listDocs, loadBrief } from '~/connections/connectionDocs'
+import type { GenProvider } from '~/codegen/widgetPrompt'
+
+/** Form input for adding a connection: credentials (incl. apiKey) + structure. */
+export interface AddConnectionInput {
+  credentials: Record<string, string>
+  environment?: ConnectionEnv
+  scope?: ConnectionScope
+  label?: string
+}
+
+export function useConnections() {
+  // connectionId -> connection. Reactive and global.
+  const connections = useState<Record<string, Connection>>('nexow:connections', () => ({}))
+  const loaded = useState<boolean>('nexow:connections:loaded', () => false)
+
+  async function ensureLoaded() {
+    if (loaded.value || !import.meta.client) return
+    const all = await listConnections()
+    const map: Record<string, Connection> = {}
+    for (const c of all) map[c.id] = c
+    connections.value = map
+    loaded.value = true
+  }
+
+  /** All connections for a venue, oldest first (the first is the default). */
+  function connectionsForVenue(venueId: string): Connection[] {
+    return Object.values(connections.value)
+      .filter((c) => c.venueId === venueId)
+      .sort((a, b) => a.connectedAt - b.connectedAt)
+  }
+
+  /** The connection used when a request for this venue names no specific account. */
+  function defaultConnectionForVenue(venueId: string): Connection | null {
+    return connectionsForVenue(venueId)[0] ?? null
+  }
+
+  /** A venue is "connected" if it is keyless (binance) or has ≥1 connection. */
+  function isVenueConnected(venueId: string): boolean {
+    const provider = PROVIDERS[venueId]
+    if (provider && !provider.requiresKey) return true
+    return connectionsForVenue(venueId).length > 0
+  }
+  // Back-compat alias (some callers/tests still say isConnected).
+  const isConnected = isVenueConnected
+
+  /**
+   * Resolve a venue to the runtime connection view a provider adapter expects,
+   * honouring an explicit connectionId/account or falling back to the venue's
+   * default. Returns null when the venue has no stored connection (keyless venues
+   * legitimately resolve to null — the adapter ignores `conn`).
+   */
+  function runtimeConnFor(
+    venueId: string,
+    opts?: { connectionId?: string; account?: string }
+  ): ProviderConnection | null {
+    const list = connectionsForVenue(venueId)
+    if (!list.length) return null
+    let chosen: Connection | undefined
+    let accountId: string | undefined
+    if (opts?.connectionId) chosen = list.find((c) => c.id === opts.connectionId)
+    // An `account` may name a sub-account on any connection (by id or label); if
+    // so it pins both the connection AND the account. Falls back to a connection
+    // whose own label matches (back-compat with the old one-account model).
+    if (opts?.account) {
+      if (!chosen) {
+        for (const c of list) {
+          const acc = c.accounts?.find((a) => a.id === opts.account || a.label === opts.account)
+          if (acc) {
+            chosen = c
+            accountId = acc.id
+            break
+          }
+        }
+        if (!chosen) chosen = list.find((c) => c.label === opts.account)
+      } else {
+        const acc = chosen.accounts?.find((a) => a.id === opts.account || a.label === opts.account)
+        if (acc) accountId = acc.id
+      }
+    }
+    chosen ??= list[0]
+    return chosen ? toRuntimeConn(chosen, accountId) : null
+  }
+
+  /** Validate (if the venue supports it), persist, and add to reactive state. */
+  async function addConnection(venueId: string, input: AddConnectionInput): Promise<Connection> {
+    const provider = PROVIDERS[venueId]
+    if (!provider) throw new Error(`Venue not available yet: ${venueId}`)
+
+    const credentials: Record<string, string> = { ...input.credentials }
+    // Trim at the persistence boundary so stray whitespace from a paste never
+    // reaches validation or storage — a trailing space silently breaks the key.
+    if (credentials.apiKey != null) credentials.apiKey = credentials.apiKey.trim()
+
+    let environment: ConnectionEnv = input.environment ?? null
+    let accounts: ConnectionAccount[] | undefined
+    let defaultAccountId: string | undefined
+
+    if (provider.validate) {
+      // Provider validators speak the legacy meta view: environment as
+      // 'practice'|'live'. They discover every account the credential reaches.
+      const meta: Record<string, string> = { ...credentials }
+      if (environment) meta.environment = environment === 'demo' ? 'practice' : 'live'
+      const resolved = await provider.validate({ apiKey: credentials.apiKey ?? '', meta })
+      if (resolved.accounts?.length) {
+        accounts = resolved.accounts
+        defaultAccountId = resolved.accounts[0]!.id
+      }
+      if (resolved.environment) environment = resolved.environment === 'live' ? 'live' : 'demo'
+    }
+    // accountId is structured (lives on accounts[]); never a stored credential.
+    delete credentials.accountId
+
+    const conn: Connection = {
+      id: crypto.randomUUID(),
+      venueId,
+      label: input.label?.trim() || defaultConnectionLabel(venueId, environment),
+      environment,
+      scope: input.scope ?? provider.scopes?.[0] ?? 'both',
+      credentials,
+      accounts,
+      defaultAccountId,
+      status: 'active',
+      connectedAt: Date.now()
+    }
+    await saveConnection(conn)
+    connections.value = { ...connections.value, [conn.id]: conn }
+    return conn
+  }
+
+  /** Patch an existing connection (e.g. relabel) and persist. */
+  async function updateConnection(id: string, patch: Partial<Connection>): Promise<void> {
+    const current = connections.value[id]
+    if (!current) return
+    const next: Connection = { ...current, ...patch, id: current.id }
+    await saveConnection(next)
+    connections.value = { ...connections.value, [id]: next }
+  }
+
+  async function removeConnection(id: string): Promise<void> {
+    await deleteConnectionById(id)
+    const next = { ...connections.value }
+    delete next[id]
+    connections.value = next
+  }
+
+  /**
+   * Provider capability cards with live connection status, for the codegen prompt
+   * + UI. Every field is derived from the registry adapter (capabilities from which
+   * methods exist, symbol/interval spec from `provider.spec`) so the model-facing
+   * card can never drift from runtime behaviour. The `brief` is attached later, per
+   * connected venue, by connectedVenueBriefs().
+   */
+  function providerInfo(): GenProvider[] {
+    return PROVIDER_LIST.map((p) => ({
+      id: p.id,
+      name: p.name,
+      connected: isVenueConnected(p.id),
+      description: p.description,
+      requiresKey: p.requiresKey,
+      // A query- or vector-capable venue is a DATABASE (kind=db) — it serves SQL
+      // results / vector points, not candles — so it does NOT advertise the candle
+      // `data` capability.
+      capabilities: {
+        data: !p.query && !p.vectorSearch,
+        account: !!p.fetchAccount,
+        trading: !!p.placeOrder,
+        query: !!p.query,
+        vector: !!p.vectorSearch
+      },
+      environments: p.environments?.map((e) => e.value) ?? [],
+      multiAccount: !!p.multiAccount,
+      spec: p.spec
+    }))
+  }
+
+  /**
+   * Short per-venue docs for venues with a stored connection, to seed the codegen
+   * context. Capped per venue (see loadBrief); venues without a summary doc are
+   * skipped, and the deep reference tree is never loaded here.
+   *
+   * When `relevantTo` (the prompt + code being generated) is given, a venue's brief
+   * is attached only if that text plausibly targets it — the always-on capability
+   * card already covers every connected venue, so this just keeps the heavy API
+   * notes out of unrelated requests. Omit `relevantTo` to load every brief.
+   */
+  async function connectedVenueBriefs(relevantTo?: string): Promise<{ id: string; brief: string }[]> {
+    const out: { id: string; brief: string }[] = []
+    const seen = new Set<string>()
+    for (const conn of Object.values(connections.value)) {
+      if (seen.has(conn.venueId)) continue
+      seen.add(conn.venueId)
+      if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
+      const docPath = getVenue(conn.venueId)?.docs?.[0]
+      if (!docPath) continue
+      const brief = await loadBrief(docPath, 3000)
+      if (brief) out.push({ id: conn.venueId, brief })
+    }
+    return out
+  }
+
+  /**
+   * Doc INDEX for connected venues: the deep reference paths the model may pull on
+   * demand via the get_venue_doc tool (the brief is already injected; this exposes
+   * the rest of each venue's docs tree). A venue's tree is everything under its
+   * brief's top folder (docs[0] -> 'oanda/...'). Scoped like the briefs: when
+   * `relevantTo` is given, only venues the prompt plausibly targets are included,
+   * so a crypto prompt never lists OANDA's v20 tree.
+   */
+  function connectedVenueDocs(relevantTo?: string): { id: string; name: string; paths: string[] }[] {
+    const all = listDocs()
+    const out: { id: string; name: string; paths: string[] }[] = []
+    const seen = new Set<string>()
+    for (const conn of Object.values(connections.value)) {
+      if (seen.has(conn.venueId)) continue
+      seen.add(conn.venueId)
+      if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
+      const venue = getVenue(conn.venueId)
+      const root = venue?.docs?.[0]?.split('/')[0]
+      if (!venue || !root) continue
+      const paths = all.filter((p) => p.startsWith(`${root}/`))
+      if (paths.length) out.push({ id: conn.venueId, name: venue.name, paths })
+    }
+    return out
+  }
+
+  return {
+    connections,
+    ensureLoaded,
+    connectionsForVenue,
+    defaultConnectionForVenue,
+    isVenueConnected,
+    isConnected,
+    runtimeConnFor,
+    addConnection,
+    updateConnection,
+    removeConnection,
+    providerInfo,
+    connectedVenueBriefs,
+    connectedVenueDocs
+  }
+}
