@@ -2,9 +2,9 @@
 //   providers/   — the executable broker/exchange/data adapters + registry
 //   *.ts (root) — connection management: the Connection model, the browsable
 //                 catalog, IndexedDB persistence, and doc/brief loading.
-// The provider surface is re-exported here so `~/connectors` keeps resolving the
+// The provider surface is re-exported here so `~/connections` resolves the
 // registry and adapter types; import the management modules by their own path
-// (e.g. `~/connectors/connectionCatalog`).
+// (e.g. `~/connections/connectionCatalog`).
 
 export type { MarketProvider, ProviderConnection, ConnectField, ValidateResult } from './providers'
 export {

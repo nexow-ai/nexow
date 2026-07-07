@@ -3,7 +3,7 @@
 // For the CORS-friendly venues (OANDA, Alpaca, Alpha Vantage) the browser can
 // call the venue's API straight, skipping the Nitro proxy. The routing decision
 // is read synchronously on the hot request path by connectorDirectEnabled() in
-// ~/connectors/providers/lib/direct.ts straight off localStorage; this composable
+// ~/connections/providers/lib/direct.ts straight off localStorage; this composable
 // is the reactive MIRROR the UI binds to. Both build the same localStorage keys
 // through directFlagStorageKey() (`nexow:<key>-direct`), so a toggle here is picked
 // up by the next request with no reload. Non-secret preference → localStorage
