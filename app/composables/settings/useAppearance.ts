@@ -29,7 +29,12 @@ export type Palette = (typeof PALETTES)[number]
 export const NEUTRALS = ['slate', 'gray', 'zinc', 'neutral', 'stone'] as const
 export type Neutral = (typeof NEUTRALS)[number]
 export const DEFAULT_NEUTRAL: Neutral = 'zinc'
-export const DEFAULT_ACCENT: Palette = 'green'
+export const DEFAULT_LIGHT_ACCENT: Palette = 'teal'
+export const DEFAULT_DARK_ACCENT: Palette = 'green'
+
+export function defaultAccentPalette(mode: 'light' | 'dark'): Palette {
+  return mode === 'light' ? DEFAULT_LIGHT_ACCENT : DEFAULT_DARK_ACCENT
+}
 
 export const RADII = {
   none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.6rem', xl: '1rem'
@@ -78,8 +83,9 @@ export const DENSITIES = {
 } as const
 export type DensityKey = keyof typeof DENSITIES
 
-// Header brand: the square icon (favicon.png) or no logo at all.
-export const LOGOS = { short: 'Icon', none: 'None' } as const
+// Header brand: the full wordmark (logo-black/white.png), the square icon
+// (favicon.png), or no logo at all.
+export const LOGOS = { full: 'Full', short: 'Icon', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
 
 // Boot splash progress indicator: circular ring around the favicon, or a bar below it.
@@ -177,9 +183,9 @@ export interface SavedTheme {
   prefs: AppearancePrefs
 }
 
-function defaultTheme(): ThemeDef {
+function defaultTheme(mode: 'light' | 'dark'): ThemeDef {
   return {
-    accent: { type: 'palette', name: DEFAULT_ACCENT },
+    accent: { type: 'palette', name: defaultAccentPalette(mode) },
     neutral: DEFAULT_NEUTRAL,
     neutralCustom: null,
     surfaces: { bg: null, elevated: null, border: null },
@@ -192,7 +198,7 @@ export function defaultAppearance(): AppearancePrefs {
   return {
     version: 1,
     mode: 'system',
-    themes: { light: defaultTheme(), dark: defaultTheme() },
+    themes: { light: defaultTheme('light'), dark: defaultTheme('dark') },
     radius: 'md',
     widgetRadius: 'lg',
     minWidgetWidth: 'md',
@@ -247,14 +253,14 @@ function inEnum<T extends string>(v: unknown, members: object, fallback: T): T {
   // 'toString'/'constructor' and inject a function into the CSS var.
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(members, v) ? (v as T) : fallback
 }
-function sanitizeAccent(a: unknown): Accent {
+function sanitizeAccent(a: unknown, mode: 'light' | 'dark'): Accent {
   if (isObj(a)) {
     if (a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name as string)) {
       return { type: 'palette', name: a.name as Palette }
     }
     if (a.type === 'custom' && isHex(a.hex)) return { type: 'custom', hex: a.hex.trim() }
   }
-  return defaultTheme().accent
+  return defaultTheme(mode).accent
 }
 function sanitizeColors<K extends string>(src: unknown, keys: readonly K[]): Record<K, string | null> {
   const o = isObj(src) ? src : {}
@@ -262,14 +268,14 @@ function sanitizeColors<K extends string>(src: unknown, keys: readonly K[]): Rec
   for (const k of keys) out[k] = typeof o[k] === 'string' && (o[k] as string).trim() ? (o[k] as string) : null
   return out
 }
-function sanitizeTheme(t: unknown): ThemeDef {
+function sanitizeTheme(t: unknown, mode: 'light' | 'dark'): ThemeDef {
   const o = isObj(t) ? t : {}
   const text = sanitizeColors(o.text, ['heading', 'body', 'muted'] as const) as TextColors
   // Migrate a legacy single `surfaces.text` (old schema) into the body rung.
   const legacy = isObj(o.surfaces) && typeof o.surfaces.text === 'string' && o.surfaces.text.trim() ? o.surfaces.text : null
   if (!text.body && legacy) text.body = legacy
   return {
-    accent: sanitizeAccent(o.accent),
+    accent: sanitizeAccent(o.accent, mode),
     neutral: inEnum<Neutral>(o.neutral, NEUTRAL_HEX, DEFAULT_NEUTRAL),
     neutralCustom: isHex(o.neutralCustom) ? (o.neutralCustom as string).trim() : null,
     surfaces: sanitizeColors(o.surfaces, ['bg', 'elevated', 'border'] as const) as Surfaces,
@@ -294,17 +300,15 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
   const o = isObj(input) ? input : {}
   const themes = isObj(o.themes) ? o.themes : {}
   const fonts = isObj(o.fonts) ? o.fonts : {}
-  const rawLogo = typeof o.logo === 'string' ? o.logo : d.logo
-  const logo = rawLogo === 'full' ? 'short' : inEnum<LogoMode>(rawLogo, LOGOS, d.logo)
   return {
     version: 1,
     mode: (MODES as readonly string[]).includes(String(o.mode)) ? (o.mode as AppearancePrefs['mode']) : d.mode,
-    themes: { light: sanitizeTheme(themes.light), dark: sanitizeTheme(themes.dark) },
+    themes: { light: sanitizeTheme(themes.light, 'light'), dark: sanitizeTheme(themes.dark, 'dark') },
     radius: inEnum<RadiusKey>(o.radius, RADII, d.radius),
     widgetRadius: inEnum<WidgetRadiusKey>(o.widgetRadius, WIDGET_RADII, d.widgetRadius),
     minWidgetWidth: inEnum<MinWidgetWidthKey>(o.minWidgetWidth, MIN_WIDGET_WIDTHS, d.minWidgetWidth),
     density: inEnum<DensityKey>(o.density, DENSITIES, d.density),
-    logo,
+    logo: inEnum<LogoMode>(o.logo, LOGOS, d.logo),
     fonts: {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)
@@ -474,7 +478,7 @@ export function useAppearance() {
       // ramps the supported way). A custom-hex accent keeps a stable palette base
       // here and is layered on top by applyCss.
       const cfgColors = ((appConfig as any).ui ??= {}).colors ??= {}
-      cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : DEFAULT_ACCENT
+      cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : defaultAccentPalette(key)
       cfgColors.neutral = t.neutral
       applyCss(p, key)
     }))

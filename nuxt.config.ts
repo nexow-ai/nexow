@@ -172,7 +172,7 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   pwa: {
     registerType: 'autoUpdate',
-    includeAssets: ['favicon.png', 'favicon-black.png', 'apple-touch-icon.png'],
+    includeAssets: ['favicon.png', 'favicon-black.png', 'logo-black.png', 'logo-white.png', 'apple-touch-icon.png'],
     manifest: {
       name: 'nexow',
       short_name: 'x',

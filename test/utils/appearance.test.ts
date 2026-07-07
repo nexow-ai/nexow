@@ -5,9 +5,9 @@ import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, resol
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('defaultAppearance', () => {
-  it('uses green as the default accent in both themes', () => {
+  it('uses teal in light mode and green in dark mode as default accents', () => {
     const d = defaultAppearance()
-    expect(d.themes.light.accent).toEqual({ type: 'palette', name: 'green' })
+    expect(d.themes.light.accent).toEqual({ type: 'palette', name: 'teal' })
     expect(d.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
   })
 
@@ -18,6 +18,10 @@ describe('defaultAppearance', () => {
   it('defaults the boot splash loader to the circular style', () => {
     expect(defaultAppearance().splashLoader).toBe('rounded')
   })
+
+  it('defaults the header logo to the icon mark', () => {
+    expect(defaultAppearance().logo).toBe('short')
+  })
 })
 
 describe('minWidgetWidth sanitize', () => {
@@ -27,6 +31,16 @@ describe('minWidgetWidth sanitize', () => {
   it('keeps a recognised value (including the "off" sentinel)', () => {
     expect(sanitizePrefs({ minWidgetWidth: 'off' }).minWidgetWidth).toBe('off')
     expect(sanitizePrefs({ minWidgetWidth: 'lg' }).minWidgetWidth).toBe('lg')
+  })
+})
+
+describe('logo sanitize', () => {
+  it('falls back to the default for an unknown value', () => {
+    expect(sanitizePrefs({ logo: 'wordmark' }).logo).toBe('short')
+  })
+  it('keeps recognised values including full', () => {
+    expect(sanitizePrefs({ logo: 'full' }).logo).toBe('full')
+    expect(sanitizePrefs({ logo: 'none' }).logo).toBe('none')
   })
 })
 
@@ -232,7 +246,7 @@ describe('importAppearance sanitization', () => {
     expect(p.density).toBe('comfortable')
     expect(p.fonts).toEqual({ sans: 'default', mono: 'default' })
     // Unknown palette name / neutral fall back to the defaults.
-    expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'green' })
+    expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'teal' })
     expect(p.themes.light.neutral).toBe('zinc')
     // A non-string surface is rejected to null.
     expect(p.themes.light.surfaces.bg).toBeNull()
