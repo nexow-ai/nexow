@@ -149,5 +149,16 @@ export function useWidgetBus() {
     deliverToWidget(widgetId, topic, payload)
   }
 
-  return { registerBridge, unregisterBridge, registerLink, unregisterLink, publish, emitFromLink }
+  /** Deliver a topic to EVERY mounted widget (they filter by their own ctx.on).
+   *  Used for bot signals, which aren't Link-routed: a bot's signal fans out under
+   *  `bot:<id>`, and only widgets subscribed to that topic react. No echo-loop risk
+   *  — the server never re-emits a delivery. */
+  function broadcast(topic: string, payload: unknown) {
+    for (const [widgetId, deliver] of bridges) {
+      recordEcho(widgetId, topic, payload)
+      deliver(topic, payload)
+    }
+  }
+
+  return { registerBridge, unregisterBridge, registerLink, unregisterLink, publish, emitFromLink, broadcast }
 }
