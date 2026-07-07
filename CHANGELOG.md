@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.4.0-dev.5](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.4...v0.4.0-dev.5) (2026-07-07)
+
+
+### Bug Fixes
+
+* **build:** raise Node heap limit for Cloudflare Nitro bundling ([87f26d7](https://github.com/nexow-ai/nexow/commit/87f26d75e0d40b467343ba10860cf4c48d1ed2eb))
+
 # [0.4.0-dev.4](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.3...v0.4.0-dev.4) (2026-07-07)
 
 
