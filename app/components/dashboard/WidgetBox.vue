@@ -339,7 +339,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     />
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
-    <DashboardWidgetView
+    <WidgetsView
       :widget="widget"
       :is-locked="isLocked"
       :maximized="maximized"
@@ -382,6 +382,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @click.stop
     />
 
-    <UiWidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
   </div>
 </template>

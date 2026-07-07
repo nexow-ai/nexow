@@ -184,7 +184,7 @@ async function onAdd() {
       </div>
 
       <div class="flex flex-wrap items-center gap-1">
-        <SidebarCatalogFacetHint
+        <ConnectionsCatalogFacetHint
           :label="$t(venueTypeLabelKey(venue.venue_type))"
           :description="$t(venueTypeDescriptionKey(venue.venue_type))"
           :icon="VENUE_TYPE_ICONS[venue.venue_type]"
@@ -200,8 +200,8 @@ async function onAdd() {
             />
             {{ $t(venueTypeLabelKey(venue.venue_type)) }}
           </span>
-        </SidebarCatalogFacetHint>
-        <SidebarCatalogFacetHint
+        </ConnectionsCatalogFacetHint>
+        <ConnectionsCatalogFacetHint
           v-for="cap in venue.capabilities"
           :key="cap"
           :label="$t(capabilityLabelKey(cap))"
@@ -215,11 +215,11 @@ async function onAdd() {
             <UIcon v-if="CAPABILITY_ICONS[cap]" :name="CAPABILITY_ICONS[cap]" class="size-3 shrink-0" />
             {{ $t(capabilityLabelKey(cap)) }}
           </span>
-        </SidebarCatalogFacetHint>
+        </ConnectionsCatalogFacetHint>
       </div>
 
       <div v-if="venue.asset_classes.length" class="flex flex-wrap items-center gap-1">
-        <SidebarCatalogFacetHint
+        <ConnectionsCatalogFacetHint
           v-for="ac in venue.asset_classes"
           :key="`ac-${ac}`"
           :label="ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ')"
@@ -237,11 +237,11 @@ async function onAdd() {
             />
             {{ ASSET_CLASS_BY_ID[ac]?.name ?? ac.replace('_', ' ') }}
           </span>
-        </SidebarCatalogFacetHint>
+        </ConnectionsCatalogFacetHint>
       </div>
 
       <div v-if="venue.instrument_types.length" class="flex flex-wrap items-center gap-1">
-        <SidebarCatalogFacetHint
+        <ConnectionsCatalogFacetHint
           v-for="it in venue.instrument_types"
           :key="`it-${it}`"
           :label="INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ')"
@@ -259,7 +259,7 @@ async function onAdd() {
             />
             {{ INSTRUMENT_TYPE_BY_ID[it]?.label ?? it.replace('_', ' ') }}
           </span>
-        </SidebarCatalogFacetHint>
+        </ConnectionsCatalogFacetHint>
       </div>
     </div>
 

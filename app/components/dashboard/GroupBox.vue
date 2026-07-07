@@ -249,7 +249,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <!-- Tabs: only the active member is mounted/visible. -->
       <template v-if="group.layout === 'tabs'">
         <div v-if="activeMember" class="absolute inset-0 flex flex-col">
-          <DashboardWidgetView
+          <WidgetsView
             :key="activeMember.id"
             :widget="activeMember"
             :is-locked="memberLocked(activeMember)"
@@ -277,7 +277,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           @contextmenu.prevent.stop="onGroupContextMenu($event)"
         >
           <div class="group/tile flex h-full w-full flex-col overflow-hidden rounded-lg bg-elevated/60">
-            <DashboardWidgetView
+            <WidgetsView
               :widget="m"
               :is-locked="memberLocked(m)"
               :siblings="members"
@@ -300,6 +300,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       </svg>
     </div>
 
-    <UiWidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
   </div>
 </template>

@@ -299,7 +299,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
     </UPopover>
 
     <!-- Panel button show/hide menu -->
-    <UiWidgetContextMenu
+    <UiContextMenu
       :open="panelsMenuOpen"
       :x="panelsMenuX"
       :y="panelsMenuY"

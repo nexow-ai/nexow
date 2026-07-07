@@ -372,7 +372,7 @@ function confirmClear() {
       />
     </div>
 
-  <UiWidgetContextMenu
+  <UiContextMenu
     :open="canvasMenuOpen"
     :x="canvasMenuX"
     :y="canvasMenuY"

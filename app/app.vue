@@ -63,11 +63,11 @@ const { panelOverlay } = usePanelBehavior()
                anything. Only mounted in overlay mode — push-mode panels live at the
                root level (below) so they shrink the whole app column instead. -->
           <div v-if="panelOverlay" class="absolute inset-y-0 right-0 z-40 flex">
-            <SidebarConnectorsPanel />
+            <ConnectionsPanel />
             <LibraryPanel />
             <BotsPanel />
-            <SidebarAccountPanel />
-            <SidebarCommunityPanel />
+            <AccountPanel />
+            <CommunityPanel />
             <SettingsPanel />
           </div>
         </div>
@@ -77,11 +77,11 @@ const { panelOverlay } = usePanelBehavior()
            shrinks the whole column — header and canvas together (the pre-overlay
            behavior). Overlay mode renders them inside the canvas row instead. -->
       <template v-if="!panelOverlay">
-        <SidebarConnectorsPanel />
+        <ConnectionsPanel />
         <LibraryPanel />
         <BotsPanel />
-        <SidebarAccountPanel />
-        <SidebarCommunityPanel />
+        <AccountPanel />
+        <CommunityPanel />
         <SettingsPanel />
       </template>
 

@@ -265,7 +265,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
     </UPopover>
 
     <!-- Toolbar show/hide menu -->
-    <UiWidgetContextMenu
+    <UiContextMenu
       :open="toolbarMenuOpen"
       :x="toolbarMenuX"
       :y="toolbarMenuY"

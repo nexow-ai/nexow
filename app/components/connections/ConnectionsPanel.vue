@@ -43,7 +43,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
           class="h-full overflow-y-auto p-2"
           :class="selectedVenue ? 'pointer-events-none' : undefined"
         >
-          <SidebarConnectorsCatalog />
+          <ConnectionsCatalog />
         </div>
 
         <Transition name="venue-detail-slide">
@@ -52,7 +52,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
             :key="selectedVenue.id"
             class="absolute inset-0 overflow-y-auto bg-default p-2"
           >
-            <SidebarVenueDetail
+            <ConnectionsVenueDetail
               :venue="selectedVenue"
               @back="selectedVenueId = null"
             />

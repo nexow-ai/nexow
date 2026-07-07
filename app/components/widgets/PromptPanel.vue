@@ -222,7 +222,7 @@ async function onUpdateCurrent() {
       </div>
 
       <!-- Version history -->
-      <DashboardVersionHistory
+      <WidgetsVersionHistory
         v-else
         :history="history"
         :active-version-id="record?.activeVersionId ?? null"
@@ -254,7 +254,7 @@ async function onUpdateCurrent() {
 
     <!-- Logs tab -->
     <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-      <DashboardWidgetLogPanel :entries="logs" @clear="emit('clearLogs')" />
+      <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
     </div>
   </div>
 </template>

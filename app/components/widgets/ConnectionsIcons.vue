@@ -130,7 +130,7 @@ const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideO
       </span>
 
       <template #content>
-        <DashboardWidgetConnectionsList
+        <WidgetsConnectionsList
           :venues="u.type === 'venue' ? [u.venue] : []"
           :custom="u.type === 'custom' ? u.custom : null"
         />
@@ -152,7 +152,7 @@ const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideO
       </span>
 
       <template #content>
-        <DashboardWidgetConnectionsList :venues="overflowVenues" :custom="overflowCustom" />
+        <WidgetsConnectionsList :venues="overflowVenues" :custom="overflowCustom" />
       </template>
     </UPopover>
   </div>

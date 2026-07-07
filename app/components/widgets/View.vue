@@ -152,7 +152,7 @@ watch(
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
   <div class="relative min-h-0 flex-1">
-    <DashboardWidgetPromptPanel
+    <WidgetsPromptPanel
       v-if="viewMode === 'prompt' && !isLocked"
       :widget-id="widget.id"
       :widget-title="widget.title"
@@ -165,7 +165,7 @@ watch(
       @link-consumed="linkTargetId = undefined"
       @link-generated="view.set(widget.id, 'ui')"
     />
-    <DashboardWidgetRuntime
+    <WidgetsRuntime
       v-else-if="activeCode && widgetsActive"
       :code="activeCode"
       :widget-id="widget.id"

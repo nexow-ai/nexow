@@ -40,7 +40,7 @@ const { kbdsFor } = useShortcutConfig()
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
       <!-- Data connections this widget uses, as logos before the title; hover one
            for its account / status detail (standard connections + custom fetch). -->
-      <DashboardWidgetConnectionsIcons :widgets="[{ id: widgetId, title }]" />
+      <WidgetsConnectionsIcons :widgets="[{ id: widgetId, title }]" />
       <UiEditableLabel
         :model-value="title"
         :editable="!isLocked"

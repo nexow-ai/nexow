@@ -461,10 +461,10 @@ const railVisible = computed(
       </div>
     </div>
 
-    <UiWidgetContextMenu :open="menuOpen" :x="x" :y="y" :items="menuItems" @close="close" />
+    <UiContextMenu :open="menuOpen" :x="x" :y="y" :items="menuItems" @close="close" />
 
     <!-- Rail right-click menu (auto-hide toggle) -->
-    <UiWidgetContextMenu
+    <UiContextMenu
       :open="railMenuOpen"
       :x="railMenuX"
       :y="railMenuY"

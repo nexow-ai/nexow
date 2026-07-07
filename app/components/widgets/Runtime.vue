@@ -184,6 +184,6 @@ onBeforeUnmount(() => {
       :title="$t('widget.iframeTitle')"
     />
 
-    <DashboardWidgetMediaEmbed v-if="embeddedMedia" :media="embeddedMedia" />
+    <WidgetsMediaEmbed v-if="embeddedMedia" :media="embeddedMedia" />
   </div>
 </template>

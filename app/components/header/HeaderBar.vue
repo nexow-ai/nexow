@@ -156,7 +156,7 @@ function confirmClear() {
     </div>
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->
-    <UiWidgetContextMenu
+    <UiContextMenu
       :open="headerMenuOpen"
       :x="headerMenuX"
       :y="headerMenuY"

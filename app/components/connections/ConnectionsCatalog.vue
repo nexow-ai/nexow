@@ -226,7 +226,7 @@ const venues = computed(() => {
         {{ $t('connectors.catalog.assetClass') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <SidebarCatalogFacetHint
+        <ConnectionsCatalogFacetHint
           v-for="ac in ASSET_CLASSES"
           :key="ac.id"
           :label="ac.name"
@@ -249,7 +249,7 @@ const venues = computed(() => {
             />
             {{ ac.name }}
           </button>
-        </SidebarCatalogFacetHint>
+        </ConnectionsCatalogFacetHint>
       </div>
     </div>
 
@@ -264,7 +264,7 @@ const venues = computed(() => {
         {{ $t('connectors.catalog.instrumentType') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <SidebarCatalogFacetHint
+        <ConnectionsCatalogFacetHint
           v-for="it in INSTRUMENT_TYPES"
           :key="it.id"
           :label="it.label"
@@ -293,7 +293,7 @@ const venues = computed(() => {
               {{ it.label }}
             </button>
           </span>
-        </SidebarCatalogFacetHint>
+        </ConnectionsCatalogFacetHint>
       </div>
     </div>
 
@@ -308,7 +308,7 @@ const venues = computed(() => {
         {{ $t('connectors.catalog.venueType') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <SidebarCatalogFacetHint
+        <ConnectionsCatalogFacetHint
           v-for="vt in VENUE_TYPES"
           :key="vt.id"
           :label="$t(venueTypeLabelKey(vt.id))"
@@ -337,7 +337,7 @@ const venues = computed(() => {
               {{ $t(venueTypeLabelKey(vt.id)) }}
             </button>
           </span>
-        </SidebarCatalogFacetHint>
+        </ConnectionsCatalogFacetHint>
       </div>
     </div>
 
@@ -352,7 +352,7 @@ const venues = computed(() => {
         {{ $t('connectors.catalog.capability') }}
       </span>
       <div class="flex flex-wrap gap-1">
-        <SidebarCatalogFacetHint
+        <ConnectionsCatalogFacetHint
           v-for="cap in CAPABILITIES"
           :key="cap"
           :label="$t(capabilityLabelKey(cap))"
@@ -381,7 +381,7 @@ const venues = computed(() => {
               {{ $t(capabilityLabelKey(cap)) }}
             </button>
           </span>
-        </SidebarCatalogFacetHint>
+        </ConnectionsCatalogFacetHint>
       </div>
     </div>
 
@@ -414,7 +414,7 @@ const venues = computed(() => {
       tag="div"
       class="relative flex flex-col gap-1.5"
     >
-      <SidebarVenueCard
+      <ConnectionsVenueCard
         v-for="v in venues"
         :key="v.id"
         :venue="v"

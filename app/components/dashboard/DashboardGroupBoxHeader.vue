@@ -44,7 +44,7 @@ const emit = defineEmits<{
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
       <!-- Data connections across the group's members, as logos before the title;
            hover one for its account / status detail. -->
-      <DashboardWidgetConnectionsIcons :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
+      <WidgetsConnectionsIcons :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
 
       <!-- Tabs Join: the header IS the editable widget tabs (click to switch,
            double-click to rename). Group / mosaic: one named header. -->
