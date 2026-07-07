@@ -32,7 +32,7 @@ const { kbdsFor } = useShortcutConfig()
   <div
     class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
-      headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-9 border-default/70 opacity-100',
+      headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
@@ -40,6 +40,8 @@ const { kbdsFor } = useShortcutConfig()
     <UiEditableLabel
       :model-value="title"
       :editable="!isLocked"
+      label-class="truncate text-xs font-medium text-highlighted"
+      input-class="w-full bg-transparent text-xs font-medium text-highlighted outline-none"
       @update:model-value="emit('rename', $event)"
     />
 
