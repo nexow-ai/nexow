@@ -29,7 +29,39 @@ export function decodeWidgetDnd(raw: string | null | undefined): WidgetDndPayloa
   return { kind, id }
 }
 
+// Reused off-screen element for setDragImage — a lightweight label chip instead
+// of the full library row (buttons, icons, blur) which browsers snapshot slowly.
+let dragGhostEl: HTMLDivElement | null = null
+
+function dragGhost(): HTMLDivElement {
+  if (!dragGhostEl) {
+    dragGhostEl = document.createElement('div')
+    Object.assign(dragGhostEl.style, {
+      position: 'fixed',
+      top: '-1000px',
+      left: '-1000px',
+      padding: '6px 12px',
+      borderRadius: '8px',
+      background: 'var(--ui-bg-elevated, #1a1a1a)',
+      border: '1px solid var(--ui-border, #333)',
+      fontSize: '13px',
+      fontWeight: '500',
+      color: 'var(--ui-text-highlighted, #fff)',
+      boxShadow: '0 4px 12px rgb(0 0 0 / 0.2)',
+      pointerEvents: 'none',
+      whiteSpace: 'nowrap',
+      zIndex: '9999'
+    })
+    document.body.appendChild(dragGhostEl)
+  }
+  return dragGhostEl
+}
+
 export function useWidgetDnD() {
+  // True while a library row is being dragged — drives the canvas drop shield so
+  // drag events stay above widget iframes (HTML5 DnD over iframes is very laggy).
+  const libraryDragging = useState('nexow-library-dragging', () => false)
+
   /** Prime a dragstart event to carry a widget payload. */
   function startDrag(e: DragEvent, kind: WidgetDndKind, id: string, label: string) {
     if (!e.dataTransfer) return
@@ -37,29 +69,17 @@ export function useWidgetDnD() {
     e.dataTransfer.setData(WIDGET_DND_MIME, encodeWidgetDnd(kind, id))
     // Firefox needs data on text/plain for the drag to initiate.
     e.dataTransfer.setData('text/plain', label)
+    libraryDragging.value = true
+    if (import.meta.client) {
+      const ghost = dragGhost()
+      ghost.textContent = label
+      e.dataTransfer.setDragImage(ghost, ghost.offsetWidth / 2, ghost.offsetHeight / 2)
+    }
+  }
 
-    // A compact ghost — the full library row would be as wide as the panel.
-    const ghost = document.createElement('div')
-    ghost.textContent = label
-    Object.assign(ghost.style, {
-      position: 'fixed',
-      top: '-1000px',
-      left: '-1000px',
-      padding: '2px 8px',
-      borderRadius: '4px',
-      font: '500 11px/1.3 system-ui, sans-serif',
-      maxWidth: '140px',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap',
-      background: 'var(--ui-bg-elevated, #1c1c1c)',
-      border: '1px solid var(--ui-border, #333)',
-      color: 'var(--ui-text, #eee)',
-      boxShadow: '0 1px 3px rgb(0 0 0 / 0.2)'
-    })
-    document.body.appendChild(ghost)
-    e.dataTransfer.setDragImage(ghost, 10, 12)
-    requestAnimationFrame(() => ghost.remove())
+  /** Clear the library-drag flag when the drag ends (drop or cancel). */
+  function endLibraryDrag() {
+    libraryDragging.value = false
   }
 
   /** Read a drop event's widget payload, or null if it isn't one of ours. */
@@ -67,5 +87,5 @@ export function useWidgetDnD() {
     return decodeWidgetDnd(e.dataTransfer?.getData(WIDGET_DND_MIME))
   }
 
-  return { startDrag, readDrop, mime: WIDGET_DND_MIME }
+  return { startDrag, endLibraryDrag, readDrop, libraryDragging, mime: WIDGET_DND_MIME }
 }

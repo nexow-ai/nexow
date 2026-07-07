@@ -2,6 +2,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
+import { DEFAULT_PX } from '~/utils/dashboard/layout'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -37,7 +38,7 @@ const {
 } = useDashboards()
 
 const { library } = useWidgetLibrary()
-const { readDrop } = useWidgetDnD()
+const { readDrop, libraryDragging, endLibraryDrag } = useWidgetDnD()
 const { links } = useLinks()
 const linkPick = useLinkPick()
 const selection = useWidgetSelection()
@@ -216,19 +217,59 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
   window.removeEventListener('keydown', onKeydown)
+  clearDropPreview()
 })
 
 const locked = computed(() => !!props.dashboard.locked)
+
+// Drop shield: while a library row is being dragged onto the active screen, a
+// full-canvas overlay captures drag events above widget iframes. HTML5 DnD over
+// sandboxed iframes forces expensive cross-process compositing and feels laggy.
+const showDropShield = computed(() => libraryDragging.value && props.active)
+
+// Drop-preview ghost — positioned via direct DOM writes (rAF-coalesced) so
+// dragover doesn't tick Vue's reactivity every pointer event.
+const dropPreviewEl = ref<HTMLElement | null>(null)
+let pendingDrop: { x: number; y: number } | null = null
+let dropPreviewRaf: number | null = null
+
+function paintDropPreview() {
+  dropPreviewRaf = null
+  const el = dropPreviewEl.value
+  const host = canvasEl.value
+  const at = pendingDrop
+  if (!el || !host || !at) return
+  const rect = host.getBoundingClientRect()
+  const x = Math.max(0, Math.min(at.x - rect.left - DEFAULT_PX.w / 2, rect.width - DEFAULT_PX.w))
+  const y = Math.max(0, Math.min(at.y - rect.top - DEFAULT_PX.h / 2, rect.height - DEFAULT_PX.h))
+  el.style.transform = `translate(${x}px, ${y}px)`
+}
+
+function scheduleDropPreview(clientX: number, clientY: number) {
+  pendingDrop = { x: clientX, y: clientY }
+  if (dropPreviewRaf === null) dropPreviewRaf = requestAnimationFrame(paintDropPreview)
+}
+
+function clearDropPreview() {
+  pendingDrop = null
+  if (dropPreviewRaf !== null) {
+    cancelAnimationFrame(dropPreviewRaf)
+    dropPreviewRaf = null
+  }
+}
 
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
 // preventDefault, mark the canvas as a valid drop target).
 function onDragOver(e: DragEvent) {
   if (e.dataTransfer) e.dataTransfer.dropEffect = locked.value ? 'none' : 'copy'
+  if (!locked.value && libraryDragging.value && props.active) scheduleDropPreview(e.clientX, e.clientY)
 }
 
 // Drop a widget dragged from the library panel — a saved entry (`library:<id>`)
 // or an open widget (`open:<id>`) — deploying a copy centred on the drop point.
 function onDrop(e: DragEvent) {
+  endLibraryDrag()
+  clearDropPreview()
   if (locked.value) return
   const payload = readDrop(e)
   const el = canvasEl.value
@@ -300,8 +341,8 @@ function confirmClear() {
     @pointerdown.self="onCanvasPointerDown"
     @contextmenu.self.prevent="onCanvasContextMenu"
     @dragenter.prevent
-    @dragover.prevent="onDragOver"
-    @drop.prevent="onDrop"
+    @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
+    @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
       <!-- Cosmetic SVG layer: resting connection lines + the live drag line. -->
       <DashboardLinkLines :lines="linkLines" :drag-line="dragLine" />
@@ -370,6 +411,25 @@ function confirmClear() {
         @pointermove="onPickMove"
         @pointerup="onPickUp"
       />
+
+      <!-- Drop shield + preview while dragging a library widget onto this screen.
+           Sits above widget iframes so dragover/drop stay smooth. -->
+      <div
+        v-if="showDropShield"
+        class="absolute inset-0 z-40"
+        :class="locked ? 'cursor-not-allowed' : 'cursor-copy'"
+        @dragenter.prevent
+        @dragover.prevent="onDragOver"
+        @dragleave="clearDropPreview"
+        @drop.prevent="onDrop"
+      >
+        <div
+          v-show="!locked"
+          ref="dropPreviewEl"
+          class="pointer-events-none absolute left-0 top-0 rounded-xl border-2 border-dashed border-primary/50 bg-primary/5"
+          :style="{ width: `${DEFAULT_PX.w}px`, height: `${DEFAULT_PX.h}px` }"
+        />
+      </div>
     </div>
 
   <UiContextMenu

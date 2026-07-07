@@ -9,7 +9,7 @@ const props = withDefaults(
   { draggable: true }
 )
 
-const emit = defineEmits<{ rename: [value: string]; dragstart: [DragEvent] }>()
+const emit = defineEmits<{ rename: [value: string]; dragstart: [DragEvent]; dragend: [] }>()
 
 const label = ref<{ start: () => void; editing: boolean } | null>(null)
 // Suspend dragging while the title is being edited so text selection works.
@@ -17,22 +17,21 @@ const canDrag = computed(() => props.draggable && !label.value?.editing)
 </script>
 
 <template>
-  <div class="group flex select-none items-center gap-1.5 rounded-md border border-default px-1.5 py-1">
-    <div
-      :draggable="canDrag"
-      class="flex shrink-0 cursor-grab items-center active:cursor-grabbing"
-      @dragstart="emit('dragstart', $event)"
-    >
-      <UIcon name="i-lucide-grip-vertical" class="size-3 text-dimmed" />
-    </div>
+  <div
+    :draggable="canDrag"
+    class="group flex cursor-grab select-none items-center gap-2 rounded-lg border border-default px-2 py-1.5 active:cursor-grabbing"
+    @dragstart="emit('dragstart', $event)"
+    @dragend="emit('dragend')"
+  >
+    <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
     <div class="min-w-0 flex-1">
       <UiEditableLabel
         ref="label"
         :model-value="title"
-        label-class="block truncate text-xs font-medium text-highlighted"
+        label-class="block truncate text-sm font-medium text-highlighted"
         @update:model-value="emit('rename', $event)"
       />
-      <span v-if="subtitle" class="block truncate text-[10px] leading-tight text-dimmed">{{ subtitle }}</span>
+      <span v-if="subtitle" class="block truncate text-[11px] text-dimmed">{{ subtitle }}</span>
     </div>
     <div class="flex shrink-0 items-center gap-0.5">
       <slot name="actions" />
