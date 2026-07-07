@@ -13,7 +13,7 @@ const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 
-const tab = ref<'profile' | 'usage' | 'security'>('profile')
+const tab = ref<'profile' | 'usage' | 'plans' | 'security'>('profile')
 const menuOpen = ref(false)
 
 // Sign-out routes through a choice modal: keep this device's data (safe default) or
@@ -55,7 +55,8 @@ async function signOutClear() {
 }
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
-  { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' }
+  { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
+  { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
 
@@ -158,6 +159,7 @@ const tabItems = computed(() => [
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
         <AccountProfileTab v-if="tab === 'profile'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
+        <AccountPlansTab v-else-if="tab === 'plans'" />
         <AccountSecurityTab v-else />
       </div>
     </div>

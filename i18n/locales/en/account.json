@@ -5,6 +5,7 @@
     "moreActions": "Account options",
     "tabProfile": "Profile",
     "tabUsage": "Usage",
+    "tabPlans": "Plans",
     "tabSecurity": "Security",
     "signIn": "Sign in",
     "signedInAs": "Signed in as",
@@ -58,6 +59,9 @@
       "continueLocal": "Continue locally",
       "reassure": "No credit card · 30 seconds",
       "close": "Close"
+    },
+    "plans": {
+      "comingSoon": "Plans coming soon."
     },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",

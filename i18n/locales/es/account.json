@@ -5,6 +5,7 @@
     "moreActions": "Opciones de cuenta",
     "tabProfile": "Perfil",
     "tabUsage": "Uso",
+    "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
     "signIn": "Iniciar sesión",
     "signedInAs": "Sesión iniciada como",
@@ -58,6 +59,9 @@
       "continueLocal": "Continuar en local",
       "reassure": "Sin tarjeta · 30 segundos",
       "close": "Cerrar"
+    },
+    "plans": {
+      "comingSoon": "Planes próximamente."
     },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",

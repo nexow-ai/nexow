@@ -32,6 +32,12 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).not.toContain('Unlock the full Nexow')
   })
 
+  it('switches to the Plans tab and shows the coming soon placeholder', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Plans').trigger('click')
+    expect(wrapper.text()).toContain('Plans coming soon.')
+  })
+
   it('does not show Security in the tab bar when signed out', async () => {
     const wrapper = await openPanel()
     expect(() => tabButton(wrapper, 'Security')).toThrow()
