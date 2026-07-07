@@ -2,6 +2,7 @@
   "account": {
     "title": "Cuenta",
     "close": "Cerrar cuenta",
+    "moreActions": "Opciones de cuenta",
     "tabProfile": "Perfil",
     "tabUsage": "Uso",
     "tabSecurity": "Seguridad",
@@ -157,7 +158,30 @@
       "save": "Guardar perfil",
       "saved": "Perfil guardado.",
       "uploading": "Subiendo…",
-      "uploadFailed": "Error al subir"
+      "uploadFailed": "Error al subir",
+      "unnamed": "Usuario de Nexow",
+      "emptyBio": "Aún no hay biografía.",
+      "edit": "Editar perfil",
+      "cancel": "Cancelar",
+      "viewPublic": "Ver perfil público",
+      "copyPublicLink": "Copiar enlace del perfil público",
+      "publicLinkCopied": "Enlace del perfil copiado.",
+      "openApp": "Abrir app",
+      "notFound": "Perfil no encontrado",
+      "notFoundHint": "Ese nombre de usuario de Nexow aún no existe.",
+      "feed": {
+        "title": "Feed",
+        "count": "{count} publicación | {count} publicaciones",
+        "live": "En vivo",
+        "placeholder": "¿Qué estás construyendo, mirando o compartiendo?",
+        "addMedia": "Añadir media",
+        "post": "Publicar",
+        "emptyOwner": "Tu feed público está vacío. Comparte una actualización, carrusel de imágenes o video para empezar.",
+        "emptyPublic": "Aún no hay publicaciones públicas.",
+        "postFailed": "No se pudo publicar",
+        "delete": "Eliminar publicación",
+        "deleteFailed": "No se pudo eliminar la publicación"
+      }
     },
     "security": {
       "signInPrompt": "Inicia sesión para gestionar tu cuenta.",

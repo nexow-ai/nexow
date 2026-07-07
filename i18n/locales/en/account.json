@@ -2,6 +2,7 @@
   "account": {
     "title": "Account",
     "close": "Close account",
+    "moreActions": "Account options",
     "tabProfile": "Profile",
     "tabUsage": "Usage",
     "tabSecurity": "Security",
@@ -157,7 +158,30 @@
       "save": "Save profile",
       "saved": "Profile saved.",
       "uploading": "Uploading…",
-      "uploadFailed": "Upload failed"
+      "uploadFailed": "Upload failed",
+      "unnamed": "Nexow user",
+      "emptyBio": "No bio yet.",
+      "edit": "Edit profile",
+      "cancel": "Cancel",
+      "viewPublic": "View public profile",
+      "copyPublicLink": "Copy public profile link",
+      "publicLinkCopied": "Profile link copied.",
+      "openApp": "Open app",
+      "notFound": "Profile not found",
+      "notFoundHint": "That Nexow username does not exist yet.",
+      "feed": {
+        "title": "Feed",
+        "count": "{count} post | {count} posts",
+        "live": "Live",
+        "placeholder": "What are you building, watching or sharing?",
+        "addMedia": "Add media",
+        "post": "Post",
+        "emptyOwner": "Your public feed is empty. Share an update, image carousel or video to start it.",
+        "emptyPublic": "No public posts yet.",
+        "postFailed": "Could not publish post",
+        "delete": "Delete post",
+        "deleteFailed": "Could not delete post"
+      }
     },
     "security": {
       "signInPrompt": "Sign in to manage your account.",
