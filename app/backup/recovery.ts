@@ -12,6 +12,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import type { BackupBundle } from '~/backup'
+import { sealSecret, openSecret, type SealedValue } from '~/utils/security/deviceVault'
 
 const DB_NAME = 'nexow-recovery'
 const DB_VERSION = 1
@@ -21,8 +22,14 @@ const KEY = 'last'
 export interface RecoverySnapshot {
   /** When the snapshot was taken (unix ms). */
   savedAt: number
-  /** The full pre-pull local bundle (includes secrets — it never leaves the device). */
+  /** The pre-pull local bundle with credentials REMOVED — those are sealed separately
+   *  in `credentialsSealed`, so the recovery DB holds no plaintext keys. */
   bundle: BackupBundle
+  /** Device-key-sealed JSON of `{connections, secrets}`, or absent when the snapshot
+   *  had no credentials. Sealed with the non-extractable per-device key (deviceVault),
+   *  mirroring how settingsDb/connectorDb protect secrets at rest — so a browser
+   *  profile copy of this DB yields ciphertext, not keys. */
+  credentialsSealed?: SealedValue
 }
 
 let dbPromise: Promise<IDBPDatabase> | null = null
@@ -51,15 +58,48 @@ function db(): Promise<IDBPDatabase> {
   return dbPromise
 }
 
-/** Stash the current device bundle as the restorable pre-pull snapshot. Best-effort:
- *  a failed save must never block the sync it's protecting. The bundle must be a plain
+/** Stash the current device bundle as the restorable pre-pull snapshot, with its
+ *  credentials sealed under the device key (never plaintext at rest). Best-effort: a
+ *  failed save must never block the sync it's protecting. Returns the stored (sealed)
+ *  snapshot so the caller can surface it without re-reading. The bundle must be a plain
  *  object (exportBundle output) — a Vue reactive proxy would fail structured-clone. */
-export async function saveRecoverySnapshot(bundle: BackupBundle): Promise<void> {
+export async function saveRecoverySnapshot(bundle: BackupBundle): Promise<RecoverySnapshot | null> {
   try {
-    const snap: RecoverySnapshot = { savedAt: Date.now(), bundle }
+    const hasCreds = (bundle.connections?.length ?? 0) > 0 || (bundle.secrets?.length ?? 0) > 0
+    const credentialsSealed = hasCreds
+      ? await sealSecret(JSON.stringify({ connections: bundle.connections ?? [], secrets: bundle.secrets ?? [] }))
+      : undefined
+    const snap: RecoverySnapshot = {
+      savedAt: Date.now(),
+      // Strip plaintext credentials from what lands in the (unencrypted) recovery DB.
+      bundle: { ...bundle, connections: [], secrets: [] },
+      credentialsSealed
+    }
     await (await db()).put(STORE, snap, KEY)
+    return snap
   } catch (e) {
     console.warn('[nexow] could not save recovery snapshot', e)
+    return null
+  }
+}
+
+/**
+ * Reconstitute the full pre-pull bundle (credentials decrypted) for a restore. On a
+ * decrypt failure — a rotated/lost device key, or a snapshot from another device —
+ * returns the bundle with `includesSecrets:false` so importBundle won't clear the
+ * device's CURRENT credentials against empty arrays; everything else still restores.
+ */
+export async function openRecoveryBundle(snap: RecoverySnapshot): Promise<BackupBundle> {
+  if (!snap.credentialsSealed) return snap.bundle
+  try {
+    const parsed = JSON.parse(await openSecret(snap.credentialsSealed)) as {
+      connections?: BackupBundle['connections']
+      secrets?: BackupBundle['secrets']
+    }
+    return { ...snap.bundle, connections: parsed.connections ?? [], secrets: parsed.secrets ?? [] }
+  } catch (e) {
+    console.warn('[nexow] could not decrypt recovery credentials — restoring without them', e)
+    return { ...snap.bundle, includesSecrets: false, connections: [], secrets: [] }
   }
 }
 

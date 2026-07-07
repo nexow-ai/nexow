@@ -33,6 +33,7 @@ import { exportBundle, importBundle } from '~/backup'
 import {
   saveRecoverySnapshot,
   getRecoverySnapshot,
+  openRecoveryBundle,
   clearRecoverySnapshot,
   type RecoverySnapshot
 } from '~/backup/recovery'
@@ -177,8 +178,10 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
     const localBundle = await exportBundle({ includeSecrets: true })
     const localHasContent = bundleHasContent(localBundle)
     if (localHasContent) {
-      await saveRecoverySnapshot(localBundle)
-      _recovery.value = { savedAt: Date.now(), bundle: localBundle }
+      // saveRecoverySnapshot seals credentials under the device key; keep the SEALED
+      // record in memory (never the plaintext bundle we just exported).
+      const saved = await saveRecoverySnapshot(localBundle)
+      if (saved) _recovery.value = saved
     }
     // Guard the destructive import: refuse to REPLACE populated local with an EMPTY
     // remote (the poisoned-cloud scenario). Only guard when local has data — pulling
@@ -384,7 +387,7 @@ async function restoreRecovery() {
   if (!snap) return
   setStatus('syncing')
   try {
-    await importBundle(snap.bundle)
+    await importBundle(await openRecoveryBundle(snap))
     await clearRecoverySnapshot()
     _recovery.value = null
     setLocalState(0, null)
