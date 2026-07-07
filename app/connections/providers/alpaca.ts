@@ -11,10 +11,10 @@
 // send it ONLY on writes (which hit the trading host, where it is allowed) —
 // adding it to a data-host GET would fail the preflight.
 
-import type { Candle, DataParams, OrderResult, Position } from '~/connectors/contract'
+import type { Candle, DataParams, OrderResult, Position } from '~/connections/contract'
 import { num, numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+import { toCandle } from '~/connections/candles'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import { connectorDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 

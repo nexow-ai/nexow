@@ -24,9 +24,9 @@
 // Open,High,Low,Close order — the opposite of the historical HLOC layout. Daily+
 // intervals (no streaming bar type) and any stream failure fall back to polling.
 
-import type { Candle, DataParams } from '~/connectors/contract'
-import { toCandle } from '~/connectors/candles'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+import type { Candle, DataParams } from '~/connections/contract'
+import { toCandle } from '~/connections/candles'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const DEFAULT_HOST = '127.0.0.1'

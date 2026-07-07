@@ -16,7 +16,7 @@
 // fresh ref per push never makes unchanged state look dirty.
 
 import type { BackupBundle } from '~/backup'
-import type { Connection } from '~/connectors/connectionTypes'
+import type { Connection } from '~/connections/connectionTypes'
 
 /** The plaintext credential payload that gets encrypted into one vault row. */
 interface CredentialPayload {

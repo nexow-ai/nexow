@@ -12,7 +12,7 @@ import {
   venueTypeLabelKey,
   type CatalogFacetGroup,
   type CatalogVenue
-} from '~/connectors/connectionCatalog'
+} from '~/connections/connectionCatalog'
 
 const props = defineProps<{ venue: CatalogVenue; connectionCount: number }>()
 defineEmits<{ select: [] }>()

@@ -10,8 +10,8 @@
 // Only venues whose fetchHistory hits the public API DIRECTLY (no Nitro proxy,
 // which uses a relative URL that wouldn't resolve server-side) belong here.
 
-import { binance } from '~/connectors/providers/binance'
-import type { MarketProvider } from '~/connectors/providers/lib/types'
+import { binance } from '~/connections/providers/binance'
+import type { MarketProvider } from '~/connections/providers/lib/types'
 
 export const KEYLESS_PROVIDERS: Record<string, MarketProvider> = {
   binance

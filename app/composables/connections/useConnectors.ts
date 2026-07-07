@@ -5,7 +5,7 @@
 // Shared app-wide via useState so the header, the catalog UI and every widget
 // runtime see the same connections.
 
-import { PROVIDERS, PROVIDER_LIST, type ProviderConnection } from '~/connectors'
+import { PROVIDERS, PROVIDER_LIST, type ProviderConnection } from '~/connections'
 import {
   defaultConnectionLabel,
   toRuntimeConn,
@@ -13,10 +13,10 @@ import {
   type ConnectionAccount,
   type ConnectionEnv,
   type ConnectionScope
-} from '~/connectors/connectionTypes'
-import { deleteConnectionById, listConnections, saveConnection } from '~/connectors/connectorDb'
-import { getVenue, venueMatchesQuery } from '~/connectors/connectionCatalog'
-import { listDocs, loadBrief } from '~/connectors/connectionDocs'
+} from '~/connections/connectionTypes'
+import { deleteConnectionById, listConnections, saveConnection } from '~/connections/connectorDb'
+import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
+import { listDocs, loadBrief } from '~/connections/connectionDocs'
 import type { GenProvider } from '~/ai-codegen/widgetPrompt'
 
 /** Form input for adding a connection: credentials (incl. apiKey) + structure. */

@@ -22,7 +22,7 @@ import {
   validInstrumentTypesFor,
   validVenueTypesFor,
   type Capability
-} from '~/connectors/connectionCatalog'
+} from '~/connections/connectionCatalog'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useConnectorsPanel } from '~/composables/connections/useConnectorsPanel'
 

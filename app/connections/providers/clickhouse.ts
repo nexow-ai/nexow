@@ -11,7 +11,7 @@
 // The query result mapper below is pure and unit-tested; the network + the SQL
 // guard live server-side in server/utils/clickhouse.ts.
 
-import type { Candle, DataParams, QueryParams, QueryResult } from '~/connectors/contract'
+import type { Candle, DataParams, QueryParams, QueryResult } from '~/connections/contract'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------

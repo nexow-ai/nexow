@@ -37,8 +37,8 @@ import type {
   QueryParams,
   QueryResult,
   VectorPoint
-} from '~/connectors/contract'
-import type { ConnectionAccount, ConnectionScope } from '~/connectors/connectionTypes'
+} from '~/connections/contract'
+import type { ConnectionAccount, ConnectionScope } from '~/connections/connectionTypes'
 
 /** What a venue's `validate` resolves: the normalized environment plus every
  *  account the credential can reach (auto-discovered — never collapsed to one). */

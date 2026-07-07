@@ -8,9 +8,9 @@
 // key as an `api_key` query param and NO custom headers, so it's a "simple"
 // request with no CORS preflight at all.
 
-import type { Candle, DataParams } from '~/connectors/contract'
-import { toCandle } from '~/connectors/candles'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+import type { Candle, DataParams } from '~/connections/contract'
+import { toCandle } from '~/connections/candles'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import { connectorDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 

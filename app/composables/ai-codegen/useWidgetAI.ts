@@ -12,7 +12,7 @@ import {
 import { WIDGET_DOC_TOOLS } from '~/ai-codegen/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
 import { addUsage, type TokenUsage } from '~/ai-codegen/usage'
-import { loadDoc } from '~/connectors/connectionDocs'
+import { loadDoc } from '~/connections/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'
 import {

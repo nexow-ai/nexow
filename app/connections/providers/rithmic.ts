@@ -27,10 +27,10 @@ import type {
   OrderParams,
   OrderResult,
   Position
-} from '~/connectors/contract'
-import type { ConnectionAccount } from '~/connectors/connectionTypes'
-import { toCandle } from '~/connectors/candles'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+} from '~/connections/contract'
+import type { ConnectionAccount } from '~/connections/connectionTypes'
+import { toCandle } from '~/connections/candles'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // --- Symbol / exchange parsing (pure) ---------------------------------------

@@ -14,11 +14,11 @@
 // The pure symbol/interval/order mappers below are browser-safe and unit-tested;
 // anything that needs the network or a token lives behind the proxy.
 
-import type { AccountSummary, Candle, DataParams, OrderParams, OrderResult, Position } from '~/connectors/contract'
-import type { ConnectionAccount } from '~/connectors/connectionTypes'
+import type { AccountSummary, Candle, DataParams, OrderParams, OrderResult, Position } from '~/connections/contract'
+import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+import { toCandle } from '~/connections/candles'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------

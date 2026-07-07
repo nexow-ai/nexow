@@ -12,10 +12,10 @@
 // that needs the secret key (HMAC signing) or the REST base URLs lives
 // server-side in `server/utils/binance.ts` — never import that here.
 
-import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/connectors/contract'
-import type { ConnectionAccount } from '~/connectors/connectionTypes'
+import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/connections/contract'
+import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
+import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------

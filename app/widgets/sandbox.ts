@@ -6,7 +6,7 @@
 // Kept here, framework-free, so the iframe glue is lintable / testable and
 // WidgetRuntime.vue stays thin.
 
-import type { WidgetDataApi } from '~/connectors/contract'
+import type { WidgetDataApi } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 
 /** The context object passed to a widget's exported `render` function. */

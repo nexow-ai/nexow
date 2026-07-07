@@ -34,7 +34,7 @@ import type {
   DbUpsertParams,
   DbWriteResult,
   VectorPoint
-} from '~/connectors/contract'
+} from '~/connections/contract'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const DEFAULT_URL = 'http://localhost:6333'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { getVenue } from '~/connectors/connectionCatalog'
+import { getVenue } from '~/connections/connectionCatalog'
 
 const { connectorsOpen, selectedVenueId } = useConnectorsPanel()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()

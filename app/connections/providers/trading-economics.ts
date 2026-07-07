@@ -15,9 +15,9 @@
 // (`/markets/historical`). Trading Economics market data carries NO volume, so
 // every candle's volume defaults to 0.
 
-import type { Candle, DataParams } from '~/connectors/contract'
-import { toCandle } from '~/connectors/candles'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+import type { Candle, DataParams } from '~/connections/contract'
+import { toCandle } from '~/connections/candles'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import { connectorDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 

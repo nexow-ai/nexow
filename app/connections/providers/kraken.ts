@@ -26,9 +26,9 @@
 // below are pure and unit-tested; anything that needs the secret key lives
 // server-side in `server/utils/kraken.ts` — never import that here.
 
-import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/connectors/contract'
+import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/connections/contract'
 import { numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
+import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------

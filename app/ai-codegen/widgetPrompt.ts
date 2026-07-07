@@ -3,7 +3,7 @@
 // composables and the Nitro generate route. DOM-free. (Split out of the old
 // app/utils/widgetContract.ts; ProviderSpec it references is connector-owned.)
 
-import type { ProviderSpec } from '../connectors/contract'
+import type { ProviderSpec } from '../connections/contract'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server

@@ -22,10 +22,10 @@
 // connector is data + read-only portfolio; place orders with Polymarket's own
 // clob-client / UI. The catalog marks it `trading: false` to say so honestly.
 
-import type { AccountSummary, Candle, DataParams, Position } from '~/connectors/contract'
-import type { ConnectionAccount } from '~/connectors/connectionTypes'
+import type { AccountSummary, Candle, DataParams, Position } from '~/connections/contract'
+import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { numOr } from '~/utils/num'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import type { MarketProvider, ProviderConnection, ValidateResult } from './lib/types'
 
 const GAMMA_BASE = 'https://gamma-api.polymarket.com'

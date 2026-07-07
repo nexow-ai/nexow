@@ -16,12 +16,12 @@ import type {
   DbUpsertParams,
   OrderParams,
   QueryParams
-} from '~/connectors/contract'
+} from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
-import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
-import { hubHistory, hubSubscribe } from '~/connectors/dataHub'
+import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
+import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'

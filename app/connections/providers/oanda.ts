@@ -11,11 +11,11 @@
 // browser→our server→OANDA. The token already lives in browser IndexedDB (BYOK,
 // the user's own key), so this doesn't change where the secret is exposed.
 
-import type { Candle, DataParams, OrderResult, Position } from '~/connectors/contract'
-import type { ConnectionAccount } from '~/connectors/connectionTypes'
+import type { Candle, DataParams, OrderResult, Position } from '~/connections/contract'
+import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
-import { pollingSubscribe } from '~/connectors/providers/lib/poll'
+import { toCandle } from '~/connections/candles'
+import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import { connectorDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 

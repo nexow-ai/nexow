@@ -15,10 +15,10 @@ import {
   venueTypeDescriptionKey,
   venueTypeLabelKey,
   type CatalogVenue
-} from '~/connectors/connectionCatalog'
-import type { ConnectionEnv, ConnectionScope } from '~/connectors/connectionTypes'
-import { PROVIDERS } from '~/connectors'
-import { loadDoc } from '~/connectors/connectionDocs'
+} from '~/connections/connectionCatalog'
+import type { ConnectionEnv, ConnectionScope } from '~/connections/connectionTypes'
+import { PROVIDERS } from '~/connections'
+import { loadDoc } from '~/connections/connectionDocs'
 import { useConnectors } from '~/composables/connections/useConnectors'
 import { useConnectorDirect } from '~/composables/connections/useConnectorDirect'
 

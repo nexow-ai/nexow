@@ -22,7 +22,7 @@ import {
   type OpenTrade
 } from '~/bots/contract'
 import { KEYLESS_PROVIDERS } from '~/bots/keylessProviders'
-import type { Candle } from '~/connectors/contract'
+import type { Candle } from '~/connections/contract'
 
 /** A captured log line, shaped like the widget log store for a shared UI. */
 export interface RunLog {

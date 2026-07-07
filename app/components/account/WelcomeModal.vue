@@ -5,7 +5,7 @@
 // nothing placed, no saved library/groups/connections) that hasn't dismissed it.
 // Existing users never see it. Any close path (button, backdrop, Esc) remembers.
 import { getLibrary, getGroupLibrary } from '~/widgets/db'
-import { listConnections } from '~/connectors/connectorDb'
+import { listConnections } from '~/connections/connectorDb'
 
 const { open, seen, dismiss } = useWelcome()
 const auth = useAuth()

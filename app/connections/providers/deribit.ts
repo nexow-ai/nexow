@@ -22,10 +22,10 @@
 //
 // The pure symbol/resolution/order mappers below are browser-safe and unit-tested.
 
-import type { AccountSummary, Candle, DataParams, OrderParams, OrderResult, Position } from '~/connectors/contract'
-import type { ConnectionAccount } from '~/connectors/connectionTypes'
+import type { AccountSummary, Candle, DataParams, OrderParams, OrderResult, Position } from '~/connections/contract'
+import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
+import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@
 // in server/api/connectors/postgres.post.ts and server/utils/postgres.ts; the
 // adapter here is a thin, browser-safe forwarder.
 
-import type { Candle, DataParams, QueryParams, QueryResult } from '~/connectors/contract'
+import type { Candle, DataParams, QueryParams, QueryResult } from '~/connections/contract'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@
 // app/connectors/contract.ts is shared. Everything here is pure and unit-tested
 // (test/bots/contract.test.ts); no I/O, no eval, no ambient state.
 
-import type { Candle } from '~/connectors/contract'
+import type { Candle } from '~/connections/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 
 /** The processors a bot can be built from (the Tier-1 catalog). */

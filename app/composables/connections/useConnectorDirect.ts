@@ -15,7 +15,7 @@
 // so routing is never stale — this only fixes cross-tab UI display).
 
 import { ref } from 'vue'
-import { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, DIRECT_LOCAL_VENUES, directFlagStorageKey, type DirectFlagKey } from '~/connectors'
+import { DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES, DIRECT_LOCAL_VENUES, directFlagStorageKey, type DirectFlagKey } from '~/connections'
 
 /** Direct-routing availability for a venue:
  *   - 'available' — a working toggle (CORS lets the browser call the venue direct).

@@ -28,10 +28,10 @@ import type {
   OrderResult,
   Position,
   ProviderSpec
-} from '~/connectors/contract'
-import type { ConnectionAccount } from '~/connectors/connectionTypes'
+} from '~/connections/contract'
+import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
+import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './types'
 
 /** Public Data API hosts. FX/metals/indices live on the `london-demo` host (the

@@ -5,7 +5,7 @@
 // rejected instead of being cast straight through with `as`. (Link-mode iframes
 // speak a different small protocol handled in LinksRuntime.) (SCALABILITY #42)
 
-import type { DataParams } from '~/connectors/contract'
+import type { DataParams } from '~/connections/contract'
 
 export type BridgeMessage =
   | { type: 'contextmenu'; x: unknown; y: unknown }

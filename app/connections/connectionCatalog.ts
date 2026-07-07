@@ -7,7 +7,7 @@
 // connections_meta.json supplies the faceted vocabulary (asset classes ×
 // instrument types) the filter UI is built from.
 
-import { PROVIDERS } from '~/connectors/providers'
+import { PROVIDERS } from '~/connections/providers'
 import venuesData from '~/assets/connections/connections_venues.json'
 import metaData from '~/assets/connections/connections_meta.json'
 
