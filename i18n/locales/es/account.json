@@ -201,7 +201,16 @@
         "useThisDeviceHint": "Sobrescribir la nube con lo que hay en este dispositivo.",
         "useCloud": "Usar la nube",
         "useCloudHint": "Reemplazar este dispositivo con la versión de la nube (recarga la app).",
-        "dismiss": "Ahora no"
+        "dismiss": "Ahora no",
+        "secretsConfirm": {
+          "onTitle": "¿Sincronizar tus credenciales?",
+          "onBody": "Esto sube tus claves de API y credenciales de conectores a la nube para que se sincronicen en todos los dispositivos donde inicies sesión. Son legibles por el operador. Actívalo solo en dispositivos y una cuenta en los que confíes.",
+          "onConfirm": "Subir y sincronizar",
+          "offTitle": "¿Dejar de sincronizar credenciales?",
+          "offBody": "Los nuevos snapshots ya no incluirán tus claves de API ni las credenciales de conectores. Las credenciales ya subidas permanecen en la nube hasta que la próxima sincronización reemplace ese snapshot.",
+          "offConfirm": "Desactivar",
+          "cancel": "Cancelar"
+        }
       }
     }
   }

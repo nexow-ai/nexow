@@ -201,7 +201,16 @@
         "useThisDeviceHint": "Overwrite the cloud with what's on this device.",
         "useCloud": "Use the cloud",
         "useCloudHint": "Replace this device with the cloud version (reloads the app).",
-        "dismiss": "Not now"
+        "dismiss": "Not now",
+        "secretsConfirm": {
+          "onTitle": "Sync your credentials?",
+          "onBody": "This uploads your API keys and connector credentials to the cloud so they sync to every device where you sign in. They are readable by the operator. Only turn this on for devices and an account you trust.",
+          "onConfirm": "Upload & sync",
+          "offTitle": "Stop syncing credentials?",
+          "offBody": "New snapshots will no longer include your API keys or connector credentials. Credentials already uploaded stay in the cloud until your next sync replaces that snapshot.",
+          "offConfirm": "Turn off",
+          "cancel": "Cancel"
+        }
       }
     }
   }

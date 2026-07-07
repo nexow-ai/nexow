@@ -10,6 +10,39 @@ const sync = useSync()
 
 const signingOut = ref(false)
 
+// Turning credential sync on/off is consequential — ON uploads the user's API keys and
+// connector credentials to the cloud; OFF stops future snapshots from carrying them —
+// so gate the toggle behind an explicit confirmation with a warning rather than a bare
+// switch. The switch stays controlled by the ref, so cancelling leaves it untouched.
+const secretsConfirmOpen = ref(false)
+const pendingSecrets = ref(false)
+
+function requestSecretsToggle(next: boolean) {
+  pendingSecrets.value = next
+  secretsConfirmOpen.value = true
+}
+function confirmSecretsToggle() {
+  sync.syncSecrets.value = pendingSecrets.value
+}
+
+const secretsConfirm = computed(() =>
+  pendingSecrets.value
+    ? {
+        title: t('account.security.sync.secretsConfirm.onTitle'),
+        description: t('account.security.sync.secretsConfirm.onBody'),
+        confirmLabel: t('account.security.sync.secretsConfirm.onConfirm'),
+        confirmColor: 'warning' as const,
+        confirmIcon: 'i-lucide-cloud-upload'
+      }
+    : {
+        title: t('account.security.sync.secretsConfirm.offTitle'),
+        description: t('account.security.sync.secretsConfirm.offBody'),
+        confirmLabel: t('account.security.sync.secretsConfirm.offConfirm'),
+        confirmColor: 'neutral' as const,
+        confirmIcon: 'i-lucide-cloud-off'
+      }
+)
+
 async function signOut() {
   signingOut.value = true
   await auth.signOut()
@@ -79,7 +112,12 @@ const lastSyncedLabel = computed(() => {
           <span class="text-xs text-highlighted">{{ $t('account.security.sync.secrets') }}</span>
           <p class="text-[11px] text-dimmed">{{ $t('account.security.sync.secretsHint') }}</p>
         </div>
-        <USwitch v-model="sync.syncSecrets.value" size="sm" class="mt-0.5 shrink-0" />
+        <USwitch
+          :model-value="sync.syncSecrets.value"
+          size="sm"
+          class="mt-0.5 shrink-0"
+          @update:model-value="requestSecretsToggle"
+        />
       </div>
 
       <div class="flex items-center justify-between gap-2 pt-1">
@@ -95,5 +133,17 @@ const lastSyncedLabel = computed(() => {
         />
       </div>
     </section>
+
+    <!-- Confirm turning credential sync on/off (uploads / stops uploading keys) -->
+    <UiConfirmModal
+      v-model:open="secretsConfirmOpen"
+      :title="secretsConfirm.title"
+      :description="secretsConfirm.description"
+      :confirm-label="secretsConfirm.confirmLabel"
+      :confirm-color="secretsConfirm.confirmColor"
+      :confirm-icon="secretsConfirm.confirmIcon"
+      :cancel-label="$t('account.security.sync.secretsConfirm.cancel')"
+      @confirm="confirmSecretsToggle"
+    />
   </div>
 </template>
