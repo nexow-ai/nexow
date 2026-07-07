@@ -4,13 +4,14 @@
 // editor and the sync engine all share one reactive source — mirrors the
 // useApiKey.ts pattern. The Supabase user itself comes from the module's reactive
 // useSupabaseUser(); we add the loaded profile row and the higher-level flows the
-// UI needs (email-first check, sign-up/-in, Google, password reset, profile edit).
+// UI needs (email-first check, sign-up/-in, OAuth providers, password reset, profile edit).
 //
 // This is client-only surface: methods that touch window/origin guard on
 // import.meta.client. Auth errors are returned (not thrown) so form steps can show
 // them inline; unexpected failures still throw.
 
 import { ref, computed } from 'vue'
+import type { OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
 
 export interface Profile {
   id: string
@@ -112,16 +113,17 @@ export function useAuth() {
     return { needsConfirmation: !data.session }
   }
 
-  async function signInWithGoogle(): Promise<{ error?: string }> {
-    const { error } = await client.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${appOrigin()}/`,
-        // Some Google accounts fail without an explicit email scope.
-        scopes: 'https://www.googleapis.com/auth/userinfo.email'
-      }
-    })
-    return error ? { error: msg(error, 'Could not start Google sign-in') } : {}
+  async function signInWithOAuth(provider: OAuthProviderId): Promise<{ error?: string }> {
+    const options: { redirectTo: string; scopes?: string } = {
+      redirectTo: `${appOrigin()}/`
+    }
+    if (provider === 'google') {
+      // Some Google accounts fail without an explicit email scope.
+      options.scopes = 'https://www.googleapis.com/auth/userinfo.email'
+    }
+    const { error } = await client.auth.signInWithOAuth({ provider, options })
+    const label = provider.charAt(0).toUpperCase() + provider.slice(1)
+    return error ? { error: msg(error, `Could not start ${label} sign-in`) } : {}
   }
 
   async function resetPassword(rawEmail: string): Promise<{ error?: string }> {
@@ -217,7 +219,7 @@ export function useAuth() {
     // auth
     signInWithPassword,
     signUp,
-    signInWithGoogle,
+    signInWithOAuth,
     resetPassword,
     updatePassword,
     signOut,

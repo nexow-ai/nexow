@@ -77,7 +77,17 @@
       "emailPlaceholder": "tu{'@'}ejemplo.com",
       "continue": "Continuar",
       "or": "o",
-      "google": "Continuar con Google",
+      "google": "Google",
+      "lastUsed": "Último uso",
+      "providers": {
+        "google": "Google",
+        "apple": "Apple",
+        "github": "GitHub"
+      },
+      "oauthOnlyTitle": "Inicia sesión con tu proveedor",
+      "oauthOnlyDescription": "Este correo está registrado con {providers}. Usa el mismo proveedor para iniciar sesión.",
+      "oauthOnlyTitleOne": "Usa {provider} para iniciar sesión",
+      "oauthOnlyDescriptionOne": "Este correo está registrado con {provider}. Continúa con {provider} para iniciar sesión.",
       "back": "Atrás",
       "passwordTitle": "Bienvenido de nuevo",
       "passwordDescription": "Introduce tu contraseña para iniciar sesión.",

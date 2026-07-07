@@ -2,9 +2,9 @@
 // Email-first auth modal. One email field decides the path:
 //   email → Continue → checkEmail →
 //     registered with a password → 'password' (sign in)
-//     registered only via Google  → 'google-only'
+//     registered only via OAuth     → 'google-only'
 //     not registered              → 'signup' (create, double-confirm password)
-// Plus: Google OAuth (login == signup), password reset, post-signup confirm-email
+// Plus: OAuth providers (Google / Apple / GitHub), password reset, post-signup
 // notice, and the password-recovery "set new password" step (opened by the auth
 // plugin on the ?mode=reset deep link).
 //
@@ -12,18 +12,23 @@
 // the actions live in useAuth().
 import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, suggestUsername, type UsernameStatus } from '~/composables/account/useUsername'
+import { matchesEvent } from '~/composables/shortcuts/useShortcutConfig'
+import { isOAuthProviderId, type OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
 import type { AuthStep } from '~/composables/account/useAuthModal'
 
 const { t } = useI18n()
 const { open, step, presetEmail, closeAuth } = useAuthModal()
 const auth = useAuth()
+const { markUsed: markLastOAuth } = useLastOAuthProvider()
 
 const email = ref('')
 const username = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 const busy = ref(false)
+const oauthBusy = ref<OAuthProviderId | null>(null)
 const error = ref<string | null>(null)
+const registeredOAuthProviders = ref<OAuthProviderId[]>([])
 
 // Live "@handle is available / taken" state, reported up by the UsernameField child.
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
@@ -33,6 +38,10 @@ const MIN_PASSWORD = 8
 
 // Reset transient fields whenever the modal opens, seeding the email if provided.
 watch(open, (isOpen) => {
+  if (import.meta.client) {
+    if (isOpen) document.addEventListener('keydown', onAuthKeyDown)
+    else document.removeEventListener('keydown', onAuthKeyDown)
+  }
   if (!isOpen) return
   email.value = presetEmail.value || ''
   // On the pick-a-handle gate, prefill a suggestion from the Google display name
@@ -45,16 +54,42 @@ watch(open, (isOpen) => {
   confirmPassword.value = ''
   error.value = null
   busy.value = false
+  oauthBusy.value = null
+  registeredOAuthProviders.value = []
 })
 // Clear the error line on any step change.
 watch(step, () => { error.value = null })
 
-const title = computed(() => t(`account.auth.${step.value === 'google-only' ? 'googleOnlyTitle' : `${camel(step.value)}Title`}`))
-const description = computed(() =>
-  step.value === 'check-email'
-    ? t('account.auth.checkEmailDescription', { email: email.value })
-    : t(`account.auth.${step.value === 'google-only' ? 'googleOnlyDescription' : `${camel(step.value)}Description`}`)
-)
+function oauthProviderLabel(id: OAuthProviderId): string {
+  return t(`account.auth.providers.${id}`)
+}
+
+const title = computed(() => {
+  if (step.value === 'google-only') {
+    const ids = registeredOAuthProviders.value
+    if (ids.length === 1) {
+      return t('account.auth.oauthOnlyTitleOne', { provider: oauthProviderLabel(ids[0]!) })
+    }
+    return t('account.auth.oauthOnlyTitle')
+  }
+  return t(`account.auth.${camel(step.value)}Title`)
+})
+
+const description = computed(() => {
+  if (step.value === 'check-email') {
+    return t('account.auth.checkEmailDescription', { email: email.value })
+  }
+  if (step.value === 'google-only') {
+    const ids = registeredOAuthProviders.value
+    if (ids.length === 1) {
+      const provider = oauthProviderLabel(ids[0]!)
+      return t('account.auth.oauthOnlyDescriptionOne', { provider })
+    }
+    const names = ids.map(oauthProviderLabel).join(', ')
+    return t('account.auth.oauthOnlyDescription', { providers: names })
+  }
+  return t(`account.auth.${camel(step.value)}Description`)
+})
 
 function camel(s: string): string {
   return s.replace(/-([a-z])/g, (_, c) => c.toUpperCase())
@@ -79,6 +114,7 @@ async function onContinue() {
     } else if (providers.includes('email') || providers.length === 0) {
       step.value = 'password'
     } else {
+      registeredOAuthProviders.value = providers.filter(isOAuthProviderId)
       step.value = 'google-only'
     }
   } catch (e) {
@@ -182,12 +218,15 @@ async function onSetPassword() {
   closeAuth()
 }
 
-async function onGoogle() {
+async function onOAuth(provider: OAuthProviderId) {
   busy.value = true
+  oauthBusy.value = provider
   error.value = null
-  const { error: err } = await auth.signInWithGoogle()
+  markLastOAuth(provider)
+  const { error: err } = await auth.signInWithOAuth(provider)
   // On success the browser navigates away; only reachable on error.
   busy.value = false
+  oauthBusy.value = null
   if (err) error.value = err
 }
 
@@ -244,6 +283,26 @@ const visual = computed<StepVisual>(() => STEP_VISUALS[step.value] ?? STEP_VISUA
 // A short, truthful reassurance line under the primary action — only where we're
 // asking someone to commit to creating an account.
 const showReassure = computed(() => step.value === 'email' || step.value === 'signup')
+
+function onAuthKeyDown(e: KeyboardEvent) {
+  if (!open.value || busy.value) return
+  if (e.isComposing || e.keyCode === 229) return
+
+  if (matchesEvent('meta_enter', e)) {
+    e.preventDefault()
+    onPrimary()
+    return
+  }
+
+  if ((step.value === 'email' || step.value === 'google-only') && matchesEvent('meta_g', e)) {
+    e.preventDefault()
+    onOAuth('google')
+  }
+}
+
+onBeforeUnmount(() => {
+  if (import.meta.client) document.removeEventListener('keydown', onAuthKeyDown)
+})
 </script>
 
 <template>
@@ -320,13 +379,20 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
                     />
                     <UButton
                       type="submit"
-                      :icon="visual.action"
                       :aria-label="primaryLabel"
                       color="primary"
                       size="md"
-                      class="shrink-0 rounded-xl"
+                      class="shrink-0 gap-1.5 rounded-xl px-2.5"
                       :loading="busy"
-                    />
+                    >
+                      <span class="flex items-center gap-1.5">
+                        <UIcon :name="visual.action!" class="size-4" />
+                        <span class="flex items-center gap-0.5">
+                          <UKbd value="meta" size="sm" />
+                          <UKbd value="enter" size="sm" />
+                        </span>
+                      </span>
+                    </UButton>
                   </div>
                 </UFormField>
               </template>
@@ -431,23 +497,18 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
             {{ $t('account.auth.username.signOutInstead') }}
           </button>
 
-          <!-- Google (login == signup); shown on the email + google-only steps -->
+          <!-- OAuth providers; shown on the email + oauth-only steps -->
           <template v-if="step === 'email' || step === 'google-only'">
             <div v-if="step === 'email'" class="flex items-center gap-3 py-0.5">
               <span class="h-px flex-1 bg-default" />
               <span class="text-[11px] uppercase tracking-wide text-dimmed">{{ $t('account.auth.or') }}</span>
               <span class="h-px flex-1 bg-default" />
             </div>
-            <UButton
-              :label="$t('account.auth.google')"
-              icon="i-simple-icons-google"
-              color="neutral"
-              variant="subtle"
-              size="lg"
-              block
-              class="justify-center rounded-xl"
+            <AccountOAuthProviders
+              :enabled="step === 'google-only' ? registeredOAuthProviders : undefined"
               :loading="busy"
-              @click="onGoogle"
+              :loading-provider="oauthBusy"
+              @select="onOAuth"
             />
           </template>
 
