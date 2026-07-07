@@ -4,7 +4,8 @@
 // the visible buttons merge into a single trigger + popover; the trigger carries an
 // active dot when any panel is open. Each button can be hidden/shown from the strip's
 // right-click menu (all shown by default). Selecting a panel from the popover toggles
-// it and closes the popover (a panel toggle also resizes the app column).
+// it and closes the popover (a panel toggle resizes the app column, header included,
+// unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
 
 const { connectorsOpen } = useConnectorsPanel()

@@ -22,10 +22,12 @@ const { panelOverlay } = usePanelBehavior()
   <NuxtPwaManifest />
   <UApp>
     <div class="flex h-full bg-default text-default">
-      <!-- App column: header on top (full width), then [rail | canvas | panels]
-           below it. Side panels live in that row (not here), so the header keeps
-           full width even when a panel is open. `relative` anchors the header's
-           top-edge reveal strip in auto-hide mode. -->
+      <!-- App column: header on top, then [rail | canvas] below it. In overlay
+           mode the side panels float inside that row, so the header keeps full
+           width; in push mode they're root-level siblings of this column (below),
+           so opening one shrinks the column — header and canvas together (the
+           pre-overlay behavior). `relative` anchors the header's top-edge reveal
+           strip in auto-hide mode. -->
       <div class="relative flex min-w-0 flex-1 flex-col">
         <HeaderBar />
 
@@ -56,12 +58,11 @@ const { panelOverlay } = usePanelBehavior()
             </div>
           </main>
 
-          <!-- Side panels, anchored to the canvas row so the header + rail stay
-               fully visible even in overlay mode. `contents` (default) keeps each
-               panel an in-flow flex sibling of <main> that shrinks the canvas.
-               Overlay mode makes the wrapper an absolute flex row pinned right,
-               floating over the canvas (below the header) without reflowing it. -->
-          <div :class="panelOverlay ? 'absolute inset-y-0 right-0 z-40 flex' : 'contents'">
+          <!-- Overlay-mode side panels: an absolute flex row pinned right, floating
+               over the canvas (below the header, beside the rail) without reflowing
+               anything. Only mounted in overlay mode — push-mode panels live at the
+               root level (below) so they shrink the whole app column instead. -->
+          <div v-if="panelOverlay" class="absolute inset-y-0 right-0 z-40 flex">
             <SidebarConnectorsPanel />
             <LibraryPanel />
             <BotsPanel />
@@ -71,6 +72,18 @@ const { panelOverlay } = usePanelBehavior()
           </div>
         </div>
       </div>
+
+      <!-- Push-mode side panels: in-flow siblings of the app column, so opening one
+           shrinks the whole column — header and canvas together (the pre-overlay
+           behavior). Overlay mode renders them inside the canvas row instead. -->
+      <template v-if="!panelOverlay">
+        <SidebarConnectorsPanel />
+        <LibraryPanel />
+        <BotsPanel />
+        <SidebarAccountPanel />
+        <SidebarCommunityPanel />
+        <SettingsPanel />
+      </template>
 
       <!-- First-run welcome (teleports to <body>). -->
       <AccountWelcomeModal />
