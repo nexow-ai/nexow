@@ -258,6 +258,9 @@ const primaryLabel = computed(() => {
   }
 })
 
+// Steps whose block primary button shows the meta+enter shortcut hint.
+const showPrimaryKbds = computed(() => step.value === 'password')
+
 // Steps that carry the @handle field. On these the primary button waits for a
 // definitely-free handle before it enables.
 const needsUsername = computed(() => step.value === 'signup' || step.value === 'claim-username')
@@ -483,15 +486,25 @@ onBeforeUnmount(() => {
           <UButton
             v-if="step !== 'google-only' && step !== 'email'"
             type="submit"
-            :label="primaryLabel"
-            :icon="visual.action"
+            :label="showPrimaryKbds ? undefined : primaryLabel"
+            :icon="showPrimaryKbds ? undefined : visual.action"
+            :aria-label="primaryLabel"
             color="primary"
             size="lg"
             block
             class="justify-center rounded-xl font-medium"
             :loading="busy"
             :disabled="primaryDisabled"
-          />
+          >
+            <span v-if="showPrimaryKbds" class="flex items-center justify-center gap-2">
+              <UIcon v-if="visual.action" :name="visual.action" class="size-4 shrink-0" />
+              <span>{{ primaryLabel }}</span>
+              <span class="flex items-center gap-0.5">
+                <UKbd value="meta" size="sm" />
+                <UKbd value="enter" size="sm" />
+              </span>
+            </span>
+          </UButton>
 
           <!-- Gate escape hatch: leave by signing out rather than claiming a handle. -->
           <button
