@@ -7,12 +7,18 @@
 // directly. This changes no runtime behaviour; it just removes the drill.
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import type { Rect } from '~/utils/dashboard/layout'
 
 export interface CanvasContext {
   /** Live canvas pixel size; boxes derive their pixel geometry from these + fractions. */
   size: Ref<{ w: number; h: number }>
   /** Canvas-level items (free widgets + groups) for drag collision + link eligibility. */
   topLevelItems: Ref<Widget[]>
+  /** True when the canvas is too narrow to keep widgets above the minimum width,
+   *  so boxes render from the flex-wrap reflow layout instead of their fractions. */
+  reflow: Ref<boolean>
+  /** Reflow pixel rect per box id (only populated while `reflow` is true). */
+  reflowRects: Ref<Map<string, Rect>>
 }
 
 // Exported so a box mounted standalone in a test can provide its own context.
@@ -26,5 +32,9 @@ export function provideCanvasContext(ctx: CanvasContext): void {
 /** Read the canvas context. Falls back to an empty canvas when unprovided (e.g. a box
  *  mounted outside a DashboardCanvas). */
 export function useCanvasContext(): CanvasContext {
-  return inject(CANVAS_CONTEXT_KEY, () => ({ size: ref({ w: 0, h: 0 }), topLevelItems: ref([]) }), true)
+  return inject(
+    CANVAS_CONTEXT_KEY,
+    () => ({ size: ref({ w: 0, h: 0 }), topLevelItems: ref([]), reflow: ref(false), reflowRects: ref(new Map()) }),
+    true
+  )
 }

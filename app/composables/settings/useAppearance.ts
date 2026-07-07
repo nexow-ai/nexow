@@ -43,6 +43,16 @@ export const WIDGET_RADII = {
 } as const
 export type WidgetRadiusKey = keyof typeof WIDGET_RADII
 
+// Minimum widget width, in pixels: on a screen too narrow to keep every widget
+// this wide, the free canvas reflows into a wrapping flex layout (see
+// computeFlowLayout). `off` (0) disables the reflow entirely — widgets just scale
+// down as before. `md` (240) is a readable default that still fits two columns on
+// most tablets. Consumed in JS by the canvas layout, not as a CSS variable.
+export const MIN_WIDGET_WIDTHS = {
+  off: 0, sm: 180, md: 240, lg: 320
+} as const
+export type MinWidgetWidthKey = keyof typeof MIN_WIDGET_WIDTHS
+
 // Representative 500-shade hex per palette, used ONLY for the picker swatches —
 // Tailwind's --color-* vars aren't exposed as standalone CSS variables here, so
 // the actual theming goes through Nuxt UI's appConfig, not these values.
@@ -123,6 +133,7 @@ export interface AppearancePrefs {
   themes: { light: ThemeDef, dark: ThemeDef }
   radius: RadiusKey
   widgetRadius: WidgetRadiusKey
+  minWidgetWidth: MinWidgetWidthKey
   density: DensityKey
   logo: LogoMode
   fonts: { sans: string, mono: string }
@@ -155,6 +166,7 @@ export function defaultAppearance(): AppearancePrefs {
     themes: { light: defaultTheme(), dark: defaultTheme() },
     radius: 'md',
     widgetRadius: 'lg',
+    minWidgetWidth: 'md',
     density: 'comfortable',
     logo: 'full',
     fonts: { sans: 'default', mono: 'default' },
@@ -163,7 +175,7 @@ export function defaultAppearance(): AppearancePrefs {
 }
 
 /** These sections drive the per-section reset controls in the UI. */
-export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'density' | 'logo' | 'fonts' | 'widgets'
+export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'minWidgetWidth' | 'density' | 'logo' | 'fonts' | 'widgets'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -246,6 +258,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     themes: { light: sanitizeTheme(themes.light), dark: sanitizeTheme(themes.dark) },
     radius: inEnum<RadiusKey>(o.radius, RADII, d.radius),
     widgetRadius: inEnum<WidgetRadiusKey>(o.widgetRadius, WIDGET_RADII, d.widgetRadius),
+    minWidgetWidth: inEnum<MinWidgetWidthKey>(o.minWidgetWidth, MIN_WIDGET_WIDTHS, d.minWidgetWidth),
     density: inEnum<DensityKey>(o.density, DENSITIES, d.density),
     logo: inEnum<LogoMode>(o.logo, LOGOS, d.logo),
     fonts: {
@@ -467,6 +480,7 @@ export function useAppearance() {
     const k = activeKey.value
     switch (section) {
       case 'radius': prefs.value.radius = d.radius; prefs.value.widgetRadius = d.widgetRadius; break
+      case 'minWidgetWidth': prefs.value.minWidgetWidth = d.minWidgetWidth; break
       case 'density': prefs.value.density = d.density; break
       case 'logo': prefs.value.logo = d.logo; break
       case 'fonts': prefs.value.fonts = d.fonts; break

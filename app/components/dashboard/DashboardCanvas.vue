@@ -2,7 +2,8 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
-import { DEFAULT_PX } from '~/utils/dashboard/layout'
+import { DEFAULT_PX, computeFlowLayout, type FlowItem } from '~/utils/dashboard/layout'
+import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -139,6 +140,9 @@ const linkLines = computed(() => {
   const w = size.value.w
   const h = size.value.h
   if (!w || !h) return []
+  // Reflow lays boxes out by the flow engine, not their fractions, so the
+  // fraction-based anchors below would be wrong — drop the cosmetic lines there.
+  if (reflow.value) return []
   // A link endpoint may be a grouped member, which has no canvas position — in
   // that case anchor the line to the member's GROUP centre instead.
   const idx = byId.value
@@ -173,6 +177,7 @@ const linkLines = computed(() => {
 // The live line drawn while dragging from a widget's rhombus port: from the
 // source widget's bottom-centre to the current cursor (mapped to canvas coords).
 const dragLine = computed(() => {
+  if (reflow.value) return null
   if (!linkPick.dragging.value || !linkPick.sourceId.value) return null
   const src = props.dashboard.widgets.find((w) => w.id === linkPick.sourceId.value)
   const el = canvasEl.value
@@ -191,9 +196,36 @@ const canvasEl = ref<HTMLElement | null>(null)
 // so they scale proportionally whenever the screen resizes.
 const size = ref({ w: 0, h: 0 })
 
-// Boxes read the canvas size + sibling set from here by inject, instead of having
-// them prop-drilled (SCALABILITY_BACKLOG #21).
-provideCanvasContext({ size, topLevelItems })
+// ---- Small-screen reflow (Appearance → Minimum widget width) ----------------
+// When the canvas is too narrow to keep every box above the configured minimum
+// width, the free canvas gives way to a wrapping flex layout: each box renders
+// from a flow-computed rect (see computeFlowLayout) instead of its fractions.
+const { prefs } = useAppearance()
+const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetWidth] ?? 0)
+
+// Reflow the moment the free-canvas layout would force any box below the minimum
+// width — i.e. exactly when a widget "can't get any smaller". Off (0) never reflows.
+const reflow = computed(() => {
+  const mw = minWidgetWidthPx.value
+  const w = size.value.w
+  if (!mw || !w) return false
+  return topLevelItems.value.some((it) => it.fw * w < mw)
+})
+
+// The flow layout (rects by id + total content height), recomputed only while
+// reflowing. Boxes read their rect from the context; the height sizes the scroller.
+const flow = computed(() => {
+  if (!reflow.value) return { rects: new Map(), height: 0 }
+  const items: FlowItem[] = topLevelItems.value.map((it) => ({
+    id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh
+  }))
+  return computeFlowLayout(items, size.value.w, minWidgetWidthPx.value, { canvasH: size.value.h })
+})
+const reflowRects = computed(() => flow.value.rects)
+
+// Boxes read the canvas size + sibling set + reflow state from here by inject,
+// instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
+provideCanvasContext({ size, topLevelItems, reflow, reflowRects })
 
 function measure() {
   const el = canvasEl.value
@@ -337,13 +369,22 @@ function confirmClear() {
 <template>
   <div
     ref="canvasEl"
-    class="canvas-grid relative h-full w-full overflow-hidden"
+    class="canvas-grid relative h-full w-full"
+    :class="reflow ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'"
     @pointerdown.self="onCanvasPointerDown"
     @contextmenu.self.prevent="onCanvasContextMenu"
     @dragenter.prevent
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
+      <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
+           height, so this in-flow block sizes the scroller to the wrapped content. -->
+      <div
+        v-if="reflow"
+        aria-hidden="true"
+        class="pointer-events-none w-px shrink-0"
+        :style="{ height: `${flow.height}px` }"
+      />
       <!-- Cosmetic SVG layer: resting connection lines + the live drag line. -->
       <DashboardLinkLines :lines="linkLines" :drag-line="dragLine" />
       <!-- Empty state -->

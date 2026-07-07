@@ -56,6 +56,8 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, start } 
   canvasH: () => canvas.size.value.h,
   siblings: () => canvas.topLevelItems.value,
   locked: () => isLocked.value,
+  reflow: () => canvas.reflow.value,
+  reflowRect: () => canvas.reflowRects.value.get(props.group.id) ?? null,
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
   onResize: (size) => resizeGroup(props.dashboardId, props.group.id, size.w, size.h),
   onDragStart: () => beginGesture(),
@@ -289,9 +291,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       </template>
     </div>
 
-    <!-- Resize handle -->
+    <!-- Resize handle — hidden while reflowing (sizes come from the flex-wrap layout). -->
     <div
-      v-if="!isLocked && !maximized"
+      v-if="!isLocked && !maximized && !canvas.reflow.value"
       class="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize touch-none"
       @pointerdown="start($event, 'resize')"
     >

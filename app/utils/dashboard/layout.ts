@@ -341,3 +341,96 @@ export function cascadeResize(
   }
   return result
 }
+
+// ---------------------------------------------------------------------------
+// Flex-wrap reflow (small-screen layout)
+//
+// When the canvas is too narrow to keep every widget above the user's minimum
+// widget width, the free canvas gives way to a CSS-flexbox-style reflow: boxes
+// are laid out in reading order (top→bottom, left→right by their canvas
+// position), left-aligned, and WRAP onto a new row when the next box can't keep
+// its minimum width. Every box is at least `minW` wide; a row's leftover width is
+// distributed to its boxes in proportion to their fractional width, so the
+// relative sizing designed on the canvas is preserved. Rows stretch to their
+// tallest box (like `align-items: stretch`). This is a pure function so it stays
+// unit-testable and DOM-free, mirroring cascadeResize; DashboardCanvas feeds it
+// the live canvas size + the setting and hands each box its computed rect.
+// ---------------------------------------------------------------------------
+
+/** An item to reflow: fractional canvas geometry tagged with its box id. */
+export interface FlowItem extends FracGeom {
+  id: string
+}
+
+/** Result of {@link computeFlowLayout}: pixel rects by id + total content height. */
+export interface FlowLayout {
+  rects: Map<string, Rect>
+  height: number
+}
+
+export function computeFlowLayout(
+  items: FlowItem[],
+  canvasW: number,
+  minW: number,
+  opts: { canvasH?: number; gap?: number } = {}
+): FlowLayout {
+  const gap = opts.gap ?? 12
+  // Height reference for turning a box's fractional height into pixels. The live
+  // viewport height is used when known, floored so boxes never collapse on a
+  // short viewport; per-box heights are additionally floored to MIN_PX.h.
+  const refH = Math.max(opts.canvasH ?? 0, 320)
+  const rects = new Map<string, Rect>()
+  if (!items.length || canvasW <= 0 || minW <= 0) return { rects, height: 0 }
+
+  // Reading order: band rows by fy (10% of canvas height) so boxes on roughly the
+  // same row read left→right, then break ties by fx.
+  const band = 0.1
+  const ordered = [...items].sort((a, b) => {
+    const ra = Math.round(a.fy / band)
+    const rb = Math.round(b.fy / band)
+    return ra !== rb ? ra - rb : a.fx - b.fx
+  })
+
+  // flex-basis: a box's natural width, floored to the minimum and capped to the
+  // canvas (a lone box wider than the canvas fills it).
+  const baseW = (it: FlowItem) => Math.min(Math.max(it.fw * canvasW, minW), canvasW)
+
+  // Greedily pack boxes into rows: start a new row when the next box's base width
+  // (plus the gap) would push the row past the canvas.
+  const rows: FlowItem[][] = []
+  let row: FlowItem[] = []
+  let used = 0
+  for (const it of ordered) {
+    const b = baseW(it)
+    if (row.length && used + gap + b > canvasW + 0.5) {
+      rows.push(row)
+      row = [it]
+      used = b
+    } else {
+      used = row.length ? used + gap + b : b
+      row.push(it)
+    }
+  }
+  if (row.length) rows.push(row)
+
+  // Resolve each row: grow every box to fill the row (leftover width shared by
+  // fractional-width weight → wider boxes stay wider), then stretch all boxes to
+  // the row's tallest natural height.
+  let y = 0
+  for (const r of rows) {
+    const bases = r.map(baseW)
+    const totalBase = bases.reduce((s, v) => s + v, 0) + gap * (r.length - 1)
+    const extra = Math.max(0, canvasW - totalBase)
+    const weightSum = r.reduce((s, it) => s + it.fw, 0) || r.length
+    const rowH = Math.max(...r.map((it) => Math.max(it.fh * refH, MIN_PX.h)))
+    let x = 0
+    r.forEach((it, i) => {
+      const weight = it.fw || 1 / r.length
+      const w = Math.min(bases[i]! + (extra * weight) / weightSum, canvasW)
+      rects.set(it.id, { x, y, w, h: rowH })
+      x += w + gap
+    })
+    y += rowH + gap
+  }
+  return { rects, height: Math.max(0, y - gap) }
+}

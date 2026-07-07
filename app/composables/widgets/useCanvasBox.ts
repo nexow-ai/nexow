@@ -40,6 +40,11 @@ export function useCanvasBox(opts: {
   siblings: () => Widget[]
   /** Read-only (dashboard or self locked). */
   locked: () => boolean
+  /** True while the canvas is in flex-wrap reflow (positions come from the flow
+   *  layout, so free-canvas drag/resize is suspended). */
+  reflow?: () => boolean
+  /** This box's reflow-computed pixel rect, or null when not reflowing. */
+  reflowRect?: () => PxRect | null
   onUpdate: (patch: Partial<Widget>) => void
   onResize: (size: { w: number; h: number }) => void
   onDragStart: () => void
@@ -90,10 +95,16 @@ export function useCanvasBox(opts: {
     if (!maximized.value) raised.value = false
   }
 
-  // Where the box actually renders — full canvas when maximized, else its stored geom.
-  const box = computed<PxRect>(() =>
-    maximized.value ? { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() } : px.value
-  )
+  // Where the box actually renders — full canvas when maximized, the flow-layout
+  // rect while the canvas is reflowing, else its stored fractional geometry.
+  const box = computed<PxRect>(() => {
+    if (maximized.value) return { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
+    if (opts.reflow?.()) {
+      const r = opts.reflowRect?.()
+      if (r) return r
+    }
+    return px.value
+  })
 
   // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
   const { interacting, start } = useWidgetDrag({
@@ -101,7 +112,9 @@ export function useCanvasBox(opts: {
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
     siblings: opts.siblings,
-    blocked: () => opts.locked() || maximized.value,
+    // Free-canvas geometry gestures are meaningless while reflowing (positions are
+    // derived from the flow layout, not the stored fractions), so suspend them.
+    blocked: () => opts.locked() || maximized.value || !!opts.reflow?.(),
     px: () => px.value,
     onUpdate: opts.onUpdate,
     onResize: opts.onResize,
