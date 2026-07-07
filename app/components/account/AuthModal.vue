@@ -253,12 +253,11 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
     :description="description"
     :dismissible="step !== 'claim-username'"
     :ui="{
-      overlay: 'bg-black/55 backdrop-blur-[3px]',
-      content: 'ring-0 shadow-none bg-transparent divide-y-0 rounded-[26px] overflow-visible w-[calc(100vw-2rem)] max-w-md'
+      content: 'ring-0 shadow-none bg-transparent divide-y-0 overflow-visible w-[calc(100vw-2rem)] max-w-md'
     }"
   >
     <template #content>
-      <section class="auth-panel" :style="{ '--a': visual.accent }">
+      <section class="auth-panel modal-glass" :style="{ '--a': visual.accent }">
         <!-- Soft accent glow bleeding from behind the hero glyph. -->
         <span class="glow" aria-hidden="true" />
 
@@ -466,20 +465,11 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
 </template>
 
 <style scoped>
-/* Glassy card: a translucent, blurred surface that tints toward the current
-   background token so it reads on both the light and dark themes. */
+/* Auth card layout — glass surface comes from the shared .modal-glass class. */
 .auth-panel {
   position: relative;
   overflow: hidden;
   padding: clamp(20px, 4vw, 30px);
-  border-radius: 26px;
-  background: color-mix(in oklch, var(--ui-bg) 72%, transparent);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  border: 1px solid color-mix(in oklch, var(--ui-border) 60%, transparent);
-  box-shadow:
-    0 30px 70px -30px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 color-mix(in oklch, white 12%, transparent);
   animation: panel-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
