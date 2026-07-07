@@ -32,10 +32,9 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).not.toContain('Unlock the full Nexow')
   })
 
-  it('switches to the Security tab with the signed-out sign-in prompt', async () => {
+  it('does not show Security in the tab bar when signed out', async () => {
     const wrapper = await openPanel()
-    await tabButton(wrapper, 'Security').trigger('click')
-    expect(wrapper.text()).toContain('Sign in to manage your account.')
+    expect(() => tabButton(wrapper, 'Security')).toThrow()
   })
 
   it('the close button collapses the panel', async () => {

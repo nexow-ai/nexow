@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// The account side panel shell: header + the Profile / Usage / Security tab bar
-// and the active tab body (mirrors LibraryPanel). Each tab component owns its own
-// data; Usage is the AI accounting history, Profile/Security drive auth + sync.
+// The account side panel shell: header + the Profile / Usage tab bar and the active
+// tab body (mirrors LibraryPanel). Security lives in the signed-in header menu, not
+// the tab bar. Each tab component owns its own data; Usage is the AI accounting
+// history, Profile/Security drive auth + sync.
 import { notify } from '~/utils/notify'
 import { wipeLocalData } from '~/backup'
 
@@ -23,6 +24,11 @@ const signingOut = ref(false)
 function requestSignOut() {
   menuOpen.value = false
   signOutOpen.value = true
+}
+
+function openSecurity() {
+  menuOpen.value = false
+  tab.value = 'security'
 }
 
 async function signOutKeep() {
@@ -49,8 +55,7 @@ async function signOutClear() {
 }
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
-  { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
-  { value: 'security', label: t('account.tabSecurity'), icon: 'i-lucide-shield' }
+  { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' }
 ])
 </script>
 
@@ -111,6 +116,15 @@ const tabItems = computed(() => [
             />
             <template #content>
               <div class="flex w-44 flex-col p-1">
+                <button
+                  type="button"
+                  class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted transition-colors hover:bg-elevated"
+                  @click="openSecurity"
+                >
+                  <UIcon name="i-lucide-shield" class="size-4 shrink-0 text-muted" />
+                  <span class="flex-1 truncate">{{ $t('account.tabSecurity') }}</span>
+                </button>
+                <div class="-mx-1 my-1 h-px bg-border" />
                 <button
                   type="button"
                   class="flex items-center gap-2 rounded-md bg-error/10 px-2 py-1.5 text-left text-sm text-error transition-colors hover:bg-error/15 disabled:opacity-60"
