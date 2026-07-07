@@ -178,7 +178,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     })
   }
   main.unshift({
-    label: allPrompt.value ? t('widget.showWidgets') : t('widget.editPrompt'),
+    label: allPrompt.value ? t('widget.showWidgets') : t('widget.editWidgets'),
     icon: allPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
     onSelect: toggleAllPrompt
   })

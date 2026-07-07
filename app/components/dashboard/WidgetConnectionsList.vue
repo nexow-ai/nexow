@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Presentational list of one widget's connection rows (venue logo + name +
-// account status, plus a "Custom source" row for non-bridge fetches). Rendered by
-// WidgetConnectionsButton — once for a standalone widget, once per member inside a
-// group's popover.
+// account status, plus a "Custom source" row for non-bridge fetches). Rendered as
+// the hover detail behind each header connection logo (WidgetConnectionsIcons) —
+// a single venue per popover, or the merged remainder behind the "+N" overflow.
 import type { VenueRow, WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
 
 defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()

@@ -37,19 +37,22 @@ const { kbdsFor } = useShortcutConfig()
     ]"
     @pointerdown="emit('pointerdown', $event)"
   >
-    <UiEditableLabel
-      :model-value="title"
-      :editable="!isLocked"
-      label-class="truncate text-xs font-medium text-highlighted"
-      input-class="w-full bg-transparent text-xs font-medium text-highlighted outline-none"
-      @update:model-value="emit('rename', $event)"
-    />
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <!-- Data connections this widget uses, as logos before the title; hover one
+           for its account / status detail (standard connections + custom fetch). -->
+      <DashboardWidgetConnectionsIcons :widgets="[{ id: widgetId, title }]" />
+      <UiEditableLabel
+        :model-value="title"
+        :editable="!isLocked"
+        label-class="truncate text-xs font-medium text-highlighted"
+        input-class="w-full bg-transparent text-xs font-medium text-highlighted outline-none"
+        @update:model-value="emit('rename', $event)"
+      />
+    </div>
 
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-      <!-- Data connections this widget uses (standard connections + any custom fetch). -->
-      <DashboardWidgetConnectionsButton :widgets="[{ id: widgetId, title }]" />
       <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
         <UButton
           :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
