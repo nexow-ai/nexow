@@ -30,6 +30,8 @@ const emit = defineEmits<{
   toggleLock: []
   remove: []
   requestMaximize: []
+  focus: []
+  shortcutKey: [import('~/composables/shortcuts/useAppShortcuts').ForwardedShortcutKey]
   contextmenu: [{ x: number; y: number }]
 }>()
 
@@ -178,6 +180,8 @@ watch(
       :paused="!widgetVisible"
       @contextmenu="emit('contextmenu', $event)"
       @dblclick="emit('requestMaximize')"
+      @focus="emit('focus')"
+      @shortcut-key="emit('shortcutKey', $event)"
       @log="onLog"
     />
     <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.

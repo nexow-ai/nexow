@@ -8,6 +8,7 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
+import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 const props = defineProps<{ code: string; widgetId: string; zoom?: number; paused?: boolean }>()
 
@@ -18,6 +19,8 @@ const props = defineProps<{ code: string; widgetId: string; zoom?: number; pause
 const emit = defineEmits<{
   contextmenu: [{ x: number; y: number }]
   dblclick: []
+  focus: []
+  shortcutKey: [ForwardedShortcutKey]
   log: [WidgetLogEntry]
 }>()
 
@@ -93,6 +96,8 @@ const bridge = useWidgetBridge({
   theme: () => theme.value,
   onContextMenu: (p) => emit('contextmenu', p),
   onDblClick: () => emit('dblclick'),
+  onFocus: () => emit('focus'),
+  onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),
   onEmbed: setEmbeddedMedia,
 })

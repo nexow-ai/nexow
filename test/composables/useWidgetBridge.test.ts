@@ -46,6 +46,8 @@ function makeBridge() {
   const cb = {
     onContextMenu: vi.fn(),
     onDblClick: vi.fn(),
+    onFocus: vi.fn(),
+    onShortcutKey: vi.fn(),
     onLog: vi.fn(),
     onEmbed: vi.fn()
   }
@@ -109,6 +111,12 @@ describe('useWidgetBridge', () => {
   it('forwards dblclick and log/error', () => {
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'dblclick' }))
     expect(h.cb.onDblClick).toHaveBeenCalled()
+
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'focus' }))
+    expect(h.cb.onFocus).toHaveBeenCalled()
+
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'keydown', key: 'l', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }))
+    expect(h.cb.onShortcutKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'l' }))
 
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'log', level: 'warn', message: 'hi' }))
     expect(h.cb.onLog).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: 'hi' }))

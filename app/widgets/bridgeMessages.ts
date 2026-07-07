@@ -10,6 +10,8 @@ import type { DataParams } from '~/connections/contract'
 export type BridgeMessage =
   | { type: 'contextmenu'; x: unknown; y: unknown }
   | { type: 'dblclick' }
+  | { type: 'focus' }
+  | { type: 'keydown'; key: unknown; altKey?: unknown; shiftKey?: unknown; metaKey?: unknown; ctrlKey?: unknown }
   | { type: 'log'; level?: unknown; message?: unknown }
   | { type: 'error'; message?: unknown }
   | { type: 'ready' }
@@ -29,6 +31,8 @@ export type BridgeMessageType = BridgeMessage['type']
 const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'contextmenu',
   'dblclick',
+  'focus',
+  'keydown',
   'log',
   'error',
   'ready',

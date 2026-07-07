@@ -275,6 +275,15 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
   else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
 });
+window.addEventListener('pointerdown', () => {
+  parent.postMessage({ __nexow:true, type:'focus' }, '*');
+});
+window.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t && t.isContentEditable)) return;
+  parent.postMessage({ __nexow:true, type:'keydown', key: e.key, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey }, '*');
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && ['e','f','h','l','backspace'].includes(e.key.toLowerCase())) e.preventDefault();
+});
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   parent.postMessage({ __nexow:true, type:'contextmenu', x: e.clientX, y: e.clientY }, '*');

@@ -7,6 +7,8 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
+import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { notify } from '~/utils/notify'
 
@@ -150,6 +152,15 @@ function openMenu(clientX: number, clientY: number) {
 
 function onContextMenu(e: MouseEvent) {
   openMenu(e.clientX, e.clientY)
+}
+
+function onWidgetFocus() {
+  emit('focus')
+}
+
+function onWidgetShortcutKey(e: ForwardedShortcutKey) {
+  emit('focus')
+  handleWidgetShortcutKey(e, props.widget.id)
 }
 
 // Closing is non-destructive: a widget with generated code is archived into the
@@ -392,6 +403,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
       @request-maximize="toggleMaximize"
+      @focus="onWidgetFocus"
+      @shortcut-key="onWidgetShortcutKey"
       @contextmenu="openMenu($event.x, $event.y)"
     />
 

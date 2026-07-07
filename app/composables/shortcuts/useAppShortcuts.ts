@@ -8,6 +8,54 @@ const PANEL_TOGGLES = new Set([
   'toggle-settings'
 ])
 
+// Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
+// inside the iframe document, so parent keydown listeners never see them).
+const WIDGET_SHORTCUT_IDS = [
+  'toggle-edit',
+  'toggle-widget-lock',
+  'toggle-maximize',
+  'toggle-header',
+  'remove-widget'
+] as const
+
+const WIDGET_SHORTCUT_ACTIONS: Record<(typeof WIDGET_SHORTCUT_IDS)[number], import('~/composables/widgets/useWidgetFocus').WidgetAction> = {
+  'toggle-edit': 'toggle-edit',
+  'toggle-widget-lock': 'toggle-lock',
+  'toggle-maximize': 'toggle-maximize',
+  'toggle-header': 'toggle-header',
+  'remove-widget': 'remove'
+}
+
+export type ForwardedShortcutKey = Pick<KeyboardEvent, 'key' | 'altKey' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'isComposing' | 'keyCode'>
+
+export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: string): boolean {
+  if (e.isComposing || e.keyCode === 229) return false
+
+  const { connectionsOpen } = useConnectionsPanel()
+  const { libraryOpen } = useWidgetLibrary()
+  const { botsOpen } = useBotsPanel()
+  const { accountOpen } = useAccount()
+  const { communityOpen } = useCommunity()
+  const { settingsOpen } = useSettings()
+  const { getCombo } = useShortcutConfig()
+  const { focusedWidgetId, dispatchAction } = useWidgetFocus()
+
+  const panelOpen =
+    connectionsOpen.value || libraryOpen.value || botsOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+  if (panelOpen) return false
+
+  focusedWidgetId.value = widgetId
+
+  for (const id of WIDGET_SHORTCUT_IDS) {
+    const combo = getCombo(id)
+    if (combo && matchesEvent(combo, e as KeyboardEvent)) {
+      dispatchAction(WIDGET_SHORTCUT_ACTIONS[id])
+      return true
+    }
+  }
+  return false
+}
+
 export function useAppShortcuts() {
   const {
     addWidget,

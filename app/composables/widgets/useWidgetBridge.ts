@@ -27,6 +27,7 @@ import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia } from '~/widgets/embedMedia'
+import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 // Account / trading / query / vector: when no provider is named, pick the first
 // connected venue that exposes the requested capability (a broker for
@@ -49,6 +50,8 @@ export function useWidgetBridge(opts: {
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
+  onFocus: () => void
+  onShortcutKey: (e: ForwardedShortcutKey) => void
   onLog: (e: WidgetLogEntry) => void
   onEmbed: (media: EmbeddedMedia | null) => void
 }): {
@@ -303,6 +306,20 @@ export function useWidgetBridge(opts: {
     },
     dblclick() {
       opts.onDblClick()
+    },
+    focus() {
+      opts.onFocus()
+    },
+    keydown(m) {
+      opts.onShortcutKey({
+        key: String(m.key ?? ''),
+        altKey: !!m.altKey,
+        shiftKey: !!m.shiftKey,
+        metaKey: !!m.metaKey,
+        ctrlKey: !!m.ctrlKey,
+        isComposing: false,
+        keyCode: 0
+      })
     },
     log(m) {
       const level = m.level === 'warn' || m.level === 'error' ? m.level : 'log'
