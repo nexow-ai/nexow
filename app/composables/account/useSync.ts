@@ -29,6 +29,13 @@ import {
 } from '~/sync'
 import { decideReconcile } from '~/sync/reconcile'
 import { sealForCloud, openFromCloud } from '~/sync/credentials'
+import { exportBundle, importBundle } from '~/backup'
+import {
+  saveRecoverySnapshot,
+  getRecoverySnapshot,
+  clearRecoverySnapshot,
+  type RecoverySnapshot
+} from '~/backup/recovery'
 
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'reconcile'
 
@@ -44,6 +51,9 @@ const AUTO_PUSH_INTERVAL_MS = 20_000
 const _status = ref<SyncStatus>('idle')
 const _error = ref<string | null>(null)
 const _reconcile = ref<SyncMeta | null>(null)
+// The pre-pull "undo" snapshot, if one exists (see app/backup/recovery.ts). Loaded on
+// init and refreshed whenever a pull replaces local content.
+const _recovery = ref<RecoverySnapshot | null>(null)
 
 // Persisted mirrors.
 const _localRevision = ref(0)
@@ -160,15 +170,21 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
   if (!_client) return
   setStatus('syncing')
   try {
-    // Guard the destructive import: refuse to REPLACE a populated local with an
-    // EMPTY remote snapshot (the poisoned-cloud scenario). Only guard when local
-    // actually has data — pulling empty over empty is harmless — and never when the
-    // user explicitly chose "use cloud" (force).
-    let refuseEmpty = false
-    if (!opts?.force) {
-      const { bundle: localBundle } = await buildSnapshot(secretsOn())
-      refuseEmpty = bundleHasContent(localBundle)
+    // Capture this device's FULL state (incl. secrets — it never leaves the browser)
+    // BEFORE the destructive import, so adopting the cloud is REVERSIBLE: if the cloud
+    // copy was empty/wrong, the user restores this snapshot in one click. This is what
+    // makes "Use the cloud" safe to force past the empty-remote guard.
+    const localBundle = await exportBundle({ includeSecrets: true })
+    const localHasContent = bundleHasContent(localBundle)
+    if (localHasContent) {
+      await saveRecoverySnapshot(localBundle)
+      _recovery.value = { savedAt: Date.now(), bundle: localBundle }
     }
+    // Guard the destructive import: refuse to REPLACE populated local with an EMPTY
+    // remote (the poisoned-cloud scenario). Only guard when local has data — pulling
+    // empty over empty is harmless — and never when the user explicitly chose "use
+    // cloud" (force), which is now safe because the recovery snapshot above is saved.
+    const refuseEmpty = !opts?.force && localHasContent
     const res = await pullSnapshot(_client, meta, { refuseEmpty, unseal: openFromCloud })
     if (!res.ok) {
       if (res.refusedEmpty) {
@@ -352,6 +368,30 @@ async function resolveUseThisDevice() {
 function dismissReconcile() {
   _reconcile.value = null
   setStatus('idle')
+}
+
+/** Undo the last cloud adopt: restore the pre-pull snapshot over local state, then
+ *  reload. The restored data diverges from the cloud it replaced, so bookkeeping is
+ *  reset — the next reconcile lets the user push it back up ("use this device"). */
+async function restoreRecovery() {
+  const snap = _recovery.value
+  if (!snap) return
+  setStatus('syncing')
+  try {
+    await importBundle(snap.bundle)
+    await clearRecoverySnapshot()
+    _recovery.value = null
+    setLocalState(0, null)
+    if (import.meta.client) window.location.reload()
+  } catch (e) {
+    fail(e)
+  }
+}
+
+/** Discard the recovery snapshot (the user is happy with the adopted cloud copy). */
+async function dismissRecovery() {
+  _recovery.value = null
+  await clearRecoverySnapshot()
 }
 
 function onSignOut() {
