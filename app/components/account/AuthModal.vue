@@ -307,16 +307,27 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
               <!-- Email step -->
               <template v-if="step === 'email'">
                 <UFormField :label="$t('account.auth.emailLabel')" name="email">
-                  <UInput
-                    v-model="email"
-                    type="email"
-                    autocomplete="email"
-                    autofocus
-                    leading-icon="i-lucide-mail"
-                    :placeholder="$t('account.auth.emailPlaceholder')"
-                    size="md"
-                    class="w-full"
-                  />
+                  <div class="flex items-center gap-2">
+                    <UInput
+                      v-model="email"
+                      type="email"
+                      autocomplete="email"
+                      autofocus
+                      leading-icon="i-lucide-mail"
+                      :placeholder="$t('account.auth.emailPlaceholder')"
+                      size="md"
+                      class="min-w-0 flex-1"
+                    />
+                    <UButton
+                      type="submit"
+                      :icon="visual.action"
+                      :aria-label="primaryLabel"
+                      color="primary"
+                      size="md"
+                      class="shrink-0 rounded-xl"
+                      :loading="busy"
+                    />
+                  </div>
                 </UFormField>
               </template>
 
@@ -395,13 +406,12 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
             </p>
           </Transition>
 
-          <!-- Primary action -->
+          <!-- Primary action (email step uses the inline arrow beside the input). -->
           <UButton
-            v-if="step !== 'google-only'"
+            v-if="step !== 'google-only' && step !== 'email'"
             type="submit"
             :label="primaryLabel"
-            :trailing-icon="step === 'email' ? visual.action : undefined"
-            :icon="step === 'email' ? undefined : visual.action"
+            :icon="visual.action"
             color="primary"
             size="lg"
             block
@@ -409,12 +419,6 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
             :loading="busy"
             :disabled="primaryDisabled"
           />
-
-          <!-- Reassurance under account-creation actions. -->
-          <p v-if="showReassure" class="flex items-center justify-center gap-1.5 text-[11px] text-dimmed">
-            <UIcon name="i-lucide-shield-check" class="size-3.5" />
-            {{ $t('account.benefits.ctaHint') }}
-          </p>
 
           <!-- Gate escape hatch: leave by signing out rather than claiming a handle. -->
           <button
@@ -458,6 +462,12 @@ const showReassure = computed(() => step.value === 'email' || step.value === 'si
             <UIcon name="i-lucide-arrow-left" class="size-3.5" />
             {{ $t('account.auth.back') }}
           </button>
+
+          <!-- Reassurance at the bottom of account-creation flows. -->
+          <p v-if="showReassure" class="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-dimmed">
+            <UIcon name="i-lucide-shield-check" class="size-3.5" />
+            {{ $t('account.benefits.ctaHint') }}
+          </p>
         </form>
       </section>
     </template>
