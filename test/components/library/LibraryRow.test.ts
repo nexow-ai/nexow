@@ -20,9 +20,9 @@ describe('LibraryRow', () => {
     })
     expect(wrapper.text()).toContain('Bare')
     // The subtitle span is only rendered when a subtitle prop is present. Match
-    // its specific class (`text-[11px]`) — a bare `span.text-dimmed` would also
+    // its specific class (`text-[10px]`) — a bare `span.text-dimmed` would also
     // hit the grip UIcon, which renders a `text-dimmed` <span>.
-    expect(wrapper.findAll('span.text-\\[11px\\]').length).toBe(0)
+    expect(wrapper.findAll('span.text-\\[10px\\]').length).toBe(0)
   })
 
   it('double-clicking the title opens an input; Enter emits the committed rename', async () => {
@@ -55,11 +55,11 @@ describe('LibraryRow', () => {
     expect(wrapper.find('[data-test="locate"]').exists()).toBe(true)
   })
 
-  it('emits dragstart when the row is dragged', async () => {
+  it('emits dragstart when the grip handle is dragged', async () => {
     const wrapper = await mountSuspended(LibraryRow, {
       props: { title: 'Draggable' }
     })
-    await wrapper.find('div[draggable]').trigger('dragstart')
+    await wrapper.find('[draggable="true"]').trigger('dragstart')
     expect(wrapper.emitted('dragstart')).toBeTruthy()
   })
 })
