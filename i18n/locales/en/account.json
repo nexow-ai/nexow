@@ -171,7 +171,7 @@
         "useThisDevice": "Use this device",
         "useThisDeviceHint": "Overwrite the cloud with what's on this device.",
         "useCloud": "Use the cloud",
-        "useCloudHint": "Replace this device with the cloud version (reloads the app).",
+        "useCloudHint": "Replace this device with the cloud version (reloads the app). Your current data is saved first, so you can undo it.",
         "dismiss": "Not now",
         "secretsConfirm": {
           "onTitle": "Sync your credentials?",
@@ -191,6 +191,13 @@
         "clearTitle": "Remove my data from this device",
         "clearHint": "Sign out and erase all Nexow data from this browser — use on a shared or public computer. Anything you synced stays safe in the cloud.",
         "cancel": "Cancel"
+      },
+      "recovery": {
+        "title": "Previous data saved",
+        "body": "A pull replaced this device's data on {time}. Restore it if that was a mistake.",
+        "restore": "Restore",
+        "restoring": "Restoring…",
+        "dismiss": "Dismiss"
       }
     }
   }

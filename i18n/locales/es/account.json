@@ -171,7 +171,7 @@
         "useThisDevice": "Usar este dispositivo",
         "useThisDeviceHint": "Sobrescribir la nube con lo que hay en este dispositivo.",
         "useCloud": "Usar la nube",
-        "useCloudHint": "Reemplazar este dispositivo con la versión de la nube (recarga la app).",
+        "useCloudHint": "Reemplaza este dispositivo con la versión de la nube (recarga la app). Tus datos actuales se guardan primero, así puedes deshacerlo.",
         "dismiss": "Ahora no",
         "secretsConfirm": {
           "onTitle": "¿Sincronizar tus credenciales?",
@@ -191,6 +191,13 @@
         "clearTitle": "Eliminar mis datos de este dispositivo",
         "clearHint": "Cierra sesión y borra todos los datos de Nexow de este navegador — úsalo en un equipo compartido o público. Todo lo que hayas sincronizado permanece a salvo en la nube.",
         "cancel": "Cancelar"
+      },
+      "recovery": {
+        "title": "Datos anteriores guardados",
+        "body": "Una sincronización reemplazó los datos de este dispositivo el {time}. Restáuralos si fue un error.",
+        "restore": "Restaurar",
+        "restoring": "Restaurando…",
+        "dismiss": "Descartar"
       }
     }
   }

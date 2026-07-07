@@ -78,6 +78,17 @@ async function signOutClear() {
   }
 }
 
+// Reversible-adopt: if the last pull replaced this device's data, offer to restore it.
+const restoring = ref(false)
+const recoveryTime = computed(() =>
+  sync.recovery.value ? new Date(sync.recovery.value.savedAt).toLocaleString() : ''
+)
+async function restorePrevious() {
+  restoring.value = true
+  await sync.restoreRecovery() // reloads on success
+  restoring.value = false
+}
+
 const lastSyncedLabel = computed(() => {
   if (sync.status.value === 'syncing') return t('account.security.sync.syncing')
   if (sync.status.value === 'error') return t('account.security.sync.error')
@@ -96,6 +107,39 @@ const lastSyncedLabel = computed(() => {
 
   <!-- Signed in -->
   <div v-else class="flex flex-col gap-4">
+    <!-- Reversible-adopt banner: the last pull replaced this device's data → offer undo -->
+    <div
+      v-if="sync.recovery.value"
+      class="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3"
+    >
+      <div class="flex items-start gap-2">
+        <UIcon name="i-lucide-history" class="mt-0.5 size-4 shrink-0 text-warning" />
+        <div class="min-w-0">
+          <p class="text-xs font-medium text-highlighted">{{ $t('account.security.recovery.title') }}</p>
+          <p class="text-[11px] text-dimmed">{{ $t('account.security.recovery.body', { time: recoveryTime }) }}</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <UButton
+          :label="$t('account.security.recovery.dismiss')"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          :disabled="restoring"
+          @click="sync.dismissRecovery()"
+        />
+        <UButton
+          :label="restoring ? $t('account.security.recovery.restoring') : $t('account.security.recovery.restore')"
+          icon="i-lucide-rotate-ccw"
+          color="warning"
+          variant="subtle"
+          size="3xs"
+          :loading="restoring"
+          @click="restorePrevious"
+        />
+      </div>
+    </div>
+
     <!-- Identity -->
     <section class="flex flex-col gap-2">
       <UFormField :label="$t('account.security.emailLabel')">

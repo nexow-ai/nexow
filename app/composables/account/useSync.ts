@@ -323,6 +323,9 @@ export function useSync() {
     // Toggling "sync credentials" changes what a snapshot contains → push it.
     watch(syncSecrets, () => void maybeAutoPush())
 
+    // Surface an "undo" if the last boot's pull replaced local content.
+    void getRecoverySnapshot().then((s) => { _recovery.value = s })
+
     bindListeners()
   }
 
@@ -331,6 +334,7 @@ export function useSync() {
     status: _status,
     error: _error,
     reconcile: _reconcile,
+    recovery: _recovery,
     localRevision: _localRevision,
     lastSyncedAt: _lastSyncedAt,
     autoSync,
@@ -342,7 +346,9 @@ export function useSync() {
     syncNow: reconcile,
     resolveUseThisDevice,
     resolveUseCloud,
-    dismissReconcile
+    dismissReconcile,
+    restoreRecovery,
+    dismissRecovery
   }
 }
 
