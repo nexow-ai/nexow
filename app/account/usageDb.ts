@@ -7,7 +7,7 @@
 // deletion — accounting history outlives the thing that was generated.
 
 import { getDb, newId } from '~/widgets/db'
-import type { TokenUsage } from '~/ai-codegen/usage'
+import type { TokenUsage } from '~/codegen/usage'
 
 export type UsageKind = 'widget' | 'link' | 'title' | 'bot'
 

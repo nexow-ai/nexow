@@ -44,7 +44,7 @@ vi.mock('~/composables/widgets/useWidgetVersions', () => ({
   }))
 }))
 
-vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
+vi.mock('~/composables/codegen/useWidgetAI', () => ({
   useWidgetAI: vi.fn(() => ({ generating, streamedCode, error, generate: vi.fn() }))
 }))
 

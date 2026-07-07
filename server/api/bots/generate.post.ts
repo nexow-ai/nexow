@@ -9,9 +9,9 @@
 // client uses private/BYOK mode and never spends the operator's key.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { BOT_SYSTEM_PROMPT, buildBotPrompt, BOT_MAX_TOKENS } from '../../../app/ai-codegen/botPrompt'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem } from '../../../app/ai-codegen/config'
-import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/ai-codegen/usage'
+import { BOT_SYSTEM_PROMPT, buildBotPrompt, BOT_MAX_TOKENS } from '../../../app/codegen/botPrompt'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem } from '../../../app/codegen/config'
+import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, FIELD_CAPS } from '../../utils/requestGuards'
 
 interface GenerateBody {

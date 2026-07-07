@@ -10,11 +10,11 @@
 
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
-import { totalTokens } from '~/ai-codegen/usage'
+import { totalTokens } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
-import { useApiKey } from '~/composables/ai-codegen/useApiKey'
-import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
-import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
+import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useConnections } from '~/composables/connections/useConnections'
 import {
   addVersion,

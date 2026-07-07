@@ -8,11 +8,11 @@
 // client transport strips.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/ai-codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/ai-codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/ai-codegen/config'
-import { CODEGEN_MAX_TOKENS } from '../../../app/ai-codegen/config'
-import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/ai-codegen/usage'
+import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/codegen/widgetToolLoop'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
+import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
+import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
 

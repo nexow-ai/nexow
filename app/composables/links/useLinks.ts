@@ -4,10 +4,10 @@
 // (useWidgetBus) reads to decide where events go, so every mutation refreshes it.
 
 import { computed } from 'vue'
-import { totalTokens } from '~/ai-codegen/usage'
+import { totalTokens } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
-import { useApiKey } from '~/composables/ai-codegen/useApiKey'
-import { useLinkAI } from '~/composables/ai-codegen/useLinkAI'
+import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useLinkAI } from '~/composables/codegen/useLinkAI'
 import { getWidgetRecord, type WidgetRecord } from '~/widgets/db'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 

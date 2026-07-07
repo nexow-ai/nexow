@@ -5,7 +5,7 @@
 // from the browser (see useApiKey / useAnthropicStream). "Platform" mode (use the
 // host's keys) is gated behind sign-in, which doesn't exist yet — shown disabled.
 
-import { CODEGEN_MODELS } from '~/ai-codegen/config'
+import { CODEGEN_MODELS } from '~/codegen/config'
 
 const { locale, locales, setLocale } = useI18n()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()

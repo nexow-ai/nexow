@@ -7,10 +7,10 @@ import {
   updateVersionCode,
   type WidgetRecord
 } from '~/widgets/db'
-import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
+import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
-import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 
 // Persistence + AI + connectors are external boundaries; stub them so the tests
 // assert the composable's orchestration deterministically.
@@ -23,7 +23,7 @@ vi.mock('~/widgets/db', () => ({
 
 const generateCode = vi.fn()
 const generateTitle = vi.fn()
-vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
+vi.mock('~/composables/codegen/useWidgetAI', () => ({
   useWidgetAI: () => ({
     generate: generateCode,
     generateTitle,

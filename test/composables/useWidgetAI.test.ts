@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
-import { useApiKey } from '~/composables/ai-codegen/useApiKey'
+import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
+import { useApiKey } from '~/composables/codegen/useApiKey'
 
 // These cases exercise the platform (Nitro proxy / fetch) codegen path. The app
 // now defaults to private/BYOK mode (the local, no-auth path), so select platform

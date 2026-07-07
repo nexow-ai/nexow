@@ -5,7 +5,7 @@
 
 import { computed, ref } from 'vue'
 import { addUsageEvent, clearUsageEvents, getUsageEvents, type UsageEvent } from '~/account/usageDb'
-import { addUsage, zeroUsage } from '~/ai-codegen/usage'
+import { addUsage, zeroUsage } from '~/codegen/usage'
 
 const _events = ref<UsageEvent[]>([])
 const _loaded = ref(false)

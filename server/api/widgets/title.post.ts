@@ -3,8 +3,8 @@
 // the task is trivial compared to codegen.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/ai-codegen/titleContract'
-import { usageFromMessage } from '../../../app/ai-codegen/usage'
+import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/codegen/titleContract'
+import { usageFromMessage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
 
 interface TitleBody {

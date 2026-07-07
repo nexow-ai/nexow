@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { WidgetVersion } from '~/widgets/db'
-import { formatTokens, totalTokens } from '~/ai-codegen/usage'
+import { formatTokens, totalTokens } from '~/codegen/usage'
 
 // Version history list for the Prompt tab. Click a version to restore it
 // (version-control rollback). Markup moved verbatim from WidgetPromptPanel.vue.

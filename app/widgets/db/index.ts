@@ -13,7 +13,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
-import type { TokenUsage } from '~/ai-codegen/usage'
+import type { TokenUsage } from '~/codegen/usage'
 
 export interface WidgetVersion {
   id: string

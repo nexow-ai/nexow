@@ -8,19 +8,19 @@ import {
   buildRepairPrompt,
   lintWidgetCode,
   type GenProvider
-} from '~/ai-codegen/widgetPrompt'
-import { WIDGET_DOC_TOOLS } from '~/ai-codegen/widgetToolLoop'
-import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
-import { addUsage, type TokenUsage } from '~/ai-codegen/usage'
+} from '~/codegen/widgetPrompt'
+import { WIDGET_DOC_TOOLS } from '~/codegen/widgetToolLoop'
+import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
+import { addUsage, type TokenUsage } from '~/codegen/usage'
 import { loadDoc } from '~/connections/connectionDocs'
-import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
-import { useApiKey } from '~/composables/ai-codegen/useApiKey'
+import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
+import { useApiKey } from '~/composables/codegen/useApiKey'
 import {
   useWidgetGeneration,
   beginWidgetAbort,
   endWidgetAbort,
   abortWidgetGeneration
-} from '~/composables/ai-codegen/useWidgetGeneration'
+} from '~/composables/codegen/useWidgetGeneration'
 
 /** Doc bodies fed back to the model are capped so one reference can't blow the
  *  context; the brief already covers the overview, this is the precise detail. */

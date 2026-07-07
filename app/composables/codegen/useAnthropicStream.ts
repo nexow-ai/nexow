@@ -9,10 +9,10 @@
 // Both branches converge on the same contract: stream text deltas to `onText`
 // (with the full buffer so far) and resolve with the final raw text.
 
-import { useApiKey, createBrowserAnthropic } from '~/composables/ai-codegen/useApiKey'
-import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/ai-codegen/titleContract'
-import { runWidgetToolLoop, type ToolDef } from '~/ai-codegen/widgetToolLoop'
-import { cachedSystem, normalizeThinking } from '~/ai-codegen/config'
+import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
+import { runWidgetToolLoop, type ToolDef } from '~/codegen/widgetToolLoop'
+import { cachedSystem, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
   coerceUsage,
@@ -20,7 +20,7 @@ import {
   totalTokens,
   usageFromMessage,
   type TokenUsage
-} from '~/ai-codegen/usage'
+} from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool

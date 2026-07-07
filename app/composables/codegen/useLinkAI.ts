@@ -3,12 +3,12 @@
 // transport (useAnthropicStream) so it honors private vs platform mode too.
 
 import { ref } from 'vue'
-import { sanitizeCode } from '~/composables/ai-codegen/useWidgetAI'
-import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/ai-codegen/linkContract'
-import { CODEGEN_MAX_TOKENS } from '~/ai-codegen/config'
-import { addUsage, type TokenUsage } from '~/ai-codegen/usage'
-import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
-import { useApiKey } from '~/composables/ai-codegen/useApiKey'
+import { sanitizeCode } from '~/composables/codegen/useWidgetAI'
+import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/codegen/linkContract'
+import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
+import { addUsage, type TokenUsage } from '~/codegen/usage'
+import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
+import { useApiKey } from '~/composables/codegen/useApiKey'
 
 /** Context about one endpoint widget, so the model knows what it emits/accepts. */
 export interface LinkEndpointInfo {

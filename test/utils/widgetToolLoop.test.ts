@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, type AnthropicLike } from '~/ai-codegen/widgetToolLoop'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
 // turns. Each turn = { text: string[], content: ContentBlock[] }; text deltas are

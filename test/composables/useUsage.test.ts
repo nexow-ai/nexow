@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { recordUsage, useUsage } from '~/composables/account/useUsage'
-import { zeroUsage } from '~/ai-codegen/usage'
+import { zeroUsage } from '~/codegen/usage'
 
 // The composable's refs are module-level singletons (shared with the Account
 // panel), so reset through the public API between cases.

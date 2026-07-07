@@ -4,7 +4,7 @@ import type { Widget } from '~/composables/widgets/useDashboards'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 

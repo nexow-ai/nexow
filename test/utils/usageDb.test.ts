@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { addUsageEvent, clearUsageEvents, getUsageEvents, type UsageEvent } from '~/account/usageDb'
-import { zeroUsage } from '~/ai-codegen/usage'
+import { zeroUsage } from '~/codegen/usage'
 
 const base = (over: Partial<Omit<UsageEvent, 'id' | 'time'>> = {}): Omit<UsageEvent, 'id' | 'time'> => ({
   kind: 'widget',

@@ -4,12 +4,12 @@
 // parses the JSON, and validates it with the SAME validateSpec the runtime uses —
 // so a bot can never be saved in a shape the executor would reject.
 
-import { streamCompletion } from '~/composables/ai-codegen/useAnthropicStream'
-import { BOT_SYSTEM_PROMPT, buildBotPrompt, BOT_MAX_TOKENS } from '~/ai-codegen/botPrompt'
-import { DEFAULT_CODEGEN_MODEL } from '~/ai-codegen/config'
-import { zeroUsage, addUsage, totalTokens, type TokenUsage } from '~/ai-codegen/usage'
+import { streamCompletion } from '~/composables/codegen/useAnthropicStream'
+import { BOT_SYSTEM_PROMPT, buildBotPrompt, BOT_MAX_TOKENS } from '~/codegen/botPrompt'
+import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
+import { zeroUsage, addUsage, totalTokens, type TokenUsage } from '~/codegen/usage'
 import { validateSpec, PROCESSORS, type BotSpec, type ProcessorKind } from '~/bots/contract'
-import { useApiKey } from '~/composables/ai-codegen/useApiKey'
+import { useApiKey } from '~/composables/codegen/useApiKey'
 import { recordUsage } from '~/composables/account/useUsage'
 
 export interface BotGenResult {

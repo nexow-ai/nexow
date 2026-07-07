@@ -17,7 +17,7 @@ import {
 import { deleteConnectionById, listConnections, saveConnection } from '~/connections/connectionDb'
 import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
 import { listDocs, loadBrief } from '~/connections/connectionDocs'
-import type { GenProvider } from '~/ai-codegen/widgetPrompt'
+import type { GenProvider } from '~/codegen/widgetPrompt'
 
 /** Form input for adding a connection: credentials (incl. apiKey) + structure. */
 export interface AddConnectionInput {

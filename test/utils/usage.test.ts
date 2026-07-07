@@ -11,7 +11,7 @@ import {
   usageFromMessage,
   zeroUsage,
   type TokenUsage
-} from '~/ai-codegen/usage'
+} from '~/codegen/usage'
 
 const usage = (over: Partial<TokenUsage> = {}): TokenUsage => ({ ...zeroUsage(), ...over })
 
