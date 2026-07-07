@@ -26,7 +26,7 @@ vi.mock('~/connections', () => ({
   defaultProviderFor: () => 'fake'
 }))
 
-vi.mock('~/composables/connections/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnections', () => ({
   useConnectors: () => ({
     connections: { value: {} },
     runtimeConnFor: () => ({ providerId: 'fake' })

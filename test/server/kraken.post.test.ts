@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the Kraken REST proxy `server/api/connectors/kraken.post.ts`.
+// Unit tests for the Kraken REST proxy `server/api/connections/kraken.post.ts`.
 // Same harness as the other connector proxy tests: install the Nitro auto-imports
 // on globalThis, then dynamically import the handler. `$fetch` is a stub whose call
 // arguments (URL / method / headers / body) every test asserts. Signing runs for
@@ -26,7 +26,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/kraken.post')
+  const mod = await import('~~/server/api/connections/kraken.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -38,7 +38,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/kraken', () => {
+describe('POST /api/connections/kraken', () => {
   it('reads public OHLC unsigned via GET and unwraps result', async () => {
     bodyToReturn = { path: '/0/public/OHLC', query: { pair: 'XBTUSD', interval: 60 }, signed: false }
     fetchMock.mockResolvedValue({ error: [], result: { XXBTZUSD: [[1, '1', '2', '0', '1', '1', '1', 1]], last: 1 } })
@@ -97,7 +97,7 @@ describe('POST /api/connectors/kraken', () => {
   })
 })
 
-describe('POST /api/connectors/kraken (futures)', () => {
+describe('POST /api/connections/kraken (futures)', () => {
   it('reads public charts unsigned via GET on the live host', async () => {
     bodyToReturn = { market: 'futures', path: '/api/charts/v1/trade/PF_XBTUSD/1h', query: { from: 1, to: 2 }, signed: false }
     fetchMock.mockResolvedValue({ candles: [{ time: 1000 }] })

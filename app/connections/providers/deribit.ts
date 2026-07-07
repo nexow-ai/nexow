@@ -7,8 +7,8 @@
 //  - PRIVATE calls (account / positions / orders) authenticate with OAuth2
 //    client-credentials. The long-lived client secret is exchanged for a
 //    short-lived bearer token, which we do SERVER-SIDE via the Nitro proxy at
-//    /api/connectors/deribit so the secret is never held in the browser to mint
-//    tokens. (See server/api/connectors/deribit.post.ts and DIRECT_BLOCKED_VENUES.)
+//    /api/connections/deribit so the secret is never held in the browser to mint
+//    tokens. (See server/api/connections/deribit.post.ts and DIRECT_BLOCKED_VENUES.)
 //
 // Quirks this adapter normalizes:
 //  - Instrument names carry their own separators: `BTC-PERPETUAL`, `ETH-29MAR24`,
@@ -212,7 +212,7 @@ async function deribitPrivate(
   params: Record<string, unknown>
 ): Promise<unknown> {
   const auth = deribitAuth(conn)
-  return $fetch('/api/connectors/deribit', {
+  return $fetch('/api/connections/deribit', {
     method: 'POST',
     body: { apiKey: auth.apiKey, secret: auth.secret, environment: auth.environment, method, params }
   })

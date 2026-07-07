@@ -5,7 +5,7 @@
 // reads from it with ctx.data.query({ sql, provider: 'clickhouse' }).
 //
 // One transport: everything routes through the Nitro proxy at
-// /api/connectors/clickhouse. Self-hosted ClickHouse sends no CORS headers, and the
+// /api/connections/clickhouse. Self-hosted ClickHouse sends no CORS headers, and the
 // proxy is also the authoritative READ-ONLY boundary (it rejects writes and caps
 // the result) — so there is no browser-direct toggle (see DIRECT_BLOCKED_VENUES).
 // The query result mapper below is pure and unit-tested; the network + the SQL
@@ -64,7 +64,7 @@ function authFromConn(conn: ProviderConnection | null): ClickhouseAuth {
 }
 
 async function runQuery(auth: ClickhouseAuth, sql: string, opts: { database?: string; limit?: number } = {}): Promise<QueryResult> {
-  const raw = (await $fetch('/api/connectors/clickhouse', {
+  const raw = (await $fetch('/api/connections/clickhouse', {
     method: 'POST',
     body: {
       baseUrl: auth.baseUrl,

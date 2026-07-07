@@ -6,7 +6,7 @@ import { widgetTheme } from '~/widgets/theme'
 // stay focused on the message dispatch + host handshake (no real providers).
 // runtimeConnFor returns a dummy connection so resolve() doesn't reject a keyed
 // provider before a subscribe reaches the hub.
-vi.mock('~/composables/connections/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnections', () => ({
   useConnectors: () => ({
     connections: { value: {} },
     runtimeConnFor: () => ({ providerId: 'binance', apiKey: 'k' })

@@ -21,7 +21,7 @@ vi.mock('~/composables/widgets/useWidgetBridge', () => ({
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
 // never touches the IndexedDB-backed connector store.
-vi.mock('~/composables/connections/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnections', () => ({
   useConnectors: vi.fn(() => ({ ensureLoaded: vi.fn() }))
 }))
 

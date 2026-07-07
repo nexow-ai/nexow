@@ -1,7 +1,7 @@
 // BitMEX — crypto derivatives (perpetual swaps + dated futures), data and trading.
 //
 // BitMEX serves NO CORS headers for our origin, so every REST call routes through
-// the Nitro proxy at /api/connectors/bitmex — public market data (unsigned) and
+// the Nitro proxy at /api/connections/bitmex — public market data (unsigned) and
 // signed account/position/order calls alike. The one browser-direct path is the
 // PUBLIC WebSocket (`wss://www.bitmex.com/realtime`), which has no CORS preflight:
 // live candles stream straight from the browser with no key on the wire. Signing
@@ -181,7 +181,7 @@ async function bitmexRest(
     signed?: boolean
   }
 ): Promise<unknown> {
-  return $fetch('/api/connectors/bitmex', {
+  return $fetch('/api/connections/bitmex', {
     method: 'POST',
     body: {
       apiKey: auth.apiKey,

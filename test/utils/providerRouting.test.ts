@@ -2,7 +2,7 @@
 // adapters (via the exported PROVIDERS registry) and assert the direct/proxy
 // ROUTING SWITCH end-to-end, not just the flag read (connectorDirect.test.ts covers
 // the read). This guards the BYOK key-leak seam directly:
-//   • flag OFF (default) → the call posts to our own /api/connectors/* proxy and the
+//   • flag OFF (default) → the call posts to our own /api/connections/* proxy and the
 //     raw key/secret NEVER travels to a third-party host.
 //   • flag ON  (opt-in)  → the call hits the venue host directly with the venue's
 //     auth header, and does NOT also hit our proxy.
@@ -54,19 +54,19 @@ describe('provider direct/proxy routing (BYOK key-leak seam, #45)', () => {
   })
 
   describe('OANDA (Bearer-token venue)', () => {
-    it('proxy mode (default): posts to /api/connectors/oanda, key in body, never to a third-party host', async () => {
+    it('proxy mode (default): posts to /api/connections/oanda, key in body, never to a third-party host', async () => {
       const fetchMock = stubFetch()
       await PROVIDERS.oanda.validate!({ apiKey: OANDA_KEY, meta: { environment: 'practice' } })
 
       const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, any>]
-      expect(url).toBe('/api/connectors/oanda')
+      expect(url).toBe('/api/connections/oanda')
       expect(opts.method).toBe('POST')
       expect(opts.body.apiKey).toBe(OANDA_KEY)
       // Invariant: with the flag off, NOTHING leaves for an external host, and the
       // key is never placed in an Authorization header on the wire.
       for (const u of urls(fetchMock)) {
         expect(u.startsWith('http')).toBe(false)
-        expect(u).toContain('/api/connectors/')
+        expect(u).toContain('/api/connections/')
       }
     })
 
@@ -79,22 +79,22 @@ describe('provider direct/proxy routing (BYOK key-leak seam, #45)', () => {
       expect(url).toMatch(/^https:\/\/api-fxpractice\.oanda\.com\/v3\/accounts/)
       expect(opts.headers.Authorization).toBe(`Bearer ${OANDA_KEY}`)
       // Invariant: direct mode must not ALSO forward through our proxy.
-      for (const u of urls(fetchMock)) expect(u).not.toContain('/api/connectors/')
+      for (const u of urls(fetchMock)) expect(u).not.toContain('/api/connections/')
     })
   })
 
   describe('Alpaca (APCA-header venue)', () => {
-    it('proxy mode (default): posts to /api/connectors/alpaca, key in body, never to a third-party host', async () => {
+    it('proxy mode (default): posts to /api/connections/alpaca, key in body, never to a third-party host', async () => {
       const fetchMock = stubFetch()
       await PROVIDERS.alpaca.validate!({ apiKey: ALPACA_KEY, meta: { environment: 'practice' } })
 
       const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, any>]
-      expect(url).toBe('/api/connectors/alpaca')
+      expect(url).toBe('/api/connections/alpaca')
       expect(opts.method).toBe('POST')
       expect(opts.body.apiKey).toBe(ALPACA_KEY)
       for (const u of urls(fetchMock)) {
         expect(u.startsWith('http')).toBe(false)
-        expect(u).toContain('/api/connectors/')
+        expect(u).toContain('/api/connections/')
       }
     })
 
@@ -106,7 +106,7 @@ describe('provider direct/proxy routing (BYOK key-leak seam, #45)', () => {
       const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, any>]
       expect(url).toMatch(/^https:\/\/[^/]*alpaca\.markets\//)
       expect(opts.headers['APCA-API-KEY-ID']).toBe(ALPACA_KEY)
-      for (const u of urls(fetchMock)) expect(u).not.toContain('/api/connectors/')
+      for (const u of urls(fetchMock)) expect(u).not.toContain('/api/connections/')
     })
   })
 })
@@ -134,7 +134,7 @@ describe('provider response mapping (#45)', () => {
     const candles = await PROVIDERS.oanda.fetchHistory({ symbol: 'EUR_USD', interval: '1h', limit: 300 }, conn as any)
 
     // Read went through the proxy (flag off), and only the two mid-bearing rows map.
-    expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/connectors/oanda')
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/connections/oanda')
     expect(candles).toHaveLength(2)
     // String OHLC coerced to numbers; RFC3339 time → unix seconds; volume passthrough.
     expect(candles[0]).toEqual({

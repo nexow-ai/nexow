@@ -5,11 +5,11 @@
 // it with ctx.data.query({ sql, provider: 'postgres' }).
 //
 // One transport: everything routes through the Nitro proxy at
-// /api/connectors/postgres. Postgres speaks a binary protocol over a raw TCP socket
+// /api/connections/postgres. Postgres speaks a binary protocol over a raw TCP socket
 // that a browser cannot open, AND the proxy is the authoritative READ-ONLY boundary
 // (it rejects writes and caps the result) — so there is no browser-direct toggle
 // (see DIRECT_BLOCKED_VENUES). The network + read-only enforcement live server-side
-// in server/api/connectors/postgres.post.ts and server/utils/postgres.ts; the
+// in server/api/connections/postgres.post.ts and server/utils/postgres.ts; the
 // adapter here is a thin, browser-safe forwarder.
 
 import type { Candle, DataParams, QueryParams, QueryResult } from '~/connections/contract'
@@ -47,7 +47,7 @@ async function runQuery(
   sql: string,
   opts: { database?: string; limit?: number } = {}
 ): Promise<QueryResult> {
-  return (await $fetch('/api/connectors/postgres', {
+  return (await $fetch('/api/connections/postgres', {
     method: 'POST',
     body: {
       host: auth.host,

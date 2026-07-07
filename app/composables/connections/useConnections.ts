@@ -14,7 +14,7 @@ import {
   type ConnectionEnv,
   type ConnectionScope
 } from '~/connections/connectionTypes'
-import { deleteConnectionById, listConnections, saveConnection } from '~/connections/connectorDb'
+import { deleteConnectionById, listConnections, saveConnection } from '~/connections/connectionDb'
 import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
 import { listDocs, loadBrief } from '~/connections/connectionDocs'
 import type { GenProvider } from '~/ai-codegen/widgetPrompt'

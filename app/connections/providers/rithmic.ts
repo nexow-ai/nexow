@@ -3,7 +3,7 @@
 // Rithmic has NO REST/JSON API: it's Protocol Buffers over a TLS WebSocket, split
 // across "plants" (history / ticker / order / pnl), each its own login. The browser
 // can't reasonably hold that protobuf + session state, so this adapter is a thin
-// client over the Nitro proxy `/api/connectors/rithmic` — it builds a small JSON
+// client over the Nitro proxy `/api/connections/rithmic` — it builds a small JSON
 // request and the server (server/utils/rithmic.ts) speaks the wire protocol. The
 // pure pieces (symbol/exchange parsing, interval -> bar type, bar -> Candle, order
 // mapping) live here and are unit-tested; the protobuf lives server-side.
@@ -185,7 +185,7 @@ function credBody(input: RithmicCredInput): Record<string, string> {
 }
 
 async function rithmicProxy<T>(op: string, input: RithmicCredInput, extra: Record<string, unknown> = {}): Promise<T> {
-  return (await $fetch('/api/connectors/rithmic', {
+  return (await $fetch('/api/connections/rithmic', {
     method: 'POST',
     body: { op, ...credBody(input), ...extra }
   })) as T

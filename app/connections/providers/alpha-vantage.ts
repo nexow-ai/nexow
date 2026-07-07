@@ -1,5 +1,5 @@
 // Alpha Vantage — multi-asset market data (stocks, forex, crypto, commodities).
-// Data-only provider routed through the Nitro proxy at /api/connectors/alpha-vantage
+// Data-only provider routed through the Nitro proxy at /api/connections/alpha-vantage
 // by default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA/Alpaca (see ./direct
@@ -86,7 +86,7 @@ async function avFetch(apiKey: string, fn: string, params: Record<string, string
     return $fetch(`${AV_BASE_URL}?${qs}`)
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connectors/alpha-vantage', {
+  return $fetch('/api/connections/alpha-vantage', {
     method: 'POST',
     body: { apiKey, function: fn, params }
   })

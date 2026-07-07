@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Stub the IndexedDB-backed connector store so add/remove persistence is
 // observable without touching real storage.
-vi.mock('~/connections/connectorDb', () => ({
+vi.mock('~/connections/connectionDb', () => ({
   listConnections: vi.fn(async () => []),
   saveConnection: vi.fn(async (c: unknown) => c),
   deleteConnectionById: vi.fn(async () => {})
@@ -19,8 +19,8 @@ vi.mock('~/connections/connectionDocs', () => ({
   listDocs: vi.fn(() => [])
 }))
 
-import { useConnectors } from '~/composables/connections/useConnectors'
-import { saveConnection, deleteConnectionById } from '~/connections/connectorDb'
+import { useConnectors } from '~/composables/connections/useConnections'
+import { saveConnection, deleteConnectionById } from '~/connections/connectionDb'
 
 describe('useConnectors', () => {
   beforeEach(() => {

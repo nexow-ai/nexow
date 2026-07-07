@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the FXCM REST proxy `server/api/connectors/fxcm.post.ts`.
+// Unit tests for the FXCM REST proxy `server/api/connections/fxcm.post.ts`.
 // Same harness as the OANDA/Binance proxy tests: install the Nitro auto-imports on
 // globalThis, then dynamically import the handler. `$fetch` is a stub. FXCM needs
 // TWO upstream calls per request — the socket.io handshake (returns text with the
@@ -25,7 +25,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/fxcm.post')
+  const mod = await import('~~/server/api/connections/fxcm.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -47,7 +47,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/fxcm', () => {
+describe('POST /api/connections/fxcm', () => {
   it('handshakes for a sid then forwards a GET candle read with the bearer header', async () => {
     bodyToReturn = {
       apiKey: '  tok-123  ',

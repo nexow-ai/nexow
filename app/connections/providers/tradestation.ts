@@ -6,7 +6,7 @@
 // refresh token (minted once via the authorization-code flow with the
 // `offline_access` scope). The refresh token is exchanged for a short-lived
 // (20-minute) access token on every call — which we do SERVER-SIDE via the Nitro
-// proxy at /api/connectors/tradestation so the long-lived secret + refresh token
+// proxy at /api/connections/tradestation so the long-lived secret + refresh token
 // are never held in the browser to mint tokens. That is exactly Deribit's posture
 // (OAuth secret exchanged for a bearer token), so TradeStation is proxy-only too
 // even though its REST API is CORS-friendly (see DIRECT_BLOCKED_VENUES).
@@ -171,7 +171,7 @@ async function tradestationFetch(
   opts: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
   const auth = tradestationAuth(conn)
-  return $fetch('/api/connectors/tradestation', {
+  return $fetch('/api/connections/tradestation', {
     method: 'POST',
     body: {
       apiKey: auth.apiKey,

@@ -1,6 +1,6 @@
 // Trading Economics — global macro & financial market data (equities, indices,
 // currencies, commodities, government bonds for 196 countries). Data-only
-// provider routed through the Nitro proxy at /api/connectors/trading-economics by
+// provider routed through the Nitro proxy at /api/connections/trading-economics by
 // default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA / Alpaca / Alpha
@@ -136,7 +136,7 @@ async function teFetch(
     }
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connectors/trading-economics', {
+  return $fetch('/api/connections/trading-economics', {
     method: 'POST',
     body: { apiKey, path, params }
   })

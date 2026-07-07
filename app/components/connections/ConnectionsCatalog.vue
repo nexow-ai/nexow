@@ -23,8 +23,8 @@ import {
   validVenueTypesFor,
   type Capability
 } from '~/connections/connectionCatalog'
-import { useConnectors } from '~/composables/connections/useConnectors'
-import { useConnectorsPanel } from '~/composables/connections/useConnectorsPanel'
+import { useConnectors } from '~/composables/connections/useConnections'
+import { useConnectorsPanel } from '~/composables/connections/useConnectionsPanel'
 
 const { ensureLoaded, connectionsForVenue } = useConnectors()
 const { selectedVenueId } = useConnectorsPanel()

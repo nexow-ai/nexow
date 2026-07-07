@@ -5,7 +5,7 @@
 //
 // Provider methods run HOST-SIDE (never inside the widget iframe). The host holds
 // the keys. CORS-friendly venues call the API straight from the browser; the rest
-// route through the Nitro proxy at /api/connectors/* while the key still
+// route through the Nitro proxy at /api/connections/* while the key still
 // originates in the browser (see ./direct for the per-venue browser-direct flag).
 //
 // Candle history/subscribe is the BASELINE; every other data shape (account, trading,

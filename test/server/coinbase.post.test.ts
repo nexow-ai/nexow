@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the Coinbase REST proxy `server/api/connectors/coinbase.post.ts`.
+// Unit tests for the Coinbase REST proxy `server/api/connections/coinbase.post.ts`.
 // Same harness as the Binance proxy test: install the Nitro auto-imports on
 // globalThis, then dynamically import the handler. `$fetch` is a stub whose call
 // arguments (URL / method / Bearer header) every test asserts. JWT signing runs
@@ -30,7 +30,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/coinbase.post')
+  const mod = await import('~~/server/api/connections/coinbase.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -41,7 +41,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/coinbase', () => {
+describe('POST /api/connections/coinbase', () => {
   it('signs a GET to the brokerage host with a Bearer JWT and forwards the query', async () => {
     bodyToReturn = {
       apiKey: `  ${KEY_NAME}  `,

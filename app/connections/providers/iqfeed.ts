@@ -5,7 +5,7 @@
 // IQConnect client on their own machine, which exposes raw TCP sockets on loopback
 // (the Lookup / Historical port, default 9100, is the one we use). The browser
 // can't open raw sockets, so every call funnels through the Nitro proxy at
-// /api/connectors/iqfeed, which reaches the local socket server-side (see
+// /api/connections/iqfeed, which reaches the local socket server-side (see
 // server/utils/iqfeed.ts). There is no browser-direct path — and no API key: the
 // connection stores only the IQConnect host (as `apiKey`) and an optional port.
 //
@@ -18,9 +18,9 @@
 // LIVE updates use IQFeed's streaming interval-bar feed (the "Derivative Data"
 // port, default 9400) rather than polling: a `BW` watch on that socket pushes the
 // forming bar (`BU`) and each completed bar (`BC`) in real time. The browser can't
-// hold that socket, so subscribe() opens an SSE stream to /api/connectors/iqfeed/
+// hold that socket, so subscribe() opens an SSE stream to /api/connections/iqfeed/
 // stream, which holds the socket server-side and forwards each bar line (see
-// server/routes/api/connectors/iqfeed/stream.get.ts). NOTE: streaming bars use
+// server/routes/api/connections/iqfeed/stream.get.ts). NOTE: streaming bars use
 // Open,High,Low,Close order — the opposite of the historical HLOC layout. Daily+
 // intervals (no streaming bar type) and any stream failure fall back to polling.
 
@@ -119,7 +119,7 @@ async function iqfeedFetch(opts: {
   command: string
   requestId: string
 }): Promise<string[]> {
-  const res = (await $fetch('/api/connectors/iqfeed', { method: 'POST', body: opts })) as { rows?: string[] }
+  const res = (await $fetch('/api/connections/iqfeed', { method: 'POST', body: opts })) as { rows?: string[] }
   return res.rows ?? []
 }
 
@@ -213,7 +213,7 @@ function streamSubscribe(
   }
 
   try {
-    es = new EventSource(`/api/connectors/iqfeed/stream?${qs}`)
+    es = new EventSource(`/api/connections/iqfeed/stream?${qs}`)
   } catch {
     fallBackToPolling()
     return () => {

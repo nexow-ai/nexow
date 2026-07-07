@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the Kalshi REST proxy `server/api/connectors/kalshi.post.ts`.
+// Unit tests for the Kalshi REST proxy `server/api/connections/kalshi.post.ts`.
 //
 // Like the other connector proxies this is a Nitro h3 handler depending on
 // auto-imported globals (`defineEventHandler`, `readBody`, `createError`,
@@ -27,7 +27,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/kalshi.post')
+  const mod = await import('~~/server/api/connections/kalshi.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -43,7 +43,7 @@ const fakeEvent = () => ({}) as unknown
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }) as string
 
-describe('POST /api/connectors/kalshi', () => {
+describe('POST /api/connections/kalshi', () => {
   it('forwards a public (unsigned) market-data GET without auth headers', async () => {
     bodyToReturn = {
       environment: 'live',

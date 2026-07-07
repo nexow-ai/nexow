@@ -9,7 +9,7 @@ import { getVenue, type CatalogVenue } from '~/connections/connectionCatalog'
 import { scanWidgetCode } from '~/connections/scanWidgetCode'
 import { PROVIDERS } from '~/connections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnectors } from '~/composables/connections/useConnections'
 
 export interface ConnRow {
   id: string

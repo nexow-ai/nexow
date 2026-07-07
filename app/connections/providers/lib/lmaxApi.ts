@@ -10,7 +10,7 @@
 //     synthesizes candles from the TICKER trade stream and `fetchHistory` returns a
 //     single seed bar — the chart builds forward from connect time.
 //   - ACCOUNT API (keyed: client_key_id + secret): trading + account/positions.
-//     By DEFAULT these route through the Nitro proxy (/api/connectors/lmax), which
+//     By DEFAULT these route through the Nitro proxy (/api/connections/lmax), which
 //     HMAC-signs the auth challenge server-side (secret off the wire). With the
 //     per-venue browser-direct flag on (nexow:lmax-direct / nexow:lmax-digital-direct)
 //     the browser signs with Web Crypto and calls LMAX directly — both hosts are
@@ -335,7 +335,7 @@ function lmaxErr(err: unknown, fallback: string): Error {
 }
 
 /** Make a keyed Account API call. Always routed through the Nitro proxy
- *  (/api/connectors/lmax), which HMAC-signs the auth challenge server-side and
+ *  (/api/connections/lmax), which HMAC-signs the auth challenge server-side and
  *  mints + caches the bearer token. The secret is never held in browser JS to sign,
  *  so LMAX's browser-direct toggle is shown locked-off (like Binance / Coinbase):
  *  keyed calls are proxy-only, while keyless public market data is always
@@ -343,7 +343,7 @@ function lmaxErr(err: unknown, fallback: string): Error {
 async function lmaxKeyedRequest(auth: LmaxKeyedAuth, opts: LmaxRequest): Promise<unknown> {
   if (!auth.clientKeyId || !auth.secret) throw new Error('Connect LMAX with an API key and secret first')
   try {
-    return await $fetch('/api/connectors/lmax', {
+    return await $fetch('/api/connections/lmax', {
       method: 'POST',
       body: {
         venueId: auth.venueId,

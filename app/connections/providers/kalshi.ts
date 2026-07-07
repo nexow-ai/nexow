@@ -4,7 +4,7 @@
 // candle's OHLC is in cents (0–100) and volume is the contract count.
 //
 // One transport: everything routes through the Nitro proxy at
-// /api/connectors/kalshi. Kalshi's REST sends no CORS headers for our origin, so
+// /api/connections/kalshi. Kalshi's REST sends no CORS headers for our origin, so
 // even keyless public market data (markets, candlesticks) is proxied; signed
 // portfolio/trading calls add the RSA-PSS signature server-side so the private key
 // stays off the wire to anyone but Kalshi (this is why there is no browser-direct
@@ -271,7 +271,7 @@ async function kalshiPublic(
   path: string,
   query: Record<string, string | number> = {}
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connectors/kalshi', {
+  return (await $fetch('/api/connections/kalshi', {
     method: 'POST',
     body: { environment, path: `${KALSHI_PATH_PREFIX}${path}`, query, signed: false }
   })) as Record<string, unknown>
@@ -283,7 +283,7 @@ async function kalshiPrivate(
   path: string,
   opts: { query?: Record<string, string | number>; body?: unknown } = {}
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connectors/kalshi', {
+  return (await $fetch('/api/connections/kalshi', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

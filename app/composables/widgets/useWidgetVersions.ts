@@ -15,7 +15,7 @@ import { recordUsage } from '~/composables/account/useUsage'
 import { useApiKey } from '~/composables/ai-codegen/useApiKey'
 import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnectors } from '~/composables/connections/useConnections'
 import {
   addVersion,
   getWidgetRecord,

@@ -14,7 +14,7 @@
 //     `candles_trade_*`). WebSockets have no CORS preflight, so the browser opens
 //     them cross-origin even though Kraken's REST is CORS-blocked.
 //   - Everything REST (candle history AND signed account/trading): routed through
-//     the Nitro proxy at /api/connectors/kraken (`market` selects spot vs Futures).
+//     the Nitro proxy at /api/connections/kraken (`market` selects spot vs Futures).
 //     Kraken serves no usable CORS headers, so even keyless history is proxied;
 //     signed calls add the platform's signature server-side so the secret stays off
 //     the wire to anyone but Kraken.
@@ -319,7 +319,7 @@ interface KrakenFuturesPosition {
 }
 
 async function krakenPublic(path: string, query: Record<string, string | number>): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connectors/kraken', { method: 'POST', body: { path, query, signed: false } })) as Record<
+  return (await $fetch('/api/connections/kraken', { method: 'POST', body: { path, query, signed: false } })) as Record<
     string,
     unknown
   >
@@ -330,7 +330,7 @@ async function krakenPrivate(
   path: string,
   query: Record<string, string | number> = {}
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connectors/kraken', {
+  return (await $fetch('/api/connections/kraken', {
     method: 'POST',
     body: { apiKey: conn.apiKey, secret: conn.meta?.secret || '', path, query, signed: true }
   })) as Record<string, unknown>
@@ -340,7 +340,7 @@ async function krakenFuturesPublic(
   path: string,
   query: Record<string, string | number>
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connectors/kraken', {
+  return (await $fetch('/api/connections/kraken', {
     method: 'POST',
     body: { market: 'futures', path, query, signed: false }
   })) as Record<string, unknown>
@@ -355,7 +355,7 @@ async function krakenFuturesPrivate(
   // supplied only one set.
   const apiKey = conn.meta?.futuresApiKey || conn.apiKey
   const secret = conn.meta?.futuresSecret || conn.meta?.secret || ''
-  return (await $fetch('/api/connectors/kraken', {
+  return (await $fetch('/api/connections/kraken', {
     method: 'POST',
     body: {
       market: 'futures',

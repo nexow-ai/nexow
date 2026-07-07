@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnectors } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { type WidgetLogEntry } from '~/widgets/db'

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ConnectorsPanel from '~/components/connections/ConnectionsPanel.vue'
-import { useConnectorsPanel } from '~/composables/connections/useConnectorsPanel'
+import { useConnectorsPanel } from '~/composables/connections/useConnectionsPanel'
 
 // The catalog/detail bodies are exercised elsewhere; stub them so this suite
 // isolates the panel's open/close chrome.

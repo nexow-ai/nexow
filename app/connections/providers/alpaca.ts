@@ -114,7 +114,7 @@ async function alpacaFetch(
     })
   }
   // Default: forward through the stateless Nitro proxy (it adds the headers).
-  return $fetch('/api/connectors/alpaca', {
+  return $fetch('/api/connections/alpaca', {
     method: 'POST',
     body: {
       apiKey: auth.apiKey,

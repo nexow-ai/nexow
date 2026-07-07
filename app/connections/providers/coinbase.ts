@@ -7,7 +7,7 @@
 //     stream. WebSocket also has no CORS preflight, so the browser can open it
 //     cross-origin even though Coinbase's REST is CORS-blocked.
 //   - Everything KEYED (candle history, account, positions, orders): routed through
-//     the Nitro proxy at /api/connectors/coinbase, which mints the per-request
+//     the Nitro proxy at /api/connections/coinbase, which mints the per-request
 //     ES256 JWT from the user's EC private key server-side (Coinbase REST sends no
 //     CORS headers for our origin, and signing in the browser would expose the raw
 //     key). This is why the "connect directly" toggle stays locked-off for keyed
@@ -181,7 +181,7 @@ async function coinbaseProxy(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST' | 'DELETE'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connectors/coinbase', {
+  return $fetch('/api/connections/coinbase', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

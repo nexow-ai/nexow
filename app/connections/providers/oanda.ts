@@ -106,7 +106,7 @@ async function oandaFetch(
     })
   }
   // Default: forward through the stateless Nitro proxy (it adds the headers).
-  return $fetch('/api/connectors/oanda', {
+  return $fetch('/api/connections/oanda', {
     method: 'POST',
     body: { apiKey: auth.apiKey, environment: auth.environment, path: opts.path, query: opts.query, method, body: opts.body }
   })

@@ -1,6 +1,6 @@
 // Intrinio — US equities & indices market data (fundamentals-grade prices,
 // real-time/delayed quotes, options). Data-only provider routed through the Nitro
-// proxy at /api/connectors/intrinio by default.
+// proxy at /api/connections/intrinio by default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA/Alpaca/Alpha Vantage
 // (see ./lib/direct and connectorDirectEnabled / nexow:intrinio-direct), and the
@@ -82,7 +82,7 @@ async function intrinioFetch(
     }
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connectors/intrinio', {
+  return $fetch('/api/connections/intrinio', {
     method: 'POST',
     body: { apiKey, path, params }
   })

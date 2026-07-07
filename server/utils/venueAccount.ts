@@ -1,6 +1,6 @@
 // Fetch a keyed venue's account state server-side with DECRYPTED credentials, for
 // the executor to watch (Tier 2, read-only). Calls the venue REST directly — the
-// browser proxy route (/api/connectors/oanda) uses a relative URL that wouldn't
+// browser proxy route (/api/connections/oanda) uses a relative URL that wouldn't
 // resolve inside the scheduled task, and the point of Tier 2 is running with no
 // browser. v1 supports OANDA open trades; extend per venue as the cloud-account
 // allow-list (app/bots/accountProviders) grows.

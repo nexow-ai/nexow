@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
 // Unit tests for the Deribit private JSON-RPC proxy
-// `server/api/connectors/deribit.post.ts`.
+// `server/api/connections/deribit.post.ts`.
 //
 // Like the other connector proxies this is a Nitro h3 handler that depends on
 // auto-imported globals (`defineEventHandler`, `readBody`, `createError`,
@@ -28,7 +28,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/deribit.post')
+  const mod = await import('~~/server/api/connections/deribit.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -39,7 +39,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/deribit', () => {
+describe('POST /api/connections/deribit', () => {
   it('mints a token then calls the private method on the live host, returning result', async () => {
     bodyToReturn = {
       apiKey: '  client-1  ',

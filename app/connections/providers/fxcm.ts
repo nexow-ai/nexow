@@ -3,7 +3,7 @@
 // FXCM is PROXY-ONLY (no browser-direct flag): every call needs an
 // `Authorization: Bearer <socket_id><token>` header where the socket_id comes from
 // a socket.io handshake, and FXCM's CORS does not whitelist Authorization for our
-// origin. The Nitro proxy at /api/connectors/fxcm mints the socket_id per request
+// origin. The Nitro proxy at /api/connections/fxcm mints the socket_id per request
 // and forwards the user's own access token (BYOK; never persisted).
 //
 // Two FXCM quirks shape this adapter:
@@ -110,7 +110,7 @@ async function fxcmProxy(
   path: string,
   params?: Record<string, string | number | (string | number)[]>
 ): Promise<unknown> {
-  const res = await $fetch('/api/connectors/fxcm', {
+  const res = await $fetch('/api/connections/fxcm', {
     method: 'POST',
     body: { apiKey: conn.apiKey, environment: fxcmEnv(conn), method, path, params }
   })

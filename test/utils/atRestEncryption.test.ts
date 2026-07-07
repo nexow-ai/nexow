@@ -18,7 +18,7 @@ import {
   exportConnections,
   importConnections,
   sealLegacyConnections
-} from '~/connections/connectorDb'
+} from '~/connections/connectionDb'
 import type { Connection } from '~/connections/connectionTypes'
 
 const conn = (over: Partial<Connection> = {}): Connection => ({

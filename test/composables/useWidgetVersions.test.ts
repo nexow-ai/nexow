@@ -8,7 +8,7 @@ import {
   type WidgetRecord
 } from '~/widgets/db'
 import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { useConnectors } from '~/composables/connections/useConnections'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
 
@@ -42,7 +42,7 @@ vi.mock('~/composables/account/useUsage', () => ({
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
 const connectedVenueBriefs = vi.fn(async () => [] as { id: string; brief: string }[])
 const connectedVenueDocs = vi.fn(() => [] as { id: string; name: string; paths: string[] }[])
-vi.mock('~/composables/connections/useConnectors', () => ({
+vi.mock('~/composables/connections/useConnections', () => ({
   useConnectors: () => ({ providerInfo, connectedVenueBriefs, connectedVenueDocs })
 }))
 

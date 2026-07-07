@@ -1,7 +1,7 @@
 // Shared connector transport flag: per-venue browser-direct mode.
 //
 // By default a CORS-restricted venue's calls route through the Nitro proxy at
-// /api/connectors/* (the key transits our server, never persisted). As a
+// /api/connections/* (the key transits our server, never persisted). As a
 // flag-gated EXPERIMENT a venue can instead be called straight from the browser
 // when its CORS allows it. The connections UI writes these same flags (see
 // useConnectorDirect); this is the synchronous read on the hot request path, so
@@ -48,7 +48,7 @@ export function directFlagStorageKey(venue: DirectFlagKey): string {
  *  <socket_id><token>` header, where the socket_id comes from a socket.io
  *  handshake: (1) CORS — FXCM's REST preflight doesn't whitelist `Authorization`,
  *  so the browser request never leaves; (2) the socket.io session must be minted
- *  server-side per request (see server/api/connectors/fxcm.post.ts). It's shown
+ *  server-side per request (see server/api/connections/fxcm.post.ts). It's shown
  *  locked-off (not hidden) so the reason is explicit, like the venues above.
  *
  *  Binance is the same PARTLY-direct shape as Coinbase/BitMEX: its public market

@@ -102,7 +102,7 @@ describe('server guard middleware', () => {
     ).toBe(503)
     // BYOK connector proxies stay available (no operator spend) so a fully-local
     // user can still reach CORS-blocked venues.
-    expect(statusOf(() => guard(event('/api/connectors/binance', { ip: 'off5' })))).toBeUndefined()
+    expect(statusOf(() => guard(event('/api/connections/binance', { ip: 'off5' })))).toBeUndefined()
   })
 
   it('gates the key-spending routes behind the shared secret when configured', () => {
@@ -118,7 +118,7 @@ describe('server guard middleware', () => {
     // The title route spends the key too, so it is gated as well.
     expect(statusOf(() => guard(event('/api/widgets/title', { ip: 'sec4' })))).toBe(401)
     // The connector routes are BYOK, so they are not gated by the codegen secret.
-    expect(statusOf(() => guard(event('/api/connectors/binance', { ip: 'sec3' })))).toBeUndefined()
+    expect(statusOf(() => guard(event('/api/connections/binance', { ip: 'sec3' })))).toBeUndefined()
   })
 
   it('does not guard non-POST methods (so a CORS preflight is not 401d)', () => {
@@ -193,7 +193,7 @@ describe('server guard middleware', () => {
     const overConnector = String(32 * 1024 + 1) // within codegen cap, over connector cap
     expect(
       statusOf(() =>
-        guard(event('/api/connectors/binance', { ip: 'cz1', headers: { 'content-length': overConnector } }))
+        guard(event('/api/connections/binance', { ip: 'cz1', headers: { 'content-length': overConnector } }))
       )
     ).toBe(413)
   })

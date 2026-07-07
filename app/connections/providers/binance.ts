@@ -2,7 +2,7 @@
 //
 // Public market data is keyless and CORS-friendly, so candles/streams call the
 // exchange directly from the browser. Account/trading endpoints are SIGNED and
-// routed through the Nitro proxy at /api/connectors/binance (HMAC signing happens
+// routed through the Nitro proxy at /api/connections/binance (HMAC signing happens
 // server-side, keeping the secret off the wire to anyone but Binance). One
 // connection can hold a Spot key-pair and a USD-M Futures key-pair; each market
 // the keys reach is discovered as an account ('spot' / 'usdm') the widget targets
@@ -302,7 +302,7 @@ async function binanceProxy(
   opts: { method?: 'GET' | 'POST' | 'DELETE'; path: string; query?: Record<string, string | number> }
 ): Promise<unknown> {
   const { apiKey, secret } = binanceCreds(conn, market)
-  return $fetch('/api/connectors/binance', {
+  return $fetch('/api/connections/binance', {
     method: 'POST',
     body: {
       apiKey,
@@ -324,7 +324,7 @@ async function binanceVerify(input: {
   market: BinanceMarket
   environment: 'practice' | 'live'
 }): Promise<void> {
-  await $fetch('/api/connectors/binance', {
+  await $fetch('/api/connections/binance', {
     method: 'POST',
     body: {
       apiKey: input.apiKey,

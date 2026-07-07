@@ -11,7 +11,7 @@ import { generateBot } from '~/composables/ai-codegen/useBotAI'
 import { defaultDeliveryFor, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 import type { RunResult, BotRow } from '~/composables/bots/useBots'
-import { listConnections } from '~/connections/connectorDb'
+import { listConnections } from '~/connections/connectionDb'
 import type { Connection } from '~/connections/connectionTypes'
 
 const auth = useAuth()

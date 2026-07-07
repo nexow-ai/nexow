@@ -21,8 +21,8 @@ describe('guardScope', () => {
     expect(guardScope('/api/widgets/title?x=1')).toBe('title')
   })
   it('maps connector routes to the connector scope', () => {
-    expect(guardScope('/api/connectors/binance')).toBe('connector')
-    expect(guardScope('/api/connectors/oanda')).toBe('connector')
+    expect(guardScope('/api/connections/binance')).toBe('connector')
+    expect(guardScope('/api/connections/oanda')).toBe('connector')
   })
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')

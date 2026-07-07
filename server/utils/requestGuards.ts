@@ -84,7 +84,7 @@ export function guardScope(path: string): GuardScope | null {
   // specific generate prefix first, like title-before-widgets above.
   if (p.startsWith('/api/bots/generate')) return 'codegen'
   if (p.startsWith('/api/bots/')) return 'bot'
-  if (p.startsWith('/api/connectors/')) return 'connector'
+  if (p.startsWith('/api/connections/')) return 'connector'
   if (p.startsWith('/api/community/')) return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'
   return null

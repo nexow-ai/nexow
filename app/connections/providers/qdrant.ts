@@ -8,7 +8,7 @@
 // ctx.data.search/retrieve/scroll/count/upsert/delete({ provider: 'qdrant', … }).
 //
 // One transport: everything routes through the Nitro proxy at
-// /api/connectors/qdrant. A self-hosted Qdrant sits on localhost / a private
+// /api/connections/qdrant. A self-hosted Qdrant sits on localhost / a private
 // network and Qdrant Cloud sends no CORS for our origin, so there is no
 // browser-direct toggle (see DIRECT_BLOCKED_VENUES). The result mappers below are
 // pure and unit-tested; the network + the SSRF/path guard live server-side in
@@ -143,7 +143,7 @@ async function qdrantFetch<T>(
   path: string,
   body?: unknown
 ): Promise<T> {
-  const res = (await $fetch('/api/connectors/qdrant', {
+  const res = (await $fetch('/api/connections/qdrant', {
     method: 'POST',
     body: { url: conn.url, apiKey: conn.apiKey, method, path, body }
   })) as QdrantEnvelope<T>

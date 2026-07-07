@@ -1,6 +1,6 @@
 // Polygon.io — multi-asset US-centric market data (stocks, options, indices,
 // forex, crypto). Data-only provider routed through the Nitro proxy at
-// /api/connectors/polygon by default.
+// /api/connections/polygon by default.
 //
 // Browser-direct is the same flag-gated experiment as OANDA/Alpaca/Alpha
 // Vantage/Intrinio (see ./lib/direct and connectorDirectEnabled /
@@ -121,7 +121,7 @@ async function polygonFetch(
     }
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connectors/polygon', {
+  return $fetch('/api/connections/polygon', {
     method: 'POST',
     body: { apiKey, path, params }
   })

@@ -4,7 +4,7 @@
 // https://localhost:5000/v1/api) and logs in through its web UI, which holds the
 // authenticated brokerage session. There is no API key — the connection stores
 // only the gateway base URL (as `apiKey`). Every call funnels through the Nitro
-// proxy at /api/connectors/interactive-brokers, which reaches the loopback gateway
+// proxy at /api/connections/interactive-brokers, which reaches the loopback gateway
 // server-side (the browser can't: self-signed cert + no CORS). See
 // server/utils/interactiveBrokers.ts and docs/browser-direct-connectors.md.
 //
@@ -172,7 +172,7 @@ async function ibFetch(
   base: string,
   opts: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; query?: Record<string, string | number | boolean>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connectors/interactive-brokers', {
+  return $fetch('/api/connections/interactive-brokers', {
     method: 'POST',
     body: { baseUrl: base, method: opts.method ?? 'GET', path: opts.path, query: opts.query, body: opts.body }
   })

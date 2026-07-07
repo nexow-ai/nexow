@@ -14,7 +14,7 @@
 // always travels with the bundle.
 
 import { exportWidgetDb, importWidgetDb, type WidgetDbDump } from '~/widgets/db'
-import { exportConnections, importConnections } from '~/connections/connectorDb'
+import { exportConnections, importConnections } from '~/connections/connectionDb'
 import { exportSecrets, importSecrets } from '~/utils/persistence/settingsDb'
 import type { Connection } from '~/connections/connectionTypes'
 import type { EncryptedSecrets } from '~/backup/passphrase'
