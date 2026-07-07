@@ -20,6 +20,11 @@ export default defineNuxtConfig({
     (_inlineOptions, nuxt) => {
       nuxt.hook('build:before', () => {
         if (nuxt.options.dev) return
+        // Only guard real production bundles. `nuxt prepare` (postinstall) and
+        // `nuxt typecheck` (CI) also hit build:before but do not ship a client
+        // bundle — requiring Supabase vars there breaks install/CI when `.env`
+        // is absent.
+        if (!process.argv.includes('build')) return
         const sb = (nuxt.options.runtimeConfig.public as Record<string, { url?: string, key?: string }>).supabase
         if (!sb?.url || !sb?.key) {
           throw new Error(
