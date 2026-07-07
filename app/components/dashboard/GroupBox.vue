@@ -333,7 +333,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         @pointerdown.stop="start($event, 'resize', 'top')"
       >
         <UIcon
-          name="i-lucide-grip-horizontal"
+          name="i-lucide-ellipsis"
           class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
         />
       </div>
@@ -344,7 +344,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         @pointerdown.stop="start($event, 'resize', 'right')"
       >
         <UIcon
-          name="i-lucide-grip-vertical"
+          name="i-lucide-ellipsis-vertical"
           class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
         />
       </div>
@@ -355,7 +355,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         @pointerdown.stop="start($event, 'resize', 'bottom')"
       >
         <UIcon
-          name="i-lucide-grip-horizontal"
+          name="i-lucide-ellipsis"
           class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
         />
       </div>
@@ -366,7 +366,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         @pointerdown.stop="start($event, 'resize', 'left')"
       >
         <UIcon
-          name="i-lucide-grip-vertical"
+          name="i-lucide-ellipsis-vertical"
           class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
         />
       </div>
