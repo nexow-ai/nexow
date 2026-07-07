@@ -17,6 +17,7 @@ import { exportWidgetDb, importWidgetDb, type WidgetDbDump } from '~/widgets/db'
 import { exportConnections, importConnections } from '~/connections/connectorDb'
 import { exportSecrets, importSecrets } from '~/utils/persistence/settingsDb'
 import type { Connection } from '~/connections/connectionTypes'
+import type { EncryptedSecrets } from '~/backup/passphrase'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -43,6 +44,11 @@ export interface BackupBundle {
    *  not a secret — the ciphertext lives server-side, decryptable only via the
    *  vault's key. See supabase/migrations/0011_sync_credentials.sql. */
   credentialRef?: string
+  /** LOCAL BACKUP FILE ONLY: the {connections, secrets} payload sealed under the
+   *  user's passphrase (PBKDF2 -> AES-GCM). When present, `connections`/`secrets`
+   *  are empty and must be restored via openBundleWithPassphrase before import. This
+   *  is the file-portable analogue of `credentialRef`; see app/backup/passphrase.ts. */
+  secretsEnc?: EncryptedSecrets
 }
 
 // Cloud-sync bookkeeping (revision, last-synced checksum, device id, per-device
@@ -112,7 +118,9 @@ export function parseBundle(text: string): BackupBundle {
     connections: Array.isArray(b.connections) ? b.connections : [],
     secrets: Array.isArray(b.secrets) ? b.secrets : [],
     // Carried through for cloud-sync snapshots; absent on local backup files.
-    ...(typeof b.credentialRef === 'string' ? { credentialRef: b.credentialRef } : {})
+    ...(typeof b.credentialRef === 'string' ? { credentialRef: b.credentialRef } : {}),
+    // Carried through for passphrase-protected local backups; opened before import.
+    ...(b.secretsEnc && typeof b.secretsEnc === 'object' ? { secretsEnc: b.secretsEnc } : {})
   }
 }
 
@@ -122,6 +130,12 @@ export function parseBundle(text: string): BackupBundle {
  * useState singletons re-read the restored storage.
  */
 export async function importBundle(bundle: BackupBundle): Promise<void> {
+  // A passphrase-sealed bundle must be opened (openBundleWithPassphrase) first —
+  // otherwise its secrets are still ciphertext and importing would clear the
+  // device's existing credentials against empty arrays. Fail loudly instead.
+  if (bundle.secretsEnc) {
+    throw new Error('This backup is passphrase-protected — unlock it before restoring.')
+  }
   await importWidgetDb(bundle.widgets ?? {})
   if (bundle.includesSecrets) {
     await importConnections(bundle.connections ?? [])

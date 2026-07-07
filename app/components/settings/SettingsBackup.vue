@@ -4,26 +4,52 @@
 // preferences — to a single JSON file, and restores it. For a local-first app
 // with no server this is the only recovery path off one browser profile
 // (SCALABILITY_FINDINGS #27). Import REPLACES local data (after a confirm).
+//
+// Secrets (connector credentials + the BYOK Anthropic key) are stored encrypted at
+// rest (deviceVault), but the device key is non-portable — so when the user opts to
+// include secrets, the export re-encrypts them under a PASSPHRASE they choose
+// (app/backup/passphrase.ts). A restore of such a file prompts for that passphrase.
 import { exportBundle, parseBundle, importBundle, type BackupBundle } from '~/backup'
+import {
+  sealBundleWithPassphrase,
+  openBundleWithPassphrase,
+  WRONG_PASSPHRASE
+} from '~/backup/passphrase'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
 
 const includeSecrets = ref(false)
+const passphrase = ref('')
+const passphrase2 = ref('')
 const busy = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const confirmOpen = ref(false)
+const importPassphrase = ref('')
+const importError = ref('')
 // shallowRef, NOT ref: a ref deep-wraps the parsed bundle in a reactive Proxy, and
 // IndexedDB's structured clone throws "could not be cloned" on a Proxy (its
 // [[ProxyTarget]]/[[ProxyHandler]] internal slots). shallowRef keeps the raw parsed
 // object so importBundle → importWidgetDb.put() gets plain, cloneable records.
 const pending = shallowRef<BackupBundle | null>(null)
 
+const passMismatch = computed(
+  () => includeSecrets.value && passphrase.value.length > 0 && passphrase.value !== passphrase2.value
+)
+// With secrets included, a passphrase is mandatory and must be confirmed — a typo
+// would make the backup permanently unrecoverable.
+const exportDisabled = computed(
+  () => busy.value || (includeSecrets.value && (passphrase.value.length === 0 || passphrase.value !== passphrase2.value))
+)
+const importSealed = computed(() => !!pending.value?.secretsEnc)
+
 async function exportNow() {
+  if (exportDisabled.value) return
   busy.value = true
   try {
-    const bundle = await exportBundle({ includeSecrets: includeSecrets.value })
+    let bundle = await exportBundle({ includeSecrets: includeSecrets.value })
+    if (includeSecrets.value) bundle = await sealBundleWithPassphrase(bundle, passphrase.value)
     const text = JSON.stringify(bundle, null, 2)
     const stamp = new Date(bundle.exportedAt).toISOString().slice(0, 10)
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -32,6 +58,8 @@ async function exportNow() {
     a.download = `nexow-backup-${stamp}.json`
     a.click()
     URL.revokeObjectURL(url)
+    passphrase.value = ''
+    passphrase2.value = ''
     notify({ level: 'success', title: t('settings.general.backup.exported') })
   } catch (err) {
     notify({
@@ -56,6 +84,8 @@ async function onFile(e: Event) {
   try {
     const text = await file.text()
     pending.value = parseBundle(text)
+    importPassphrase.value = ''
+    importError.value = ''
     confirmOpen.value = true
   } catch (err) {
     notify({
@@ -68,9 +98,27 @@ async function onFile(e: Event) {
 
 async function confirmImport() {
   if (!pending.value) return
+  if (importSealed.value && importPassphrase.value.length === 0) return
   busy.value = true
+  importError.value = ''
   try {
-    await importBundle(pending.value)
+    let toImport = pending.value
+    if (toImport.secretsEnc) {
+      try {
+        toImport = await openBundleWithPassphrase(toImport, importPassphrase.value)
+      } catch (e) {
+        // Keep the modal open so the user can retry the passphrase.
+        busy.value = false
+        importError.value =
+          e instanceof Error && e.message === WRONG_PASSPHRASE
+            ? t('settings.general.backup.wrongPassphrase')
+            : e instanceof Error
+              ? e.message
+              : String(e)
+        return
+      }
+    }
+    await importBundle(toImport)
     // Reload so every useState singleton re-reads the restored storage.
     if (import.meta.client) location.reload()
   } catch (err) {
@@ -92,7 +140,25 @@ async function confirmImport() {
       <p class="text-xs text-dimmed">{{ $t('settings.general.backup.hint') }}</p>
 
       <UCheckbox v-model="includeSecrets" size="xs" :label="$t('settings.general.backup.includeSecrets')" />
-      <p v-if="includeSecrets" class="-mt-1 text-xs text-warning">{{ $t('settings.general.backup.includeSecretsWarn') }}</p>
+      <template v-if="includeSecrets">
+        <p class="-mt-1 text-xs text-warning">{{ $t('settings.general.backup.includeSecretsWarn') }}</p>
+        <UInput
+          v-model="passphrase"
+          type="password"
+          size="xs"
+          autocomplete="new-password"
+          :placeholder="$t('settings.general.backup.passphrasePlaceholder')"
+        />
+        <UInput
+          v-model="passphrase2"
+          type="password"
+          size="xs"
+          autocomplete="new-password"
+          :placeholder="$t('settings.general.backup.passphraseConfirmPlaceholder')"
+        />
+        <p v-if="passMismatch" class="-mt-1 text-xs text-error">{{ $t('settings.general.backup.passphraseMismatch') }}</p>
+        <p v-else class="-mt-1 text-xs text-dimmed">{{ $t('settings.general.backup.passphraseHint') }}</p>
+      </template>
 
       <div class="flex flex-wrap items-center gap-1">
         <UButton
@@ -102,6 +168,7 @@ async function confirmImport() {
           color="primary"
           variant="solid"
           :loading="busy"
+          :disabled="exportDisabled"
           @click="exportNow"
         />
         <UButton
@@ -124,12 +191,31 @@ async function confirmImport() {
           <p v-if="pending && !pending.includesSecrets" class="text-xs text-muted">
             {{ $t('settings.general.backup.confirmNoSecrets') }}
           </p>
+          <template v-if="importSealed">
+            <p class="text-xs text-muted">{{ $t('settings.general.backup.importPassphrasePrompt') }}</p>
+            <UInput
+              v-model="importPassphrase"
+              type="password"
+              size="sm"
+              autocomplete="off"
+              :placeholder="$t('settings.general.backup.importPassphrasePlaceholder')"
+              @keydown.enter="confirmImport"
+            />
+            <p v-if="importError" class="text-xs text-error">{{ importError }}</p>
+          </template>
         </div>
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton :label="$t('settings.general.backup.cancel')" color="neutral" variant="ghost" size="sm" :disabled="busy" @click="confirmOpen = false" />
-          <UButton :label="$t('settings.general.backup.replaceConfirm')" color="error" size="sm" :loading="busy" @click="confirmImport" />
+          <UButton
+            :label="$t('settings.general.backup.replaceConfirm')"
+            color="error"
+            size="sm"
+            :loading="busy"
+            :disabled="importSealed && importPassphrase.length === 0"
+            @click="confirmImport"
+          />
         </div>
       </template>
     </UModal>
