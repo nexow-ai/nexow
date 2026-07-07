@@ -5,6 +5,7 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import {
+  BORDER_MERGE_PX,
   cascadeResize,
   dropGeometry,
   fillGaps,
@@ -750,7 +751,9 @@ export function useDashboards() {
       w: it.fw * b.w,
       h: it.fh * b.h
     }))
-    const result = cascadeResize(rects, itemId, desiredW, desiredH, b)
+    // Overlap pushed neighbours by 1px so their borders merge into a single seam
+    // (matching the drag magnet) instead of a doubled 2px divider.
+    const result = cascadeResize(rects, itemId, desiredW, desiredH, b, BORDER_MERGE_PX)
     if (!result) return
     const groups = d.groups ?? []
     for (const [id, r] of result) {

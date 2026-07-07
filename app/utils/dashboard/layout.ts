@@ -41,6 +41,11 @@ export interface Bounds {
 export const DEFAULT_PX = { w: 280, h: 200 }
 export const MIN_PX = { w: 140, h: 100 }
 
+// How many pixels adjacent boxes overlap so their 1px borders merge into a single
+// seamless seam instead of reading as a doubled 2px divider. Shared by the drag
+// magnet and the cascade resize so both feel identical.
+export const BORDER_MERGE_PX = 1
+
 /** Axis-aligned rectangle intersection test (shared by drag/resize/placement). */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
@@ -193,7 +198,10 @@ export function cascadeResize(
   id: string,
   desiredW: number,
   desiredH: number,
-  screen: Bounds
+  screen: Bounds,
+  // Overlap each pushed/glued neighbour onto its pusher by this many pixels so the
+  // borders merge (the drag magnet's behaviour). 0 = exact adjacency.
+  merge = 0
 ): Map<string, PxRect> | null {
   const orig = new Map(rects.map((r) => [r.id, { ...r }]))
   const A = orig.get(id)
@@ -233,9 +241,13 @@ export function cascadeResize(
         if (Math.abs(o.x - (op.x + op.w)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
         else if (cand > gapMax) gapMax = cand
       }
-      const req = glued !== null ? (gapMax > o.x + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const req0 = glued !== null ? (gapMax > o.x + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
       const wi = work.get(o.id)!
-      if (Math.abs(req - o.x) > 0.01) {
+      if (Math.abs(req0 - o.x) > 0.01) {
+        // Overlap the pusher by `merge` so borders merge (magnet). The far edge is
+        // fixed, so the width grows by the same 1px and downstream neighbours still
+        // read this box's ORIGINAL far edge as their alignment point.
+        const req = req0 - merge
         const right = o.x + o.w // far edge fixed
         if (right - req >= MIN_PX.w - 0.01) {
           wi.x = req
@@ -272,9 +284,11 @@ export function cascadeResize(
         if (Math.abs(o.y - (op.y + op.h)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
         else if (cand > gapMax) gapMax = cand
       }
-      const req = glued !== null ? (gapMax > o.y + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
+      const req0 = glued !== null ? (gapMax > o.y + 0.01 ? Math.max(glued, gapMax) : glued) : gapMax
       const wi = work.get(o.id)!
-      if (Math.abs(req - o.y) > 0.01) {
+      if (Math.abs(req0 - o.y) > 0.01) {
+        // Overlap the pusher by `merge` (mirror of resolveRight) for merged borders.
+        const req = req0 - merge
         const bottom = o.y + o.h
         if (bottom - req >= MIN_PX.h - 0.01) {
           wi.y = req
@@ -332,11 +346,12 @@ export function cascadeResize(
     }
   }
 
-  // Final guard: reject if the merged layout overlaps anywhere.
+  // Final guard: reject if the layout overlaps anywhere beyond the intentional
+  // `merge` seam (a 1px border overlap is by design, a real overlap is a bug).
   const arr = [...result.values()]
   for (let i = 0; i < arr.length; i++) {
     for (let j = i + 1; j < arr.length; j++) {
-      if (overlapEps(arr[i]!, arr[j]!)) return null
+      if (overlapEps(arr[i]!, arr[j]!, merge + 0.5)) return null
     }
   }
   return result

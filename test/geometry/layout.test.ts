@@ -215,6 +215,28 @@ describe('cascadeResize', () => {
     expect(cascadeResize([pr('A', 0, 0, 200, 200)], 'missing', 300, 300, screen)).toBeNull()
   })
 
+  it('overlaps a pushed neighbour by the merge amount so their borders meet seamlessly', () => {
+    // B is wide enough to shrink (not displace) so its far edge stays fixed.
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 200, 0, 400, 200)]
+    const out = cascadeResize(rects, 'A', 300, 200, screen, 1)!
+    expect(out).not.toBeNull()
+    const a = out.get('A')!
+    const b = out.get('B')!
+    // B's left edge sits 1px inside A's right edge (merged 1px seam), never a gap.
+    expect(b.x).toBeCloseTo(a.x + a.w - 1)
+    // B's far (right) edge stays fixed at its original 600.
+    expect(b.x + b.w).toBeCloseTo(600)
+  })
+
+  it('with merge=0 keeps exact adjacency (default, unchanged behaviour)', () => {
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 200, 0, 400, 200)]
+    const out = cascadeResize(rects, 'A', 300, 200, screen)!
+    const a = out.get('A')!
+    const b = out.get('B')!
+    expect(b.x).toBeCloseTo(a.x + a.w)
+    expect(b.x + b.w).toBeCloseTo(600)
+  })
+
   it('never produces overlaps across a denser layout', () => {
     const rects = [
       pr('A', 0, 0, 200, 200),
