@@ -95,7 +95,7 @@ describe('WidgetBox', () => {
     await wrapper.find('div.absolute').trigger('contextmenu')
     // The menu is teleported to <body>; assert against the document.
     expect(document.body.textContent).toContain('Maximize')
-    expect(document.body.textContent).toContain('Edit prompt')
+    expect(document.body.textContent).toContain('Edit widget')
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {
