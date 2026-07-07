@@ -1,12 +1,46 @@
 <script setup lang="ts">
-// Account → Usage: the AI accounting history. Lifetime totals over the retained
-// events, then one row per generation (widget / link / auto-title), newest first.
+// Account → Usage: the AI accounting history, grouped by feature area. A sub-tab
+// bar splits the history into Widgets / Bots / Copilot / Community; each area
+// shows its own lifetime totals then one row per generation, newest first.
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
 import type { UsageEvent } from '~/account/usageDb'
-import { formatTokens, totalTokens } from '~/ai-codegen/usage'
+import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/ai-codegen/usage'
 
-const { events, loaded, load, totals } = useUsage()
+const { t } = useI18n()
+const { events, loaded, load } = useUsage()
 onMounted(() => { void load() })
+
+// Feature areas. Each rolls up one or more accounting `kind`s; Copilot and
+// Community have no kinds recorded yet, so they render as empty scaffolds until
+// their AI paths start calling recordUsage().
+type UsageArea = 'widgets' | 'bots' | 'copilot' | 'community'
+
+const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
+  widgets: ['widget', 'link', 'title'],
+  bots: ['bot'],
+  copilot: [],
+  community: []
+}
+
+const AREA_EMPTY: Record<UsageArea, string> = {
+  widgets: 'account.usage.emptyWidgets',
+  bots: 'account.usage.emptyBots',
+  copilot: 'account.usage.emptyCopilot',
+  community: 'account.usage.emptyCommunity'
+}
+
+const area = ref<UsageArea>('widgets')
+
+const areaItems = computed(() => [
+  { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
+  { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
+  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: 'i-lucide-sparkles' },
+  { value: 'community', label: t('account.usage.areaCommunity'), icon: 'i-lucide-users' }
+])
+
+// The events + lifetime totals for the active area only.
+const areaEvents = computed(() => events.value.filter(e => AREA_KINDS[area.value].includes(e.kind)))
+const areaTotals = computed(() => areaEvents.value.reduce((acc, e) => addUsage(acc, e.usage), zeroUsage()))
 
 const KIND_ICON: Record<UsageEvent['kind'], string> = {
   widget: 'i-lucide-box',
@@ -39,36 +73,43 @@ function shortTime(ts: number): string {
 <template>
   <!-- The panel body (AccountPanel) owns scrolling; this tab is plain flow content. -->
   <div class="flex flex-col gap-2">
-    <!-- Lifetime totals across the retained history. -->
+    <!-- Sub-tabs: split the accounting history by feature area. -->
+    <UiSegmentedControl
+      :model-value="area"
+      :items="areaItems"
+      @update:model-value="area = $event as UsageArea"
+    />
+
+    <!-- Lifetime totals across the active area's retained history. -->
     <div class="rounded-md border border-default p-2">
       <div class="mb-1">
         <span class="text-xs font-medium text-muted">
-          {{ $t('account.usage.generations', events.length) }}
+          {{ $t('account.usage.generations', areaEvents.length) }}
         </span>
       </div>
       <div class="grid grid-cols-3 gap-2 text-center">
         <div>
-          <div class="text-sm font-semibold text-highlighted">{{ formatTokens(totals.inputTokens) }}</div>
+          <div class="text-sm font-semibold text-highlighted">{{ formatTokens(areaTotals.inputTokens) }}</div>
           <div class="text-[10px] text-dimmed">{{ $t('account.usage.input') }}</div>
         </div>
         <div>
-          <div class="text-sm font-semibold text-highlighted">{{ formatTokens(totals.outputTokens) }}</div>
+          <div class="text-sm font-semibold text-highlighted">{{ formatTokens(areaTotals.outputTokens) }}</div>
           <div class="text-[10px] text-dimmed">{{ $t('account.usage.output') }}</div>
         </div>
         <div>
-          <div class="text-sm font-semibold text-highlighted">{{ formatTokens(totals.cacheReadTokens + totals.cacheWriteTokens) }}</div>
+          <div class="text-sm font-semibold text-highlighted">{{ formatTokens(areaTotals.cacheReadTokens + areaTotals.cacheWriteTokens) }}</div>
           <div class="text-[10px] text-dimmed">{{ $t('account.usage.cache') }}</div>
         </div>
       </div>
     </div>
 
-    <!-- Event history, newest first. -->
+    <!-- Event history for the active area, newest first. -->
     <div>
-      <p v-if="loaded && !events.length" class="p-2 text-xs text-dimmed">
-        {{ $t('account.usage.empty') }}
+      <p v-if="loaded && !areaEvents.length" class="p-2 text-xs text-dimmed">
+        {{ $t(AREA_EMPTY[area]) }}
       </p>
       <div
-        v-for="e in events"
+        v-for="e in areaEvents"
         :key="e.id"
         class="mb-1 rounded-md border border-default px-2 py-1.5"
       >
