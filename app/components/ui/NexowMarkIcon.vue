@@ -39,13 +39,13 @@ const maskDark: Record<string, string> = {
 <template>
   <span class="inline-flex shrink-0 items-center">
     <span
-      class="inline-block bg-gradient-to-br from-[#5b8cff] to-[#22d3ee] dark:hidden"
+      class="inline-block bg-black dark:hidden"
       :class="sizeClass"
       :style="maskLight"
       aria-hidden="true"
     />
     <span
-      class="hidden bg-gradient-to-br from-[#5b8cff] to-[#22d3ee] dark:inline-block"
+      class="hidden bg-white dark:inline-block"
       :class="sizeClass"
       :style="maskDark"
       aria-hidden="true"
