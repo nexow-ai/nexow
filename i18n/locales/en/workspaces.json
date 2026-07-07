@@ -2,8 +2,6 @@
   "workspaces": {
     "add": "Add workspace",
     "moreWorkspaces": "{count} more workspaces",
-    "hideSidebar": "Hide sidebar",
-    "showSidebar": "Show sidebar",
     "rename": "Rename",
     "renameTitle": "Rename workspace",
     "renameConfirm": "Save",

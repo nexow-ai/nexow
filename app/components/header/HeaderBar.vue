@@ -28,6 +28,7 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // when the cursor reaches the top edge. An in-flow spacer reserves its height, so
 // toggling the mode grows/shrinks the dashboard smoothly.
 const { autoHide, toggleAutoHide } = useHeaderChrome()
+const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 
 const {
   open: headerMenuOpen,
@@ -37,14 +38,23 @@ const {
   close: closeHeaderMenu
 } = useScopedOverlayContextMenu('header')
 
-// A plain action (not a checkbox), so selecting it dismisses the menu. Its label
-// flips with the current state: hide it when shown, show it when auto-hiding.
 const headerMenuItems = computed<ContextMenuItem[][]>(() => [
-  [{
-    label: autoHide.value ? t('header.showHeader') : t('header.hideHeader'),
-    icon: autoHide.value ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
-    onSelect: () => toggleAutoHide()
-  }]
+  [
+    {
+      label: t('header.autohideHeader'),
+      icon: 'i-lucide-panel-top-dashed',
+      type: 'checkbox' as const,
+      checked: autoHide.value,
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      onSelect: () => toggleRailAutoHide()
+    }
+  ]
 ])
 
 function onHeaderContextMenu(e: MouseEvent) {
@@ -145,7 +155,7 @@ function confirmClear() {
       <HeaderPanels />
     </div>
 
-    <!-- Header right-click menu (auto-hide toggle) -->
+    <!-- Header right-click menu (header + workspace auto-hide toggles) -->
     <UiWidgetContextMenu
       :open="headerMenuOpen"
       :x="headerMenuX"

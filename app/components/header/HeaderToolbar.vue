@@ -23,7 +23,6 @@ const { toggleMode } = useAppearance()
 const isDark = computed(() => colorMode.value === 'dark')
 
 const { isVisible, toggle, visibleActions } = useToolbar()
-const { railOpen, toggleRail } = useWorkspaceRail()
 const { toolbarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 interface ToolbarButton {
@@ -122,9 +121,8 @@ const toolbarEmpty = computed(() => toolbarButtons.value.length === 0)
 // would save no width). 0/1 actions keep their inline look.
 const merged = computed(() => toolbarCollapsed.value && toolbarButtons.value.length >= 2)
 
-// Right-click menu: a checkbox per action that hides or shows it, plus the
-// workspace-rail toggle. Uses the shared single-overlay menu system so it also
-// closes any other open context menu.
+// Right-click menu: a checkbox per action that hides or shows it. Uses the
+// shared single-overlay menu system so it also closes any other open context menu.
 const {
   open: toolbarMenuOpen,
   x: toolbarMenuX,
@@ -140,16 +138,7 @@ const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
     type: 'checkbox' as const,
     checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
-  })),
-  [
-    {
-      label: t('header.toolbar.workspaceSidebar'),
-      icon: 'i-lucide-panel-left',
-      type: 'checkbox' as const,
-      checked: railOpen.value,
-      onSelect: () => toggleRail()
-    }
-  ]
+  }))
 ])
 
 function onToolbarContextMenu(e: MouseEvent) {

@@ -275,12 +275,12 @@ const {
   close: closeRailMenu
 } = useScopedOverlayContextMenu('workspace-rail')
 
-// A plain action (not a checkbox), so selecting it dismisses the menu. Its label
-// flips with the current state: hide it when shown, show it when auto-hiding.
 const railMenuItems = computed<ContextMenuItem[][]>(() => [
   [{
-    label: railAutoHide.value ? t('workspaces.showSidebar') : t('workspaces.hideSidebar'),
-    icon: railAutoHide.value ? 'i-lucide-panel-left' : 'i-lucide-panel-left-dashed',
+    label: t('header.autohideWorkspace'),
+    icon: 'i-lucide-panel-left-dashed',
+    type: 'checkbox' as const,
+    checked: railAutoHide.value,
     onSelect: () => toggleAutoHide()
   }]
 ])

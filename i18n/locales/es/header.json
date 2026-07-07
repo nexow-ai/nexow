@@ -2,8 +2,8 @@
   "header": {
     "addWidget": "Añadir widget",
     "toggleColorMode": "Cambiar modo de color",
-    "hideHeader": "Ocultar cabecera",
-    "showHeader": "Mostrar cabecera",
+    "autohideHeader": "Ocultar cabecera automáticamente",
+    "autohideWorkspace": "Ocultar barra de espacios automáticamente",
     "connectors": "Conectores",
     "library": "Biblioteca",
     "account": "Cuenta",

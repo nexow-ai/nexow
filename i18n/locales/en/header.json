@@ -2,8 +2,8 @@
   "header": {
     "addWidget": "Add widget",
     "toggleColorMode": "Toggle color mode",
-    "hideHeader": "Hide header",
-    "showHeader": "Show header",
+    "autohideHeader": "Autohide the header",
+    "autohideWorkspace": "Autohide the workspace sidebar",
     "connectors": "Connectors",
     "library": "Library",
     "account": "Account",
