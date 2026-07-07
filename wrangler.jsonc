@@ -29,5 +29,13 @@
   // wrangler.json) — so the cron trigger must be declared here to fire the sweep.
   "triggers": {
     "crons": ["* * * * *"]
+  },
+  // Dev/staging worker (nexow-dev → x.nexow.ai). Deploy with:
+  //   npx wrangler deploy --env dev
+  // Top-level "nexow" stays the production worker (app.nexow.ai).
+  "env": {
+    "dev": {
+      "name": "nexow-dev"
+    }
   }
 }
