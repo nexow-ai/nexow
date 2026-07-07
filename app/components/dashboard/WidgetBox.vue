@@ -55,7 +55,7 @@ const { kbdsFor } = useShortcutConfig()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, onSettled, interacting, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -253,6 +253,18 @@ const zoomGroup = computed<ContextMenuItem[]>(() => {
   ]
 })
 
+// Per-widget lock — hidden while the dashboard owns the lock; pinned to the top
+// of the context menu when available.
+const lockMenuItem = computed<ContextMenuItem | null>(() => {
+  if (props.locked) return null
+  return {
+    label: props.widget.locked ? t('widget.unlockWidget') : t('widget.lockWidget'),
+    icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+    kbds: kbdsFor('toggle-widget-lock'),
+    onSelect: () => emit('toggleLock')
+  }
+})
+
 // Full action list for the right-click menu — mirrors every header control plus
 // the per-widget lock / header toggles.
 const menuItems = computed<ContextMenuItem[][]>(() => {
@@ -263,17 +275,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
     },
-    // The lock toggle is hidden while the dashboard owns the lock — the whole
-    // dashboard must be unlocked before individual widgets can be unlocked.
-    ...(props.locked
-      ? []
-      : [
-          {
-            label: props.widget.locked ? t('widget.unlockWidget') : t('widget.lockWidget'),
-            icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
-            onSelect: () => emit('toggleLock')
-          }
-        ]),
     {
       label: props.widget.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
@@ -285,7 +286,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   // A locked widget is read-only: no prompt editing, linking, grouping or removal.
   // Zoom still rides along (empty group filtered out when the dashboard is locked).
   // Copilot send stays available — it doesn't mutate the widget.
-  if (isLocked.value) return [main, zoomGroup.value, copilotGroup.value]
+  if (isLocked.value) {
+    if (lockMenuItem.value) main.unshift(lockMenuItem.value)
+    return [main, zoomGroup.value, copilotGroup.value]
+  }
 
   main.unshift({
     label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
@@ -299,6 +303,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     main.splice(2, 0, { label: t('widget.groupWith'), icon: 'i-lucide-group', onSelect: startGroupSelect })
     main.splice(3, 0, { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining })
   }
+
+  if (lockMenuItem.value) main.unshift(lockMenuItem.value)
 
   return [
     main,
@@ -374,10 +380,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <WidgetsView
       :widget="widget"
       :is-locked="isLocked"
+      :dashboard-locked="!!locked"
       :maximized="maximized"
       :siblings="canvas.topLevelItems.value"
       @update="emit('update', $event)"
       @toggle-header="emit('toggleHeader')"
+      @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
       @request-maximize="toggleMaximize"
       @contextmenu="openMenu($event.x, $event.y)"
@@ -435,35 +443,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <div
         class="absolute left-0 top-0 z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-left')"
-      >
-        <svg class="absolute left-0.5 top-0.5 text-muted opacity-0 transition group-hover:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M1 9 9 1M1 5 5 1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
       <div
         class="absolute right-0 top-0 z-30 h-4 w-4 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-right')"
-      >
-        <svg class="absolute right-0.5 top-0.5 text-muted opacity-0 transition group-hover:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M1 1 9 9M5 1 9 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
       <div
         class="absolute bottom-0 left-0 z-30 h-4 w-4 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-left')"
-      >
-        <svg class="absolute bottom-0.5 left-0.5 text-muted opacity-0 transition group-hover:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M1 1 9 9M1 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
       <div
         class="absolute bottom-0 right-0 z-30 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-right')"
-      >
-        <svg class="absolute bottom-0.5 right-0.5 text-muted opacity-0 transition group-hover:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
     </template>
 
     <!-- Link port: a small rhombus straddling the bottom-centre edge (half inside,
@@ -480,5 +472,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     />
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+
+    <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
+         widget iframe keeps pointer events flowing to `window`, so the move never
+         stalls when the cursor crosses a sandboxed iframe (smooth, not laggy). -->
+    <Teleport to="body">
+      <div v-if="interacting" class="fixed inset-0 z-[100]" :style="{ cursor }" />
+    </Teleport>
   </div>
 </template>

@@ -49,7 +49,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // Shared canvas-box scaffolding (see useCanvasBox): the group is just another
 // canvas-level rectangle that cascades against free widgets + groups. Unlike
 // WidgetBox, the group commits its geometry changes straight to the store.
-const { box, maximized, raised, toggleMaximize, onSettled, interacting, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -369,37 +369,28 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <div
         class="absolute left-0 top-0 z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-left')"
-      >
-        <svg class="absolute left-0.5 top-0.5 text-muted opacity-0 transition group-hover/box:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M1 9 9 1M1 5 5 1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
       <div
         class="absolute right-0 top-0 z-30 h-4 w-4 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-right')"
-      >
-        <svg class="absolute right-0.5 top-0.5 text-muted opacity-0 transition group-hover/box:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M1 1 9 9M5 1 9 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
       <div
         class="absolute bottom-0 left-0 z-30 h-4 w-4 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-left')"
-      >
-        <svg class="absolute bottom-0.5 left-0.5 text-muted opacity-0 transition group-hover/box:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M1 1 9 9M1 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
       <div
         class="absolute bottom-0 right-0 z-30 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-right')"
-      >
-        <svg class="absolute bottom-0.5 right-0.5 text-muted opacity-0 transition group-hover/box:opacity-100" width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-      </div>
+      />
     </template>
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+
+    <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
+         widget iframe keeps pointer events flowing to `window`, so the move never
+         stalls when the cursor crosses a sandboxed iframe (smooth, not laggy). -->
+    <Teleport to="body">
+      <div v-if="interacting" class="fixed inset-0 z-[100]" :style="{ cursor }" />
+    </Teleport>
   </div>
 </template>

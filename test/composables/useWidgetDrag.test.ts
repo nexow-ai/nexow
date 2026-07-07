@@ -80,7 +80,7 @@ describe('useWidgetDrag', () => {
     expect(api().interacting.value).toBe(false)
   })
 
-  it('start(resize) fires onResizeStart and reports origW/origH + delta on move', async () => {
+  it('start(resize) fires onResizeStart and reports bottom-right geometry on move', async () => {
     const { api, spies } = await mountDrag()
     const e = pointerDown({ clientX: 0, clientY: 0 })
 
@@ -88,15 +88,15 @@ describe('useWidgetDrag', () => {
     expect(spies.onResizeStart).toHaveBeenCalled()
 
     fireMove(30, 40)
-    await flushFrame() // resize cascade is coalesced to the next frame
-    expect(spies.onResize).toHaveBeenCalledWith({ w: 230, h: 240 })
+    await flushFrame()
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fw: 230 / 1000, fh: 240 / 800 })
 
     fireUp()
     expect(spies.onResizeEnd).toHaveBeenCalled()
     expect(api().interacting.value).toBe(false)
   })
 
-  it('right edge resize changes only width through the resize cascade', async () => {
+  it('right edge resize changes only width', async () => {
     const { api, spies } = await mountDrag({
       px: () => ({ x: 100, y: 50, w: 200, h: 180 })
     })
@@ -105,7 +105,7 @@ describe('useWidgetDrag', () => {
     fireMove(40, 90)
     await flushFrame()
 
-    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 180 })
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fw: 240 / 1000 })
   })
 
   it('left edge resize moves x and keeps the right edge fixed', async () => {
@@ -158,8 +158,11 @@ describe('useWidgetDrag', () => {
     fireMove(40, -30)
     await flushFrame()
 
-    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 180 })
-    expect(spies.onUpdate).toHaveBeenCalledWith({ fy: 50 / 800, fh: 210 / 800 })
+    expect(spies.onUpdate).toHaveBeenCalledWith({
+      fy: 50 / 800,
+      fw: 240 / 1000,
+      fh: 210 / 800
+    })
   })
 
   it('bottom-left corner resize moves the left edge and changes height', async () => {
@@ -171,8 +174,11 @@ describe('useWidgetDrag', () => {
     fireMove(-40, 30)
     await flushFrame()
 
-    expect(spies.onResize).toHaveBeenCalledWith({ w: 200, h: 210 })
-    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 60 / 1000, fw: 240 / 1000 })
+    expect(spies.onUpdate).toHaveBeenCalledWith({
+      fx: 60 / 1000,
+      fw: 240 / 1000,
+      fh: 210 / 800
+    })
   })
 
   it('drag onResizeEnd is not called on pointerup (only resize finishes the cascade)', async () => {

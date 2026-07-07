@@ -24,7 +24,7 @@ const store = {
 }
 vi.mock('~/composables/widgets/useDashboards', () => ({ useDashboards: () => store }))
 vi.mock('~/composables/widgets/useWidgetDrag', () => ({
-  useWidgetDrag: () => ({ interacting: ref(false), start: vi.fn() })
+  useWidgetDrag: () => ({ interacting: ref(false), cursor: ref(''), start: vi.fn() })
 }))
 
 const stubs = { WidgetsView: true, UiContextMenu: true }

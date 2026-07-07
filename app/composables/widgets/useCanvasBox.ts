@@ -61,6 +61,7 @@ export function useCanvasBox(opts: {
   toggleMaximize: () => void
   onSettled: () => void
   interacting: Ref<boolean>
+  cursor: Ref<string>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
 } {
   // Pixel geometry derived from fractional storage + the live canvas size.
@@ -108,7 +109,7 @@ export function useCanvasBox(opts: {
   })
 
   // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
-  const { interacting, start } = useWidgetDrag({
+  const { interacting, cursor, start } = useWidgetDrag({
     widgetId: opts.id,
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
@@ -126,5 +127,5 @@ export function useCanvasBox(opts: {
     onFocus: opts.onFocus
   })
 
-  return { px, box, maximized, raised, toggleMaximize, onSettled, interacting, start }
+  return { px, box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start }
 }
