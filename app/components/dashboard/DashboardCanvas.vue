@@ -416,7 +416,7 @@ function confirmClear() {
         @drag-start="beginGesture()"
         @drag-end="endGesture()"
         @resize-start="startResize(props.dashboard.id, w.id)"
-        @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h)"
+        @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
         @remove="removeWidget(props.dashboard.id, w.id)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"

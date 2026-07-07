@@ -26,7 +26,7 @@ const canvas = useCanvasContext()
 
 const emit = defineEmits<{
   update: [patch: Partial<Widget>]
-  resize: [size: { w: number; h: number }]
+  resize: [size: { w: number; h: number; fromLeft?: boolean; fromTop?: boolean }]
   resizeStart: []
   resizeEnd: []
   dragStart: []

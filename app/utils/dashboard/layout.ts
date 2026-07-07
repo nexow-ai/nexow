@@ -357,6 +357,42 @@ export function cascadeResize(
   return result
 }
 
+/**
+ * Resize from ANY edge/corner with the same cascading push as {@link cascadeResize}
+ * (which only grows toward bottom-right). Left/top gestures are handled by mirroring
+ * the layout on the moving axes, running the bottom-right cascade in that flipped
+ * space, then mirroring the result back — so the far corner stays fixed and
+ * neighbours on the moving side get pushed. `desiredW`/`desiredH` are A's target
+ * size; `fromLeft`/`fromTop` say which edges are moving.
+ */
+export function cascadeResizeEdge(
+  rects: PxRect[],
+  id: string,
+  desiredW: number,
+  desiredH: number,
+  screen: Bounds,
+  opts: { fromLeft?: boolean; fromTop?: boolean; merge?: number } = {}
+): Map<string, PxRect> | null {
+  const { fromLeft = false, fromTop = false, merge = 0 } = opts
+  if (!fromLeft && !fromTop) return cascadeResize(rects, id, desiredW, desiredH, screen, merge)
+
+  // Reflect a rect across the flipped axes (its own inverse, so the same call
+  // un-mirrors the result).
+  const flip = (r: PxRect): PxRect => ({
+    id: r.id,
+    x: fromLeft ? screen.w - (r.x + r.w) : r.x,
+    y: fromTop ? screen.h - (r.y + r.h) : r.y,
+    w: r.w,
+    h: r.h
+  })
+
+  const out = cascadeResize(rects.map(flip), id, desiredW, desiredH, screen, merge)
+  if (!out) return null
+  const result = new Map<string, PxRect>()
+  for (const [k, r] of out) result.set(k, flip(r))
+  return result
+}
+
 // ---------------------------------------------------------------------------
 // Flex-wrap reflow (small-screen layout)
 //

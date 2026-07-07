@@ -6,7 +6,7 @@ import {
 } from '~/widgets/db'
 import {
   BORDER_MERGE_PX,
-  cascadeResize,
+  cascadeResizeEdge,
   dropGeometry,
   fillGaps,
   nextSlotGeometry,
@@ -736,7 +736,14 @@ export function useDashboards() {
    * write the result back to whichever it is. The cascade runs over the
    * top-level set (free widgets + groups); group members are never part of it.
    */
-  function resizeItem(dashboardId: string, itemId: string, desiredW: number, desiredH: number) {
+  function resizeItem(
+    dashboardId: string,
+    itemId: string,
+    desiredW: number,
+    desiredH: number,
+    fromLeft = false,
+    fromTop = false
+  ) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     const b = bounds()
@@ -751,9 +758,14 @@ export function useDashboards() {
       w: it.fw * b.w,
       h: it.fh * b.h
     }))
-    // Overlap pushed neighbours by 1px so their borders merge into a single seam
+    // Push neighbours from whichever edge is dragged (fromLeft/fromTop pick the
+    // fixed corner), overlapping them by 1px so borders merge into a single seam
     // (matching the drag magnet) instead of a doubled 2px divider.
-    const result = cascadeResize(rects, itemId, desiredW, desiredH, b, BORDER_MERGE_PX)
+    const result = cascadeResizeEdge(rects, itemId, desiredW, desiredH, b, {
+      fromLeft,
+      fromTop,
+      merge: BORDER_MERGE_PX
+    })
     if (!result) return
     const groups = d.groups ?? []
     for (const [id, r] of result) {
@@ -769,13 +781,27 @@ export function useDashboards() {
   }
 
   /** Resize a free widget (back-compat name; delegates to the top-level cascade). */
-  function resizeWidget(dashboardId: string, widgetId: string, desiredW: number, desiredH: number) {
-    resizeItem(dashboardId, widgetId, desiredW, desiredH)
+  function resizeWidget(
+    dashboardId: string,
+    widgetId: string,
+    desiredW: number,
+    desiredH: number,
+    fromLeft = false,
+    fromTop = false
+  ) {
+    resizeItem(dashboardId, widgetId, desiredW, desiredH, fromLeft, fromTop)
   }
 
   /** Resize a group box (cascades against other free widgets + groups). */
-  function resizeGroup(dashboardId: string, groupId: string, desiredW: number, desiredH: number) {
-    resizeItem(dashboardId, groupId, desiredW, desiredH)
+  function resizeGroup(
+    dashboardId: string,
+    groupId: string,
+    desiredW: number,
+    desiredH: number,
+    fromLeft = false,
+    fromTop = false
+  ) {
+    resizeItem(dashboardId, groupId, desiredW, desiredH, fromLeft, fromTop)
   }
 
   // -------------------------------------------------------------------------

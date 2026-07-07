@@ -181,7 +181,7 @@ describe('useWidgetDrag', () => {
     })
   })
 
-  it('pushNeighbors routes a bottom-right resize through the cascade (onResize)', async () => {
+  it('pushNeighbors routes a bottom-right resize through the cascade (fixed top-left)', async () => {
     const { api, spies } = await mountDrag({
       px: () => ({ x: 100, y: 50, w: 200, h: 180 }),
       pushNeighbors: () => true
@@ -191,7 +191,7 @@ describe('useWidgetDrag', () => {
     fireMove(40, 30)
     await flushFrame()
 
-    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 210 })
+    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 210, fromLeft: false, fromTop: false })
     expect(spies.onUpdate).not.toHaveBeenCalled()
   })
 
@@ -205,10 +205,10 @@ describe('useWidgetDrag', () => {
     fireMove(40, 90)
     await flushFrame()
 
-    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 180 })
+    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 180, fromLeft: false, fromTop: false })
   })
 
-  it('pushNeighbors still clamps left/top edges (no cascade for the near edge)', async () => {
+  it('pushNeighbors routes a left resize through the cascade with the right edge fixed', async () => {
     const { api, spies } = await mountDrag({
       px: () => ({ x: 100, y: 50, w: 200, h: 180 }),
       pushNeighbors: () => true
@@ -218,8 +218,22 @@ describe('useWidgetDrag', () => {
     fireMove(-40, 0)
     await flushFrame()
 
-    expect(spies.onResize).not.toHaveBeenCalled()
-    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 60 / 1000, fw: 240 / 1000 })
+    // Dragging left by 40 grows width to 240; fromLeft marks the right edge fixed.
+    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 180, fromLeft: true, fromTop: false })
+    expect(spies.onUpdate).not.toHaveBeenCalled()
+  })
+
+  it('pushNeighbors routes a top-left corner resize with the bottom-right fixed', async () => {
+    const { api, spies } = await mountDrag({
+      px: () => ({ x: 100, y: 80, w: 200, h: 180 }),
+      pushNeighbors: () => true
+    })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'top-left')
+    fireMove(-40, -30)
+    await flushFrame()
+
+    expect(spies.onResize).toHaveBeenCalledWith({ w: 240, h: 210, fromLeft: true, fromTop: true })
   })
 
   it('drag onResizeEnd is not called on pointerup (only resize finishes the cascade)', async () => {

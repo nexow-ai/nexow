@@ -42,7 +42,9 @@ export function useWidgetDrag(opts: {
   pushNeighbors?: () => boolean
   px: () => { x: number; y: number; w: number; h: number }
   onUpdate: (patch: Partial<Widget>) => void
-  onResize: (size: { w: number; h: number }) => void
+  // `fromLeft`/`fromTop` tell the cascade which corner stays fixed so any edge can
+  // push neighbours (not just grow-right / grow-down).
+  onResize: (size: { w: number; h: number; fromLeft?: boolean; fromTop?: boolean }) => void
   onDragStart?: () => void
   onDragEnd?: () => void
   onResizeStart: () => void
@@ -113,20 +115,27 @@ export function useWidgetDrag(opts: {
     const ch = opts.canvasH()
     if (!cw || !ch) return
 
-    // With neighbour-pushing on, grow-right / grow-down edges go through the
-    // cascade engine (onResize) so adjacent widgets are pushed — the original
-    // behaviour. Left/top edges move the top-left corner, which the cascade can't
-    // push, so they always use the clamp path below.
-    const canCascade =
-      pending.edge === 'right' || pending.edge === 'bottom' || pending.edge === 'bottom-right'
-    if (opts.pushNeighbors?.() && canCascade) {
-      const w = pending.edge === 'bottom' ? origW : origW + pending.dx
-      const h = pending.edge === 'right' ? origH : origH + pending.dy
-      opts.onResize({ w, h })
+    const { edge, dx, dy } = pending
+    const movesLeft = edge === 'left' || edge === 'top-left' || edge === 'bottom-left'
+    const movesRight = edge === 'right' || edge === 'top-right' || edge === 'bottom-right'
+    const movesTop = edge === 'top' || edge === 'top-left' || edge === 'top-right'
+    const movesBottom = edge === 'bottom' || edge === 'bottom-left' || edge === 'bottom-right'
+
+    // With neighbour-pushing on, ANY edge routes through the cascade engine
+    // (onResize). The cascade only grows toward bottom-right, so the store mirrors
+    // the layout for left/top edges — `fromLeft`/`fromTop` select the fixed corner.
+    if (opts.pushNeighbors?.()) {
+      let w = origW
+      let h = origH
+      if (movesRight) w = origW + dx
+      if (movesLeft) w = origW - dx
+      if (movesBottom) h = origH + dy
+      if (movesTop) h = origH - dy
+      opts.onResize({ w, h, fromLeft: movesLeft, fromTop: movesTop })
       return
     }
 
-    const next = resolveResizeRect(pending.edge, pending.dx, pending.dy, otherRects(), cw, ch)
+    const next = resolveResizeRect(edge, dx, dy, otherRects(), cw, ch)
     const patch: Partial<Widget> = {}
     if (Math.abs(next.x - origX) > 0.01) patch.fx = next.x / cw
     if (Math.abs(next.y - origY) > 0.01) patch.fy = next.y / ch

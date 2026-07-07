@@ -49,7 +49,7 @@ export function useCanvasBox(opts: {
   /** This box's reflow-computed pixel rect, or null when not reflowing. */
   reflowRect?: () => PxRect | null
   onUpdate: (patch: Partial<Widget>) => void
-  onResize: (size: { w: number; h: number }) => void
+  onResize: (size: { w: number; h: number; fromLeft?: boolean; fromTop?: boolean }) => void
   onDragStart: () => void
   onDragEnd: () => void
   onResizeStart: () => void

@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   cascadeResize,
+  cascadeResizeEdge,
   computeFlowLayout,
   dropGeometry,
   findFreeSlot,
@@ -246,6 +247,45 @@ describe('cascadeResize', () => {
     ]
     const out = cascadeResize(rects, 'A', 360, 360, screen)
     if (out) expectNoOverlaps(out)
+  })
+})
+
+describe('cascadeResizeEdge', () => {
+  const screen = { w: 1000, h: 800 }
+
+  it('with no flipped axes behaves exactly like cascadeResize', () => {
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 200, 0, 400, 200)]
+    const edge = cascadeResizeEdge(rects, 'A', 300, 200, screen, { merge: 1 })!
+    const base = cascadeResize(rects, 'A', 300, 200, screen, 1)!
+    expect(edge.get('A')).toEqual(base.get('A'))
+    expect(edge.get('B')).toEqual(base.get('B'))
+  })
+
+  it('grows A leftward (right edge fixed) and pushes a left-neighbour left', () => {
+    // A on the right (x=400,w=200 → right=600). B is A's left neighbour (x=0,w=400
+    // → touches A at 400). Grow A to width 300 from the LEFT edge: A.left → 300,
+    // right stays 600; B is shrunk on the left with a 1px merged seam.
+    const rects = [pr('A', 400, 0, 200, 200), pr('B', 0, 0, 400, 200)]
+    const out = cascadeResizeEdge(rects, 'A', 300, 200, screen, { fromLeft: true, merge: 1 })!
+    const a = out.get('A')!
+    const b = out.get('B')!
+    expect(a.x + a.w).toBeCloseTo(600) // right edge fixed
+    expect(a.w).toBeCloseTo(300)
+    expect(a.x).toBeCloseTo(300)
+    expect(b.x).toBeCloseTo(0) // B's left edge fixed
+    expect(b.x + b.w).toBeCloseTo(a.x + 1) // B's right merges 1px into A's left
+  })
+
+  it('grows A upward (bottom edge fixed) and pushes a top-neighbour up', () => {
+    const rects = [pr('A', 0, 400, 200, 200), pr('B', 0, 0, 200, 400)]
+    const out = cascadeResizeEdge(rects, 'A', 200, 300, screen, { fromTop: true, merge: 1 })!
+    const a = out.get('A')!
+    const b = out.get('B')!
+    expect(a.y + a.h).toBeCloseTo(600) // bottom edge fixed
+    expect(a.h).toBeCloseTo(300)
+    expect(a.y).toBeCloseTo(300)
+    expect(b.y).toBeCloseTo(0) // B's top edge fixed
+    expect(b.y + b.h).toBeCloseTo(a.y + 1) // 1px merged seam
   })
 })
 
