@@ -230,9 +230,36 @@ function createDashboard(name: string): Dashboard {
   return { id: uid(), name, widgets: [] }
 }
 
-function createWorkspace(name: string): Workspace {
-  const first = createDashboard('Screen 1')
-  return { id: uid(), name, dashboards: [first], activeDashboardId: first.id }
+/** Out-of-the-box layout for a first visit (no saved localStorage). */
+export const DEFAULT_WORKSPACE_COUNT = 2
+export const DEFAULT_SCREEN_COUNT = 3
+
+function createScreens(count: number): Dashboard[] {
+  return Array.from({ length: count }, (_, i) => createDashboard(`Screen ${i + 1}`))
+}
+
+function createWorkspace(name: string, screenCount = 1): Workspace {
+  const dashboards = createScreens(screenCount)
+  return { id: uid(), name, dashboards, activeDashboardId: dashboards[0]!.id }
+}
+
+/** True when the workspace tree is still the untouched first-run default: two
+ *  workspaces, three empty screens in the first, one empty screen in the second. */
+export function isDefaultLayout(workspaces: Workspace[]): boolean {
+  if (workspaces.length !== DEFAULT_WORKSPACE_COUNT) return false
+  const expectedScreens = [DEFAULT_SCREEN_COUNT, 1]
+  for (let wi = 0; wi < workspaces.length; wi++) {
+    const ws = workspaces[wi]!
+    if (ws.name !== `Workspace ${wi + 1}`) return false
+    if (ws.dashboards.length !== expectedScreens[wi]) return false
+    for (let si = 0; si < ws.dashboards.length; si++) {
+      const d = ws.dashboards[si]!
+      if (d.name !== `Screen ${si + 1}`) return false
+      if (d.widgets.length !== 0) return false
+      if (d.groups?.length) return false
+    }
+  }
+  return true
 }
 
 // Bump when the persisted shape changes structurally and add a migrate() step
@@ -244,6 +271,14 @@ export interface PersistedState {
   schemaVersion?: number
   workspaces: Workspace[]
   activeWorkspaceId: string
+}
+
+export function createDefaultState(): PersistedState {
+  const workspaces = [
+    createWorkspace('Workspace 1', DEFAULT_SCREEN_COUNT),
+    createWorkspace('Workspace 2')
+  ]
+  return { schemaVersion: SCHEMA_VERSION, workspaces, activeWorkspaceId: workspaces[0]!.id }
 }
 
 /**
@@ -313,8 +348,7 @@ function load(): PersistedState {
       console.warn('[nexow] legacy dashboard layout was unreadable; falling back to a fresh layout', err)
     }
   }
-  const ws = createWorkspace('Workspace 1')
-  return { schemaVersion: SCHEMA_VERSION, workspaces: [ws], activeWorkspaceId: ws.id }
+  return createDefaultState()
 }
 
 export function useDashboards() {

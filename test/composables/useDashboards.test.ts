@@ -14,7 +14,7 @@ vi.mock('~/widgets/db', () => ({
   restoreWidgetFromRecycle: vi.fn(async () => {})
 }))
 
-import { useDashboards, normalize, migrate, SCHEMA_VERSION, type PersistedState } from '~/composables/widgets/useDashboards'
+import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, type PersistedState } from '~/composables/widgets/useDashboards'
 
 // useState is module-global within this file, so tests assert deltas / target a
 // freshly-added screen rather than relying on a pristine global store.
@@ -356,6 +356,24 @@ describe('useDashboards — workspaces', () => {
 })
 
 describe('useDashboards — normalize / migrate (#26, #46, #61)', () => {
+  it('createDefaultState boots two workspaces and three screens in the first', () => {
+    const state = createDefaultState()
+    expect(state.workspaces).toHaveLength(2)
+    expect(state.workspaces[0]!.name).toBe('Workspace 1')
+    expect(state.workspaces[1]!.name).toBe('Workspace 2')
+    expect(state.workspaces[0]!.dashboards.map((d) => d.name)).toEqual(['Screen 1', 'Screen 2', 'Screen 3'])
+    expect(state.workspaces[1]!.dashboards.map((d) => d.name)).toEqual(['Screen 1'])
+    expect(state.activeWorkspaceId).toBe(state.workspaces[0]!.id)
+    expect(isDefaultLayout(state.workspaces)).toBe(true)
+  })
+
+  it('isDefaultLayout rejects renamed screens or placed widgets', () => {
+    const state = createDefaultState()
+    expect(isDefaultLayout(state.workspaces)).toBe(true)
+    state.workspaces[0]!.dashboards[0]!.name = 'Overview'
+    expect(isDefaultLayout(state.workspaces)).toBe(false)
+  })
+
   it('migrate stamps the current schemaVersion', () => {
     const out = migrate({ workspaces: [], activeWorkspaceId: 'x' })
     expect(out.schemaVersion).toBe(SCHEMA_VERSION)
