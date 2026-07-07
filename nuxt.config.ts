@@ -84,10 +84,13 @@ export default defineNuxtConfig({
       }
     }
   },
-  // Client-rendered SPA (all UI state lives in the browser), but Nitro server
-  // routes still run — used to proxy AI codegen so the Anthropic key stays
-  // server-side. Deployment therefore needs a Node/serverless host.
-  ssr: false,
+  // Universal rendering is enabled so public username pages (`/<username>`) ship
+  // real HTML for SEO/GEO. The dashboard itself remains a client-rendered app via
+  // routeRules below because its workspace state is browser-local and highly interactive.
+  ssr: true,
+  routeRules: {
+    '/': { ssr: false }
+  },
   // Disable server source maps in dev: nitropack's WASM-based `source-map`
   // parser (via youch-core) traps with "unreachable" while symbolicating
   // server error frames, flooding the terminal and burying the real error.
