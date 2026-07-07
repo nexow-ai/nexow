@@ -12,6 +12,7 @@ const { connectorsOpen } = useConnectorsPanel()
 const { libraryOpen } = useWidgetLibrary()
 const { botsOpen } = useBotsPanel()
 const { accountOpen } = useAccount()
+const auth = useAuth()
 const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
@@ -214,7 +215,13 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
               : 'text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <UIcon :name="p.icon" class="size-4 shrink-0" />
+            <div class="relative shrink-0">
+              <UIcon :name="p.icon" class="size-4" />
+              <span
+                v-if="p.id === 'account' && auth.isAuthenticated.value"
+                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success"
+              />
+            </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
@@ -227,16 +234,22 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
     <!-- Inline: the visible panel toggles. -->
     <template v-else-if="panels.length">
       <UTooltip v-for="p in panels" :key="p.id" :text="p.label" :kbds="p.kbds">
-        <UButton
-          :icon="p.icon"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          square
-          :aria-label="p.label"
-          :class="p.isOpen() ? 'bg-elevated' : ''"
-          @click="p.toggle()"
-        />
+        <div class="relative">
+          <UButton
+            :icon="p.icon"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            square
+            :aria-label="p.label"
+            :class="p.isOpen() ? 'bg-elevated' : ''"
+            @click="p.toggle()"
+          />
+          <span
+            v-if="p.id === 'account' && auth.isAuthenticated.value"
+            class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+          />
+        </div>
       </UTooltip>
     </template>
 
@@ -266,7 +279,13 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
               : 'text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <UIcon :name="p.icon" class="size-4 shrink-0" />
+            <div class="relative shrink-0">
+              <UIcon :name="p.icon" class="size-4" />
+              <span
+                v-if="p.id === 'account' && auth.isAuthenticated.value"
+                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success"
+              />
+            </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
