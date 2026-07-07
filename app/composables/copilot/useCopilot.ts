@@ -84,6 +84,53 @@ export function useCopilot() {
     pending.value = []
   }
 
+  function readFile(file: File, as: 'dataURL' | 'text'): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result ?? ''))
+      reader.onerror = () => reject(reader.error ?? new Error('Read failed'))
+      if (as === 'dataURL') reader.readAsDataURL(file)
+      else reader.readAsText(file)
+    })
+  }
+
+  /** Stage files chosen from the composer's attach button (images + JSON/CSV/text). */
+  async function attachFiles(files: FileList | File[]) {
+    for (const file of Array.from(files)) {
+      try {
+        const isImage = file.type.startsWith('image/')
+        const url = await readFile(file, 'dataURL')
+        if (isImage) {
+          addAttachment({
+            id: uid(),
+            kind: 'image',
+            name: file.name,
+            mediaType: file.type || 'image/png',
+            url,
+            size: file.size,
+            source: t('copilot.upload')
+          })
+        }
+        else {
+          const text = await readFile(file, 'text')
+          addAttachment({
+            id: uid(),
+            kind: 'data',
+            name: file.name,
+            mediaType: file.type || 'text/plain',
+            url,
+            text,
+            size: file.size,
+            source: t('copilot.upload')
+          })
+        }
+      }
+      catch {
+        notify({ level: 'error', title: t('copilot.attachError', { name: file.name }) })
+      }
+    }
+  }
+
   function scheduleReply() {
     if (replyTimer) clearTimeout(replyTimer)
     status.value = 'submitted'
@@ -200,6 +247,7 @@ export function useCopilot() {
     addAttachment,
     removeAttachment,
     clearPending,
+    attachFiles,
     send,
     stop,
     regenerate,
