@@ -24,6 +24,7 @@ const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
   library: 320,
+  bots: 320,
   account: 320,
   community: 320,
   settings: 320
@@ -35,6 +36,7 @@ let _widthInitialized = false
 export function usePanelBehavior() {
   const { connectorsOpen } = useConnectorsPanel()
   const { libraryOpen } = useWidgetLibrary()
+  const { botsOpen } = useBotsPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
@@ -43,6 +45,7 @@ export function usePanelBehavior() {
   const openById: Record<string, Ref<boolean>> = {
     connectors: connectorsOpen,
     library: libraryOpen,
+    bots: botsOpen,
     account: accountOpen,
     community: communityOpen,
     settings: settingsOpen

@@ -19,6 +19,10 @@ export interface PanelActionDef {
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
   { id: 'library', labelKey: 'library', icon: 'i-lucide-library' },
+  // Bots sits right after Library, but is only surfaced to authenticated users
+  // (see HeaderPanels' availability gate). Kept in the catalogue so width,
+  // switcher coordination, and visibility persistence work like any other panel.
+  { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
   { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }

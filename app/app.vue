@@ -64,6 +64,7 @@ const { panelOverlay } = usePanelBehavior()
           <div :class="panelOverlay ? 'absolute inset-y-0 right-0 z-40 flex' : 'contents'">
             <SidebarConnectorsPanel />
             <LibraryPanel />
+            <BotsPanel />
             <SidebarAccountPanel />
             <SidebarCommunityPanel />
             <SettingsPanel />

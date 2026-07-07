@@ -2,6 +2,7 @@
 const PANEL_TOGGLES = new Set([
   'toggle-connectors',
   'toggle-library',
+  'toggle-bots',
   'toggle-account',
   'toggle-community',
   'toggle-settings'
@@ -21,9 +22,11 @@ export function useAppShortcuts() {
   } = useDashboards()
   const { connectorsOpen } = useConnectorsPanel()
   const { libraryOpen } = useWidgetLibrary()
+  const { botsOpen } = useBotsPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
+  const auth = useAuth()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
   const { toggleMode } = useAppearance()
   const { getCombo, recording, setCombo } = useShortcutConfig()
@@ -54,6 +57,8 @@ export function useAppShortcuts() {
     },
     'toggle-connectors': () => { connectorsOpen.value = !connectorsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
+    // Bots is logged-in only — the shortcut is a no-op while signed out.
+    'toggle-bots': () => { if (auth.isAuthenticated.value) botsOpen.value = !botsOpen.value },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
@@ -92,7 +97,7 @@ export function useAppShortcuts() {
     // shortcut still closes/switches panels). Escape and digits are left for the
     // panel's own handling.
     const panelOpen =
-      connectorsOpen.value || libraryOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+      connectorsOpen.value || libraryOpen.value || botsOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
 
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)
