@@ -50,7 +50,7 @@ onBeforeUnmount(stop)
   >
     <UIcon
       name="i-lucide-grip-vertical"
-      class="size-3.5 -translate-x-0.5 transition-colors"
+      class="size-3.5 -translate-x-1 transition-colors"
       :class="dragging ? 'text-default' : 'text-dimmed group-hover:text-muted'"
     />
   </div>
