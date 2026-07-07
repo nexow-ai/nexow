@@ -1,11 +1,17 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
-  size?: 'sm' | 'md'
+  size?: 'sm' | 'md' | 'lg'
 }>(), {
   size: 'sm'
 })
 
-const sizeClass = computed(() => (props.size === 'md' ? 'size-7' : 'size-4'))
+const sizeClass = computed(() => {
+  switch (props.size) {
+    case 'lg': return 'size-10'
+    case 'md': return 'size-7'
+    default: return 'size-4'
+  }
+})
 
 const maskLight: Record<string, string> = {
   WebkitMaskImage: 'url(/favicon-black.png)',

@@ -338,8 +338,9 @@ onBeforeUnmount(() => {
         <!-- Hero — swaps with the step. -->
         <Transition name="hero" mode="out-in">
           <div :key="step" class="hero" aria-hidden="true">
-            <span class="tile">
-              <UIcon :name="visual.icon" class="size-7" />
+            <span class="tile" :class="{ 'tile--brand': step === 'email' }">
+              <UiNexowMarkIcon v-if="step === 'email'" size="lg" />
+              <UIcon v-else :name="visual.icon" class="size-7" />
             </span>
             <h3 class="hero-title">{{ title }}</h3>
             <p class="hero-desc">{{ description }}</p>
@@ -614,6 +615,17 @@ onBeforeUnmount(() => {
 }
 .tile :deep(svg) {
   filter: drop-shadow(0 0 8px color-mix(in oklch, var(--a) 55%, transparent));
+}
+.tile--brand {
+  color: inherit;
+  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
+  border-color: color-mix(in oklch, var(--ui-border) 82%, transparent);
+  box-shadow:
+    0 10px 24px -16px color-mix(in oklch, var(--a) 45%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 18%, transparent);
+}
+.tile--brand :deep(svg) {
+  filter: none;
 }
 
 .hero-title {

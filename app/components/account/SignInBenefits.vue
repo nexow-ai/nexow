@@ -21,8 +21,8 @@ const { openAuth } = useAuthModal()
       <span class="hero-glow hero-glow--cyan" />
       <span class="hero-glow hero-glow--violet" />
       <div class="relative flex flex-col items-center gap-2">
-        <span class="hero-chip flex size-12 items-center justify-center rounded-2xl text-white">
-          <UIcon name="i-lucide-sparkles" class="size-6" />
+        <span class="hero-chip flex size-12 items-center justify-center rounded-2xl">
+          <UiNexowMarkIcon size="lg" />
         </span>
         <div class="space-y-1">
           <h3 class="text-base font-semibold tracking-tight text-highlighted">{{ $t('account.benefits.title') }}</h3>
@@ -118,10 +118,11 @@ const { openAuth } = useAuthModal()
   background: #a855f7;
 }
 .hero-chip {
-  background: linear-gradient(135deg, #22d3ee, #3b82f6 55%, #a855f7);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-border) 82%, transparent);
   box-shadow:
-    0 14px 30px -14px color-mix(in oklch, var(--ui-primary) 85%, transparent),
-    inset 0 1px 0 color-mix(in oklch, white 32%, transparent);
+    0 10px 24px -16px color-mix(in oklch, var(--ui-primary) 45%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 18%, transparent);
 }
 /* Accent tile — translucent tint over the card so it reads on light and dark. */
 .tile-ico {
