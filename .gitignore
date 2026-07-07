@@ -52,7 +52,7 @@ Desktop.ini
 
 # AI assistant local state
 .claude
-.cursor/mcp.json
+.cursor
 
 # Local env & secrets
 .env
@@ -66,3 +66,6 @@ pnpm-lock.yaml
 pnpm-workspace.yaml
 package-lock.json
 yarn.lock
+
+.tmp
+supabase/.temp
