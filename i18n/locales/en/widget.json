@@ -20,6 +20,8 @@
     "resetZoom": "Reset zoom ({pct}%)",
     "downloadImage": "Download image",
     "downloadImageError": "Couldn't create the image",
+    "sendImageToCopilot": "Send image to Copilot",
+    "sendDataToCopilot": "Send data to Copilot",
     "showWidget": "Show widget",
     "showWidgets": "Show widgets",
     "showAllWidgets": "Show all widgets",

@@ -1,0 +1,27 @@
+{
+  "copilot": {
+    "title": "Copilot",
+    "soon": "Soon",
+    "close": "Close",
+    "clearChat": "Clear chat",
+    "placeholder": "Ask the Copilot anything…",
+    "attach": "Attach image or data",
+    "comingSoon": "🚧 Coming soon — the Copilot is still being built. Soon you'll be able to chat about your widgets, drop in screenshots and data, and get answers here.",
+    "emptyTitle": "Meet Copilot",
+    "emptyBody": "Your AI assistant for the dashboard. Attach a widget screenshot or its data and ask away.",
+    "example1": "Explain this chart",
+    "example2": "Summarize this data",
+    "example3": "What should I watch next?",
+    "copy": "Copy",
+    "copied": "Copied to clipboard",
+    "copyError": "Couldn't copy",
+    "removeAttachment": "Remove attachment",
+    "togglePreview": "Toggle preview",
+    "attachedImage": "Added a screenshot of {name}",
+    "attachedData": "Added data from {name}",
+    "attachError": "Couldn't attach {name}",
+    "sendError": "Couldn't send to Copilot",
+    "upload": "Upload",
+    "widget": "widget"
+  }
+}

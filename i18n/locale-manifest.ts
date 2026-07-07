@@ -5,6 +5,7 @@ export const LOCALE_NAMESPACES = [
   'settings',
   'library',
   'bots',
+  'copilot',
   'links',
   'widget',
   'connections',
