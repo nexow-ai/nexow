@@ -130,7 +130,7 @@ async function test() {
           disabled
           class="flex items-start gap-2 rounded-md border border-dashed border-default px-2 py-1.5 text-left opacity-60"
         >
-          <UIcon name="i-lucide-circle" class="mt-0.5 size-4 shrink-0 text-dimmed" />
+          <UiNexowMarkIcon class="mt-0.5" />
           <span class="flex flex-col">
             <span class="text-sm text-muted">{{ $t('settings.general.ai.modePlatform') }}</span>
             <span class="text-xs text-dimmed">{{ $t('settings.general.ai.modePlatformSoon') }}</span>
