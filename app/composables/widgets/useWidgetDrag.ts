@@ -36,6 +36,10 @@ export function useWidgetDrag(opts: {
   canvasH: () => number
   siblings: () => Widget[]
   blocked: () => boolean // = isLocked || maximized
+  // When true, a grow-right / grow-down resize is routed through the cascade
+  // engine (onResize) so neighbours are pushed; otherwise every resize clamps
+  // at neighbours. Defaults to on when omitted.
+  pushNeighbors?: () => boolean
   px: () => { x: number; y: number; w: number; h: number }
   onUpdate: (patch: Partial<Widget>) => void
   onResize: (size: { w: number; h: number }) => void
@@ -108,6 +112,20 @@ export function useWidgetDrag(opts: {
     const cw = opts.canvasW()
     const ch = opts.canvasH()
     if (!cw || !ch) return
+
+    // With neighbour-pushing on, grow-right / grow-down edges go through the
+    // cascade engine (onResize) so adjacent widgets are pushed — the original
+    // behaviour. Left/top edges move the top-left corner, which the cascade can't
+    // push, so they always use the clamp path below.
+    const canCascade =
+      pending.edge === 'right' || pending.edge === 'bottom' || pending.edge === 'bottom-right'
+    if (opts.pushNeighbors?.() && canCascade) {
+      const w = pending.edge === 'bottom' ? origW : origW + pending.dx
+      const h = pending.edge === 'right' ? origH : origH + pending.dy
+      opts.onResize({ w, h })
+      return
+    }
+
     const next = resolveResizeRect(pending.edge, pending.dx, pending.dy, otherRects(), cw, ch)
     const patch: Partial<Widget> = {}
     if (Math.abs(next.x - origX) > 0.01) patch.fx = next.x / cw

@@ -13,6 +13,7 @@ import { widgetTheme } from '~/widgets/theme'
 const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
   userThemes, applyUserTheme, deleteUserTheme } = useAppearance()
 const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked } = usePanelBehavior()
+const { resizeNeighbors } = useWidgetBehavior()
 const { t } = useI18n()
 
 const modeItems = computed(() => [
@@ -421,6 +422,19 @@ function customized(section: ResettableSection): boolean {
         @update:model-value="prefs.minWidgetWidth = $event as keyof typeof MIN_WIDGET_WIDTHS; touched()"
       />
       <p class="px-1 pt-1.5 text-xs text-dimmed">{{ $t('settings.appearance.minWidthHint') }}</p>
+    </SettingsAppearanceSection>
+
+    <!-- Canvas (widget interaction behavior) -->
+    <SettingsAppearanceSection :title="$t('settings.appearance.canvas.title')" icon="i-lucide-layout-dashboard">
+      <div class="flex flex-col gap-2 px-1">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ $t('settings.appearance.canvas.resizeNeighbors') }}</span>
+            <p class="text-xs text-dimmed">{{ $t('settings.appearance.canvas.resizeNeighborsHint') }}</p>
+          </div>
+          <USwitch v-model="resizeNeighbors" size="sm" class="mt-0.5 shrink-0" />
+        </div>
+      </div>
     </SettingsAppearanceSection>
 
     <!-- Panels (behavior: one-at-a-time / overlay / resizable) -->

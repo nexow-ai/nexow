@@ -52,6 +52,9 @@ const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
 // any custom rebinding done in the settings panel.
 const { kbdsFor } = useShortcutConfig()
 
+// User pref: resizing a widget pushes adjacent widgets (default on).
+const { resizeNeighbors } = useWidgetBehavior()
+
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
@@ -62,6 +65,7 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   canvasH: () => canvas.size.value.h,
   siblings: () => canvas.topLevelItems.value,
   locked: () => isLocked.value,
+  pushNeighbors: () => resizeNeighbors.value,
   reflow: () => canvas.reflow.value,
   reflowRect: () => canvas.reflowRects.value.get(props.widget.id) ?? null,
   onUpdate: (patch) => emit('update', patch),

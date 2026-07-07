@@ -27,6 +27,11 @@
         "resizable": "Resizable panels",
         "resizableHint": "Drag a panel's edge to change its width."
       },
+      "canvas": {
+        "title": "Canvas",
+        "resizeNeighbors": "Resize widget neighbors",
+        "resizeNeighborsHint": "Resizing a widget pushes adjacent widgets instead of stopping at them."
+      },
       "mode": "Mode",
       "theme": "Theme",
       "light": "Light",

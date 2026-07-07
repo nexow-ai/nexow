@@ -27,6 +27,11 @@
         "resizable": "Paneles redimensionables",
         "resizableHint": "Arrastra el borde de un panel para cambiar su ancho."
       },
+      "canvas": {
+        "title": "Lienzo",
+        "resizeNeighbors": "Redimensionar widgets vecinos",
+        "resizeNeighborsHint": "Al redimensionar un widget, empuja los widgets adyacentes en lugar de detenerse en ellos."
+      },
       "mode": "Modo",
       "theme": "Tema",
       "light": "Claro",

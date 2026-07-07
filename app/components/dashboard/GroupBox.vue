@@ -49,6 +49,9 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // Shared canvas-box scaffolding (see useCanvasBox): the group is just another
 // canvas-level rectangle that cascades against free widgets + groups. Unlike
 // WidgetBox, the group commits its geometry changes straight to the store.
+// User pref: resizing a box pushes adjacent widgets/groups (default on).
+const { resizeNeighbors } = useWidgetBehavior()
+
 const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
@@ -56,6 +59,7 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   canvasH: () => canvas.size.value.h,
   siblings: () => canvas.topLevelItems.value,
   locked: () => isLocked.value,
+  pushNeighbors: () => resizeNeighbors.value,
   reflow: () => canvas.reflow.value,
   reflowRect: () => canvas.reflowRects.value.get(props.group.id) ?? null,
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
