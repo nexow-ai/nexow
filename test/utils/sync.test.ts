@@ -4,6 +4,7 @@ import type { BackupBundle } from '~/backup'
 import {
   bundleChecksum,
   bundleHasContent,
+  bundleHasSyncableState,
   pushSnapshot,
   pullSnapshot,
   type SyncMeta
@@ -72,6 +73,22 @@ describe('bundleHasContent', () => {
   it('is true when there are widgets or connections', () => {
     expect(bundleHasContent(emptyBundle({ widgets: { ...emptyBundle().widgets, widgets: [{ widgetId: 'w' } as never] } }))).toBe(true)
     expect(bundleHasContent(emptyBundle({ connections: [{ id: 'c' } as never] }))).toBe(true)
+  })
+})
+
+describe('bundleHasSyncableState', () => {
+  it('is false for a fully empty bundle (no content, no settings)', () => {
+    expect(bundleHasSyncableState(emptyBundle())).toBe(false)
+  })
+  it('is true for settings-only state that bundleHasContent ignores', () => {
+    const settingsOnly = emptyBundle({ local: { 'nexow-appearance': '{}' } })
+    expect(bundleHasContent(settingsOnly)).toBe(false)
+    expect(bundleHasSyncableState(settingsOnly)).toBe(true)
+  })
+  it('is true whenever there is real content', () => {
+    expect(
+      bundleHasSyncableState(emptyBundle({ widgets: { ...emptyBundle().widgets, widgets: [{ widgetId: 'w' } as never] } }))
+    ).toBe(true)
   })
 })
 

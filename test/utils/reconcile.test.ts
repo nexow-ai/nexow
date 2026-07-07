@@ -18,8 +18,11 @@ function meta(overrides: Partial<SyncMeta> = {}): SyncMeta {
 }
 
 function decide(overrides: Partial<ReconcileInput>) {
+  // localHasSyncableState defaults to mirror localHasContent (real content is always
+  // syncable state); the settings-only cases below set it explicitly.
   return decideReconcile({
     localHasContent: false,
+    localHasSyncableState: overrides.localHasContent ?? false,
     localChecksum: 'local-sum',
     localRevision: 0,
     meta: null,
@@ -33,6 +36,17 @@ describe('decideReconcile — empty cloud', () => {
   })
   it('does nothing when both local and cloud are empty', () => {
     expect(decide({ meta: null, localHasContent: false })).toBe('idle')
+  })
+  it('seeds settings-only state (no widgets) so appearance/language sync', () => {
+    // The gap fix: a device that customized settings but made no widget still seeds.
+    expect(
+      decide({ meta: null, localHasContent: false, localHasSyncableState: true })
+    ).toBe('establish')
+  })
+  it('still idles when there is truly nothing to seed (not even settings)', () => {
+    expect(
+      decide({ meta: null, localHasContent: false, localHasSyncableState: false })
+    ).toBe('idle')
   })
   it('treats revision 0 / missing storage_path as an empty cloud', () => {
     expect(decide({ meta: meta({ revision: 0 }), localHasContent: true })).toBe('establish')
