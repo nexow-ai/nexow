@@ -24,7 +24,7 @@ function secretMaterial(): string {
   } catch {
     // useRuntimeConfig is unavailable outside a Nitro/Nuxt context (e.g. node tests)
   }
-  return fromConfig || process.env.NEXOW_SECRETS_KEY || ''
+  return fromConfig || process.env.NUXT_SECRETS_KEY || ''
 }
 
 /** Whether cloud credential storage is available (the env key is set). Routes gate

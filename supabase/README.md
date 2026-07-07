@@ -41,8 +41,8 @@ supabase db push        # applies supabase/migrations/*.sql in order
 
 See `.env.example`. In short:
 
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` — public, inlined into the client at
+- `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_KEY` — public, inlined into the client at
   build time (must be present in dev **and** the build/CI env).
-- `SUPABASE_SECRET_KEY` — server-only (email lookup). In dev it comes from `.env`;
+- `NUXT_SUPABASE_SECRET_KEY` — server-only (email lookup). In dev it comes from `.env`;
   on Cloudflare Workers set it as a runtime secret instead:
   `wrangler secret put NUXT_SUPABASE_SECRET_KEY`.

@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 
 beforeAll(() => {
-  process.env.NEXOW_SECRETS_KEY = 'test-secret-material-please-change'
+  process.env.NUXT_SECRETS_KEY = 'test-secret-material-please-change'
 })
 
 const load = async () => await import('~~/server/utils/secretBox')
