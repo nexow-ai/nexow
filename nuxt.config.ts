@@ -23,8 +23,8 @@ export default defineNuxtConfig({
         const sb = (nuxt.options.runtimeConfig.public as Record<string, { url?: string, key?: string }>).supabase
         if (!sb?.url || !sb?.key) {
           throw new Error(
-            '[nexow] Supabase client config is empty at build time. Set SUPABASE_URL and '
-            + 'SUPABASE_PUBLISHABLE_KEY in the BUILD environment (Cloudflare/CI vars too) — '
+            '[nexow] Supabase client config is empty at build time. Set NUXT_PUBLIC_SUPABASE_URL and '
+            + 'NUXT_PUBLIC_SUPABASE_KEY in the BUILD environment (Cloudflare/CI vars too) — '
             + 'ssr:false inlines them into the client bundle. Without them the app '
             + 'white-screens on boot (@nuxtjs/supabase pre-plugin throws → aborts i18n + all plugins).'
           )
@@ -46,6 +46,12 @@ export default defineNuxtConfig({
   imports: {
     dirs: ['~/composables/**']
   },
+  // Exclude editor/tooling atomic-save temp files (e.g. `useFoo.ts.tmp.<pid>.<hash>`)
+  // from Nuxt's scanning + dev watcher. These appear and vanish mid-write; when
+  // unimport's export scan races one it throws ENOENT and leaves the auto-import
+  // registry incomplete, which surfaces as intermittent "useX is not defined"
+  // runtime errors (e.g. useDashboards / useColorMode) until a full restart.
+  ignore: ['**/*.tmp', '**/*.tmp.*'],
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
   // files live in i18n/locales/{code}/*.json (one file per namespace); v10
   // lazy-loads the active locale on startup and others on switch. Language
@@ -65,10 +71,9 @@ export default defineNuxtConfig({
     }
   },
   // Supabase powers accounts / auth / profiles and cloud sync. The module
-  // auto-reads SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY (client, inlined at build
-  // since ssr:false) and SUPABASE_SECRET_KEY (server-only service role; on Workers
-  // override at runtime with the NUXT_SUPABASE_SECRET_KEY secret). We set only what
-  // differs from defaults:
+  // auto-reads NUXT_PUBLIC_SUPABASE_URL + NUXT_PUBLIC_SUPABASE_KEY (client, inlined
+  // at build since ssr:false) and NUXT_SUPABASE_SECRET_KEY (server-only service
+  // role). We set only what differs from defaults:
   //  - redirect:false — this app is a single canvas page (no pages router / no
   //    <NuxtPage>), so the module's global auth-redirect middleware + /confirm page
   //    aren't used. OAuth + email links land on '/?code=…' and the browser client
@@ -157,6 +162,9 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Override with NUXT_ANTHROPIC_API_KEY in the environment.
     anthropicApiKey: '',
+    // Optional shared-secret gate on platform codegen routes (server/middleware/0.guard.ts).
+    // Override with NUXT_CODEGEN_SECRET. When empty, the gate is disabled.
+    codegenSecret: '',
     // AES key material for the Tier-2 broker-credential vault (server/utils/secretBox).
     // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
     // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
