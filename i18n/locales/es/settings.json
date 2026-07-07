@@ -49,6 +49,8 @@
       "densityTitle": "Densidad",
       "logoTitle": "Logotipo",
       "internalWidgets": "Widgets internos",
+      "minWidthTitle": "Ancho mínimo de widget",
+      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente.",
       "nameToSave": "Nombre para guardar este tema (opcional)",
       "copied": "Copiado",
       "copyJson": "Copiar JSON",
@@ -76,6 +78,9 @@
         "full": "Completo",
         "short": "Icono",
         "none": "Ninguno"
+      },
+      "minWidth": {
+        "off": "Desactivado"
       },
       "surfaces": {
         "title": "Superficies",

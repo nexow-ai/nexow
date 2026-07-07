@@ -3,7 +3,7 @@
 // changes preview live; flip the Mode control to edit the other theme. All state
 // + the apply layer live in useAppearance; this file is pure presentation.
 import {
-  useAppearance, defaultAppearance, PALETTES, NEUTRALS, RADII, WIDGET_RADII, DENSITIES, LOGOS,
+  useAppearance, defaultAppearance, PALETTES, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
   type Surfaces, type TextColors, type WidgetColors, type ResettableSection
 } from '~/composables/settings/useAppearance'
@@ -25,6 +25,9 @@ const widgetRadiusItems = (Object.keys(WIDGET_RADII) as (keyof typeof WIDGET_RAD
 const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DENSITIES)[]).map(value => ({
   value, label: t(`settings.appearance.density.${value}`)
 })))
+// Off is translated; the widths show their raw pixel value (like the radius rows).
+const minWidgetWidthItems = computed(() => (Object.entries(MIN_WIDGET_WIDTHS) as [keyof typeof MIN_WIDGET_WIDTHS, number][])
+  .map(([value, px]) => ({ value, label: px === 0 ? t('settings.appearance.minWidth.off') : String(px) })))
 const logoItems = computed(() => (Object.keys(LOGOS) as (keyof typeof LOGOS)[]).map(value => ({ value, label: t(`settings.appearance.logo.${value}`) })))
 // `font` carries the family stack so each option can render in its own typeface.
 const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
@@ -117,6 +120,7 @@ function customized(section: ResettableSection): boolean {
   const k = activeKey.value
   switch (section) {
     case 'radius': return p.radius !== d.radius || p.widgetRadius !== d.widgetRadius
+    case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
     case 'density': return p.density !== d.density
     case 'logo': return p.logo !== d.logo
     case 'fonts': return JSON.stringify(p.fonts) !== JSON.stringify(d.fonts)
@@ -308,6 +312,16 @@ function customized(section: ResettableSection): boolean {
           </div>
         </div>
       </div>
+    </SettingsAppearanceSection>
+
+    <!-- Minimum widget width (small-screen reflow) -->
+    <SettingsAppearanceSection :title="$t('settings.appearance.minWidthTitle')" :customized="customized('minWidgetWidth')" @reset="resetSection('minWidgetWidth')">
+      <UiSegmentedControl
+        :model-value="prefs.minWidgetWidth"
+        :items="minWidgetWidthItems"
+        @update:model-value="prefs.minWidgetWidth = $event as keyof typeof MIN_WIDGET_WIDTHS; touched()"
+      />
+      <p class="px-1 pt-1.5 text-xs text-dimmed">{{ $t('settings.appearance.minWidthHint') }}</p>
     </SettingsAppearanceSection>
 
     <!-- Density -->
