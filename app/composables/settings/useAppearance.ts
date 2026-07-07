@@ -78,9 +78,8 @@ export const DENSITIES = {
 } as const
 export type DensityKey = keyof typeof DENSITIES
 
-// Header brand: the full wordmark (logo-black/white.png), the square icon
-// (favicon.png), or no logo at all.
-export const LOGOS = { full: 'Full', short: 'Icon', none: 'None' } as const
+// Header brand: the square icon (favicon.png) or no logo at all.
+export const LOGOS = { short: 'Icon', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
 
 // Font families are declared as `--font-*` theme tokens in main.css so @nuxt/fonts
@@ -168,7 +167,7 @@ export function defaultAppearance(): AppearancePrefs {
     widgetRadius: 'lg',
     minWidgetWidth: 'md',
     density: 'comfortable',
-    logo: 'full',
+    logo: 'short',
     fonts: { sans: 'default', mono: 'default' },
     activePreset: null
   }
@@ -252,6 +251,8 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
   const o = isObj(input) ? input : {}
   const themes = isObj(o.themes) ? o.themes : {}
   const fonts = isObj(o.fonts) ? o.fonts : {}
+  const rawLogo = typeof o.logo === 'string' ? o.logo : d.logo
+  const logo = rawLogo === 'full' ? 'short' : inEnum<LogoMode>(rawLogo, LOGOS, d.logo)
   return {
     version: 1,
     mode: (MODES as readonly string[]).includes(String(o.mode)) ? (o.mode as AppearancePrefs['mode']) : d.mode,
@@ -260,7 +261,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     widgetRadius: inEnum<WidgetRadiusKey>(o.widgetRadius, WIDGET_RADII, d.widgetRadius),
     minWidgetWidth: inEnum<MinWidgetWidthKey>(o.minWidgetWidth, MIN_WIDGET_WIDTHS, d.minWidgetWidth),
     density: inEnum<DensityKey>(o.density, DENSITIES, d.density),
-    logo: inEnum<LogoMode>(o.logo, LOGOS, d.logo),
+    logo,
     fonts: {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)

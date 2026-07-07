@@ -119,22 +119,10 @@ function confirmClear() {
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
   >
-    <!-- 1. Brand — full wordmark / square icon / hidden. `brandMode` follows the
-         Appearance pref but downgrades full→icon while the header is compact. -->
+    <!-- 1. Brand — square icon / hidden (`brandMode` follows the Appearance pref). -->
     <template v-if="brandMode !== 'none'">
       <div ref="brandEl" class="flex shrink-0 items-center">
-        <UColorModeImage
-          v-if="brandMode === 'full'"
-          light="/logo-black.png"
-          dark="/logo-white.png"
-          alt="Nexow"
-          class="h-7 w-auto"
-          @load="reportChromeEls({})"
-        />
-        <UiNexowMarkIcon
-          v-else
-          size="md"
-        />
+        <UiNexowMarkIcon size="md" />
       </div>
     </template>
 
