@@ -29,7 +29,7 @@ export type Palette = (typeof PALETTES)[number]
 export const NEUTRALS = ['slate', 'gray', 'zinc', 'neutral', 'stone'] as const
 export type Neutral = (typeof NEUTRALS)[number]
 export const DEFAULT_NEUTRAL: Neutral = 'zinc'
-export const DEFAULT_ACCENT: Palette = 'cyan'
+export const DEFAULT_ACCENT: Palette = 'green'
 
 export const RADII = {
   none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.6rem', xl: '1rem'
@@ -81,6 +81,34 @@ export type DensityKey = keyof typeof DENSITIES
 // Header brand: the square icon (favicon.png) or no logo at all.
 export const LOGOS = { short: 'Icon', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
+
+// Boot splash progress indicator: circular ring around the favicon, or a bar below it.
+export const SPLASH_LOADERS = { rounded: 'rounded', horizontal: 'horizontal' } as const
+export type SplashLoaderKey = keyof typeof SPLASH_LOADERS
+
+/** Nullable overrides for the boot splash in each mode; null falls back to the
+ *  built-in black-on-white / white-on-zinc defaults. */
+export interface SplashLoaderThemeColors { fill: string | null, bg: string | null }
+export const SPLASH_LOADER_COLOR_DEFAULTS = {
+  light: { fill: '#000000', bg: '#ffffff' },
+  dark: { fill: '#ffffff', bg: '#18181b' }
+} as const
+
+function defaultSplashLoaderColors(): { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } {
+  return { light: { fill: null, bg: null }, dark: { fill: null, bg: null } }
+}
+
+export function resolveSplashLoaderColors(
+  colors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } | undefined,
+  mode: 'light' | 'dark'
+): { fill: string, bg: string } {
+  const fallback = SPLASH_LOADER_COLOR_DEFAULTS[mode]
+  const picked = colors?.[mode]
+  return {
+    fill: picked?.fill ?? fallback.fill,
+    bg: picked?.bg ?? fallback.bg
+  }
+}
 
 // Font families are declared as `--font-*` theme tokens in main.css so @nuxt/fonts
 // detects and loads them; here we map a key to the var (with a system fallback).
@@ -136,6 +164,8 @@ export interface AppearancePrefs {
   density: DensityKey
   logo: LogoMode
   fonts: { sans: string, mono: string }
+  splashLoader: SplashLoaderKey
+  splashLoaderColors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors }
   activePreset: string | null
 }
 
@@ -169,12 +199,14 @@ export function defaultAppearance(): AppearancePrefs {
     density: 'comfortable',
     logo: 'short',
     fonts: { sans: 'default', mono: 'default' },
+    splashLoader: 'rounded',
+    splashLoaderColors: defaultSplashLoaderColors(),
     activePreset: null
   }
 }
 
 /** These sections drive the per-section reset controls in the UI. */
-export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'minWidgetWidth' | 'density' | 'logo' | 'fonts' | 'widgets'
+export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'minWidgetWidth' | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'widgets'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -245,6 +277,17 @@ function sanitizeTheme(t: unknown): ThemeDef {
     widgets: sanitizeColors(o.widgets, ['up', 'down', 'grid', 'accent'] as const) as WidgetColors
   }
 }
+function sanitizeSplashLoaderColors(input: unknown): { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } {
+  const pick = (src: unknown, key: 'fill' | 'bg'): string | null => {
+    const o = isObj(src) ? src : {}
+    return isHex(o[key]) ? String(o[key]).trim() : null
+  }
+  const o = isObj(input) ? input : {}
+  return {
+    light: { fill: pick(o.light, 'fill'), bg: pick(o.light, 'bg') },
+    dark: { fill: pick(o.dark, 'fill'), bg: pick(o.dark, 'bg') }
+  }
+}
 const MODES = ['light', 'dark', 'system'] as const
 export function sanitizePrefs(input: unknown): AppearancePrefs {
   const d = defaultAppearance()
@@ -266,6 +309,8 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)
     },
+    splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
+    splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
   }
 }
@@ -484,6 +529,10 @@ export function useAppearance() {
       case 'minWidgetWidth': prefs.value.minWidgetWidth = d.minWidgetWidth; break
       case 'density': prefs.value.density = d.density; break
       case 'logo': prefs.value.logo = d.logo; break
+      case 'splashLoader':
+        prefs.value.splashLoader = d.splashLoader
+        prefs.value.splashLoaderColors = d.splashLoaderColors
+        break
       case 'fonts': prefs.value.fonts = d.fonts; break
       case 'accent': prefs.value.themes[k].accent = d.themes[k].accent; break
       case 'neutral':

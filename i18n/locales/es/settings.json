@@ -79,6 +79,14 @@
         "short": "Icono",
         "none": "Ninguno"
       },
+      "splashLoaderTitle": "Cargador",
+      "splashLoaderHint": "Se muestra mientras la app carga en la primera visita. El estilo y los colores surten efecto en la próxima recarga.",
+      "splashLoader": {
+        "rounded": "Circular",
+        "horizontal": "Horizontal",
+        "fill": "Progreso",
+        "background": "Fondo"
+      },
       "minWidth": {
         "off": "Desactivado"
       },

@@ -6,11 +6,20 @@
      The plugin app/plugins/splash.client.ts relocates this node to <body> before
      mount (so Vue's root wipe doesn't rip it out) and fades it once the app has
      actually rendered. Theme is driven purely by the `html.dark` class, which
-     color-mode sets before first paint, so there's no light/dark flash. -->
-<div id="nexow-splash" role="progressbar" aria-busy="true" aria-label="Loading Nexow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+     color-mode sets before first paint, so there's no light/dark flash.
+
+     Loader style and colors are read from `nexow-appearance` in localStorage so
+     the boot splash matches Settings → Appearance before Vue loads. -->
+<div id="nexow-splash" class="nexow-splash--rounded" role="progressbar" aria-busy="true" aria-label="Loading Nexow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
   <div class="nexow-splash__inner">
-    <img class="nexow-splash__mark nexow-splash__mark--light" src="/favicon-black.png" alt="" width="56" height="56">
-    <img class="nexow-splash__mark nexow-splash__mark--dark" src="/favicon.png" alt="" width="56" height="56">
+    <div class="nexow-splash__mark-wrap">
+      <svg class="nexow-splash__ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="nexow-splash__ring-track" cx="50" cy="50" r="46" />
+        <circle class="nexow-splash__ring-fill" cx="50" cy="50" r="46" />
+      </svg>
+      <img class="nexow-splash__mark nexow-splash__mark--light" src="/favicon-black.png" alt="" width="64" height="64">
+      <img class="nexow-splash__mark nexow-splash__mark--dark" src="/favicon.png" alt="" width="64" height="64">
+    </div>
     <div class="nexow-splash__bar"><div class="nexow-splash__bar-fill"></div></div>
     <div class="nexow-splash__percent" aria-hidden="true">0%</div>
   </div>
@@ -23,11 +32,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #ffffff;
+    background: var(--nexow-splash-bg, #ffffff);
     opacity: 1;
     transition: opacity 0.45s ease;
   }
-  html.dark #nexow-splash { background: #18181b; }
   #nexow-splash.nexow-splash--hide {
     opacity: 0;
     pointer-events: none;
@@ -39,16 +47,50 @@
     gap: 14px;
     transform: translateY(-4%);
   }
+  .nexow-splash__mark-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #nexow-splash.nexow-splash--rounded .nexow-splash__mark-wrap {
+    width: 100px;
+    height: 100px;
+  }
+  .nexow-splash__ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  #nexow-splash.nexow-splash--horizontal .nexow-splash__ring { display: none; }
+  .nexow-splash__ring-track,
+  .nexow-splash__ring-fill {
+    fill: none;
+    stroke-width: 3.5;
+    stroke-linecap: round;
+  }
+  .nexow-splash__ring-track {
+    stroke: rgba(24, 24, 27, 0.1);
+  }
+  html.dark .nexow-splash__ring-track { stroke: rgba(255, 255, 255, 0.12); }
+  .nexow-splash__ring-fill {
+    stroke: var(--nexow-splash-fill, #000000);
+    transition: stroke-dashoffset 0.28s ease-out;
+  }
   .nexow-splash__mark {
-    width: 56px;
-    height: 56px;
+    position: relative;
+    z-index: 1;
+    width: 64px;
+    height: 64px;
     object-fit: contain;
-    animation: nexow-splash-pulse 1.6s ease-in-out infinite;
   }
   .nexow-splash__mark--dark { display: none; }
   html.dark .nexow-splash__mark--light { display: none; }
   html.dark .nexow-splash__mark--dark { display: block; }
   .nexow-splash__bar {
+    display: none;
     position: relative;
     width: 156px;
     height: 5px;
@@ -56,6 +98,7 @@
     background: rgba(24, 24, 27, 0.1);
     overflow: hidden;
   }
+  #nexow-splash.nexow-splash--horizontal .nexow-splash__bar { display: block; }
   html.dark .nexow-splash__bar { background: rgba(255, 255, 255, 0.12); }
   .nexow-splash__bar-fill {
     position: absolute;
@@ -64,7 +107,7 @@
     height: 100%;
     width: 100%;
     border-radius: 999px;
-    background: #06b6d4;
+    background: var(--nexow-splash-fill, #000000);
     transform: scaleX(var(--nexow-splash-progress, 0));
     transform-origin: left center;
     transition: transform 0.28s ease-out;
@@ -77,24 +120,57 @@
     text-align: center;
   }
   html.dark .nexow-splash__percent { color: rgba(255, 255, 255, 0.72); }
-  @keyframes nexow-splash-pulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.75; transform: scale(0.94); }
-  }
   @media (prefers-reduced-motion: reduce) {
     #nexow-splash { transition: opacity 0.2s linear; }
-    .nexow-splash__mark { animation: none; }
-    .nexow-splash__bar-fill {
-      transition: none;
-    }
+    .nexow-splash__ring-fill,
+    .nexow-splash__bar-fill { transition: none; }
   }
 </style>
 <script>
   (() => {
     const splash = document.getElementById('nexow-splash')
     const percent = splash?.querySelector('.nexow-splash__percent')
-    const fill = splash?.querySelector('.nexow-splash__bar-fill')
-    if (!splash || !percent || !fill) return
+    const ring = splash?.querySelector('.nexow-splash__ring-fill')
+    const barFill = splash?.querySelector('.nexow-splash__bar-fill')
+    if (!splash || !percent || !ring || !barFill) return
+
+    const DEFAULT_COLORS = {
+      light: { fill: '#000000', bg: '#ffffff' },
+      dark: { fill: '#ffffff', bg: '#18181b' }
+    }
+
+    const readAppearancePrefs = () => {
+      try {
+        const raw = localStorage.getItem('nexow-appearance')
+        return raw ? JSON.parse(raw) : null
+      } catch {
+        return null
+      }
+    }
+
+    const resolveSplashColors = (prefs) => {
+      const mode = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+      const fallback = DEFAULT_COLORS[mode]
+      const picked = prefs?.splashLoaderColors?.[mode] ?? {}
+      return {
+        fill: picked.fill || fallback.fill,
+        bg: picked.bg || fallback.bg
+      }
+    }
+
+    const prefs = readAppearancePrefs()
+    const loaderStyle = prefs?.splashLoader === 'horizontal' ? 'horizontal' : 'rounded'
+    const colors = resolveSplashColors(prefs)
+
+    splash.classList.remove('nexow-splash--rounded', 'nexow-splash--horizontal')
+    splash.classList.add(`nexow-splash--${loaderStyle}`)
+    splash.style.setProperty('--nexow-splash-fill', colors.fill)
+    splash.style.setProperty('--nexow-splash-bg', colors.bg)
+
+    const ringRadius = 46
+    const circumference = 2 * Math.PI * ringRadius
+    ring.style.strokeDasharray = String(circumference)
+    ring.style.strokeDashoffset = String(circumference)
 
     let current = 0
     let target = 0
@@ -103,7 +179,9 @@
 
     const render = (value) => {
       const next = Math.max(0, Math.min(100, Math.round(value)))
-      fill.style.setProperty('--nexow-splash-progress', String(next / 100))
+      const progress = next / 100
+      ring.style.strokeDashoffset = String(circumference * (1 - progress))
+      barFill.style.setProperty('--nexow-splash-progress', String(progress))
       percent.textContent = `${next}%`
       splash.setAttribute('aria-valuenow', String(next))
     }

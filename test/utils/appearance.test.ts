@@ -1,18 +1,22 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, resolveSplashLoaderColors } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('defaultAppearance', () => {
-  it('uses cyan as the default accent in both themes', () => {
+  it('uses green as the default accent in both themes', () => {
     const d = defaultAppearance()
-    expect(d.themes.light.accent).toEqual({ type: 'palette', name: 'cyan' })
-    expect(d.themes.dark.accent).toEqual({ type: 'palette', name: 'cyan' })
+    expect(d.themes.light.accent).toEqual({ type: 'palette', name: 'green' })
+    expect(d.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
   })
 
   it('defaults the minimum widget width to a readable, reflow-on value', () => {
     expect(defaultAppearance().minWidgetWidth).toBe('md')
+  })
+
+  it('defaults the boot splash loader to the circular style', () => {
+    expect(defaultAppearance().splashLoader).toBe('rounded')
   })
 })
 
@@ -23,6 +27,52 @@ describe('minWidgetWidth sanitize', () => {
   it('keeps a recognised value (including the "off" sentinel)', () => {
     expect(sanitizePrefs({ minWidgetWidth: 'off' }).minWidgetWidth).toBe('off')
     expect(sanitizePrefs({ minWidgetWidth: 'lg' }).minWidgetWidth).toBe('lg')
+  })
+})
+
+describe('splashLoader sanitize', () => {
+  it('falls back to the default for an unknown value', () => {
+    expect(sanitizePrefs({ splashLoader: 'spinner' }).splashLoader).toBe('rounded')
+  })
+  it('keeps a recognised value', () => {
+    expect(sanitizePrefs({ splashLoader: 'horizontal' }).splashLoader).toBe('horizontal')
+  })
+  it('sanitizes splash loader colors per mode', () => {
+    const p = sanitizePrefs({
+      splashLoaderColors: {
+        light: { fill: '#112233', bg: 42, extra: '#fff' },
+        dark: { fill: 'not-a-hex', bg: '#0a0a0a' }
+      }
+    })
+    expect(p.splashLoaderColors.light).toEqual({ fill: '#112233', bg: null })
+    expect(p.splashLoaderColors.dark).toEqual({ fill: null, bg: '#0a0a0a' })
+  })
+})
+
+describe('resolveSplashLoaderColors', () => {
+  it('uses built-in defaults when overrides are null', () => {
+    expect(resolveSplashLoaderColors(defaultAppearance().splashLoaderColors, 'light')).toEqual({
+      fill: '#000000',
+      bg: '#ffffff'
+    })
+    expect(resolveSplashLoaderColors(defaultAppearance().splashLoaderColors, 'dark')).toEqual({
+      fill: '#ffffff',
+      bg: '#18181b'
+    })
+  })
+
+  it('applies saved overrides for the active mode', () => {
+    const colors = defaultAppearance().splashLoaderColors
+    colors.light.fill = '#ff00aa'
+    colors.dark.bg = '#001122'
+    expect(resolveSplashLoaderColors(colors, 'light')).toEqual({
+      fill: '#ff00aa',
+      bg: '#ffffff'
+    })
+    expect(resolveSplashLoaderColors(colors, 'dark')).toEqual({
+      fill: '#ffffff',
+      bg: '#001122'
+    })
   })
 })
 
@@ -182,14 +232,14 @@ describe('importAppearance sanitization', () => {
     expect(p.density).toBe('comfortable')
     expect(p.fonts).toEqual({ sans: 'default', mono: 'default' })
     // Unknown palette name / neutral fall back to the defaults.
-    expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'cyan' })
+    expect(p.themes.light.accent).toEqual({ type: 'palette', name: 'green' })
     expect(p.themes.light.neutral).toBe('zinc')
     // A non-string surface is rejected to null.
     expect(p.themes.light.surfaces.bg).toBeNull()
     // A legacy `surfaces.text` migrates into the new text.body rung.
     expect(p.themes.light.text.body).toBe('#111111')
     // A non-hex custom accent can't reach the ramp → default accent instead.
-    expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'cyan' })
+    expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
     // Valid widget color kept; empty string normalised to null (Auto).
     expect(p.themes.dark.widgets.up).toBe('#00ff00')
     expect(p.themes.dark.widgets.down).toBeNull()

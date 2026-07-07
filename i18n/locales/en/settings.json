@@ -79,6 +79,14 @@
         "short": "Icon",
         "none": "None"
       },
+      "splashLoaderTitle": "Loader",
+      "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
+      "splashLoader": {
+        "rounded": "Circular",
+        "horizontal": "Horizontal",
+        "fill": "Progress",
+        "background": "Background"
+      },
       "minWidth": {
         "off": "Off"
       },

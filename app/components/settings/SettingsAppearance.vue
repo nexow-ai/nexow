@@ -3,9 +3,9 @@
 // changes preview live; flip the Mode control to edit the other theme. All state
 // + the apply layer live in useAppearance; this file is pure presentation.
 import {
-  useAppearance, defaultAppearance, PALETTES, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS,
-  PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
-  type Surfaces, type TextColors, type WidgetColors, type ResettableSection
+  useAppearance, defaultAppearance, DEFAULT_ACCENT, PALETTES, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
+  PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, SPLASH_LOADER_COLOR_DEFAULTS,
+  type Surfaces, type TextColors, type WidgetColors, type SplashLoaderThemeColors, type ResettableSection
 } from '~/composables/settings/useAppearance'
 import { PRESETS, applyPreset } from '~/utils/appearance/appearancePresets'
 import { widgetTheme } from '~/widgets/theme'
@@ -29,6 +29,9 @@ const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DEN
 const minWidgetWidthItems = computed(() => (Object.entries(MIN_WIDGET_WIDTHS) as [keyof typeof MIN_WIDGET_WIDTHS, number][])
   .map(([value, px]) => ({ value, label: px === 0 ? t('settings.appearance.minWidth.off') : String(px) })))
 const logoItems = computed(() => (Object.keys(LOGOS) as (keyof typeof LOGOS)[]).map(value => ({ value, label: t(`settings.appearance.logo.${value}`) })))
+const splashLoaderItems = computed(() => (Object.keys(SPLASH_LOADERS) as (keyof typeof SPLASH_LOADERS)[]).map(value => ({
+  value, label: t(`settings.appearance.splashLoader.${value}`)
+})))
 // `font` carries the family stack so each option can render in its own typeface.
 const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
 const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
@@ -64,6 +67,10 @@ const widgetFields: { key: keyof WidgetColors, label: string }[] = [
   { key: 'accent', label: t('settings.appearance.widgets.accent') }
 ]
 const widgetDefaults = { light: widgetTheme(false).colors, dark: widgetTheme(true).colors }
+const splashLoaderColorFields: { key: keyof SplashLoaderThemeColors, label: string, light: string, dark: string }[] = [
+  { key: 'fill', label: t('settings.appearance.splashLoader.fill'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.fill, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.fill },
+  { key: 'bg', label: t('settings.appearance.splashLoader.background'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.bg, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.bg }
+]
 function surfaceFallback(f: { light: string, dark: string }): string {
   return activeKey.value === 'dark' ? f.dark : f.light
 }
@@ -80,7 +87,7 @@ function isPalette(name: string) {
   return activeTheme.value.accent.type === 'palette' && activeTheme.value.accent.name === name
 }
 const customHex = computed({
-  get: () => (activeTheme.value.accent.type === 'custom' ? activeTheme.value.accent.hex : PALETTE_HEX.cyan),
+  get: () => (activeTheme.value.accent.type === 'custom' ? activeTheme.value.accent.hex : PALETTE_HEX[DEFAULT_ACCENT]),
   set: (hex: string) => { activeTheme.value.accent = { type: 'custom', hex }; touched() }
 })
 const isCustomAccent = computed(() => activeTheme.value.accent.type === 'custom')
@@ -99,6 +106,10 @@ const neutralCustomHex = computed({
 // --- nullable color rows (surfaces + text + widgets) ---
 function setColor<T extends Surfaces | TextColors | WidgetColors>(obj: T, key: keyof T, val: string | null) {
   (obj as unknown as Record<string, string | null>)[key as string] = val
+  touched()
+}
+function setSplashLoaderColor(key: keyof SplashLoaderThemeColors, val: string | null) {
+  prefs.value.splashLoaderColors[activeKey.value][key] = val
   touched()
 }
 
@@ -123,6 +134,9 @@ function customized(section: ResettableSection): boolean {
     case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
     case 'density': return p.density !== d.density
     case 'logo': return p.logo !== d.logo
+    case 'splashLoader':
+      return p.splashLoader !== d.splashLoader
+        || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
     case 'fonts': return JSON.stringify(p.fonts) !== JSON.stringify(d.fonts)
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
@@ -340,6 +354,29 @@ function customized(section: ResettableSection): boolean {
         :items="logoItems"
         @update:model-value="prefs.logo = $event as keyof typeof LOGOS; touched()"
       />
+    </SettingsAppearanceSection>
+
+    <!-- Boot splash loader (circular ring vs horizontal bar) -->
+    <SettingsAppearanceSection :title="$t('settings.appearance.splashLoaderTitle')" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
+      <UiSegmentedControl
+        :model-value="prefs.splashLoader"
+        :items="splashLoaderItems"
+        @update:model-value="prefs.splashLoader = $event as keyof typeof SPLASH_LOADERS; touched()"
+      />
+      <div
+        v-for="f in splashLoaderColorFields"
+        :key="f.key"
+        class="mt-2 flex items-center justify-between gap-2 px-1 py-1 text-sm text-highlighted"
+      >
+        <span>{{ f.label }}</span>
+        <SettingsAppearanceColorPopover
+          :model-value="prefs.splashLoaderColors[activeKey][f.key]"
+          :fallback="surfaceFallback(f)"
+          clearable
+          @update:model-value="setSplashLoaderColor(f.key, $event)"
+        />
+      </div>
+      <p class="px-1 pt-1.5 text-xs text-dimmed">{{ $t('settings.appearance.splashLoaderHint') }}</p>
     </SettingsAppearanceSection>
 
     <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). The

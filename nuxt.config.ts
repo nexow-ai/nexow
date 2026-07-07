@@ -39,7 +39,7 @@ export default defineNuxtConfig({
   // This is Nuxt's default; folders namespace components and keep call sites
   // self-documenting about where a component comes from.
   components: ['~/components'],
-  // Composables are grouped into domain subfolders (ai-codegen/, widgets/,
+  // Composables are grouped into domain subfolders (codegen/, widgets/,
   // links/, connections/, etc.). Nuxt only auto-scans the top level of
   // composables/ by default, so opt into nested scanning. Call-site ergonomics
   // are unchanged — useFoo() still resolves regardless of which folder it's in.
@@ -177,7 +177,7 @@ export default defineNuxtConfig({
       name: 'NEXOW',
       short_name: 'NEXOW',
       description: 'Build and share live crypto dashboards with customizable widgets.',
-      theme_color: '#06b6d4',
+      theme_color: '#22c55e',
       background_color: '#ffffff',
       display: 'standalone',
       start_url: '/',
@@ -221,7 +221,7 @@ export default defineNuxtConfig({
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
-        { name: 'theme-color', content: '#06b6d4' }
+        { name: 'theme-color', content: '#22c55e' }
       ]
     }
   },
