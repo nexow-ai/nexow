@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   cascadeResize,
+  computeFlowLayout,
   dropGeometry,
   findFreeSlot,
   nextSlotGeometry,
@@ -12,6 +13,7 @@ import {
   toPxRects,
   DEFAULT_PX,
   MIN_PX,
+  type FlowItem,
   type PxRect
 } from '~/utils/dashboard/layout'
 
@@ -222,5 +224,84 @@ describe('cascadeResize', () => {
     ]
     const out = cascadeResize(rects, 'A', 360, 360, screen)
     if (out) expectNoOverlaps(out)
+  })
+})
+
+describe('computeFlowLayout', () => {
+  const fi = (id: string, fx: number, fy: number, fw: number, fh: number): FlowItem => ({ id, fx, fy, fw, fh })
+
+  it('returns nothing for empty input, a zero canvas, or a disabled (0) minimum', () => {
+    expect(computeFlowLayout([], 800, 240).rects.size).toBe(0)
+    expect(computeFlowLayout([fi('A', 0, 0, 0.5, 0.5)], 0, 240).rects.size).toBe(0)
+    expect(computeFlowLayout([fi('A', 0, 0, 0.5, 0.5)], 800, 0).rects.size).toBe(0)
+  })
+
+  it('floors every box to the minimum width', () => {
+    // Four quarter-width widgets on a 600px canvas would be 150px each (< 240).
+    const items = [fi('A', 0, 0, 0.25, 0.5), fi('B', 0.25, 0, 0.25, 0.5), fi('C', 0.5, 0, 0.25, 0.5), fi('D', 0.75, 0, 0.25, 0.5)]
+    const { rects } = computeFlowLayout(items, 600, 240, { gap: 0 })
+    for (const r of rects.values()) expect(r.w).toBeGreaterThanOrEqual(240 - 0.01)
+  })
+
+  it('stacks one box per row and fills the width when the canvas is narrower than the minimum', () => {
+    const items = [fi('A', 0, 0, 0.5, 0.4), fi('B', 0.5, 0, 0.5, 0.4)]
+    const { rects, height } = computeFlowLayout(items, 200, 240, { gap: 10 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    // Each box is alone on its row, filling the (sub-minimum) canvas width.
+    expect(a.w).toBeCloseTo(200)
+    expect(b.w).toBeCloseTo(200)
+    expect(a.x).toBe(0)
+    expect(b.x).toBe(0)
+    expect(b.y).toBeGreaterThan(a.y) // B wrapped below A
+    expect(height).toBeCloseTo(a.h + 10 + b.h)
+  })
+
+  it('keeps several boxes on one row when they fit, growing them to fill it', () => {
+    // 0.3-wide boxes have room to share a row (0.5 + 0.5 would leave none for the gap).
+    const items = [fi('A', 0, 0, 0.3, 0.4), fi('B', 0.3, 0, 0.3, 0.4)]
+    const { rects } = computeFlowLayout(items, 900, 240, { gap: 12 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    expect(a.y).toBe(b.y) // same row
+    expect(a.x).toBe(0)
+    expect(b.x).toBeCloseTo(a.w + 12) // laid left→right with the gap
+    expect(a.w + b.w + 12).toBeCloseTo(900) // the row fills the canvas
+  })
+
+  it('keeps relative sizing: a wider box stays wider than its row-mate', () => {
+    const items = [fi('A', 0, 0, 0.6, 0.4), fi('B', 0.6, 0, 0.3, 0.4)]
+    const { rects } = computeFlowLayout(items, 900, 240, { gap: 12 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    expect(a.y).toBe(b.y)
+    expect(a.w).toBeGreaterThan(b.w)
+  })
+
+  it('orders boxes in reading order (top→bottom, then left→right) regardless of input order', () => {
+    // Provided out of order; expected reading order is TL, TR, BL.
+    const items = [
+      fi('BL', 0, 0.6, 0.4, 0.4),
+      fi('TR', 0.5, 0, 0.4, 0.4),
+      fi('TL', 0, 0, 0.4, 0.4)
+    ]
+    const { rects } = computeFlowLayout(items, 620, 240, { gap: 10 })
+    const tl = rects.get('TL')!
+    const tr = rects.get('TR')!
+    const bl = rects.get('BL')!
+    expect(tl.y).toBe(tr.y) // TL and TR share the top row
+    expect(tl.x).toBeLessThan(tr.x) // TL left of TR
+    expect(bl.y).toBeGreaterThan(tl.y) // BL wrapped to a lower row
+  })
+
+  it('stretches boxes in a row to the tallest natural height', () => {
+    // 0.3-wide so they share a row; A is taller (0.6) than B (0.3).
+    const items = [fi('A', 0, 0, 0.3, 0.6), fi('B', 0.3, 0, 0.3, 0.3)]
+    const { rects } = computeFlowLayout(items, 900, 240, { gap: 12, canvasH: 1000 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    expect(a.y).toBe(b.y) // same row
+    expect(a.h).toBe(b.h) // stretched to equal row height
+    expect(a.h).toBeCloseTo(600) // the taller box (0.6 × 1000) sets it
   })
 })
