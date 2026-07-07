@@ -1,0 +1,90 @@
+<!-- Nuxt injects this into the static SPA shell (ssr:false) INSIDE #__nuxt, so it
+     paints instantly — before the heavy JS bundle parses and Vue mounts, which is
+     what otherwise leaves a long blank page on the first visit. All styles are
+     inline here (not from the CSS bundle) so the splash is truly first-paint.
+
+     The plugin app/plugins/splash.client.ts relocates this node to <body> before
+     mount (so Vue's root wipe doesn't rip it out) and fades it once the app has
+     actually rendered. Theme is driven purely by the `html.dark` class, which
+     color-mode sets before first paint, so there's no light/dark flash. -->
+<div id="nexow-splash" role="progressbar" aria-busy="true" aria-label="Loading Nexow">
+  <div class="nexow-splash__inner">
+    <img class="nexow-splash__mark nexow-splash__mark--light" src="/favicon-black.png" alt="" width="56" height="56">
+    <img class="nexow-splash__mark nexow-splash__mark--dark" src="/favicon.png" alt="" width="56" height="56">
+    <div class="nexow-splash__bar"><div class="nexow-splash__bar-fill"></div></div>
+  </div>
+</div>
+<style>
+  #nexow-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+    opacity: 1;
+    transition: opacity 0.45s ease;
+  }
+  html.dark #nexow-splash { background: #18181b; }
+  #nexow-splash.nexow-splash--hide {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .nexow-splash__inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    transform: translateY(-4%);
+  }
+  .nexow-splash__mark {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    animation: nexow-splash-pulse 1.6s ease-in-out infinite;
+  }
+  .nexow-splash__mark--dark { display: none; }
+  html.dark .nexow-splash__mark--light { display: none; }
+  html.dark .nexow-splash__mark--dark { display: block; }
+  .nexow-splash__bar {
+    position: relative;
+    width: 132px;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(24, 24, 27, 0.1);
+    overflow: hidden;
+  }
+  html.dark .nexow-splash__bar { background: rgba(255, 255, 255, 0.12); }
+  .nexow-splash__bar-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 40%;
+    border-radius: 999px;
+    background: #06b6d4;
+    animation: nexow-splash-slide 1.15s ease-in-out infinite;
+  }
+  @keyframes nexow-splash-slide {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(330%); }
+  }
+  @keyframes nexow-splash-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.75; transform: scale(0.94); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #nexow-splash { transition: opacity 0.2s linear; }
+    .nexow-splash__mark { animation: none; }
+    .nexow-splash__bar-fill {
+      width: 100%;
+      transform: none;
+      animation: nexow-splash-fade 1.2s ease-in-out infinite;
+    }
+    @keyframes nexow-splash-fade {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 1; }
+    }
+  }
+</style>
