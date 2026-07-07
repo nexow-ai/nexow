@@ -2,7 +2,7 @@
 // Sign-out choice: keep this device's local data, or erase it (shared/public
 // computer). Keeping is the safe default — a plain sign-out never wipes widgets; this
 // makes the "remove from this device" path explicit and deliberate. Driven by the
-// parent (SecurityTab) via v-model:open; actions emit `keep` / `clear`.
+// parent (AccountPanel) via v-model:open; actions emit `keep` / `clear`.
 const { t } = useI18n()
 
 const props = defineProps<{ open: boolean; busy?: boolean }>()

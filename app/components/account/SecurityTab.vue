@@ -1,15 +1,10 @@
 <script setup lang="ts">
 // Account → Security. Signed out: a prompt to sign in. Signed in: account email,
-// change/set password, sign out, and the cloud-sync controls.
-import { notify } from '~/utils/notify'
-import { wipeLocalData } from '~/backup'
-
+// change/set password, and the cloud-sync controls.
 const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const sync = useSync()
-
-const signingOut = ref(false)
 
 // Turning credential sync on/off is consequential — ON uploads the user's API keys and
 // connector credentials to the cloud; OFF stops future snapshots from carrying them —
@@ -43,40 +38,6 @@ const secretsConfirm = computed(() =>
         confirmIcon: 'i-lucide-cloud-off'
       }
 )
-
-// Sign-out routes through a choice modal: keep this device's data (safe default) or
-// erase it (shared/public computer). A plain sign-out never wipes on its own.
-const signOutOpen = ref(false)
-
-function requestSignOut() {
-  signOutOpen.value = true
-}
-
-/** Keep local data — just drop the session. */
-async function signOutKeep() {
-  signingOut.value = true
-  try {
-    await auth.signOut()
-    signOutOpen.value = false
-    notify({ level: 'success', title: t('account.security.signOut') })
-  } finally {
-    signingOut.value = false
-  }
-}
-
-/** Remove this device's data — sign out, wipe all local Nexow state, then reload so
- *  the app boots pristine. Cloud data (if the user synced) is untouched. */
-async function signOutClear() {
-  signingOut.value = true
-  try {
-    await auth.signOut()
-    await wipeLocalData()
-    if (import.meta.client) window.location.reload()
-  } catch (e) {
-    signingOut.value = false
-    notify({ level: 'error', title: t('account.security.signOut'), description: e instanceof Error ? e.message : String(e) })
-  }
-}
 
 // Reversible-adopt: if the last pull replaced this device's data, offer to restore it.
 const restoring = ref(false)
@@ -145,25 +106,14 @@ const lastSyncedLabel = computed(() => {
       <UFormField :label="$t('account.security.emailLabel')">
         <UInput :model-value="auth.email.value ?? ''" readonly size="sm" class="w-full" />
       </UFormField>
-      <div class="flex items-center gap-2">
-        <UButton
-          :label="$t('account.security.changePassword')"
-          icon="i-lucide-key-round"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          @click="openAuth('set-password')"
-        />
-        <UButton
-          :label="$t('account.security.signOut')"
-          icon="i-lucide-log-out"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          :loading="signingOut"
-          @click="requestSignOut"
-        />
-      </div>
+      <UButton
+        :label="$t('account.security.changePassword')"
+        icon="i-lucide-key-round"
+        color="neutral"
+        variant="subtle"
+        size="xs"
+        @click="openAuth('set-password')"
+      />
     </section>
 
     <!-- Cloud sync -->
@@ -218,12 +168,5 @@ const lastSyncedLabel = computed(() => {
       @confirm="confirmSecretsToggle"
     />
 
-    <!-- Sign out: keep or remove this device's local data -->
-    <AccountSignOutModal
-      v-model:open="signOutOpen"
-      :busy="signingOut"
-      @keep="signOutKeep"
-      @clear="signOutClear"
-    />
   </div>
 </template>

@@ -2,6 +2,9 @@
 // The account side panel shell: header + the Profile / Usage / Security tab bar
 // and the active tab body (mirrors LibraryPanel). Each tab component owns its own
 // data; Usage is the AI accounting history, Profile/Security drive auth + sync.
+import { notify } from '~/utils/notify'
+import { wipeLocalData } from '~/backup'
+
 const { accountOpen } = useAccount()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 const { t } = useI18n()
@@ -9,6 +12,40 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 
 const tab = ref<'profile' | 'usage' | 'security'>('profile')
+const menuOpen = ref(false)
+
+// Sign-out routes through a choice modal: keep this device's data (safe default) or
+// erase it (shared/public computer). A plain sign-out never wipes on its own.
+const signOutOpen = ref(false)
+const signingOut = ref(false)
+
+function requestSignOut() {
+  menuOpen.value = false
+  signOutOpen.value = true
+}
+
+async function signOutKeep() {
+  signingOut.value = true
+  try {
+    await auth.signOut()
+    signOutOpen.value = false
+    notify({ level: 'success', title: t('account.security.signOut') })
+  } finally {
+    signingOut.value = false
+  }
+}
+
+async function signOutClear() {
+  signingOut.value = true
+  try {
+    await auth.signOut()
+    await wipeLocalData()
+    if (import.meta.client) window.location.reload()
+  } catch (e) {
+    signingOut.value = false
+    notify({ level: 'error', title: t('account.security.signOut'), description: e instanceof Error ? e.message : String(e) })
+  }
+}
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
@@ -55,6 +92,34 @@ const tabItems = computed(() => [
             size="3xs"
             @click="openAuth('email')"
           />
+          <UPopover
+            v-if="auth.isAuthenticated.value"
+            v-model:open="menuOpen"
+            :content="{ side: 'bottom', align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis-vertical"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="$t('account.moreActions')"
+              :class="menuOpen ? 'bg-elevated' : ''"
+            />
+            <template #content>
+              <div class="flex w-44 flex-col p-1">
+                <button
+                  type="button"
+                  class="flex items-center gap-2 rounded-md bg-error/10 px-2 py-1.5 text-left text-sm text-error transition-colors hover:bg-error/15 disabled:opacity-60"
+                  :disabled="signingOut"
+                  @click="requestSignOut"
+                >
+                  <UIcon name="i-lucide-log-out" class="size-4 shrink-0 text-error" />
+                  <span class="flex-1 truncate">{{ $t('account.security.signOut') }}</span>
+                </button>
+              </div>
+            </template>
+          </UPopover>
           <UButton
             icon="i-lucide-x"
             color="neutral"
@@ -84,5 +149,11 @@ const tabItems = computed(() => [
          the panel is collapsed to width 0. -->
     <AccountAuthModal />
     <AccountSyncReconcileModal />
+    <AccountSignOutModal
+      v-model:open="signOutOpen"
+      :busy="signingOut"
+      @keep="signOutKeep"
+      @clear="signOutClear"
+    />
   </aside>
 </template>
