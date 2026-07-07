@@ -218,8 +218,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
             <div class="relative shrink-0">
               <UIcon :name="p.icon" class="size-4" />
               <span
-                v-if="p.id === 'account' && auth.isAuthenticated.value"
-                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success"
+                v-if="p.id === 'account'"
+                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
+                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
               />
             </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
@@ -246,8 +247,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
             @click="p.toggle()"
           />
           <span
-            v-if="p.id === 'account' && auth.isAuthenticated.value"
-            class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+            v-if="p.id === 'account'"
+            class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
+            :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
           />
         </div>
       </UTooltip>
@@ -282,8 +284,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
             <div class="relative shrink-0">
               <UIcon :name="p.icon" class="size-4" />
               <span
-                v-if="p.id === 'account' && auth.isAuthenticated.value"
-                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success"
+                v-if="p.id === 'account'"
+                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
+                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
               />
             </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
