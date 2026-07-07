@@ -12,9 +12,9 @@ const { data } = await useAsyncData(
 const profile = computed(() => data.value?.profile ?? null)
 const posts = computed(() => data.value?.posts ?? [])
 const title = computed(() => {
-  if (!profile.value) return username.value ? `@${username.value} · NEXOW` : 'NEXOW profile'
+  if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
   const name = profile.value.display_name || profile.value.username
-  return `${name} (@${profile.value.username}) · NEXOW`
+  return `${name} (@${profile.value.username})`
 })
 const description = computed(() =>
   profile.value?.description || 'Follow this Nexow user public feed.'
@@ -35,9 +35,8 @@ useHead(() => ({
   <main class="min-h-screen bg-default text-default">
     <div class="min-h-screen px-3 py-4 sm:px-6 lg:w-1/2 lg:px-8 lg:py-8">
       <div class="mb-4 flex items-center justify-between gap-3">
-        <NuxtLink to="/" class="flex items-center gap-2 text-sm font-semibold text-highlighted">
+        <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
           <UiNexowMarkIcon size="sm" />
-          <span>NEXOW</span>
         </NuxtLink>
         <UButton
           to="/"
