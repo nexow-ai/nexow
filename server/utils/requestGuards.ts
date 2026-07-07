@@ -18,8 +18,8 @@ export interface RateRule {
 /** Default per-IP request budgets. Codegen is the expensive (Opus, 64k-token)
  *  path, so it gets a tighter budget than the connection proxies. Auto-naming
  *  (title) is its own scope on a looser budget so it doesn't share — and halve —
- *  the codegen budget (every generation also fires one title call). The middleware
- *  allows env overrides (NEXOW_CODEGEN_RPM / NEXOW_TITLE_RPM / NEXOW_CONNECTION_RPM). */
+ *  the codegen budget (every generation also fires one title call). Every scope's
+ *  limit is overridable via a NEXOW_<SCOPE>_RPM env var (see .env.example). */
 export const RATE_RULES: Record<GuardScope, RateRule> = {
   codegen: { limit: 20, windowMs: 60_000 },
   title: { limit: 40, windowMs: 60_000 },
