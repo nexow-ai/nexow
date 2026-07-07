@@ -77,6 +77,47 @@ function uid(): string | null {
   const u = _user?.value
   return u?.sub ?? u?.id ?? null
 }
+
+// Refresh a token this close to (or past) expiry rather than firing a request that
+// races it.
+const TOKEN_REFRESH_SKEW_MS = 30_000
+
+/**
+ * The signed-in user's id, but ONLY when we hold a LIVE access token — refreshing a
+ * lapsed/near-expiry one first. Every Storage/PostgREST call in this module must gate on
+ * this, not the cheap `uid()`.
+ *
+ * Why: `useSupabaseUser()` (and thus `uid()`) stays populated from persisted claims even
+ * after the access token has expired. A naive gate then builds a valid `<uid>/…` path yet
+ * fires the request UNAUTHENTICATED, and Storage RLS rejects it exactly the way the user
+ * saw — a 403 "new row violates row-level security policy" on upload, and "Object not
+ * found" on download (RLS hides the object rather than revealing it exists). In practice
+ * this hits the 20s auto-push / visibility handlers running in a long-backgrounded tab
+ * whose refresh timer was throttled, so the doomed request also spams an error toast on
+ * every tick.
+ *
+ * `getSession()` reads local storage and transparently refreshes an already-expired
+ * token (its only network call); the refreshed token propagates to the storage/postgrest
+ * sub-clients. We additionally force a refresh inside the skew window. Returns null — so
+ * the caller SKIPS QUIETLY (no error toast) — when there is no recoverable session.
+ */
+async function liveUid(): Promise<string | null> {
+  if (!_client) return null
+  try {
+    const { data, error } = await _client.auth.getSession()
+    let session = data.session
+    if (error || !session) return null
+    const expMs = (session.expires_at ?? 0) * 1000
+    if (expMs && expMs - Date.now() < TOKEN_REFRESH_SKEW_MS) {
+      const refreshed = await _client.auth.refreshSession()
+      if (refreshed.error || !refreshed.data.session) return null
+      session = refreshed.data.session
+    }
+    return session.user?.id ?? null
+  } catch {
+    return null
+  }
+}
 function secretsOn(): boolean {
   return _syncSecretsRef?.value ?? false
 }
@@ -114,7 +155,10 @@ function fail(e: unknown) {
 // ---- core operations -------------------------------------------------------
 
 async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildSnapshot>>['bundle'], checksum: string) {
-  const id = uid()
+  // Authoritative auth gate right before the Storage upload + CAS RPC: a stale token
+  // here is what produced the RLS-403 on `<uid>/<rev>.json`. liveUid refreshes it or
+  // returns null, in which case we skip silently rather than fire a doomed request.
+  const id = await liveUid()
   if (!_client || !id) return
   setStatus('syncing')
   try {
@@ -168,7 +212,9 @@ async function pruneVaultExcept(keepRef: string | undefined): Promise<void> {
 }
 
 async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
-  if (!_client) return
+  // Refresh the token before the Storage download, else RLS reports the (existing)
+  // object as "Object not found". Skip quietly when there is no recoverable session.
+  if (!_client || !(await liveUid())) return
   setStatus('syncing')
   try {
     // Capture this device's FULL state (incl. secrets — it never leaves the browser)
@@ -215,7 +261,9 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
  *  by the manual "Sync now". The branch policy lives in the pure `decideReconcile`
  *  (app/sync/reconcile.ts, unit-tested there); this only performs the I/O. */
 async function reconcile() {
-  const id = uid()
+  // Refresh first so `pullMeta` reads the real server row (a stale token would make it
+  // look like a never-synced account and mis-branch the reconcile into 'establish').
+  const id = await liveUid()
   if (!_client || !id || _busy) return
   setStatus('syncing')
   try {
@@ -283,7 +331,9 @@ async function maybeAutoPush() {
 
 /** Cheap metadata check; pull only if the cloud moved ahead of us. */
 async function onFocusPull() {
-  const id = uid()
+  // Returning to a backgrounded tab is the classic expired-token moment; refresh so the
+  // metadata read (and any resulting pull) is authenticated instead of silently no-op'ing.
+  const id = await liveUid()
   if (!_client || !id || !autoOn() || _busy || _reconcile.value) return
   const meta = await pullMeta(_client, id)
   if (meta && meta.revision > _localRevision.value) await applyPull(meta)
