@@ -12,6 +12,8 @@ export default defineNuxtPlugin((nuxtApp) => {
   const splash = document.getElementById('nexow-splash')
   if (!splash) return
 
+  const win = window as Window & { nexowSplashSetProgress?: (value: number) => void }
+
   // Move it out of #__nuxt now (pre-mount) so the mount doesn't destroy it.
   document.body.appendChild(splash)
 
@@ -19,6 +21,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const remove = () => {
     if (done) return
     done = true
+    win.nexowSplashSetProgress?.(100)
     splash.classList.add('nexow-splash--hide')
     const drop = () => splash.remove()
     splash.addEventListener('transitionend', drop, { once: true })
