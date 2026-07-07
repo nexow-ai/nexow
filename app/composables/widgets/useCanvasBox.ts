@@ -13,6 +13,7 @@
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
 
 interface FracGeom {
@@ -60,7 +61,7 @@ export function useCanvasBox(opts: {
   toggleMaximize: () => void
   onSettled: () => void
   interacting: Ref<boolean>
-  start: (e: PointerEvent, mode: 'drag' | 'resize') => void
+  start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
 } {
   // Pixel geometry derived from fractional storage + the live canvas size.
   const px = computed<PxRect>(() => {

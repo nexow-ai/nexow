@@ -5,12 +5,15 @@
 //
 // Dragging clamps the widget inside the canvas and prevents content overlap,
 // allowing a 1px border merge so magnetized neighbours don't draw a double border.
-// Resizing just hands the desired size to the cascade engine (which pushes neighbours).
+// Right/bottom resizing hands the desired size to the cascade engine; left/top
+// resizing moves the near edge directly while keeping the opposite edge fixed.
 import type { Ref } from 'vue'
+import { MIN_PX } from '~/utils/dashboard/layout'
 import type { Widget } from '~/composables/widgets/useDashboards'
 
 const MAGNET_SNAP_PX = 3
 const BORDER_MERGE_PX = 1
+export type WidgetResizeEdge = 'top' | 'right' | 'bottom' | 'left' | 'bottom-right'
 
 interface PxRect {
   x: number
@@ -33,7 +36,10 @@ export function useWidgetDrag(opts: {
   onResizeStart: () => void
   onResizeEnd: () => void
   onFocus: () => void
-}): { interacting: Ref<boolean>; start: (e: PointerEvent, mode: 'drag' | 'resize') => void } {
+}): {
+  interacting: Ref<boolean>
+  start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
+} {
   // True only while the user is actively dragging/resizing, so we can animate the
   // maximize/minimize toggle without the geometry transition lagging live moves.
   const interacting = ref(false)
@@ -46,6 +52,7 @@ export function useWidgetDrag(opts: {
   let origW = 0
   let origH = 0
   let hasMoved = false
+  let resizeEdge: WidgetResizeEdge = 'bottom-right'
 
   // Pointer work is rAF-throttled: high-rate pointer devices can fire several
   // moves per frame, and drag collision checks still read sibling geometry.
@@ -54,7 +61,7 @@ export function useWidgetDrag(opts: {
 
   // Resize uses the same coalescing; each frame runs the O(n²) cascade once.
   let resizeRaf: number | null = null
-  let pendingResize: { w: number; h: number } | null = null
+  let pendingResize: { dx: number; dy: number; edge: WidgetResizeEdge } | null = null
 
   function flushDrag() {
     dragRaf = null
@@ -82,16 +89,40 @@ export function useWidgetDrag(opts: {
 
   function flushResize() {
     resizeRaf = null
-    if (pendingResize) {
-      opts.onResize(pendingResize)
-      pendingResize = null
+    const pending = pendingResize
+    if (!pending) return
+    pendingResize = null
+
+    if (pending.edge === 'right') {
+      opts.onResize({ w: origW + pending.dx, h: origH })
+      return
     }
+    if (pending.edge === 'bottom') {
+      opts.onResize({ w: origW, h: origH + pending.dy })
+      return
+    }
+    if (pending.edge === 'bottom-right') {
+      opts.onResize({ w: origW + pending.dx, h: origH + pending.dy })
+      return
+    }
+
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return
+    const next = resolveEdgeResize(pending.edge, pending.dx, pending.dy, otherRects(), cw, ch)
+    const patch: Partial<Widget> = {}
+    if (Math.abs(next.x - origX) > 0.01) patch.fx = next.x / cw
+    if (Math.abs(next.y - origY) > 0.01) patch.fy = next.y / ch
+    if (Math.abs(next.w - origW) > 0.01) patch.fw = next.w / cw
+    if (Math.abs(next.h - origH) > 0.01) patch.fh = next.h / ch
+    if ('fx' in patch || 'fy' in patch || 'fw' in patch || 'fh' in patch) opts.onUpdate(patch)
   }
 
-  function start(e: PointerEvent, next: 'drag' | 'resize') {
+  function start(e: PointerEvent, next: 'drag' | 'resize', edge: WidgetResizeEdge = 'bottom-right') {
     if (e.button !== 0) return
     if (opts.blocked()) return
     mode = next
+    resizeEdge = edge
     hasMoved = false
     interacting.value = true
     opts.onFocus()
@@ -228,6 +259,50 @@ export function useWidgetDrag(opts: {
     return cur
   }
 
+  function resolveEdgeResize(
+    edge: WidgetResizeEdge,
+    dx: number,
+    dy: number,
+    others: PxRect[],
+    cw: number,
+    ch: number
+  ): PxRect {
+    const right = origX + origW
+    const bottom = origY + origH
+    if (edge === 'left') {
+      let x = Math.min(Math.max(0, origX + dx), right - MIN_PX.w)
+      if (x < origX) {
+        for (const o of others) {
+          if (rangesOverlap(origY, bottom, o.y, o.y + o.h) && origX >= o.x + o.w && x < o.x + o.w) {
+            x = Math.max(x, o.x + o.w - BORDER_MERGE_PX)
+          }
+        }
+      }
+      const next = { x, y: origY, w: right - x, h: origH }
+      return hits(next, others) ? { x: origX, y: origY, w: origW, h: origH } : next
+    }
+
+    if (edge === 'top') {
+      let y = Math.min(Math.max(0, origY + dy), bottom - MIN_PX.h)
+      if (y < origY) {
+        for (const o of others) {
+          if (rangesOverlap(origX, right, o.x, o.x + o.w) && origY >= o.y + o.h && y < o.y + o.h) {
+            y = Math.max(y, o.y + o.h - BORDER_MERGE_PX)
+          }
+        }
+      }
+      const next = { x: origX, y, w: origW, h: bottom - y }
+      return hits(next, others) ? { x: origX, y: origY, w: origW, h: origH } : next
+    }
+
+    return {
+      x: origX,
+      y: origY,
+      w: Math.min(Math.max(MIN_PX.w, origW + dx), cw - origX),
+      h: Math.min(Math.max(MIN_PX.h, origH + dy), ch - origY)
+    }
+  }
+
   function onMove(e: PointerEvent) {
     if (!hasMoved) {
       hasMoved = true
@@ -241,9 +316,8 @@ export function useWidgetDrag(opts: {
       pendingDrag = { x: origX + dx, y: origY + dy }
       if (dragRaf == null) dragRaf = requestAnimationFrame(flushDrag)
     } else if (mode === 'resize') {
-      // Hand the desired size to the cascade engine (which pushes neighbours),
-      // coalesced to one run per frame on the latest size.
-      pendingResize = { w: origW + dx, h: origH + dy }
+      // Coalesce border resize work to one geometry update per frame.
+      pendingResize = { dx, dy, edge: resizeEdge }
       if (resizeRaf == null) resizeRaf = requestAnimationFrame(flushResize)
     }
   }

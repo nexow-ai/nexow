@@ -383,24 +383,56 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @contextmenu="openMenu($event.x, $event.y)"
     />
 
-    <!-- Resize handle (bottom-right corner) — hidden while reflowing (sizes come
-         from the flex-wrap layout, not a manual resize). -->
-    <div
-      v-if="!isLocked && !maximized && !canvas.reflow.value"
-      class="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize touch-none"
-      @pointerdown="start($event, 'resize')"
-    >
-      <svg
-        class="absolute bottom-0.5 right-0.5 text-muted"
-        width="10"
-        height="10"
-        viewBox="0 0 10 10"
-        fill="none"
+    </div>
+
+    <!-- Border resize grips — hidden while reflowing (sizes come from the
+         flex-wrap layout, not a manual resize). -->
+    <template v-if="!isLocked && !maximized && !canvas.reflow.value">
+      <div
+        class="absolute inset-x-0 top-0 z-20 flex h-3 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'top')"
       >
-        <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-      </svg>
-    </div>
-    </div>
+        <UIcon
+          name="i-lucide-grip-horizontal"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-y-0 right-0 z-20 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        @pointerdown.stop="start($event, 'resize', 'right')"
+      >
+        <UIcon
+          name="i-lucide-grip-vertical"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-x-0 bottom-0 z-20 flex h-3 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'bottom')"
+      >
+        <UIcon
+          name="i-lucide-grip-horizontal"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-y-0 left-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        @pointerdown.stop="start($event, 'resize', 'left')"
+      >
+        <UIcon
+          name="i-lucide-grip-vertical"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+    </template>
 
     <!-- Link port: a small rhombus straddling the bottom-centre edge (half inside,
          half outside the widget). Drag it onto another widget to connect them.
