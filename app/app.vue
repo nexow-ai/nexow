@@ -66,6 +66,7 @@ const { panelOverlay } = usePanelBehavior()
             <ConnectionsPanel />
             <LibraryPanel />
             <BotsPanel />
+            <CopilotPanel />
             <AccountPanel />
             <CommunityPanel />
             <SettingsPanel />
@@ -80,6 +81,7 @@ const { panelOverlay } = usePanelBehavior()
         <ConnectionsPanel />
         <LibraryPanel />
         <BotsPanel />
+        <CopilotPanel />
         <AccountPanel />
         <CommunityPanel />
         <SettingsPanel />

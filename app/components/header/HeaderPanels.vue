@@ -11,6 +11,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
 const { botsOpen } = useBotsPanel()
+const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const auth = useAuth()
 const { communityOpen } = useCommunity()
@@ -59,6 +60,15 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-bots'),
         isOpen: () => botsOpen.value,
         toggle: () => { botsOpen.value = !botsOpen.value }
+      }
+    case 'copilot':
+      return {
+        id,
+        icon: 'i-lucide-brain',
+        label: t('header.copilot'),
+        kbds: kbdsFor('toggle-copilot'),
+        isOpen: () => copilotOpen.value,
+        toggle: () => { copilotOpen.value = !copilotOpen.value }
       }
     case 'account':
       return {
