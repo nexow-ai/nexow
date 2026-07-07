@@ -47,6 +47,63 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_posts: {
+        Row: {
+          id: string
+          profile_id: string
+          body: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          body?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          body?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profile_post_media: {
+        Row: {
+          id: string
+          post_id: string
+          profile_id: string
+          url: string
+          storage_path: string
+          media_type: 'image' | 'video'
+          position: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          profile_id: string
+          url: string
+          storage_path: string
+          media_type: 'image' | 'video'
+          position?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          profile_id?: string
+          url?: string
+          storage_path?: string
+          media_type?: 'image' | 'video'
+          position?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
       user_sync: {
         Row: {
           user_id: string
