@@ -112,6 +112,8 @@
       "passwordDescription": "Enter your password to sign in.",
       "passwordLabel": "Password",
       "passwordPlaceholder": "Your password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
       "signInAction": "Sign in",
       "forgot": "Forgot password?",
       "signupTitle": "Create your account",

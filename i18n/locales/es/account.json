@@ -112,6 +112,8 @@
       "passwordDescription": "Introduce tu contraseña para iniciar sesión.",
       "passwordLabel": "Contraseña",
       "passwordPlaceholder": "Tu contraseña",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña",
       "signInAction": "Iniciar sesión",
       "forgot": "¿Olvidaste tu contraseña?",
       "signupTitle": "Crea tu cuenta",

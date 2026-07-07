@@ -12,6 +12,7 @@
 // the actions live in useAuth().
 import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, suggestUsername, type UsernameStatus } from '~/composables/account/useUsername'
+import type { AuthStep } from '~/composables/account/useAuthModal'
 
 const { t } = useI18n()
 const { open, step, presetEmail, closeAuth } = useAuthModal()
@@ -222,6 +223,27 @@ const primaryLabel = computed(() => {
 // definitely-free handle before it enables.
 const needsUsername = computed(() => step.value === 'signup' || step.value === 'claim-username')
 const primaryDisabled = computed(() => needsUsername.value && usernameStatus.value.state !== 'available')
+
+// Per-step visual identity: the hero glyph, its accent hue (drives the glowing
+// icon tile + the soft top glow) and an optional icon on the primary button.
+// Keeps the header expressive without duplicating any of the copy, which still
+// comes from i18n via `title` / `description`.
+interface StepVisual { icon: string, accent: string, action?: string }
+const STEP_VISUALS: Record<AuthStep, StepVisual> = {
+  'email': { icon: 'i-lucide-sparkles', accent: '#5b8cff', action: 'i-lucide-arrow-right' },
+  'password': { icon: 'i-lucide-lock-keyhole', accent: '#22d3ee', action: 'i-lucide-log-in' },
+  'signup': { icon: 'i-lucide-user-round-plus', accent: '#b072ff', action: 'i-lucide-sparkles' },
+  'claim-username': { icon: 'i-lucide-at-sign', accent: '#2dd4bf', action: 'i-lucide-check' },
+  'reset': { icon: 'i-lucide-key-round', accent: '#f6c25a', action: 'i-lucide-send' },
+  'check-email': { icon: 'i-lucide-mail-check', accent: '#35e6b0', action: 'i-lucide-check' },
+  'set-password': { icon: 'i-lucide-shield-check', accent: '#22d3ee', action: 'i-lucide-check' },
+  'google-only': { icon: 'i-lucide-fingerprint', accent: '#5b8cff' }
+}
+const visual = computed<StepVisual>(() => STEP_VISUALS[step.value] ?? STEP_VISUALS.email)
+
+// A short, truthful reassurance line under the primary action — only where we're
+// asking someone to commit to creating an account.
+const showReassure = computed(() => step.value === 'email' || step.value === 'signup')
 </script>
 
 <template>
@@ -230,154 +252,346 @@ const primaryDisabled = computed(() => needsUsername.value && usernameStatus.val
     :title="title"
     :description="description"
     :dismissible="step !== 'claim-username'"
-    :close="step !== 'claim-username'"
+    :ui="{
+      overlay: 'bg-black/55 backdrop-blur-[3px]',
+      content: 'ring-0 shadow-none bg-transparent divide-y-0 rounded-[26px] overflow-visible w-[calc(100vw-2rem)] max-w-md'
+    }"
   >
-    <template #body>
-      <form class="flex flex-col gap-3" @submit.prevent="onPrimary">
-        <!-- Chosen-email pill (sign-in + sign-up). The whole row goes back to the
-             email step so the address stays editable. -->
+    <template #content>
+      <section class="auth-panel" :style="{ '--a': visual.accent }">
+        <!-- Soft accent glow bleeding from behind the hero glyph. -->
+        <span class="glow" aria-hidden="true" />
+
+        <!-- Close (hidden on the non-dismissible pick-a-handle gate). -->
         <button
-          v-if="step === 'password' || step === 'signup'"
+          v-if="step !== 'claim-username'"
           type="button"
-          class="flex items-center gap-2 rounded-lg border border-default px-3 py-2 text-left transition hover:bg-elevated"
-          @click="goBack"
+          class="close"
+          :aria-label="$t('account.welcome.close')"
+          @click="closeAuth"
         >
-          <UIcon name="i-lucide-mail" class="size-4 shrink-0 text-dimmed" />
-          <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ email }}</span>
-          <span class="shrink-0 text-xs font-medium text-primary">{{ $t('account.auth.change') }}</span>
+          <UIcon name="i-lucide-x" class="size-4" />
         </button>
 
-        <!-- Email step -->
-        <template v-if="step === 'email'">
-          <UFormField :label="$t('account.auth.emailLabel')" name="email">
-            <UInput
-              v-model="email"
-              type="email"
-              autocomplete="email"
-              autofocus
-              :placeholder="$t('account.auth.emailPlaceholder')"
-              size="md"
-              class="w-full"
-            />
-          </UFormField>
-        </template>
+        <!-- a11y: mirror the visible hero for screen readers. -->
+        <h2 class="sr-only">{{ title }}</h2>
+        <p class="sr-only">{{ description }}</p>
 
-        <!-- Password (sign in) -->
-        <template v-else-if="step === 'password'">
-          <UFormField :label="$t('account.auth.passwordLabel')" name="password">
-            <UInput
-              v-model="password"
-              type="password"
-              autocomplete="current-password"
-              autofocus
-              :placeholder="$t('account.auth.passwordPlaceholder')"
-              size="md"
-              class="w-full"
-            />
-          </UFormField>
-          <button type="button" class="w-fit text-xs text-primary hover:underline" @click="step = 'reset'">
-            {{ $t('account.auth.forgot') }}
-          </button>
-        </template>
-
-        <!-- Sign up: claim a community @handle, then set + confirm a password. -->
-        <template v-else-if="step === 'signup'">
-          <UFormField :label="$t('account.auth.username.label')" name="username">
-            <AccountUsernameField v-model="username" autofocus @update:status="usernameStatus = $event" />
-          </UFormField>
-          <UFormField :label="$t('account.auth.passwordLabel')" name="password">
-            <UInput v-model="password" type="password" autocomplete="new-password" size="md" class="w-full" />
-          </UFormField>
-          <UFormField :label="$t('account.auth.confirmPasswordLabel')" name="confirmPassword">
-            <UInput v-model="confirmPassword" type="password" autocomplete="new-password" size="md" class="w-full" />
-          </UFormField>
-        </template>
-
-        <!-- Pick-a-handle gate: signed in but no @handle yet (e.g. a Google
-             sign-up). Non-dismissible; the escape hatch is "sign out" below. -->
-        <template v-else-if="step === 'claim-username'">
-          <UFormField :label="$t('account.auth.username.label')" name="username">
-            <AccountUsernameField v-model="username" autofocus @update:status="usernameStatus = $event" />
-          </UFormField>
-        </template>
-
-        <!-- Reset password -->
-        <template v-else-if="step === 'reset'">
-          <UFormField :label="$t('account.auth.emailLabel')" name="email">
-            <UInput v-model="email" type="email" autocomplete="email" size="md" class="w-full" />
-          </UFormField>
-        </template>
-
-        <!-- Set new password (recovery) -->
-        <template v-else-if="step === 'set-password'">
-          <UFormField :label="$t('account.auth.newPasswordLabel')" name="password">
-            <UInput v-model="password" type="password" autocomplete="new-password" autofocus size="md" class="w-full" />
-          </UFormField>
-        </template>
-
-        <!-- Check email (post sign-up) -->
-        <template v-else-if="step === 'check-email'">
-          <div class="flex flex-col items-center gap-2 py-2 text-center">
-            <UIcon name="i-lucide-mail-check" class="size-8 text-primary" />
+        <!-- Hero — swaps with the step. -->
+        <Transition name="hero" mode="out-in">
+          <div :key="step" class="hero" aria-hidden="true">
+            <span class="tile">
+              <UIcon :name="visual.icon" class="size-7" />
+            </span>
+            <h3 class="hero-title">{{ title }}</h3>
+            <p class="hero-desc">{{ description }}</p>
           </div>
-        </template>
+        </Transition>
 
-        <!-- Inline error -->
-        <p v-if="error" class="text-xs text-error">{{ error }}</p>
+        <form class="flex flex-col gap-3" @submit.prevent="onPrimary">
+          <!-- Step-specific fields, cross-faded on change. -->
+          <Transition name="step" mode="out-in">
+            <div :key="step" class="flex flex-col gap-3">
+              <!-- Chosen-email pill (sign-in + sign-up). The whole row goes back to
+                   the email step so the address stays editable. -->
+              <button
+                v-if="step === 'password' || step === 'signup'"
+                type="button"
+                class="group flex items-center gap-2 rounded-xl border border-default bg-elevated/40 px-3 py-2 text-left transition hover:border-primary/40 hover:bg-elevated"
+                @click="goBack"
+              >
+                <UIcon name="i-lucide-mail" class="size-4 shrink-0 text-dimmed" />
+                <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ email }}</span>
+                <span class="shrink-0 text-xs font-medium text-primary">{{ $t('account.auth.change') }}</span>
+              </button>
 
-        <!-- Primary action -->
-        <UButton
-          v-if="step !== 'google-only'"
-          type="submit"
-          :label="primaryLabel"
-          color="primary"
-          size="md"
-          block
-          :loading="busy"
-          :disabled="primaryDisabled"
-        />
+              <!-- Email step -->
+              <template v-if="step === 'email'">
+                <UFormField :label="$t('account.auth.emailLabel')" name="email">
+                  <UInput
+                    v-model="email"
+                    type="email"
+                    autocomplete="email"
+                    autofocus
+                    leading-icon="i-lucide-mail"
+                    :placeholder="$t('account.auth.emailPlaceholder')"
+                    size="md"
+                    class="w-full"
+                  />
+                </UFormField>
+              </template>
 
-        <!-- Gate escape hatch: leave by signing out rather than claiming a handle. -->
-        <button
-          v-if="step === 'claim-username'"
-          type="button"
-          class="mx-auto w-fit text-xs text-muted hover:text-highlighted"
-          :disabled="busy"
-          @click="onSignOutFromGate"
-        >
-          {{ $t('account.auth.username.signOutInstead') }}
-        </button>
+              <!-- Password (sign in) -->
+              <template v-else-if="step === 'password'">
+                <UFormField :label="$t('account.auth.passwordLabel')" name="password">
+                  <AccountPasswordField
+                    v-model="password"
+                    autocomplete="current-password"
+                    autofocus
+                    :placeholder="$t('account.auth.passwordPlaceholder')"
+                  />
+                </UFormField>
+                <button type="button" class="w-fit text-xs text-primary hover:underline" @click="step = 'reset'">
+                  {{ $t('account.auth.forgot') }}
+                </button>
+              </template>
 
-        <!-- Google (login == signup); shown on the email + google-only steps -->
-        <template v-if="step === 'email' || step === 'google-only'">
-          <div v-if="step === 'email'" class="flex items-center gap-2 py-0.5">
-            <span class="h-px flex-1 bg-default" />
-            <span class="text-[11px] uppercase text-dimmed">{{ $t('account.auth.or') }}</span>
-            <span class="h-px flex-1 bg-default" />
-          </div>
+              <!-- Sign up: claim a community @handle, then set + confirm a password. -->
+              <template v-else-if="step === 'signup'">
+                <UFormField :label="$t('account.auth.username.label')" name="username">
+                  <AccountUsernameField v-model="username" autofocus @update:status="usernameStatus = $event" />
+                </UFormField>
+                <UFormField :label="$t('account.auth.passwordLabel')" name="password">
+                  <AccountPasswordField v-model="password" autocomplete="new-password" />
+                </UFormField>
+                <UFormField :label="$t('account.auth.confirmPasswordLabel')" name="confirmPassword">
+                  <AccountPasswordField v-model="confirmPassword" autocomplete="new-password" />
+                </UFormField>
+              </template>
+
+              <!-- Pick-a-handle gate: signed in but no @handle yet (e.g. a Google
+                   sign-up). Non-dismissible; the escape hatch is "sign out" below. -->
+              <template v-else-if="step === 'claim-username'">
+                <UFormField :label="$t('account.auth.username.label')" name="username">
+                  <AccountUsernameField v-model="username" autofocus @update:status="usernameStatus = $event" />
+                </UFormField>
+              </template>
+
+              <!-- Reset password -->
+              <template v-else-if="step === 'reset'">
+                <UFormField :label="$t('account.auth.emailLabel')" name="email">
+                  <UInput
+                    v-model="email"
+                    type="email"
+                    autocomplete="email"
+                    leading-icon="i-lucide-mail"
+                    size="md"
+                    class="w-full"
+                  />
+                </UFormField>
+              </template>
+
+              <!-- Set new password (recovery) -->
+              <template v-else-if="step === 'set-password'">
+                <UFormField :label="$t('account.auth.newPasswordLabel')" name="password">
+                  <AccountPasswordField v-model="password" autocomplete="new-password" autofocus />
+                </UFormField>
+              </template>
+
+              <!-- Check email (post sign-up): the emailed address, echoed back. -->
+              <template v-else-if="step === 'check-email'">
+                <div class="flex items-center gap-2 rounded-xl border border-default bg-elevated/40 px-3 py-2">
+                  <UIcon name="i-lucide-mail" class="size-4 shrink-0 text-primary" />
+                  <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ email }}</span>
+                </div>
+              </template>
+            </div>
+          </Transition>
+
+          <!-- Inline error -->
+          <Transition name="step">
+            <p v-if="error" class="flex items-start gap-1.5 text-xs text-error">
+              <UIcon name="i-lucide-triangle-alert" class="mt-px size-3.5 shrink-0" />
+              <span>{{ error }}</span>
+            </p>
+          </Transition>
+
+          <!-- Primary action -->
           <UButton
-            :label="$t('account.auth.google')"
-            icon="i-simple-icons-google"
-            color="neutral"
-            variant="subtle"
-            size="md"
+            v-if="step !== 'google-only'"
+            type="submit"
+            :label="primaryLabel"
+            :trailing-icon="step === 'email' ? visual.action : undefined"
+            :icon="step === 'email' ? undefined : visual.action"
+            color="primary"
+            size="lg"
             block
+            class="justify-center rounded-xl font-medium"
             :loading="busy"
-            @click="onGoogle"
+            :disabled="primaryDisabled"
           />
-        </template>
 
-        <!-- Back link on branched steps. (Password + signup steps get their own
-             "change email" pill above, so they're excluded here.) -->
-        <button
-          v-if="['reset', 'google-only'].includes(step)"
-          type="button"
-          class="mx-auto w-fit text-xs text-muted hover:text-highlighted"
-          @click="goBack"
-        >
-          {{ $t('account.auth.back') }}
-        </button>
-      </form>
+          <!-- Reassurance under account-creation actions. -->
+          <p v-if="showReassure" class="flex items-center justify-center gap-1.5 text-[11px] text-dimmed">
+            <UIcon name="i-lucide-shield-check" class="size-3.5" />
+            {{ $t('account.benefits.ctaHint') }}
+          </p>
+
+          <!-- Gate escape hatch: leave by signing out rather than claiming a handle. -->
+          <button
+            v-if="step === 'claim-username'"
+            type="button"
+            class="mx-auto w-fit text-xs text-muted hover:text-highlighted"
+            :disabled="busy"
+            @click="onSignOutFromGate"
+          >
+            {{ $t('account.auth.username.signOutInstead') }}
+          </button>
+
+          <!-- Google (login == signup); shown on the email + google-only steps -->
+          <template v-if="step === 'email' || step === 'google-only'">
+            <div v-if="step === 'email'" class="flex items-center gap-3 py-0.5">
+              <span class="h-px flex-1 bg-default" />
+              <span class="text-[11px] uppercase tracking-wide text-dimmed">{{ $t('account.auth.or') }}</span>
+              <span class="h-px flex-1 bg-default" />
+            </div>
+            <UButton
+              :label="$t('account.auth.google')"
+              icon="i-simple-icons-google"
+              color="neutral"
+              variant="subtle"
+              size="lg"
+              block
+              class="justify-center rounded-xl"
+              :loading="busy"
+              @click="onGoogle"
+            />
+          </template>
+
+          <!-- Back link on branched steps. (Password + signup steps get their own
+               "change email" pill above, so they're excluded here.) -->
+          <button
+            v-if="['reset', 'google-only'].includes(step)"
+            type="button"
+            class="mx-auto flex w-fit items-center gap-1 text-xs text-muted transition hover:text-highlighted"
+            @click="goBack"
+          >
+            <UIcon name="i-lucide-arrow-left" class="size-3.5" />
+            {{ $t('account.auth.back') }}
+          </button>
+        </form>
+      </section>
     </template>
   </UModal>
 </template>
+
+<style scoped>
+/* Glassy card: a translucent, blurred surface that tints toward the current
+   background token so it reads on both the light and dark themes. */
+.auth-panel {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(20px, 4vw, 30px);
+  border-radius: 26px;
+  background: color-mix(in oklch, var(--ui-bg) 72%, transparent);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid color-mix(in oklch, var(--ui-border) 60%, transparent);
+  box-shadow:
+    0 30px 70px -30px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 color-mix(in oklch, white 12%, transparent);
+  animation: panel-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Accent glow behind the hero glyph — recoloured per step via --a. */
+.glow {
+  position: absolute;
+  top: -70px;
+  left: 50%;
+  width: 220px;
+  height: 220px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklch, var(--a) 40%, transparent), transparent 68%);
+  filter: blur(18px);
+  opacity: 0.7;
+  pointer-events: none;
+  transition: background 0.4s ease;
+}
+
+.close {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--ui-text-dimmed);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-border) 60%, transparent);
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
+}
+.close:hover {
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg-elevated);
+  border-color: color-mix(in oklch, var(--ui-border) 90%, transparent);
+}
+.close:focus-visible {
+  outline: 2px solid var(--a);
+  outline-offset: 2px;
+}
+
+.hero {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+/* Accent-tinted icon tile with a gentle float + inner highlight. */
+.tile {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 17px;
+  color: var(--a);
+  background: radial-gradient(120% 120% at 30% 20%, color-mix(in oklch, var(--a) 22%, transparent), color-mix(in oklch, var(--a) 6%, transparent));
+  border: 1px solid color-mix(in oklch, var(--a) 34%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, white 22%, transparent),
+    0 12px 30px -12px color-mix(in oklch, var(--a) 70%, transparent);
+  animation: tile-float 4.5s ease-in-out infinite;
+}
+.tile :deep(svg) {
+  filter: drop-shadow(0 0 8px color-mix(in oklch, var(--a) 55%, transparent));
+}
+
+.hero-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ui-text-highlighted);
+}
+.hero-desc {
+  max-width: 22rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--ui-text-muted);
+}
+
+/* Entrance + step transitions. */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tile-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.hero-enter-active, .hero-leave-active,
+.step-enter-active, .step-leave-active {
+  transition: opacity 0.26s ease, transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hero-enter-from, .step-enter-from { opacity: 0; transform: translateY(8px); }
+.hero-leave-to, .step-leave-to { opacity: 0; transform: translateY(-8px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-panel, .tile { animation: none !important; }
+  .hero-enter-active, .hero-leave-active,
+  .step-enter-active, .step-leave-active {
+    transition: opacity 0.2s ease;
+  }
+  .hero-enter-from, .step-enter-from,
+  .hero-leave-to, .step-leave-to { transform: none; }
+}
+</style>
