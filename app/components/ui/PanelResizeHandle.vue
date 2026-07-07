@@ -43,14 +43,14 @@ onBeforeUnmount(stop)
 
 <template>
   <div
-    class="group absolute left-0 top-1/2 z-10 flex h-12 w-4 -translate-y-1/2 cursor-col-resize touch-none items-center justify-center"
+    class="group absolute left-0 top-1/2 z-10 flex h-12 w-4 -translate-y-1/2 cursor-col-resize touch-none items-center justify-start"
     role="separator"
     aria-orientation="vertical"
     @pointerdown="onPointerDown"
   >
     <UIcon
       name="i-lucide-grip-vertical"
-      class="size-4 transition-colors"
+      class="size-3.5 -translate-x-0.5 transition-colors"
       :class="dragging ? 'text-default' : 'text-dimmed group-hover:text-muted'"
     />
   </div>
