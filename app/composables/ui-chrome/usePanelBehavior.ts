@@ -25,6 +25,8 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
   library: 320,
   bots: 320,
+  // Copilot is a chat surface — a touch wider so messages + attachments breathe.
+  copilot: 380,
   account: 320,
   community: 320,
   settings: 320
@@ -37,6 +39,7 @@ export function usePanelBehavior() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
+  const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
@@ -46,6 +49,7 @@ export function usePanelBehavior() {
     connectors: connectionsOpen,
     library: libraryOpen,
     bots: botsOpen,
+    copilot: copilotOpen,
     account: accountOpen,
     community: communityOpen,
     settings: settingsOpen

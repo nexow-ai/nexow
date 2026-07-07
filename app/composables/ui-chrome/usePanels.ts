@@ -22,6 +22,8 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // Bots sits right after Library. Signed-out users see the sign-in pitch inside
   // the panel (same as Account → Profile).
   { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },
+  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
+  { id: 'copilot', labelKey: 'copilot', icon: 'i-lucide-brain' },
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
   { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
