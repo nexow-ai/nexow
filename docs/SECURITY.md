@@ -48,7 +48,7 @@ library (DOMPurify) instead of trusting this scrub.
 
 ## Connector proxies (recap)
 
-The `server/api/connectors/*` proxies are SSRF-bounded (fixed upstream hosts, path
+The `server/api/connections/*` proxies are SSRF-bounded (fixed upstream hosts, path
 allow-lists, method allow-lists, `..` rejection) and, since the server boundary
 hardening work, per-IP rate-limited + body-capped (`server/middleware/0.guard.ts`).
 Upstream errors are normalized/bounded before being surfaced

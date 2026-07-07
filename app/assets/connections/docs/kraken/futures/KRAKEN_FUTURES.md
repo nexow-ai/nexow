@@ -14,7 +14,7 @@ key-pair. Derived from the official documentation and cleaned for offline use.
 | **WebSocket** | `futures.kraken.com/ws/v1` | Live `candles_trade_<res>` stream (public, keyless). |
 | **Demo** | `demo-futures.kraken.com` | Testnet network with its own keys. |
 
-All REST calls route through the Nexow Nitro proxy (`/api/connectors/kraken` with
+All REST calls route through the Nexow Nitro proxy (`/api/connections/kraken` with
 `market: "futures"`): Kraken serves no usable CORS headers, so even keyless charts
 are proxied. The live chart streams **browser-direct** over the public WebSocket.
 

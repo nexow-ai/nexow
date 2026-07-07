@@ -22,7 +22,7 @@ IQFeed is a **data-only** provider (no trading) from DTN. Unlike a REST API, it 
 | **CORS**     | n/a — local socket, no public host                          |
 | **Errors**   | An `E,<message>` line (e.g. `E,!NO_DATA!`)                   |
 
-Because a browser cannot open raw TCP sockets, every call funnels through the Nexow server (`/api/connectors/iqfeed`), which reaches the loopback socket server-side. The host is restricted to loopback (`127.0.0.1` / `localhost`) and only `H…` Historical commands are relayed. This is the same "local" model as Interactive Brokers — **self-host Nexow alongside IQConnect.**
+Because a browser cannot open raw TCP sockets, every call funnels through the Nexow server (`/api/connections/iqfeed`), which reaches the loopback socket server-side. The host is restricted to loopback (`127.0.0.1` / `localhost`) and only `H…` Historical commands are relayed. This is the same "local" model as Interactive Brokers — **self-host Nexow alongside IQConnect.**
 
 ## Connection
 
@@ -85,7 +85,7 @@ Bar messages are prefixed with the bar type and stream until you `BR,[Symbol]` (
   `[ReqID,]B{H,C,U},Symbol,YYYY-MM-DD HH:MM:SS,Open,High,Low,Close,TotalVolume,PeriodVolume,NumberOfTrades`
 - `n,[Symbol]` signals an invalid symbol.
 
-Because a browser can't hold a raw TCP socket, the adapter opens a **Server-Sent Events** stream to `/api/connectors/iqfeed/stream`; the Nexow server holds the 9400 socket, issues the `BW` watch (and the `BR` unwatch on disconnect), and forwards each bar line.
+Because a browser can't hold a raw TCP socket, the adapter opens a **Server-Sent Events** stream to `/api/connections/iqfeed/stream`; the Nexow server holds the 9400 socket, issues the `BW` watch (and the `BR` unwatch on disconnect), and forwards each bar line.
 
 ## Nexow adapter notes
 

@@ -76,5 +76,5 @@ SELECT * FROM my_table LIMIT 5
 ## Nexow adapter notes
 
 - Adapter: `app/connectors/providers/clickhouse.ts` — pure `mapClickhouseResult()` maps ClickHouse `FORMAT JSON` (`{ meta, data }`) to `QueryResult`; the network + read-only guard live server-side.
-- Proxy: `server/api/connectors/clickhouse.post.ts`; SQL guard + URL builder in `server/utils/clickhouse.ts`.
+- Proxy: `server/api/connections/clickhouse.post.ts`; SQL guard + URL builder in `server/utils/clickhouse.ts`.
 - Scope is **data (query) only** — no account, positions, or trading. `fetchHistory`/`subscribe` exist only to satisfy the provider interface and throw, pointing the caller at `ctx.data.query`.

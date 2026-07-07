@@ -33,7 +33,7 @@ for offline use.
 ## Routing & CORS
 
 BitMEX serves **no CORS headers** for browser origins, so **every REST call routes
-through the Nitro proxy** `/api/connectors/bitmex` (the key/secret transit the
+through the Nitro proxy** `/api/connections/bitmex` (the key/secret transit the
 proxy, are signed there, and are never persisted). The one browser-direct path is
 the **public WebSocket** `wss://www.bitmex.com/realtime`, which has no CORS
 preflight — live candles (`tradeBin*`) stream straight from the browser with no

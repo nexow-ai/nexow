@@ -8,7 +8,7 @@
 
 ## TL;DR
 
-Nexow connectors normally route through the Nitro proxy (`server/api/connectors/*`):
+Nexow connectors normally route through the Nitro proxy (`server/api/connections/*`):
 the browser POSTs the user's key to our server, which forwards it to the venue.
 This works everywhere but means a hosted backend sees the key in transit, and
 the app isn't truly "local."
@@ -49,7 +49,7 @@ origin + the auth header we need?".
 | `app/composables/useConnectorDirect.ts` | Reactive singleton mirror over the localStorage flags (UI binds to this) |
 | `app/components/sidebar/VenueDetail.vue` | The per-venue "Connect directly from your browser" `USwitch` |
 | `i18n/locales/{en,es}.json` | `connectors.detail.directTitle` / `directHint` |
-| `server/api/connectors/*.post.ts` | The stateless Nitro proxies — still the default + fallback, untouched |
+| `server/api/connections/*.post.ts` | The stateless Nitro proxies — still the default + fallback, untouched |
 
 ### The flag (localStorage) and why
 
@@ -80,7 +80,7 @@ avFetch(apiKey, fn, params) // Alpha Vantage: data + validate
 ```
 
 Inside each: `if (connectorDirectEnabled('<key>')) { $fetch(venueUrl, {headers}) }
-else { $fetch('/api/connectors/<venue>', {body}) }`. Both branches resolve to the
+else { $fetch('/api/connections/<venue>', {body}) }`. Both branches resolve to the
 **same JSON** the venue returns, so every caller (and all parsing code) is
 unchanged. The proxy already returns the venue's JSON verbatim, which is why the
 swap is transparent.
@@ -157,7 +157,7 @@ partial. "Direct" assumes the auth header(s) listed.
 | Binance — Spot | ⚠️ | Public data ✅ (already). **Signed spot REST ❌** — preflight has `ACAO:*` but **no `allow-headers`**, so `X-MBX-APIKEY` is rejected. Use proxy, or the **WS API** (`ws-api.binance.com`). `listenKey` endpoint also ❌. |
 | Kalshi | ⚠️ | Public GETs ✅. **Private ❌** — `allow-headers` lists tracking headers but not `KALSHI-ACCESS-*` or `Authorization`. |
 | BitMEX | ⚠️ | **REST ❌** — returns *no* CORS headers at all. **WebSocket** (`wss://www.bitmex.com/realtime`) has no preflight → public **and** signed-subscribe both work browser-direct. |
-| Deribit | ⚠️ | **Wired.** Public data ✅ — candles + `chart.trades` WS stream browser-direct (keyless). **Private proxied by design (not by CORS):** REST *is* CORS-ok (ACAO reflected, allows `Authorization`), but auth is OAuth2 client-credentials, so the long-lived client secret is exchanged for a short-lived token **server-side** (`/api/connectors/deribit`) rather than minting tokens in the browser. |
+| Deribit | ⚠️ | **Wired.** Public data ✅ — candles + `chart.trades` WS stream browser-direct (keyless). **Private proxied by design (not by CORS):** REST *is* CORS-ok (ACAO reflected, allows `Authorization`), but auth is OAuth2 client-credentials, so the long-lived client secret is exchanged for a short-lived token **server-side** (`/api/connections/deribit`) rather than minting tokens in the browser. |
 | Kraken | ❌ | OPTIONS → 404, no `ACAO` even on public REST → proxy. Public WS works; private WS needs a token from a CORS-blocked REST call. |
 | Coinbase (Advanced Trade) | ❌ | Returns `allow-headers`/`allow-methods` but **no `ACAO`** for third-party origins → proxy. WS may work (JWT computed client-side). |
 | FXCM | ❌ | **Fully proxy-only** (even charts). Every call needs `Authorization: Bearer <socket_id><token>`; the REST preflight doesn't whitelist `Authorization`, and the `socket_id` comes from a socket.io handshake that must be minted server-side per request. Wired via the Socket REST API (`api-demo.fxcm.com` / `api.fxcm.com`). |
@@ -199,14 +199,14 @@ alternative, and venues can tighten CORS at any time.
 ## How to add a new direct-capable venue (recipe)
 
 Assuming the venue already has a registry adapter in `providers.ts` and a Nitro
-proxy in `server/api/connectors/`:
+proxy in `server/api/connections/`:
 
 1. **Verify CORS first** (see [probe recipe](#re-verifying-cors-probe-recipe)).
    Confirm the preflight allows your auth header(s) *and* the actual response
    carries `ACAO`. Don't trust docs or the matrix — re-probe.
 2. **Add a transport** in `providers.ts` modeled on `oandaFetch`/`alpacaFetch`:
    - `if (connectorDirectEnabled('<key>')) { $fetch(venueUrl, { method, headers, body }) }`
-   - `else { $fetch('/api/connectors/<venue>', { ... }) }`
+   - `else { $fetch('/api/connections/<venue>', { ... }) }`
    - Route **all** of the venue's calls (reads, writes, `validate`, poll) through it.
    - Match the proxy's headers, but **trim any header the venue's preflight
      doesn't allow** (cf. Alpaca's `Content-Type`-only-on-writes).
@@ -217,7 +217,7 @@ proxy in `server/api/connectors/`:
    `supportsDirect(venue.id)` is true. No component change needed.
 5. **Verify**: `bun run test:ci test/utils/providers.test.ts ...` and
    `bun run typecheck`. Then flip the toggle in the connections panel and watch the
-   Network tab hit the venue host instead of `/api/connectors/<venue>`.
+   Network tab hit the venue host instead of `/api/connections/<venue>`.
 
 For **REST-blocked but WS-capable** venues (BitMEX, Binance spot), the "direct"
 path is a WebSocket adapter, not a `*Fetch` swap — a larger change; design it as

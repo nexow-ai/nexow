@@ -14,7 +14,7 @@ futures. Derived from the official documentation and cleaned for offline use.
 
 TradeStation's REST API is CORS-friendly, but **every** call is authenticated, so
 all requests — even market-data bars — route through the Nexow Nitro proxy
-(`/api/connectors/tradestation`). The proxy exchanges the refresh token for a
+(`/api/connections/tradestation`). The proxy exchanges the refresh token for a
 short-lived access token server-side, keeping the long-lived secret + refresh
 token off the wire to anyone but TradeStation (see `DIRECT_BLOCKED_VENUES`).
 
