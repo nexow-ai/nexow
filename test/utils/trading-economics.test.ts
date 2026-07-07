@@ -7,7 +7,7 @@
 // needs the network / a key lives in the proxy and is not exercised here.
 
 import { describe, it, expect } from 'vitest'
-import { teEndpointFor, tePollMs, parseTeDate, mapTeBars } from '~/connectors/providers/trading-economics'
+import { teEndpointFor, tePollMs, parseTeDate, mapTeBars } from '~/connections/providers/trading-economics'
 
 describe('teEndpointFor', () => {
   it('maps intraday intervals to the intraday endpoint with an agr', () => {

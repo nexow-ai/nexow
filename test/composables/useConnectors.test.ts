@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Stub the IndexedDB-backed connector store so add/remove persistence is
 // observable without touching real storage.
-vi.mock('~/connectors/connectorDb', () => ({
+vi.mock('~/connections/connectorDb', () => ({
   listConnections: vi.fn(async () => []),
   saveConnection: vi.fn(async (c: unknown) => c),
   deleteConnectionById: vi.fn(async () => {})
@@ -10,17 +10,17 @@ vi.mock('~/connectors/connectorDb', () => ({
 
 // The docs/catalog helpers are only used by connectedVenueBriefs (not exercised
 // here); stub them so importing the composable doesn't pull in the asset globs.
-vi.mock('~/connectors/connectionCatalog', () => ({
+vi.mock('~/connections/connectionCatalog', () => ({
   getVenue: vi.fn(() => undefined),
   venueMatchesQuery: vi.fn(() => false)
 }))
-vi.mock('~/connectors/connectionDocs', () => ({
+vi.mock('~/connections/connectionDocs', () => ({
   loadBrief: vi.fn(async () => null),
   listDocs: vi.fn(() => [])
 }))
 
 import { useConnectors } from '~/composables/connections/useConnectors'
-import { saveConnection, deleteConnectionById } from '~/connectors/connectorDb'
+import { saveConnection, deleteConnectionById } from '~/connections/connectorDb'
 
 describe('useConnectors', () => {
   beforeEach(() => {

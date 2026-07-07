@@ -15,10 +15,10 @@ import {
   mapLmaxOrder,
   seedCandlesFromTicker,
   wsTickerPrice
-} from '~/connectors/providers/lib/lmaxApi'
-import { lmax } from '~/connectors/providers/lmax'
-import { lmaxDigital } from '~/connectors/providers/lmax-digital'
-import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connectors'
+} from '~/connections/providers/lib/lmaxApi'
+import { lmax } from '~/connections/providers/lmax'
+import { lmaxDigital } from '~/connections/providers/lmax-digital'
+import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
 import { lmaxAuthMessage, lmaxSignature, LMAX_ACCOUNT_HOSTS } from '~~/server/utils/lmax'
 
 describe('lmaxInstrumentId', () => {

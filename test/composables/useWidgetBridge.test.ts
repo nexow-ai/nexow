@@ -16,7 +16,7 @@ vi.mock('~/composables/connections/useConnectors', () => ({
 // Mock the data hub so a subscribe never opens a real WebSocket/poll; capture the
 // hub calls + hand back a controllable unsubscribe so pause/resume can be asserted.
 const { hubSubscribeSpy, hubUnsub } = vi.hoisted(() => ({ hubSubscribeSpy: vi.fn(), hubUnsub: vi.fn() }))
-vi.mock('~/connectors/dataHub', () => ({
+vi.mock('~/connections/dataHub', () => ({
   hubSubscribe: (...args: unknown[]) => {
     hubSubscribeSpy(...args)
     return hubUnsub

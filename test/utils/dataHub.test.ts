@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import type { Candle, DataParams } from '~/connectors/contract'
+import type { Candle, DataParams } from '~/connections/contract'
 import {
   hubHistory,
   hubSubscribe,
   resetDataHub,
   dataHubStreamCount,
   type HubProvider
-} from '~/connectors/dataHub'
+} from '~/connections/dataHub'
 
 const PARAMS: DataParams = { symbol: 'BTCUSDT', interval: '1h' }
 const CANDLE: Candle = { time: 1, open: 1, high: 2, low: 0, close: 1.5 }

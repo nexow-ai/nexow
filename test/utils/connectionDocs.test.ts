@@ -5,7 +5,7 @@
 // an attacker-controlled `relPath` can only ever yield bundled content or nothing.
 
 import { describe, it, expect } from 'vitest'
-import { listDocs, loadDoc } from '~/connectors/connectionDocs'
+import { listDocs, loadDoc } from '~/connections/connectionDocs'
 
 describe('connectionDocs (bundled-source invariant for the v-html sink)', () => {
   it('lists only bundled docs, in `venue/DOC.md` form', () => {

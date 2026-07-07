@@ -17,9 +17,9 @@ import {
   pgError,
   pgSslConfig
 } from '~~/server/utils/postgres'
-import { postgres } from '~/connectors/providers/postgres'
-import { PROVIDERS, DIRECT_BLOCKED_VENUES } from '~/connectors'
-import { getVenue } from '~/connectors/connectionCatalog'
+import { postgres } from '~/connections/providers/postgres'
+import { PROVIDERS, DIRECT_BLOCKED_VENUES } from '~/connections'
+import { getVenue } from '~/connections/connectionCatalog'
 
 describe('isReadOnlySql', () => {
   it('accepts the read-only leaders (any case / leading whitespace)', () => {

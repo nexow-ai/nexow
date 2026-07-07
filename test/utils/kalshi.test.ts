@@ -18,9 +18,9 @@ import {
   mapKalshiCandles,
   mapKalshiOrderResult,
   mapKalshiPositions
-} from '~/connectors/providers/kalshi'
-import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connectors'
-import { getVenue } from '~/connectors/connectionCatalog'
+} from '~/connections/providers/kalshi'
+import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
+import { getVenue } from '~/connections/connectionCatalog'
 import { kalshiAuthMessage, kalshiBaseUrl, kalshiSign, KALSHI_DEMO_HOST, KALSHI_LIVE_HOST } from '~~/server/utils/kalshi'
 
 describe('kalshiTicker + kalshiSeriesTicker', () => {

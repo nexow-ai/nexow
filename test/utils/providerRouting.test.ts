@@ -13,7 +13,7 @@
 // short-circuits to false on the server), localStorage (happy-dom) exists, and
 // `$fetch` is a stubbable global — mirroring useConnectors.test.ts / connectorDirect.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { PROVIDERS, directFlagStorageKey } from '~/connectors'
+import { PROVIDERS, directFlagStorageKey } from '~/connections'
 
 const OANDA_KEY = 'OANDA-SECRET-TOKEN-do-not-leak'
 const ALPACA_KEY = 'ALPACA-KEY-ID-do-not-leak'

@@ -11,7 +11,7 @@ const { placeOrderSpy, closePositionSpy } = vi.hoisted(() => ({
 
 // A fake single-venue registry so the bridge resolves a provider we control instead
 // of a real broker (no $fetch / proxy).
-vi.mock('~/connectors', () => ({
+vi.mock('~/connections', () => ({
   PROVIDERS: {
     fake: {
       id: 'fake',
@@ -33,7 +33,7 @@ vi.mock('~/composables/connections/useConnectors', () => ({
   })
 }))
 
-vi.mock('~/connectors/dataHub', () => ({
+vi.mock('~/connections/dataHub', () => ({
   hubSubscribe: () => () => {},
   hubHistory: vi.fn(async () => [])
 }))

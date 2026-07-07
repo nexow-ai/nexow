@@ -3,7 +3,7 @@ import {
   normalizeConnection,
   toRuntimeConn,
   type Connection
-} from '~/connectors/connectionTypes'
+} from '~/connections/connectionTypes'
 
 function baseConn(over: Partial<Connection> = {}): Connection {
   return {

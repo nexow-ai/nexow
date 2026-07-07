@@ -17,7 +17,7 @@ import {
   bitmexOrderParams,
   bitmexSymbol,
   mapBitmexOrderResult
-} from '~/connectors/providers/bitmex'
+} from '~/connections/providers/bitmex'
 
 const SECRET = 'chNOOS4KvNXR_Xq4k4c9qsfoKWvnDecLATCRlcBwyKDYnWgO'
 

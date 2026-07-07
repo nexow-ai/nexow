@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { executeBot, fetchKeylessHistory } from '~~/server/utils/botRuntime'
-import type { Candle } from '~/connectors/contract'
+import type { Candle } from '~/connections/contract'
 
 const mk = (closes: number[]): Candle[] =>
   closes.map((c, i) => ({ time: i, open: c, high: c, low: c, close: c }))

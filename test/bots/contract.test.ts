@@ -16,7 +16,7 @@ import {
   MAX_SOURCE_LIMIT,
   type BotSpec
 } from '~/bots/contract'
-import type { Candle } from '~/connectors/contract'
+import type { Candle } from '~/connections/contract'
 
 /** Build flat OHLC candles from a list of closes. */
 const mk = (closes: number[]): Candle[] =>

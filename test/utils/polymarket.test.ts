@@ -19,9 +19,9 @@ import {
   positionSymbol,
   mapPolymarketPosition,
   normalizeAddress
-} from '~/connectors/providers/polymarket'
-import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connectors'
-import { getVenue } from '~/connectors/connectionCatalog'
+} from '~/connections/providers/polymarket'
+import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
+import { getVenue } from '~/connections/connectionCatalog'
 
 const TOKEN = '98022490269692409998126496127597032490334070080325855126491859374983463996227'
 const CONDITION = '0x1fad72fae204143ff1c3035e99e7c0f65ea8d5cd9bd1070987bd1a3316f772be'
