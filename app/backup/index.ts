@@ -29,10 +29,20 @@ export interface BackupBundle {
   /** localStorage keys we own (workspace layout, appearance, prefs). No secrets. */
   local: Record<string, string>
   widgets: WidgetDbDump
-  /** Venue connections (carry credentials) — empty unless secrets were included. */
+  /** Venue connections (carry credentials) — empty unless secrets were included.
+   *  For a CLOUD-SYNC snapshot these are sealed into the server vault instead and
+   *  this stays empty; see `credentialRef`. Local backup files keep them inline. */
   connections: Connection[]
-  /** Secrets store (BYOK Anthropic key) — empty unless secrets were included. */
+  /** Secrets store (BYOK Anthropic key) — empty unless secrets were included.
+   *  Sealed into the vault for cloud sync (see `credentialRef`); inline for backups. */
   secrets: { name: string; value: string }[]
+  /** CLOUD-SYNC ONLY: opaque reference to the encrypted-vault row holding this
+   *  snapshot's {connections, secrets}. Present only on snapshots uploaded to the
+   *  `sync` bucket by app/sync/credentials.ts; never written by a local backup export
+   *  (which keeps credentials inline when the user opts in). The reference itself is
+   *  not a secret — the ciphertext lives server-side, decryptable only via the
+   *  vault's key. See supabase/migrations/0011_sync_credentials.sql. */
+  credentialRef?: string
 }
 
 // Cloud-sync bookkeeping (revision, last-synced checksum, device id, per-device
@@ -100,7 +110,9 @@ export function parseBundle(text: string): BackupBundle {
     local: b.local && typeof b.local === 'object' ? b.local : {},
     widgets: (b.widgets ?? {}) as WidgetDbDump,
     connections: Array.isArray(b.connections) ? b.connections : [],
-    secrets: Array.isArray(b.secrets) ? b.secrets : []
+    secrets: Array.isArray(b.secrets) ? b.secrets : [],
+    // Carried through for cloud-sync snapshots; absent on local backup files.
+    ...(typeof b.credentialRef === 'string' ? { credentialRef: b.credentialRef } : {})
   }
 }
 

@@ -66,7 +66,11 @@ export function bundleHasContent(bundle: BackupBundle): boolean {
     (w?.widgets?.length ?? 0) > 0 ||
     (w?.library?.length ?? 0) > 0 ||
     (w?.groups?.length ?? 0) > 0 ||
-    (bundle.connections?.length ?? 0) > 0
+    (bundle.connections?.length ?? 0) > 0 ||
+    // A SEALED cloud snapshot has its connections moved into the vault, represented
+    // here by the ref — count it as content so a connections-only snapshot isn't
+    // mistaken for empty (which would let the pull-refuse guard reject a valid remote).
+    !!bundle.credentialRef
   )
 }
 
@@ -186,7 +190,14 @@ export type PullResult = { ok: true } | { ok: false; error: string; refusedEmpty
 export async function pullSnapshot(
   client: SupabaseClient,
   meta: SyncMeta,
-  opts?: { refuseEmpty?: boolean }
+  opts?: {
+    refuseEmpty?: boolean
+    /** Transform applied AFTER the empty-check and BEFORE import — the cloud path
+     *  injects openFromCloud here to swap a `credentialRef` back for the decrypted
+     *  {connections, secrets}. Defaults to identity so the pure transport (and its
+     *  unit tests) work unchanged. */
+    unseal?: (bundle: BackupBundle) => Promise<BackupBundle>
+  }
 ): Promise<PullResult> {
   if (!meta.storage_path) return { ok: false, error: 'No snapshot to pull' }
   const { data, error } = await client.storage.from(BUCKET).download(meta.storage_path)
@@ -200,6 +211,7 @@ export async function pullSnapshot(
   if (opts?.refuseEmpty && !bundleHasContent(bundle)) {
     return { ok: false, error: 'Remote snapshot is empty', refusedEmpty: true }
   }
-  await importBundle(bundle)
+  const toImport = opts?.unseal ? await opts.unseal(bundle) : bundle
+  await importBundle(toImport)
   return { ok: true }
 }

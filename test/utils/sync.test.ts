@@ -74,6 +74,11 @@ describe('bundleHasContent', () => {
     expect(bundleHasContent(emptyBundle({ widgets: { ...emptyBundle().widgets, widgets: [{ widgetId: 'w' } as never] } }))).toBe(true)
     expect(bundleHasContent(emptyBundle({ connections: [{ id: 'c' } as never] }))).toBe(true)
   })
+  it('is true for a SEALED snapshot whose connections moved into the vault (ref set)', () => {
+    // A cloud snapshot with connections has them replaced by a credentialRef; it must
+    // still count as content so the pull-refuse guard doesn't reject it as empty.
+    expect(bundleHasContent(emptyBundle({ connections: [], credentialRef: 'vault-uuid' }))).toBe(true)
+  })
 })
 
 describe('bundleHasSyncableState', () => {

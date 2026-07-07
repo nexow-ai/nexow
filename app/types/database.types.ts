@@ -80,6 +80,30 @@ export interface Database {
         }
         Relationships: []
       }
+      sync_credentials: {
+        Row: {
+          id: string
+          user_id: string
+          ciphertext: string
+          iv: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          ciphertext: string
+          iv: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          ciphertext?: string
+          iv?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       bots: {
         Row: {
           id: string

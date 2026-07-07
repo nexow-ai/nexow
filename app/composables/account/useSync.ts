@@ -28,6 +28,7 @@ import {
   type SyncMeta
 } from '~/sync'
 import { decideReconcile } from '~/sync/reconcile'
+import { sealForCloud, openFromCloud } from '~/sync/credentials'
 
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'reconcile'
 
@@ -106,19 +107,26 @@ async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildS
   if (!_client || !id) return
   setStatus('syncing')
   try {
+    // Seal plaintext credentials into the encrypted server vault, replacing them with
+    // an opaque ref, BEFORE the snapshot leaves the browser. Throws (→ sync error) if
+    // credential sync was requested but the vault is unreachable — we never fall back
+    // to uploading plaintext. The checksum stays that of the UNSEALED bundle.
+    const upload = await sealForCloud(bundle)
     const res = await pushSnapshot({
       client: _client,
       userId: id,
       expectedRevision: expected,
       includeSecrets: secretsOn(),
       deviceId: _deviceId.value,
-      bundle,
+      bundle: upload,
       checksum
     })
     if (res.ok) {
       setLocalState(res.revision, res.checksum)
       touchSynced()
       setStatus('idle')
+      // Best-effort GC of superseded ciphertext rows now that this snapshot is live.
+      void pruneVaultExcept(upload.credentialRef)
     } else if (res.conflict) {
       // Another device pushed since our revision → offer a reconcile choice.
       _reconcile.value = await pullMeta(_client, id)
@@ -129,6 +137,22 @@ async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildS
     }
   } catch (e) {
     fail(e)
+  }
+}
+
+/** Best-effort GC of superseded credential-vault rows after a successful push. Keeps
+ *  only the row the just-uploaded snapshot references (older rows belong to snapshots
+ *  that are themselves being pruned), holding the vault at ~one row per user. Uses the
+ *  owner's RLS-scoped select+delete — no service role needed. Never throws. */
+async function pruneVaultExcept(keepRef: string | undefined): Promise<void> {
+  const id = uid()
+  if (!_client || !id || !keepRef) return
+  try {
+    const { data } = await _client.from('sync_credentials').select('id').eq('user_id', id)
+    const stale = ((data ?? []) as { id: string }[]).map((r) => r.id).filter((rid) => rid !== keepRef)
+    if (stale.length) await _client.from('sync_credentials').delete().in('id', stale)
+  } catch (e) {
+    console.warn('[nexow] could not prune superseded sync credentials', e)
   }
 }
 
@@ -145,7 +169,7 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
       const { bundle: localBundle } = await buildSnapshot(secretsOn())
       refuseEmpty = bundleHasContent(localBundle)
     }
-    const res = await pullSnapshot(_client, meta, { refuseEmpty })
+    const res = await pullSnapshot(_client, meta, { refuseEmpty, unseal: openFromCloud })
     if (!res.ok) {
       if (res.refusedEmpty) {
         // Cloud is empty but we hold real data → don't wipe. Surface a reconcile

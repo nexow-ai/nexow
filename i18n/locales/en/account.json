@@ -160,7 +160,7 @@
         "auto": "Auto-sync",
         "autoHint": "Sync automatically as you work.",
         "secrets": "Sync credentials",
-        "secretsHint": "Also sync your API keys and connector credentials. Off by default — when on, your keys are uploaded to the cloud (readable by the operator).",
+        "secretsHint": "Also sync your API keys and connector credentials. Off by default — when on, they're encrypted and stored in the cloud so they reach your other devices (the operator can technically decrypt them).",
         "now": "Sync now",
         "syncing": "Syncing…",
         "lastSynced": "Last synced {time}",
@@ -175,7 +175,7 @@
         "dismiss": "Not now",
         "secretsConfirm": {
           "onTitle": "Sync your credentials?",
-          "onBody": "This uploads your API keys and connector credentials to the cloud so they sync to every device where you sign in. They are readable by the operator. Only turn this on for devices and an account you trust.",
+          "onBody": "This encrypts your API keys and connector credentials and stores them in the cloud so they sync to every device where you sign in. They're encrypted at rest, but the operator can technically decrypt them. Only turn this on for devices and an account you trust.",
           "onConfirm": "Upload & sync",
           "offTitle": "Stop syncing credentials?",
           "offBody": "New snapshots will no longer include your API keys or connector credentials. Credentials already uploaded stay in the cloud until your next sync replaces that snapshot.",
