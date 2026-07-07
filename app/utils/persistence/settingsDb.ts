@@ -2,9 +2,17 @@
 // API key for "private mode"). Mirrors connectorDb.ts: secrets live here rather
 // than in the localStorage dashboards blob, and never leave the browser except —
 // in private mode — going straight to api.anthropic.com.
+//
+// At rest the value is AES-GCM ciphertext sealed under a non-extractable per-device
+// key (see deviceVault): nothing usable sits in IndexedDB/DevTools/a profile copy.
+// Reads transparently decrypt, and tolerate legacy plaintext written before
+// encryption existed (sealLegacySecrets() migrates those in the background). The
+// export/import boundary works in PLAINTEXT — a device-bound sealed value can't be
+// restored elsewhere, so backups/sync re-protect it via passphrase or server vault.
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
+import { sealSecret, openSecret, isSealed, type SealedValue } from '~/utils/security/deviceVault'
 
 const DB_NAME = 'nexow-settings'
 const DB_VERSION = 1
@@ -44,36 +52,99 @@ function db(): Promise<IDBPDatabase> {
 }
 
 export async function getSecret(name: string): Promise<string | undefined> {
-  return (await db()).get(STORE, name)
+  // First touch of this store is also where we sweep any pre-encryption plaintext
+  // into ciphertext; fire-and-forget so a read never waits on the migration.
+  autoSealLegacy()
+  const raw = await (await db()).get(STORE, name)
+  if (raw == null) return undefined
+  if (isSealed(raw)) {
+    try {
+      return await openSecret(raw)
+    } catch (err) {
+      // A key we can't decrypt (rotated/cleared device key) is effectively absent —
+      // don't let it throw up through the AI init path.
+      console.warn('[nexow] could not decrypt stored secret', name, err)
+      return undefined
+    }
+  }
+  // Legacy plaintext written before at-rest encryption existed.
+  return typeof raw === 'string' ? raw : undefined
 }
 
 export async function setSecret(name: string, value: string): Promise<void> {
+  const sealed = await sealSecret(value)
   // A dropped key is the worst silent-loss outcome — surface a failed write.
-  await safeIdbWrite((await db()).put(STORE, value, name), 'your API key')
+  await safeIdbWrite((await db()).put(STORE, sealed, name), 'your API key')
 }
 
 export async function deleteSecret(name: string): Promise<void> {
   await (await db()).delete(STORE, name)
 }
 
+// Fire the migration at most once per tab, without blocking the triggering read.
+// The "run once" latch lives here at the call site; sealLegacySecrets() itself is
+// always-scan and idempotent so it stays deterministically callable (e.g. tests).
+let sweepStarted = false
+function autoSealLegacy(): void {
+  if (sweepStarted) return
+  sweepStarted = true
+  void sealLegacySecrets()
+}
+
+// Migration: re-seal any secrets persisted as plaintext before at-rest encryption
+// shipped, so nothing lingers unencrypted on disk. Idempotent and best-effort —
+// reads already tolerate legacy plaintext, so a failure here is non-fatal.
+export async function sealLegacySecrets(): Promise<void> {
+  try {
+    const database = await db()
+    const keys = await database.getAllKeys(STORE)
+    const pending: { name: IDBValidKey; sealed: SealedValue }[] = []
+    for (const k of keys) {
+      const raw = await database.get(STORE, k)
+      if (typeof raw === 'string') pending.push({ name: k, sealed: await sealSecret(raw) })
+    }
+    if (!pending.length) return
+    const tx = database.transaction(STORE, 'readwrite')
+    await Promise.all(pending.map((p) => tx.store.put(p.sealed, p.name)))
+    await tx.done
+  } catch (err) {
+    console.warn('[nexow] could not migrate legacy secrets to encrypted storage', err)
+  }
+}
+
 // Backup export/import (SCALABILITY_FINDINGS #27). These are secrets (the BYOK
-// Anthropic key), so the bundle only includes them when the user opts in.
+// Anthropic key), so the bundle only includes them when the user opts in. The
+// bundle carries PLAINTEXT: the at-rest device key is non-exportable and would be
+// meaningless on a restore target, so export decrypts and the transport layer
+// (passphrase for a backup file, server vault for cloud sync) re-protects it.
 export async function exportSecrets(): Promise<{ name: string; value: string }[]> {
   const database = await db()
   const keys = await database.getAllKeys(STORE)
   const out: { name: string; value: string }[] = []
   for (const k of keys) {
-    const v = await database.get(STORE, k)
-    if (typeof v === 'string') out.push({ name: String(k), value: v })
+    const raw = await database.get(STORE, k)
+    let value: string | undefined
+    if (isSealed(raw)) {
+      try {
+        value = await openSecret(raw)
+      } catch {
+        value = undefined // undecryptable → drop rather than export garbage
+      }
+    } else if (typeof raw === 'string') {
+      value = raw
+    }
+    if (value != null) out.push({ name: String(k), value })
   }
   return out
 }
 
-/** Replace all secrets with the given records, in one transaction. */
+/** Replace all secrets with the given (plaintext) records, re-sealing each under
+ *  this device's key, in one transaction. */
 export async function importSecrets(rows: { name: string; value: string }[]): Promise<void> {
+  const sealed = await Promise.all(rows.map(async (r) => ({ name: r.name, value: await sealSecret(r.value) })))
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
   await tx.store.clear()
-  await Promise.all(rows.map((r) => tx.store.put(r.value, r.name)))
+  await Promise.all(sealed.map((r) => tx.store.put(r.value, r.name)))
   await tx.done
 }
