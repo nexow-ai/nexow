@@ -165,6 +165,34 @@ async function downloadImage() {
   }
 }
 
+// "Send image / data to Copilot": forward a screenshot or the widget's host-visible
+// state into the Copilot chat (see useCopilot). The helpers open the panel, stage
+// the attachment and toast the result.
+const copilot = useCopilot()
+function sendImageToCopilot() {
+  void copilot.sendWidgetImage({ id: props.widget.id, title: props.widget.title })
+}
+function sendDataToCopilot() {
+  void copilot.sendWidgetData({ id: props.widget.id, title: props.widget.title })
+}
+
+// Grouped together in the menu; the screenshot item needs a running iframe (dropped
+// in prompt mode, like Download image), while data reads persisted state and works
+// either way.
+const copilotGroup = computed<ContextMenuItem[]>(() => [
+  {
+    label: t('widget.sendImageToCopilot'),
+    icon: 'i-lucide-brain',
+    disabled: isPrompt.value,
+    onSelect: sendImageToCopilot
+  },
+  {
+    label: t('widget.sendDataToCopilot'),
+    icon: 'i-lucide-braces',
+    onSelect: sendDataToCopilot
+  }
+])
+
 // Interior zoom (scales the running content, not the box). Stepped from the
 // context menu and persisted on the widget; clamped so content never collapses
 // or runs away off the visible area.
@@ -256,7 +284,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
   // A locked widget is read-only: no prompt editing, linking, grouping or removal.
   // Zoom still rides along (empty group filtered out when the dashboard is locked).
-  if (isLocked.value) return [main, zoomGroup.value]
+  // Copilot send stays available — it doesn't mutate the widget.
+  if (isLocked.value) return [main, zoomGroup.value, copilotGroup.value]
 
   main.unshift({
     label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
@@ -274,6 +303,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   return [
     main,
     zoomGroup.value,
+    copilotGroup.value,
     [
       {
         label: t('widget.removeWidget'),
