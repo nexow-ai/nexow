@@ -8,7 +8,8 @@ describe('CommunityPanel', () => {
     const { communityOpen } = useCommunity()
     communityOpen.value = true
     const wrapper = await mountSuspended(CommunityPanel)
-    expect(wrapper.find('aside').classes()).toContain('w-80')
+    // Width is an inline style (resizable panels), not a fixed Tailwind class.
+    expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community coming soon.')
   })
 

@@ -13,11 +13,13 @@ describe('ConnectorsPanel', () => {
     const { connectorsOpen } = useConnectorsPanel()
     connectorsOpen.value = false
     const wrapper = await mountSuspended(ConnectorsPanel, { global: { stubs } })
-    expect(wrapper.find('aside').classes()).toContain('w-0')
+    // Width is driven by an inline style (resizable panels) rather than a fixed
+    // Tailwind class: closed collapses to 0, open expands to the default width.
+    expect(wrapper.find('aside').attributes('style')).toContain('width: 0px')
 
     connectorsOpen.value = true
     await nextTick()
-    expect(wrapper.find('aside').classes()).toContain('w-96')
+    expect(wrapper.find('aside').attributes('style')).toContain('width: 384px')
   })
 
   it('the close button collapses the panel', async () => {

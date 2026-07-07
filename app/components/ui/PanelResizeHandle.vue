@@ -1,0 +1,61 @@
+<script setup lang="ts">
+// A small grip on a side panel's left edge (the seam between the canvas and the
+// panel). The parent renders it with v-if="panelResizable". Panels live on the
+// right, so dragging the grip leftwards widens the panel; width is clamped +
+// persisted by usePanelBehavior.setWidth.
+//
+// While dragging, a full-screen layer above the widget iframes keeps pointer
+// events flowing to `window` — without it the iframes swallow the pointer the
+// moment the cursor leaves the panel, which felt like the drag "losing focus".
+const props = defineProps<{ panelId: string }>()
+const { widthFor, setWidth, isResizing } = usePanelBehavior()
+
+const dragging = ref(false)
+let startX = 0
+let startWidth = 0
+
+function onMove(e: PointerEvent) {
+  setWidth(props.panelId, startWidth - (e.clientX - startX))
+}
+
+function stop() {
+  if (!dragging.value) return
+  dragging.value = false
+  isResizing.value = false
+  window.removeEventListener('pointermove', onMove)
+  window.removeEventListener('pointerup', stop)
+  window.removeEventListener('pointercancel', stop)
+}
+
+function onPointerDown(e: PointerEvent) {
+  e.preventDefault()
+  startX = e.clientX
+  startWidth = widthFor(props.panelId)
+  dragging.value = true
+  isResizing.value = true
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', stop)
+  window.addEventListener('pointercancel', stop)
+}
+
+onBeforeUnmount(stop)
+</script>
+
+<template>
+  <div
+    class="group absolute left-0 top-1/2 z-10 flex h-12 w-4 -translate-y-1/2 cursor-col-resize touch-none items-center justify-center"
+    role="separator"
+    aria-orientation="vertical"
+    @pointerdown="onPointerDown"
+  >
+    <UIcon
+      name="i-lucide-grip-vertical"
+      class="size-4 transition-colors"
+      :class="dragging ? 'text-default' : 'text-dimmed group-hover:text-muted'"
+    />
+  </div>
+
+  <Teleport to="body">
+    <div v-if="dragging" class="fixed inset-0 z-[100] cursor-col-resize" />
+  </Teleport>
+</template>

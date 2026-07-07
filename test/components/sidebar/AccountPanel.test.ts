@@ -19,7 +19,8 @@ function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string
 describe('AccountPanel', () => {
   it('opens on the Profile tab with the signed-out upsell', async () => {
     const wrapper = await openPanel()
-    expect(wrapper.find('aside').classes()).toContain('w-80')
+    // Width is an inline style (resizable panels), not a fixed Tailwind class.
+    expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Unlock the full Nexow')
   })
 

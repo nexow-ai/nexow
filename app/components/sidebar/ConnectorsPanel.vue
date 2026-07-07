@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { getVenue } from '~/connectors/connectionCatalog'
 
 const { connectorsOpen, selectedVenueId } = useConnectorsPanel()
+const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 
 // Master-detail within the panel: a selected venue swaps the catalog list for
 // its detail (docs + accounts). Resolves to null if the id is unknown.
@@ -11,10 +12,16 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
 
 <template>
   <aside
-    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
-    :class="connectorsOpen ? 'w-96 border-l border-default' : 'w-0'"
+    class="relative h-full shrink-0 overflow-hidden"
+    :class="[
+      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      connectorsOpen ? 'border-l border-default' : '',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+    ]"
+    :style="{ width: connectorsOpen ? widthFor('connectors') + 'px' : '0px' }"
   >
-    <div class="flex h-full w-96 flex-col">
+    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'connectors'" />
+    <div class="flex h-full flex-col" :style="{ width: widthFor('connectors') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-plug" class="size-4 text-muted" />

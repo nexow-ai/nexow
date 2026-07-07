@@ -17,6 +17,16 @@
       "appearanceDescription": "Restore all appearance settings to their defaults. This can’t be undone."
     },
     "appearance": {
+      "panels": {
+        "title": "Panels",
+        "switcher": "One panel at a time",
+        "switcherHint": "Opening a panel closes any other open panel.",
+        "switcherLocked": "Locked on small screens — only one panel fits at a time.",
+        "overlay": "Overlay the dashboard",
+        "overlayHint": "Panels float over the dashboard instead of resizing it.",
+        "resizable": "Resizable panels",
+        "resizableHint": "Drag a panel's edge to change its width."
+      },
       "mode": "Mode",
       "theme": "Theme",
       "light": "Light",

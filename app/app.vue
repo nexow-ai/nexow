@@ -11,14 +11,20 @@ const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.v
 // default theme on reload.
 useAppearance()
 useAppShortcuts()
+
+// Mount the panel-behavior coordinator so the single-panel switcher watch is
+// always live; `panelOverlay` drives whether open panels push or float over the
+// dashboard (see the wrapper below).
+const { panelOverlay } = usePanelBehavior()
 </script>
 
 <template>
   <NuxtPwaManifest />
   <UApp>
     <div class="flex h-full bg-default text-default">
-      <!-- App column: header on top (full width), then [rail | canvas] below it.
-           Shrinks when a side panel expands. `relative` anchors the header's
+      <!-- App column: header on top (full width), then [rail | canvas | panels]
+           below it. Side panels live in that row (not here), so the header keeps
+           full width even when a panel is open. `relative` anchors the header's
            top-edge reveal strip in auto-hide mode. -->
       <div class="relative flex min-w-0 flex-1 flex-col">
         <HeaderBar />
@@ -49,15 +55,21 @@ useAppShortcuts()
               </section>
             </div>
           </main>
+
+          <!-- Side panels, anchored to the canvas row so the header + rail stay
+               fully visible even in overlay mode. `contents` (default) keeps each
+               panel an in-flow flex sibling of <main> that shrinks the canvas.
+               Overlay mode makes the wrapper an absolute flex row pinned right,
+               floating over the canvas (below the header) without reflowing it. -->
+          <div :class="panelOverlay ? 'absolute inset-y-0 right-0 z-40 flex' : 'contents'">
+            <SidebarConnectorsPanel />
+            <LibraryPanel />
+            <SidebarAccountPanel />
+            <SidebarCommunityPanel />
+            <SettingsPanel />
+          </div>
         </div>
       </div>
-
-      <!-- In-flow side panels (push the app column, no overlay). -->
-      <SidebarConnectorsPanel />
-      <LibraryPanel />
-      <SidebarAccountPanel />
-      <SidebarCommunityPanel />
-      <SettingsPanel />
 
       <!-- First-run welcome (teleports to <body>). -->
       <AccountWelcomeModal />

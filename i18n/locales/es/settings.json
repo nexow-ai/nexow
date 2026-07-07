@@ -17,6 +17,16 @@
       "appearanceDescription": "Restaura todos los ajustes de apariencia a sus valores predeterminados. No se puede deshacer."
     },
     "appearance": {
+      "panels": {
+        "title": "Paneles",
+        "switcher": "Un panel a la vez",
+        "switcherHint": "Al abrir un panel se cierra cualquier otro panel abierto.",
+        "switcherLocked": "Bloqueado en pantallas pequeñas — solo cabe un panel a la vez.",
+        "overlay": "Superponer sobre el Dashboard",
+        "overlayHint": "Los paneles flotan sobre el Dashboard en lugar de redimensionarlo.",
+        "resizable": "Paneles redimensionables",
+        "resizableHint": "Arrastra el borde de un panel para cambiar su ancho."
+      },
       "mode": "Modo",
       "theme": "Tema",
       "light": "Claro",

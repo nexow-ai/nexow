@@ -3,6 +3,7 @@
 // and the active tab body (mirrors LibraryPanel). Each tab component owns its own
 // data; Usage is the AI accounting history, Profile/Security drive auth + sync.
 const { accountOpen } = useAccount()
+const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -18,10 +19,16 @@ const tabItems = computed(() => [
 
 <template>
   <aside
-    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
-    :class="accountOpen ? 'w-80 border-l border-default' : 'w-0'"
+    class="relative h-full shrink-0 overflow-hidden"
+    :class="[
+      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      accountOpen ? 'border-l border-default' : '',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+    ]"
+    :style="{ width: accountOpen ? widthFor('account') + 'px' : '0px' }"
   >
-    <div class="flex h-full w-80 flex-col">
+    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'account'" />
+    <div class="flex h-full flex-col" :style="{ width: widthFor('account') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex min-w-0 items-center gap-2">
           <template v-if="auth.isAuthenticated.value">

@@ -1,13 +1,20 @@
 <script setup lang="ts">
 const { communityOpen } = useCommunity()
+const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 </script>
 
 <template>
   <aside
-    class="h-full shrink-0 overflow-hidden bg-default transition-[width] duration-200 ease-out"
-    :class="communityOpen ? 'w-80 border-l border-default' : 'w-0'"
+    class="relative h-full shrink-0 overflow-hidden"
+    :class="[
+      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      communityOpen ? 'border-l border-default' : '',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+    ]"
+    :style="{ width: communityOpen ? widthFor('community') + 'px' : '0px' }"
   >
-    <div class="flex h-full w-80 flex-col">
+    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'community'" />
+    <div class="flex h-full flex-col" :style="{ width: widthFor('community') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-users" class="size-4 text-muted" />

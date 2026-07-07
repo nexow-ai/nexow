@@ -12,6 +12,7 @@ import { widgetTheme } from '~/widgets/theme'
 
 const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
   userThemes, applyUserTheme, deleteUserTheme } = useAppearance()
+const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked } = usePanelBehavior()
 const { t } = useI18n()
 
 const modeItems = computed(() => [
@@ -368,6 +369,47 @@ function customized(section: ResettableSection): boolean {
           clearable
           @update:model-value="setColor(activeTheme.widgets, f.key, $event)"
         />
+      </div>
+    </SettingsAppearanceSection>
+
+    <!-- Panels (behavior: one-at-a-time / overlay / resizable) -->
+    <SettingsAppearanceSection :title="$t('settings.appearance.panels.title')">
+      <div class="flex flex-col gap-2 px-1">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-sm text-highlighted">{{ $t('settings.appearance.panels.switcher') }}</span>
+            <p class="text-xs text-dimmed">{{ $t('settings.appearance.panels.switcherHint') }}</p>
+          </div>
+          <!-- Forced on + locked on small screens; the tooltip explains why. -->
+          <UTooltip
+            :text="$t('settings.appearance.panels.switcherLocked')"
+            :disabled="!switcherLocked"
+            :content="{ side: 'left' }"
+          >
+            <span class="mt-0.5 inline-flex shrink-0">
+              <USwitch
+                :model-value="switcherActive"
+                :disabled="switcherLocked"
+                size="sm"
+                @update:model-value="panelSwitcher = $event"
+              />
+            </span>
+          </UTooltip>
+        </div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-sm text-highlighted">{{ $t('settings.appearance.panels.overlay') }}</span>
+            <p class="text-xs text-dimmed">{{ $t('settings.appearance.panels.overlayHint') }}</p>
+          </div>
+          <USwitch v-model="panelOverlay" size="sm" class="mt-0.5 shrink-0" />
+        </div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-sm text-highlighted">{{ $t('settings.appearance.panels.resizable') }}</span>
+            <p class="text-xs text-dimmed">{{ $t('settings.appearance.panels.resizableHint') }}</p>
+          </div>
+          <USwitch v-model="panelResizable" size="sm" class="mt-0.5 shrink-0" />
+        </div>
       </div>
     </SettingsAppearanceSection>
 
