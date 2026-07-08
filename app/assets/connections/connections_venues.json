@@ -10,7 +10,8 @@
       "links": "Optional outbound links: website (detail header), apiKey (add-connection form), officialDocs (documentation header). Each has url + label.",
       "dbType": "'sql' | 'nosql' | 'vector' — database engine class for kind=db connectors.",
       "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool).",
-      "trading": "Whether the venue supports order execution (true) or is data-only (false)."
+      "trading": "Whether the venue supports order execution (true) or is data-only (false).",
+      "news": "Whether the venue exposes headlines, sentiment, or news-wire feeds (true)."
     }
   },
   "venues": [
@@ -1069,6 +1070,7 @@
         "etp"
       ],
       "notes": "Free-tier market data API covering stocks, forex, crypto, and commodities. Good for prototyping and lightweight backtesting.",
+      "news": true,
       "status": "available",
       "logo": "alphavantage/alphavantage-icon.jpg",
       "bannerLogo": "alphavantage/alphavantage-banner.jpg",
@@ -1118,6 +1120,7 @@
         "etp"
       ],
       "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds.",
+      "news": true,
       "status": "available",
       "logo": "polygon/polygon-icon.jpg",
       "bannerLogo": "polygon/polygon-banner.jpeg",
@@ -2035,6 +2038,7 @@
         "bond"
       ],
       "notes": "Market data API for equities, fundamentals, news, forex, crypto, bonds, and economic data with REST and WebSocket endpoints.",
+      "news": true,
       "status": "coming_soon",
       "logo": "finnhub/finnhub-icon.png",
       "bannerLogo": "finnhub/finnhub-banner.png",
@@ -2147,6 +2151,7 @@
         "etp"
       ],
       "notes": "Broad financial data API for EOD/intraday prices, fundamentals, options, bonds, forex, crypto, news, and macro datasets.",
+      "news": true,
       "status": "coming_soon",
       "logo": "eodhd/eodhd-icon.png",
       "bannerLogo": "eodhd/eodhd-banner.jpeg",

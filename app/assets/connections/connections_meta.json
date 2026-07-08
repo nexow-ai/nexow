@@ -11,7 +11,7 @@
         "'Futures' / 'Options' as a browse category = (any asset_class) + future / option. Do not duplicate them as asset classes.",
         "Use 'valid_instrument_types' on each asset_class to suppress empty filter combinations in the UI.",
         "A venue lists every (asset_class, instrument_type) pair it can actually route or stream, so filtering is set-membership: show venue if it covers ALL selected facet values.",
-        "capability facets are non-exclusive for market venues: market_data (all data APIs), trading (trading: true), economic_data (trading: false); db_sql / db_nosql / db_vector for database connectors. venue_type covers broker/exchange/etc. db connectors carry no asset_class/instrument_type."
+        "capability facets are non-exclusive for market venues: market_data (all data APIs), trading (trading: true), economic_data (trading: false), news (news: true); db_sql / db_nosql / db_vector for database connectors. venue_type covers broker/exchange/etc. db connectors carry no asset_class/instrument_type."
       ]
     },
     "vocabularies": {
@@ -38,6 +38,7 @@
         "market_data": "Any connector that streams prices, history, or market feeds.",
         "trading": "Venues where you can place, modify, and cancel orders.",
         "economic_data": "Read-only macro, fundamental, and economic data feeds.",
+        "news": "Headlines, sentiment, and financial news-wire feeds.",
         "db_sql": "Relational SQL database connectors.",
         "db_nosql": "Document and key-value database connectors.",
         "db_vector": "Vector database connectors for embeddings and similarity search."

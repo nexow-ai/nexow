@@ -2,6 +2,11 @@
   "connections": {
     "title": "Conectores",
     "close": "Cerrar conectores",
+    "tabFinance": "Finanzas",
+    "tabSocials": "Redes",
+    "tabData": "Datos",
+    "tabSocialComingSoon": "Los conectores sociales llegarán pronto",
+    "tabSocialComingSoonDesc": "Vincula cuentas y feeds sociales con tus widgets. Esta pestaña los listará cuando estén disponibles.",
     "dataProviders": "Proveedores de datos",
     "connected": "Conectado",
     "public": "Público",
@@ -19,6 +24,7 @@
         "market_data": "Datos de mercado",
         "trading": "Trading",
         "economic_data": "Datos económicos",
+        "news": "Noticias",
         "db_sql": "Base de datos SQL",
         "db_nosql": "Base de datos NoSQL",
         "db_vector": "Base de datos vectorial"
@@ -45,6 +51,7 @@
           "market_data": "Cualquier conector que transmite precios, historial o feeds de mercado.",
           "trading": "Plataformas donde puedes colocar, modificar y cancelar órdenes.",
           "economic_data": "Fuentes de macro, fundamentales y datos económicos de solo lectura (sin trading).",
+          "news": "Titulares, sentimiento y fuentes de noticias financieras.",
           "db_sql": "Bases de datos SQL relacionales — persistir señales, backtests y tablas estructuradas.",
           "db_nosql": "Almacenes documentales y clave-valor para datos flexibles o sin esquema.",
           "db_vector": "Bases de datos vectoriales — embeddings y búsqueda por similitud para funciones de IA."

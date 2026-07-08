@@ -14,6 +14,7 @@ describe('connectionCatalog', () => {
       'trading',
       'market_data',
       'economic_data',
+      'news',
       'db_sql',
       'db_nosql',
       'db_vector'
@@ -22,7 +23,7 @@ describe('connectionCatalog', () => {
 
   it('derives capabilities from trading boolean', () => {
     expect(getVenue('oanda')?.capabilities).toEqual(['trading', 'market_data'])
-    expect(getVenue('polygon_io')?.capabilities).toEqual(['market_data', 'economic_data'])
+    expect(getVenue('polygon_io')?.capabilities).toEqual(['market_data', 'economic_data', 'news'])
     expect(getVenue('postgres')?.capabilities).toEqual(['db_sql'])
   })
 
@@ -54,6 +55,16 @@ describe('connectionCatalog', () => {
     expect(data.some((v) => v.id === 'oanda')).toBe(false)
   })
 
+  it('the News filter shows venues with news feeds', () => {
+    const news = filterCatalog({ capabilities: ['news'], tab: 'finance' })
+    expect(news.some((v) => v.id === 'alpha_vantage')).toBe(true)
+    expect(news.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(news.some((v) => v.id === 'finnhub')).toBe(true)
+    expect(news.some((v) => v.id === 'eodhd')).toBe(true)
+    expect(news.some((v) => v.id === 'oanda')).toBe(false)
+    expect(news.some((v) => v.id === 'postgres')).toBe(false)
+  })
+
   it('orders the catalog alphabetically by name', () => {
     const names = getCatalog().map((v) => v.name)
     const sorted = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
@@ -72,6 +83,26 @@ describe('connectionCatalog', () => {
   describe('venueMatchesQuery (codegen brief relevance)', () => {
     it('matches by venue id or name', () => {
       expect(venueMatchesQuery('oanda', 'build an OANDA fx panel')).toBe(true)
+    })
+  })
+
+  describe('connections panel tabs', () => {
+    it('the Finance tab includes market venues only', () => {
+      const finance = filterCatalog({ tab: 'finance' })
+      expect(finance.some((v) => v.id === 'oanda')).toBe(true)
+      expect(finance.some((v) => v.id === 'postgres')).toBe(false)
+      expect(finance.every((v) => v.kind === 'market')).toBe(true)
+    })
+
+    it('the Data tab includes database venues only', () => {
+      const data = filterCatalog({ tab: 'data' })
+      expect(data.some((v) => v.id === 'postgres')).toBe(true)
+      expect(data.some((v) => v.id === 'oanda')).toBe(false)
+      expect(data.every((v) => v.kind === 'db')).toBe(true)
+    })
+
+    it('the Socials tab matches no venues', () => {
+      expect(filterCatalog({ tab: 'socials' })).toEqual([])
     })
   })
 })

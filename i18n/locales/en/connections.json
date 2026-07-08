@@ -2,6 +2,11 @@
   "connections": {
     "title": "Connectors",
     "close": "Close connectors",
+    "tabFinance": "Finance",
+    "tabSocials": "Socials",
+    "tabData": "Data",
+    "tabSocialComingSoon": "Social connectors are coming soon",
+    "tabSocialComingSoonDesc": "Link social accounts and feeds to your widgets. This tab will list them when they ship.",
     "dataProviders": "Data providers",
     "connected": "Connected",
     "public": "Public",
@@ -19,6 +24,7 @@
         "market_data": "Market data",
         "trading": "Trading",
         "economic_data": "Economic data",
+        "news": "News",
         "db_sql": "SQL database",
         "db_nosql": "NoSQL database",
         "db_vector": "Vector database"
@@ -45,6 +51,7 @@
           "market_data": "Any connector that streams prices, history, or market feeds.",
           "trading": "Venues where you can place, modify, and cancel orders.",
           "economic_data": "Read-only macro, fundamental, and economic data feeds (no trading).",
+          "news": "Headlines, sentiment, and financial news-wire feeds.",
           "db_sql": "Relational SQL databases — persist signals, backtests, and structured tables.",
           "db_nosql": "Document and key-value stores for flexible or schemaless data.",
           "db_vector": "Vector databases — embeddings and similarity search for AI features."

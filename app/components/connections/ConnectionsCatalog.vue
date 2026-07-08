@@ -4,27 +4,33 @@ import {
   ASSET_CLASSES,
   ASSET_CLASS_ICONS,
   assetClassDescriptionKey,
-  CAPABILITIES,
   CAPABILITY_ICONS,
   CATALOG_FACET_COLORS,
   capabilityDescriptionKey,
   capabilityLabelKey,
+  DATA_CAPABILITIES,
   DB_CAPABILITIES,
+  FINANCE_CAPABILITIES,
+  FINANCE_VENUE_TYPES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
-  VENUE_TYPES,
-  VENUE_TYPE_ICONS,
   venueTypeDescriptionKey,
   venueTypeLabelKey,
+  VENUE_TYPE_ICONS,
   filterCatalog,
   validCapabilitiesFor,
   validInstrumentTypesFor,
   validVenueTypesFor,
-  type Capability
+  type Capability,
+  type ConnectionsTab
 } from '~/connections/connectionCatalog'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
+
+const props = defineProps<{
+  tab: ConnectionsTab
+}>()
 
 const { ensureLoaded, connectionsForVenue } = useConnections()
 const { selectedVenueId } = useConnectionsPanel()
@@ -38,10 +44,17 @@ const selectedVenueTypes = ref<string[]>([])
 const connectedOnly = ref(false)
 
 const showMarketFacets = computed(() => {
+  if (props.tab !== 'finance') return false
   const caps = selectedCapabilities.value
   if (!caps.length) return true
   return caps.some((c) => !DB_CAPABILITIES.has(c))
 })
+
+const tabCapabilities = computed(() =>
+  props.tab === 'finance' ? FINANCE_CAPABILITIES : DATA_CAPABILITIES
+)
+
+const showVenueTypeFacet = computed(() => props.tab === 'finance')
 
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 
@@ -66,14 +79,16 @@ const validVenueTypes = computed(() =>
     validVenueTypesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
-      selectedCapabilities.value
+      selectedCapabilities.value,
+      props.tab
     ),
     (vt) =>
       filterCatalog({
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         capabilities: selectedCapabilities.value,
-        venueTypes: [vt]
+        venueTypes: [vt],
+        tab: props.tab
       }).some((v) => connectionsForVenue(v.id).length > 0)
   )
 )
@@ -83,14 +98,16 @@ const validCapabilities = computed(() =>
     validCapabilitiesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
-      selectedVenueTypes.value
+      selectedVenueTypes.value,
+      props.tab
     ),
     (cap) =>
       filterCatalog({
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         venueTypes: selectedVenueTypes.value,
-        capabilities: [cap]
+        capabilities: [cap],
+        tab: props.tab
       }).some((v) => connectionsForVenue(v.id).length > 0)
   )
 )
@@ -161,7 +178,8 @@ const baseFilterOpts = computed(() => ({
   assetClasses: marketAssetClasses.value,
   instrumentTypes: marketInstrumentTypes.value,
   venueTypes: selectedVenueTypes.value,
-  capabilities: selectedCapabilities.value
+  capabilities: selectedCapabilities.value,
+  tab: props.tab
 }))
 
 const assetClassCounts = computed(() => {
@@ -191,7 +209,7 @@ const instrumentTypeCounts = computed(() => {
 const venueTypeCounts = computed(() => {
   const counts: Record<string, number> = {}
   const base = baseFilterOpts.value
-  for (const vt of VENUE_TYPES) {
+  for (const vt of FINANCE_VENUE_TYPES) {
     counts[vt.id] = countMatchingVenues({ ...base, venueTypes: [vt.id] })
   }
   return counts
@@ -200,7 +218,7 @@ const venueTypeCounts = computed(() => {
 const capabilityCounts = computed(() => {
   const counts: Record<string, number> = {}
   const base = baseFilterOpts.value
-  for (const cap of CAPABILITIES) {
+  for (const cap of tabCapabilities.value) {
     counts[cap] = countMatchingVenues({ ...base, capabilities: [cap] })
   }
   return counts
@@ -298,7 +316,7 @@ const venues = computed(() => {
     </div>
 
     <!-- Venue type facet -->
-    <div class="flex flex-col gap-1">
+    <div v-if="showVenueTypeFacet" class="flex flex-col gap-1">
       <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
         <span
           class="size-1.5 shrink-0 rounded-full"
@@ -309,7 +327,7 @@ const venues = computed(() => {
       </span>
       <div class="flex flex-wrap gap-1">
         <ConnectionsCatalogFacetHint
-          v-for="vt in VENUE_TYPES"
+          v-for="vt in FINANCE_VENUE_TYPES"
           :key="vt.id"
           :label="$t(venueTypeLabelKey(vt.id))"
           :description="$t(venueTypeDescriptionKey(vt.id))"
@@ -353,7 +371,7 @@ const venues = computed(() => {
       </span>
       <div class="flex flex-wrap gap-1">
         <ConnectionsCatalogFacetHint
-          v-for="cap in CAPABILITIES"
+          v-for="cap in tabCapabilities"
           :key="cap"
           :label="$t(capabilityLabelKey(cap))"
           :description="$t(capabilityDescriptionKey(cap))"
