@@ -85,6 +85,9 @@ const { panelOverlay } = usePanelBehavior()
 
     <!-- First-run welcome (teleports to <body>). -->
     <AccountWelcomeModal />
+
+    <!-- Release highlights — static toast, once per version (teleports to <body>). -->
+    <UiReleaseBanner />
   </div>
 
   <!-- Host-side consent gate for broker actions requested by untrusted widget code

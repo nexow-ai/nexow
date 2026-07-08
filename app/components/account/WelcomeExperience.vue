@@ -1,19 +1,15 @@
 <script setup lang="ts">
 // The "wow" — the immersive, committed-dark welcome moment. A living constellation
 // (community / signals / agents), drifting aurora, a count-up on the free credits,
-// one featured Live card (Sync) + the roadmap grid, and the local-first promise.
-// Rendered inside UModal's #content, so its own onMounted/onBeforeUnmount cleanly
-// drive the canvas + count-up each time the modal opens. Emits create / dismiss.
-import { BENEFITS } from './benefits'
-
+// count-up on the free credits, and the local-first promise. Release highlights
+// live in UiReleaseBanner (once per version). Rendered inside UModal's #content,
+// so its own onMounted/onBeforeUnmount cleanly drive the canvas + count-up each
+// time the modal opens. Emits create / dismiss.
 const emit = defineEmits<{ create: [], dismiss: [] }>()
 
 const net = useTemplateRef<HTMLCanvasElement>('net')
 const credits = ref(0)
 const CREDIT_TARGET = 10000
-
-const featured = BENEFITS.find(b => b.featured)!
-const rest = BENEFITS.filter(b => !b.featured)
 
 let rafNet = 0
 let rafNum = 0
@@ -137,32 +133,6 @@ const creditsText = computed(() => credits.value.toLocaleString())
         <span class="cap">{{ $t('account.welcome.creditsLabel') }}</span>
       </div>
 
-      <!-- Featured (Live) -->
-      <div class="tile feat" :style="{ '--a': featured.accent }">
-        <span class="ico"><UIcon :name="featured.icon" class="glyph size-[26px]" /></span>
-        <div class="body">
-          <div class="row1">
-            <span class="name">{{ $t(`account.benefits.items.${featured.key}.title`) }}</span>
-            <span class="badge live"><span class="d" />{{ $t('account.benefits.live') }}</span>
-          </div>
-          <p class="desc">{{ $t(`account.benefits.items.${featured.key}.desc`) }}</p>
-        </div>
-      </div>
-
-      <!-- Roadmap grid -->
-      <div class="grid">
-        <div v-for="b in rest" :key="b.key" class="tile" :style="{ '--a': b.accent }">
-          <span class="ico"><UIcon :name="b.icon" class="glyph size-[22px]" /></span>
-          <div class="body">
-            <div class="row1">
-              <span class="name">{{ $t(`account.benefits.items.${b.key}.title`) }}</span>
-              <span class="badge soon">{{ $t('account.benefits.soon') }}</span>
-            </div>
-            <p class="desc">{{ $t(`account.benefits.items.${b.key}.desc`) }}</p>
-          </div>
-        </div>
-      </div>
-
       <!-- Local-first promise -->
       <div class="note">
         <span class="lk"><UIcon name="i-lucide-shield-check" class="size-[18px]" /></span>
@@ -249,47 +219,6 @@ h1 .grad {
 }
 .stat .cap { max-width: 24ch; text-align: left; font-size: 13px; line-height: 1.45; color: var(--dim); }
 
-.grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
-@media (min-width: 560px) { .grid { grid-template-columns: 1fr 1fr; } }
-
-.tile {
-  position: relative; display: flex; gap: 13px; align-items: flex-start;
-  padding: 14px; border-radius: 15px;
-  background: rgba(20,23,38,0.55); border: 1px solid var(--hair);
-  transition: transform .3s cubic-bezier(.2,.7,.2,1), border-color .3s, background-color .3s, box-shadow .3s;
-}
-.tile.feat { align-items: center; }
-.tile:hover { transform: translateY(-2px); border-color: var(--hair-strong); background: rgba(28,32,52,0.5); box-shadow: 0 22px 46px -28px rgba(0,0,0,0.8); }
-
-/* --a is inherited from the parent .tile (set inline per benefit). */
-.ico {
-  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 13px;
-  display: grid; place-items: center;
-  background: radial-gradient(120% 120% at 30% 20%, color-mix(in oklch, var(--a) 26%, transparent), rgba(255,255,255,0.02));
-  border: 1px solid color-mix(in oklch, var(--a) 30%, var(--hair));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 0 22px -6px color-mix(in oklch, var(--a) 55%, transparent);
-  transition: box-shadow .3s, transform .3s;
-}
-.feat .ico { width: 52px; height: 52px; }
-.tile:hover .ico { transform: scale(1.06); box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 0 32px -4px color-mix(in oklch, var(--a) 75%, transparent); }
-.glyph { color: #eaf1ff; filter: drop-shadow(0 0 6px color-mix(in oklch, var(--a) 60%, transparent)); }
-
-.body { min-width: 0; flex: 1; }
-.row1 { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-.name { font-size: 14px; font-weight: 650; color: var(--hi); letter-spacing: -0.01em; }
-.feat .name { font-size: 16px; }
-.desc { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--dim); }
-.feat .desc { font-size: 13px; }
-
-.badge {
-  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
-  font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
-  padding: 3px 8px; border-radius: 999px;
-}
-.badge.live { color: #35e6b0; background: rgba(53,230,176,0.13); border: 1px solid rgba(53,230,176,0.32); }
-.badge.live .d { width: 6px; height: 6px; border-radius: 50%; background: #35e6b0; animation: pulse 2.4s ease-out infinite; }
-.badge.soon { color: #9aa3bd; background: rgba(255,255,255,0.04); border: 1px solid var(--hair); }
-
 .note {
   display: flex; align-items: center; gap: 13px; margin-top: 12px;
   padding: 13px 15px; border-radius: 14px;
@@ -328,9 +257,8 @@ h1 .grad {
 
 @keyframes drift { 0%, 100% { transform: translate(0,0) scale(1); } 33% { transform: translate(4%,3%) scale(1.08); } 66% { transform: translate(-3%,2%) scale(0.96); } }
 @keyframes sheen { 0%, 62% { left: -60%; } 84%, 100% { left: 130%; } }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(53,230,176,0.6); } 70%, 100% { box-shadow: 0 0 0 7px rgba(53,230,176,0); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora i, .btn.primary::after, .badge.live .d { animation: none !important; }
+  .aurora i, .btn.primary::after { animation: none !important; }
 }
 </style>
