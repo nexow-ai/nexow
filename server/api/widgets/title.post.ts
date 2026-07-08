@@ -6,14 +6,15 @@ import Anthropic from '@anthropic-ai/sdk'
 import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/codegen/titleContract'
 import { usageFromMessage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
+import { readEventEnv } from '../../utils/runtimeEnv'
 
 interface TitleBody {
   prompt?: string
 }
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig()
-  const apiKey = config.anthropicApiKey || process.env.ANTHROPIC_API_KEY
+  const config = useRuntimeConfig(event)
+  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw createError({
       statusCode: 500,

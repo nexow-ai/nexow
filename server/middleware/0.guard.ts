@@ -28,32 +28,26 @@
 // The `0.` prefix orders this ahead of any future middleware so the guard runs
 // first.
 
+import type { H3Event } from 'h3'
 import { guardScope, MAX_BODY_BYTES, RATE_RULES, type GuardScope } from '../utils/requestGuards'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../utils/rateLimit'
+import { readBoolEnv, readIntEnv, readEventEnv } from '../utils/runtimeEnv'
 
 // In-memory, per-process store keyed by `${scope}:${ip}`. Coarse by design and
 // adequate for a single-instance deployment; swap for a shared store when running
 // multiple instances.
 const rateStore = new Map<string, RateLimitState>()
 
-function intEnv(name: string, fallback: number): number {
-  const raw = process.env[name]
-  const n = raw ? Number.parseInt(raw, 10) : Number.NaN
-  return Number.isFinite(n) && n > 0 ? n : fallback
-}
-
-function boolEnv(name: string): boolean {
-  return ['1', 'true', 'yes'].includes((process.env[name] || '').trim().toLowerCase())
-}
-
 /** Shared-secret gate for platform codegen. Prefer runtimeConfig (reliable on
- *  Workers); fall back to process.env for dev/tests outside a Nitro context. */
-function sharedCodegenSecret(): string {
+ *  Workers); fall back to the request-scoped env / process.env for dev/tests. */
+function sharedCodegenSecret(event: H3Event): string {
   try {
-    return useRuntimeConfig().codegenSecret || ''
+    const fromConfig = useRuntimeConfig(event).codegenSecret
+    if (fromConfig) return fromConfig
   } catch {
-    return process.env.NUXT_CODEGEN_SECRET || ''
+    // useRuntimeConfig is unavailable outside a Nitro/Nuxt context (e.g. node tests)
   }
+  return readEventEnv(event, 'NUXT_CODEGEN_SECRET') || ''
 }
 
 const RPM_ENV: Record<GuardScope, string> = {
@@ -65,9 +59,9 @@ const RPM_ENV: Record<GuardScope, string> = {
   bot: 'NEXOW_BOT_RPM'
 }
 
-function ruleFor(scope: GuardScope) {
+function ruleFor(event: H3Event, scope: GuardScope) {
   const base = RATE_RULES[scope]
-  return { limit: intEnv(RPM_ENV[scope], base.limit), windowMs: base.windowMs }
+  return { limit: readIntEnv(event, RPM_ENV[scope], base.limit), windowMs: base.windowMs }
 }
 
 export default defineEventHandler((event) => {
@@ -86,7 +80,7 @@ export default defineEventHandler((event) => {
     //    platform-mode codegen is unavailable until an operator opts in, so an
     //    anonymous caller can never drain the operator's budget. 503 = the
     //    capability isn't offered (client should use private mode).
-    if (!boolEnv('NEXOW_PLATFORM_CODEGEN')) {
+    if (!readBoolEnv(event, 'NEXOW_PLATFORM_CODEGEN')) {
       throw createError({
         statusCode: 503,
         statusMessage: 'Platform mode is unavailable — use private mode (add your own Anthropic key)'
@@ -94,7 +88,7 @@ export default defineEventHandler((event) => {
     }
     // 1. Shared-secret gate. Opt-in: once platform codegen is enabled this lets an
     //    operator additionally fence the key-spending routes off behind a header.
-    const secret = sharedCodegenSecret()
+    const secret = sharedCodegenSecret(event)
     if (secret && getRequestHeader(event, 'x-nexow-codegen-secret') !== secret) {
       throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
     }
@@ -106,8 +100,8 @@ export default defineEventHandler((event) => {
   //    the header; on a bare origin we fall back to the socket address.
   const now = Date.now()
   if (rateStore.size > 10_000) pruneRateLimit(rateStore, now)
-  const ip = getRequestIP(event, { xForwardedFor: boolEnv('NEXOW_TRUST_PROXY') }) || 'unknown'
-  const rule = ruleFor(scope)
+  const ip = getRequestIP(event, { xForwardedFor: readBoolEnv(event, 'NEXOW_TRUST_PROXY') }) || 'unknown'
+  const rule = ruleFor(event, scope)
   const rl = hitRateLimit(rateStore, `${scope}:${ip}`, rule.limit, rule.windowMs, now)
   setResponseHeader(event, 'x-ratelimit-limit', String(rule.limit))
   setResponseHeader(event, 'x-ratelimit-remaining', String(rl.remaining))

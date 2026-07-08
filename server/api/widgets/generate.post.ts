@@ -15,6 +15,7 @@ import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
+import { readEventEnv } from '../../utils/runtimeEnv'
 
 interface GenerateBody {
   prompt?: string
@@ -31,8 +32,8 @@ const MAX_DOC_CHARS = 16000
 const TURN_RESET = '\f'
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig()
-  const apiKey = config.anthropicApiKey || process.env.ANTHROPIC_API_KEY
+  const config = useRuntimeConfig(event)
+  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw createError({
       statusCode: 500,

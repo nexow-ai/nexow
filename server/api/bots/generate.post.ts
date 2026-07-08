@@ -13,6 +13,7 @@ import { BOT_SYSTEM_PROMPT, buildBotPrompt, BOT_MAX_TOKENS } from '../../../app/
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem } from '../../../app/codegen/config'
 import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, FIELD_CAPS } from '../../utils/requestGuards'
+import { readEventEnv } from '../../utils/runtimeEnv'
 
 interface GenerateBody {
   prompt?: string
@@ -20,8 +21,8 @@ interface GenerateBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig()
-  const apiKey = config.anthropicApiKey || process.env.ANTHROPIC_API_KEY
+  const config = useRuntimeConfig(event)
+  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw createError({ statusCode: 500, statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)' })
   }
