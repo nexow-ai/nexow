@@ -57,7 +57,8 @@ const parsed = computed(() =>
           <i class="orb orb-b" />
         </div>
 
-        <div class="release-shell">
+        <div class="release-orbit-wrap">
+          <div class="release-shell">
           <header class="release-head">
             <span class="release-icon">
               <UIcon name="i-lucide-rocket" class="size-5" />
@@ -107,6 +108,7 @@ const parsed = computed(() =>
               {{ $t('release.close') }}
             </button>
           </footer>
+          </div>
         </div>
       </aside>
     </Transition>
@@ -147,11 +149,37 @@ const parsed = computed(() =>
   animation-delay: -7s;
 }
 
+/* 1px padding + oversized rotating conic gradient = smooth orbiting border. */
+.release-orbit-wrap {
+  position: relative;
+  border-radius: 1.25rem;
+  padding: 1px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.release-orbit-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -120%;
+  background: conic-gradient(
+    from 0deg,
+    color-mix(in oklch, var(--ui-primary) 95%, white),
+    #c084fc,
+    #a855f7,
+    color-mix(in oklch, var(--ui-primary) 55%, transparent),
+    color-mix(in oklch, var(--ui-border) 85%, transparent),
+    color-mix(in oklch, var(--ui-primary) 95%, white)
+  );
+  animation: release-border-orbit 12s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .release-shell {
   position: relative;
+  z-index: 1;
   overflow: hidden;
-  border-radius: 1.25rem;
-  border: 1px solid color-mix(in oklch, var(--ui-primary) 34%, var(--ui-border));
+  border-radius: calc(1.25rem - 1px);
   background:
     radial-gradient(120% 90% at 0% 0%, color-mix(in oklch, var(--ui-primary) 14%, transparent), transparent 52%),
     radial-gradient(90% 70% at 100% 100%, color-mix(in oklch, #a855f7 10%, transparent), transparent 55%),
@@ -368,6 +396,9 @@ const parsed = computed(() =>
   transform: translateY(18px) scale(0.96);
 }
 
+@keyframes release-border-orbit {
+  to { transform: rotate(360deg); }
+}
 @keyframes release-drift {
   0%, 100% { transform: translate(0, 0) scale(1); }
   50% { transform: translate(4%, -3%) scale(1.06); }
@@ -386,6 +417,12 @@ const parsed = computed(() =>
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .release-orbit-wrap::before {
+    animation: none;
+    transform: none;
+    inset: 0;
+    background: color-mix(in oklch, var(--ui-primary) 34%, var(--ui-border));
+  }
   .orb, .release-icon, .release-shell::before, .release-item {
     animation: none !important;
   }
