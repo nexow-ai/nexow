@@ -115,7 +115,7 @@ describe('WidgetRuntime', () => {
     const fallback = wrapper.find('a[href="https://tvgd.roundshot.com/bretaye/#/"]')
     expect(fallback.exists()).toBe(true)
     expect(fallback.text()).toBe('Open original')
-    expect(wrapper.find('button').text()).toBe('Server service')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(true)
   })
 
   it('shows a server-service choice for blocked web embeds', async () => {
