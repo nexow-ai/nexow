@@ -475,6 +475,7 @@ export interface Database {
           p_mode?: string
           p_before?: string | null
           p_limit?: number
+          p_kind?: string | null
         }
         Returns: {
           id: string
