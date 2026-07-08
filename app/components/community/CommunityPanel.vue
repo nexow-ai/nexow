@@ -14,7 +14,7 @@ import type { CommunityFeedItem } from '~/types/profileFeed'
 type CommunityTab = 'discover' | 'following' | 'people' | 'marketplace' | 'inbox'
 
 const { communityOpen } = useCommunity()
-const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -93,7 +93,7 @@ watch(
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       communityOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"

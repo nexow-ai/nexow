@@ -22,7 +22,7 @@ const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
 
 const { isVisible, toggle, visiblePanels } = usePanels()
-const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked } = usePanelBehavior()
+const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 interface PanelDesc {
@@ -165,8 +165,9 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
       label: t('settings.appearance.panels.overlay'),
       icon: 'i-lucide-layers',
       type: 'checkbox' as const,
-      checked: panelOverlay.value,
-      onSelect: () => { panelOverlay.value = !panelOverlay.value }
+      checked: overlayActive.value,
+      disabled: overlayLocked.value,
+      onSelect: () => { if (!overlayLocked.value) panelOverlay.value = !panelOverlay.value }
     },
     {
       label: t('settings.appearance.panels.resizable'),

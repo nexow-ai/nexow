@@ -3,7 +3,7 @@ const { t } = useI18n()
 // `settingsTab` is shared state so other surfaces (e.g. the keyless nudge) can
 // deep-link to a tab when opening the panel.
 const { settingsOpen, settingsTab: tab } = useSettings()
-const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('settings')
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
 const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
@@ -79,7 +79,7 @@ watch(tab, () => { recording.value = null })
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       settingsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"

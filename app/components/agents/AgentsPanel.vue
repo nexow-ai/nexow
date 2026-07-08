@@ -17,7 +17,7 @@ import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
 const { agentsOpen } = useAgentsPanel()
-const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('agents')
 const store = useAgents()
 const { agents, loaded } = store
@@ -106,7 +106,7 @@ const demoAgent = (() => {
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       agentsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"

@@ -12,7 +12,7 @@ import { widgetTheme } from '~/widgets/theme'
 
 const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
   userThemes, applyUserTheme, deleteUserTheme } = useAppearance()
-const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked } = usePanelBehavior()
+const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
 const { t } = useI18n()
 
@@ -466,7 +466,20 @@ function customized(section: ResettableSection): boolean {
             <span class="text-xs text-muted">{{ $t('settings.appearance.panels.overlay') }}</span>
             <p class="text-xs text-dimmed">{{ $t('settings.appearance.panels.overlayHint') }}</p>
           </div>
-          <USwitch v-model="panelOverlay" size="sm" class="mt-0.5 shrink-0" />
+          <UTooltip
+            :text="$t('settings.appearance.panels.overlayLocked')"
+            :disabled="!overlayLocked"
+            :content="{ side: 'left' }"
+          >
+            <span class="mt-0.5 inline-flex shrink-0">
+              <USwitch
+                :model-value="overlayActive"
+                :disabled="overlayLocked"
+                size="sm"
+                @update:model-value="panelOverlay = $event"
+              />
+            </span>
+          </UTooltip>
         </div>
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">

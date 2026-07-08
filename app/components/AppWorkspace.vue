@@ -9,9 +9,9 @@ const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.v
 useAppShortcuts()
 
 // Mount the panel-behavior coordinator so the single-panel switcher watch is
-// always live; `panelOverlay` drives whether open panels push or float over the
+// always live; `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
-const { panelOverlay } = usePanelBehavior()
+const { overlayActive } = usePanelBehavior()
 </script>
 
 <template>
@@ -56,7 +56,7 @@ const { panelOverlay } = usePanelBehavior()
              over the canvas (below the header, beside the rail) without reflowing
              anything. Only mounted in overlay mode — push-mode panels live at the
              root level (below) so they shrink the whole app column instead. -->
-        <div v-if="panelOverlay" class="absolute inset-y-0 right-0 z-40 flex">
+        <div v-if="overlayActive" class="absolute inset-y-0 right-0 z-40 flex">
           <ConnectionsPanel />
           <LibraryPanel />
           <BotsPanel />
@@ -72,7 +72,7 @@ const { panelOverlay } = usePanelBehavior()
     <!-- Push-mode side panels: in-flow siblings of the app column, so opening one
          shrinks the whole column — header and canvas together (the pre-overlay
          behavior). Overlay mode renders them inside the canvas row instead. -->
-    <template v-if="!panelOverlay">
+    <template v-if="!overlayActive">
       <ConnectionsPanel />
       <LibraryPanel />
       <BotsPanel />
