@@ -170,7 +170,7 @@ export function useConnections() {
    * connected venue, by connectedVenueBriefs().
    */
   function providerInfo(): GenProvider[] {
-    return PROVIDER_LIST.map((p) => ({
+    return PROVIDER_LIST.filter((p) => getVenue(p.id)?.kind !== 'service').map((p) => ({
       id: p.id,
       name: p.name,
       connected: isVenueConnected(p.id),

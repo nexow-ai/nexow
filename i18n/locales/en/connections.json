@@ -5,6 +5,7 @@
     "tabFinance": "Finance",
     "tabSocials": "Socials",
     "tabData": "Data",
+    "tabServices": "Services",
     "dataProviders": "Data providers",
     "connected": "Connected",
     "public": "Public",
@@ -27,7 +28,8 @@
         "db_nosql": "NoSQL database",
         "db_vector": "Vector database",
         "social_feed": "Feed",
-        "social_search": "Search"
+        "social_search": "Search",
+        "web_browser": "Web browser"
       },
       "allAssetClasses": "All asset classes",
       "allInstrumentTypes": "All instruments",
@@ -50,7 +52,8 @@
         "social_network": "Social network",
         "video_platform": "Video",
         "community": "Community",
-        "music_platform": "Music"
+        "music_platform": "Music",
+        "browser_service": "Browser service"
       },
       "descriptions": {
         "capabilities": {
@@ -62,7 +65,8 @@
           "db_nosql": "Document and key-value stores for flexible or schemaless data.",
           "db_vector": "Vector databases — embeddings and similarity search for AI features.",
           "social_feed": "Read a feed of posts, messages, or videos from a channel or handle.",
-          "social_search": "Search a platform's public posts or videos by keyword."
+          "social_search": "Search a platform's public posts or videos by keyword.",
+          "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews."
         },
         "assetClasses": {
           "equities": "Single-name company shares and equity ETFs.",
@@ -97,7 +101,8 @@
           "social_network": "Public social network posts and search (e.g. X).",
           "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
           "community": "Community server whose channels a bot can read (e.g. Discord).",
-          "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify)."
+          "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
+          "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly."
         }
       }
     },
