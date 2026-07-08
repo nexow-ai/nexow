@@ -52,6 +52,8 @@ export interface Database {
           id: string
           profile_id: string
           body: string | null
+          kind: string
+          artifact: Json | null
           like_count: number
           comment_count: number
           created_at: string
@@ -61,6 +63,8 @@ export interface Database {
           id?: string
           profile_id: string
           body?: string | null
+          kind?: string
+          artifact?: Json | null
           like_count?: number
           comment_count?: number
           created_at?: string
@@ -70,6 +74,8 @@ export interface Database {
           id?: string
           profile_id?: string
           body?: string | null
+          kind?: string
+          artifact?: Json | null
           like_count?: number
           comment_count?: number
           created_at?: string
@@ -140,6 +146,39 @@ export interface Database {
           body?: string
           created_at?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      profile_notifications: {
+        Row: {
+          id: string
+          recipient_id: string
+          actor_id: string
+          type: 'like' | 'comment' | 'follow'
+          post_id: string | null
+          comment_id: string | null
+          read: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          recipient_id: string
+          actor_id: string
+          type: 'like' | 'comment' | 'follow'
+          post_id?: string | null
+          comment_id?: string | null
+          read?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          recipient_id?: string
+          actor_id?: string
+          type?: 'like' | 'comment' | 'follow'
+          post_id?: string | null
+          comment_id?: string | null
+          read?: boolean
+          created_at?: string
         }
         Relationships: []
       }
@@ -246,7 +285,7 @@ export interface Database {
           trigger_type: string
           schedule: string
           enabled: boolean
-          delivery: string
+          delivery: string[]
           state: Json
           last_run_at: string | null
           last_status: string | null
@@ -267,7 +306,7 @@ export interface Database {
           trigger_type?: string
           schedule?: string
           enabled?: boolean
-          delivery?: string
+          delivery?: string[]
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -288,7 +327,7 @@ export interface Database {
           trigger_type?: string
           schedule?: string
           enabled?: boolean
-          delivery?: string
+          delivery?: string[]
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -441,6 +480,8 @@ export interface Database {
           id: string
           profile_id: string
           body: string | null
+          kind: string
+          artifact: Json | null
           created_at: string
           updated_at: string
           like_count: number
