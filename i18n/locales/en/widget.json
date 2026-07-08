@@ -71,9 +71,17 @@
     "stop": "Stop",
     "generatingComment": "// Generating…",
     "needKey": {
-      "title": "Add your Anthropic API key",
-      "body": "Generation runs in your browser with your own key — nothing is sent to our servers.",
-      "cta": "Add key in Settings"
+      "title": "Set up AI to generate",
+      "body": "Choose how you want to power widget generation.",
+      "optionKeyTitle": "Add your Anthropic API key",
+      "optionKeyHint": "Runs in your browser with your own key — nothing is sent to our servers.",
+      "cta": "Add key in Settings",
+      "optionAuthTitle": "Sign in to Nexow",
+      "optionAuthHint": "Use free platform AI credits — no API key needed.",
+      "authCta": "Sign in / Sign up",
+      "optionPlatformTitle": "Use platform AI",
+      "optionPlatformHint": "Switch to Nexow's free credits — no API key needed.",
+      "platformCta": "Use platform keys"
     },
     "tabs": {
       "prompt": "Prompt",
