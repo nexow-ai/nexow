@@ -15,7 +15,7 @@
 // is persisted under `nexow-sync-*`, which app/backup/index.ts deliberately keeps
 // out of the synced bundle.
 
-import { ref, watch, type Ref } from 'vue'
+import { ref, computed, watch, type Ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify } from '~/utils/notify'
 import {
@@ -46,6 +46,12 @@ const REV_KEY = 'nexow-sync-revision'
 const CHECKSUM_KEY = 'nexow-sync-checksum'
 const LAST_KEY = 'nexow-sync-last'
 const DEVICE_KEY = 'nexow-sync-device'
+// The account (user id) the current baseline — revision + last-synced checksum —
+// belongs to. Persisted so the baseline SURVIVES sign-out: re-signing into the SAME
+// account fast-forwards instead of prompting, while a DIFFERENT account is treated as
+// an unlinked first link (the baseline is ignored). This is what stops the reconcile
+// modal from popping up on every returning sign-in.
+const ACCOUNT_KEY = 'nexow-sync-account'
 const AUTO_PUSH_INTERVAL_MS = 20_000
 const RECONCILE_SNOOZE_KEY = 'nexow-sync-reconcile-snoozed'
 
@@ -62,6 +68,12 @@ const _localRevision = ref(0)
 const _lastChecksum = ref<string | null>(null)
 const _lastSyncedAt = ref<number | null>(null)
 const _deviceId = ref('')
+// The account the baseline above belongs to (see ACCOUNT_KEY). Null before the first
+// successful sync on this device.
+const _accountId = ref<string | null>(null)
+// Local state has un-synced changes (checksum drifted from the last-synced baseline).
+// Drives the "Save to cloud" affordance; refreshed by the same tick that auto-pushes.
+const _dirty = ref(false)
 
 // Captured singletons + prefs (set on first init inside a Nuxt context).
 // useSupabaseUser() holds the JWT claims (not a User), so the id is `sub`.
@@ -141,8 +153,29 @@ function setLocalState(rev: number, checksum: string | null) {
   else localStorage.removeItem(CHECKSUM_KEY)
 }
 
+/** Tag the current baseline with the account it belongs to (see ACCOUNT_KEY). Called
+ *  at every point that records a fresh baseline (push, adopt, pull) so a later sign-in
+ *  can tell "same account → fast-forward" from "different account → treat as first link". */
+function setSyncAccount(id: string | null) {
+  _accountId.value = id
+  if (!import.meta.client) return
+  if (id) localStorage.setItem(ACCOUNT_KEY, id)
+  else localStorage.removeItem(ACCOUNT_KEY)
+}
+
+/** The account-scoped baseline for `decideReconcile`: the stored revision/checksum are
+ *  only trustworthy when they belong to the account we're signed into now. For any other
+ *  account they're ignored (revision 0 / no checksum) so a cross-account sign-in is
+ *  treated as an unlinked first link, never a silent fast-forward. */
+function baselineFor(id: string): { revision: number; checksum: string | null } {
+  return _accountId.value === id
+    ? { revision: _localRevision.value, checksum: _lastChecksum.value }
+    : { revision: 0, checksum: null }
+}
+
 function touchSynced() {
   _lastSyncedAt.value = Date.now()
+  _dirty.value = false
   if (import.meta.client) localStorage.setItem(LAST_KEY, String(_lastSyncedAt.value))
 }
 
@@ -205,6 +238,7 @@ async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildS
     })
     if (res.ok) {
       setLocalState(res.revision, res.checksum)
+      setSyncAccount(id)
       touchSynced()
       setStatus('idle')
       // Best-effort GC of superseded ciphertext rows now that this snapshot is live.
@@ -239,7 +273,8 @@ async function pruneVaultExcept(keepRef: string | undefined): Promise<void> {
 async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
   // Refresh the token before the Storage download, else RLS reports the (existing)
   // object as "Object not found". Skip quietly when there is no recoverable session.
-  if (!_client || !(await liveUid())) return
+  const id = await liveUid()
+  if (!_client || !id) return
   setStatus('syncing')
   try {
     // Capture this device's FULL state (incl. secrets — it never leaves the browser)
@@ -281,6 +316,7 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
     }
     // Adopt the pulled revision BEFORE reload so we boot already in sync.
     setLocalState(meta.revision, meta.checksum ?? null)
+    setSyncAccount(id)
     touchSynced()
     if (import.meta.client) window.location.reload()
   } catch (e) {
@@ -301,11 +337,13 @@ async function reconcile() {
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
     const meta = await pullMeta(_client, id)
+    const baseline = baselineFor(id)
     const action = decideReconcile({
       localHasContent: bundleHasContent(bundle),
       localHasSyncableState: bundleHasSyncableState(bundle),
       localChecksum: checksum,
-      localRevision: _localRevision.value,
+      baselineChecksum: baseline.checksum,
+      localRevision: baseline.revision,
       meta
     })
     // 'adopt' | 'pull' | 'prompt' are only returned when meta is non-null.
@@ -315,6 +353,7 @@ async function reconcile() {
         break
       case 'adopt':
         setLocalState(meta!.revision, checksum) // identical content — just record the revision
+        setSyncAccount(id)
         touchSynced()
         setStatus('idle')
         break
@@ -322,10 +361,10 @@ async function reconcile() {
         await applyPull(meta!) // server newer → pull + reload (guarded against an empty remote)
         break
       case 'prompt':
-        offerReconcile(meta) // divergent first-link → let the user pick
+        offerReconcile(meta) // true divergence (both sides changed) → let the user pick
         break
       case 'push':
-        await doPush(_localRevision.value, bundle, checksum) // local newer → push
+        await doPush(baseline.revision, bundle, checksum) // local newer → push
         break
       case 'idle':
       default:
@@ -337,24 +376,51 @@ async function reconcile() {
   }
 }
 
-/** Push only if local state changed since the last sync. */
+/** Refresh the dirty flag and, when auto-sync is on, push local changes up.
+ *  Always recomputes `_dirty` (even with auto-sync OFF) so the manual "Save to cloud"
+ *  affordance knows there's something to save. */
 async function maybeAutoPush() {
   const id = await liveUid()
-  if (!_client || !id || !autoOn() || _busy || _reconcile.value || reconcileSnoozed()) return
+  if (!_client || !id || _busy || _reconcile.value || reconcileSnoozed()) return
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
-    if (checksum === _lastChecksum.value) return // not dirty
-    // Never AUTO-push a snapshot with NOTHING in it — not even settings. A fully empty
-    // local is almost always transient (fresh reload, cleared storage, a second
-    // profile) and pushing it would bump the cloud revision. We DO allow a
+    // A push is only meaningful when the snapshot changed AND holds something worth
+    // sending. Never AUTO-push a snapshot with NOTHING in it — not even settings. A
+    // fully empty local is almost always transient (fresh reload, cleared storage, a
+    // second profile) and pushing it would bump the cloud revision. We DO allow a
     // settings-only push (theme/language/layout with no widget yet) so those sync; the
     // anti-wipe guarantee still holds because pushSnapshot reports the STRICT
     // bundleHasContent as p_has_content, so the server refuses this push if it would
     // overwrite a populated snapshot (a cleared-out device can't wipe the cloud — it
     // gets a conflict and pulls its data back instead). A genuine "delete everything"
     // reaches the cloud only via an explicit action, never the 20s autosave.
-    if (!bundleHasSyncableState(bundle)) return
+    const pending = checksum !== _lastChecksum.value && bundleHasSyncableState(bundle)
+    _dirty.value = pending
+    if (!pending) return
+    if (!autoOn()) return // manual mode — leave it dirty for the user's "Save to cloud"
+    // Only auto-push against a baseline that belongs to THIS account; otherwise let the
+    // full reconcile establish/adopt first (avoids CASing with a stale foreign revision).
+    if (_accountId.value !== id) return
     await doPush(_localRevision.value, bundle, checksum)
+  } catch (e) {
+    fail(e)
+  }
+}
+
+/** Explicit "Save to cloud now": push local changes regardless of the auto-sync
+ *  setting. A concurrent cloud edit turns this into a CAS miss → the reconcile prompt,
+ *  which is correct (both sides changed = a genuine conflict). */
+async function pushNow() {
+  const id = await liveUid()
+  if (!_client || !id || _busy) return
+  try {
+    const { bundle, checksum } = await buildSnapshot(secretsOn())
+    if (checksum === _lastChecksum.value || !bundleHasSyncableState(bundle)) {
+      _dirty.value = false
+      setStatus('idle')
+      return
+    }
+    await doPush(baselineFor(id).revision, bundle, checksum)
   } catch (e) {
     fail(e)
   }
@@ -369,11 +435,13 @@ async function onFocusPull() {
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
     const meta = await pullMeta(_client, id)
+    const baseline = baselineFor(id)
     const action = decideReconcile({
       localHasContent: bundleHasContent(bundle),
       localHasSyncableState: bundleHasSyncableState(bundle),
       localChecksum: checksum,
-      localRevision: _localRevision.value,
+      baselineChecksum: baseline.checksum,
+      localRevision: baseline.revision,
       meta
     })
     switch (action) {
@@ -381,13 +449,14 @@ async function onFocusPull() {
         await applyPull(meta!)
         break
       case 'push':
-        await doPush(_localRevision.value, bundle, checksum)
+        await doPush(baseline.revision, bundle, checksum)
         break
       case 'establish':
         await doPush(0, bundle, checksum)
         break
       case 'adopt':
         setLocalState(meta!.revision, checksum)
+        setSyncAccount(id)
         touchSynced()
         setStatus('idle')
         break
@@ -427,6 +496,7 @@ export function useSync() {
 
     _localRevision.value = Number(localStorage.getItem(REV_KEY) || '0') || 0
     _lastChecksum.value = localStorage.getItem(CHECKSUM_KEY)
+    _accountId.value = localStorage.getItem(ACCOUNT_KEY)
     const last = localStorage.getItem(LAST_KEY)
     _lastSyncedAt.value = last ? Number(last) : null
     let dev = localStorage.getItem(DEVICE_KEY)
@@ -453,6 +523,7 @@ export function useSync() {
     recovery: _recovery,
     localRevision: _localRevision,
     lastSyncedAt: _lastSyncedAt,
+    hasPendingChanges: computed(() => _dirty.value),
     autoSync,
     syncSecrets,
     // lifecycle (called by the auth plugin)
@@ -460,6 +531,7 @@ export function useSync() {
     onSignOut,
     // user actions
     syncNow: reconcile,
+    pushNow,
     resolveUseThisDevice,
     resolveUseCloud,
     dismissReconcile,
@@ -520,13 +592,15 @@ async function dismissRecovery() {
 }
 
 function onSignOut() {
-  // Keep local data, but reset the sync bookkeeping so signing into any account
-  // next treats this device as "has content, unlinked" → the reconcile prompt,
-  // never a silent cross-account clobber.
+  // Keep local data AND the account-scoped baseline (revision + last-synced checksum +
+  // account id). Preserving it is what lets a RETURNING sign-in to the SAME account
+  // fast-forward silently instead of re-prompting every time — the whole point of the
+  // over-triggering fix. Cross-account safety is still guaranteed: `baselineFor()`
+  // ignores the baseline whenever the signed-in id doesn't match `_accountId`, so a
+  // DIFFERENT account is treated as an unlinked first link (→ reconcile prompt), never
+  // a silent clobber. We only clear transient runtime state here.
   _reconcile.value = null
   clearReconcileSnooze()
-  _lastSyncedAt.value = null
-  setLocalState(0, null)
-  if (import.meta.client) localStorage.removeItem(LAST_KEY)
+  _dirty.value = false
   setStatus('idle')
 }
