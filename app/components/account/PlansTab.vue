@@ -6,7 +6,7 @@
 // copy from i18n. Billing (monthly/yearly) toggles the headline price; yearly is
 // "2 months free" (pay for 10). Paid checkout isn't wired yet — the CTA nudges
 // sign-up when signed out and surfaces a "coming soon" notice when signed in.
-import { PLANS, PARTNER_CONTACT, type PlanMeta } from './plans'
+import { PLANS, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
 import { notify } from '~/utils/notify'
 
 const { t, locale } = useI18n()
@@ -38,7 +38,11 @@ function priceOf(p: PlanMeta): PriceView {
 // meta + resolved price in one pass; recomputes on billing/locale change.
 const cards = computed(() => PLANS.map(p => ({ meta: p, price: priceOf(p) })))
 
-const isCurrent = (p: PlanMeta) => p.key === 'free' && auth.isAuthenticated.value
+// Until billing is wired, everyone is on Free.
+const currentPlanKey = computed<PlanKey>(() => 'free')
+const currentPlanMeta = computed(() => PLANS.find(p => p.key === currentPlanKey.value)!)
+
+const isCurrent = (p: PlanMeta) => p.key === currentPlanKey.value && auth.isAuthenticated.value
 
 function ctaLabel(p: PlanMeta): string {
   return isCurrent(p) ? t('account.plans.currentPlan') : t(`account.plans.items.${p.key}.cta`)
@@ -81,23 +85,32 @@ function onCta(p: PlanMeta): void {
 <template>
   <div class="plans-tab flex flex-col gap-3 p-2.5">
     <!-- Hero + billing toggle -->
-    <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3">
+    <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3 pt-6">
       <span class="hero-glow hero-glow--cyan" />
       <span class="hero-glow hero-glow--violet" />
+      <span
+        class="current-plan-chip"
+        :style="{ '--a': currentPlanMeta.accent }"
+        :title="t('account.plans.currentPlan')"
+        :aria-label="t('account.plans.currentPlan')"
+      >
+        <UIcon :name="currentPlanMeta.icon" class="size-3" />
+        {{ t(`account.plans.items.${currentPlanMeta.key}.name`) }}
+      </span>
       <div class="relative flex flex-col items-center gap-2 text-center">
-        <h3 class="plans-heading text-base font-semibold tracking-tight">{{ t('account.plans.heading') }}</h3>
-        <div class="tier-icons flex items-center justify-center gap-1">
+        <h3 class="plans-heading text-xl font-bold tracking-tight">{{ t('account.plans.heading') }}</h3>
+        <div class="tier-icons flex items-center justify-center gap-1.5">
           <UTooltip
             v-for="p in PLANS"
             :key="p.key"
             :text="t(`account.plans.items.${p.key}.name`)"
           >
             <span
-              class="tier-ico flex size-5 shrink-0 items-center justify-center rounded-md"
+              class="tier-ico flex size-6 shrink-0 items-center justify-center rounded-lg"
               :style="{ '--a': p.accent }"
               :aria-label="t(`account.plans.items.${p.key}.name`)"
             >
-              <UIcon :name="p.icon" class="size-2.5" />
+              <UIcon :name="p.icon" class="size-3" />
             </span>
           </UTooltip>
         </div>
@@ -137,6 +150,13 @@ function onCta(p: PlanMeta): void {
         <span v-if="c.meta.featured" class="popular-ribbon">
           <UIcon name="i-lucide-trending-up" class="size-3" />
           {{ t('account.plans.popular') }}
+        </span>
+        <span
+          v-if="c.meta.key === currentPlanKey"
+          class="current-card-chip"
+        >
+          <UIcon name="i-lucide-check" class="size-3" />
+          {{ t('account.plans.currentPlanBadge') }}
         </span>
 
         <!-- Header -->
@@ -241,7 +261,27 @@ function onCta(p: PlanMeta): void {
 }
 .hero-glow--cyan { left: -34px; top: -40px; background: #22d3ee; }
 .hero-glow--violet { right: -40px; bottom: -46px; background: #a855f7; }
+.current-plan-chip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  color: var(--a);
+  background: color-mix(in oklch, var(--a) 16%, var(--ui-bg));
+  border: 1px solid color-mix(in oklch, var(--a) 34%, transparent);
+  box-shadow: 0 4px 14px -8px color-mix(in oklch, var(--a) 70%, black);
+}
 .plans-heading {
+  font-size: 1.375rem;
+  line-height: 1.2;
   background: linear-gradient(
     90deg,
     #22d3ee 0%,
@@ -254,7 +294,7 @@ function onCta(p: PlanMeta): void {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: plans-heading-shine 10s linear infinite;
+  animation: plans-heading-shine 5s linear infinite;
 }
 .tier-ico {
   color: var(--a);
@@ -336,6 +376,25 @@ function onCta(p: PlanMeta): void {
   background: linear-gradient(135deg, color-mix(in oklch, var(--a) 88%, white), var(--a));
   border: 1px solid color-mix(in oklch, white 30%, transparent);
   box-shadow: 0 6px 16px -8px color-mix(in oklch, var(--a) 90%, black);
+}
+.current-card-chip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-border) 92%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, white 10%, transparent);
 }
 .plan-ico {
   color: var(--a);
