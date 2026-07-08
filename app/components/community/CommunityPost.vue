@@ -2,6 +2,8 @@
 // A single post card in the aggregated Community feed. Like + follow are
 // interactive (emitted up so the panel can gate on auth); comments show a count
 // and are wired to open the thread in Phase 3. Author links to /<username>.
+import { notify } from '~/utils/notify'
+import { saveToLibrary } from '~/widgets/db'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
 const props = defineProps<{ post: CommunityFeedItem; viewerId: string | null }>()
@@ -14,6 +16,26 @@ const { t } = useI18n()
 
 // Comment thread expands inline; loading it is public, so no auth gate to open.
 const showComments = ref(false)
+
+// Marketplace artifact: import the attached widget into this device's library.
+// Local IndexedDB write — no auth needed.
+const adding = ref(false)
+const added = ref(false)
+
+async function addArtifact() {
+  const art = props.post.artifact
+  if (!art || added.value || adding.value) return
+  adding.value = true
+  try {
+    await saveToLibrary({ title: art.title, versions: art.versions, activeVersionId: art.activeVersionId })
+    added.value = true
+    notify({ level: 'success', title: t('community.artifact.added') })
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.addFailed') })
+  } finally {
+    adding.value = false
+  }
+}
 
 const authorName = computed(() =>
   props.post.author_display_name || props.post.author_username || t('community.post.unnamed')
@@ -91,6 +113,29 @@ function relativeTime(value: string): string {
         >
         <video v-else :src="item.url" class="max-h-[420px] w-full bg-black" controls playsinline />
       </figure>
+    </div>
+
+    <div
+      v-if="post.kind === 'widget' && post.artifact"
+      class="mt-2.5 flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5"
+    >
+      <UIcon name="i-lucide-box" class="size-5 shrink-0 text-primary" />
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-medium text-highlighted">{{ post.artifact.title }}</p>
+        <p class="text-[11px] text-dimmed">
+          {{ $t('community.artifact.widget') }} · {{ $t('community.artifact.versions', { n: post.artifact.versions.length }) }}
+        </p>
+      </div>
+      <UButton
+        :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
+        :label="added ? $t('community.artifact.addedShort') : $t('community.artifact.add')"
+        :color="added ? 'neutral' : 'primary'"
+        :variant="added ? 'subtle' : 'soft'"
+        size="2xs"
+        :loading="adding"
+        :disabled="added"
+        @click="addArtifact"
+      />
     </div>
 
     <div class="mt-2 flex items-center gap-1 text-dimmed">

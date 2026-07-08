@@ -25,13 +25,24 @@
     "compose": {
       "placeholder": "Comparte algo con la comunidad…",
       "addMedia": "Añadir medios",
+      "attachWidget": "Adjuntar un widget",
+      "removeWidget": "Quitar widget",
+      "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
       "errors": {
-        "empty": "Escribe algo o añade medios primero.",
+        "empty": "Escribe algo, añade medios o adjunta un widget primero.",
         "unsupported": "Solo se admiten archivos de imagen y vídeo.",
         "failed": "No se pudo publicar tu publicación.",
         "notSignedIn": "Inicia sesión para publicar."
       }
+    },
+    "artifact": {
+      "widget": "Widget",
+      "versions": "{n} versiones",
+      "add": "Añadir",
+      "addedShort": "Añadido",
+      "added": "Widget guardado en tu biblioteca.",
+      "addFailed": "No se pudo añadir el widget."
     },
     "actions": {
       "like": "Me gusta",
@@ -56,6 +67,16 @@
       "hint": "Busca personas para seguir.",
       "empty": "No se encontraron personas.",
       "followFailed": "No se pudo actualizar el seguimiento."
+    },
+    "notifications": {
+      "title": "Notificaciones",
+      "empty": "Aún no tienes notificaciones.",
+      "markAllRead": "Marcar todas como leídas",
+      "actions": {
+        "like": "le dio me gusta a tu publicación",
+        "comment": "comentó tu publicación",
+        "follow": "te siguió"
+      }
     }
   }
 }

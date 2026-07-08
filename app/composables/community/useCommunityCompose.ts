@@ -4,7 +4,9 @@
 // standalone (no owner-feed load / realtime side effects) since the Community
 // panel only needs to publish and then refresh the aggregated feed.
 
-import type { Database } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
+import type { PostArtifact } from '~/types/profileFeed'
+import type { LibraryEntry } from '~/widgets/db'
 
 type MediaKind = 'image' | 'video'
 
@@ -22,9 +24,12 @@ export function useCommunityCompose() {
 
   const body = ref('')
   const files = ref<File[]>([])
+  const artifact = ref<PostArtifact | null>(null)
   const posting = ref(false)
 
-  const canPost = computed(() => !posting.value && (!!body.value.trim() || files.value.length > 0))
+  const canPost = computed(() =>
+    !posting.value && (!!body.value.trim() || files.value.length > 0 || !!artifact.value)
+  )
 
   function addFiles(list: File[]) {
     files.value = [...files.value, ...list].slice(0, MAX_FILES)
@@ -34,9 +39,24 @@ export function useCommunityCompose() {
     files.value = files.value.filter((_, i) => i !== index)
   }
 
+  /** Attach a saved library widget as the post's shareable artifact. */
+  function attachWidget(entry: LibraryEntry) {
+    artifact.value = {
+      kind: 'widget',
+      title: entry.title,
+      versions: entry.versions,
+      activeVersionId: entry.activeVersionId
+    }
+  }
+
+  function clearArtifact() {
+    artifact.value = null
+  }
+
   function reset() {
     body.value = ''
     files.value = []
+    artifact.value = null
   }
 
   /** Publish. Returns an i18n-key error code, or {} on success. */
@@ -45,7 +65,8 @@ export function useCommunityCompose() {
     if (!uid) return { error: 'notSignedIn' }
     const text = body.value.trim()
     const media = files.value.slice(0, MAX_FILES)
-    if (!text && !media.length) return { error: 'empty' }
+    const attached = artifact.value
+    if (!text && !media.length && !attached) return { error: 'empty' }
 
     const kinds = media.map(mediaKind)
     if (kinds.some((k) => !k)) return { error: 'unsupported' }
@@ -54,7 +75,12 @@ export function useCommunityCompose() {
     try {
       const { data: post, error: postErr } = await supabase
         .from('profile_posts')
-        .insert({ profile_id: uid, body: text || null })
+        .insert({
+          profile_id: uid,
+          body: text || null,
+          kind: attached ? 'widget' : 'text',
+          artifact: attached ? (attached as unknown as Json) : null
+        })
         .select()
         .single()
       if (postErr || !post) return { error: 'failed' }
@@ -90,5 +116,5 @@ export function useCommunityCompose() {
     }
   }
 
-  return { body, files, posting, canPost, addFiles, removeFile, reset, submit }
+  return { body, files, artifact, posting, canPost, addFiles, removeFile, attachWidget, clearArtifact, reset, submit }
 }

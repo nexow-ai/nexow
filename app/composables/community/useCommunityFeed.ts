@@ -10,7 +10,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { onBeforeUnmount, ref } from 'vue'
 import type { Database } from '~/types/database.types'
-import type { CommunityFeedItem, CommunityFeedRow, ProfileFeedMedia } from '~/types/profileFeed'
+import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
 
 export type FeedMode = 'discover' | 'following'
 
@@ -25,9 +25,16 @@ function parseMedia(value: CommunityFeedRow['media']): ProfileFeedMedia[] {
   return Array.isArray(value) ? (value as unknown as ProfileFeedMedia[]) : []
 }
 
+function parseArtifact(value: CommunityFeedRow['artifact']): PostArtifact | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const a = value as Record<string, unknown>
+  if (a.kind !== 'widget' || typeof a.title !== 'string' || !Array.isArray(a.versions)) return null
+  return value as unknown as PostArtifact
+}
+
 function toItem(row: CommunityFeedRow): CommunityFeedItem {
-  const { media, ...rest } = row
-  return { ...rest, media: parseMedia(media) }
+  const { media, artifact, ...rest } = row
+  return { ...rest, media: parseMedia(media), artifact: parseArtifact(artifact) }
 }
 
 function sortDesc(items: CommunityFeedItem[]): CommunityFeedItem[] {
