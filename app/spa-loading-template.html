@@ -23,6 +23,16 @@
     <div class="nexow-splash__bar"><div class="nexow-splash__bar-fill"></div></div>
     <div class="nexow-splash__percent" aria-hidden="true">0%</div>
   </div>
+  <!-- First-run cookie consent (browser-only SPA shell). Fixed under the loader cluster;
+       hidden once `nexow-cookie-consent` is set. The splash plugin waits for acceptance
+       before fading the boot screen. -->
+  <div id="nexow-cookie-consent" class="nexow-splash__consent" hidden role="dialog" aria-modal="true" aria-labelledby="nexow-cookie-consent-title">
+    <p id="nexow-cookie-consent-title" class="nexow-splash__consent-text"></p>
+    <div class="nexow-splash__consent-actions">
+      <a class="nexow-splash__consent-link" href="/docs/privacy" target="_blank" rel="noopener noreferrer"></a>
+      <button type="button" class="nexow-splash__consent-accept"></button>
+    </div>
+  </div>
 </div>
 <style>
   #nexow-splash {
@@ -120,6 +130,60 @@
     text-align: center;
   }
   html.dark .nexow-splash__percent { color: rgba(255, 255, 255, 0.72); }
+  .nexow-splash__consent {
+    position: fixed;
+    left: 50%;
+    top: calc(50% + 148px);
+    transform: translateX(-50%);
+    width: min(360px, calc(100vw - 32px));
+    padding: 14px 16px 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(24, 24, 27, 0.08);
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 12px 40px rgba(24, 24, 27, 0.12);
+    text-align: center;
+    font: 400 13px/1.45 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: rgba(24, 24, 27, 0.82);
+  }
+  html.dark .nexow-splash__consent {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(24, 24, 27, 0.94);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    color: rgba(255, 255, 255, 0.86);
+  }
+  .nexow-splash__consent-text {
+    margin: 0 0 12px;
+  }
+  .nexow-splash__consent-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 14px;
+  }
+  .nexow-splash__consent-link {
+    color: inherit;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    opacity: 0.82;
+  }
+  .nexow-splash__consent-link:hover { opacity: 1; }
+  .nexow-splash__consent-accept {
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    padding: 8px 18px;
+    background: var(--nexow-splash-fill, #000000);
+    color: var(--nexow-splash-bg, #ffffff);
+    font: 600 13px/1 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    cursor: pointer;
+  }
+  .nexow-splash__consent-accept:hover { filter: brightness(1.06); }
+  .nexow-splash__consent-accept:focus-visible {
+    outline: 2px solid var(--nexow-splash-fill, #000000);
+    outline-offset: 2px;
+  }
   @media (prefers-reduced-motion: reduce) {
     #nexow-splash { transition: opacity 0.2s linear; }
     .nexow-splash__ring-fill,
@@ -207,5 +271,55 @@
     }
 
     requestAnimationFrame(tick)
+
+    const CONSENT_KEY = 'nexow-cookie-consent'
+    const CONSENT_EVENT = 'nexow:cookie-consent'
+    const consent = document.getElementById('nexow-cookie-consent')
+    const consentText = consent?.querySelector('.nexow-splash__consent-text')
+    const consentLink = consent?.querySelector('.nexow-splash__consent-link')
+    const consentAccept = consent?.querySelector('.nexow-splash__consent-accept')
+
+    const readLocale = () => {
+      const cookie = document.cookie.match(/(?:^|;\s*)nexow-locale=([^;]+)/)
+      if (cookie?.[1]) return decodeURIComponent(cookie[1])
+      try {
+        const saved = localStorage.getItem('nexow-locale')
+        if (saved) return saved
+      } catch { /* ignore */ }
+      return navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en'
+    }
+
+    const COPY = {
+      en: {
+        message: 'We use cookies to save your preferences and keep Nexow working in your browser.',
+        privacy: 'Privacy policy',
+        accept: 'Accept'
+      },
+      es: {
+        message: 'Usamos cookies para guardar tus preferencias y que Nexow funcione en tu navegador.',
+        privacy: 'Política de privacidad',
+        accept: 'Aceptar'
+      }
+    }
+
+    const hasConsent = () => {
+      try { return localStorage.getItem(CONSENT_KEY) === '1' }
+      catch { return false }
+    }
+
+    if (consent && consentText && consentLink && consentAccept && !hasConsent()) {
+      const locale = readLocale() === 'es' ? 'es' : 'en'
+      const copy = COPY[locale]
+      consentText.textContent = copy.message
+      consentLink.textContent = copy.privacy
+      consentAccept.textContent = copy.accept
+      consent.hidden = false
+
+      consentAccept.addEventListener('click', () => {
+        try { localStorage.setItem(CONSENT_KEY, '1') } catch { /* private mode */ }
+        consent.hidden = true
+        window.dispatchEvent(new Event(CONSENT_EVENT))
+      })
+    }
   })()
 </script>

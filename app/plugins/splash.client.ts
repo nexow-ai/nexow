@@ -8,6 +8,8 @@
 // sibling of #__nuxt that survives the mount), then fade + remove it once the app
 // has actually rendered. The result: instant paint on first load, then a smooth
 // hand-off to the real UI.
+import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
+
 export default defineNuxtPlugin((nuxtApp) => {
   const splash = document.getElementById('nexow-splash')
   if (!splash) return
@@ -17,9 +19,12 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Move it out of #__nuxt now (pre-mount) so the mount doesn't destroy it.
   document.body.appendChild(splash)
 
+  let ready = false
+  let consented = hasCookieConsent()
   let done = false
+
   const remove = () => {
-    if (done) return
+    if (done || !ready || !consented) return
     done = true
     win.nexowSplashSetProgress?.(100)
 
@@ -33,13 +38,28 @@ export default defineNuxtPlugin((nuxtApp) => {
     }, 280)
   }
 
+  const markReady = () => {
+    ready = true
+    remove()
+  }
+
+  const onConsent = () => {
+    consented = true
+    remove()
+  }
+
+  if (!consented) {
+    window.addEventListener(COOKIE_CONSENT_EVENT, onConsent, { once: true })
+  }
+
   // Fade once the initial render has resolved and the browser has had two frames
   // to paint the real UI underneath, so the crossfade is seamless rather than a
   // fade-to-blank-then-content.
   nuxtApp.hook('app:suspense:resolve', () => {
-    requestAnimationFrame(() => requestAnimationFrame(remove))
+    requestAnimationFrame(() => requestAnimationFrame(markReady))
   })
 
   // Safety net: never let the splash get stuck if the resolve hook never fires.
-  setTimeout(remove, 10000)
+  // Still blocked on first-run cookie consent.
+  setTimeout(markReady, 10000)
 })
