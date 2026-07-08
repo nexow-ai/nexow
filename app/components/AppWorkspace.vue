@@ -77,6 +77,9 @@ watch(overlayActive, (on) => {
     <!-- First-run welcome (teleports to <body>). -->
     <AccountWelcomeModal />
 
+    <!-- First-sign-in AI provider choice when a local key already exists. -->
+    <SettingsAiProviderChoiceModal />
+
     <!-- Release highlights — static toast, once per version (teleports to <body>). -->
     <UiReleaseBanner />
   </div>
