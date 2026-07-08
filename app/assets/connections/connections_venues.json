@@ -3383,6 +3383,55 @@
       }
     },
     {
+      "id": "browserbase",
+      "name": "Browserbase",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Remote browser sessions for sites that block normal embeds. Add your own Browserbase API key so Remote Browser embeds use your provider instead of a Nexow-managed key.",
+      "status": "available",
+      "logo": null,
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.browserbase.com/dashboard",
+          "label": "Create or copy a Browserbase API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.browserbase.com/",
+          "label": "Browserbase documentation"
+        },
+        "website": {
+          "url": "https://www.browserbase.com/",
+          "label": "Browserbase"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Browserbase API key"
+          },
+          {
+            "key": "projectId",
+            "label": "Project ID",
+            "type": "text",
+            "placeholder": "Optional Browserbase project ID",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
       "id": "spotify",
       "name": "Spotify",
       "kind": "social",

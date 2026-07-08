@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
@@ -15,6 +15,10 @@ const resumeData = vi.fn()
 const postTheme = vi.fn()
 const dispose = vi.fn()
 const capture = vi.fn()
+const authMock = vi.hoisted(() => ({
+  isAuthenticated: { value: true },
+  openAuth: vi.fn()
+}))
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
   useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, postTheme, capture, dispose }))
 }))
@@ -22,10 +26,23 @@ vi.mock('~/composables/widgets/useWidgetBridge', () => ({
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
 // never touches the IndexedDB-backed connector store.
 vi.mock('~/composables/connections/useConnections', () => ({
-  useConnections: vi.fn(() => ({ ensureLoaded: vi.fn() }))
+  useConnections: vi.fn(() => ({ ensureLoaded: vi.fn(), runtimeConnFor: vi.fn(() => null) }))
+}))
+
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: vi.fn(() => ({ isAuthenticated: authMock.isAuthenticated }))
+}))
+
+vi.mock('~/composables/account/useAuthModal', () => ({
+  useAuthModal: vi.fn(() => ({ openAuth: authMock.openAuth }))
 }))
 
 describe('WidgetRuntime', () => {
+  beforeEach(() => {
+    authMock.isAuthenticated.value = true
+    authMock.openAuth.mockClear()
+  })
+
   it('renders a sandboxed iframe with a non-empty srcdoc', async () => {
     const wrapper = await mountSuspended(WidgetRuntime, {
       props: { code: 'export function render(){}', widgetId: 'w1' }
@@ -98,6 +115,133 @@ describe('WidgetRuntime', () => {
     const fallback = wrapper.find('a[href="https://tvgd.roundshot.com/bretaye/#/"]')
     expect(fallback.exists()).toBe(true)
     expect(fallback.text()).toBe('Open original')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(true)
+  })
+
+  it('shows a server-service choice for blocked web embeds', async () => {
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed({
+      kind: 'iframe',
+      provider: 'web',
+      url: 'https://www.forexfactory.com/',
+      title: 'Forex Factory Calendar',
+      allow: 'fullscreen',
+      sandbox: 'allow-scripts allow-same-origin',
+      blocked: {
+        reason: 'frame-ancestors',
+        message: 'This site blocks browser embeds with its Content Security Policy.',
+        header: 'content-security-policy',
+        headerValue: "frame-ancestors 'self'"
+      }
+    } satisfies EmbeddedMedia)
+    await nextTick()
+
+    expect(wrapper.text()).toContain('This site blocks browser embeds.')
+    expect(wrapper.text()).toContain('Server service and Remote browser require signing in with the Sponsor plan.')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(true)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(false)
+    expect(wrapper.find('a[href="https://www.forexfactory.com/"]').text()).toBe('Open original')
+    const players = wrapper.findAll('iframe')
+    expect(players).toHaveLength(1)
+  })
+
+  it('shows a server-service choice when generic preflight marks the web embed blocked', async () => {
+    const g = globalThis as Record<string, unknown>
+    const previousFetch = g.fetch
+    g.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        finalUrl: 'https://blocked.example/',
+        embeddable: false,
+        block: {
+          reason: 'x-frame-options',
+          message: 'This site blocks browser embeds with X-Frame-Options.',
+          header: 'x-frame-options',
+          headerValue: 'DENY'
+        }
+      })
+    }))
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    try {
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId: 'w1' }
+      })
+      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+      opts.onEmbed({
+        kind: 'iframe',
+        provider: 'web',
+        url: 'https://blocked.example/',
+        title: 'Blocked site',
+        allow: 'fullscreen',
+        sandbox: 'allow-scripts allow-same-origin'
+      } satisfies EmbeddedMedia)
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('This site blocks browser embeds.'))
+      expect(wrapper.text()).toContain('Server service and Remote browser require signing in with the Sponsor plan.')
+      expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(false)
+      const players = wrapper.findAll('iframe')
+      expect(players).toHaveLength(1)
+    } finally {
+      if (previousFetch === undefined) delete g.fetch
+      else g.fetch = previousFetch
+    }
+  })
+
+  it('blocks advanced web embeds for signed-out users and opens auth', async () => {
+    authMock.isAuthenticated.value = false
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed({
+      kind: 'iframe',
+      provider: 'web',
+      url: 'https://www.forexfactory.com/',
+      title: 'Forex Factory Calendar',
+      allow: 'fullscreen',
+      sandbox: 'allow-scripts allow-same-origin',
+      blocked: {
+        reason: 'frame-ancestors',
+        message: 'This site blocks browser embeds with its Content Security Policy.',
+        header: 'content-security-policy',
+        headerValue: "frame-ancestors 'self'"
+      }
+    } satisfies EmbeddedMedia)
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Sign in to use Server service and Remote browser. Sponsor plan is required.')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
+    const signInButton = wrapper.findAll('button').find((button) => button.text() === 'Sign in to continue')
+    expect(signInButton).toBeTruthy()
+    await signInButton!.trigger('click')
+    expect(authMock.openAuth).toHaveBeenCalledWith('email')
+  })
+
+  it('renders host-provided camera embeds without using an iframe source', async () => {
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed({
+      kind: 'camera',
+      provider: 'device',
+      url: 'device:camera',
+      title: 'Camera',
+      facingMode: 'user'
+    } satisfies EmbeddedMedia)
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Camera stays local to this browser.')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Start camera')).toBe(true)
+    const players = wrapper.findAll('iframe')
+    expect(players).toHaveLength(1)
   })
 
   it('mounts and unmounts without error for empty code', async () => {

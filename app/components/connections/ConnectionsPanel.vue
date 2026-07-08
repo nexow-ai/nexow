@@ -10,7 +10,8 @@ const { t } = useI18n()
 const tabItems = computed(() => [
   { value: 'finance', label: t('connections.tabFinance'), icon: 'i-lucide-landmark' },
   { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
-  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' }
+  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' },
+  { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' }
 ])
 
 // Master-detail within the panel: a selected venue swaps the catalog list for
@@ -68,6 +69,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
             <div :key="connectionsTab" class="h-full overflow-y-auto p-2">
               <ConnectionsCatalog v-if="connectionsTab === 'finance'" tab="finance" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />
+              <ConnectionsCatalog v-else-if="connectionsTab === 'services'" tab="services" />
               <ConnectionsCatalog v-else tab="socials" />
             </div>
           </Transition>

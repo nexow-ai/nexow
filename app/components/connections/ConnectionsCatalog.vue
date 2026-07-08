@@ -14,6 +14,7 @@ import {
   FINANCE_VENUE_TYPES,
   SOCIAL_CAPABILITIES,
   SOCIAL_VENUE_TYPES,
+  SERVICE_CAPABILITIES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
@@ -55,12 +56,15 @@ const showMarketFacets = computed(() => {
 const tabCapabilities = computed(() =>
   props.tab === 'finance' ? FINANCE_CAPABILITIES
   : props.tab === 'socials' ? SOCIAL_CAPABILITIES
+  : props.tab === 'services' ? SERVICE_CAPABILITIES
   : DATA_CAPABILITIES
 )
 
 // Finance and Socials both browse by provider type; the Data tab does not.
 const tabVenueTypes = computed(() =>
-  props.tab === 'socials' ? SOCIAL_VENUE_TYPES : FINANCE_VENUE_TYPES
+  props.tab === 'socials' ? SOCIAL_VENUE_TYPES
+  : props.tab === 'finance' ? FINANCE_VENUE_TYPES
+  : []
 )
 
 const showVenueTypeFacet = computed(() => props.tab === 'finance' || props.tab === 'socials')

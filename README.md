@@ -73,7 +73,15 @@ changelog or version bump. Commit messages follow
 
 1. determines the next version from the commits since the last release,
 2. regenerates `CHANGELOG.md`,
-3. updates `package.json`, tags, and creates a GitHub Release.
+3. updates `package.json`, tags, and creates a GitHub Release,
+4. back-merges `main` into `dev` and cuts the next `dev` prerelease so both
+   branches stay on the same version baseline (e.g. `0.6.0` on `main` →
+   `0.6.0-dev.1` on `dev`).
+
+Pushes to `dev` continue to cut integration prereleases (`0.6.0-dev.2`, …)
+between main promotions. `package.json` / `CHANGELOG.md` conflicts during the
+automatic back-merge are resolved in CI by keeping dev's package contents while
+adopting main's released version.
 
 So the changelog always reflects the commit history — never edit `CHANGELOG.md`
 by hand. `feat:` → minor, `fix:` → patch, `feat!:` / `BREAKING CHANGE:` → major.

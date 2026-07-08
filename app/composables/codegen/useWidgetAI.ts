@@ -4,9 +4,11 @@
 
 import {
   WIDGET_CONTRACT_PROMPT,
+  buildSimpleWebEmbedCode,
   buildGenerationPrompt,
   buildRepairPrompt,
   lintWidgetCode,
+  simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
 import { WIDGET_DOC_TOOLS } from '~/codegen/widgetToolLoop'
@@ -62,12 +64,41 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
 /** Strip an accidental wrapping markdown fence the model might add despite
  *  instructions. Tolerates an optional language tag, trailing spaces after it,
  *  CRLF, and a missing newline before the closing fence (common LLM output);
- *  leaves un-fenced code untouched. */
+ *  leaves un-fenced code untouched.
+ *
+ *  Some models occasionally wrap the module in prose despite the contract:
+ *  "I don't ..." followed by a ```js block. If that whole response reaches the
+ *  sandbox, the browser imports the prose as JavaScript and throws errors like
+ *  "Unexpected identifier 'don'". Prefer an explicit fenced code block when one
+ *  exists, then fall back to trimming obvious prose before the module start. */
 export function sanitizeCode(raw: string): string {
   let code = raw.trim()
-  const fence = /^```[a-zA-Z0-9]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/
-  const m = code.match(fence)
-  if (m && m[1] !== undefined) code = m[1]
+  const fullFence = /^```[a-zA-Z0-9_-]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/
+  const fullMatch = code.match(fullFence)
+  if (fullMatch && fullMatch[1] !== undefined) return fullMatch[1].trim()
+
+  const fences = [...code.matchAll(/(?:^|\r?\n)```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)\r?\n?```/g)]
+    .map((m) => ({ lang: (m[1] || '').toLowerCase(), body: (m[2] || '').trim() }))
+    .filter((m) => m.body)
+  if (fences.length) {
+    const renderExport = /export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/
+    const jsLangs = new Set(['', 'js', 'jsx', 'javascript', 'mjs', 'ts', 'tsx', 'typescript'])
+    const selected = fences.find((m) => renderExport.test(m.body))
+      ?? fences.find((m) => jsLangs.has(m.lang))
+      ?? fences[0]!
+    code = selected.body
+  } else {
+    const lines = code.split(/\r?\n/)
+    const firstModuleLine = lines.findIndex((line) =>
+      /^\s*(?:import\s|export\s|const\s|let\s|var\s|async\s+function\s|function\s|class\s)/.test(line)
+    )
+    if (firstModuleLine > 0) {
+      const candidate = lines.slice(firstModuleLine).join('\n').trim()
+      if (/export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/.test(candidate)) {
+        code = candidate
+      }
+    }
+  }
   return code.trim()
 }
 
@@ -111,6 +142,15 @@ export function useWidgetAI(widgetId: string) {
    *  costs nothing extra. The repair pass's tokens count toward the same total:
    *  they were spent producing this version. */
   async function generate(input: GenerateInput): Promise<GenerateResult> {
+    const simpleEmbed = simpleWebEmbedRequest(input.prompt)
+    if (simpleEmbed && (!input.previousCode || simpleEmbed.force)) {
+      const code = buildSimpleWebEmbedCode(simpleEmbed)
+      generating.value = false
+      streamedCode.value = code
+      error.value = null
+      return { code, usage: null }
+    }
+
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
     streamedCode.value = ''

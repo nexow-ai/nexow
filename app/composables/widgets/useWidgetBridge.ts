@@ -27,7 +27,7 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
-import { resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia } from '~/widgets/embedMedia'
+import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 // Account / trading / query / vector: when no provider is named, pick the first
@@ -44,6 +44,22 @@ type BrokerCapability =
   | 'fetchFeed'
 
 type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
+
+type WebEmbedCheckResponse = {
+  finalUrl?: string
+  embeddable?: boolean
+  block?: WebEmbedBlock
+}
+
+async function postJson<T>(url: string, body: Record<string, unknown>): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return await res.json() as T
+}
 
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
@@ -262,14 +278,43 @@ export function useWidgetBridge(opts: {
     }
   }
 
+  function resolveCameraParams(params: unknown): { title?: string; facingMode?: 'user' | 'environment' } {
+    const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>
+    const facingMode = p.facingMode === 'environment' ? 'environment' : p.facingMode === 'user' ? 'user' : undefined
+    return {
+      title: typeof p.title === 'string' ? p.title : undefined,
+      facingMode
+    }
+  }
+
+  async function resolveCheckedWebEmbed(params: { url: string; title?: string }): Promise<EmbeddedMedia> {
+    const media = resolveWebEmbed(params.url, params)
+    try {
+      if (typeof window === 'undefined' || typeof fetch !== 'function') return media
+      const check = await postJson<WebEmbedCheckResponse>('/api/embeds/web/check', { url: media.url })
+      const url = typeof check.finalUrl === 'string' && check.finalUrl ? check.finalUrl : media.url
+      return {
+        ...media,
+        url,
+        ...(check.embeddable === false && check.block ? { blocked: check.block } : {})
+      }
+    } catch (err) {
+      console.warn('[nexow] web embed preflight failed; falling back to browser iframe', err)
+      return media
+    }
+  }
+
   function handleEmbedRequest(m: EmbedRequestMessage) {
-    if (m.method === 'media' || m.method === 'web') {
+    if (m.method === 'media' || m.method === 'web' || m.method === 'camera') {
       Promise.resolve()
-        .then(() => {
-          const params = resolveEmbedParams(m.params)
-          const media = m.method === 'web'
-            ? resolveWebEmbed(params.url, params)
-            : resolveMediaEmbed(params.url, params)
+        .then(async () => {
+          const media =
+            m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
+            : m.method === 'web' ? await resolveCheckedWebEmbed(resolveEmbedParams(m.params))
+            : (() => {
+                const params = resolveEmbedParams(m.params)
+                return resolveMediaEmbed(params.url, params)
+              })()
           opts.onEmbed(media)
           return media
         })

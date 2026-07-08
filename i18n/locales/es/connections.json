@@ -5,6 +5,7 @@
     "tabFinance": "Finanzas",
     "tabSocials": "Redes",
     "tabData": "Datos",
+    "tabServices": "Servicios",
     "dataProviders": "Proveedores de datos",
     "connected": "Conectado",
     "public": "Público",
@@ -27,7 +28,8 @@
         "db_nosql": "Base de datos NoSQL",
         "db_vector": "Base de datos vectorial",
         "social_feed": "Feed",
-        "social_search": "Búsqueda"
+        "social_search": "Búsqueda",
+        "web_browser": "Navegador web"
       },
       "allAssetClasses": "Todas las clases",
       "allInstrumentTypes": "Todos los instrumentos",
@@ -50,7 +52,8 @@
         "social_network": "Red social",
         "video_platform": "Vídeo",
         "community": "Comunidad",
-        "music_platform": "Música"
+        "music_platform": "Música",
+        "browser_service": "Servicio de navegador"
       },
       "descriptions": {
         "capabilities": {
@@ -62,7 +65,8 @@
           "db_nosql": "Almacenes documentales y clave-valor para datos flexibles o sin esquema.",
           "db_vector": "Bases de datos vectoriales — embeddings y búsqueda por similitud para funciones de IA.",
           "social_feed": "Lee un feed de publicaciones, mensajes o vídeos de un canal o cuenta.",
-          "social_search": "Busca por palabra clave en las publicaciones o vídeos públicos de una plataforma."
+          "social_search": "Busca por palabra clave en las publicaciones o vídeos públicos de una plataforma.",
+          "web_browser": "Sesiones de navegador remoto para renderizar sitios que bloquean embeds normales o previews del servidor."
         },
         "assetClasses": {
           "equities": "Acciones de empresas individuales y ETFs de renta variable.",
@@ -97,7 +101,8 @@
           "social_network": "Publicaciones y búsqueda en una red social pública (p. ej. X).",
           "video_platform": "Canales, subidas y búsqueda en una plataforma de vídeo (p. ej. YouTube).",
           "community": "Servidor de comunidad cuyos canales puede leer un bot (p. ej. Discord).",
-          "music_platform": "Catálogo de streaming de música, lanzamientos y búsqueda (p. ej. Spotify)."
+          "music_platform": "Catálogo de streaming de música, lanzamientos y búsqueda (p. ej. Spotify).",
+          "browser_service": "Runtime de navegador remoto para renderizar sitios web que no pueden embeberse directamente."
         }
       }
     },

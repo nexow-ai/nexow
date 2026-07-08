@@ -19,7 +19,8 @@ describe('connectionCatalog', () => {
       'db_nosql',
       'db_vector',
       'social_feed',
-      'social_search'
+      'social_search',
+      'web_browser'
     ])
   })
 
@@ -110,6 +111,14 @@ describe('connectionCatalog', () => {
       }
       expect(socials.some((v) => v.id === 'oanda')).toBe(false)
       expect(socials.every((v) => v.kind === 'social')).toBe(true)
+    })
+
+    it('the Services tab includes service venues only', () => {
+      const services = filterCatalog({ tab: 'services' })
+      expect(services.some((v) => v.id === 'browserbase')).toBe(true)
+      expect(services.some((v) => v.id === 'oanda')).toBe(false)
+      expect(services.every((v) => v.kind === 'service')).toBe(true)
+      expect(getVenue('browserbase')?.capabilities).toEqual(['web_browser'])
     })
 
     it('derives social capabilities: feed always, search only when flagged', () => {

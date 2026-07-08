@@ -38,7 +38,8 @@
         "social_network": "Public social network posts and search (e.g. X).",
         "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
         "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
-        "community": "Community server whose channels a bot can read (e.g. Discord)."
+        "community": "Community server whose channels a bot can read (e.g. Discord).",
+        "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly."
       },
       "capability": {
         "market_data": "Any connector that streams prices, history, or market feeds.",
@@ -49,7 +50,8 @@
         "db_nosql": "Document and key-value database connectors.",
         "db_vector": "Vector database connectors for embeddings and similarity search.",
         "social_feed": "Read a feed of posts, messages, or videos from a channel/handle.",
-        "social_search": "Keyword search across a social platform's public content."
+        "social_search": "Keyword search across a social platform's public content.",
+        "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews."
       },
       "connectivity": ["rest", "websocket", "fix", "on_chain", "sql", "driver"],
       "region": ["US", "EU", "UK", "global", "global_ex_us", "on_chain"]

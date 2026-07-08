@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { SANDBOX_SRCDOC, frameKey, hash } from '~/widgets/sandbox'
+import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash } from '~/widgets/sandbox'
 
 describe('hash', () => {
   it('is deterministic for the same input', () => {
@@ -15,8 +15,8 @@ describe('hash', () => {
 describe('frameKey', () => {
   it('encodes the theme so light and dark differ for identical code', () => {
     expect(frameKey('CODE', true)).not.toBe(frameKey('CODE', false))
-    expect(frameKey('CODE', true).startsWith('d:')).toBe(true)
-    expect(frameKey('CODE', false).startsWith('l:')).toBe(true)
+    expect(frameKey('CODE', true).startsWith(`${SANDBOX_VERSION}:d:`)).toBe(true)
+    expect(frameKey('CODE', false).startsWith(`${SANDBOX_VERSION}:l:`)).toBe(true)
   })
 
   it('changes when the code changes', () => {
@@ -28,7 +28,7 @@ describe('frameKey', () => {
     // the live iframe via 'theme:update' (ctx.onThemeChange) instead of swapping
     // the element. The key carries only code length + hash + the light/dark flag.
     expect(frameKey('CODE', true)).toBe(frameKey('CODE', true))
-    expect(frameKey('CODE', true)).toBe(`d:${'CODE'.length}.${hash('CODE')}`)
+    expect(frameKey('CODE', true)).toBe(`${SANDBOX_VERSION}:d:${'CODE'.length}.${hash('CODE')}`)
   })
 })
 
@@ -65,7 +65,37 @@ describe('SANDBOX_SRCDOC', () => {
   it('wires the host-rendered media embed channel', () => {
     expect(SANDBOX_SRCDOC).toContain("type:'embed:request'")
     expect(SANDBOX_SRCDOC).toContain("web: (params) => embedRequest('web', params)")
+    expect(SANDBOX_SRCDOC).toContain("camera: (params) => embedRequest('camera', params || {})")
     expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response'")
     expect(SANDBOX_SRCDOC).toContain('embed, theme: currentTheme')
+  })
+
+  it('cleans accidental prose or fenced output before importing widget code', () => {
+    expect(SANDBOX_SRCDOC).toContain('function cleanModuleCode')
+    expect(SANDBOX_SRCDOC).toContain('hasWidgetExport')
+    expect(SANDBOX_SRCDOC).toContain('const moduleCode = cleanModuleCode(code, mode)')
+    expect(SANDBOX_SRCDOC).toContain('encodeURIComponent(moduleCode)')
+  })
+
+  it('extracts a render module from the sandbox cleaner when prose starts with reference', () => {
+    const start = SANDBOX_SRCDOC.indexOf('function hasWidgetExport')
+    const end = SANDBOX_SRCDOC.indexOf('async function boot')
+    const cleanerSource = SANDBOX_SRCDOC.slice(start, end)
+    const raw = [
+      "The reference confirms there's no generic instrument-list surface exposed through ctx.data.",
+      '',
+      '```javascript',
+      'export async function render(ctx) {',
+      "  ctx.mount.textContent = 'ok'",
+      '}',
+      '```'
+    ].join('\n')
+    const fn = new Function('raw', `${cleanerSource}; return cleanModuleCode(raw, 'widget')`)
+
+    expect(fn(raw)).toBe([
+      'export async function render(ctx) {',
+      "  ctx.mount.textContent = 'ok'",
+      '}'
+    ].join('\n'))
   })
 })

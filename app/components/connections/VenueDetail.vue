@@ -53,6 +53,7 @@ const fields = props.venue.auth?.fields ?? []
 const needsApiKey = fields.some((f) => f.key === 'apiKey')
 const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
+const showConnectionLabel = computed(() => props.venue.kind !== 'service')
 
 const credentials = reactive<Record<string, string>>({})
 for (const f of fields) credentials[f.key] = f.value ?? ''
@@ -393,6 +394,7 @@ async function onAdd() {
           class="w-full"
         />
         <UInput
+          v-if="showConnectionLabel"
           v-model="label"
           :placeholder="$t('connections.detail.labelPlaceholder')"
           size="xs"

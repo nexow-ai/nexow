@@ -13,6 +13,21 @@ vi.mock('~/composables/connections/useConnections', () => ({
   })
 }))
 
+vi.mock('~/composables/widgets/useWidgetConnections', () => ({
+  useWidgetConnections: () => ({
+    record: vi.fn(),
+    clear: vi.fn()
+  })
+}))
+
+const { widgetStates } = vi.hoisted(() => ({ widgetStates: new Map<string, Record<string, unknown>>() }))
+vi.mock('~/widgets/db', () => ({
+  getWidgetState: vi.fn(async (id: string) => widgetStates.get(id) ?? {}),
+  setWidgetState: vi.fn(async (id: string, state: Record<string, unknown>) => {
+    widgetStates.set(id, state)
+  })
+}))
+
 // Mock the data hub so a subscribe never opens a real WebSocket/poll; capture the
 // hub calls + hand back a controllable unsubscribe so pause/resume can be asserted.
 const { hubSubscribeSpy, hubUnsub } = vi.hoisted(() => ({ hubSubscribeSpy: vi.fn(), hubUnsub: vi.fn() }))
@@ -65,6 +80,7 @@ function makeBridge() {
 describe('useWidgetBridge', () => {
   let h: ReturnType<typeof makeBridge>
   beforeEach(() => {
+    widgetStates.clear()
     h = makeBridge()
   })
 
@@ -180,6 +196,89 @@ describe('useWidgetBridge', () => {
     ))
   })
 
+  it('forwards local camera embeds through the camera embed method', async () => {
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 33,
+      method: 'camera',
+      params: { title: 'User camera', facingMode: 'user' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'camera',
+      provider: 'device',
+      url: 'device:camera',
+      title: 'User camera',
+      facingMode: 'user'
+    })))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 33, result: expect.any(Object) }),
+      '*'
+    ))
+  })
+
+  it('marks web embeds as blocked when the server preflight detects frame policy', async () => {
+    const g = globalThis as Record<string, unknown>
+    const previousWindow = g.window
+    const previousFetch = g.fetch
+    g.window = {}
+    g.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        finalUrl: 'https://www.forexfactory.com/',
+        embeddable: false,
+        block: {
+          reason: 'frame-ancestors',
+          message: 'This site blocks browser embeds with its Content Security Policy.',
+          header: 'content-security-policy',
+          headerValue: "frame-ancestors 'self'"
+        }
+      })
+    }))
+    try {
+      h.bridge.onMessage(h.evt({
+        __nexow: true,
+        type: 'embed:request',
+        reqId: 4,
+        method: 'web',
+        params: { url: 'https://www.forexfactory.com/', title: 'Forex Factory Calendar' }
+      }))
+
+      await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+        provider: 'web',
+        blocked: expect.objectContaining({ reason: 'frame-ancestors' })
+      })))
+      expect(g.fetch).toHaveBeenCalledWith('/api/embeds/web/check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://www.forexfactory.com/' })
+      })
+    } finally {
+      if (previousWindow === undefined) delete g.window
+      else g.window = previousWindow
+      if (previousFetch === undefined) delete g.fetch
+      else g.fetch = previousFetch
+    }
+  })
+
+  it('keeps rendering a browser iframe when web preflight is not available', async () => {
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 5,
+      method: 'web',
+      params: { url: 'https://example.com/', title: 'Example' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      provider: 'web',
+      url: 'https://example.com/'
+    })))
+    expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.not.objectContaining({
+      blocked: expect.anything()
+    }))
+  })
   describe('data pause/resume (off-screen freeze)', () => {
     beforeEach(() => {
       hubSubscribeSpy.mockClear()
