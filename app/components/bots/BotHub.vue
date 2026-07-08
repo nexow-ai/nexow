@@ -136,9 +136,9 @@ function nodeSub(id: BotNodeId): string {
     >
       <span
         class="center-dot flex items-center justify-center rounded-3xl border transition-transform duration-200 group-hover:scale-105"
-        :class="[expanded ? 'size-24' : 'size-[70px]', selected === 'processor' ? 'node-dot--sel' : '']"
+        :class="[expanded ? 'size-[92px]' : 'size-[62px]', selected === 'processor' ? 'node-dot--sel' : '']"
       >
-        <UIcon name="i-lucide-bot" :class="expanded ? 'size-11' : 'size-9'" />
+        <UIcon name="i-lucide-bot" :class="expanded ? 'size-11' : 'size-8'" />
       </span>
       <span class="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap text-center">
         <span class="block font-semibold text-highlighted" :class="expanded ? 'text-xs' : 'text-[11px]'">{{ nodeLabel.processor() }}</span>
@@ -159,7 +159,7 @@ function nodeSub(id: BotNodeId): string {
       <span
         class="node-dot flex items-center justify-center rounded-2xl border bg-default transition-transform duration-200 group-hover:scale-110"
         :class="[
-          expanded ? 'size-14' : 'size-12',
+          expanded ? 'size-14' : 'size-11',
           nodeActive(n.id) ? 'node-dot--on' : 'border-default text-dimmed',
           selected === n.id ? 'node-dot--sel' : '',
           n.comingSoon ? 'opacity-70' : ''
@@ -168,10 +168,12 @@ function nodeSub(id: BotNodeId): string {
         <UIcon :name="n.icon" :class="expanded ? 'size-6' : 'size-5'" />
       </span>
       <span class="pointer-events-none absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap text-center">
-        <span class="block text-[10px] font-semibold" :class="nodeActive(n.id) ? 'text-highlighted' : 'text-dimmed'">
+        <span class="block text-[10px] font-semibold leading-tight" :class="nodeActive(n.id) ? 'text-highlighted' : 'text-dimmed'">
           {{ nodeLabel[n.id]() }}
         </span>
-        <span v-if="nodeSub(n.id)" class="block max-w-[7.5rem] truncate text-[9px] text-muted">{{ nodeSub(n.id) }}</span>
+        <!-- Detail line (symbol/cadence) only in the roomy overlay — keeps the
+             compact panel's orbit labels single-line so they never collide. -->
+        <span v-if="expanded && nodeSub(n.id)" class="block max-w-[7.5rem] truncate text-[9px] text-muted">{{ nodeSub(n.id) }}</span>
         <span v-if="n.comingSoon" class="block text-[8px] font-semibold uppercase tracking-wide text-dimmed">{{ t('bots.comingSoon') }}</span>
       </span>
     </button>

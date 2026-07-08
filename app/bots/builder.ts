@@ -36,16 +36,16 @@ export interface HubNodeDef {
  *  center, its inputs orbit on the LEFT arc and its outputs on the RIGHT arc, all
  *  ~equidistant from center so they land on the hub's dashed orbit ring (r≈36). */
 export const HUB_LAYOUT: HubNodeDef[] = [
-  { id: 'source', group: 'input', icon: 'i-lucide-chart-candlestick', x: 20, y: 30 },
-  { id: 'trigger', group: 'input', icon: 'i-lucide-timer', x: 20, y: 70 },
+  { id: 'source', group: 'input', icon: 'i-lucide-chart-candlestick', x: 24, y: 20 },
+  { id: 'trigger', group: 'input', icon: 'i-lucide-timer', x: 24, y: 80 },
   { id: 'processor', group: 'processor', icon: 'i-lucide-bot', x: 50, y: 50 },
-  { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 80, y: 30 },
-  { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 86, y: 50 },
-  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 80, y: 70, comingSoon: true }
+  { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 76, y: 20 },
+  { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 88, y: 50 },
+  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 76, y: 80, comingSoon: true }
 ]
 
 /** Radius of the dashed orbit guide ring (0–100 space) the orbit nodes sit on. */
-export const HUB_ORBIT_RADIUS = 36
+export const HUB_ORBIT_RADIUS = 40
 
 export interface HubEdge {
   id: string
