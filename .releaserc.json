@@ -1,7 +1,7 @@
 {
   "branches": [
     "main",
-    { "name": "dev", "prerelease": true }
+    { "name": "dev", "prerelease": "dev" }
   ],
   "plugins": [
     "@semantic-release/commit-analyzer",
@@ -26,6 +26,12 @@
         "message": "chore(release): ${nextRelease.version} [skip actions]\n\n${nextRelease.notes}"
       }
     ],
-    "@semantic-release/github"
+    "@semantic-release/github",
+    [
+      "@semantic-release/exec",
+      {
+        "successCmd": "node scripts/sync-dev-with-main.mjs"
+      }
+    ]
   ]
 }

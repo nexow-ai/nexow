@@ -47,6 +47,7 @@
     "@nuxt/fonts": "^0.14.0",
     "@nuxt/test-utils": "^4.0.3",
     "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^10.0.1",
     "@types/pg": "^8.20.0",
     "@vite-pwa/nuxt": "^1.1.1",
