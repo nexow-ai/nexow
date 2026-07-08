@@ -145,7 +145,8 @@
         "prev-screen": "Pantalla anterior",
         "next-screen": "Pantalla siguiente",
         "toggle-connectors": "Conectores",
-        "toggle-library": "Biblioteca de widgets",
+        "toggle-library": "Widgets",
+        "toggle-copilot": "Copilot",
         "toggle-account": "Cuenta",
         "toggle-community": "Comunidad",
         "toggle-settings": "Ajustes"
