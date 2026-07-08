@@ -31,7 +31,7 @@ useHead({
 </script>
 
 <template>
-  <div class="min-h-dvh bg-default text-default">
+  <div class="h-dvh overflow-y-auto bg-default text-default">
     <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
       <div class="mx-auto flex h-12 max-w-4xl items-center gap-3 px-4">
         <NuxtLink
