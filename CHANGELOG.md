@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.4.0-dev.8](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.7...v0.4.0-dev.8) (2026-07-08)
+
+
+### Bug Fixes
+
+* **layout:** ignore border-merge seam in cascade overlap tests ([6661d61](https://github.com/nexow-ai/nexow/commit/6661d6173756ad16eabc0b9b90c0d41d8aca2a73))
+* **server:** read env from Cloudflare Workers binding on request ([795836c](https://github.com/nexow-ai/nexow/commit/795836c7765bdd16c8b5922060fae34112836b3c))
+* **sync:** prevent infinite pull-reload loop ([336e7a4](https://github.com/nexow-ai/nexow/commit/336e7a4540721030e558d8582d01547ab27918e6))
+* **sync:** scope baseline per account and only prompt on true divergence ([981aaec](https://github.com/nexow-ai/nexow/commit/981aaec3133fcbd41beb0c5a82f155b5e6c8197a))
+* **ui:** show tooltips on icon-only segmented control buttons ([bf371e5](https://github.com/nexow-ai/nexow/commit/bf371e5f4aa00fc8c753c9243801532065e936c2))
+
+
+### Features
+
+* **account:** add save-to-cloud confirmation and unsaved-changes indicator ([e4a5463](https://github.com/nexow-ai/nexow/commit/e4a5463256ddd0107c5d9f1cf32ed6b3f9df1950))
+
 # [0.4.0-dev.7](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.6...v0.4.0-dev.7) (2026-07-08)
 
 
