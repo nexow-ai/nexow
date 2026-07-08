@@ -5,6 +5,7 @@ import {
   bundleChecksum,
   bundleHasContent,
   bundleHasSyncableState,
+  isMissingStorageObject,
   pushSnapshot,
   pullSnapshot,
   type SyncMeta
@@ -155,6 +156,14 @@ describe('pullSnapshot', () => {
     expect(res).toMatchObject({ ok: false, error: 'gone' })
   })
 
+  it('flags a missing storage object instead of a generic download error', async () => {
+    const { client } = mockClient({
+      download: () => ({ data: null, error: { message: 'Object not found' } })
+    })
+    const res = await pullSnapshot(client, meta)
+    expect(res).toMatchObject({ ok: false, missingObject: true, error: 'Object not found' })
+  })
+
   it('refuses an EMPTY remote snapshot when refuseEmpty is set (guards against a wipe)', async () => {
     const text = JSON.stringify(emptyBundle())
     const { client } = mockClient({ download: () => ({ data: { text: async () => text }, error: null }) })
@@ -168,5 +177,15 @@ describe('pullSnapshot', () => {
     const { client } = mockClient({ download: () => ({ data: { text: async () => text }, error: null }) })
     const res = await pullSnapshot(client, meta, { refuseEmpty: true })
     expect(res).toEqual({ ok: true })
+  })
+})
+
+describe('isMissingStorageObject', () => {
+  it('detects Supabase Storage not-found messages', () => {
+    expect(isMissingStorageObject({ message: 'Object not found' })).toBe(true)
+    expect(isMissingStorageObject(new Error('not found'))).toBe(true)
+  })
+  it('does not treat unrelated errors as missing objects', () => {
+    expect(isMissingStorageObject({ message: 'quota exceeded' })).toBe(false)
   })
 })
