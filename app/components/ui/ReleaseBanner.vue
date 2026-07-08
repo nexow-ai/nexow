@@ -50,7 +50,7 @@ const parsed = computed(() =>
         v-if="visible && parsed.length"
         role="status"
         aria-live="polite"
-        class="release-banner pointer-events-auto fixed bottom-5 left-20 z-[60] w-[min(calc(100vw-5rem),26rem)]"
+        class="release-banner pointer-events-auto fixed bottom-5 left-16 z-[60] w-[min(calc(100vw-3rem),26rem)]"
       >
         <div class="release-aurora" aria-hidden="true">
           <i class="orb orb-a" />
@@ -105,6 +105,7 @@ const parsed = computed(() =>
               {{ $t('release.changelog') }}
             </NuxtLink>
             <button type="button" class="release-cta" @click="dismiss">
+              <UIcon name="i-lucide-thumbs-up" class="size-3.5" />
               {{ $t('release.close') }}
             </button>
           </footer>
@@ -265,17 +266,22 @@ const parsed = computed(() =>
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 0.55rem;
-  border: 1px solid color-mix(in oklch, var(--ui-border) 80%, transparent);
-  background: color-mix(in oklch, var(--ui-bg) 70%, transparent);
+  border: 0;
+  background: transparent;
   color: var(--ui-text-muted);
   cursor: pointer;
-  transition: color 0.2s, border-color 0.2s, background-color 0.2s, transform 0.2s;
+  outline: none;
+  box-shadow: none;
+  transition: color 0.2s, background-color 0.2s;
 }
 .release-close:hover {
   color: var(--ui-text-highlighted);
-  border-color: color-mix(in oklch, var(--ui-primary) 35%, var(--ui-border));
-  background: color-mix(in oklch, var(--ui-bg-elevated) 90%, transparent);
-  transform: scale(1.04);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 75%, transparent);
+}
+.release-close:focus,
+.release-close:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .release-list {
@@ -298,14 +304,10 @@ const parsed = computed(() =>
   box-shadow: inset 0 1px 0 color-mix(in oklch, white 10%, transparent);
   animation: release-item-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: calc(var(--i) * 70ms + 120ms);
-  transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
+  transition: background-color 0.25s;
 }
 .release-item:hover {
-  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
-  transform: translateX(2px);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklch, white 12%, transparent),
-    0 8px 20px -14px color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 72%, transparent);
 }
 
 .item-icon {
@@ -363,6 +365,9 @@ const parsed = computed(() =>
 }
 
 .release-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   border: 0;
   border-radius: 0.65rem;
   padding: 0.38rem 0.75rem;
@@ -426,7 +431,7 @@ const parsed = computed(() =>
   .orb, .release-icon, .release-shell::before, .release-item {
     animation: none !important;
   }
-  .release-item:hover, .release-cta:hover, .release-close:hover, .release-link:hover {
+  .release-item:hover, .release-cta:hover, .release-link:hover {
     transform: none;
   }
 }
