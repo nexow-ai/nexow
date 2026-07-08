@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.4.0-dev.7](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.6...v0.4.0-dev.7) (2026-07-08)
+
+
+### Bug Fixes
+
+* **sync:** stop reconcile modal loop and missing-object errors ([86a1839](https://github.com/nexow-ai/nexow/commit/86a1839c8f472f80072e9af45ad48ced6909836c)), closes [#16](https://github.com/nexow-ai/nexow/issues/16)
+
 # [0.4.0-dev.6](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.5...v0.4.0-dev.6) (2026-07-08)
 
 
