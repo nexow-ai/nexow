@@ -1,79 +1,112 @@
 <script setup lang="ts">
-// Static, dismissible release highlights — a larger toast pinned above the
-// bottom-left notifier. Surfaces once per version until closed; no auto-dismiss.
-const { visible, notes, dismiss, appVersion } = useReleaseBanner()
-const { t } = useI18n()
+// Static, dismissible release highlights — a polished card pinned bottom-left.
+// Highlights are parsed from CHANGELOG.md at build time; dismiss is per-version.
+const { visible, highlights, dismiss, appVersion } = useReleaseBanner()
+
+const SCOPE_ICONS: Record<string, string> = {
+  account: 'i-lucide-user-circle',
+  agents: 'i-lucide-brain-circuit',
+  app: 'i-lucide-layout-dashboard',
+  appearance: 'i-lucide-palette',
+  backup: 'i-lucide-archive',
+  bots: 'i-lucide-bot',
+  build: 'i-lucide-wrench',
+  community: 'i-lucide-users',
+  connections: 'i-lucide-plug',
+  copilot: 'i-lucide-sparkles',
+  dashboard: 'i-lucide-grid-2x2',
+  header: 'i-lucide-panel-top',
+  library: 'i-lucide-boxes',
+  settings: 'i-lucide-settings',
+  sync: 'i-lucide-cloud',
+  widgets: 'i-lucide-component'
+}
+
+function parseHighlight(line: string) {
+  const sep = line.indexOf(' — ')
+  if (sep === -1) return { scope: '', text: line }
+  return {
+    scope: line.slice(0, sep).trim(),
+    text: line.slice(sep + 3).trim()
+  }
+}
+
+function iconForScope(scope: string) {
+  return SCOPE_ICONS[scope.toLowerCase()] ?? 'i-lucide-sparkles'
+}
+
+const parsed = computed(() =>
+  highlights.value.map((line) => {
+    const { scope, text } = parseHighlight(line)
+    return { scope, text, icon: iconForScope(scope) }
+  })
+)
 </script>
 
 <template>
   <Teleport to="body">
-    <Transition
-      enter-active-class="transition duration-300 ease-out"
-      enter-from-class="translate-y-3 opacity-0"
-      enter-to-class="translate-y-0 opacity-100"
-      leave-active-class="transition duration-200 ease-in"
-      leave-from-class="translate-y-0 opacity-100"
-      leave-to-class="translate-y-3 opacity-0"
-    >
+    <Transition name="release-banner">
       <aside
-        v-if="visible && notes"
+        v-if="visible && parsed.length"
         role="status"
         aria-live="polite"
-        class="release-banner pointer-events-auto fixed bottom-20 left-4 z-[60] w-[min(calc(100vw-2rem),24rem)] overflow-hidden rounded-2xl border border-primary/25 bg-default/95 shadow-xl ring-1 ring-primary/10 backdrop-blur-md"
+        class="release-banner pointer-events-auto fixed bottom-5 left-20 z-[60] w-[min(calc(100vw-5rem),26rem)]"
       >
-        <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
+        <div class="release-aurora" aria-hidden="true">
+          <i class="orb orb-a" />
+          <i class="orb orb-b" />
+        </div>
 
-        <div class="flex items-start gap-3 p-4">
-          <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
-            <UIcon name="i-lucide-sparkles" class="size-5" />
-          </span>
-
-          <div class="min-w-0 flex-1">
-            <div class="flex items-start justify-between gap-2">
-              <p class="text-sm font-semibold tracking-tight text-highlighted">
-                {{ t('release.title', { version: appVersion }) }}
-              </p>
-              <UButton
-                icon="i-lucide-x"
-                color="neutral"
-                variant="ghost"
-                size="2xs"
-                square
-                :aria-label="t('release.close')"
-                class="shrink-0 -mt-0.5 -mr-1"
-                @click="dismiss"
-              />
+        <div class="release-shell">
+          <header class="release-head">
+            <span class="release-icon">
+              <UIcon name="i-lucide-rocket" class="size-5" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="release-title">
+                  {{ $t('release.title', { version: appVersion }) }}
+                </p>
+                <span class="release-version">v{{ appVersion }}</span>
+              </div>
+              <p class="release-sub">{{ $t('release.subtitle') }}</p>
             </div>
+            <button
+              type="button"
+              class="release-close"
+              :aria-label="$t('release.close')"
+              @click="dismiss"
+            >
+              <UIcon name="i-lucide-x" class="size-4" />
+            </button>
+          </header>
 
-            <ul class="mt-2.5 flex flex-col gap-2">
-              <li
-                v-for="feature in notes.features"
-                :key="feature.key"
-                class="flex items-start gap-2.5"
-              >
-                <UIcon :name="feature.icon" class="mt-0.5 size-3.5 shrink-0 text-primary" />
-                <span class="text-xs leading-snug text-muted">{{ t(`release.features.${feature.key}`) }}</span>
-              </li>
-            </ul>
+          <ul class="release-list">
+            <li
+              v-for="(item, i) in parsed"
+              :key="`${item.scope}-${i}`"
+              class="release-item"
+              :style="{ '--i': i }"
+            >
+              <span class="item-icon">
+                <UIcon :name="item.icon" class="size-3.5" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <span v-if="item.scope" class="item-scope">{{ item.scope }}</span>
+                <p class="item-text">{{ item.text }}</p>
+              </div>
+            </li>
+          </ul>
 
-            <div class="mt-3 flex items-center justify-between gap-2 border-t border-default pt-2.5">
-              <NuxtLink
-                to="/docs/changelog"
-                class="inline-flex items-center gap-1 text-[11px] font-medium text-primary transition-colors hover:text-primary/80"
-                @click="dismiss"
-              >
-                <UIcon name="i-lucide-scroll-text" class="size-3" />
-                {{ t('release.changelog') }}
-              </NuxtLink>
-              <UButton
-                :label="t('release.close')"
-                color="primary"
-                variant="soft"
-                size="2xs"
-                @click="dismiss"
-              />
-            </div>
-          </div>
+          <footer class="release-foot">
+            <NuxtLink to="/docs/changelog" class="release-link" @click="dismiss">
+              <UIcon name="i-lucide-scroll-text" class="size-3.5" />
+              {{ $t('release.changelog') }}
+            </NuxtLink>
+            <button type="button" class="release-cta" @click="dismiss">
+              {{ $t('release.close') }}
+            </button>
+          </footer>
         </div>
       </aside>
     </Transition>
@@ -82,8 +115,282 @@ const { t } = useI18n()
 
 <style scoped>
 .release-banner {
+  filter: drop-shadow(0 28px 60px -28px color-mix(in oklch, var(--ui-primary) 70%, transparent));
+}
+
+.release-aurora {
+  position: absolute;
+  inset: -30% -10%;
+  pointer-events: none;
+  filter: blur(48px);
+  opacity: 0.55;
+}
+.orb {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  animation: release-drift 18s ease-in-out infinite;
+}
+.orb-a {
+  width: 55%;
+  height: 55%;
+  left: -8%;
+  top: 10%;
+  background: radial-gradient(circle, color-mix(in oklch, var(--ui-primary) 70%, transparent), transparent 68%);
+}
+.orb-b {
+  width: 45%;
+  height: 45%;
+  right: -6%;
+  bottom: -8%;
+  background: radial-gradient(circle, color-mix(in oklch, #a855f7 55%, transparent), transparent 68%);
+  animation-delay: -7s;
+}
+
+.release-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 34%, var(--ui-border));
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in oklch, var(--ui-primary) 14%, transparent), transparent 52%),
+    radial-gradient(90% 70% at 100% 100%, color-mix(in oklch, #a855f7 10%, transparent), transparent 55%),
+    color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
   box-shadow:
-    0 22px 50px -24px color-mix(in oklch, var(--ui-primary) 55%, transparent),
-    0 8px 24px -12px rgb(0 0 0 / 0.35);
+    inset 0 1px 0 color-mix(in oklch, white 16%, transparent),
+    0 16px 40px -24px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(16px);
+}
+
+.release-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    color-mix(in oklch, white 14%, transparent) 50%,
+    transparent 62%
+  );
+  transform: translateX(-120%);
+  animation: release-sheen 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.release-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem 1rem 0.75rem;
+}
+
+.release-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.9rem;
+  color: var(--ui-primary);
+  background:
+    linear-gradient(145deg, color-mix(in oklch, var(--ui-primary) 24%, transparent), color-mix(in oklch, var(--ui-primary) 8%, transparent));
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 36%, transparent);
+  box-shadow:
+    0 0 24px -6px color-mix(in oklch, var(--ui-primary) 65%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 20%, transparent);
+  animation: release-pulse 3.2s ease-in-out infinite;
+}
+
+.release-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ui-text-highlighted);
+}
+
+.release-version {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.12rem 0.45rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 28%, transparent);
+}
+
+.release-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--ui-text-dimmed);
+}
+
+.release-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.55rem;
+  border: 1px solid color-mix(in oklch, var(--ui-border) 80%, transparent);
+  background: color-mix(in oklch, var(--ui-bg) 70%, transparent);
+  color: var(--ui-text-muted);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background-color 0.2s, transform 0.2s;
+}
+.release-close:hover {
+  color: var(--ui-text-highlighted);
+  border-color: color-mix(in oklch, var(--ui-primary) 35%, var(--ui-border));
+  background: color-mix(in oklch, var(--ui-bg-elevated) 90%, transparent);
+  transform: scale(1.04);
+}
+
+.release-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0 0.85rem 0.85rem;
+  list-style: none;
+}
+
+.release-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.85rem;
+  border: 1px solid color-mix(in oklch, var(--ui-border) 78%, transparent);
+  background: color-mix(in oklch, var(--ui-bg) 62%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, white 10%, transparent);
+  animation: release-item-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 70ms + 120ms);
+  transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
+}
+.release-item:hover {
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+  transform: translateX(2px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, white 12%, transparent),
+    0 8px 20px -14px color-mix(in oklch, var(--ui-primary) 55%, transparent);
+}
+
+.item-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-top: 0.05rem;
+  border-radius: 0.55rem;
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 24%, transparent);
+}
+
+.item-scope {
+  display: inline-block;
+  margin-bottom: 0.1rem;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ui-primary);
+}
+
+.item-text {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--ui-text-muted);
+}
+
+.release-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem 0.85rem;
+  border-top: 1px solid color-mix(in oklch, var(--ui-border) 80%, transparent);
+}
+
+.release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ui-primary);
+  text-decoration: none;
+  transition: color 0.2s, transform 0.2s;
+}
+.release-link:hover {
+  color: color-mix(in oklch, var(--ui-primary) 82%, white);
+  transform: translateX(1px);
+}
+
+.release-cta {
+  border: 0;
+  border-radius: 0.65rem;
+  padding: 0.38rem 0.75rem;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: color-mix(in oklch, var(--ui-primary) 85%, black);
+  cursor: pointer;
+  background: linear-gradient(
+    100deg,
+    color-mix(in oklch, var(--ui-primary) 92%, white),
+    color-mix(in oklch, var(--ui-primary) 72%, #a855f7)
+  );
+  box-shadow: 0 10px 24px -14px color-mix(in oklch, var(--ui-primary) 80%, transparent);
+  transition: filter 0.2s, transform 0.2s;
+}
+.release-cta:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.release-banner-enter-active {
+  transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+.release-banner-leave-active {
+  transition: opacity 0.28s ease, transform 0.32s ease;
+}
+.release-banner-enter-from,
+.release-banner-leave-to {
+  opacity: 0;
+  transform: translateY(18px) scale(0.96);
+}
+
+@keyframes release-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(4%, -3%) scale(1.06); }
+}
+@keyframes release-sheen {
+  0%, 58% { transform: translateX(-120%); }
+  78%, 100% { transform: translateX(130%); }
+}
+@keyframes release-pulse {
+  0%, 100% { box-shadow: 0 0 24px -6px color-mix(in oklch, var(--ui-primary) 65%, transparent), inset 0 1px 0 color-mix(in oklch, white 20%, transparent); }
+  50% { box-shadow: 0 0 30px -2px color-mix(in oklch, var(--ui-primary) 75%, transparent), inset 0 1px 0 color-mix(in oklch, white 24%, transparent); }
+}
+@keyframes release-item-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb, .release-icon, .release-shell::before, .release-item {
+    animation: none !important;
+  }
+  .release-item:hover, .release-cta:hover, .release-close:hover, .release-link:hover {
+    transform: none;
+  }
 }
 </style>

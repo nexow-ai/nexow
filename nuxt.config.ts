@@ -1,6 +1,11 @@
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import pkg from './package.json'
 import { localeFiles } from './i18n/locale-manifest'
+import { parseChangelogHighlights } from './app/utils/parseChangelog'
+
+const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
+const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -178,7 +183,10 @@ export default defineNuxtConfig({
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
       // in the UI always matches the released build — nothing to bump by hand.
-      appVersion: pkg.version
+      appVersion: pkg.version,
+      // Release-banner bullets for the current version, parsed from CHANGELOG.md
+      // at build/dev-server start — no hand-maintained releaseNotes.ts per deploy.
+      releaseHighlights
     }
   },
   compatibilityDate: '2025-07-15',

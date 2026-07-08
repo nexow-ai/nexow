@@ -1,13 +1,8 @@
 {
   "release": {
-    "title": "What's new in v{version}",
+    "title": "What's new",
+    "subtitle": "Fresh in this release — tap through for the full story.",
     "changelog": "Full changelog",
-    "close": "Got it",
-    "features": {
-      "bots": "Cloud bots — run alerts and data processors on a schedule, no tab open.",
-      "community": "Community feed — share what you build and follow makers worldwide.",
-      "sync": "Cross-device sync — workspaces, widgets, connections and themes everywhere.",
-      "profile": "Public profiles — usernames, avatars and a shareable builder page."
-    }
+    "close": "Got it"
   }
 }

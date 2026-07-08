@@ -1,17 +1,15 @@
-// Release banner visibility. Shows once per shipped version until dismissed;
-// the dismissed version is persisted so upgrades re-surface the banner.
-import { releaseNotesFor } from '~/data/releaseNotes'
-
+// Release banner visibility. Highlights come from CHANGELOG.md (baked into
+// runtimeConfig at build time). Shows once per shipped version until dismissed.
 const DISMISSED_KEY = 'nexow-release-banner-dismissed'
 
 export function useReleaseBanner() {
-  const { public: { appVersion } } = useRuntimeConfig()
+  const { public: { appVersion, releaseHighlights } } = useRuntimeConfig()
   const dismissedVersion = usePersistedNullableStringState(DISMISSED_KEY)
 
-  const notes = computed(() => releaseNotesFor(appVersion))
+  const highlights = computed(() => releaseHighlights as string[])
 
   const visible = computed(() => {
-    if (!notes.value) return false
+    if (!highlights.value.length) return false
     return dismissedVersion.value !== appVersion
   })
 
@@ -19,5 +17,5 @@ export function useReleaseBanner() {
     dismissedVersion.value = appVersion
   }
 
-  return { visible, notes, dismiss, appVersion }
+  return { visible, highlights, dismiss, appVersion }
 }

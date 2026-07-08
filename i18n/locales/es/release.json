@@ -1,13 +1,8 @@
 {
   "release": {
-    "title": "Novedades en v{version}",
+    "title": "Novedades",
+    "subtitle": "Lo más reciente en esta versión — consulta el changelog completo.",
     "changelog": "Changelog completo",
-    "close": "Entendido",
-    "features": {
-      "bots": "Bots en la nube — alertas y procesadores de datos programados, sin pestaña abierta.",
-      "community": "Feed de comunidad — comparte lo que construyes y sigue a otros makers.",
-      "sync": "Sincronización entre dispositivos — espacios, widgets, conexiones y temas en todas partes.",
-      "profile": "Perfiles públicos — usuarios, avatares y una página de builder compartible."
-    }
+    "close": "Entendido"
   }
 }
