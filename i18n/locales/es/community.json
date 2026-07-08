@@ -7,11 +7,12 @@
       "discover": "Descubrir",
       "following": "Siguiendo",
       "people": "Personas",
-      "you": "Tú"
+      "marketplace": "Mercado"
     },
     "feed": {
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
       "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
+      "emptyMarketplace": "Aún no hay widgets compartidos. Adjunta un widget a una publicación para compartir uno.",
       "end": "Estás al día."
     },
     "time": {

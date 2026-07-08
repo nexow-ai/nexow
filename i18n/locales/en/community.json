@@ -7,11 +7,12 @@
       "discover": "Discover",
       "following": "Following",
       "people": "People",
-      "you": "You"
+      "marketplace": "Marketplace"
     },
     "feed": {
       "emptyDiscover": "No posts yet. Be the first to share something.",
       "emptyFollowing": "Posts from people you follow will show up here.",
+      "emptyMarketplace": "No shared widgets yet. Attach a widget to a post to share one.",
       "end": "You're all caught up."
     },
     "time": {

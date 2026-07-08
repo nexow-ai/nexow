@@ -12,7 +12,9 @@ import { onBeforeUnmount, ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
 
-export type FeedMode = 'discover' | 'following'
+// 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
+// gallery) — no following filter, kind = 'widget'.
+export type FeedMode = 'discover' | 'following' | 'marketplace'
 
 const PAGE_SIZE = 20
 
@@ -57,10 +59,12 @@ export function useCommunityFeed() {
   let refreshing = false
 
   async function fetchPage(before: string | null): Promise<CommunityFeedItem[]> {
+    const marketplace = mode.value === 'marketplace'
     const { data, error: err } = await supabase.rpc('community_feed', {
-      p_mode: mode.value,
+      p_mode: marketplace ? 'discover' : mode.value,
       p_before: before,
-      p_limit: PAGE_SIZE
+      p_limit: PAGE_SIZE,
+      p_kind: marketplace ? 'widget' : null
     })
     if (err) throw new Error(err.message?.trim() || 'Could not load the feed')
     return (data ?? []).map(toItem)
