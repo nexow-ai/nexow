@@ -1,4 +1,5 @@
 export const LOCALE_NAMESPACES = [
+  'common',
   'header',
   'screens',
   'workspaces',

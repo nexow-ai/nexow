@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UModal
+  <UiModal
     v-model:open="open"
     :title="title"
     :description="description"
@@ -552,7 +552,7 @@ onBeforeUnmount(() => {
         </form>
       </section>
     </template>
-  </UModal>
+  </UiModal>
 </template>
 
 <style scoped>

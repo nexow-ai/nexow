@@ -46,7 +46,7 @@ function createAccount() {
 </script>
 
 <template>
-  <UModal
+  <UiModal
     :open="open"
     :close="false"
     scrollable
@@ -59,5 +59,5 @@ function createAccount() {
     <template #content>
       <AccountWelcomeExperience @create="createAccount" @dismiss="dismiss" />
     </template>
-  </UModal>
+  </UiModal>
 </template>
