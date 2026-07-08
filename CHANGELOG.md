@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.4.0-dev.9](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.8...v0.4.0-dev.9) (2026-07-08)
+
+
+### Bug Fixes
+
+* **ui:** restore modal button interactions ([b281af1](https://github.com/nexow-ai/nexow/commit/b281af1cf5f92358332003a7db5023f5e481aa87))
+
+
+### Features
+
+* **connections:** add Browserbase service connector ([6662139](https://github.com/nexow-ai/nexow/commit/666213946db865da000ef9b9f0defb24fd7569ef))
+* **embeds:** add server and remote browser fallbacks ([06b4d97](https://github.com/nexow-ai/nexow/commit/06b4d9790a84f367abf32dea5c86767d101b008f))
+
 # [0.4.0-dev.8](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.7...v0.4.0-dev.8) (2026-07-08)
 
 
