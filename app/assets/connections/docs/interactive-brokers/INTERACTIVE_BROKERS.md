@@ -34,7 +34,7 @@ machine (default `https://localhost:5000/v1/api`) and logs in through its web UI
 the gateway holds the authenticated brokerage session. The Nexow connection stores
 only that gateway URL. Because the gateway is on `localhost` with a self-signed
 certificate and no CORS, the browser can't call it directly — every request routes
-through the Nitro proxy `/api/connectors/interactive-brokers`, which reaches the
+through the Nitro proxy `/api/connections/interactive-brokers`, which reaches the
 loopback gateway server-side (so run Nexow self-hosted alongside the gateway). The
 gateway session must be kept alive (`/tickle`) and re-authenticated periodically.
 

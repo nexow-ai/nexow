@@ -17,9 +17,9 @@ import {
   pgError,
   pgSslConfig
 } from '~~/server/utils/postgres'
-import { postgres } from '~/connectors/providers/postgres'
-import { PROVIDERS, DIRECT_BLOCKED_VENUES } from '~/connectors'
-import { getVenue } from '~/connectors/connectionCatalog'
+import { postgres } from '~/connections/providers/postgres'
+import { PROVIDERS, DIRECT_BLOCKED_VENUES } from '~/connections'
+import { getVenue } from '~/connections/connectionCatalog'
 
 describe('isReadOnlySql', () => {
   it('accepts the read-only leaders (any case / leading whitespace)', () => {
@@ -218,7 +218,7 @@ describe('postgres adapter transport', () => {
     expect(res).toEqual({ columns: ['n'], rows: [{ n: 1 }], rowCount: 1 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, opts] = fetchMock.mock.calls[0] as [string, { body: Record<string, unknown> }]
-    expect(url).toBe('/api/connectors/postgres')
+    expect(url).toBe('/api/connections/postgres')
     expect(opts.body).toMatchObject({
       host: 'db.example.com',
       port: '5433',

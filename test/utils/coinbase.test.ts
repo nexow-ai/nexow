@@ -18,7 +18,7 @@ import {
   mapCoinbaseCandles,
   mapCoinbaseOrderResult,
   tickerPrice
-} from '~/connectors/providers/coinbase'
+} from '~/connections/providers/coinbase'
 
 function b64urlToJson(seg: string): Record<string, unknown> {
   return JSON.parse(Buffer.from(seg.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'))

@@ -2,6 +2,336 @@
   "account": {
     "title": "Cuenta",
     "close": "Cerrar cuenta",
-    "comingSoon": "Cuenta próximamente."
+    "moreActions": "Opciones de cuenta",
+    "tabProfile": "Perfil",
+    "tabUsage": "Uso",
+    "tabPlans": "Planes",
+    "tabSecurity": "Seguridad",
+    "signIn": "Iniciar sesión",
+    "signedInAs": "Sesión iniciada como",
+    "benefits": {
+      "title": "Desbloquea todo Nexow",
+      "subtitle": "Crea una cuenta gratis y obtén:",
+      "soon": "Pronto",
+      "live": "Activo",
+      "cta": "Crear cuenta gratis",
+      "ctaHint": "Gratis · sin tarjeta · 30 segundos",
+      "items": {
+        "credits": {
+          "title": "10.000 créditos de IA gratis",
+          "desc": "Genera widgets, links y agentes: sin necesidad de tu propia clave de API."
+        },
+        "sync": {
+          "title": "Sincroniza cada dispositivo",
+          "desc": "Tus espacios, widgets, conexiones y temas allá donde inicies sesión."
+        },
+        "community": {
+          "title": "Comunidad mundial",
+          "desc": "Descubre creadores de todo el mundo y comparte lo que construyes."
+        },
+        "marketplace": {
+          "title": "Mercado de widgets",
+          "desc": "Compra y vende widgets creados por la comunidad."
+        },
+        "bots": {
+          "title": "Bots",
+          "desc": "Ejecuta alertas y procesadores de datos en la nube, programados y sin pestaña abierta."
+        },
+        "strategies": {
+          "title": "Publica y sigue estrategias",
+          "desc": "Historiales auditados: suscríbete a señales y gana con ellas."
+        },
+        "rewards": {
+          "title": "Gana XP y recompensas",
+          "desc": "Sube de nivel mientras construyes y convierte tu actividad en recompensas."
+        }
+      }
+    },
+    "welcome": {
+      "a11yTitle": "Bienvenido a Nexow",
+      "eyebrow": "Crea tu cuenta gratis de Nexow",
+      "headline": "Conéctate a la",
+      "headlineAccent": "red",
+      "sub": "Una cuenta gratis desbloquea créditos de IA, sincronización entre dispositivos, un mercado de widgets, agentes en la nube y señales de estrategias auditadas, con un mundo de creadores construyendo a tu lado.",
+      "creditsLabel": "créditos de IA gratis para empezar: crea widgets y agentes sin necesidad de tu propia clave.",
+      "localNote": "¿Prefieres total privacidad? Nexow funciona 100% en local con tus propias claves de API: tus datos nunca salen de este navegador. La cuenta siempre es opcional.",
+      "createAccount": "Crear cuenta gratis",
+      "continueLocal": "Continuar en local",
+      "reassure": "Sin tarjeta · 30 segundos",
+      "close": "Cerrar"
+    },
+    "plans": {
+      "comingSoon": "Planes próximamente.",
+      "heading": "Elige tu plan",
+      "subheading": "Empieza gratis. Mejora a medida que creces.",
+      "subheading2": "Cancela cuando quieras.",
+      "billing": {
+        "monthly": "Mensual",
+        "yearly": "Anual"
+      },
+      "yearlySave": "2 meses gratis",
+      "perMonth": "/mes",
+      "billedYearly": "facturado anualmente a {total}",
+      "billedMonthly": "facturado mensualmente",
+      "free": "Gratis",
+      "freeForever": "para siempre",
+      "custom": "A medida",
+      "partnerPrice": "Construyámoslo juntos",
+      "popular": "Mejor rentabilidad",
+      "currentPlan": "Tu plan actual",
+      "currentPlanBadge": "Plan actual",
+      "everythingIn": "Todo lo de {plan}, y además:",
+      "soonTitle": "Los planes de pago llegan pronto",
+      "soonBody": "Estamos ultimando la facturación. ¡Gracias por tu apoyo!",
+      "stats": {
+        "creditsSignup": "créditos al registrarte",
+        "creditsMonthly": "créditos / mes",
+        "bots": "bots",
+        "agents": "agentes"
+      },
+      "items": {
+        "free": {
+          "name": "Gratis",
+          "tagline": "Todo lo que necesitas para crear.",
+          "cta": "Empieza gratis",
+          "features": {
+            "unlimited": "Pantallas, espacios y widgets ilimitados",
+            "connections": "Conexiones de navegador ilimitadas",
+            "sync": "Sincronización de dispositivos ilimitada",
+            "credits": "10.000 créditos al registrarte · compra más cuando quieras",
+            "copilot": "Copilot global",
+            "security": "Seguridad de cuenta avanzada",
+            "community": "Acceso a la comunidad y los mercados"
+          }
+        },
+        "supporter": {
+          "name": "Supporter",
+          "tagline": "Para creadores que quieren más margen.",
+          "cta": "Hazte Supporter",
+          "features": {
+            "credits": "50.000 créditos cada mes",
+            "limits": "Hasta 30 bots y 10 agentes",
+            "copilot": "Un Copilot por espacio",
+            "gradient": "Segundo color de acento (degradado)",
+            "ui": "Opciones de UI y apariencia exclusivas"
+          }
+        },
+        "sponsor": {
+          "name": "Sponsor",
+          "tagline": "Para usuarios avanzados que van en serio.",
+          "cta": "Hazte Sponsor",
+          "features": {
+            "credits": "800.000 créditos cada mes",
+            "limits": "Hasta 300 bots y 100 agentes",
+            "builder": "Conexiones a medida (Connector Builder)",
+            "copilot": "Un Copilot por pantalla",
+            "logo": "Sube tu propio logo",
+            "ui": "Personalizaciones de UI premium"
+          }
+        },
+        "partner": {
+          "name": "Partner",
+          "tagline": "Para equipos que lo necesitan todo.",
+          "cta": "Contáctanos",
+          "features": {
+            "infra": "Infraestructura privada",
+            "setup": "Configuración a medida",
+            "dev": "Desarrollo personalizado de primer nivel",
+            "personalization": "Marca y personalización a medida",
+            "support": "Soporte dedicado"
+          }
+        }
+      }
+    },
+    "usage": {
+      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
+      "areaWidgets": "Widgets",
+      "areaBots": "Bots",
+      "areaCopilot": "Copilot",
+      "areaCommunity": "Comunidad",
+      "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
+      "emptyBots": "Aún no hay uso de bots: el gasto de tokens de tus bots en la nube aparecerá aquí.",
+      "emptyCopilot": "El seguimiento de uso de Copilot llegará pronto.",
+      "emptyCommunity": "El seguimiento de uso de la comunidad llegará pronto.",
+      "generations": "{count} generación | {count} generaciones",
+      "input": "Entrada",
+      "output": "Salida",
+      "cache": "Caché",
+      "tokens": "{tokens} tokens",
+      "kindWidget": "Widget",
+      "kindLink": "Link",
+      "kindTitle": "Título",
+      "kindBot": "Bot"
+    },
+    "auth": {
+      "emailTitle": "Inicia sesión o crea una cuenta",
+      "emailDescription": "Introduce tu correo para continuar.",
+      "emailLabel": "Correo",
+      "emailPlaceholder": "tu{'@'}ejemplo.com",
+      "continue": "Continuar",
+      "securityHint": "Seguridad SOC · cifrado · privacidad primero",
+      "or": "o",
+      "google": "Google",
+      "lastUsed": "Último uso",
+      "providers": {
+        "google": "Google",
+        "apple": "Apple",
+        "github": "GitHub"
+      },
+      "oauthOnlyTitle": "Inicia sesión con tu proveedor",
+      "oauthOnlyDescription": "Este correo está registrado con {providers}. Usa el mismo proveedor para iniciar sesión.",
+      "oauthOnlyTitleOne": "Usa {provider} para iniciar sesión",
+      "oauthOnlyDescriptionOne": "Este correo está registrado con {provider}. Continúa con {provider} para iniciar sesión.",
+      "back": "Atrás",
+      "passwordTitle": "Bienvenido de nuevo",
+      "passwordDescription": "Introduce tu contraseña para iniciar sesión.",
+      "passwordLabel": "Contraseña",
+      "passwordPlaceholder": "Tu contraseña",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña",
+      "signInAction": "Iniciar sesión",
+      "forgot": "¿Olvidaste tu contraseña?",
+      "signupTitle": "Crea tu cuenta",
+      "signupDescription": "Reclama tu nombre de usuario y elige una contraseña para terminar.",
+      "confirmPasswordLabel": "Confirmar contraseña",
+      "createAccount": "Crear cuenta",
+      "passwordMismatch": "Las contraseñas no coinciden.",
+      "passwordTooShort": "Usa al menos 8 caracteres.",
+      "emailInvalid": "Introduce un correo válido.",
+      "resetTitle": "Restablece tu contraseña",
+      "resetDescription": "Te enviaremos un enlace por correo para establecer una nueva contraseña.",
+      "sendReset": "Enviar enlace",
+      "resetSent": "Revisa tu correo para el enlace de restablecimiento.",
+      "checkEmailTitle": "Confirma tu correo",
+      "checkEmailDescription": "Enviamos un enlace de confirmación a {email}. Haz clic para activar tu cuenta y vuelve aquí.",
+      "setPasswordTitle": "Establece una nueva contraseña",
+      "setPasswordDescription": "Elige una nueva contraseña para tu cuenta.",
+      "newPasswordLabel": "Nueva contraseña",
+      "updatePassword": "Actualizar contraseña",
+      "passwordUpdated": "Contraseña actualizada.",
+      "googleOnlyTitle": "Usa Google para iniciar sesión",
+      "googleOnlyDescription": "Este correo está registrado con Google. Continúa con Google para iniciar sesión.",
+      "claimUsernameTitle": "Elige tu nombre de usuario",
+      "claimUsernameDescription": "Elige un {'@'}usuario único: así te conocerá la comunidad.",
+      "accountCreated": "Cuenta creada.",
+      "welcome": "Sesión iniciada.",
+      "done": "Listo",
+      "change": "Cambiar",
+      "username": {
+        "label": "Nombre de usuario",
+        "placeholder": "tuusuario",
+        "hint": "3–24 caracteres · minúsculas, números y _",
+        "checking": "Comprobando disponibilidad…",
+        "available": "Ese nombre de usuario está disponible.",
+        "taken": "Ese nombre de usuario ya está en uso.",
+        "error": "No se pudo comprobar el nombre de usuario. Inténtalo de nuevo.",
+        "required": "Elige un nombre de usuario.",
+        "checkFirst": "Espera a que termine la comprobación del nombre de usuario.",
+        "claim": "Reservar nombre",
+        "claimed": "Nombre de usuario reservado.",
+        "signOutInstead": "Cerrar sesión",
+        "invalid": {
+          "short": "Usa al menos 3 caracteres.",
+          "long": "Usa como máximo 24 caracteres.",
+          "charset": "Solo minúsculas, números y _"
+        }
+      }
+    },
+    "profile": {
+      "signInPrompt": "Inicia sesión para configurar tu perfil.",
+      "usernameHint": "Tu identificador público en la comunidad",
+      "displayName": "Nombre",
+      "displayNamePlaceholder": "Tu nombre",
+      "description": "Descripción",
+      "descriptionPlaceholder": "Una breve biografía",
+      "avatar": "Foto de perfil",
+      "banner": "Portada",
+      "change": "Cambiar",
+      "remove": "Quitar",
+      "save": "Guardar perfil",
+      "saved": "Perfil guardado.",
+      "uploading": "Subiendo…",
+      "uploadFailed": "Error al subir",
+      "unnamed": "Usuario de Nexow",
+      "emptyBio": "Aún no hay biografía.",
+      "edit": "Editar perfil",
+      "cancel": "Cancelar",
+      "viewPublic": "Ver perfil público",
+      "copyPublicLink": "Copiar enlace del perfil público",
+      "publicLinkCopied": "Enlace del perfil copiado.",
+      "openApp": "Abrir app",
+      "notFound": "Perfil no encontrado",
+      "notFoundHint": "Ese nombre de usuario de Nexow aún no existe.",
+      "feed": {
+        "title": "Feed",
+        "count": "{count} publicación | {count} publicaciones",
+        "live": "En vivo",
+        "placeholder": "¿Qué estás construyendo, mirando o compartiendo?",
+        "addMedia": "Añadir media",
+        "post": "Publicar",
+        "emptyOwner": "Tu feed público está vacío. Comparte una actualización, carrusel de imágenes o video para empezar.",
+        "emptyPublic": "Aún no hay publicaciones públicas.",
+        "postFailed": "No se pudo publicar",
+        "delete": "Eliminar publicación",
+        "deleteFailed": "No se pudo eliminar la publicación"
+      }
+    },
+    "security": {
+      "signInPrompt": "Inicia sesión para gestionar tu cuenta.",
+      "emailLabel": "Correo",
+      "changePassword": "Cambiar contraseña",
+      "signOut": "Cerrar sesión",
+      "sync": {
+        "title": "Sincronización en la nube",
+        "description": "Mantén tus espacios, widgets y ajustes sincronizados entre tus dispositivos.",
+        "auto": "Sincronización automática",
+        "autoHint": "Sincroniza automáticamente mientras trabajas.",
+        "secrets": "Sincronizar credenciales",
+        "secretsHint": "Sincroniza también tus claves de API y credenciales de conectores. Desactivado por defecto — al activarlo, se cifran y se guardan en la nube para que lleguen a tus otros dispositivos (el operador puede técnicamente descifrarlas).",
+        "now": "Sincronizar ahora",
+        "syncing": "Sincronizando…",
+        "lastSynced": "Última sincronización {time}",
+        "neverSynced": "Sin sincronizar todavía",
+        "error": "Error de sincronización",
+        "pending": "Cambios sin guardar",
+        "save": "Guardar en la nube",
+        "saveConfirmTitle": "¿Guardar en la nube?",
+        "saveConfirmBody": "Sube los cambios de este dispositivo para que lleguen a tus otros dispositivos.",
+        "saveConfirm": "Guardar ahora",
+        "saveCancel": "Cancelar",
+        "reconcileTitle": "Elige qué versión conservar",
+        "reconcileDescription": "Este dispositivo y la nube tienen datos diferentes. ¿Cuál debe prevalecer?",
+        "useThisDevice": "Usar este dispositivo",
+        "useThisDeviceHint": "Sobrescribir la nube con lo que hay en este dispositivo.",
+        "useCloud": "Usar la nube",
+        "useCloudHint": "Reemplaza este dispositivo con la versión de la nube (recarga la app). Tus datos actuales se guardan primero, así puedes deshacerlo.",
+        "dismiss": "Ahora no",
+        "secretsConfirm": {
+          "onTitle": "¿Sincronizar tus credenciales?",
+          "onBody": "Esto cifra tus claves de API y credenciales de conectores y las guarda en la nube para que se sincronicen en todos los dispositivos donde inicies sesión. Se cifran en reposo, pero el operador puede técnicamente descifrarlas. Actívalo solo en dispositivos y una cuenta en los que confíes.",
+          "onConfirm": "Subir y sincronizar",
+          "offTitle": "¿Dejar de sincronizar credenciales?",
+          "offBody": "Los nuevos snapshots ya no incluirán tus claves de API ni las credenciales de conectores. Las credenciales ya subidas permanecen en la nube hasta que la próxima sincronización reemplace ese snapshot.",
+          "offConfirm": "Desactivar",
+          "cancel": "Cancelar"
+        }
+      },
+      "signOutConfirm": {
+        "title": "Cerrar sesión",
+        "description": "Conserva tus widgets y ajustes en este dispositivo, o elimínalos si no es tu dispositivo.",
+        "keepTitle": "Conservar mis datos en este dispositivo",
+        "keepHint": "Cierra sesión pero mantén aquí tus widgets, diseños y ajustes. Recomendado en tu propio dispositivo.",
+        "clearTitle": "Eliminar mis datos de este dispositivo",
+        "clearHint": "Cierra sesión y borra todos los datos de Nexow de este navegador — úsalo en un equipo compartido o público. Todo lo que hayas sincronizado permanece a salvo en la nube.",
+        "cancel": "Cancelar"
+      },
+      "recovery": {
+        "title": "Datos anteriores guardados",
+        "body": "Una sincronización reemplazó los datos de este dispositivo el {time}. Restáuralos si fue un error.",
+        "restore": "Restaurar",
+        "restoring": "Restaurando…",
+        "dismiss": "Descartar"
+      }
+    }
   }
 }

@@ -9,7 +9,7 @@ const props = withDefaults(
   { draggable: true }
 )
 
-const emit = defineEmits<{ rename: [value: string]; dragstart: [DragEvent] }>()
+const emit = defineEmits<{ rename: [value: string]; dragstart: [DragEvent]; dragend: [] }>()
 
 const label = ref<{ start: () => void; editing: boolean } | null>(null)
 // Suspend dragging while the title is being edited so text selection works.
@@ -21,6 +21,7 @@ const canDrag = computed(() => props.draggable && !label.value?.editing)
     :draggable="canDrag"
     class="group flex cursor-grab select-none items-center gap-2 rounded-lg border border-default px-2 py-1.5 active:cursor-grabbing"
     @dragstart="emit('dragstart', $event)"
+    @dragend="emit('dragend')"
   >
     <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
     <div class="min-w-0 flex-1">

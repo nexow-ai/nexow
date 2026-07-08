@@ -237,7 +237,7 @@ async function onUpdateCurrent() {
           @save="onSaveCode"
           @update-current="onUpdateCurrent"
         />
-        <DashboardVersionHistory
+        <WidgetsVersionHistory
           :history="history"
           :active-version-id="editing?.activeVersionId ?? null"
           @restore="onRestore"
@@ -246,7 +246,7 @@ async function onUpdateCurrent() {
 
       <!-- Logs tab -->
       <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-        <DashboardWidgetLogPanel
+        <WidgetsLogPanel
           :entries="linkLogEntries"
           @clear="linkLogs.clear(linkId)"
         />

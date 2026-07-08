@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the Qdrant REST proxy `server/api/connectors/qdrant.post.ts`.
+// Unit tests for the Qdrant REST proxy `server/api/connections/qdrant.post.ts`.
 // Like the other connector proxies it's a Nitro h3 handler depending on
 // auto-imported globals (`defineEventHandler`, `readBody`, `createError`, `$fetch`),
 // installed on `globalThis` before the handler is dynamically imported.
@@ -23,7 +23,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/qdrant.post')
+  const mod = await import('~~/server/api/connections/qdrant.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -34,7 +34,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/qdrant', () => {
+describe('POST /api/connections/qdrant', () => {
   it('forwards a search POST with the api-key header + JSON body', async () => {
     bodyToReturn = {
       url: 'https://xyz.cloud.qdrant.io:6333',

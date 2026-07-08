@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, type AnthropicLike } from '~/ai-codegen/widgetToolLoop'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
 // turns. Each turn = { text: string[], content: ContentBlock[] }; text deltas are
 // emitted synchronously during on('text'), then finalMessage() resolves with the
 // turn's content (which may include a tool_use block to drive another round).
-function fakeClient(turns: { text: string[]; content?: unknown[] }[]) {
+function fakeClient(turns: { text: string[]; content?: unknown[]; usage?: unknown }[]) {
   const streamArgs: unknown[] = []
   let i = 0
   const client = {
@@ -19,7 +19,7 @@ function fakeClient(turns: { text: string[]; content?: unknown[] }[]) {
             if (event === 'text') for (const d of turn.text) cb(d)
             return this
           },
-          finalMessage: async () => ({ content: turn.content ?? [] })
+          finalMessage: async () => ({ content: turn.content ?? [], usage: turn.usage })
         }
       }
     }
@@ -101,6 +101,40 @@ describe('runWidgetToolLoop', () => {
     expect(out).toBe('final code')
     const toolResult = (streamArgs[1]!.messages as { content: unknown }[])[2]!.content
     expect(toolResult).toMatchObject([{ type: 'tool_result', content: expect.stringContaining('disk gone') }])
+  })
+
+  it('reports each completed turn\'s token usage through onUsage (tool turns billed too)', async () => {
+    const { client } = fakeClient([
+      {
+        text: [''],
+        content: [{ type: 'tool_use', id: 'tu', name: 'get_venue_doc', input: { path: 'x' } }],
+        usage: { input_tokens: 100, output_tokens: 20 }
+      },
+      {
+        text: ['code'],
+        content: [],
+        usage: { input_tokens: 300, output_tokens: 500, cache_read_input_tokens: 10, cache_creation_input_tokens: 4 }
+      }
+    ])
+    const seen: unknown[] = []
+    await runWidgetToolLoop({
+      ...base,
+      client,
+      executeTool: async () => 'doc',
+      onDelta: () => {},
+      onUsage: (u) => seen.push(u)
+    })
+    expect(seen).toEqual([
+      { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      { inputTokens: 300, outputTokens: 500, cacheReadTokens: 10, cacheWriteTokens: 4 }
+    ])
+  })
+
+  it('reports no usage when the response carries none (fake/partial message)', async () => {
+    const { client } = fakeClient([{ text: ['code'] }])
+    const onUsage = vi.fn()
+    await runWidgetToolLoop({ ...base, client, executeTool: async () => '', onDelta: () => {}, onUsage })
+    expect(onUsage).not.toHaveBeenCalled()
   })
 
   it('omits the tools field entirely when no tools are supplied', async () => {

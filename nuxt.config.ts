@@ -1,10 +1,47 @@
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import pkg from './package.json'
 import { localeFiles } from './i18n/locale-manifest'
+import { parseChangelogHighlights } from './app/utils/parseChangelog'
+
+const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
+const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxtjs/i18n', '@vite-pwa/nuxt'],
+  modules: [
+    '@nuxt/ui',
+    '@nuxt/fonts',
+    '@nuxtjs/i18n',
+    '@vite-pwa/nuxt',
+    '@nuxtjs/supabase',
+    // Fail a production build LOUDLY when the Supabase client config is empty.
+    // Because ssr:false inlines runtimeConfig.public at BUILD time, an empty
+    // url/key ships a bundle where @nuxtjs/supabase's enforce:'pre' client plugin
+    // throws on boot (createBrowserClient requires both). A throw in that non-parallel
+    // pre-plugin aborts Nuxt's ENTIRE plugin chain — i18n never installs — so every
+    // component white-screens with "Need to install with `app.use`" and the app 500s.
+    // Catching it here turns that silent runtime meltdown into an obvious build error.
+    (_inlineOptions, nuxt) => {
+      nuxt.hook('build:before', () => {
+        if (nuxt.options.dev) return
+        // Only guard real production bundles. `nuxt prepare` (postinstall) and
+        // `nuxt typecheck` (CI) also hit build:before but do not ship a client
+        // bundle — requiring Supabase vars there breaks install/CI when `.env`
+        // is absent.
+        if (!process.argv.includes('build')) return
+        const sb = (nuxt.options.runtimeConfig.public as Record<string, { url?: string, key?: string }>).supabase
+        if (!sb?.url || !sb?.key) {
+          throw new Error(
+            '[nexow] Supabase client config is empty at build time. Set NUXT_PUBLIC_SUPABASE_URL and '
+            + 'NUXT_PUBLIC_SUPABASE_KEY in the BUILD environment (Cloudflare/CI vars too) — '
+            + 'ssr:false inlines them into the client bundle. Without them the app '
+            + 'white-screens on boot (@nuxtjs/supabase pre-plugin throws → aborts i18n + all plugins).'
+          )
+        }
+      })
+    }
+  ],
   css: ['~/assets/css/main.css'],
   // Path-prefixed component names: the folder a component lives in becomes part
   // of its auto-import name (e.g. components/ui/SegmentedControl.vue ->
@@ -12,13 +49,19 @@ export default defineNuxtConfig({
   // This is Nuxt's default; folders namespace components and keep call sites
   // self-documenting about where a component comes from.
   components: ['~/components'],
-  // Composables are grouped into domain subfolders (ai-codegen/, widgets/,
+  // Composables are grouped into domain subfolders (codegen/, widgets/,
   // links/, connections/, etc.). Nuxt only auto-scans the top level of
   // composables/ by default, so opt into nested scanning. Call-site ergonomics
   // are unchanged — useFoo() still resolves regardless of which folder it's in.
   imports: {
     dirs: ['~/composables/**']
   },
+  // Exclude editor/tooling atomic-save temp files (e.g. `useFoo.ts.tmp.<pid>.<hash>`)
+  // from Nuxt's scanning + dev watcher. These appear and vanish mid-write; when
+  // unimport's export scan races one it throws ENOENT and leaves the auto-import
+  // registry incomplete, which surfaces as intermittent "useX is not defined"
+  // runtime errors (e.g. useDashboards / useColorMode) until a full restart.
+  ignore: ['**/*.tmp', '**/*.tmp.*'],
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
   // files live in i18n/locales/{code}/*.json (one file per namespace); v10
   // lazy-loads the active locale on startup and others on switch. Language
@@ -37,15 +80,48 @@ export default defineNuxtConfig({
       redirectOn: 'root'
     }
   },
-  // Client-rendered SPA (all UI state lives in the browser), but Nitro server
-  // routes still run — used to proxy AI codegen so the Anthropic key stays
-  // server-side. Deployment therefore needs a Node/serverless host.
-  ssr: false,
+  // Supabase powers accounts / auth / profiles and cloud sync. The module
+  // auto-reads NUXT_PUBLIC_SUPABASE_URL + NUXT_PUBLIC_SUPABASE_KEY (client, inlined
+  // at build since ssr:false) and NUXT_SUPABASE_SECRET_KEY (server-only service
+  // role). We set only what differs from defaults:
+  //  - redirect:false — this app is a single canvas page (no pages router / no
+  //    <NuxtPage>), so the module's global auth-redirect middleware + /confirm page
+  //    aren't used. OAuth + email links land on '/?code=…' and the browser client
+  //    completes the PKCE exchange in place via detectSessionInUrl.
+  supabase: {
+    redirect: false,
+    clientOptions: {
+      auth: {
+        flowType: 'pkce',
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true
+      }
+    }
+  },
+  // Universal rendering is enabled so public username pages (`/<username>`) ship
+  // real HTML for SEO/GEO. The dashboard itself remains a client-rendered app via
+  // routeRules below because its workspace state is browser-local and highly interactive.
+  ssr: true,
+  routeRules: {
+    '/': { ssr: false }
+  },
   // Disable server source maps in dev: nitropack's WASM-based `source-map`
   // parser (via youch-core) traps with "unreachable" while symbolicating
   // server error frames, flooding the terminal and burying the real error.
   sourcemap: { server: false },
   nitro: {
+    // Nitro Tasks power the bots scheduler. `experimental.tasks`
+    // enables defineTask + runTask; `scheduledTasks` maps a cron expression to the
+    // `bots:tick` sweep and wires a Cloudflare scheduled() handler. The cron
+    // TRIGGER itself is declared in wrangler.jsonc (cloudflare.deployConfig is
+    // false, so the deploy uses that file rather than Nitro's generated wrangler).
+    experimental: {
+      tasks: true
+    },
+    scheduledTasks: {
+      '* * * * *': ['bots:tick']
+    },
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
     // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
     // forces `no_nodejs_compat_v2` into the compat flags. That pins the worker to
@@ -96,23 +172,43 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Override with NUXT_ANTHROPIC_API_KEY in the environment.
     anthropicApiKey: '',
+    // Optional shared-secret gate on platform codegen routes (server/middleware/0.guard.ts).
+    // Override with NUXT_CODEGEN_SECRET. When empty, the gate is disabled.
+    codegenSecret: '',
+    // AES key material for the Tier-2 broker-credential vault (server/utils/secretBox).
+    // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
+    // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
+    secretsKey: '',
+    // Optional remote browser provider for level-3 web embeds. The endpoint should
+    // accept POST { url, mode, transport, viewport } with a bearer key and return an
+    // embeddable viewerUrl/liveUrl. Server-only; never exposed to the browser.
+    browserAgentEndpoint: '',
+    browserAgentKey: '',
+    browserAgentProvider: '',
+    // Native Browserbase provider for level-3 web embeds. Override with
+    // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
+    browserbaseApiKey: '',
+    browserbaseProjectId: '',
     public: {
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
       // in the UI always matches the released build — nothing to bump by hand.
-      appVersion: pkg.version
+      appVersion: pkg.version,
+      // Release-banner bullets for the current version, parsed from CHANGELOG.md
+      // at build/dev-server start — no hand-maintained releaseNotes.ts per deploy.
+      releaseHighlights
     }
   },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   pwa: {
     registerType: 'autoUpdate',
-    includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+    includeAssets: ['favicon.png', 'favicon-black.png', 'logo-black.png', 'logo-white.png', 'apple-touch-icon.png'],
     manifest: {
-      name: 'NEXOW',
-      short_name: 'NEXOW',
+      name: 'nexow',
+      short_name: 'x',
       description: 'Build and share live crypto dashboards with customizable widgets.',
-      theme_color: '#6366f1',
+      theme_color: '#22c55e',
       background_color: '#ffffff',
       display: 'standalone',
       start_url: '/',
@@ -125,7 +221,14 @@ export default defineNuxtConfig({
     workbox: {
       // SPA shell + precached build assets; API routes stay network-first.
       navigateFallback: '/',
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+      // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
+      // exceeds workbox's default precache size cap and makes SW generation FAIL
+      // the whole build (`nuxt build`). A failed build means a stale/partial deploy
+      // whose old service worker keeps serving the previous bundle. Raise the cap so
+      // the big chunk is precached and the build completes. (Longer term: code-split
+      // Supabase out of the entry chunk to shrink this.)
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024
     },
     client: {
       installPrompt: true,
@@ -139,15 +242,17 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'NEXOW',
+      title: '',
       link: [
+        { rel: 'icon', type: 'image/png', href: '/favicon-black.png', media: '(prefers-color-scheme: light)' },
+        { rel: 'icon', type: 'image/png', href: '/favicon.png', media: '(prefers-color-scheme: dark)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
-        { name: 'theme-color', content: '#6366f1' }
+        { name: 'theme-color', content: '#22c55e' }
       ]
     }
   },

@@ -15,9 +15,9 @@ describe('SettingsPanel', () => {
   it('renders the settings header and all three tabs', async () => {
     const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(wrapper.text()).toContain('Settings')
-    expect(wrapper.text()).toContain('General')
-    expect(wrapper.text()).toContain('Appearance')
-    expect(wrapper.text()).toContain('Shortcuts')
+    for (const label of ['General', 'Appearance', 'Shortcuts']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+    }
   })
 
   it('keeps the general and appearance bodies mounted (v-show tabs)', async () => {

@@ -6,7 +6,7 @@ import {
   getVenue,
   validCapabilitiesFor,
   venueMatchesQuery
-} from '~/connectors/connectionCatalog'
+} from '~/connections/connectionCatalog'
 
 describe('connectionCatalog', () => {
   it('exposes the capability facet options', () => {
@@ -14,15 +14,19 @@ describe('connectionCatalog', () => {
       'trading',
       'market_data',
       'economic_data',
+      'news',
       'db_sql',
       'db_nosql',
-      'db_vector'
+      'db_vector',
+      'social_feed',
+      'social_search',
+      'web_browser'
     ])
   })
 
   it('derives capabilities from trading boolean', () => {
     expect(getVenue('oanda')?.capabilities).toEqual(['trading', 'market_data'])
-    expect(getVenue('polygon_io')?.capabilities).toEqual(['market_data', 'economic_data'])
+    expect(getVenue('polygon_io')?.capabilities).toEqual(['market_data', 'economic_data', 'news'])
     expect(getVenue('postgres')?.capabilities).toEqual(['db_sql'])
   })
 
@@ -54,6 +58,16 @@ describe('connectionCatalog', () => {
     expect(data.some((v) => v.id === 'oanda')).toBe(false)
   })
 
+  it('the News filter shows venues with news feeds', () => {
+    const news = filterCatalog({ capabilities: ['news'], tab: 'finance' })
+    expect(news.some((v) => v.id === 'alpha_vantage')).toBe(true)
+    expect(news.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(news.some((v) => v.id === 'finnhub')).toBe(true)
+    expect(news.some((v) => v.id === 'eodhd')).toBe(true)
+    expect(news.some((v) => v.id === 'oanda')).toBe(false)
+    expect(news.some((v) => v.id === 'postgres')).toBe(false)
+  })
+
   it('orders the catalog alphabetically by name', () => {
     const names = getCatalog().map((v) => v.name)
     const sorted = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
@@ -72,6 +86,87 @@ describe('connectionCatalog', () => {
   describe('venueMatchesQuery (codegen brief relevance)', () => {
     it('matches by venue id or name', () => {
       expect(venueMatchesQuery('oanda', 'build an OANDA fx panel')).toBe(true)
+    })
+  })
+
+  describe('connections panel tabs', () => {
+    it('the Finance tab includes market venues only', () => {
+      const finance = filterCatalog({ tab: 'finance' })
+      expect(finance.some((v) => v.id === 'oanda')).toBe(true)
+      expect(finance.some((v) => v.id === 'postgres')).toBe(false)
+      expect(finance.every((v) => v.kind === 'market')).toBe(true)
+    })
+
+    it('the Data tab includes database venues only', () => {
+      const data = filterCatalog({ tab: 'data' })
+      expect(data.some((v) => v.id === 'postgres')).toBe(true)
+      expect(data.some((v) => v.id === 'oanda')).toBe(false)
+      expect(data.every((v) => v.kind === 'db')).toBe(true)
+    })
+
+    it('the Socials tab includes social venues only', () => {
+      const socials = filterCatalog({ tab: 'socials' })
+      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
+        expect(socials.some((v) => v.id === id), id).toBe(true)
+      }
+      expect(socials.some((v) => v.id === 'oanda')).toBe(false)
+      expect(socials.every((v) => v.kind === 'social')).toBe(true)
+    })
+
+    it('the Services tab includes service venues only', () => {
+      const services = filterCatalog({ tab: 'services' })
+      expect(services.some((v) => v.id === 'browserbase')).toBe(true)
+      expect(services.some((v) => v.id === 'oanda')).toBe(false)
+      expect(services.every((v) => v.kind === 'service')).toBe(true)
+      expect(getVenue('browserbase')?.capabilities).toEqual(['web_browser'])
+    })
+
+    it('derives social capabilities: feed always, search only when flagged', () => {
+      expect(getVenue('telegram')?.capabilities).toEqual(['social_feed'])
+      expect(getVenue('twitter')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('youtube')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('discord')?.capabilities).toEqual(['social_feed'])
+      expect(getVenue('spotify')?.capabilities).toEqual(['social_feed', 'social_search'])
+    })
+
+    it('marks the social venues available with a resolved logo', () => {
+      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
+        const v = getVenue(id)
+        expect(v?.available, id).toBe(true)
+        expect(v?.logoUrl, id).toBeTruthy()
+      }
+    })
+
+    it('the social feed/search filters select the right venues', () => {
+      const feed = filterCatalog({ capabilities: ['social_feed'], tab: 'socials' })
+      expect(feed.map((v) => v.id).sort()).toEqual(['discord', 'spotify', 'telegram', 'twitter', 'youtube'])
+      const search = filterCatalog({ capabilities: ['social_search'], tab: 'socials' })
+      expect(search.map((v) => v.id).sort()).toEqual(['spotify', 'twitter', 'youtube'])
+    })
+
+    it('renames X to just "X" and keeps the twitter venue id', () => {
+      expect(getVenue('twitter')?.name).toBe('X')
+    })
+
+    it('matches venues by their primary AND extra provider types (deduped)', () => {
+      const byType = (t: string) =>
+        filterCatalog({ venueTypes: [t], tab: 'socials' }).map((v) => v.id).sort()
+      // primary types
+      expect(byType('social_network')).toEqual(['twitter'])
+      expect(byType('video_platform')).toEqual(['youtube'])
+      expect(byType('music_platform')).toEqual(['spotify'])
+      // Telegram (messaging) + X (social_network) also surface under Community;
+      // Discord (community) also surfaces under Messaging.
+      expect(byType('community')).toEqual(['discord', 'telegram', 'twitter'])
+      expect(byType('messaging')).toEqual(['discord', 'telegram'])
+    })
+
+    it('does not double-list a venue matching several selected types', () => {
+      const both = filterCatalog({ venueTypes: ['community', 'messaging'], tab: 'socials' })
+      const ids = both.map((v) => v.id)
+      // union of {discord,telegram,twitter} and {discord,telegram} — each once
+      expect([...ids].sort()).toEqual(['discord', 'telegram', 'twitter'])
+      expect(new Set(ids).size).toBe(ids.length)
     })
   })
 })

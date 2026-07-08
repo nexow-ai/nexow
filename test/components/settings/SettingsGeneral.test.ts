@@ -8,14 +8,19 @@ const mode = ref<'platform' | 'private'>('private')
 const model = ref('claude-opus-4-8')
 const apiKey = ref('')
 const hasKey = ref(false)
+const isAuthenticated = ref(false)
 const setKey = vi.fn(async () => {})
 const clearKey = vi.fn(async () => {})
 const validateKey = vi.fn(async () => {})
 const setMode = vi.fn((m: 'platform' | 'private') => { mode.value = m })
 const setModel = vi.fn((m: string) => { model.value = m })
 
-vi.mock('~/composables/ai-codegen/useApiKey', () => ({
+vi.mock('~/composables/codegen/useApiKey', () => ({
   useApiKey: () => ({ mode, model, apiKey, hasKey, setKey, clearKey, validateKey, setMode, setModel })
+}))
+
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: () => ({ isAuthenticated })
 }))
 
 beforeEach(() => {
@@ -23,6 +28,7 @@ beforeEach(() => {
   model.value = 'claude-opus-4-8'
   apiKey.value = ''
   hasKey.value = false
+  isAuthenticated.value = false
   vi.clearAllMocks()
 })
 
@@ -59,12 +65,29 @@ describe('SettingsGeneral', () => {
     expect(wrapper.find('input[type="password"]').exists()).toBe(false)
   })
 
-  it('renders the model selector and its hint in private mode', async () => {
+  it('renders the model selector and its hint', async () => {
     const wrapper = await mountSuspended(SettingsGeneral)
     expect(wrapper.find('#anthropic-model').exists()).toBe(true)
     expect(wrapper.text()).toContain('Model')
     // The hint reflects the currently-selected model from the composable.
     expect(wrapper.text()).toContain('Most capable')
+  })
+
+  it('shows platform keys as disabled with sign-in hint when signed out', async () => {
+    const wrapper = await mountSuspended(SettingsGeneral)
+    const platformBtn = wrapper.findAll('button').find(b => b.text().includes('Platform keys'))!
+    expect(platformBtn.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Sign in — coming soon')
+  })
+
+  it('enables platform keys and switches mode when signed in', async () => {
+    isAuthenticated.value = true
+    const wrapper = await mountSuspended(SettingsGeneral)
+    const platformBtn = wrapper.findAll('button').find(b => b.text().includes('Platform keys'))!
+    expect(platformBtn.attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).toContain('Uses Nexow\'s free AI credits')
+    await platformBtn.trigger('click')
+    expect(setMode).toHaveBeenCalledWith('platform')
   })
 
   it('selecting a model emits setModel', async () => {

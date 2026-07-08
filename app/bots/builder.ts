@@ -1,0 +1,220 @@
+// The visual bot builder model — a UI-facing layer over the executable BotSpec
+// (app/bots/contract.ts). A bot is a small pipeline: a data SOURCE and a TRIGGER
+// (heartbeat) feed the PROCESSOR (the bot), which emits a SIGNAL to a DELIVERY
+// target. The hub renders that as a graph with the bot centered, inputs on the left
+// and outputs on the right. This module is the pure, DOM-free glue: node layout,
+// edge activation, per-processor param schemas, and BotBuilder <-> BotSpec mapping.
+// Kept side-effect-free and unit-tested (test/bots/builder.test.ts).
+
+import {
+  PROCESSORS,
+  DELIVERIES,
+  defaultDeliveriesFor,
+  normalizeDeliveries,
+  type ProcessorKind,
+  type BotSpec,
+  type BotSource,
+  type Delivery
+} from '~/bots/contract'
+
+// ── hub layout (0–100 space; x/y are percentages of the hub box) ────────────────
+
+export type BotNodeId = 'source' | 'trigger' | 'processor' | 'out-notify' | 'out-bus' | 'out-db'
+export type BotNodeGroup = 'input' | 'processor' | 'output'
+
+export interface HubNodeDef {
+  id: BotNodeId
+  group: BotNodeGroup
+  icon: string
+  x: number
+  y: number
+  /** Output not yet executable — shown, but can't be selected as the delivery. */
+  comingSoon?: boolean
+}
+
+/** Node positions on a radial orbit (0–100 square space): the bot sits in the
+ *  center, its inputs orbit on the LEFT arc and its outputs on the RIGHT arc, all
+ *  ~equidistant from center so they land on the hub's dashed orbit ring (r≈36). */
+export const HUB_LAYOUT: HubNodeDef[] = [
+  { id: 'source', group: 'input', icon: 'i-lucide-chart-candlestick', x: 24, y: 20 },
+  { id: 'trigger', group: 'input', icon: 'i-lucide-timer', x: 24, y: 80 },
+  { id: 'processor', group: 'processor', icon: 'i-lucide-bot', x: 50, y: 50 },
+  { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 76, y: 20 },
+  { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 88, y: 50 },
+  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 76, y: 80, comingSoon: true }
+]
+
+/** Radius of the dashed orbit guide ring (0–100 space) the orbit nodes sit on. */
+export const HUB_ORBIT_RADIUS = 40
+
+export interface HubEdge {
+  id: string
+  from: BotNodeId
+  to: BotNodeId
+  active: boolean
+}
+
+/** Which connectors light up: both inputs always feed the bot; the bot feeds EACH
+ *  wired delivery target (a bot can fan to several at once). The DB output stays
+ *  dormant until it's built. */
+export function hubEdges(deliveries: Delivery[]): HubEdge[] {
+  return [
+    { id: 'e-source', from: 'source', to: 'processor', active: true },
+    { id: 'e-trigger', from: 'trigger', to: 'processor', active: true },
+    { id: 'e-notify', from: 'processor', to: 'out-notify', active: deliveries.includes('notify') },
+    { id: 'e-bus', from: 'processor', to: 'out-bus', active: deliveries.includes('bus') },
+    { id: 'e-db', from: 'processor', to: 'out-db', active: false }
+  ]
+}
+
+/** The delivery target an output node maps to (null for non-delivery / coming-soon). */
+export function deliveryForNode(id: BotNodeId): Delivery | null {
+  if (id === 'out-notify') return 'notify'
+  if (id === 'out-bus') return 'bus'
+  return null
+}
+
+/** Toggle a delivery target in/out of the set, keeping DELIVERIES order and never
+ *  returning an empty set — un-wiring the last output is a no-op (a bot must keep
+ *  at least one place to send its signals). Returns a new array. */
+export function toggleDelivery(current: Delivery[], d: Delivery): Delivery[] {
+  const next = current.includes(d) ? current.filter((x) => x !== d) : [...current, d]
+  return next.length ? DELIVERIES.filter((x) => next.includes(x)) : current
+}
+
+// ── processor catalog (icons + param schemas for the config drawer) ─────────────
+
+export const PROCESSOR_ICON: Record<ProcessorKind, string> = {
+  threshold: 'i-lucide-gauge',
+  change: 'i-lucide-percent',
+  crossover: 'i-lucide-git-fork',
+  digest: 'i-lucide-newspaper',
+  'new-trade': 'i-lucide-briefcase'
+}
+
+/** Processors in menu order. */
+export const PROCESSOR_KINDS: ProcessorKind[] = ['threshold', 'change', 'crossover', 'digest', 'new-trade']
+
+export interface ParamField {
+  key: string
+  type: 'select' | 'number'
+  options?: readonly string[]
+  default: number | string
+  min?: number
+}
+
+/** Structured param editors per processor — mirror each processor's `validate()`
+ *  so a builder-made spec always passes validateSpec. Empty = no params. */
+export const PROCESSOR_PARAMS: Record<ProcessorKind, ParamField[]> = {
+  threshold: [
+    { key: 'field', type: 'select', options: ['open', 'high', 'low', 'close'], default: 'close' },
+    { key: 'op', type: 'select', options: ['gt', 'lt', 'gte', 'lte'], default: 'gt' },
+    { key: 'value', type: 'number', default: 0 }
+  ],
+  change: [
+    { key: 'lookback', type: 'number', default: 12, min: 1 },
+    { key: 'pct', type: 'number', default: 5, min: 0 },
+    { key: 'direction', type: 'select', options: ['up', 'down', 'both'], default: 'both' }
+  ],
+  crossover: [
+    { key: 'fast', type: 'number', default: 9, min: 1 },
+    { key: 'slow', type: 'number', default: 21, min: 1 }
+  ],
+  digest: [],
+  'new-trade': []
+}
+
+/** Human-friendly symbols for threshold operators (avoids i18n for terse tokens). */
+export const OP_SYMBOL: Record<string, string> = { gt: '>', lt: '<', gte: '≥', lte: '≤' }
+
+export function isAccountProcessor(kind: ProcessorKind): boolean {
+  return PROCESSORS[kind].dataKind === 'account'
+}
+
+/** Default param values for a processor kind. */
+export function defaultParams(kind: ProcessorKind): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const f of PROCESSOR_PARAMS[kind]) out[f.key] = f.default
+  return out
+}
+
+// ── the working draft ───────────────────────────────────────────────────────────
+
+/** The editable working bot — a flat, UI-friendly view of a BotSpec + its bot-level
+ *  config (title / schedule / delivery). `id` is null for a new bot, set when
+ *  editing an existing one. */
+export interface BotBuilder {
+  id: string | null
+  title: string
+  processor: ProcessorKind
+  source: BotSource
+  params: Record<string, unknown>
+  /** Signal topic emitted to subscribers (`bot:<id>` namespace). */
+  topic: string
+  /** Heartbeat cadence ('5m' '15m' '1h' '4h' '1d'). */
+  schedule: string
+  /** Where the bot fans its signals — one or more outputs (inbox / widgets). */
+  delivery: Delivery[]
+}
+
+// Plain string[] (not `as const`) so <USelect> infers a string model-value.
+export const SCHEDULES: string[] = ['5m', '15m', '1h', '4h', '1d']
+export const INTERVALS: string[] = ['1m', '5m', '15m', '1h', '4h', '1d']
+
+/** A blank candle-based threshold bot — the sensible starting point. */
+export function emptyBuilder(): BotBuilder {
+  return {
+    id: null,
+    title: '',
+    processor: 'threshold',
+    source: { provider: 'binance', symbol: 'BTCUSDT', interval: '1h' },
+    params: defaultParams('threshold'),
+    topic: 'alert',
+    schedule: '15m',
+    delivery: defaultDeliveriesFor('threshold')
+  }
+}
+
+/** Switch the processor kind, resetting params to defaults and adjusting the source
+ *  shape when crossing the candles↔account boundary. Returns a new builder. */
+export function withProcessor(b: BotBuilder, kind: ProcessorKind): BotBuilder {
+  const account = isAccountProcessor(kind)
+  const source: BotSource = account
+    ? { provider: 'oanda', connectionId: b.source.connectionId ?? '', account: b.source.account }
+    : { provider: 'binance', symbol: b.source.symbol ?? 'BTCUSDT', interval: b.source.interval ?? '1h' }
+  return { ...b, processor: kind, params: defaultParams(kind), source, delivery: defaultDeliveriesFor(kind) }
+}
+
+/** Map the working draft to the executable BotSpec. The draft is usually a Vue
+ *  reactive proxy, so clone source/params to plain objects before they cross into
+ *  validation / persistence. */
+export function builderToSpec(b: BotBuilder): BotSpec {
+  return {
+    processor: b.processor,
+    source: { ...b.source },
+    params: JSON.parse(JSON.stringify(b.params ?? {})),
+    signal: { topic: b.topic.trim() || 'alert' }
+  }
+}
+
+/** Load an existing saved bot row back into the working draft for editing. Accepts
+ *  a legacy single-string delivery or the current string[] set (normalized). */
+export function rowToBuilder(row: { id: string; title: string; schedule: string; delivery: string | string[]; spec: unknown }): BotBuilder {
+  const spec = row.spec as BotSpec
+  return {
+    id: row.id,
+    title: row.title,
+    processor: spec.processor,
+    source: spec.source,
+    params: spec.params ?? {},
+    topic: spec.signal?.topic ?? 'alert',
+    schedule: row.schedule || '15m',
+    delivery: normalizeDeliveries(row.delivery)
+  }
+}
+
+/** One-line summary of the source (for the node badge + list rows). */
+export function sourceSummary(source: BotSource): string {
+  if (source.connectionId) return `${source.provider} · account`
+  return `${source.provider} · ${source.symbol ?? '—'} · ${source.interval ?? '—'}`
+}

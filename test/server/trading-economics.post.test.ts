@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
 // Unit tests for the Trading Economics REST proxy
-// `server/api/connectors/trading-economics.post.ts`.
+// `server/api/connections/trading-economics.post.ts`.
 //
 // Same pattern as the Polygon / Intrinio proxy tests: install Nitro auto-imports
 // on globalThis, stub $fetch, and assert the upstream URL, the path allow-list,
@@ -25,7 +25,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/trading-economics.post')
+  const mod = await import('~~/server/api/connections/trading-economics.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -36,7 +36,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/trading-economics', () => {
+describe('POST /api/connections/trading-economics', () => {
   it('forwards a markets GET with the trimmed key appended as c', async () => {
     bodyToReturn = {
       apiKey: '  client:secret  ',

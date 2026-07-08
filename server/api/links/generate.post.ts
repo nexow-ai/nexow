@@ -3,10 +3,12 @@
 // text. Mirrors server/api/widgets/generate.post.ts.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/ai-codegen/linkContract'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/ai-codegen/config'
-import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/ai-codegen/config'
+import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/codegen/linkContract'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
+import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/codegen/config'
+import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
+import { readEventEnv } from '../../utils/runtimeEnv'
 
 interface Endpoint {
   code?: string
@@ -24,8 +26,8 @@ interface GenerateBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig()
-  const apiKey = config.anthropicApiKey || process.env.ANTHROPIC_API_KEY
+  const config = useRuntimeConfig(event)
+  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw createError({
       statusCode: 500,
@@ -83,7 +85,11 @@ export default defineEventHandler(async (event) => {
           { signal: ac.signal }
         )
         ms.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
-        await ms.finalMessage()
+        const message = await ms.finalMessage()
+        // Token spend rides at the end of the stream behind the usage marker —
+        // the client transport strips it and records the accounting event.
+        const usage = usageFromMessage(message)
+        if (usage && totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
         controller.close()
       } catch (err) {
         if (!cancelled) controller.error(err)

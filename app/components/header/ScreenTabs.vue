@@ -174,12 +174,12 @@ onBeforeUnmount(() => { if (overflowOpen.value) unlock() })
 </script>
 
 <template>
-  <nav ref="navEl" class="relative flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+  <nav ref="navEl" class="relative flex min-w-0 flex-1 items-center gap-1 overflow-hidden transition-[opacity] duration-200 ease-out">
     <div
       v-for="d in visibleDashboards"
       :key="d.id"
       draggable="true"
-      class="flex h-7 min-w-0 shrink items-center rounded-lg border px-2.5 text-sm transition-colors"
+      class="flex h-7 min-w-0 shrink items-center rounded-lg border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
       :class="[
         d.id === activeId
           ? 'border-primary/50 bg-primary/10 text-highlighted'
@@ -240,7 +240,7 @@ onBeforeUnmount(() => { if (overflowOpen.value) unlock() })
       </template>
     </UPopover>
 
-    <UiWidgetContextMenu
+    <UiContextMenu
       :open="tabMenuOpen"
       :x="tabMenuX"
       :y="tabMenuY"

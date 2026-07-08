@@ -5,6 +5,7 @@
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
 import type {
+  Candle,
   ClosePositionParams,
   DataParams,
   DbCountParams,
@@ -14,16 +15,20 @@ import type {
   DbSearchParams,
   DbUpsertParams,
   OrderParams,
-  QueryParams
-} from '~/connectors/contract'
+  QueryParams,
+  SocialFeedParams
+} from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
-import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connectors'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
+import { hubHistory, hubSubscribe } from '~/connections/dataHub'
+import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
-import { resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia } from '~/widgets/embedMedia'
+import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
+import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 // Account / trading / query / vector: when no provider is named, pick the first
 // connected venue that exposes the requested capability (a broker for
@@ -36,8 +41,25 @@ type BrokerCapability =
   | 'closePosition'
   | 'query'
   | 'vectorSearch'
+  | 'fetchFeed'
 
 type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
+
+type WebEmbedCheckResponse = {
+  finalUrl?: string
+  embeddable?: boolean
+  block?: WebEmbedBlock
+}
+
+async function postJson<T>(url: string, body: Record<string, unknown>): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return await res.json() as T
+}
 
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
@@ -46,18 +68,23 @@ export function useWidgetBridge(opts: {
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
   onDblClick: () => void
+  onFocus: () => void
+  onShortcutKey: (e: ForwardedShortcutKey) => void
   onLog: (e: WidgetLogEntry) => void
   onEmbed: (media: EmbeddedMedia | null) => void
 }): {
   onMessage(e: MessageEvent): void
   clearSubs(): void
+  pauseData(): void
+  resumeData(): void
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   dispose(): void
 } {
-  const { connections, runtimeConnFor } = useConnectors()
+  const { connections, runtimeConnFor } = useConnections()
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
+  const orderConfirm = useOrderConfirm()
 
   // A request may target a specific account on a venue via connectionId/account;
   // otherwise it resolves to that venue's default connection.
@@ -108,12 +135,57 @@ export function useWidgetBridge(opts: {
     throw new Error(
       capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
       : capability === 'vectorSearch' ? 'Connect a vector database (e.g. Qdrant) for this operation'
+      : capability === 'fetchFeed' ? 'Connect a social account (e.g. Telegram) for this operation'
       : 'Connect a broker (e.g. OANDA) for this operation'
     )
   }
 
-  // Host-side subscriptions for the live iframe, keyed by the iframe's subId.
-  const hostSubs = new Map<number, () => void>()
+  // Host-side subscriptions for the live iframe, keyed by the iframe's subId. Each
+  // keeps enough to RE-subscribe (provider + params + conn + the tick/error posters)
+  // so an off-screen widget can be paused (upstream dropped, iframe kept) and
+  // resumed without the widget's code knowing. `unsub` is null while paused.
+  type HostSub = {
+    provider: (typeof PROVIDERS)[string]
+    params: DataParams
+    conn: ProviderConnection | null
+    onCandle: (c: Candle) => void
+    onError: (message: string) => void
+    unsub: (() => void) | null
+  }
+  const hostSubs = new Map<number, HostSub>()
+  // When true (widget's screen is off), no upstream is opened — subscriptions are
+  // registered but dormant until resumeData() reopens them.
+  let dataPaused = false
+
+  function openSub(entry: HostSub): void {
+    if (entry.unsub || dataPaused) return
+    entry.unsub = hubSubscribe(entry.provider, entry.params, entry.conn, entry.onCandle, entry.onError)
+  }
+
+  // Pause every live subscription: drop its upstream (the hub closes the shared
+  // WS/poll once its last subscriber leaves) but keep the entry so it can resume.
+  function pauseData(): void {
+    if (dataPaused) return
+    dataPaused = true
+    for (const entry of hostSubs.values()) {
+      try {
+        entry.unsub?.()
+      } catch {
+        // ignore
+      }
+      entry.unsub = null
+    }
+  }
+
+  // Resume: reopen every subscription (the hub replays the last candle immediately,
+  // and a poll fires at once, so the latest bar catches up), then signal the widget
+  // via ctx.onResume so it can refetch history to fill any gap opened while paused.
+  function resumeData(): void {
+    if (!dataPaused) return
+    dataPaused = false
+    for (const entry of hostSubs.values()) openSub(entry)
+    post({ type: 'data:resume' })
+  }
 
   // In-flight "Download image" captures, keyed by a host-side reqId the iframe
   // echoes back on 'capture:result'. Each carries a timeout so a wedged capture
@@ -173,9 +245,9 @@ export function useWidgetBridge(opts: {
   }
 
   function clearSubs() {
-    for (const unsub of hostSubs.values()) {
+    for (const entry of hostSubs.values()) {
       try {
-        unsub()
+        entry.unsub?.()
       } catch {
         // ignore
       }
@@ -206,14 +278,43 @@ export function useWidgetBridge(opts: {
     }
   }
 
+  function resolveCameraParams(params: unknown): { title?: string; facingMode?: 'user' | 'environment' } {
+    const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>
+    const facingMode = p.facingMode === 'environment' ? 'environment' : p.facingMode === 'user' ? 'user' : undefined
+    return {
+      title: typeof p.title === 'string' ? p.title : undefined,
+      facingMode
+    }
+  }
+
+  async function resolveCheckedWebEmbed(params: { url: string; title?: string }): Promise<EmbeddedMedia> {
+    const media = resolveWebEmbed(params.url, params)
+    try {
+      if (typeof window === 'undefined' || typeof fetch !== 'function') return media
+      const check = await postJson<WebEmbedCheckResponse>('/api/embeds/web/check', { url: media.url })
+      const url = typeof check.finalUrl === 'string' && check.finalUrl ? check.finalUrl : media.url
+      return {
+        ...media,
+        url,
+        ...(check.embeddable === false && check.block ? { blocked: check.block } : {})
+      }
+    } catch (err) {
+      console.warn('[nexow] web embed preflight failed; falling back to browser iframe', err)
+      return media
+    }
+  }
+
   function handleEmbedRequest(m: EmbedRequestMessage) {
-    if (m.method === 'media' || m.method === 'web') {
+    if (m.method === 'media' || m.method === 'web' || m.method === 'camera') {
       Promise.resolve()
-        .then(() => {
-          const params = resolveEmbedParams(m.params)
-          const media = m.method === 'web'
-            ? resolveWebEmbed(params.url, params)
-            : resolveMediaEmbed(params.url, params)
+        .then(async () => {
+          const media =
+            m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
+            : m.method === 'web' ? await resolveCheckedWebEmbed(resolveEmbedParams(m.params))
+            : (() => {
+                const params = resolveEmbedParams(m.params)
+                return resolveMediaEmbed(params.url, params)
+              })()
           opts.onEmbed(media)
           return media
         })
@@ -253,6 +354,20 @@ export function useWidgetBridge(opts: {
     },
     dblclick() {
       opts.onDblClick()
+    },
+    focus() {
+      opts.onFocus()
+    },
+    keydown(m) {
+      opts.onShortcutKey({
+        key: String(m.key ?? ''),
+        altKey: !!m.altKey,
+        shiftKey: !!m.shiftKey,
+        metaKey: !!m.metaKey,
+        ctrlKey: !!m.ctrlKey,
+        isComposing: false,
+        keyCode: 0
+      })
     },
     log(m) {
       const level = m.level === 'warn' || m.level === 'error' ? m.level : 'log'
@@ -309,7 +424,10 @@ export function useWidgetBridge(opts: {
         Promise.resolve()
           .then(() => {
             const { provider, conn } = resolve(params)
-            return provider.fetchHistory(params, conn)
+            // Route history through the shared hub: coalesces concurrent identical
+            // fetches and briefly TTL-caches, so N widgets on the same
+            // (venue,symbol,interval) don't each hit the venue (SCALABILITY #33).
+            return hubHistory(provider, params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
@@ -329,12 +447,36 @@ export function useWidgetBridge(opts: {
       } else if (m.method === 'order' || m.method === 'closePosition') {
         const params = m.params as (OrderParams & ClosePositionParams) | undefined
         Promise.resolve()
-          .then((): Promise<unknown> => {
+          .then(async (): Promise<unknown> => {
+            // Untrusted (LLM-authored) widget code reached a REAL broker action. Gate it
+            // behind an explicit host-side confirmation (SCALABILITY_BACKLOG #6) before
+            // any money moves; a decline surfaces as a normal error to the widget.
             if (m.method === 'order') {
               const { provider, conn } = resolveCapable(params, 'placeOrder')
-              return provider.placeOrder!(params as OrderParams, conn)
+              const p = params as OrderParams
+              const proceed = await orderConfirm.requestOrderConfirm({
+                kind: 'order',
+                venue: provider.id,
+                account: p?.account,
+                symbol: String(p?.symbol ?? ''),
+                side: (p?.units ?? 0) < 0 ? 'sell' : 'buy',
+                units: p?.units != null ? Math.abs(p.units) : undefined,
+                type: p?.type,
+                price: p?.price
+              })
+              if (!proceed) throw new Error('Order cancelled: not confirmed by the user')
+              return provider.placeOrder!(p, conn)
             }
             const { provider, conn } = resolveCapable(params, 'closePosition')
+            const p = params as ClosePositionParams & { account?: string }
+            const proceed = await orderConfirm.requestOrderConfirm({
+              kind: 'closePosition',
+              venue: provider.id,
+              account: p?.account,
+              symbol: String(p?.symbol ?? ''),
+              side: p?.side
+            })
+            if (!proceed) throw new Error('Close cancelled: not confirmed by the user')
             return provider.closePosition!(params as ClosePositionParams, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -346,6 +488,17 @@ export function useWidgetBridge(opts: {
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'query')
             return provider.query!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'feed') {
+        // Read a feed of posts/messages/videos from a connected SOCIAL venue
+        // (e.g. Telegram, X, YouTube, Discord).
+        const params = m.params as SocialFeedParams
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'fetchFeed')
+            return provider.fetchFeed!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
@@ -394,15 +547,24 @@ export function useWidgetBridge(opts: {
       try {
         const params = m.params as DataParams
         const { provider, conn } = resolve(params)
-        const unsub = provider.subscribe(
+        // Register the subscription, then open it through the shared hub — the first
+        // subscriber for a (venue,connection,symbol,interval) opens ONE upstream
+        // WS/poll and every later widget joins the fan-out, so a dashboard of
+        // duplicate charts opens one stream, not N (SCALABILITY #32). openSub is a
+        // no-op while the widget's screen is off (dataPaused), so an off-screen
+        // widget never opens a stream until it's shown.
+        const entry: HostSub = {
+          provider,
           params,
           conn,
-          (candle) => post({ type: 'data:tick', subId, candle }),
+          onCandle: (candle) => post({ type: 'data:tick', subId, candle }),
           // A terminal stream error (auth/quota) — surface it the same way an
           // unresolvable subscribe does so the widget stops waiting silently.
-          (message) => post({ type: 'data:tick', subId, error: message })
-        )
-        hostSubs.set(subId, unsub)
+          onError: (message) => post({ type: 'data:tick', subId, error: message }),
+          unsub: null
+        }
+        hostSubs.set(subId, entry)
+        openSub(entry)
       } catch (err) {
         // Unresolvable subscription (e.g. provider not connected). subscribe() is
         // fire-and-forget with no reqId to reject, so surface the error as a
@@ -412,9 +574,9 @@ export function useWidgetBridge(opts: {
       }
     },
     'data:unsubscribe'(m) {
-      const unsub = hostSubs.get(m.subId as number)
-      if (unsub) {
-        unsub()
+      const entry = hostSubs.get(m.subId as number)
+      if (entry) {
+        entry.unsub?.()
         hostSubs.delete(m.subId as number)
       }
     },
@@ -454,5 +616,5 @@ export function useWidgetBridge(opts: {
     opts.onEmbed(null)
   }
 
-  return { onMessage, clearSubs, postTheme, capture, dispose }
+  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, dispose }
 }

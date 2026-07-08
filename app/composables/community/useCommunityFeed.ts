@@ -1,0 +1,215 @@
+// The aggregated Community feed: the Discover (global latest) and Following
+// timelines that back the Community panel. Reads the `community_feed` RPC (posts
+// joined to author + counts + per-viewer flags + media), keyset-paginated
+// newest-first, and keeps the loaded window live over Realtime.
+//
+// Phase 1 is read-only: like/follow/comment mutations land in later phases. Counts
+// still update live here because the count triggers bump profile_posts, whose
+// UPDATE flows through the Realtime publication.
+
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import { onBeforeUnmount, ref } from 'vue'
+import type { Database } from '~/types/database.types'
+import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
+
+// 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
+// gallery) — no following filter, kind = 'widget'.
+export type FeedMode = 'discover' | 'following' | 'marketplace'
+
+const PAGE_SIZE = 20
+
+// Unique channel topic per subscription. A fixed name would make supabase-js hand
+// back an already-subscribed channel across panel instances / tab switches, and
+// adding listeners to a subscribed channel throws.
+let channelSeq = 0
+
+function parseMedia(value: CommunityFeedRow['media']): ProfileFeedMedia[] {
+  return Array.isArray(value) ? (value as unknown as ProfileFeedMedia[]) : []
+}
+
+function parseArtifact(value: CommunityFeedRow['artifact']): PostArtifact | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const a = value as Record<string, unknown>
+  if (a.kind !== 'widget' || typeof a.title !== 'string' || !Array.isArray(a.versions)) return null
+  return value as unknown as PostArtifact
+}
+
+function toItem(row: CommunityFeedRow): CommunityFeedItem {
+  const { media, artifact, ...rest } = row
+  return { ...rest, media: parseMedia(media), artifact: parseArtifact(artifact) }
+}
+
+function sortDesc(items: CommunityFeedItem[]): CommunityFeedItem[] {
+  return [...items].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+}
+
+export function useCommunityFeed() {
+  const supabase = useSupabaseClient<Database>()
+
+  const mode = ref<FeedMode>('discover')
+  const items = ref<CommunityFeedItem[]>([])
+  const loading = ref(false)
+  const loadingMore = ref(false)
+  const error = ref<string | null>(null)
+  /** No older pages left for the current mode. */
+  const done = ref(false)
+  const live = ref(false)
+
+  let channel: RealtimeChannel | null = null
+  let refreshing = false
+
+  async function fetchPage(before: string | null): Promise<CommunityFeedItem[]> {
+    const marketplace = mode.value === 'marketplace'
+    const { data, error: err } = await supabase.rpc('community_feed', {
+      p_mode: marketplace ? 'discover' : mode.value,
+      p_before: before,
+      p_limit: PAGE_SIZE,
+      p_kind: marketplace ? 'widget' : null
+    })
+    if (err) throw new Error(err.message?.trim() || 'Could not load the feed')
+    return (data ?? []).map(toItem)
+  }
+
+  /** Merge rows into the loaded window: replace existing ids, add new, re-sort. */
+  function mergeItems(rows: CommunityFeedItem[]) {
+    if (!rows.length) return
+    const byId = new Map(items.value.map((it) => [it.id, it]))
+    for (const row of rows) byId.set(row.id, row)
+    items.value = sortDesc([...byId.values()])
+  }
+
+  async function loadInitial(next: FeedMode = mode.value): Promise<void> {
+    mode.value = next
+    loading.value = true
+    error.value = null
+    done.value = false
+    try {
+      const page = await fetchPage(null)
+      items.value = sortDesc(page)
+      done.value = page.length < PAGE_SIZE
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function loadMore(): Promise<void> {
+    if (loadingMore.value || done.value || !items.value.length) return
+    loadingMore.value = true
+    try {
+      const cursor = items.value[items.value.length - 1]!.created_at
+      const page = await fetchPage(cursor)
+      mergeItems(page)
+      if (page.length < PAGE_SIZE) done.value = true
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      loadingMore.value = false
+    }
+  }
+
+  /** Pull the newest page and merge — used when Realtime signals a new post. */
+  async function refreshNewest(): Promise<void> {
+    if (refreshing) return
+    refreshing = true
+    try {
+      mergeItems(await fetchPage(null))
+    } catch {
+      // Best-effort; the next interaction or reopen will reconcile.
+    } finally {
+      refreshing = false
+    }
+  }
+
+  function stopRealtime() {
+    if (!channel) return
+    void supabase.removeChannel(channel)
+    channel = null
+    live.value = false
+  }
+
+  function startRealtime() {
+    if (!import.meta.client) return
+    stopRealtime()
+    channel = supabase
+      .channel(`community-feed-${++channelSeq}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profile_posts' },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const id = (payload.old as { id?: string }).id
+            if (id) items.value = items.value.filter((it) => it.id !== id)
+            return
+          }
+          const row = payload.new as { id: string; like_count?: number; comment_count?: number; body?: string | null; updated_at?: string }
+          const existing = items.value.find((it) => it.id === row.id)
+          if (existing) {
+            if (typeof row.like_count === 'number') existing.like_count = row.like_count
+            if (typeof row.comment_count === 'number') existing.comment_count = row.comment_count
+            if (row.body !== undefined) existing.body = row.body
+            if (row.updated_at) existing.updated_at = row.updated_at
+          } else if (payload.eventType === 'INSERT') {
+            void refreshNewest()
+          }
+        }
+      )
+      .subscribe((status) => {
+        live.value = status === 'SUBSCRIBED'
+      })
+  }
+
+  // --- interactions --------------------------------------------------------
+  // Optimistic: flip local state, write, revert on failure. The count triggers
+  // + Realtime UPDATE reconcile the authoritative counts (absolute, not deltas,
+  // so an optimistic bump and the realtime patch converge to the same value).
+
+  async function toggleLike(post: CommunityFeedItem, viewerId: string): Promise<{ error?: string }> {
+    const liked = post.liked_by_viewer
+    post.liked_by_viewer = !liked
+    post.like_count = Math.max(0, post.like_count + (liked ? -1 : 1))
+    const { error: err } = liked
+      ? await supabase.from('profile_post_likes').delete().eq('post_id', post.id).eq('profile_id', viewerId)
+      : await supabase.from('profile_post_likes').insert({ post_id: post.id, profile_id: viewerId })
+    if (err) {
+      post.liked_by_viewer = liked
+      post.like_count = Math.max(0, post.like_count + (liked ? 1 : -1))
+      return { error: err.message?.trim() || 'Could not update like' }
+    }
+    return {}
+  }
+
+  async function toggleFollow(authorId: string, viewerId: string): Promise<{ error?: string }> {
+    const current = items.value.find((it) => it.profile_id === authorId)?.following_author ?? false
+    const next = !current
+    for (const it of items.value) if (it.profile_id === authorId) it.following_author = next
+    const { error: err } = next
+      ? await supabase.from('profile_follows').insert({ follower_id: viewerId, following_id: authorId })
+      : await supabase.from('profile_follows').delete().eq('follower_id', viewerId).eq('following_id', authorId)
+    if (err) {
+      for (const it of items.value) if (it.profile_id === authorId) it.following_author = current
+      return { error: err.message?.trim() || 'Could not update follow' }
+    }
+    return {}
+  }
+
+  onBeforeUnmount(stopRealtime)
+
+  return {
+    mode,
+    items,
+    loading,
+    loadingMore,
+    error,
+    done,
+    live,
+    loadInitial,
+    loadMore,
+    refreshNewest,
+    startRealtime,
+    stopRealtime,
+    toggleLike,
+    toggleFollow
+  }
+}

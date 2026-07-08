@@ -2,8 +2,6 @@
   "workspaces": {
     "add": "Añadir espacio de trabajo",
     "moreWorkspaces": "{count} espacios de trabajo más",
-    "hideSidebar": "Ocultar barra lateral",
-    "showSidebar": "Mostrar barra lateral",
     "rename": "Renombrar",
     "renameTitle": "Renombrar espacio de trabajo",
     "renameConfirm": "Guardar",

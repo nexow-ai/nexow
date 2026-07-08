@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { resolveMediaEmbed, resolveWebEmbed, sameEmbeddedMedia } from '~/widgets/embedMedia'
+import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, sameEmbeddedMedia } from '~/widgets/embedMedia'
 
 describe('resolveMediaEmbed', () => {
   it('converts YouTube watch URLs to nocookie embeds', () => {
@@ -73,6 +73,20 @@ describe('resolveMediaEmbed', () => {
     )
   })
 
+  it('creates local camera embeds without an external URL', () => {
+    expect(resolveCameraEmbed({ title: 'Selfie cam', facingMode: 'user' })).toEqual({
+      kind: 'camera',
+      provider: 'device',
+      url: 'device:camera',
+      title: 'Selfie cam',
+      facingMode: 'user'
+    })
+    expect(sameEmbeddedMedia(
+      resolveCameraEmbed({ facingMode: 'user' }),
+      resolveCameraEmbed({ facingMode: 'environment' })
+    )).toBe(false)
+  })
+
   it('rejects unsupported or non-HTTPS URLs', () => {
     expect(() => resolveMediaEmbed('http://example.com/video.mp4')).toThrow('HTTPS')
     expect(() => resolveWebEmbed('http://example.com')).toThrow('HTTPS')
@@ -90,5 +104,29 @@ describe('resolveMediaEmbed', () => {
     expect(sameEmbeddedMedia(a, c)).toBe(false)
     expect(sameEmbeddedMedia(a, null)).toBe(false)
     expect(sameEmbeddedMedia(null, null)).toBe(true)
+  })
+
+  it('compares blocked web embed metadata', () => {
+    const base = resolveWebEmbed('https://www.forexfactory.com/', { title: 'Forex Factory' })
+    const blocked = {
+      ...base,
+      blocked: {
+        reason: 'frame-ancestors' as const,
+        message: 'Blocked',
+        header: 'content-security-policy',
+        headerValue: "frame-ancestors 'self'"
+      }
+    }
+
+    expect(sameEmbeddedMedia(base, blocked)).toBe(false)
+    expect(sameEmbeddedMedia(blocked, { ...blocked })).toBe(true)
+  })
+
+  it('does not rely on a hard-coded blocked host list for web embeds', () => {
+    const media = resolveWebEmbed('https://www.forexfactory.com/', { title: 'Forex Factory Calendar' })
+
+    expect(media.kind).toBe('iframe')
+    expect(media.provider).toBe('web')
+    expect(media.blocked).toBeUndefined()
   })
 })

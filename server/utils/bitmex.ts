@@ -3,7 +3,7 @@
 // the signing secret lives only in the request that transits the proxy route.
 //
 // BitMEX serves NO CORS headers for our origin, so every REST call (public data
-// included) is routed through the Nitro proxy at /api/connectors/bitmex; the
+// included) is routed through the Nitro proxy at /api/connections/bitmex; the
 // browser-direct escape hatch is the public WebSocket, handled in the adapter.
 
 import { createHmac } from 'node:crypto'

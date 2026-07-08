@@ -15,7 +15,7 @@ import {
   buildBarWatchCommand,
   parseBarLine,
   type ParsedBar
-} from '~/connectors/providers/iqfeed'
+} from '~/connections/providers/iqfeed'
 
 describe('buildCommand', () => {
   it('builds HIX with a seconds bar size for intraday intervals', () => {

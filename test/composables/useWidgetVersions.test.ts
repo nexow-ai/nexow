@@ -7,10 +7,10 @@ import {
   updateVersionCode,
   type WidgetRecord
 } from '~/widgets/db'
-import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
+import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
-import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 
 // Persistence + AI + connectors are external boundaries; stub them so the tests
 // assert the composable's orchestration deterministically.
@@ -23,7 +23,7 @@ vi.mock('~/widgets/db', () => ({
 
 const generateCode = vi.fn()
 const generateTitle = vi.fn()
-vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
+vi.mock('~/composables/codegen/useWidgetAI', () => ({
   useWidgetAI: () => ({
     generate: generateCode,
     generateTitle,
@@ -34,11 +34,16 @@ vi.mock('~/composables/ai-codegen/useWidgetAI', () => ({
   })
 }))
 
+const mockRecordUsage = vi.hoisted(() => vi.fn())
+vi.mock('~/composables/account/useUsage', () => ({
+  recordUsage: mockRecordUsage
+}))
+
 const providerInfo = vi.fn(() => [{ id: 'openai', connected: true }])
 const connectedVenueBriefs = vi.fn(async () => [] as { id: string; brief: string }[])
 const connectedVenueDocs = vi.fn(() => [] as { id: string; name: string; paths: string[] }[])
-vi.mock('~/composables/connections/useConnectors', () => ({
-  useConnectors: () => ({ providerInfo, connectedVenueBriefs, connectedVenueDocs })
+vi.mock('~/composables/connections/useConnections', () => ({
+  useConnections: () => ({ providerInfo, connectedVenueBriefs, connectedVenueDocs })
 }))
 
 const mockGetRecord = vi.mocked(getWidgetRecord)
@@ -60,10 +65,11 @@ function record(): WidgetRecord {
 describe('useWidgetVersions', () => {
   beforeEach(() => {
     mockGetRecord.mockReset().mockResolvedValue(record())
-    mockAddVersion.mockReset().mockResolvedValue(undefined as never)
+    mockAddVersion.mockReset().mockResolvedValue({ id: 'v-new', prompt: '', code: '', createdAt: 3 })
     mockSetActive.mockReset().mockResolvedValue(undefined)
     mockUpdateCode.mockReset().mockResolvedValue(undefined)
-    generateCode.mockReset().mockResolvedValue('GENERATED')
+    generateCode.mockReset().mockResolvedValue({ code: 'GENERATED', usage: null })
+    mockRecordUsage.mockReset()
     generateTitle.mockReset().mockResolvedValue('Some Title')
     providerInfo.mockClear()
   })
@@ -147,6 +153,24 @@ describe('useWidgetVersions', () => {
     expect(mockAddVersion).toHaveBeenCalledWith(
       'w-1',
       expect.objectContaining({ prompt: 'make a chart', code: 'GENERATED' })
+    )
+    // No usage reported -> nothing to account.
+    expect(mockRecordUsage).not.toHaveBeenCalled()
+  })
+
+  it('generate stores the token spend on the version and records a usage event', async () => {
+    const usage = { inputTokens: 1200, outputTokens: 800, cacheReadTokens: 50, cacheWriteTokens: 0 }
+    generateCode.mockResolvedValue({ code: 'GENERATED', usage })
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    await v.generate('make a chart')
+
+    // The version carries what it cost to produce (widget history display).
+    expect(mockAddVersion).toHaveBeenCalledWith('w-1', expect.objectContaining({ usage }))
+    // And the account history gets one event tied to that version.
+    expect(mockRecordUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'widget', widgetId: 'w-1', versionId: 'v-new', usage })
     )
   })
 

@@ -15,7 +15,7 @@ const h = vi.hoisted(() => {
   }
 })
 
-vi.mock('~/composables/ai-codegen/useApiKey', () => ({
+vi.mock('~/composables/codegen/useApiKey', () => ({
   useApiKey: () => ({
     mode: { get value() { return h.state.mode } },
     apiKey: { get value() { return h.state.apiKey } }
@@ -23,7 +23,7 @@ vi.mock('~/composables/ai-codegen/useApiKey', () => ({
   createBrowserAnthropic: h.createBrowserAnthropic
 }))
 
-import { streamCompletion, generateTitle } from '~/composables/ai-codegen/useAnthropicStream'
+import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 
@@ -40,13 +40,13 @@ function fakeStream(deltas: string[]) {
 
 /** A fake turn with explicit final content (e.g. a tool_use block to drive the
  *  loop into another round). Deltas replay during finalMessage, as the SDK does. */
-function fakeTurn(deltas: string[], content: unknown[]) {
+function fakeTurn(deltas: string[], content: unknown[], usage?: unknown) {
   const handlers: Record<string, (d: string) => void> = {}
   return {
     on(event: string, cb: (d: string) => void) { handlers[event] = cb; return this },
     async finalMessage() {
       for (const d of deltas) handlers.text?.(d)
-      return { content }
+      return { content, usage }
     }
   }
 }
@@ -107,6 +107,34 @@ describe('streamCompletion — platform mode', () => {
     expect(seen[seen.length - 1]).toBe('export async function render(){}')
     expect(result).not.toContain('fetching the order doc')
   })
+
+  it('strips the usage trailer from the text and reports it through onUsage', async () => {
+    const trailer = '\x1f' + JSON.stringify({ inputTokens: 1200, outputTokens: 640, cacheReadTokens: 30, cacheWriteTokens: 8 })
+    // The trailer may arrive split across chunks; no fragment of it may ever show.
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      body: fakeBody(['export code()', trailer.slice(0, 6), trailer.slice(6)]),
+      text: async () => ''
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const seen: string[] = []
+    const usages: unknown[] = []
+
+    const result = await streamCompletion({ ...baseOpts, onText: (f) => seen.push(f), onUsage: (u) => usages.push(u) })
+
+    expect(result).toBe('export code()')
+    expect(seen[seen.length - 1]).toBe('export code()')
+    expect(seen.every((f) => !f.includes('\x1f'))).toBe(true)
+    expect(usages).toEqual([{ inputTokens: 1200, outputTokens: 640, cacheReadTokens: 30, cacheWriteTokens: 8 }])
+  })
+
+  it('treats a stream without a trailer as plain text (no onUsage call)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(['just code']), text: async () => '' })))
+    const onUsage = vi.fn()
+    const result = await streamCompletion({ ...baseOpts, onText: () => {}, onUsage })
+    expect(result).toBe('just code')
+    expect(onUsage).not.toHaveBeenCalled()
+  })
 })
 
 describe('streamCompletion — private mode', () => {
@@ -165,6 +193,48 @@ describe('streamCompletion — private mode', () => {
     expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/OANDA.md' })
     expect(h.streamFn).toHaveBeenCalledTimes(2) // tool round-trip + final
     expect(fetchMock).not.toHaveBeenCalled() // key never left the browser
+  })
+})
+
+describe('streamCompletion — private mode usage', () => {
+  it('reports the single-turn message usage through onUsage', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    h.streamFn.mockReturnValue(
+      fakeTurn(['x'], [{ type: 'text', text: 'x' }], { input_tokens: 70, output_tokens: 30, cache_read_input_tokens: 5 })
+    )
+    const usages: unknown[] = []
+    await streamCompletion({ ...baseOpts, onText: () => {}, onUsage: (u) => usages.push(u) })
+    expect(usages).toEqual([{ inputTokens: 70, outputTokens: 30, cacheReadTokens: 5, cacheWriteTokens: 0 }])
+  })
+
+  it('reports per-turn usage from the in-browser tool loop', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    h.streamFn
+      .mockReturnValueOnce(
+        fakeTurn(
+          [],
+          [{ type: 'tool_use', id: 'tu1', name: 'get_venue_doc', input: { path: 'oanda/OANDA.md' } }],
+          { input_tokens: 100, output_tokens: 10 }
+        )
+      )
+      .mockReturnValueOnce(fakeTurn(['code'], [{ type: 'text', text: 'x' }], { input_tokens: 200, output_tokens: 90 }))
+    const tools = [
+      { name: 'get_venue_doc', description: 'd', input_schema: { type: 'object' as const, properties: {} } }
+    ]
+    const usages: unknown[] = []
+    await streamCompletion({
+      ...baseOpts,
+      tools,
+      executeTool: async () => 'DOC',
+      onText: () => {},
+      onUsage: (u) => usages.push(u)
+    })
+    expect(usages).toEqual([
+      { inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      { inputTokens: 200, outputTokens: 90, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    ])
   })
 })
 

@@ -32,22 +32,27 @@ const { kbdsFor } = useShortcutConfig()
   <div
     class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
-      headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-9 border-default/70 opacity-100',
+      headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
   >
-    <UiEditableLabel
-      :model-value="title"
-      :editable="!isLocked"
-      @update:model-value="emit('rename', $event)"
-    />
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <!-- Data connections this widget uses, as logos before the title; hover one
+           for its account / status detail (standard connections + custom fetch). -->
+      <WidgetsConnectionsIcons :widgets="[{ id: widgetId, title }]" />
+      <UiEditableLabel
+        :model-value="title"
+        :editable="!isLocked"
+        label-class="truncate text-xs font-medium text-highlighted"
+        input-class="w-full bg-transparent text-xs font-medium text-highlighted outline-none"
+        @update:model-value="emit('rename', $event)"
+      />
+    </div>
 
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-      <!-- Data connections this widget uses (standard connections + any custom fetch). -->
-      <DashboardWidgetConnectionsButton :widgets="[{ id: widgetId, title }]" />
       <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
         <UButton
           :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"

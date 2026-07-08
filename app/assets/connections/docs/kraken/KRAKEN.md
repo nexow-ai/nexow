@@ -16,7 +16,7 @@ everything else is spot.
 
 Kraken's REST API sends **no CORS headers** for our origin, so every REST call —
 even keyless public market data — routes through the Nexow Nitro proxy
-(`/api/connectors/kraken`). The live chart, by contrast, streams **browser-direct**
+(`/api/connections/kraken`). The live chart, by contrast, streams **browser-direct**
 over the public WebSocket (a WebSocket has no CORS preflight). Private calls are
 signed server-side, keeping the secret off the wire to anyone but Kraken.
 

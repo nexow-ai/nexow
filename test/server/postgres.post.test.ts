@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
 // Unit tests for the PostgreSQL wire-protocol proxy
-// `server/api/connectors/postgres.post.ts`.
+// `server/api/connections/postgres.post.ts`.
 //
 // Unlike the HTTP-interface proxies (Polygon/ClickHouse) this route drives the `pg`
 // driver, so we vi.mock('pg') with a fake Client and assert: the request guards
@@ -41,7 +41,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/postgres.post')
+  const mod = await import('~~/server/api/connections/postgres.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -65,7 +65,7 @@ const validBody = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-describe('POST /api/connectors/postgres', () => {
+describe('POST /api/connections/postgres', () => {
   it('runs a read-only query and normalizes the pg result', async () => {
     bodyToReturn = validBody({ sql: 'SELECT n FROM t' })
     queryMock.mockResolvedValue({

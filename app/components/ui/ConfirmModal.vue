@@ -51,7 +51,7 @@ function onConfirm() {
 </script>
 
 <template>
-  <UModal
+  <UiModal
     :open="props.open"
     :title="props.title"
     :description="props.description"
@@ -74,5 +74,5 @@ function onConfirm() {
         />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

@@ -24,8 +24,10 @@ const props = withDefaults(
     modelValue: string | null
     items: SegmentedItem[]
     size?: ButtonProps['size']
+    /** Stretch tabs equally across the row; icon items show labels when they fit, otherwise icon-only with tooltips. */
+    fill?: boolean
   }>(),
-  { size: 'xs' }
+  { size: 'xs', fill: false }
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
@@ -34,19 +36,131 @@ const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 function isSelected(item: SegmentedItem): boolean {
   return item.value === props.modelValue
 }
+
+// Fill + icon tabs: show labels when each tab's equal share fits the natural
+// label width; otherwise icon-only with tooltips. Driven by the row's live width
+// (panel resize, window resize) via ResizeObserver + a hidden mirror row.
+const rootEl = ref<HTMLElement | null>(null)
+const mirrorEl = ref<HTMLElement | null>(null)
+const iconOnly = ref(true)
+
+const responsiveIcons = computed(
+  () => props.fill && props.items.some(item => item.icon)
+)
+
+function measureLabels() {
+  if (!responsiveIcons.value) return
+  const root = rootEl.value
+  const mirror = mirrorEl.value
+  if (!root || !mirror) return
+
+  const iconItems = props.items.filter(item => item.icon)
+  const n = iconItems.length
+  if (!n) return
+
+  const containerW = root.clientWidth
+  if (containerW <= 0) return
+
+  const gap = parseFloat(getComputedStyle(root).columnGap)
+  const gapW = Number.isNaN(gap) ? 4 : gap
+  const slotW = (containerW - (n - 1) * gapW) / n
+
+  const children = Array.from(mirror.children) as HTMLElement[]
+  const allFit = children.length === n
+    && children.every(child => Math.ceil(child.getBoundingClientRect().width) <= slotW)
+
+  iconOnly.value = !allFit
+}
+
+let observer: ResizeObserver | null = null
+
+onMounted(() => {
+  measureLabels()
+  if (import.meta.client && typeof ResizeObserver !== 'undefined' && rootEl.value) {
+    observer = new ResizeObserver(() => measureLabels())
+    observer.observe(rootEl.value)
+  }
+  if (import.meta.client && 'fonts' in document) {
+    document.fonts.ready.then(() => measureLabels()).catch(() => {})
+  }
+})
+
+watch(() => [props.items, props.size] as const, () => nextTick(measureLabels), { deep: true })
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  observer = null
+})
 </script>
 
 <template>
-  <div class="flex items-center gap-1">
-    <UButton
-      v-for="(item, i) in items"
-      :key="i"
-      :size="size"
-      :variant="isSelected(item) ? 'soft' : 'ghost'"
-      :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
-      :icon="item.icon"
-      :label="item.label"
-      @click="emit('update:modelValue', item.value)"
-    />
+  <div
+    ref="rootEl"
+    class="relative flex items-center gap-1"
+    :class="fill ? 'w-full min-w-0' : ''"
+  >
+    <template v-for="(item, i) in items" :key="i">
+      <template v-if="fill && item.icon">
+        <UTooltip
+          v-if="iconOnly"
+          :text="item.label"
+          class="min-w-0 flex-1 basis-0"
+        >
+          <UButton
+            :size="size"
+            :variant="isSelected(item) ? 'soft' : 'ghost'"
+            :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+            :icon="item.icon"
+            square
+            block
+            class="w-full justify-center"
+            :aria-label="item.label"
+            @click="emit('update:modelValue', item.value)"
+          />
+        </UTooltip>
+        <UButton
+          v-else
+          :size="size"
+          :variant="isSelected(item) ? 'soft' : 'ghost'"
+          :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+          :icon="item.icon"
+          :label="item.label"
+          class="min-w-0 flex-1 basis-0 justify-center overflow-hidden"
+          :ui="{ label: 'truncate' }"
+          :aria-label="item.label"
+          @click="emit('update:modelValue', item.value)"
+        />
+      </template>
+      <UButton
+        v-else
+        :size="size"
+        :variant="isSelected(item) ? 'soft' : 'ghost'"
+        :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+        :icon="item.icon"
+        :label="item.label"
+        :class="fill ? 'min-w-0 flex-1 basis-0 justify-center overflow-hidden' : ''"
+        :ui="fill ? { label: 'truncate' } : undefined"
+        @click="emit('update:modelValue', item.value)"
+      />
+    </template>
+
+    <!-- Hidden mirror: natural icon+label widths for the fit decision. -->
+    <div
+      v-if="responsiveIcons"
+      ref="mirrorEl"
+      aria-hidden="true"
+      class="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap"
+    >
+      <UButton
+        v-for="(item, i) in items.filter(x => x.icon)"
+        :key="i"
+        :size="size"
+        variant="ghost"
+        color="neutral"
+        :icon="item.icon"
+        :label="item.label"
+        class="shrink-0"
+      />
+    </div>
   </div>
 </template>

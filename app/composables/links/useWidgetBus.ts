@@ -11,13 +11,20 @@
 // calls toB() -> emitFromLink() -> deliver into widget B -> B's on('symbol') fires.
 //
 // Loop guard: bidirectional links (and widgets that re-emit their own state on
-// change) would echo forever. We suppress the bounce-back with short-lived echo
-// cancellation: whatever we just delivered into a widget is remembered briefly,
-// and if that same widget immediately re-emits the identical topic+value we drop
-// it instead of routing it back. This breaks the canonical A<->B mirror loop while
-// still letting a genuinely new value through.
+// change) would echo forever. We suppress the bounce-back with consume-once echo
+// cancellation: whatever we just delivered into a widget is remembered, and if that
+// same widget's very next emit of the topic carries the identical value we drop it
+// (consuming the record) instead of routing it back. This breaks the canonical
+// A<->B mirror loop while still letting a genuinely new value through.
+//
+// Routing index: publish()/emitFromLink() used to linear-scan the whole links
+// array on every emit/delivery. They now go through a derived index (widgetId ->
+// routes, linkId -> link) that is rebuilt only when links.value changes identity —
+// useLinks reassigns the ref on every mutation, so an identity check is enough and
+// we avoid wiring a watcher into this module-level (non-component) scope.
 
 import { useLinks } from '~/composables/links/useLinks'
+import type { Link } from '~/widgets/db/linkDb'
 
 type Deliver = (topic: string, payload: unknown) => void
 type Feed = (from: 'A' | 'B', topic: string, payload: unknown) => void
@@ -26,18 +33,19 @@ type Feed = (from: 'A' | 'B', topic: string, payload: unknown) => void
 const bridges = new Map<string, Deliver>()
 const linkRuntimes = new Map<string, Feed>()
 
-// Echo cancellation: widgetId -> topic -> { hash, time }.
+// Echo cancellation: widgetId -> topic -> last-delivered value hash.
 //
 // Known limitations of this value-based scheme (acceptable for the mirror cases it
 // targets; documented so they aren't mistaken for bugs):
 //  - Single slot per (widgetId, topic): if one widget is fed the same topic by two
 //    bidirectional links, the second delivery overwrites the first's record, so
 //    only one bounce is suppressed.
-//  - A genuine user re-emit of the *identical* topic+value within the window right
-//    after a delivery is indistinguishable from an echo and is dropped. Because the
-//    record is consumed on match, this only affects the single immediate re-emit.
-const echo = new Map<string, Map<string, { hash: string; time: number }>>()
-const ECHO_WINDOW_MS = 2000
+//  - A genuine user re-emit of the *identical* topic+value right after a delivery is
+//    indistinguishable from an echo and is dropped. Because the record is consumed
+//    on match, this only affects that single immediate re-emit; the next identical
+//    emit goes through. Dropping the old time window means a slow (>2s) round-trip
+//    is now still suppressed, at the cost of that one-shot ambiguity.
+const echo = new Map<string, Map<string, string>>()
 
 function hashOf(payload: unknown): string {
   try {
@@ -47,32 +55,55 @@ function hashOf(payload: unknown): string {
   }
 }
 
-function now(): number {
-  // Date.now is fine in the browser; the hub is client-only. The fallback must be
-  // a real clock (not 0) or every record would read as "fresh" forever and drop
-  // all repeats.
-  return typeof performance !== 'undefined' ? performance.now() : Date.now()
-}
-
 function recordEcho(widgetId: string, topic: string, payload: unknown) {
   let byTopic = echo.get(widgetId)
   if (!byTopic) {
     byTopic = new Map()
     echo.set(widgetId, byTopic)
   }
-  byTopic.set(topic, { hash: hashOf(payload), time: now() })
+  byTopic.set(topic, hashOf(payload))
 }
 
-/** True if this emit is just the echo of something we delivered moments ago. */
+/** True if this emit is just the echo of the value we last delivered for the topic. */
 function consumeEcho(widgetId: string, topic: string, payload: unknown): boolean {
-  const rec = echo.get(widgetId)?.get(topic)
-  if (!rec) return false
-  const fresh = now() - rec.time < ECHO_WINDOW_MS
-  if (fresh && rec.hash === hashOf(payload)) {
-    echo.get(widgetId)!.delete(topic)
+  const byTopic = echo.get(widgetId)
+  const prev = byTopic?.get(topic)
+  if (prev === undefined) return false
+  if (prev === hashOf(payload)) {
+    byTopic!.delete(topic)
     return true
   }
   return false
+}
+
+// --- Derived routing index (rebuilt on links.value identity change) ---------
+type Route = { linkId: string; side: 'A' | 'B' }
+let _indexedFrom: Link[] | null = null
+let _routesByWidget = new Map<string, Route[]>()
+let _linksById = new Map<string, Link>()
+
+function pushRoute(map: Map<string, Route[]>, widgetId: string, route: Route) {
+  const arr = map.get(widgetId)
+  if (arr) arr.push(route)
+  else map.set(widgetId, [route])
+}
+
+/** Rebuild the widget->routes / id->link indexes if the links array changed. */
+function ensureIndex(all: Link[]) {
+  if (_indexedFrom === all) return
+  _indexedFrom = all
+  const routes = new Map<string, Route[]>()
+  const byId = new Map<string, Link>()
+  for (const link of all) {
+    byId.set(link.id, link)
+    if (!link.enabled) continue
+    // The source widget (A) always routes forward.
+    pushRoute(routes, link.sourceWidgetId, { linkId: link.id, side: 'A' })
+    // On a bidirectional link the target widget (B) also routes back.
+    if (link.bidirectional) pushRoute(routes, link.targetWidgetId, { linkId: link.id, side: 'B' })
+  }
+  _routesByWidget = routes
+  _linksById = byId
 }
 
 export function useWidgetBus() {
@@ -103,23 +134,31 @@ export function useWidgetBus() {
   /** A widget emitted an event: route it through every enabled Link it touches. */
   function publish(sourceWidgetId: string, topic: string, payload: unknown) {
     if (consumeEcho(sourceWidgetId, topic, payload)) return
-    for (const link of links.value) {
-      if (!link.enabled) continue
-      let side: 'A' | 'B' | null = null
-      if (link.sourceWidgetId === sourceWidgetId) side = 'A'
-      else if (link.bidirectional && link.targetWidgetId === sourceWidgetId) side = 'B'
-      if (!side) continue
-      linkRuntimes.get(link.id)?.(side, topic, payload)
-    }
+    ensureIndex(links.value)
+    const routes = _routesByWidget.get(sourceWidgetId)
+    if (!routes) return
+    for (const r of routes) linkRuntimes.get(r.linkId)?.(r.side, topic, payload)
   }
 
   /** A Link's connect() called toA/toB: deliver into the resolved widget. */
   function emitFromLink(linkId: string, to: 'A' | 'B', topic: string, payload: unknown) {
-    const link = links.value.find((l) => l.id === linkId)
+    ensureIndex(links.value)
+    const link = _linksById.get(linkId)
     if (!link) return
     const widgetId = to === 'B' ? link.targetWidgetId : link.sourceWidgetId
     deliverToWidget(widgetId, topic, payload)
   }
 
-  return { registerBridge, unregisterBridge, registerLink, unregisterLink, publish, emitFromLink }
+  /** Deliver a topic to EVERY mounted widget (they filter by their own ctx.on).
+   *  Used for bot signals, which aren't Link-routed: a bot's signal fans out under
+   *  `bot:<id>`, and only widgets subscribed to that topic react. No echo-loop risk
+   *  — the server never re-emits a delivery. */
+  function broadcast(topic: string, payload: unknown) {
+    for (const [widgetId, deliver] of bridges) {
+      recordEcho(widgetId, topic, payload)
+      deliver(topic, payload)
+    }
+  }
+
+  return { registerBridge, unregisterBridge, registerLink, unregisterLink, publish, emitFromLink, broadcast }
 }

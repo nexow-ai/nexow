@@ -28,6 +28,7 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // when the cursor reaches the top edge. An in-flow spacer reserves its height, so
 // toggling the mode grows/shrinks the dashboard smoothly.
 const { autoHide, toggleAutoHide } = useHeaderChrome()
+const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 
 const {
   open: headerMenuOpen,
@@ -37,14 +38,23 @@ const {
   close: closeHeaderMenu
 } = useScopedOverlayContextMenu('header')
 
-// A plain action (not a checkbox), so selecting it dismisses the menu. Its label
-// flips with the current state: hide it when shown, show it when auto-hiding.
 const headerMenuItems = computed<ContextMenuItem[][]>(() => [
-  [{
-    label: autoHide.value ? t('header.showHeader') : t('header.hideHeader'),
-    icon: autoHide.value ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
-    onSelect: () => toggleAutoHide()
-  }]
+  [
+    {
+      label: t('header.autohideHeader'),
+      icon: 'i-lucide-panel-top-dashed',
+      type: 'checkbox' as const,
+      checked: autoHide.value,
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      onSelect: () => toggleRailAutoHide()
+    }
+  ]
 ])
 
 function onHeaderContextMenu(e: MouseEvent) {
@@ -100,10 +110,10 @@ function confirmClear() {
 
   <header
     ref="headerEl"
-    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-default bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-default bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
-      compact ? 'gap-1.5 px-1' : 'gap-3 px-3'
+      compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5'
     ]"
     @contextmenu.prevent.stop="onHeaderContextMenu"
     @mouseenter="revealHeader"
@@ -112,7 +122,7 @@ function confirmClear() {
     <!-- 1. Brand — full wordmark / square icon / hidden. `brandMode` follows the
          Appearance pref but downgrades full→icon while the header is compact. -->
     <template v-if="brandMode !== 'none'">
-      <div ref="brandEl" class="flex shrink-0 items-center">
+      <div ref="brandEl" class="flex shrink-0 items-center transition-opacity duration-200 ease-out">
         <UColorModeImage
           v-if="brandMode === 'full'"
           light="/logo-black.png"
@@ -121,13 +131,9 @@ function confirmClear() {
           class="h-7 w-auto"
           @load="reportChromeEls({})"
         />
-        <UColorModeImage 
-          v-else 
-          light="/favicon-black.png"
-          dark="/favicon.png"
-          alt="Nexow"
-          class="h-7 w-auto"
-          @load="reportChromeEls({})"
+        <UiNexowMarkIcon
+          v-else
+          size="md"
         />
       </div>
     </template>
@@ -135,20 +141,18 @@ function confirmClear() {
     <!-- 2. Screen tabs -->
     <HeaderScreenTabs />
 
-    <!-- Divider: screen tabs | toolbar -->
-    <div class="h-full w-px shrink-0 bg-border" />
+    <!-- 3. Toolbar + panel button zones — one flex child so there's no header gap
+         between the strips; dividers frame each side of the toolbar and separate it
+         from the panel toggles. -->
+    <div class="flex h-full shrink-0 items-stretch transition-[gap,opacity] duration-200 ease-out">
+      <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />
+      <HeaderToolbar />
+      <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />
+      <HeaderPanels />
+    </div>
 
-    <!-- 3. Toolbar — configurable fast actions (collapses to a popover when compact). -->
-    <HeaderToolbar />
-
-    <!-- Divider: toolbar | sidebar buttons -->
-    <div class="h-full w-px shrink-0 bg-border" />
-
-    <!-- 4. Sidebar panel buttons (collapse to a popover when compact). -->
-    <HeaderPanels />
-
-    <!-- Header right-click menu (auto-hide toggle) -->
-    <UiWidgetContextMenu
+    <!-- Header right-click menu (header + workspace auto-hide toggles) -->
+    <UiContextMenu
       :open="headerMenuOpen"
       :x="headerMenuX"
       :y="headerMenuY"

@@ -18,7 +18,7 @@ vi.mock('@anthropic-ai/sdk', () => {
 
 async function freshModule() {
   vi.resetModules()
-  return import('~/composables/ai-codegen/useApiKey')
+  return import('~/composables/codegen/useApiKey')
 }
 
 beforeEach(() => {
@@ -44,17 +44,17 @@ describe('useApiKey', () => {
     expect(useApiKey().mode.value).toBe('platform')
   })
 
-  it('defaults to Opus and persists valid model changes, ignoring unknown ids', async () => {
+  it('defaults to Sonnet and persists valid model changes, ignoring unknown ids', async () => {
     const { useApiKey } = await freshModule()
     const api = useApiKey()
-    expect(api.model.value).toBe('claude-opus-4-8')
-
-    api.setModel('claude-sonnet-4-6')
     expect(api.model.value).toBe('claude-sonnet-4-6')
-    expect(localStorage.getItem('nexow-ai-model')).toBe('claude-sonnet-4-6')
+
+    api.setModel('claude-opus-4-8')
+    expect(api.model.value).toBe('claude-opus-4-8')
+    expect(localStorage.getItem('nexow-ai-model')).toBe('claude-opus-4-8')
 
     api.setModel('not-a-real-model')
-    expect(api.model.value).toBe('claude-sonnet-4-6')
+    expect(api.model.value).toBe('claude-opus-4-8')
   })
 
   it('restores a previously saved model on first use', async () => {
@@ -84,7 +84,7 @@ describe('useApiKey', () => {
     const { setSecret } = await import('~/utils/persistence/settingsDb')
     await setSecret('anthropic', 'sk-persisted')
 
-    const { useApiKey } = await import('~/composables/ai-codegen/useApiKey')
+    const { useApiKey } = await import('~/composables/codegen/useApiKey')
     const api = useApiKey()
     await vi.waitFor(() => expect(api.apiKey.value).toBe('sk-persisted'))
   })

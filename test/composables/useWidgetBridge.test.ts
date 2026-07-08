@@ -2,10 +2,41 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/widgets/theme'
 
-// The bridge resolves data requests through useConnectors; stub it so the tests
+// The bridge resolves data requests through useConnections; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
-vi.mock('~/composables/connections/useConnectors', () => ({
-  useConnectors: () => ({ connections: { value: {} }, runtimeConnFor: () => null })
+// runtimeConnFor returns a dummy connection so resolve() doesn't reject a keyed
+// provider before a subscribe reaches the hub.
+vi.mock('~/composables/connections/useConnections', () => ({
+  useConnections: () => ({
+    connections: { value: {} },
+    runtimeConnFor: () => ({ providerId: 'binance', apiKey: 'k' })
+  })
+}))
+
+vi.mock('~/composables/widgets/useWidgetConnections', () => ({
+  useWidgetConnections: () => ({
+    record: vi.fn(),
+    clear: vi.fn()
+  })
+}))
+
+const { widgetStates } = vi.hoisted(() => ({ widgetStates: new Map<string, Record<string, unknown>>() }))
+vi.mock('~/widgets/db', () => ({
+  getWidgetState: vi.fn(async (id: string) => widgetStates.get(id) ?? {}),
+  setWidgetState: vi.fn(async (id: string, state: Record<string, unknown>) => {
+    widgetStates.set(id, state)
+  })
+}))
+
+// Mock the data hub so a subscribe never opens a real WebSocket/poll; capture the
+// hub calls + hand back a controllable unsubscribe so pause/resume can be asserted.
+const { hubSubscribeSpy, hubUnsub } = vi.hoisted(() => ({ hubSubscribeSpy: vi.fn(), hubUnsub: vi.fn() }))
+vi.mock('~/connections/dataHub', () => ({
+  hubSubscribe: (...args: unknown[]) => {
+    hubSubscribeSpy(...args)
+    return hubUnsub
+  },
+  hubHistory: vi.fn(async () => [])
 }))
 
 // The bridge also registers with the inter-widget routing hub; stub it so these
@@ -30,6 +61,8 @@ function makeBridge() {
   const cb = {
     onContextMenu: vi.fn(),
     onDblClick: vi.fn(),
+    onFocus: vi.fn(),
+    onShortcutKey: vi.fn(),
     onLog: vi.fn(),
     onEmbed: vi.fn()
   }
@@ -47,6 +80,7 @@ function makeBridge() {
 describe('useWidgetBridge', () => {
   let h: ReturnType<typeof makeBridge>
   beforeEach(() => {
+    widgetStates.clear()
     h = makeBridge()
   })
 
@@ -93,6 +127,12 @@ describe('useWidgetBridge', () => {
   it('forwards dblclick and log/error', () => {
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'dblclick' }))
     expect(h.cb.onDblClick).toHaveBeenCalled()
+
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'focus' }))
+    expect(h.cb.onFocus).toHaveBeenCalled()
+
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'keydown', key: 'l', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }))
+    expect(h.cb.onShortcutKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'l' }))
 
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'log', level: 'warn', message: 'hi' }))
     expect(h.cb.onLog).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: 'hi' }))
@@ -154,6 +194,138 @@ describe('useWidgetBridge', () => {
       expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 3, result: expect.any(Object) }),
       '*'
     ))
+  })
+
+  it('forwards local camera embeds through the camera embed method', async () => {
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 33,
+      method: 'camera',
+      params: { title: 'User camera', facingMode: 'user' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'camera',
+      provider: 'device',
+      url: 'device:camera',
+      title: 'User camera',
+      facingMode: 'user'
+    })))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 33, result: expect.any(Object) }),
+      '*'
+    ))
+  })
+
+  it('marks web embeds as blocked when the server preflight detects frame policy', async () => {
+    const g = globalThis as Record<string, unknown>
+    const previousWindow = g.window
+    const previousFetch = g.fetch
+    g.window = {}
+    g.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        finalUrl: 'https://www.forexfactory.com/',
+        embeddable: false,
+        block: {
+          reason: 'frame-ancestors',
+          message: 'This site blocks browser embeds with its Content Security Policy.',
+          header: 'content-security-policy',
+          headerValue: "frame-ancestors 'self'"
+        }
+      })
+    }))
+    try {
+      h.bridge.onMessage(h.evt({
+        __nexow: true,
+        type: 'embed:request',
+        reqId: 4,
+        method: 'web',
+        params: { url: 'https://www.forexfactory.com/', title: 'Forex Factory Calendar' }
+      }))
+
+      await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+        provider: 'web',
+        blocked: expect.objectContaining({ reason: 'frame-ancestors' })
+      })))
+      expect(g.fetch).toHaveBeenCalledWith('/api/embeds/web/check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://www.forexfactory.com/' })
+      })
+    } finally {
+      if (previousWindow === undefined) delete g.window
+      else g.window = previousWindow
+      if (previousFetch === undefined) delete g.fetch
+      else g.fetch = previousFetch
+    }
+  })
+
+  it('keeps rendering a browser iframe when web preflight is not available', async () => {
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 5,
+      method: 'web',
+      params: { url: 'https://example.com/', title: 'Example' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      provider: 'web',
+      url: 'https://example.com/'
+    })))
+    expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.not.objectContaining({
+      blocked: expect.anything()
+    }))
+  })
+  describe('data pause/resume (off-screen freeze)', () => {
+    beforeEach(() => {
+      hubSubscribeSpy.mockClear()
+      hubUnsub.mockClear()
+    })
+
+    const subscribe = (subId = 1) =>
+      h.bridge.onMessage(h.evt({ __nexow: true, type: 'data:subscribe', subId, params: { symbol: 'BTCUSDT', interval: '1h' } }))
+
+    it('opens one hub subscription per subscribe and tears it down on pause', () => {
+      subscribe(1)
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
+      h.bridge.pauseData()
+      expect(hubUnsub).toHaveBeenCalledTimes(1)
+    })
+
+    it('re-subscribes and signals the widget (data:resume) on resume', () => {
+      subscribe(1)
+      h.bridge.pauseData()
+      hubSubscribeSpy.mockClear()
+
+      h.bridge.resumeData()
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1) // re-opened
+      expect(h.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ __nexow: true, type: 'data:resume' }),
+        '*'
+      )
+    })
+
+    it('does not open an upstream for a subscribe that arrives while paused', () => {
+      h.bridge.pauseData()
+      subscribe(1)
+      expect(hubSubscribeSpy).not.toHaveBeenCalled()
+
+      h.bridge.resumeData()
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('a double pause/resume is idempotent', () => {
+      subscribe(1)
+      h.bridge.pauseData()
+      h.bridge.pauseData()
+      expect(hubUnsub).toHaveBeenCalledTimes(1)
+      h.bridge.resumeData()
+      h.bridge.resumeData()
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(2) // initial + one re-open
+    })
   })
 
   it('postTheme pushes the current theme to the live iframe as a theme:update', () => {

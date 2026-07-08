@@ -1,4 +1,4 @@
-// Request-shape guards for the AI codegen + connector proxy routes.
+// Request-shape guards for the AI codegen + connection proxy routes.
 //
 // These routes are unauthenticated today (real session auth is the deferred phase
 // two), so the cheapest, highest-value protection against the operator's Anthropic
@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connector' | 'community'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed'
 
 export interface RateRule {
   limit: number
@@ -16,27 +16,43 @@ export interface RateRule {
 }
 
 /** Default per-IP request budgets. Codegen is the expensive (Opus, 64k-token)
- *  path, so it gets a tighter budget than the connector proxies. Auto-naming
+ *  path, so it gets a tighter budget than the connection proxies. Auto-naming
  *  (title) is its own scope on a looser budget so it doesn't share — and halve —
- *  the codegen budget (every generation also fires one title call). The middleware
- *  allows env overrides (NEXOW_CODEGEN_RPM / NEXOW_TITLE_RPM / NEXOW_CONNECTOR_RPM). */
+ *  the codegen budget (every generation also fires one title call). Every scope's
+ *  limit is overridable via a NEXOW_<SCOPE>_RPM env var (see .env.example). */
 export const RATE_RULES: Record<GuardScope, RateRule> = {
   codegen: { limit: 20, windowMs: 60_000 },
   title: { limit: 40, windowMs: 60_000 },
-  connector: { limit: 120, windowMs: 60_000 },
+  connection: { limit: 120, windowMs: 60_000 },
   // Community submissions (bug reports) are user-initiated and infrequent; a
   // tight budget keeps the endpoint from being a spam funnel into our store.
-  community: { limit: 10, windowMs: 60_000 }
+  community: { limit: 10, windowMs: 60_000 },
+  // Auth routes (email-existence lookup) are an enumeration oracle by design —
+  // the email-first sign-in UX needs them — so keep the per-IP budget tight.
+  auth: { limit: 30, windowMs: 60_000 },
+  // Manual bot runs (dry-runs from the editor + one-off runs). Each does a keyless
+  // data fetch, so it's connection-like — a moderate budget. (The bot CODEGEN route
+  // maps to the codegen scope, not this one.)
+  bot: { limit: 60, windowMs: 60_000 },
+  // Web embed checks/previews perform server-side egress to arbitrary public HTTPS
+  // pages. Keep them separate from connector BYOK budgets.
+  embed: { limit: 60, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
  *  prompt + previous code (+ for links, two widget sources), so they get more
- *  headroom; title and connector bodies are tiny (a prompt / keys + path + query). */
+ *  headroom; title and connection bodies are tiny (a prompt / keys + path + query). */
 export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   codegen: 512 * 1024,
   title: 32 * 1024,
-  connector: 32 * 1024,
-  community: 32 * 1024
+  connection: 32 * 1024,
+  community: 32 * 1024,
+  // Auth bodies carry just an email — keep the cap small.
+  auth: 4 * 1024,
+  // A run body is an id + optional inline spec — small.
+  bot: 32 * 1024,
+  // A web embed body carries only the target URL.
+  embed: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -68,8 +84,15 @@ export function guardScope(path: string): GuardScope | null {
   const p = path.split('?')[0] ?? path
   if (p.startsWith('/api/widgets/title')) return 'title'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
-  if (p.startsWith('/api/connectors/')) return 'connector'
+  // Bot codegen spends the operator key, so it shares the codegen scope (and its
+  // platform-mode off-switch); the run path is its own lighter scope. Match the
+  // specific generate prefix first, like title-before-widgets above.
+  if (p.startsWith('/api/bots/generate')) return 'codegen'
+  if (p.startsWith('/api/bots/')) return 'bot'
+  if (p.startsWith('/api/embeds/')) return 'embed'
+  if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
+  if (p.startsWith('/api/auth/')) return 'auth'
   return null
 }
 

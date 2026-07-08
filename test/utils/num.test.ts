@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { num, numOr } from '~/utils/num'
-import { toCandle } from '~/connectors/candles'
+import { toCandle } from '~/connections/candles'
 
 describe('num / numOr', () => {
   it('returns a finite number or undefined', () => {

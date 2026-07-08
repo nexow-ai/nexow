@@ -2,10 +2,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   WIDGET_CONTRACT_PROMPT,
+  buildSimpleWebEmbedCode,
   buildGenerationPrompt,
   buildRepairPrompt,
-  lintWidgetCode
-} from '~/ai-codegen/widgetPrompt'
+  lintWidgetCode,
+  simpleWebEmbedRequest
+} from '~/codegen/widgetPrompt'
 import { widgetTheme } from '~/widgets/theme'
 
 const SEP = '\n\n---\n\n'
@@ -19,10 +21,35 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
   it('documents the host-rendered media embed API', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.media')
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.web')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.camera')
     expect(WIDGET_CONTRACT_PROMPT).toContain('Do not first try to parse/import a video from the page')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('own camera, webcam, device camera')
     expect(WIDGET_CONTRACT_PROMPT).toContain('ajoute cette page web')
     expect(WIDGET_CONTRACT_PROMPT).toContain('host error message as-is')
     expect(WIDGET_CONTRACT_PROMPT).toContain('do not hard-code or explain a fixed platform whitelist')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('Never render a black placeholder')
+  })
+
+  it('builds deterministic host-side web embeds for explicit web page requests', () => {
+    const req = simpleWebEmbedRequest('create a Forex Factory Calendar widget')
+    expect(req).toEqual({
+      url: 'https://www.forexfactory.com/calendar',
+      title: 'Forex Factory Calendar',
+      force: true
+    })
+    expect(buildSimpleWebEmbedCode(req!)).toContain('ctx.embed.web')
+    expect(buildSimpleWebEmbedCode(req!)).toContain('https://www.forexfactory.com/calendar')
+
+    expect(simpleWebEmbedRequest('embed https://www.netflix.com/')).toMatchObject({
+      url: 'https://www.netflix.com/',
+      title: 'netflix.com',
+      force: true
+    })
+    expect(simpleWebEmbedRequest('embed https://example.com/dashboard')).toMatchObject({
+      url: 'https://example.com/dashboard',
+      title: 'example.com',
+      force: true
+    })
   })
 })
 
@@ -189,6 +216,22 @@ describe('lintWidgetCode', () => {
     expect(lintWidgetCode('export function render(ctx){}', providers)).toEqual([])
     expect(lintWidgetCode('export const render = (ctx) => {}', providers)).toEqual([])
     expect(lintWidgetCode('const render = (ctx) => {}; export { render }', providers)).toEqual([])
+  })
+
+  it('flags prose that would be imported as widget JavaScript', () => {
+    const issues = lintWidgetCode([
+      "I don't have enough account context.",
+      'export async function render(ctx) { ctx.mount.textContent = "OANDA Instruments" }'
+    ].join('\n'), providers)
+
+    expect(issues.some((i) => i.includes('not valid JavaScript'))).toBe(true)
+    expect(issues.some((i) => i.includes("identifier 'don'"))).toBe(true)
+  })
+
+  it('flags invalid JavaScript inside an exported render function', () => {
+    const issues = lintWidgetCode("export async function render(ctx) { ctx.mount.textContent = 'We don't'; }", providers)
+
+    expect(issues.some((i) => i.includes('not valid JavaScript'))).toBe(true)
   })
 })
 

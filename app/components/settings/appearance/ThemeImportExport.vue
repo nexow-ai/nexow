@@ -130,7 +130,7 @@ function countInvalid(parsed: any): number {
     @click="openExport()"
   />
 
-  <UModal v-model:open="ioOpen" :title="$t('settings.appearance.importExportTheme')">
+  <UiModal v-model:open="ioOpen" :title="$t('settings.appearance.importExportTheme')">
     <template #body>
       <div class="flex flex-col gap-2">
         <UInput
@@ -195,5 +195,5 @@ function countInvalid(parsed: any): number {
         </div>
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

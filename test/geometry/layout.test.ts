@@ -2,6 +2,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   cascadeResize,
+  cascadeResizeEdge,
+  computeFlowLayout,
   dropGeometry,
   findFreeSlot,
   nextSlotGeometry,
@@ -12,6 +14,7 @@ import {
   toPxRects,
   DEFAULT_PX,
   MIN_PX,
+  type FlowItem,
   type PxRect
 } from '~/utils/dashboard/layout'
 
@@ -213,6 +216,28 @@ describe('cascadeResize', () => {
     expect(cascadeResize([pr('A', 0, 0, 200, 200)], 'missing', 300, 300, screen)).toBeNull()
   })
 
+  it('overlaps a pushed neighbour by the merge amount so their borders meet seamlessly', () => {
+    // B is wide enough to shrink (not displace) so its far edge stays fixed.
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 200, 0, 400, 200)]
+    const out = cascadeResize(rects, 'A', 300, 200, screen, 1)!
+    expect(out).not.toBeNull()
+    const a = out.get('A')!
+    const b = out.get('B')!
+    // B's left edge sits 1px inside A's right edge (merged 1px seam), never a gap.
+    expect(b.x).toBeCloseTo(a.x + a.w - 1)
+    // B's far (right) edge stays fixed at its original 600.
+    expect(b.x + b.w).toBeCloseTo(600)
+  })
+
+  it('with merge=0 keeps exact adjacency (default, unchanged behaviour)', () => {
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 200, 0, 400, 200)]
+    const out = cascadeResize(rects, 'A', 300, 200, screen)!
+    const a = out.get('A')!
+    const b = out.get('B')!
+    expect(b.x).toBeCloseTo(a.x + a.w)
+    expect(b.x + b.w).toBeCloseTo(600)
+  })
+
   it('never produces overlaps across a denser layout', () => {
     const rects = [
       pr('A', 0, 0, 200, 200),
@@ -222,5 +247,163 @@ describe('cascadeResize', () => {
     ]
     const out = cascadeResize(rects, 'A', 360, 360, screen)
     if (out) expectNoOverlaps(out)
+  })
+
+  // Adjacent boxes are stored overlapping by the 1px border-merge seam (the drag
+  // magnet snaps a neighbour's edge 1px inside its pusher). That seam must not be
+  // mistaken for sharing the perpendicular axis, or a perpendicular resize drags
+  // the neighbour into the wrong cascade and violently collapses it.
+  describe('border-merge seam does not cross-contaminate the perpendicular axis', () => {
+    it('a purely VERTICAL resize leaves a merged ROW-mate untouched', () => {
+      // A and B share a row; B sits 1px inside A's right edge (merged seam).
+      const rects = [pr('A', 0, 0, 200, 200), pr('B', 199, 0, 200, 200)]
+      const out = cascadeResize(rects, 'A', 200, 400, screen, 1)!
+      expect(out).not.toBeNull()
+      expect(out.get('A')!.h).toBeCloseTo(400) // A grew down
+      expect(out.get('B')).toEqual(rects[1]) // B completely unchanged
+    })
+
+    it('a purely HORIZONTAL resize leaves a merged COLUMN-mate untouched', () => {
+      // C and D share a column; D sits 1px inside C's bottom edge (merged seam).
+      const rects = [pr('C', 0, 0, 200, 200), pr('D', 0, 199, 200, 200)]
+      const out = cascadeResize(rects, 'C', 400, 200, screen, 1)!
+      expect(out).not.toBeNull()
+      expect(out.get('C')!.w).toBeCloseTo(400) // C grew right
+      expect(out.get('D')).toEqual(rects[1]) // D completely unchanged
+    })
+
+    it('still cascades a genuine same-axis merged neighbour, without touching its cross-axis', () => {
+      // Column-mates: a vertical resize SHOULD push D down and shrink it, but must
+      // keep D's x/width intact (the horizontal pass must not catch the seam).
+      const rects = [pr('C', 0, 0, 200, 200), pr('D', 0, 199, 200, 200)]
+      const out = cascadeResize(rects, 'C', 200, 300, screen, 1)!
+      expect(out).not.toBeNull()
+      expect(out.get('C')!.h).toBeCloseTo(300) // C grew by ~100
+      const d = out.get('D')!
+      expect(d.x).toBeCloseTo(0) // x preserved (not dragged sideways)
+      expect(d.w).toBeCloseTo(200) // width preserved
+      expect(d.y).toBeGreaterThan(199) // pushed down
+      expect(d.h).toBeGreaterThanOrEqual(MIN_PX.h) // shrunk but not below minimum
+      // Only the intentional 1px border-merge seam remains between C and D.
+      expect(d.y).toBeCloseTo(out.get('C')!.y + out.get('C')!.h - 1)
+    })
+  })
+})
+
+describe('cascadeResizeEdge', () => {
+  const screen = { w: 1000, h: 800 }
+
+  it('with no flipped axes behaves exactly like cascadeResize', () => {
+    const rects = [pr('A', 0, 0, 200, 200), pr('B', 200, 0, 400, 200)]
+    const edge = cascadeResizeEdge(rects, 'A', 300, 200, screen, { merge: 1 })!
+    const base = cascadeResize(rects, 'A', 300, 200, screen, 1)!
+    expect(edge.get('A')).toEqual(base.get('A'))
+    expect(edge.get('B')).toEqual(base.get('B'))
+  })
+
+  it('grows A leftward (right edge fixed) and pushes a left-neighbour left', () => {
+    // A on the right (x=400,w=200 → right=600). B is A's left neighbour (x=0,w=400
+    // → touches A at 400). Grow A to width 300 from the LEFT edge: A.left → 300,
+    // right stays 600; B is shrunk on the left with a 1px merged seam.
+    const rects = [pr('A', 400, 0, 200, 200), pr('B', 0, 0, 400, 200)]
+    const out = cascadeResizeEdge(rects, 'A', 300, 200, screen, { fromLeft: true, merge: 1 })!
+    const a = out.get('A')!
+    const b = out.get('B')!
+    expect(a.x + a.w).toBeCloseTo(600) // right edge fixed
+    expect(a.w).toBeCloseTo(300)
+    expect(a.x).toBeCloseTo(300)
+    expect(b.x).toBeCloseTo(0) // B's left edge fixed
+    expect(b.x + b.w).toBeCloseTo(a.x + 1) // B's right merges 1px into A's left
+  })
+
+  it('grows A upward (bottom edge fixed) and pushes a top-neighbour up', () => {
+    const rects = [pr('A', 0, 400, 200, 200), pr('B', 0, 0, 200, 400)]
+    const out = cascadeResizeEdge(rects, 'A', 200, 300, screen, { fromTop: true, merge: 1 })!
+    const a = out.get('A')!
+    const b = out.get('B')!
+    expect(a.y + a.h).toBeCloseTo(600) // bottom edge fixed
+    expect(a.h).toBeCloseTo(300)
+    expect(a.y).toBeCloseTo(300)
+    expect(b.y).toBeCloseTo(0) // B's top edge fixed
+    expect(b.y + b.h).toBeCloseTo(a.y + 1) // 1px merged seam
+  })
+})
+
+describe('computeFlowLayout', () => {
+  const fi = (id: string, fx: number, fy: number, fw: number, fh: number): FlowItem => ({ id, fx, fy, fw, fh })
+
+  it('returns nothing for empty input, a zero canvas, or a disabled (0) minimum', () => {
+    expect(computeFlowLayout([], 800, 240).rects.size).toBe(0)
+    expect(computeFlowLayout([fi('A', 0, 0, 0.5, 0.5)], 0, 240).rects.size).toBe(0)
+    expect(computeFlowLayout([fi('A', 0, 0, 0.5, 0.5)], 800, 0).rects.size).toBe(0)
+  })
+
+  it('floors every box to the minimum width', () => {
+    // Four quarter-width widgets on a 600px canvas would be 150px each (< 240).
+    const items = [fi('A', 0, 0, 0.25, 0.5), fi('B', 0.25, 0, 0.25, 0.5), fi('C', 0.5, 0, 0.25, 0.5), fi('D', 0.75, 0, 0.25, 0.5)]
+    const { rects } = computeFlowLayout(items, 600, 240, { gap: 0 })
+    for (const r of rects.values()) expect(r.w).toBeGreaterThanOrEqual(240 - 0.01)
+  })
+
+  it('stacks one box per row and fills the width when the canvas is narrower than the minimum', () => {
+    const items = [fi('A', 0, 0, 0.5, 0.4), fi('B', 0.5, 0, 0.5, 0.4)]
+    const { rects, height } = computeFlowLayout(items, 200, 240, { gap: 10 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    // Each box is alone on its row, filling the (sub-minimum) canvas width.
+    expect(a.w).toBeCloseTo(200)
+    expect(b.w).toBeCloseTo(200)
+    expect(a.x).toBe(0)
+    expect(b.x).toBe(0)
+    expect(b.y).toBeGreaterThan(a.y) // B wrapped below A
+    expect(height).toBeCloseTo(a.h + 10 + b.h)
+  })
+
+  it('keeps several boxes on one row when they fit, growing them to fill it', () => {
+    // 0.3-wide boxes have room to share a row (0.5 + 0.5 would leave none for the gap).
+    const items = [fi('A', 0, 0, 0.3, 0.4), fi('B', 0.3, 0, 0.3, 0.4)]
+    const { rects } = computeFlowLayout(items, 900, 240, { gap: 12 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    expect(a.y).toBe(b.y) // same row
+    expect(a.x).toBe(0)
+    expect(b.x).toBeCloseTo(a.w + 12) // laid left→right with the gap
+    expect(a.w + b.w + 12).toBeCloseTo(900) // the row fills the canvas
+  })
+
+  it('keeps relative sizing: a wider box stays wider than its row-mate', () => {
+    const items = [fi('A', 0, 0, 0.6, 0.4), fi('B', 0.6, 0, 0.3, 0.4)]
+    const { rects } = computeFlowLayout(items, 900, 240, { gap: 12 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    expect(a.y).toBe(b.y)
+    expect(a.w).toBeGreaterThan(b.w)
+  })
+
+  it('orders boxes in reading order (top→bottom, then left→right) regardless of input order', () => {
+    // Provided out of order; expected reading order is TL, TR, BL.
+    const items = [
+      fi('BL', 0, 0.6, 0.4, 0.4),
+      fi('TR', 0.5, 0, 0.4, 0.4),
+      fi('TL', 0, 0, 0.4, 0.4)
+    ]
+    const { rects } = computeFlowLayout(items, 620, 240, { gap: 10 })
+    const tl = rects.get('TL')!
+    const tr = rects.get('TR')!
+    const bl = rects.get('BL')!
+    expect(tl.y).toBe(tr.y) // TL and TR share the top row
+    expect(tl.x).toBeLessThan(tr.x) // TL left of TR
+    expect(bl.y).toBeGreaterThan(tl.y) // BL wrapped to a lower row
+  })
+
+  it('stretches boxes in a row to the tallest natural height', () => {
+    // 0.3-wide so they share a row; A is taller (0.6) than B (0.3).
+    const items = [fi('A', 0, 0, 0.3, 0.6), fi('B', 0.3, 0, 0.3, 0.3)]
+    const { rects } = computeFlowLayout(items, 900, 240, { gap: 12, canvasH: 1000 })
+    const a = rects.get('A')!
+    const b = rects.get('B')!
+    expect(a.y).toBe(b.y) // same row
+    expect(a.h).toBe(b.h) // stretched to equal row height
+    expect(a.h).toBeCloseTo(600) // the taller box (0.6 × 1000) sets it
   })
 })

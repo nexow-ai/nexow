@@ -15,7 +15,7 @@ import {
   mapTradeStationBars,
   tradestationOrderRequest,
   mapTradeStationOrder
-} from '~/connectors/providers/tradestation'
+} from '~/connections/providers/tradestation'
 
 describe('tradestationSymbol', () => {
   it('uppercases and trims, keeping the symbol whole', () => {

@@ -1,17 +1,28 @@
 <script setup lang="ts">
 // The header's sidebar panel toggles (Connectors / Library / Account / Community /
 // Settings), moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
-// the five buttons merge into a single trigger + popover; the trigger carries an active dot when any
-// panel is open. Selecting a panel from the popover toggles it and closes the
-// popover (a panel toggle also resizes the app column).
-const { connectorsOpen } = useConnectorsPanel()
+// the visible buttons merge into a single trigger + popover; the trigger carries an
+// active dot when any panel is open. Each button can be hidden/shown from the strip's
+// right-click menu (all shown by default). Selecting a panel from the popover toggles
+// it and closes the popover (a panel toggle resizes the app column, header included,
+// unless overlay mode floats the panels over the canvas instead).
+import type { ContextMenuItem } from '@nuxt/ui'
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+
+const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
+const { botsOpen } = useBotsPanel()
+const { agentsOpen } = useAgentsPanel()
+const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
+const auth = useAuth()
 const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
 
+const { isVisible, toggle, visiblePanels } = usePanels()
+const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 interface PanelDesc {
@@ -23,50 +34,128 @@ interface PanelDesc {
   toggle: () => void
 }
 
-const panels = computed<PanelDesc[]>(() => [
-  {
-    id: 'connectors',
-    icon: 'i-lucide-plug',
-    label: t('header.connectors'),
-    kbds: kbdsFor('toggle-connectors'),
-    isOpen: () => connectorsOpen.value,
-    toggle: () => { connectorsOpen.value = !connectorsOpen.value }
-  },
-  {
-    id: 'library',
-    icon: 'i-lucide-library',
-    label: t('header.library'),
-    kbds: kbdsFor('toggle-library'),
-    isOpen: () => libraryOpen.value,
-    toggle: () => { libraryOpen.value = !libraryOpen.value }
-  },
-  {
-    id: 'account',
-    icon: 'i-lucide-circle-user',
-    label: t('header.account'),
-    kbds: kbdsFor('toggle-account'),
-    isOpen: () => accountOpen.value,
-    toggle: () => { accountOpen.value = !accountOpen.value }
-  },
-  {
-    id: 'community',
-    icon: 'i-lucide-users',
-    label: t('header.community'),
-    kbds: kbdsFor('toggle-community'),
-    isOpen: () => communityOpen.value,
-    toggle: () => { communityOpen.value = !communityOpen.value }
-  },
-  {
-    id: 'settings',
-    icon: 'i-lucide-settings',
-    label: t('header.settings'),
-    kbds: kbdsFor('toggle-settings'),
-    isOpen: () => settingsOpen.value,
-    toggle: () => { settingsOpen.value = !settingsOpen.value }
+function panelButton(id: string): PanelDesc | null {
+  switch (id) {
+    case 'connectors':
+      return {
+        id,
+        icon: 'i-lucide-plug',
+        label: t('header.connectors'),
+        kbds: kbdsFor('toggle-connectors'),
+        isOpen: () => connectionsOpen.value,
+        toggle: () => { connectionsOpen.value = !connectionsOpen.value }
+      }
+    case 'library':
+      return {
+        id,
+        icon: 'i-lucide-box',
+        label: t('header.library'),
+        kbds: kbdsFor('toggle-library'),
+        isOpen: () => libraryOpen.value,
+        toggle: () => { libraryOpen.value = !libraryOpen.value }
+      }
+    case 'bots':
+      return {
+        id,
+        icon: 'i-lucide-bot',
+        label: t('header.bots'),
+        kbds: kbdsFor('toggle-bots'),
+        isOpen: () => botsOpen.value,
+        toggle: () => { botsOpen.value = !botsOpen.value }
+      }
+    case 'agents':
+      return {
+        id,
+        icon: 'i-lucide-orbit',
+        label: t('header.agents'),
+        kbds: kbdsFor('toggle-agents'),
+        isOpen: () => agentsOpen.value,
+        toggle: () => { agentsOpen.value = !agentsOpen.value }
+      }
+    case 'copilot':
+      return {
+        id,
+        icon: COPILOT_ICON,
+        label: t('header.copilot'),
+        kbds: kbdsFor('toggle-copilot'),
+        isOpen: () => copilotOpen.value,
+        toggle: () => { copilotOpen.value = !copilotOpen.value }
+      }
+    case 'account':
+      return {
+        id,
+        icon: 'i-lucide-circle-user',
+        label: t('header.account'),
+        kbds: kbdsFor('toggle-account'),
+        isOpen: () => accountOpen.value,
+        toggle: () => { accountOpen.value = !accountOpen.value }
+      }
+    case 'community':
+      return {
+        id,
+        icon: 'i-lucide-users',
+        label: t('header.community'),
+        kbds: kbdsFor('toggle-community'),
+        isOpen: () => communityOpen.value,
+        toggle: () => { communityOpen.value = !communityOpen.value }
+      }
+    case 'settings':
+      return {
+        id,
+        icon: 'i-lucide-settings',
+        label: t('header.settings'),
+        kbds: kbdsFor('toggle-settings'),
+        isOpen: () => settingsOpen.value,
+        toggle: () => { settingsOpen.value = !settingsOpen.value }
+      }
   }
-])
+  return null
+}
+
+const panels = computed(() =>
+  visiblePanels.value
+    .map(a => panelButton(a.id))
+    .filter((p): p is PanelDesc => p !== null)
+)
+
+// Every panel toggle, including hidden ones — used by the empty-state popover.
+const allPanels = computed(() =>
+  PANEL_ACTIONS
+    .map(a => panelButton(a.id))
+    .filter((p): p is PanelDesc => p !== null)
+)
+
+const panelsEmpty = computed(() => panels.value.length === 0)
 
 const anyOpen = computed(() => panels.value.some(p => p.isOpen()))
+
+// Merge into a single popover only when collapsed AND ≥2 buttons (a 1-item popover
+// would save no width). 0/1 buttons keep their inline look.
+const merged = computed(() => sidebarCollapsed.value && panels.value.length >= 2)
+
+// Right-click menu: a checkbox per button that hides or shows it.
+const {
+  open: panelsMenuOpen,
+  x: panelsMenuX,
+  y: panelsMenuY,
+  show: showPanelsMenu,
+  close: closePanelsMenu
+} = useScopedOverlayContextMenu('header-panels')
+
+const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
+  PANEL_ACTIONS.map(a => ({
+    label: t(`header.${a.labelKey}`),
+    icon: a.icon,
+    type: 'checkbox' as const,
+    checked: isVisible(a.id),
+    onSelect: () => toggle(a.id)
+  })),
+  behaviorItems.value
+])
+
+function onPanelsContextMenu(e: MouseEvent) {
+  showPanelsMenu(e.clientX, e.clientY)
+}
 
 // Popover open state drives the interaction lock so a resize can't un-merge the
 // anchor while its popover is open.
@@ -86,9 +175,14 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 </script>
 
 <template>
-  <div ref="rootEl" class="flex shrink-0 items-center gap-1">
+  <div
+    ref="rootEl"
+    class="flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
+    :class="panelsEmpty ? '' : 'px-1.5'"
+    @contextmenu.capture.prevent.stop="onPanelsContextMenu"
+  >
     <!-- Merged: one trigger (active dot when any panel is open) + popover. -->
-    <UPopover v-if="sidebarCollapsed" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
+    <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
       <div class="relative">
         <UButton
           icon="i-lucide-panel-right"
@@ -117,7 +211,14 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
               : 'text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <UIcon :name="p.icon" class="size-4 shrink-0" />
+            <div class="relative shrink-0">
+              <UIcon :name="p.icon" class="size-4" />
+              <span
+                v-if="p.id === 'account'"
+                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
+                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+              />
+            </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
@@ -127,20 +228,79 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </template>
     </UPopover>
 
-    <!-- Inline: the five panel toggles. -->
-    <template v-else>
+    <!-- Inline: the visible panel toggles. -->
+    <template v-else-if="panels.length">
       <UTooltip v-for="p in panels" :key="p.id" :text="p.label" :kbds="p.kbds">
-        <UButton
-          :icon="p.icon"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          square
-          :aria-label="p.label"
-          :class="p.isOpen() ? 'bg-elevated' : ''"
-          @click="p.toggle()"
-        />
+        <div class="relative">
+          <UButton
+            :icon="p.icon"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            square
+            :aria-label="p.label"
+            :class="p.isOpen() ? 'bg-elevated' : ''"
+            @click="p.toggle()"
+          />
+          <span
+            v-if="p.id === 'account'"
+            class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
+            :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+          />
+        </div>
       </UTooltip>
     </template>
+
+    <!-- Every button hidden: popover lists all panels (click), right-click toggles
+         visibility via the root handler above. -->
+    <UPopover v-else v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
+      <UButton
+        icon="i-lucide-panel-right"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        square
+        class="opacity-40"
+        :aria-label="$t('header.panelButtons.empty')"
+        :class="popoverOpen ? 'bg-elevated' : ''"
+      />
+
+      <template #content>
+        <div class="flex w-52 flex-col p-1">
+          <button
+            v-for="p in allPanels"
+            :key="p.id"
+            type="button"
+            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+            :class="p.isOpen()
+              ? 'bg-elevated text-highlighted'
+              : 'text-default hover:bg-elevated'"
+            @click="selectPanel(p)"
+          >
+            <div class="relative shrink-0">
+              <UIcon :name="p.icon" class="size-4" />
+              <span
+                v-if="p.id === 'account'"
+                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
+                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+              />
+            </div>
+            <span class="flex-1 truncate">{{ p.label }}</span>
+            <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
+              <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
+            </span>
+          </button>
+        </div>
+      </template>
+    </UPopover>
+
+    <!-- Panel button show/hide menu -->
+    <UiContextMenu
+      :open="panelsMenuOpen"
+      :x="panelsMenuX"
+      :y="panelsMenuY"
+      :items="panelsMenuItems"
+      @close="closePanelsMenu"
+    />
   </div>
 </template>

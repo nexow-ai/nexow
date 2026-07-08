@@ -2,6 +2,82 @@
   "community": {
     "title": "Community",
     "close": "Close community",
-    "comingSoon": "Community coming soon."
+    "live": "Live",
+    "tabs": {
+      "discover": "Discover",
+      "following": "Following",
+      "people": "People",
+      "marketplace": "Marketplace"
+    },
+    "feed": {
+      "emptyDiscover": "No posts yet. Be the first to share something.",
+      "emptyFollowing": "Posts from people you follow will show up here.",
+      "emptyMarketplace": "No shared widgets yet. Attach a widget to a post to share one.",
+      "end": "You're all caught up."
+    },
+    "time": {
+      "now": "now"
+    },
+    "post": {
+      "unnamed": "Nexow user",
+      "likes": "Likes",
+      "comments": "Comments"
+    },
+    "compose": {
+      "placeholder": "Share something with the community…",
+      "addMedia": "Add media",
+      "attachWidget": "Attach a widget",
+      "removeWidget": "Remove widget",
+      "noWidgets": "No saved widgets yet.",
+      "post": "Post",
+      "errors": {
+        "empty": "Write something, add media, or attach a widget first.",
+        "unsupported": "Only image and video files are supported.",
+        "failed": "Could not publish your post.",
+        "notSignedIn": "Sign in to post."
+      }
+    },
+    "artifact": {
+      "widget": "Widget",
+      "versions": "{n} versions",
+      "add": "Add",
+      "addedShort": "Added",
+      "added": "Widget saved to your library.",
+      "addFailed": "Could not add the widget."
+    },
+    "actions": {
+      "like": "Like",
+      "unlike": "Unlike",
+      "follow": "Follow",
+      "following": "Following",
+      "likeFailed": "Could not update like.",
+      "followFailed": "Could not update follow."
+    },
+    "comments": {
+      "placeholder": "Write a comment…",
+      "add": "Add comment",
+      "delete": "Delete comment",
+      "empty": "No comments yet.",
+      "errors": {
+        "failed": "Could not post your comment.",
+        "notSignedIn": "Sign in to comment."
+      }
+    },
+    "people": {
+      "searchPlaceholder": "Search people by name or {'@'}handle",
+      "hint": "Search for people to follow.",
+      "empty": "No people found.",
+      "followFailed": "Could not update follow."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "empty": "No notifications yet.",
+      "markAllRead": "Mark all read",
+      "actions": {
+        "like": "liked your post",
+        "comment": "commented on your post",
+        "follow": "followed you"
+      }
+    }
   }
 }

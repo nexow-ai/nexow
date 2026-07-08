@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.5.0",
+  "version": "0.5.0-dev.1",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -10,6 +10,7 @@
     "@codemirror/view": "^6.43.1",
     "@nuxt/ui": "^4.8.2",
     "@nuxtjs/i18n": "^10.4.0",
+    "@nuxtjs/supabase": "^2.0.9",
     "codemirror": "^6.0.2",
     "idb": "^8.0.3",
     "marked": "^18.0.5",
@@ -22,7 +23,7 @@
   },
   "private": true,
   "scripts": {
-    "build": "nuxt cleanup && rm -rf .wrangler && nuxt build --preset cloudflare_module",
+    "build": "NODE_OPTIONS='--max-old-space-size=4096' nuxt cleanup && rm -rf .wrangler && nuxt build --preset cloudflare_module",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",

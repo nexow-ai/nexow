@@ -2,10 +2,63 @@
 const PANEL_TOGGLES = new Set([
   'toggle-connectors',
   'toggle-library',
+  'toggle-bots',
+  'toggle-agents',
+  'toggle-copilot',
   'toggle-account',
   'toggle-community',
   'toggle-settings'
 ])
+
+// Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
+// inside the iframe document, so parent keydown listeners never see them).
+const WIDGET_SHORTCUT_IDS = [
+  'toggle-edit',
+  'toggle-widget-lock',
+  'toggle-maximize',
+  'toggle-header',
+  'remove-widget'
+] as const
+
+const WIDGET_SHORTCUT_ACTIONS: Record<(typeof WIDGET_SHORTCUT_IDS)[number], import('~/composables/widgets/useWidgetFocus').WidgetAction> = {
+  'toggle-edit': 'toggle-edit',
+  'toggle-widget-lock': 'toggle-lock',
+  'toggle-maximize': 'toggle-maximize',
+  'toggle-header': 'toggle-header',
+  'remove-widget': 'remove'
+}
+
+export type ForwardedShortcutKey = Pick<KeyboardEvent, 'key' | 'altKey' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'isComposing' | 'keyCode'>
+
+export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: string): boolean {
+  if (e.isComposing || e.keyCode === 229) return false
+
+  const { connectionsOpen } = useConnectionsPanel()
+  const { libraryOpen } = useWidgetLibrary()
+  const { botsOpen } = useBotsPanel()
+  const { agentsOpen } = useAgentsPanel()
+  const { copilotOpen } = useCopilotPanel()
+  const { accountOpen } = useAccount()
+  const { communityOpen } = useCommunity()
+  const { settingsOpen } = useSettings()
+  const { getCombo } = useShortcutConfig()
+  const { focusedWidgetId, dispatchAction } = useWidgetFocus()
+
+  const panelOpen =
+    connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+  if (panelOpen) return false
+
+  focusedWidgetId.value = widgetId
+
+  for (const id of WIDGET_SHORTCUT_IDS) {
+    const combo = getCombo(id)
+    if (combo && matchesEvent(combo, e as KeyboardEvent)) {
+      dispatchAction(WIDGET_SHORTCUT_ACTIONS[id])
+      return true
+    }
+  }
+  return false
+}
 
 export function useAppShortcuts() {
   const {
@@ -19,8 +72,11 @@ export function useAppShortcuts() {
     undo,
     redo
   } = useDashboards()
-  const { connectorsOpen } = useConnectorsPanel()
+  const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
+  const { botsOpen } = useBotsPanel()
+  const { agentsOpen } = useAgentsPanel()
+  const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
@@ -39,6 +95,7 @@ export function useAppShortcuts() {
     'toggle-lock': () => toggleLock(),
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
+    'toggle-widget-lock': () => dispatchAction('toggle-lock'),
     'toggle-maximize': () => dispatchAction('toggle-maximize'),
     'toggle-header': () => dispatchAction('toggle-header'),
     'remove-widget': () => dispatchAction('remove'),
@@ -52,8 +109,11 @@ export function useAppShortcuts() {
       const idx = activeIndex.value
       if (idx < dashboards.value.length - 1) goTo(idx + 1)
     },
-    'toggle-connectors': () => { connectorsOpen.value = !connectorsOpen.value },
+    'toggle-connectors': () => { connectionsOpen.value = !connectionsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
+    'toggle-bots': () => { botsOpen.value = !botsOpen.value },
+    'toggle-agents': () => { agentsOpen.value = !agentsOpen.value },
+    'toggle-copilot': () => { copilotOpen.value = !copilotOpen.value },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
@@ -92,7 +152,7 @@ export function useAppShortcuts() {
     // shortcut still closes/switches panels). Escape and digits are left for the
     // panel's own handling.
     const panelOpen =
-      connectorsOpen.value || libraryOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+      connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
 
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)

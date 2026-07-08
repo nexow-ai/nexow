@@ -97,7 +97,7 @@ async function onSubmit(_event: FormSubmitEvent<ReportState>) {
       </div>
     </div>
 
-    <UModal v-model:open="open" :title="$t('settings.general.report.modalTitle')" :description="$t('settings.general.report.modalDescription')">
+    <UiModal v-model:open="open" :title="$t('settings.general.report.modalTitle')" :description="$t('settings.general.report.modalDescription')">
       <template #body>
         <UForm ref="form" :state="state" :validate="validate" class="flex flex-col gap-3" @submit="onSubmit">
           <UFormField :label="$t('settings.general.report.fieldTitle')" name="title" required>
@@ -139,6 +139,6 @@ async function onSubmit(_event: FormSubmitEvent<ReportState>) {
           <UButton :label="$t('settings.general.report.submit')" icon="i-lucide-send" color="primary" size="sm" :loading="busy" @click="form?.submit()" />
         </div>
       </template>
-    </UModal>
+    </UiModal>
   </section>
 </template>

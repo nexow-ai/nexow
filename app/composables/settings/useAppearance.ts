@@ -18,6 +18,7 @@
 // Persistence mirrors useShortcutConfig.ts: useState + a module-level guard +
 // localStorage load on the client + a deep watch that writes back.
 
+import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } from '#imports'
 import { rampFromHex, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
 
 export const PALETTES = [
@@ -29,6 +30,12 @@ export type Palette = (typeof PALETTES)[number]
 export const NEUTRALS = ['slate', 'gray', 'zinc', 'neutral', 'stone'] as const
 export type Neutral = (typeof NEUTRALS)[number]
 export const DEFAULT_NEUTRAL: Neutral = 'zinc'
+export const DEFAULT_LIGHT_ACCENT: Palette = 'teal'
+export const DEFAULT_DARK_ACCENT: Palette = 'green'
+
+export function defaultAccentPalette(mode: 'light' | 'dark'): Palette {
+  return mode === 'light' ? DEFAULT_LIGHT_ACCENT : DEFAULT_DARK_ACCENT
+}
 
 export const RADII = {
   none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.6rem', xl: '1rem'
@@ -41,6 +48,16 @@ export const WIDGET_RADII = {
   none: '0rem', sm: '0.25rem', md: '0.5rem', lg: '0.75rem', xl: '1rem'
 } as const
 export type WidgetRadiusKey = keyof typeof WIDGET_RADII
+
+// Minimum widget width, in pixels: on a screen too narrow to keep every widget
+// this wide, the free canvas reflows into a wrapping flex layout (see
+// computeFlowLayout). `off` (0) disables the reflow entirely — widgets just scale
+// down as before. `md` (240) is a readable default that still fits two columns on
+// most tablets. Consumed in JS by the canvas layout, not as a CSS variable.
+export const MIN_WIDGET_WIDTHS = {
+  off: 0, sm: 180, md: 240, lg: 320
+} as const
+export type MinWidgetWidthKey = keyof typeof MIN_WIDGET_WIDTHS
 
 // Representative 500-shade hex per palette, used ONLY for the picker swatches —
 // Tailwind's --color-* vars aren't exposed as standalone CSS variables here, so
@@ -71,6 +88,34 @@ export type DensityKey = keyof typeof DENSITIES
 // (favicon.png), or no logo at all.
 export const LOGOS = { full: 'Full', short: 'Icon', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
+
+// Boot splash progress indicator: circular ring around the favicon, or a bar below it.
+export const SPLASH_LOADERS = { rounded: 'rounded', horizontal: 'horizontal' } as const
+export type SplashLoaderKey = keyof typeof SPLASH_LOADERS
+
+/** Nullable overrides for the boot splash in each mode; null falls back to the
+ *  built-in black-on-white / white-on-zinc defaults. */
+export interface SplashLoaderThemeColors { fill: string | null, bg: string | null }
+export const SPLASH_LOADER_COLOR_DEFAULTS = {
+  light: { fill: '#000000', bg: '#ffffff' },
+  dark: { fill: '#ffffff', bg: '#18181b' }
+} as const
+
+function defaultSplashLoaderColors(): { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } {
+  return { light: { fill: null, bg: null }, dark: { fill: null, bg: null } }
+}
+
+export function resolveSplashLoaderColors(
+  colors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } | undefined,
+  mode: 'light' | 'dark'
+): { fill: string, bg: string } {
+  const fallback = SPLASH_LOADER_COLOR_DEFAULTS[mode]
+  const picked = colors?.[mode]
+  return {
+    fill: picked?.fill ?? fallback.fill,
+    bg: picked?.bg ?? fallback.bg
+  }
+}
 
 // Font families are declared as `--font-*` theme tokens in main.css so @nuxt/fonts
 // detects and loads them; here we map a key to the var (with a system fallback).
@@ -122,9 +167,12 @@ export interface AppearancePrefs {
   themes: { light: ThemeDef, dark: ThemeDef }
   radius: RadiusKey
   widgetRadius: WidgetRadiusKey
+  minWidgetWidth: MinWidgetWidthKey
   density: DensityKey
   logo: LogoMode
   fonts: { sans: string, mono: string }
+  splashLoader: SplashLoaderKey
+  splashLoaderColors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors }
   activePreset: string | null
 }
 
@@ -136,9 +184,9 @@ export interface SavedTheme {
   prefs: AppearancePrefs
 }
 
-function defaultTheme(): ThemeDef {
+function defaultTheme(mode: 'light' | 'dark'): ThemeDef {
   return {
-    accent: { type: 'palette', name: 'indigo' },
+    accent: { type: 'palette', name: defaultAccentPalette(mode) },
     neutral: DEFAULT_NEUTRAL,
     neutralCustom: null,
     surfaces: { bg: null, elevated: null, border: null },
@@ -151,18 +199,21 @@ export function defaultAppearance(): AppearancePrefs {
   return {
     version: 1,
     mode: 'system',
-    themes: { light: defaultTheme(), dark: defaultTheme() },
+    themes: { light: defaultTheme('light'), dark: defaultTheme('dark') },
     radius: 'md',
     widgetRadius: 'lg',
+    minWidgetWidth: 'md',
     density: 'comfortable',
-    logo: 'full',
+    logo: 'short',
     fonts: { sans: 'default', mono: 'default' },
+    splashLoader: 'rounded',
+    splashLoaderColors: defaultSplashLoaderColors(),
     activePreset: null
   }
 }
 
 /** These sections drive the per-section reset controls in the UI. */
-export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'density' | 'logo' | 'fonts' | 'widgets'
+export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'minWidgetWidth' | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'widgets'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -203,14 +254,14 @@ function inEnum<T extends string>(v: unknown, members: object, fallback: T): T {
   // 'toString'/'constructor' and inject a function into the CSS var.
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(members, v) ? (v as T) : fallback
 }
-function sanitizeAccent(a: unknown): Accent {
+function sanitizeAccent(a: unknown, mode: 'light' | 'dark'): Accent {
   if (isObj(a)) {
     if (a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name as string)) {
       return { type: 'palette', name: a.name as Palette }
     }
     if (a.type === 'custom' && isHex(a.hex)) return { type: 'custom', hex: a.hex.trim() }
   }
-  return defaultTheme().accent
+  return defaultTheme(mode).accent
 }
 function sanitizeColors<K extends string>(src: unknown, keys: readonly K[]): Record<K, string | null> {
   const o = isObj(src) ? src : {}
@@ -218,19 +269,30 @@ function sanitizeColors<K extends string>(src: unknown, keys: readonly K[]): Rec
   for (const k of keys) out[k] = typeof o[k] === 'string' && (o[k] as string).trim() ? (o[k] as string) : null
   return out
 }
-function sanitizeTheme(t: unknown): ThemeDef {
+function sanitizeTheme(t: unknown, mode: 'light' | 'dark'): ThemeDef {
   const o = isObj(t) ? t : {}
   const text = sanitizeColors(o.text, ['heading', 'body', 'muted'] as const) as TextColors
   // Migrate a legacy single `surfaces.text` (old schema) into the body rung.
   const legacy = isObj(o.surfaces) && typeof o.surfaces.text === 'string' && o.surfaces.text.trim() ? o.surfaces.text : null
   if (!text.body && legacy) text.body = legacy
   return {
-    accent: sanitizeAccent(o.accent),
+    accent: sanitizeAccent(o.accent, mode),
     neutral: inEnum<Neutral>(o.neutral, NEUTRAL_HEX, DEFAULT_NEUTRAL),
     neutralCustom: isHex(o.neutralCustom) ? (o.neutralCustom as string).trim() : null,
     surfaces: sanitizeColors(o.surfaces, ['bg', 'elevated', 'border'] as const) as Surfaces,
     text,
     widgets: sanitizeColors(o.widgets, ['up', 'down', 'grid', 'accent'] as const) as WidgetColors
+  }
+}
+function sanitizeSplashLoaderColors(input: unknown): { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } {
+  const pick = (src: unknown, key: 'fill' | 'bg'): string | null => {
+    const o = isObj(src) ? src : {}
+    return isHex(o[key]) ? String(o[key]).trim() : null
+  }
+  const o = isObj(input) ? input : {}
+  return {
+    light: { fill: pick(o.light, 'fill'), bg: pick(o.light, 'bg') },
+    dark: { fill: pick(o.dark, 'fill'), bg: pick(o.dark, 'bg') }
   }
 }
 const MODES = ['light', 'dark', 'system'] as const
@@ -242,15 +304,18 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
   return {
     version: 1,
     mode: (MODES as readonly string[]).includes(String(o.mode)) ? (o.mode as AppearancePrefs['mode']) : d.mode,
-    themes: { light: sanitizeTheme(themes.light), dark: sanitizeTheme(themes.dark) },
+    themes: { light: sanitizeTheme(themes.light, 'light'), dark: sanitizeTheme(themes.dark, 'dark') },
     radius: inEnum<RadiusKey>(o.radius, RADII, d.radius),
     widgetRadius: inEnum<WidgetRadiusKey>(o.widgetRadius, WIDGET_RADII, d.widgetRadius),
+    minWidgetWidth: inEnum<MinWidgetWidthKey>(o.minWidgetWidth, MIN_WIDGET_WIDTHS, d.minWidgetWidth),
     density: inEnum<DensityKey>(o.density, DENSITIES, d.density),
     logo: inEnum<LogoMode>(o.logo, LOGOS, d.logo),
     fonts: {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)
     },
+    splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
+    splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
   }
 }
@@ -274,7 +339,32 @@ function migratePrefs(input: unknown): unknown {
 const STORAGE_KEY = 'nexow-appearance'
 const THEMES_KEY = 'nexow-appearance-themes'
 const STYLE_ID = 'nexow-appearance'
+
+// The apply layer is intentionally a once-per-app-lifetime singleton, gated by the
+// same `import.meta.client && !_initialized` convention used across the composable
+// family (useConnectionDirect, useWorkspaceRail, useToolbar, useApiKey,
+// useShortcutConfig, useHeaderChrome, useSync). It wires a FIXED set of watchers
+// that live for the app's lifetime by design — not a growing leak. The stop-handles
+// + timer are captured below so that lifetime is explicit and tearable via
+// __resetAppearanceApplyLayer() (for tests, and any future multi-root/SSR-readiness
+// work); normal single-SPA operation never resets it.
 let _initialized = false
+const _stops: Array<() => void> = []
+let _persistTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Tear down the boot-time apply layer: stop the watchers, clear the pending
+ *  persist timer, remove the injected <style>, and let the wiring re-init on the
+ *  next useAppearance() call. Contained teardown for the module-level singleton;
+ *  not used in normal operation. */
+export function __resetAppearanceApplyLayer() {
+  for (const stop of _stops.splice(0)) stop()
+  if (_persistTimer) {
+    clearTimeout(_persistTimer)
+    _persistTimer = null
+  }
+  if (import.meta.client) document.getElementById(STYLE_ID)?.remove()
+  _initialized = false
+}
 
 // ---- apply layer -----------------------------------------------------------
 
@@ -381,7 +471,7 @@ export function useAppearance() {
     // Apply the theme immediately (during setup, before paint) and on every
     // change. Color-mode is handled separately below — not here — so that
     // simply *reading* saved prefs never writes colorMode.preference at boot.
-    watchEffect(() => {
+    _stops.push(watchEffect(() => {
       const p = prefs.value
       const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
       const t = p.themes[key]
@@ -389,32 +479,31 @@ export function useAppearance() {
       // ramps the supported way). A custom-hex accent keeps a stable palette base
       // here and is layered on top by applyCss.
       const cfgColors = ((appConfig as any).ui ??= {}).colors ??= {}
-      cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : 'indigo'
+      cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : defaultAccentPalette(key)
       cfgColors.neutral = t.neutral
       applyCss(p, key)
-    })
+    }))
 
     // Push mode → colorMode on change only (no `immediate`): on reload colorMode
     // restores its own persisted preference, and writing it during setup throws
     // under happy-dom. This catches preset/import which reassign prefs wholesale;
     // explicit toggles go through setMode which also writes colorMode directly.
-    watch(() => prefs.value.mode, (m) => { colorMode.preference = m })
+    _stops.push(watch(() => prefs.value.mode, (m) => { colorMode.preference = m }))
 
     // Persist on change, debounced: a color-picker drag mutates prefs on every
     // frame and there's no need to hit localStorage for each intermediate value.
-    let persistTimer: ReturnType<typeof setTimeout> | null = null
-    watch(prefs, () => {
-      if (persistTimer) clearTimeout(persistTimer)
-      persistTimer = setTimeout(() => {
+    _stops.push(watch(prefs, () => {
+      if (_persistTimer) clearTimeout(_persistTimer)
+      _persistTimer = setTimeout(() => {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs.value)) }
         catch {}
       }, 200)
-    }, { deep: true })
+    }, { deep: true }))
 
-    watch(userThemes, (v) => {
+    _stops.push(watch(userThemes, (v) => {
       try { localStorage.setItem(THEMES_KEY, JSON.stringify(v)) }
       catch {}
-    }, { deep: true })
+    }, { deep: true }))
   }
 
   // The theme the user is currently looking at (and therefore editing). When the
@@ -442,8 +531,13 @@ export function useAppearance() {
     const k = activeKey.value
     switch (section) {
       case 'radius': prefs.value.radius = d.radius; prefs.value.widgetRadius = d.widgetRadius; break
+      case 'minWidgetWidth': prefs.value.minWidgetWidth = d.minWidgetWidth; break
       case 'density': prefs.value.density = d.density; break
       case 'logo': prefs.value.logo = d.logo; break
+      case 'splashLoader':
+        prefs.value.splashLoader = d.splashLoader
+        prefs.value.splashLoaderColors = d.splashLoaderColors
+        break
       case 'fonts': prefs.value.fonts = d.fonts; break
       case 'accent': prefs.value.themes[k].accent = d.themes[k].accent; break
       case 'neutral':

@@ -2,31 +2,32 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
+import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
 
-const props = withDefaults(
-  defineProps<{
-    widget: Widget
-    canvasW: number
-    canvasH: number
-    active?: boolean
-    locked?: boolean
-    siblings?: Widget[]
-  }>(),
-  { siblings: () => [] }
-)
+const props = defineProps<{
+  widget: Widget
+  active?: boolean
+  locked?: boolean
+}>()
+
+// Canvas size + sibling set come from the canvas context (provided by
+// DashboardCanvas) instead of prop-drilling (SCALABILITY_BACKLOG #21).
+const canvas = useCanvasContext()
 
 const emit = defineEmits<{
   update: [patch: Partial<Widget>]
-  resize: [size: { w: number; h: number }]
+  resize: [size: { w: number; h: number; fromLeft?: boolean; fromTop?: boolean }]
   resizeStart: []
   resizeEnd: []
   dragStart: []
@@ -54,53 +55,22 @@ const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
 // any custom rebinding done in the settings panel.
 const { kbdsFor } = useShortcutConfig()
 
-// Pixel geometry derived from fractional storage + the live canvas size.
-const px = computed(() => ({
-  x: props.widget.fx * props.canvasW,
-  y: props.widget.fy * props.canvasH,
-  w: props.widget.fw * props.canvasW,
-  h: props.widget.fh * props.canvasH
-}))
+// User pref: resizing a widget pushes adjacent widgets (default on).
+const { resizeNeighbors } = useWidgetBehavior()
 
-// Maximize is an ephemeral, host-side override: the widget fills the canvas
-// while its stored fractions stay untouched, so minimizing restores the exact
-// original size and position.
-const maximized = ref(false)
-
-// Stays true for the full maximize *and* minimize animation, so the widget
-// renders above its neighbours until it has settled back into its docked spot.
-const raised = ref(false)
-
-function toggleMaximize() {
-  if (maximized.value) {
-    // Minimize: keep `raised` until the shrink animation ends (see onSettled).
-    maximized.value = false
-  } else {
-    raised.value = true
-    maximized.value = true
-  }
-}
-
-// Geometry transition finished — drop the elevation once fully restored.
-function onSettled() {
-  if (!maximized.value) raised.value = false
-}
-
-// Where the box actually renders — full canvas when maximized, otherwise its
-// stored geometry.
-const box = computed(() =>
-  maximized.value ? { x: 0, y: 0, w: props.canvasW, h: props.canvasH } : px.value
-)
-
-// Pointer drag/resize interaction (collision/clamp + cascade resize live in the
-// composable). `interacting` toggles the geometry transition while moving.
-const { interacting, start } = useWidgetDrag({
-  widgetId: () => props.widget.id,
-  canvasW: () => props.canvasW,
-  canvasH: () => props.canvasH,
-  siblings: () => props.siblings,
-  blocked: () => isLocked.value || maximized.value,
-  px: () => px.value,
+// Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
+// drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
+// the canvas, which drives the store.
+const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start } = useCanvasBox({
+  id: () => props.widget.id,
+  item: () => props.widget,
+  canvasW: () => canvas.size.value.w,
+  canvasH: () => canvas.size.value.h,
+  siblings: () => canvas.topLevelItems.value,
+  locked: () => isLocked.value,
+  pushNeighbors: () => resizeNeighbors.value,
+  reflow: () => canvas.reflow.value,
+  reflowRect: () => canvas.reflowRects.value.get(props.widget.id) ?? null,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
   onDragStart: () => emit('dragStart'),
@@ -121,7 +91,7 @@ const pickTargetable = computed(
 // Highlight the rhombus port while this widget is the one being dragged from.
 const linkDragging = computed(() => linkPick.dragging.value && isPickSource.value)
 // Whether to offer the drag-to-link port at all (standalone, unlocked, with peers).
-const canLink = computed(() => !isLocked.value && !maximized.value && props.siblings.length > 1)
+const canLink = computed(() => !isLocked.value && !maximized.value && canvas.topLevelItems.value.length > 1)
 
 // Drag from the bottom rhombus port: start the link drag. The canvas takes over
 // (pointer-capturing overlay + geometry hit-test) to resolve the drop target.
@@ -185,6 +155,15 @@ function onContextMenu(e: MouseEvent) {
   openMenu(e.clientX, e.clientY)
 }
 
+function onWidgetFocus() {
+  emit('focus')
+}
+
+function onWidgetShortcutKey(e: ForwardedShortcutKey) {
+  emit('focus')
+  handleWidgetShortcutKey(e, props.widget.id)
+}
+
 // Closing is non-destructive: a widget with generated code is archived into the
 // widget library, so there's nothing to confirm — it just closes.
 function requestRemove() {
@@ -201,6 +180,34 @@ async function downloadImage() {
     notify({ level: 'error', title: t('widget.downloadImageError') })
   }
 }
+
+// "Send image / data to Copilot": forward a screenshot or the widget's host-visible
+// state into the Copilot chat (see useCopilot). The helpers open the panel, stage
+// the attachment and toast the result.
+const copilot = useCopilot()
+function sendImageToCopilot() {
+  void copilot.sendWidgetImage({ id: props.widget.id, title: props.widget.title })
+}
+function sendDataToCopilot() {
+  void copilot.sendWidgetData({ id: props.widget.id, title: props.widget.title })
+}
+
+// Grouped together in the menu; the screenshot item needs a running iframe (dropped
+// in prompt mode, like Download image), while data reads persisted state and works
+// either way.
+const copilotGroup = computed<ContextMenuItem[]>(() => [
+  {
+    label: t('widget.sendImageToCopilot'),
+    icon: COPILOT_ICON,
+    disabled: isPrompt.value,
+    onSelect: sendImageToCopilot
+  },
+  {
+    label: t('widget.sendDataToCopilot'),
+    icon: 'i-lucide-braces',
+    onSelect: sendDataToCopilot
+  }
+])
 
 // Interior zoom (scales the running content, not the box). Stepped from the
 // context menu and persisted on the widget; clamped so content never collapses
@@ -262,6 +269,18 @@ const zoomGroup = computed<ContextMenuItem[]>(() => {
   ]
 })
 
+// Per-widget lock — hidden while the dashboard owns the lock; pinned to the top
+// of the context menu when available.
+const lockMenuItem = computed<ContextMenuItem | null>(() => {
+  if (props.locked) return null
+  return {
+    label: props.widget.locked ? t('widget.unlockWidget') : t('widget.lockWidget'),
+    icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
+    kbds: kbdsFor('toggle-widget-lock'),
+    onSelect: () => emit('toggleLock')
+  }
+})
+
 // Full action list for the right-click menu — mirrors every header control plus
 // the per-widget lock / header toggles.
 const menuItems = computed<ContextMenuItem[][]>(() => {
@@ -272,17 +291,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
     },
-    // The lock toggle is hidden while the dashboard owns the lock — the whole
-    // dashboard must be unlocked before individual widgets can be unlocked.
-    ...(props.locked
-      ? []
-      : [
-          {
-            label: props.widget.locked ? t('widget.unlockWidget') : t('widget.lockWidget'),
-            icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
-            onSelect: () => emit('toggleLock')
-          }
-        ]),
     {
       label: props.widget.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
@@ -293,7 +301,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
   // A locked widget is read-only: no prompt editing, linking, grouping or removal.
   // Zoom still rides along (empty group filtered out when the dashboard is locked).
-  if (isLocked.value) return [main, zoomGroup.value]
+  // Copilot send stays available — it doesn't mutate the widget.
+  if (isLocked.value) {
+    if (lockMenuItem.value) main.unshift(lockMenuItem.value)
+    return [main, zoomGroup.value, copilotGroup.value]
+  }
 
   main.unshift({
     label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
@@ -302,15 +314,18 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     onSelect: () => view.toggle(props.widget.id)
   })
 
-  if (props.siblings.length > 1) {
+  if (canvas.topLevelItems.value.length > 1) {
     main.splice(1, 0, { label: t('widget.linkTo'), icon: 'i-lucide-link', onSelect: startLinking })
     main.splice(2, 0, { label: t('widget.groupWith'), icon: 'i-lucide-group', onSelect: startGroupSelect })
     main.splice(3, 0, { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining })
   }
 
+  if (lockMenuItem.value) main.unshift(lockMenuItem.value)
+
   return [
     main,
     zoomGroup.value,
+    copilotGroup.value,
     [
       {
         label: t('widget.removeWidget'),
@@ -378,35 +393,88 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     />
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
-    <DashboardWidgetView
+    <WidgetsView
       :widget="widget"
       :is-locked="isLocked"
+      :dashboard-locked="!!locked"
       :maximized="maximized"
-      :siblings="siblings"
+      :siblings="canvas.topLevelItems.value"
       @update="emit('update', $event)"
       @toggle-header="emit('toggleHeader')"
+      @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
       @request-maximize="toggleMaximize"
+      @focus="onWidgetFocus"
+      @shortcut-key="onWidgetShortcutKey"
       @contextmenu="openMenu($event.x, $event.y)"
     />
 
-    <!-- Resize handle (bottom-right corner) -->
-    <div
-      v-if="!isLocked && !maximized"
-      class="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize touch-none"
-      @pointerdown="start($event, 'resize')"
-    >
-      <svg
-        class="absolute bottom-0.5 right-0.5 text-muted"
-        width="10"
-        height="10"
-        viewBox="0 0 10 10"
-        fill="none"
+    </div>
+
+    <!-- Border resize grips — hidden while reflowing (sizes come from the
+         flex-wrap layout, not a manual resize). -->
+    <template v-if="!isLocked && !maximized && !canvas.reflow.value">
+      <div
+        class="absolute inset-x-0 top-0 z-20 flex h-3 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'top')"
       >
-        <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-      </svg>
-    </div>
-    </div>
+        <UIcon
+          name="i-lucide-ellipsis"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-y-0 right-0 z-20 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        @pointerdown.stop="start($event, 'resize', 'right')"
+      >
+        <UIcon
+          name="i-lucide-ellipsis-vertical"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-x-0 bottom-0 z-20 flex h-3 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'bottom')"
+      >
+        <UIcon
+          name="i-lucide-ellipsis"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-y-0 left-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        @pointerdown.stop="start($event, 'resize', 'left')"
+      >
+        <UIcon
+          name="i-lucide-ellipsis-vertical"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute left-0 top-0 z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'top-left')"
+      />
+      <div
+        class="absolute right-0 top-0 z-30 h-4 w-4 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'top-right')"
+      />
+      <div
+        class="absolute bottom-0 left-0 z-30 h-4 w-4 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'bottom-left')"
+      />
+      <div
+        class="absolute bottom-0 right-0 z-30 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'bottom-right')"
+      />
+    </template>
 
     <!-- Link port: a small rhombus straddling the bottom-centre edge (half inside,
          half outside the widget). Drag it onto another widget to connect them.
@@ -421,6 +489,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @click.stop
     />
 
-    <UiWidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+
+    <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
+         widget iframe keeps pointer events flowing to `window`, so the move never
+         stalls when the cursor crosses a sandboxed iframe (smooth, not laggy). -->
+    <Teleport to="body">
+      <div v-if="interacting" class="fixed inset-0 z-[100]" :style="{ cursor }" />
+    </Teleport>
   </div>
 </template>

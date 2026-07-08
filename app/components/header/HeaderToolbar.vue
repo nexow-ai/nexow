@@ -23,7 +23,6 @@ const { toggleMode } = useAppearance()
 const isDark = computed(() => colorMode.value === 'dark')
 
 const { isVisible, toggle, visibleActions } = useToolbar()
-const { railOpen, toggleRail } = useWorkspaceRail()
 const { toolbarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 interface ToolbarButton {
@@ -108,13 +107,22 @@ const toolbarButtons = computed(() =>
     .filter((b): b is ToolbarButton => b !== null)
 )
 
+// Every action, including hidden ones — used by the empty-state popover so tools
+// stay usable even when nothing is pinned to the strip.
+const allToolbarButtons = computed(() =>
+  TOOLBAR_ACTIONS
+    .map(a => toolbarButton(a.id))
+    .filter((b): b is ToolbarButton => b !== null)
+)
+
+const toolbarEmpty = computed(() => toolbarButtons.value.length === 0)
+
 // Merge into a single popover only when collapsed AND ≥2 actions (a 1-item popover
 // would save no width). 0/1 actions keep their inline look.
 const merged = computed(() => toolbarCollapsed.value && toolbarButtons.value.length >= 2)
 
-// Right-click menu: a checkbox per action that hides or shows it, plus the
-// workspace-rail toggle. Uses the shared single-overlay menu system so it also
-// closes any other open context menu.
+// Right-click menu: a checkbox per action that hides or shows it. Uses the
+// shared single-overlay menu system so it also closes any other open context menu.
 const {
   open: toolbarMenuOpen,
   x: toolbarMenuX,
@@ -130,16 +138,7 @@ const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
     type: 'checkbox' as const,
     checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
-  })),
-  [
-    {
-      label: t('header.toolbar.workspaceSidebar'),
-      icon: 'i-lucide-panel-left',
-      type: 'checkbox' as const,
-      checked: railOpen.value,
-      onSelect: () => toggleRail()
-    }
-  ]
+  }))
 ])
 
 function onToolbarContextMenu(e: MouseEvent) {
@@ -167,8 +166,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 <template>
   <div
     ref="rootEl"
-    class="flex shrink-0 items-center gap-1"
-    @contextmenu.prevent.stop="onToolbarContextMenu"
+    class="flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
+    :class="toolbarEmpty ? '' : 'px-1.5'"
+    @contextmenu.capture.prevent.stop="onToolbarContextMenu"
   >
     <!-- Merged: one trigger + popover listing the same descriptors. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
@@ -227,9 +227,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </UTooltip>
     </template>
 
-    <!-- Every action hidden: a dimmed placeholder keeps a right-click (and click)
-         target so the toolbar can always be brought back. -->
-    <UTooltip v-else :text="$t('header.toolbar.empty')">
+    <!-- Every action hidden: popover lists all tools (click), right-click toggles
+         visibility via the root handler above. -->
+    <UPopover v-else v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
       <UButton
         icon="i-lucide-sliders-horizontal"
         color="neutral"
@@ -238,12 +238,34 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         square
         class="opacity-40"
         :aria-label="$t('header.toolbar.empty')"
-        @click="onToolbarContextMenu($event)"
+        :class="popoverOpen ? 'bg-elevated' : ''"
       />
-    </UTooltip>
+
+      <template #content>
+        <div class="flex w-52 flex-col p-1">
+          <button
+            v-for="btn in allToolbarButtons"
+            :key="btn.id"
+            type="button"
+            :disabled="btn.disabled"
+            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors disabled:opacity-40"
+            :class="btn.active
+              ? 'bg-elevated text-highlighted'
+              : 'text-default hover:bg-elevated disabled:hover:bg-transparent'"
+            @click="runAction(btn)"
+          >
+            <UIcon :name="btn.icon" class="size-4 shrink-0" />
+            <span class="flex-1 truncate">{{ btn.tooltip }}</span>
+            <span v-if="btn.kbds.length" class="flex shrink-0 items-center gap-0.5">
+              <UKbd v-for="(key, ki) in btn.kbds" :key="ki" :value="key" size="sm" />
+            </span>
+          </button>
+        </div>
+      </template>
+    </UPopover>
 
     <!-- Toolbar show/hide menu -->
-    <UiWidgetContextMenu
+    <UiContextMenu
       :open="toolbarMenuOpen"
       :x="toolbarMenuX"
       :y="toolbarMenuY"

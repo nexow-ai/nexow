@@ -19,7 +19,7 @@ body and dispatched by a numeric `template_id`. Work is split across independent
 | `PNL_PLANT`      | Position + account P&L snapshots          |
 
 Because the browser can't reasonably hold that protobuf + session state, every call
-routes through the Nexow server proxy `/api/connectors/rithmic`, which speaks the
+routes through the Nexow server proxy `/api/connections/rithmic`, which speaks the
 wire protocol server-side. Your **username/password transit the proxy but are never
 stored**. The gateway host is locked to `*.rithmic.com`.
 

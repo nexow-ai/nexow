@@ -6,7 +6,7 @@
 // Kept here, framework-free, so the iframe glue is lintable / testable and
 // WidgetRuntime.vue stays thin.
 
-import type { WidgetDataApi } from '~/connectors/contract'
+import type { WidgetDataApi } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 
 /** The context object passed to a widget's exported `render` function. */
@@ -16,6 +16,7 @@ export interface RenderCtx {
   embed: {
     media: (params: { url: string; title?: string }) => Promise<unknown>
     web: (params: { url: string; title?: string }) => Promise<unknown>
+    camera: (params?: { title?: string; facingMode?: 'user' | 'environment' }) => Promise<unknown>
     clear: () => Promise<unknown>
   }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
@@ -27,6 +28,13 @@ export interface RenderCtx {
    *  that cached colors. Returns an unsubscribe. Widgets that read ctx.theme.colors
    *  live (via CSS/inline styles) don't need this. */
   onThemeChange: (cb: (theme: WidgetTheme) => void) => () => void
+  /** Register a callback fired when the widget becomes visible again after its
+   *  screen was hidden. While off-screen the host PAUSES the widget's live data
+   *  (subscriptions stop polling) but keeps the widget mounted; on return the
+   *  subscriptions resume (the latest bar catches up automatically) and this fires
+   *  so the widget can refetch history to fill any gap that opened while paused.
+   *  Returns an unsubscribe. Subscribe-only widgets usually don't need it. */
+  onResume: (cb: () => void) => () => void
   /** Persisted runtime state for this widget, restored across reloads. `{}` on
    *  first run. Read it to restore the last selection; write via setState. */
   state: Record<string, unknown>
@@ -70,18 +78,24 @@ export function hash(s: string): string {
   return String(h)
 }
 
+// Bump when the static sandbox document changes in a way that should rebuild
+// already-mounted iframes during HMR or long-lived sessions.
+export const SANDBOX_VERSION = 'sandbox-v2'
+
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
  *  deliberately NOT part of the key: a recolor is pushed into the live iframe via
  *  the 'theme:update' message (delivered to ctx.onThemeChange) instead of tearing
  *  the iframe down, re-importing the module and re-subscribing every data stream.
  *  Light/dark stays structural so a mode toggle re-skins even widgets that don't
- *  subscribe to theme changes. */
+ *  subscribe to theme changes. The sandbox version is structural too: changing the
+ *  srcdoc glue must recreate already-mounted iframes even when widget code is the
+ *  same. */
 export function frameKey(code: string, dark: boolean): string {
   // Include code.length alongside the 32-bit hash: two distinct bodies that
   // collide on hash() alone would otherwise share a key and skip a needed iframe
   // rebuild. Length + hash makes an accidental collision vanishingly unlikely.
-  return `${dark ? 'd' : 'l'}:${code.length}.${hash(code)}`
+  return `${SANDBOX_VERSION}:${dark ? 'd' : 'l'}:${code.length}.${hash(code)}`
 }
 
 // The sandbox document. Loaded as the iframe `srcdoc`. The inline module sets up
@@ -156,6 +170,7 @@ const data = {
   count: (params) => request('count', params),
   upsert: (params) => request('upsert', params),
   delete: (params) => request('delete', params),
+  feed: (params) => request('feed', params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
@@ -165,6 +180,7 @@ const data = {
 const embed = {
   media: (params) => embedRequest('media', params),
   web: (params) => embedRequest('web', params),
+  camera: (params) => embedRequest('camera', params || {}),
   clear: () => embedRequest('clear', {})
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes
@@ -225,17 +241,48 @@ function setState(patch){ if(patch && typeof patch === 'object'){ Object.assign(
 // widget reading ctx.theme later sees current colors) and fires onThemeChange
 // callbacks so widgets can repaint without the iframe being rebuilt.
 let currentTheme = {}; let themeCbs = [];
+// Callbacks fired when the widget's screen is shown again after being paused
+// off-screen — see the host bridge's resumeData() and ctx.onResume.
+let resumeCbs = [];
 function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
+function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
+function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }
+function hasRunnableExport(body, mode){ return mode === 'link' ? hasLinkExport(body) : hasWidgetExport(body); }
+function cleanModuleCode(raw, mode){
+  let code = String(raw || '').trim();
+  const full = code.match(/^\`\`\`[a-zA-Z0-9_-]*[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n?\`\`\`$/);
+  if (full && full[1] !== undefined) return full[1].trim();
+  const fences = [];
+  const fenceRe = /(?:^|\\r?\\n)\`\`\`([a-zA-Z0-9_-]*)[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n?\`\`\`/g;
+  let match;
+  while ((match = fenceRe.exec(code))) {
+    const body = String(match[2] || '').trim();
+    if (body) fences.push({ lang: String(match[1] || '').toLowerCase(), body });
+  }
+  if (fences.length) {
+    const jsLangs = new Set(['', 'js', 'jsx', 'javascript', 'mjs', 'ts', 'tsx', 'typescript']);
+    const selected = fences.find((f) => hasRunnableExport(f.body, mode)) || fences.find((f) => jsLangs.has(f.lang)) || fences[0];
+    return selected.body.trim();
+  }
+  const lines = code.split(/\\r?\\n/);
+  const firstModuleLine = lines.findIndex((line) => /^\\s*(?:import\\s|export\\s|const\\s|let\\s|var\\s|async\\s+function\\s|function\\s|class\\s)/.test(line));
+  if (firstModuleLine > 0) {
+    const candidate = lines.slice(firstModuleLine).join('\\n').trim();
+    if (hasRunnableExport(candidate, mode)) return candidate;
+  }
+  return code;
+}
 async function boot(code, theme, mode, state){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
-  themeCbs = []; setTheme(theme);
+  themeCbs = []; resumeCbs = []; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
   try {
     // data: URL module import — works inside an opaque-origin sandboxed iframe
     // (blob: URLs are unreliable there). The module may still import() CDN libs.
-    const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(code);
+    const moduleCode = cleanModuleCode(code, mode);
+    const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(moduleCode);
     const mod = await import(url);
     if (mode === 'link') {
       if (typeof mod.connect !== 'function') throw new Error('Link module has no connect() export');
@@ -248,7 +295,8 @@ async function boot(code, theme, mode, state){
     } else {
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, theme: currentTheme, onThemeChange, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
+      const ctx = { mount: root, data, embed, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -258,10 +306,20 @@ window.addEventListener('message', (e) => {
   if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
+  else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response' || m.type === 'embed:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
   else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
+});
+window.addEventListener('pointerdown', () => {
+  parent.postMessage({ __nexow:true, type:'focus' }, '*');
+});
+window.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t && t.isContentEditable)) return;
+  parent.postMessage({ __nexow:true, type:'keydown', key: e.key, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey }, '*');
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && ['e','f','h','l','backspace'].includes(e.key.toLowerCase())) e.preventDefault();
 });
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();

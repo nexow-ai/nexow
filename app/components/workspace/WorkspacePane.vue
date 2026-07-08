@@ -30,7 +30,9 @@ const activeIndex = computed(() =>
       class="h-full shrink-0"
       :style="{ width: `${100 / count}%` }"
     >
-      <DashboardCanvas :dashboard="d" />
+      <!-- `active` marks the visible screen; the canvas ANDs it with the pane's
+           provided workspace-active flag to gate its widgets' live runtimes. -->
+      <DashboardCanvas :dashboard="d" :active="d.id === workspace.activeDashboardId" />
     </section>
   </div>
 </template>

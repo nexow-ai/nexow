@@ -16,7 +16,7 @@ the market-implied **probability**.
 
 Kalshi's REST sends **no CORS headers** for our origin, so every call — even
 keyless market data — routes through the Nexow Nitro proxy
-(`/api/connectors/kalshi`). There is **no browser-direct mode**: private calls are
+(`/api/connections/kalshi`). There is **no browser-direct mode**: private calls are
 signed with your RSA private key, which is held only server-side per request.
 
 ## Auth (API key)

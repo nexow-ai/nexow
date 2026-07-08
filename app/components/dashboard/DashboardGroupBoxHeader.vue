@@ -35,42 +35,46 @@ const emit = defineEmits<{
   <div
     class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
     :class="[
-      group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-9 border-default/70 opacity-100',
+      group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
     @transitionend.self="emit('settled')"
   >
-    <!-- Tabs Join: the header IS the editable widget tabs (click to switch,
-         double-click to rename). Group / mosaic: one named header. -->
-    <div v-if="group.layout !== 'tabs'" class="flex min-w-0 items-center gap-1.5">
-      <UIcon name="i-lucide-group" class="size-3.5 shrink-0 text-muted" />
-      <UiEditableLabel
-        :model-value="group.title"
-        :editable="!isLocked"
-        @update:model-value="emit('renameGroup', $event)"
-      />
-    </div>
-    <div v-else class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-      <div
-        v-for="m in members"
-        :key="m.id"
-        class="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium transition-colors"
-        :class="m.id === activeMemberId ? 'bg-primary/15 text-primary' : 'text-muted hover:bg-default/60 hover:text-highlighted'"
-        @pointerdown.stop
-        @click="emit('setActiveTab', m.id)"
-      >
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <!-- Data connections across the group's members, as logos before the title;
+           hover one for its account / status detail. -->
+      <WidgetsConnectionsIcons :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
+
+      <!-- Tabs Join: the header IS the editable widget tabs (click to switch,
+           double-click to rename). Group / mosaic: one named header. -->
+      <div v-if="group.layout !== 'tabs'" class="flex min-w-0 items-center gap-1.5">
+        <UIcon name="i-lucide-group" class="size-3.5 shrink-0 text-muted" />
         <UiEditableLabel
-          :model-value="m.title"
+          :model-value="group.title"
           :editable="!isLocked"
-          @update:model-value="emit('renameMember', { id: m.id, title: $event })"
+          @update:model-value="emit('renameGroup', $event)"
         />
+      </div>
+      <div v-else class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        <div
+          v-for="m in members"
+          :key="m.id"
+          class="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium transition-colors"
+          :class="m.id === activeMemberId ? 'bg-primary/15 text-primary' : 'text-muted hover:bg-default/60 hover:text-highlighted'"
+          @pointerdown.stop
+          @click="emit('setActiveTab', m.id)"
+        >
+          <UiEditableLabel
+            :model-value="m.title"
+            :editable="!isLocked"
+            @update:model-value="emit('renameMember', { id: m.id, title: $event })"
+          />
+        </div>
       </div>
     </div>
 
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
-      <!-- Data connections across every widget in the group (one block per member). -->
-      <DashboardWidgetConnectionsButton :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
       <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
         <UButton
           icon="i-lucide-layout-grid"
@@ -83,7 +87,7 @@ const emit = defineEmits<{
           @click="emit('setLayout', group.layout === 'mosaic' ? 'tabs' : 'mosaic')"
         />
       </UTooltip>
-      <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editPrompt')">
+      <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editWidgets')">
         <UButton
           :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
           color="neutral"

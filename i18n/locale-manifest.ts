@@ -1,14 +1,19 @@
 export const LOCALE_NAMESPACES = [
+  'common',
   'header',
   'screens',
   'workspaces',
   'settings',
   'library',
+  'bots',
+  'agents',
+  'copilot',
   'links',
   'widget',
-  'connectors',
+  'connections',
   'account',
-  'community'
+  'community',
+  'release'
 ] as const
 
 export type LocaleNamespace = (typeof LOCALE_NAMESPACES)[number]

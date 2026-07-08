@@ -1,0 +1,77 @@
+<script setup lang="ts">
+// Presentational list of one widget's connection rows (venue logo + name +
+// account status, plus a "Custom source" row for non-bridge fetches). Rendered as
+// the hover detail behind each header connection logo (WidgetConnectionsIcons) —
+// a single venue per popover, or the merged remainder behind the "+N" overflow.
+import type { VenueRow, WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
+
+defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
+</script>
+
+<template>
+  <ul class="flex flex-col gap-0.5">
+    <li v-for="row in venues" :key="row.venueId" class="rounded-md p-1.5 bg-elevated/50">
+      <div class="flex items-center gap-2">
+        <span
+          class="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded"
+          :class="row.venue?.logoUrl
+            ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+            : 'bg-elevated'"
+        >
+          <img
+            v-if="row.venue?.logoUrl"
+            :src="row.venue.logoUrl"
+            :alt="row.name"
+            class="size-full"
+            :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-0.5'"
+          />
+          <span v-else class="text-[10px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+        </span>
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">{{ row.name }}</span>
+      </div>
+
+      <div class="mt-1 flex flex-col gap-0.5 pl-8">
+        <div v-if="row.keyless" class="text-[11px] text-dimmed">
+          {{ $t('widget.connections.publicData') }}
+        </div>
+        <div v-else-if="!row.connections.length" class="text-[11px] text-warning">
+          {{ $t('widget.connections.notConnected') }}
+        </div>
+        <div
+          v-for="c in row.connections"
+          :key="c.id"
+          class="flex items-center gap-1.5 text-[11px] text-muted"
+        >
+          <span
+            class="size-1.5 shrink-0 rounded-full"
+            :class="c.status === 'active' ? 'bg-success' : c.status === 'error' ? 'bg-error' : 'bg-muted'"
+          />
+          <span class="truncate">{{ c.label }}</span>
+          <span
+            v-if="c.env"
+            class="shrink-0 rounded bg-elevated px-1 text-[9px] font-medium uppercase tracking-wide text-dimmed"
+          >{{ c.env }}</span>
+        </div>
+      </div>
+    </li>
+
+    <li v-if="custom" class="rounded-md p-1.5 bg-elevated/50">
+      <div class="flex items-center gap-2">
+        <span class="flex size-6 shrink-0 items-center justify-center rounded bg-elevated">
+          <UIcon name="i-lucide-globe" class="size-3.5 text-muted" />
+        </span>
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">
+          {{ $t('widget.connections.custom') }}
+        </span>
+      </div>
+      <div class="mt-1 flex flex-col gap-0.5 pl-8">
+        <template v-if="custom.hosts.length">
+          <div v-for="h in custom.hosts" :key="h" class="truncate text-[11px] text-muted">{{ h }}</div>
+        </template>
+        <div v-else class="text-[11px] text-dimmed">
+          {{ $t('widget.connections.customHint') }}
+        </div>
+      </div>
+    </li>
+  </ul>
+</template>

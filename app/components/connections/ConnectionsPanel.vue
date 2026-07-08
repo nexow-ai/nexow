@@ -1,0 +1,141 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { getVenue } from '~/connections/connectionCatalog'
+
+const { connectionsOpen, selectedVenueId, connectionsTab } = useConnectionsPanel()
+const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const panelInfo = usePanelInfoMenu('connectors')
+const { t } = useI18n()
+
+const tabItems = computed(() => [
+  { value: 'finance', label: t('connections.tabFinance'), icon: 'i-lucide-landmark' },
+  { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
+  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' },
+  { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' }
+])
+
+// Master-detail within the panel: a selected venue swaps the catalog list for
+// its detail (docs + accounts). Resolves to null if the id is unknown.
+const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedVenueId.value) ?? null : null))
+</script>
+
+<template>
+  <aside
+    class="relative h-full shrink-0 overflow-hidden"
+    :class="[
+      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
+      connectionsOpen ? 'border-l border-default' : '',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+    ]"
+    :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
+    @contextmenu.prevent="panelInfo.onContextMenu"
+  >
+    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'connectors'" />
+    <UiPanelInfoMenu :panel-id="'connectors'" />
+    <div class="flex h-full flex-col" :style="{ width: widthFor('connectors') + 'px' }">
+      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-plug" class="size-4 text-muted" />
+          <span class="text-sm font-semibold text-highlighted">{{ $t('connections.title') }}</span>
+        </div>
+        <UButton
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('connections.close')"
+          @click="connectionsOpen = false"
+        />
+      </header>
+
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <UiSegmentedControl
+          fill
+          :model-value="connectionsTab"
+          :items="tabItems"
+          @update:model-value="connectionsTab = $event as typeof connectionsTab"
+        />
+      </div>
+
+      <div class="relative min-h-0 flex-1 overflow-hidden">
+        <div
+          class="h-full overflow-hidden"
+          :class="selectedVenue ? 'pointer-events-none' : undefined"
+        >
+          <Transition name="connections-tab" mode="out-in">
+            <div :key="connectionsTab" class="h-full overflow-y-auto p-2">
+              <ConnectionsCatalog v-if="connectionsTab === 'finance'" tab="finance" />
+              <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />
+              <ConnectionsCatalog v-else-if="connectionsTab === 'services'" tab="services" />
+              <ConnectionsCatalog v-else tab="socials" />
+            </div>
+          </Transition>
+        </div>
+
+        <Transition name="venue-detail-slide">
+          <div
+            v-if="selectedVenue"
+            :key="selectedVenue.id"
+            class="absolute inset-0 overflow-y-auto bg-default p-2"
+          >
+            <ConnectionsVenueDetail
+              :venue="selectedVenue"
+              @back="selectedVenueId = null"
+            />
+          </div>
+        </Transition>
+      </div>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.connections-tab-enter-active,
+.connections-tab-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.connections-tab-enter-from {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.connections-tab-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+.venue-detail-slide-enter-active,
+.venue-detail-slide-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.venue-detail-slide-enter-from,
+.venue-detail-slide-leave-to {
+  opacity: 0;
+  transform: translateX(28px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connections-tab-enter-active,
+  .connections-tab-leave-active,
+  .venue-detail-slide-enter-active,
+  .venue-detail-slide-leave-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .connections-tab-enter-from,
+  .connections-tab-leave-to,
+  .venue-detail-slide-enter-from,
+  .venue-detail-slide-leave-to {
+    transform: none;
+  }
+}
+</style>

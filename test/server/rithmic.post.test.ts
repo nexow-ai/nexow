@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Tests for the Rithmic proxy `server/api/connectors/rithmic.post.ts` and the pure
+// Tests for the Rithmic proxy `server/api/connections/rithmic.post.ts` and the pure
 // credential/gateway helpers in `server/utils/rithmic.ts`. The protobuf WebSocket
 // client itself can't run in CI (no live gateway), so `runRithmic` is mocked and we
 // assert the proxy's dispatch + error mapping; the wire codec is covered separately
@@ -62,7 +62,7 @@ describe('normalizeCreds', () => {
   })
 })
 
-describe('POST /api/connectors/rithmic', () => {
+describe('POST /api/connections/rithmic', () => {
   let bodyToReturn: unknown
   let handler: (event: unknown) => Promise<unknown>
 
@@ -71,7 +71,7 @@ describe('POST /api/connectors/rithmic', () => {
     g.defineEventHandler = defineEventHandler
     g.createError = createError
     g.readBody = vi.fn(async () => bodyToReturn)
-    handler = (await import('~~/server/api/connectors/rithmic.post')).default as typeof handler
+    handler = (await import('~~/server/api/connections/rithmic.post')).default as typeof handler
   })
 
   beforeEach(() => {

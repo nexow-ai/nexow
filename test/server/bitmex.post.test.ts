@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the BitMEX REST proxy `server/api/connectors/bitmex.post.ts`.
+// Unit tests for the BitMEX REST proxy `server/api/connections/bitmex.post.ts`.
 // Same harness as the Binance proxy test: install the Nitro auto-imports on
 // globalThis, then dynamically import the handler. `$fetch` is a stub whose call
 // arguments (URL / method / headers / body) every test asserts. Signing runs for
@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
+import { resetProxyCache } from '~~/server/utils/proxyCache'
 
 let bodyToReturn: unknown
 const fetchMock = vi.fn()
@@ -25,18 +26,19 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/bitmex.post')
+  const mod = await import('~~/server/api/connections/bitmex.post')
   handler = mod.default as unknown as Handler
 })
 
 beforeEach(() => {
   fetchMock.mockReset()
   bodyToReturn = undefined
+  resetProxyCache()
 })
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/bitmex', () => {
+describe('POST /api/connections/bitmex', () => {
   it('fetches public market data unsigned from the live host (no auth headers)', async () => {
     bodyToReturn = {
       environment: 'live',

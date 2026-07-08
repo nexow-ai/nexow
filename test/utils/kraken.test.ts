@@ -24,7 +24,7 @@ import {
   mapKrakenOHLC,
   mapKrakenOrderResult,
   marketForAccount
-} from '~/connectors/providers/kraken'
+} from '~/connections/providers/kraken'
 
 describe('kraken signer', () => {
   it('reproduces Kraken\'s documented API-Sign vector', () => {

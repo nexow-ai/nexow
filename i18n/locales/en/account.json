@@ -2,6 +2,336 @@
   "account": {
     "title": "Account",
     "close": "Close account",
-    "comingSoon": "Account coming soon."
+    "moreActions": "Account options",
+    "tabProfile": "Profile",
+    "tabUsage": "Usage",
+    "tabPlans": "Plans",
+    "tabSecurity": "Security",
+    "signIn": "Sign in",
+    "signedInAs": "Signed in as",
+    "benefits": {
+      "title": "Unlock the full Nexow",
+      "subtitle": "Create a free account and get:",
+      "soon": "Soon",
+      "live": "Live",
+      "cta": "Create free account",
+      "ctaHint": "Free · no credit card · 30 seconds",
+      "items": {
+        "credits": {
+          "title": "10,000 free AI credits",
+          "desc": "Generate widgets, links and agents — no API key of your own needed."
+        },
+        "sync": {
+          "title": "Sync every device",
+          "desc": "Your workspaces, widgets, connections and themes, everywhere you sign in."
+        },
+        "community": {
+          "title": "Worldwide community",
+          "desc": "Discover makers across the globe and share what you build."
+        },
+        "marketplace": {
+          "title": "Widget marketplace",
+          "desc": "Buy and sell widgets crafted by the community."
+        },
+        "bots": {
+          "title": "Bots",
+          "desc": "Run alerts and data processors in the cloud — on a schedule, no tab open."
+        },
+        "strategies": {
+          "title": "Publish & follow strategies",
+          "desc": "Audited track records — subscribe to signals and earn on them."
+        },
+        "rewards": {
+          "title": "Earn XP & rewards",
+          "desc": "Level up as you build and turn activity into rewards."
+        }
+      }
+    },
+    "welcome": {
+      "a11yTitle": "Welcome to Nexow",
+      "eyebrow": "Create your free Nexow account",
+      "headline": "Plug into the",
+      "headlineAccent": "network",
+      "sub": "One free account unlocks AI credits, cross-device sync, a widget marketplace, cloud agents and audited strategy signals — with a world of makers building alongside you.",
+      "creditsLabel": "free AI credits to start — build widgets and agents with no key of your own.",
+      "localNote": "Rather stay fully private? Nexow runs 100% locally with your own API keys — your data never leaves this browser. An account is always optional.",
+      "createAccount": "Create free account",
+      "continueLocal": "Continue locally",
+      "reassure": "No credit card · 30 seconds",
+      "close": "Close"
+    },
+    "plans": {
+      "comingSoon": "Plans coming soon.",
+      "heading": "Choose your plan",
+      "subheading": "Start free. Upgrade as you grow.",
+      "subheading2": "Cancel anytime.",
+      "billing": {
+        "monthly": "Monthly",
+        "yearly": "Yearly"
+      },
+      "yearlySave": "2 months free",
+      "perMonth": "/mo",
+      "billedYearly": "billed yearly at {total}",
+      "billedMonthly": "billed monthly",
+      "free": "Free",
+      "freeForever": "forever",
+      "custom": "Custom",
+      "partnerPrice": "Let's build together",
+      "popular": "Best return",
+      "currentPlan": "Your current plan",
+      "currentPlanBadge": "Current plan",
+      "everythingIn": "Everything in {plan}, plus:",
+      "soonTitle": "Paid plans are coming soon",
+      "soonBody": "We're putting the finishing touches on billing. Thanks for the support!",
+      "stats": {
+        "creditsSignup": "credits on sign-up",
+        "creditsMonthly": "credits / mo",
+        "bots": "bots",
+        "agents": "agents"
+      },
+      "items": {
+        "free": {
+          "name": "Free",
+          "tagline": "Everything you need to build.",
+          "cta": "Get started free",
+          "features": {
+            "unlimited": "Unlimited screens, workspaces & widgets",
+            "connections": "Unlimited browser connections",
+            "sync": "Unlimited device sync",
+            "credits": "10,000 credits on sign-up · buy more anytime",
+            "copilot": "Global Copilot",
+            "security": "Advanced account security",
+            "community": "Community & marketplace access"
+          }
+        },
+        "supporter": {
+          "name": "Supporter",
+          "tagline": "For makers who want more room.",
+          "cta": "Become a Supporter",
+          "features": {
+            "credits": "50,000 credits every month",
+            "limits": "Up to 30 bots & 10 agents",
+            "copilot": "A Copilot per workspace",
+            "gradient": "Second accent color (gradient)",
+            "ui": "Exclusive UI & appearance options"
+          }
+        },
+        "sponsor": {
+          "name": "Sponsor",
+          "tagline": "For power users going pro.",
+          "cta": "Become a Sponsor",
+          "features": {
+            "credits": "800,000 credits every month",
+            "limits": "Up to 300 bots & 100 agents",
+            "builder": "Custom connections (Connector Builder)",
+            "copilot": "A Copilot per screen",
+            "logo": "Upload your own logo",
+            "ui": "Premium UI customizations"
+          }
+        },
+        "partner": {
+          "name": "Partner",
+          "tagline": "For teams that need it all.",
+          "cta": "Contact us",
+          "features": {
+            "infra": "Private infrastructure",
+            "setup": "White-glove setup",
+            "dev": "First-class custom development",
+            "personalization": "Bespoke branding & personalization",
+            "support": "Dedicated support"
+          }
+        }
+      }
+    },
+    "usage": {
+      "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
+      "areaWidgets": "Widgets",
+      "areaBots": "Bots",
+      "areaCopilot": "Copilot",
+      "areaCommunity": "Community",
+      "emptyWidgets": "No AI usage yet — token spend from widget, link and title generations will appear here.",
+      "emptyBots": "No bot usage yet — token spend from your cloud bots will appear here.",
+      "emptyCopilot": "Copilot usage tracking is coming soon.",
+      "emptyCommunity": "Community usage tracking is coming soon.",
+      "generations": "{count} generation | {count} generations",
+      "input": "Input",
+      "output": "Output",
+      "cache": "Cache",
+      "tokens": "{tokens} tokens",
+      "kindWidget": "Widget",
+      "kindLink": "Link",
+      "kindTitle": "Title",
+      "kindBot": "Bot"
+    },
+    "auth": {
+      "emailTitle": "Sign in or create an account",
+      "emailDescription": "Enter your email to continue.",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you{'@'}example.com",
+      "continue": "Continue",
+      "securityHint": "SOC security · encrypted · privacy-first",
+      "or": "or",
+      "google": "Google",
+      "lastUsed": "Last used",
+      "providers": {
+        "google": "Google",
+        "apple": "Apple",
+        "github": "GitHub"
+      },
+      "oauthOnlyTitle": "Sign in with your provider",
+      "oauthOnlyDescription": "This email is registered with {providers}. Use the same provider to sign in.",
+      "oauthOnlyTitleOne": "Use {provider} to sign in",
+      "oauthOnlyDescriptionOne": "This email is registered with {provider}. Continue with {provider} to sign in.",
+      "back": "Back",
+      "passwordTitle": "Welcome back",
+      "passwordDescription": "Enter your password to sign in.",
+      "passwordLabel": "Password",
+      "passwordPlaceholder": "Your password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "signInAction": "Sign in",
+      "forgot": "Forgot password?",
+      "signupTitle": "Create your account",
+      "signupDescription": "Claim your username and set a password to finish.",
+      "confirmPasswordLabel": "Confirm password",
+      "createAccount": "Create account",
+      "passwordMismatch": "Passwords don't match.",
+      "passwordTooShort": "Use at least 8 characters.",
+      "emailInvalid": "Enter a valid email.",
+      "resetTitle": "Reset your password",
+      "resetDescription": "We'll email you a link to set a new password.",
+      "sendReset": "Send reset link",
+      "resetSent": "Check your email for a reset link.",
+      "checkEmailTitle": "Confirm your email",
+      "checkEmailDescription": "We sent a confirmation link to {email}. Click it to activate your account, then come back here.",
+      "setPasswordTitle": "Set a new password",
+      "setPasswordDescription": "Choose a new password for your account.",
+      "newPasswordLabel": "New password",
+      "updatePassword": "Update password",
+      "passwordUpdated": "Password updated.",
+      "googleOnlyTitle": "Use Google to sign in",
+      "googleOnlyDescription": "This email is registered with Google. Continue with Google to sign in.",
+      "claimUsernameTitle": "Pick your username",
+      "claimUsernameDescription": "Choose a unique {'@'}handle — this is how the community will know you.",
+      "accountCreated": "Account created.",
+      "welcome": "Signed in.",
+      "done": "Done",
+      "change": "Change",
+      "username": {
+        "label": "Username",
+        "placeholder": "yourhandle",
+        "hint": "3–24 characters · lowercase letters, numbers and _",
+        "checking": "Checking availability…",
+        "available": "That username is available.",
+        "taken": "That username is already taken.",
+        "error": "Couldn't check that username. Try again.",
+        "required": "Choose a username.",
+        "checkFirst": "Wait for the username check to finish.",
+        "claim": "Claim username",
+        "claimed": "Username claimed.",
+        "signOutInstead": "Sign out instead",
+        "invalid": {
+          "short": "Use at least 3 characters.",
+          "long": "Use at most 24 characters.",
+          "charset": "Only lowercase letters, numbers and _"
+        }
+      }
+    },
+    "profile": {
+      "signInPrompt": "Sign in to set up your profile.",
+      "usernameHint": "Your public community handle",
+      "displayName": "Name",
+      "displayNamePlaceholder": "Your name",
+      "description": "Description",
+      "descriptionPlaceholder": "A short bio",
+      "avatar": "Profile picture",
+      "banner": "Banner",
+      "change": "Change",
+      "remove": "Remove",
+      "save": "Save profile",
+      "saved": "Profile saved.",
+      "uploading": "Uploading…",
+      "uploadFailed": "Upload failed",
+      "unnamed": "Nexow user",
+      "emptyBio": "No bio yet.",
+      "edit": "Edit profile",
+      "cancel": "Cancel",
+      "viewPublic": "View public profile",
+      "copyPublicLink": "Copy public profile link",
+      "publicLinkCopied": "Profile link copied.",
+      "openApp": "Open app",
+      "notFound": "Profile not found",
+      "notFoundHint": "That Nexow username does not exist yet.",
+      "feed": {
+        "title": "Feed",
+        "count": "{count} post | {count} posts",
+        "live": "Live",
+        "placeholder": "What are you building, watching or sharing?",
+        "addMedia": "Add media",
+        "post": "Post",
+        "emptyOwner": "Your public feed is empty. Share an update, image carousel or video to start it.",
+        "emptyPublic": "No public posts yet.",
+        "postFailed": "Could not publish post",
+        "delete": "Delete post",
+        "deleteFailed": "Could not delete post"
+      }
+    },
+    "security": {
+      "signInPrompt": "Sign in to manage your account.",
+      "emailLabel": "Email",
+      "changePassword": "Change password",
+      "signOut": "Sign out",
+      "sync": {
+        "title": "Cloud sync",
+        "description": "Keep your workspaces, widgets and settings in sync across your devices.",
+        "auto": "Auto-sync",
+        "autoHint": "Sync automatically as you work.",
+        "secrets": "Sync credentials",
+        "secretsHint": "Also sync your API keys and connector credentials. Off by default — when on, they're encrypted and stored in the cloud so they reach your other devices (the operator can technically decrypt them).",
+        "now": "Sync now",
+        "syncing": "Syncing…",
+        "lastSynced": "Last synced {time}",
+        "neverSynced": "Not synced yet",
+        "error": "Sync error",
+        "pending": "Unsaved changes",
+        "save": "Save to cloud",
+        "saveConfirmTitle": "Save to cloud?",
+        "saveConfirmBody": "Upload this device's changes so they reach your other devices.",
+        "saveConfirm": "Save now",
+        "saveCancel": "Cancel",
+        "reconcileTitle": "Choose which version to keep",
+        "reconcileDescription": "This device and the cloud have different data. Which one should win?",
+        "useThisDevice": "Use this device",
+        "useThisDeviceHint": "Overwrite the cloud with what's on this device.",
+        "useCloud": "Use the cloud",
+        "useCloudHint": "Replace this device with the cloud version (reloads the app). Your current data is saved first, so you can undo it.",
+        "dismiss": "Not now",
+        "secretsConfirm": {
+          "onTitle": "Sync your credentials?",
+          "onBody": "This encrypts your API keys and connector credentials and stores them in the cloud so they sync to every device where you sign in. They're encrypted at rest, but the operator can technically decrypt them. Only turn this on for devices and an account you trust.",
+          "onConfirm": "Upload & sync",
+          "offTitle": "Stop syncing credentials?",
+          "offBody": "New snapshots will no longer include your API keys or connector credentials. Credentials already uploaded stay in the cloud until your next sync replaces that snapshot.",
+          "offConfirm": "Turn off",
+          "cancel": "Cancel"
+        }
+      },
+      "signOutConfirm": {
+        "title": "Sign out",
+        "description": "Keep your widgets and settings on this device, or remove them if this isn't your device.",
+        "keepTitle": "Keep my data on this device",
+        "keepHint": "Sign out but keep your widgets, layouts and settings here. Recommended on your own device.",
+        "clearTitle": "Remove my data from this device",
+        "clearHint": "Sign out and erase all Nexow data from this browser — use on a shared or public computer. Anything you synced stays safe in the cloud.",
+        "cancel": "Cancel"
+      },
+      "recovery": {
+        "title": "Previous data saved",
+        "body": "A pull replaced this device's data on {time}. Restore it if that was a mistake.",
+        "restore": "Restore",
+        "restoring": "Restoring…",
+        "dismiss": "Dismiss"
+      }
+    }
   }
 }

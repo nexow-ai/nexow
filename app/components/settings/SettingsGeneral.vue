@@ -2,12 +2,13 @@
 // The General tab body: app language (i18n) and the AI provider mode.
 //
 // "Private" mode lets the user run codegen with their own Anthropic key, straight
-// from the browser (see useApiKey / useAnthropicStream). "Platform" mode (use the
-// host's keys) is gated behind sign-in, which doesn't exist yet — shown disabled.
+// from the browser (see useApiKey / useAnthropicStream). "Platform" mode uses
+// Nexow's server-side keys and requires sign-in.
 
-import { CODEGEN_MODELS } from '~/ai-codegen/config'
+import { CODEGEN_MODELS } from '~/codegen/config'
 
 const { locale, locales, setLocale } = useI18n()
+const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
 
 // --- language ---
@@ -127,25 +128,40 @@ async function test() {
 
         <button
           type="button"
-          disabled
-          class="flex items-start gap-2 rounded-md border border-dashed border-default px-2 py-1.5 text-left opacity-60"
+          :disabled="!auth.isAuthenticated.value"
+          class="flex items-start gap-2 rounded-md border px-2 py-1.5 text-left transition-colors"
+          :class="[
+            mode === 'platform'
+              ? 'border-primary bg-primary/5'
+              : auth.isAuthenticated.value
+                ? 'border-default hover:bg-elevated'
+                : 'border-dashed border-default opacity-60',
+          ]"
+          @click="setMode('platform')"
         >
-          <UIcon name="i-lucide-circle" class="mt-0.5 size-4 shrink-0 text-dimmed" />
+          <UiNexowMarkIcon class="mt-0.5" />
           <span class="flex flex-col">
-            <span class="text-sm text-muted">{{ $t('settings.general.ai.modePlatform') }}</span>
-            <span class="text-xs text-dimmed">{{ $t('settings.general.ai.modePlatformSoon') }}</span>
+            <span class="text-sm" :class="mode === 'platform' || auth.isAuthenticated.value ? 'text-highlighted' : 'text-muted'">
+              {{ $t('settings.general.ai.modePlatform') }}
+            </span>
+            <span class="text-xs" :class="mode === 'platform' ? 'text-muted' : 'text-dimmed'">
+              {{ auth.isAuthenticated.value ? $t('settings.general.ai.modePlatformHint') : $t('settings.general.ai.modePlatformSoon') }}
+            </span>
           </span>
         </button>
       </div>
 
-      <!-- Model + key entry (private mode only) -->
-      <div v-if="mode === 'private'" class="mt-2 flex flex-col gap-2 px-1">
+      <!-- Model (both modes) -->
+      <div class="mt-2 flex flex-col gap-2 px-1">
         <label class="text-xs font-medium text-muted" for="anthropic-model">
           {{ $t('settings.general.ai.modelLabel') }}
         </label>
         <USelect id="anthropic-model" v-model="selectedModel" :items="modelItems" size="xs" class="w-full" />
         <p class="-mt-1 text-xs text-dimmed">{{ modelHint }}</p>
+      </div>
 
+      <!-- API key entry (private mode only) -->
+      <div v-if="mode === 'private'" class="mt-2 flex flex-col gap-2 px-1">
         <label class="mt-1 text-xs font-medium text-muted" for="anthropic-key">
           {{ $t('settings.general.ai.keyLabel') }}
         </label>

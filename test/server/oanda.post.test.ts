@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the OANDA REST proxy `server/api/connectors/oanda.post.ts`.
+// Unit tests for the OANDA REST proxy `server/api/connections/oanda.post.ts`.
 //
 // Like the codegen route, this is a Nitro h3 handler that depends on
 // auto-imported globals (`defineEventHandler`, `readBody`, `createError`,
@@ -30,7 +30,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/oanda.post')
+  const mod = await import('~~/server/api/connections/oanda.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -41,7 +41,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/oanda', () => {
+describe('POST /api/connections/oanda', () => {
   it('forwards a GET read to the practice host with auth headers and query string', async () => {
     bodyToReturn = {
       apiKey: '  tok-123  ',

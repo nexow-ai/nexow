@@ -8,6 +8,11 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Dummy Supabase client config for `nuxt prepare` / typecheck / tests.
+      # Production deploys set real values at build time (see nuxt.config guard).
+      NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
     steps:
       - uses: actions/checkout@v4
 

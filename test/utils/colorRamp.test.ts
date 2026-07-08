@@ -4,10 +4,10 @@ import { rampFromHex, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SH
 
 describe('paletteRamp', () => {
   it('maps every shade to the Tailwind color variable', () => {
-    const ramp = paletteRamp('indigo')
+    const ramp = paletteRamp('cyan')
     expect(Object.keys(ramp).map(Number)).toEqual([...SHADES])
-    expect(ramp[500]).toBe('var(--color-indigo-500)')
-    expect(ramp[950]).toBe('var(--color-indigo-950)')
+    expect(ramp[500]).toBe('var(--color-cyan-500)')
+    expect(ramp[950]).toBe('var(--color-cyan-950)')
   })
 })
 

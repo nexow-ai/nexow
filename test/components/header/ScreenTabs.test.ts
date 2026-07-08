@@ -5,12 +5,14 @@ import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 
 // ScreenTabs reads the shared useDashboards store. With a fresh in-memory
-// IndexedDB and no localStorage, the store boots to a single 'Screen 1'.
+// IndexedDB and no localStorage, the store boots to Screen 1–3 in Workspace 1.
 describe('ScreenTabs', () => {
   it('renders a tab per dashboard and shows its name', async () => {
     const wrapper = await mountSuspended(ScreenTabs)
-    // Each tab embeds an EditableLabel; the default store has one screen.
+    // Each tab embeds an EditableLabel; the default store has three screens.
     expect(wrapper.text()).toContain('Screen 1')
+    expect(wrapper.text()).toContain('Screen 2')
+    expect(wrapper.text()).toContain('Screen 3')
   })
 
   it('clicking the add (+) button adds a screen', async () => {

@@ -1,0 +1,203 @@
+// Client wrapper around widget codegen. Routes through the shared transport
+// (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
+// straight to Anthropic with the user's own key (private mode).
+
+import {
+  WIDGET_CONTRACT_PROMPT,
+  buildSimpleWebEmbedCode,
+  buildGenerationPrompt,
+  buildRepairPrompt,
+  lintWidgetCode,
+  simpleWebEmbedRequest,
+  type GenProvider
+} from '~/codegen/widgetPrompt'
+import { WIDGET_DOC_TOOLS } from '~/codegen/widgetToolLoop'
+import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
+import { addUsage, type TokenUsage } from '~/codegen/usage'
+import { loadDoc } from '~/connections/connectionDocs'
+import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
+import { useApiKey } from '~/composables/codegen/useApiKey'
+import {
+  useWidgetGeneration,
+  beginWidgetAbort,
+  endWidgetAbort,
+  abortWidgetGeneration
+} from '~/composables/codegen/useWidgetGeneration'
+
+/** Doc bodies fed back to the model are capped so one reference can't blow the
+ *  context; the brief already covers the overview, this is the precise detail. */
+const MAX_DOC_CHARS = 16000
+
+export interface GenerateInput {
+  prompt: string
+  previousCode?: string
+  history?: { prompt: string }[]
+  providers?: GenProvider[]
+  /** Deep reference docs the model may pull via get_venue_doc, per venue. */
+  docIndex?: { id: string; name: string; paths: string[] }[]
+}
+
+export interface GenerateResult {
+  code: string
+  /** Total tokens the generation spent (all turns + repair pass), or null when
+   *  no transport path reported usage. */
+  usage: TokenUsage | null
+}
+
+/** Client-side executor for get_venue_doc: reads the requested reference from the
+ *  client docs glob (private mode — nothing leaves the browser). Only paths in the
+ *  injected index are served; anything else is reported back so the model retries. */
+function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
+  const allowed = new Set((docIndex ?? []).flatMap((d) => d.paths))
+  return async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
+    const path = String(input?.path ?? '')
+    if (!allowed.has(path)) {
+      return `Document '${path}' is not available. Choose one of: ${[...allowed].join(', ') || '(none)'}`
+    }
+    const text = await loadDoc(path)
+    if (text == null) return `Document '${path}' not found.`
+    return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS)}\n…(truncated)` : text
+  }
+}
+
+/** Strip an accidental wrapping markdown fence the model might add despite
+ *  instructions. Tolerates an optional language tag, trailing spaces after it,
+ *  CRLF, and a missing newline before the closing fence (common LLM output);
+ *  leaves un-fenced code untouched.
+ *
+ *  Some models occasionally wrap the module in prose despite the contract:
+ *  "I don't ..." followed by a ```js block. If that whole response reaches the
+ *  sandbox, the browser imports the prose as JavaScript and throws errors like
+ *  "Unexpected identifier 'don'". Prefer an explicit fenced code block when one
+ *  exists, then fall back to trimming obvious prose before the module start. */
+export function sanitizeCode(raw: string): string {
+  let code = raw.trim()
+  const fullFence = /^```[a-zA-Z0-9_-]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/
+  const fullMatch = code.match(fullFence)
+  if (fullMatch && fullMatch[1] !== undefined) return fullMatch[1].trim()
+
+  const fences = [...code.matchAll(/(?:^|\r?\n)```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)\r?\n?```/g)]
+    .map((m) => ({ lang: (m[1] || '').toLowerCase(), body: (m[2] || '').trim() }))
+    .filter((m) => m.body)
+  if (fences.length) {
+    const renderExport = /export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/
+    const jsLangs = new Set(['', 'js', 'jsx', 'javascript', 'mjs', 'ts', 'tsx', 'typescript'])
+    const selected = fences.find((m) => renderExport.test(m.body))
+      ?? fences.find((m) => jsLangs.has(m.lang))
+      ?? fences[0]!
+    code = selected.body
+  } else {
+    const lines = code.split(/\r?\n/)
+    const firstModuleLine = lines.findIndex((line) =>
+      /^\s*(?:import\s|export\s|const\s|let\s|var\s|async\s+function\s|function\s|class\s)/.test(line)
+    )
+    if (firstModuleLine > 0) {
+      const candidate = lines.slice(firstModuleLine).join('\n').trim()
+      if (/export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/.test(candidate)) {
+        code = candidate
+      }
+    }
+  }
+  return code.trim()
+}
+
+export function useWidgetAI(widgetId: string) {
+  const { model } = useApiKey()
+  // Streaming state is shared (keyed by widget id) so it survives the prompt
+  // panel unmounting when the user toggles to the running-widget view mid-run.
+  const { generating, streamedCode, error } = useWidgetGeneration(widgetId)
+
+  // One generation turn over the shared transport (same path for the initial pass
+  // and the repair pass; works in both platform and private/BYOK mode).
+  function streamOnce(
+    input: GenerateInput,
+    signal: AbortSignal | undefined,
+    onUsage: (u: TokenUsage) => void
+  ): Promise<string> {
+    // Expose the retrieval tool only when there are docs to retrieve. In private
+    // mode the executor reads them in-browser; in platform mode the server runs the
+    // loop and ignores the executor (it reads docs server-side).
+    const hasDocs = !!input.docIndex?.some((d) => d.paths.length)
+    return streamCompletion({
+      model: model.value,
+      maxTokens: CODEGEN_MAX_TOKENS,
+      thinking: true,
+      system: WIDGET_CONTRACT_PROMPT,
+      userContent: buildGenerationPrompt(input),
+      endpoint: '/api/widgets/generate',
+      body: input,
+      tools: hasDocs ? WIDGET_DOC_TOOLS : undefined,
+      executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
+      signal,
+      onText: (full) => { streamedCode.value = full },
+      onUsage
+    })
+  }
+
+  /** Generate widget code; streams into `streamedCode` and resolves with the final
+   *  source plus the total token spend. After the first pass, a static check
+   *  (lintWidgetCode) verifies the code targets real providers; if not, ONE repair
+   *  turn corrects it. A clean widget — the common case — skips the repair, so it
+   *  costs nothing extra. The repair pass's tokens count toward the same total:
+   *  they were spent producing this version. */
+  async function generate(input: GenerateInput): Promise<GenerateResult> {
+    const simpleEmbed = simpleWebEmbedRequest(input.prompt)
+    if (simpleEmbed && (!input.previousCode || simpleEmbed.force)) {
+      const code = buildSimpleWebEmbedCode(simpleEmbed)
+      generating.value = false
+      streamedCode.value = code
+      error.value = null
+      return { code, usage: null }
+    }
+
+    const controller = beginWidgetAbort(widgetId)
+    generating.value = true
+    streamedCode.value = ''
+    error.value = null
+    let usage: TokenUsage | null = null
+    const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
+    try {
+      let code = sanitizeCode(await streamOnce(input, controller.signal, trackUsage))
+      streamedCode.value = code
+
+      const issues = lintWidgetCode(code, input.providers)
+      if (issues.length) {
+        try {
+          const repaired = sanitizeCode(
+            await streamOnce(
+              { ...input, previousCode: code, prompt: buildRepairPrompt(input.prompt, issues) },
+              controller.signal,
+              trackUsage
+            )
+          )
+          // Accept the repair only if it actually reduced the problems; otherwise
+          // the first attempt is no worse, so keep it.
+          if (repaired && lintWidgetCode(repaired, input.providers).length < issues.length) code = repaired
+        } catch (err) {
+          // Repair pass failed (e.g. network) — the first attempt is still usable,
+          // but don't swallow the reason entirely.
+          console.warn('[nexow] widget repair pass failed; keeping the first attempt', err)
+        }
+        streamedCode.value = code
+      }
+      return { code, usage }
+    } catch (e) {
+      // A user/removal cancel isn't an error: leave error null so the caller
+      // (useWidgetVersions) just no-ops and no version is written.
+      if (controller.signal.aborted) throw e
+      error.value = e instanceof Error ? e.message : String(e)
+      throw e
+    } finally {
+      generating.value = false
+      endWidgetAbort(widgetId, controller)
+    }
+  }
+
+  /** Cancel the in-flight generation for this widget (Stop button). */
+  function abort(): void {
+    abortWidgetGeneration(widgetId)
+  }
+
+  return { generating, streamedCode, error, generate, generateTitle, abort }
+}

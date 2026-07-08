@@ -10,9 +10,12 @@
 
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
-import { useWidgetAI } from '~/composables/ai-codegen/useWidgetAI'
-import { useWidgetGeneration } from '~/composables/ai-codegen/useWidgetGeneration'
-import { useConnectors } from '~/composables/connections/useConnectors'
+import { totalTokens } from '~/codegen/usage'
+import { recordUsage } from '~/composables/account/useUsage'
+import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useConnections } from '~/composables/connections/useConnections'
 import {
   addVersion,
   getWidgetRecord,
@@ -63,7 +66,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // started here keeps streaming into whatever panel instance is mounted next.
   const { generate: generateCode, generateTitle, generating, streamedCode, error, abort } = useWidgetAI(widgetId())
   const { revision } = useWidgetGeneration(widgetId())
-  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnectors()
+  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
+  // For stamping usage events with what actually ran (model + who paid).
+  const { mode, model } = useApiKey()
 
   // The record is local to this composable instance — re-read from IndexedDB on
   // mount. It need not be shared: a finished generation bumps `revision`, and
@@ -121,19 +126,32 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       // Deep reference docs the model may pull on demand (get_venue_doc tool),
       // scoped to the same relevant venues as the briefs.
       const docIndex = connectedVenueDocs(relevantTo)
-      const code = await generateCode({
+      const { code, usage } = await generateCode({
         prompt: text,
         previousCode: activeVersion.value?.code,
         history: record.value?.versions.map((v) => ({ prompt: v.prompt })),
         providers: providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p)),
         docIndex
       })
-      await addVersion(widgetId(), {
+      const version = await addVersion(widgetId(), {
         prompt: text,
         code,
-        parentId: record.value?.activeVersionId ?? undefined
+        parentId: record.value?.activeVersionId ?? undefined,
+        usage: usage ?? undefined
       })
       await commit()
+      // Account the spend (fire-and-forget) with the version it produced.
+      if (usage && totalTokens(usage) > 0) {
+        void recordUsage({
+          kind: 'widget',
+          mode: mode.value,
+          model: model.value,
+          label: text,
+          widgetId: widgetId(),
+          versionId: version.id,
+          usage
+        })
+      }
       return { savedVersion: true }
     } catch {
       // error surfaced via useWidgetAI().error in the host

@@ -1,0 +1,31 @@
+// Open-state for the auth modal, shared so any surface (account panel sign-in
+// button, the password-recovery deep link) can pop it at a specific step.
+// Singleton module refs, same pattern as the other ui-chrome toggles.
+
+import { ref } from 'vue'
+
+export type AuthStep =
+  | 'email' // ask for the email, then branch
+  | 'password' // known email → sign in
+  | 'signup' // new email → create account
+  | 'claim-username' // signed in with no @handle yet (e.g. Google) → pick one
+  | 'reset' // send a password-reset email
+  | 'check-email' // post sign-up: confirm your email
+  | 'set-password' // password-recovery deep link → choose a new password
+  | 'google-only' // email exists but only via Google
+
+const _open = ref(false)
+const _step = ref<AuthStep>('email')
+const _presetEmail = ref('')
+
+export function useAuthModal() {
+  function openAuth(step: AuthStep = 'email', presetEmail = '') {
+    _step.value = step
+    _presetEmail.value = presetEmail
+    _open.value = true
+  }
+  function closeAuth() {
+    _open.value = false
+  }
+  return { open: _open, step: _step, presetEmail: _presetEmail, openAuth, closeAuth }
+}

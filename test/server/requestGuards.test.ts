@@ -2,6 +2,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   FIELD_CAPS,
+  RATE_RULES,
+  MAX_BODY_BYTES,
   guardScope,
   validateWidgetGenerateBody,
   validateLinkGenerateBody,
@@ -18,12 +20,24 @@ describe('guardScope', () => {
     expect(guardScope('/api/widgets/title')).toBe('title')
     expect(guardScope('/api/widgets/title?x=1')).toBe('title')
   })
-  it('maps connector routes to the connector scope', () => {
-    expect(guardScope('/api/connectors/binance')).toBe('connector')
-    expect(guardScope('/api/connectors/oanda')).toBe('connector')
+  it('maps connection routes to the connection scope', () => {
+    expect(guardScope('/api/connections/binance')).toBe('connection')
+    expect(guardScope('/api/connections/oanda')).toBe('connection')
+  })
+  it('maps web embed routes to the embed scope', () => {
+    expect(guardScope('/api/embeds/web/check')).toBe('embed')
+    expect(guardScope('/api/embeds/web/server?x=1')).toBe('embed')
   })
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')
+  })
+  it('maps auth routes to the auth scope', () => {
+    expect(guardScope('/api/auth/exists')).toBe('auth')
+    expect(guardScope('/api/auth/exists?x=1')).toBe('auth')
+  })
+  it('has a rate rule and a tight body cap for the auth scope', () => {
+    expect(RATE_RULES.auth.limit).toBeGreaterThan(0)
+    expect(MAX_BODY_BYTES.auth).toBeLessThanOrEqual(8 * 1024) // small — email only
   })
   it('ignores a trailing query string', () => {
     expect(guardScope('/api/widgets/generate?x=1')).toBe('codegen')

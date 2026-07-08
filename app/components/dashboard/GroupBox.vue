@@ -2,9 +2,10 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
+import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
@@ -14,19 +15,19 @@ const props = withDefaults(
     group: Group
     // Member widget objects, in memberIds order.
     members: Widget[]
-    canvasW: number
-    canvasH: number
-    // Top-level items (free widgets + other groups) for drag collision.
-    siblings?: Widget[]
     active?: boolean
     // Dashboard-wide lock.
     locked?: boolean
     dashboardId: string
   }>(),
-  { siblings: () => [], members: () => [] }
+  { members: () => [] }
 )
 
 const emit = defineEmits<{ focus: [] }>()
+
+// Canvas size + sibling set (free widgets + other groups, for drag collision) come
+// from the canvas context instead of prop-drilling (SCALABILITY_BACKLOG #21).
+const canvas = useCanvasContext()
 
 const {
   updateGroup,
@@ -46,43 +47,25 @@ const {
 
 const isLocked = computed(() => props.locked || !!props.group.locked)
 
-// Pixel geometry from the group's canvas-relative fractions.
-const px = computed(() => ({
-  x: props.group.fx * props.canvasW,
-  y: props.group.fy * props.canvasH,
-  w: props.group.fw * props.canvasW,
-  h: props.group.fh * props.canvasH
-}))
+// Shared canvas-box scaffolding (see useCanvasBox): the group is just another
+// canvas-level rectangle that cascades against free widgets + groups. Unlike
+// WidgetBox, the group commits its geometry changes straight to the store.
+// User pref: resizing a box pushes adjacent widgets/groups (default on).
+const { resizeNeighbors } = useWidgetBehavior()
 
-// Group-level maximize (mirror of WidgetBox): fill the canvas without touching
-// stored fractions, so restore is exact.
-const maximized = ref(false)
-const raised = ref(false)
-function toggleMaximize() {
-  if (maximized.value) maximized.value = false
-  else {
-    raised.value = true
-    maximized.value = true
-  }
-}
-function onSettled() {
-  if (!maximized.value) raised.value = false
-}
-const box = computed(() =>
-  maximized.value ? { x: 0, y: 0, w: props.canvasW, h: props.canvasH } : px.value
-)
-
-// Move/resize the whole group (reuses the widget drag engine; the group is just
-// another canvas-level rectangle that cascades against free widgets + groups).
-const { interacting, start } = useWidgetDrag({
-  widgetId: () => props.group.id,
-  canvasW: () => props.canvasW,
-  canvasH: () => props.canvasH,
-  siblings: () => props.siblings,
-  blocked: () => isLocked.value || maximized.value,
-  px: () => px.value,
+const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start } = useCanvasBox({
+  id: () => props.group.id,
+  item: () => props.group,
+  canvasW: () => canvas.size.value.w,
+  canvasH: () => canvas.size.value.h,
+  siblings: () => canvas.topLevelItems.value,
+  locked: () => isLocked.value,
+  pushNeighbors: () => resizeNeighbors.value,
+  reflow: () => canvas.reflow.value,
+  reflowRect: () => canvas.reflowRects.value.get(props.group.id) ?? null,
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
-  onResize: (size) => resizeGroup(props.dashboardId, props.group.id, size.w, size.h),
+  onResize: (size) =>
+    resizeGroup(props.dashboardId, props.group.id, size.w, size.h, size.fromLeft, size.fromTop),
   onDragStart: () => beginGesture(),
   onDragEnd: () => endGesture(),
   onResizeStart: () => startResize(props.dashboardId, props.group.id),
@@ -159,6 +142,29 @@ async function downloadImage() {
   }
 }
 
+// "Send image to Copilot": same capture as Download image (active tab, or the whole
+// Group/Mosaic composited), forwarded into the Copilot chat instead of downloaded.
+const copilot = useCopilot()
+async function sendImageToCopilot() {
+  try {
+    if (props.group.layout === 'tabs') {
+      const m = activeMember.value
+      if (!m) throw new Error('No active tab')
+      const shot = await capture.snapshotWidget({ id: m.id })
+      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title || m.title, fallback: 'group' })
+    } else {
+      if (!bodyEl.value) throw new Error('Group body not mounted')
+      const shot = await capture.snapshotComposite({
+        container: bodyEl.value,
+        memberIds: props.members.map((m) => m.id)
+      })
+      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title, fallback: 'group' })
+    }
+  } catch {
+    notify({ level: 'error', title: t('copilot.sendError') })
+  }
+}
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     {
@@ -188,6 +194,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       icon: 'i-lucide-image-down',
       disabled: allPrompt.value,
       onSelect: downloadImage
+    },
+    {
+      label: t('widget.sendImageToCopilot'),
+      icon: COPILOT_ICON,
+      disabled: allPrompt.value,
+      onSelect: sendImageToCopilot
     }
   ]
   // A locked group is read-only: no prompt editing, layout changes or ungrouping.
@@ -203,7 +215,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     })
   }
   main.unshift({
-    label: allPrompt.value ? t('widget.showWidgets') : t('widget.editPrompt'),
+    label: allPrompt.value ? t('widget.showWidgets') : t('widget.editWidgets'),
     icon: allPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
     onSelect: toggleAllPrompt
   })
@@ -274,7 +286,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       <!-- Tabs: only the active member is mounted/visible. -->
       <template v-if="group.layout === 'tabs'">
         <div v-if="activeMember" class="absolute inset-0 flex flex-col">
-          <DashboardWidgetView
+          <WidgetsView
             :key="activeMember.id"
             :widget="activeMember"
             :is-locked="memberLocked(activeMember)"
@@ -302,7 +314,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           @contextmenu.prevent.stop="onGroupContextMenu($event)"
         >
           <div class="group/tile flex h-full w-full flex-col overflow-hidden rounded-lg bg-elevated/60">
-            <DashboardWidgetView
+            <WidgetsView
               :widget="m"
               :is-locked="memberLocked(m)"
               :siblings="members"
@@ -314,17 +326,77 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       </template>
     </div>
 
-    <!-- Resize handle -->
-    <div
-      v-if="!isLocked && !maximized"
-      class="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize touch-none"
-      @pointerdown="start($event, 'resize')"
-    >
-      <svg class="absolute bottom-0.5 right-0.5 text-muted" width="10" height="10" viewBox="0 0 10 10" fill="none">
-        <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-      </svg>
-    </div>
+    <!-- Border resize grips — hidden while reflowing (sizes come from the flex-wrap layout). -->
+    <template v-if="!isLocked && !maximized && !canvas.reflow.value">
+      <div
+        class="absolute inset-x-0 top-0 z-20 flex h-3 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'top')"
+      >
+        <UIcon
+          name="i-lucide-ellipsis"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-y-0 right-0 z-20 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        @pointerdown.stop="start($event, 'resize', 'right')"
+      >
+        <UIcon
+          name="i-lucide-ellipsis-vertical"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-x-0 bottom-0 z-20 flex h-3 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'bottom')"
+      >
+        <UIcon
+          name="i-lucide-ellipsis"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute inset-y-0 left-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        @pointerdown.stop="start($event, 'resize', 'left')"
+      >
+        <UIcon
+          name="i-lucide-ellipsis-vertical"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+        />
+      </div>
+      <div
+        class="absolute left-0 top-0 z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'top-left')"
+      />
+      <div
+        class="absolute right-0 top-0 z-30 h-4 w-4 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'top-right')"
+      />
+      <div
+        class="absolute bottom-0 left-0 z-30 h-4 w-4 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'bottom-left')"
+      />
+      <div
+        class="absolute bottom-0 right-0 z-30 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        @pointerdown.stop="start($event, 'resize', 'bottom-right')"
+      />
+    </template>
 
-    <UiWidgetContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+
+    <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
+         widget iframe keeps pointer events flowing to `window`, so the move never
+         stalls when the cursor crosses a sandboxed iframe (smooth, not laggy). -->
+    <Teleport to="body">
+      <div v-if="interacting" class="fixed inset-0 z-[100]" :style="{ cursor }" />
+    </Teleport>
   </div>
 </template>

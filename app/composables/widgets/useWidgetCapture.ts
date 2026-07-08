@@ -89,16 +89,25 @@ export function useWidgetCapture() {
     saveUrl(dataUrl, toFilename(widget.title))
   }
 
+  // Same rasterize as downloadWidget (opaque page background baked in), but returns
+  // the PNG instead of saving it — for callers that forward the image elsewhere
+  // (e.g. "Send image to Copilot" attaches it to the chat rather than downloading).
+  async function snapshotWidget(widget: { id: string }): Promise<WidgetCaptureResult> {
+    const shot = await captureWidget(widget.id, { backgroundColor: pageBackground() })
+    if (!shot.dataUrl) throw new Error('Empty capture')
+    return shot
+  }
+
   // Composite several members onto one canvas, placed by their live on-screen
   // rects relative to `container` (the group body). Reading real rects — rather
   // than recomputing from stored fractions — means header height, tile padding
   // and any layout quirk are reproduced for free. Members capture transparent so
   // the container's fill shows through the tile gaps, matching the screen.
-  async function downloadComposite(opts: {
+  // Returns the canvas so callers can either download it or read a data URL.
+  async function renderComposite(opts: {
     container: HTMLElement
     memberIds: string[]
-    title?: string
-  }): Promise<void> {
+  }): Promise<HTMLCanvasElement> {
     const rect0 = opts.container.getBoundingClientRect()
     const dpr = window.devicePixelRatio || 1
     const canvas = document.createElement('canvas')
@@ -146,7 +155,16 @@ export function useWidgetCapture() {
       drew = true
     }
     if (!drew) throw new Error('No capturable members')
+    return canvas
+  }
 
+  /** Composite a group's members and download the result as a PNG. */
+  async function downloadComposite(opts: {
+    container: HTMLElement
+    memberIds: string[]
+    title?: string
+  }): Promise<void> {
+    const canvas = await renderComposite(opts)
     const url = await new Promise<string>((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob) resolve(URL.createObjectURL(blob))
@@ -158,5 +176,23 @@ export function useWidgetCapture() {
     setTimeout(() => URL.revokeObjectURL(url), 10000)
   }
 
-  return { register, unregister, isCapturable, captureWidget, downloadWidget, downloadComposite }
+  /** Composite a group's members and return the PNG (for "Send image to Copilot"). */
+  async function snapshotComposite(opts: {
+    container: HTMLElement
+    memberIds: string[]
+  }): Promise<WidgetCaptureResult> {
+    const canvas = await renderComposite(opts)
+    return { dataUrl: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height }
+  }
+
+  return {
+    register,
+    unregister,
+    isCapturable,
+    captureWidget,
+    snapshotWidget,
+    snapshotComposite,
+    downloadWidget,
+    downloadComposite
+  }
 }

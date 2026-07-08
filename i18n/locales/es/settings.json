@@ -17,6 +17,22 @@
       "appearanceDescription": "Restaura todos los ajustes de apariencia a sus valores predeterminados. No se puede deshacer."
     },
     "appearance": {
+      "panels": {
+        "title": "Paneles",
+        "switcher": "Un panel a la vez",
+        "switcherHint": "Al abrir un panel se cierra cualquier otro panel abierto.",
+        "switcherLocked": "Bloqueado en pantallas pequeñas — solo cabe un panel a la vez.",
+        "overlay": "Superponer sobre el Dashboard",
+        "overlayHint": "Los paneles flotan sobre el Dashboard en lugar de redimensionarlo.",
+        "overlayLocked": "Bloqueado mientras hay demasiados paneles abiertos — cierra algunos o activa un panel a la vez.",
+        "resizable": "Paneles redimensionables",
+        "resizableHint": "Arrastra el borde de un panel para cambiar su ancho."
+      },
+      "canvas": {
+        "title": "Lienzo",
+        "resizeNeighbors": "Redimensionar widgets vecinos",
+        "resizeNeighborsHint": "Al redimensionar un widget, empuja los widgets adyacentes en lugar de detenerse en ellos."
+      },
       "mode": "Modo",
       "theme": "Tema",
       "light": "Claro",
@@ -39,6 +55,8 @@
       "densityTitle": "Densidad",
       "logoTitle": "Logotipo",
       "internalWidgets": "Widgets internos",
+      "minWidthTitle": "Ancho mínimo de widget",
+      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente.",
       "nameToSave": "Nombre para guardar este tema (opcional)",
       "copied": "Copiado",
       "copyJson": "Copiar JSON",
@@ -66,6 +84,17 @@
         "full": "Completo",
         "short": "Icono",
         "none": "Ninguno"
+      },
+      "splashLoaderTitle": "Cargador",
+      "splashLoaderHint": "Se muestra mientras la app carga en la primera visita. El estilo y los colores surten efecto en la próxima recarga.",
+      "splashLoader": {
+        "rounded": "Circular",
+        "horizontal": "Horizontal",
+        "fill": "Progreso",
+        "background": "Fondo"
+      },
+      "minWidth": {
+        "off": "Desactivado"
       },
       "surfaces": {
         "title": "Superficies",
@@ -108,6 +137,7 @@
         "toggle-lock": "Bloquear / desbloquear panel",
         "add-widget": "Añadir widget",
         "toggle-edit": "Alternar editor de prompts",
+        "toggle-widget-lock": "Bloquear / desbloquear widget",
         "toggle-maximize": "Maximizar / restaurar",
         "toggle-header": "Alternar cabecera",
         "remove-widget": "Eliminar widget",
@@ -116,7 +146,10 @@
         "prev-screen": "Pantalla anterior",
         "next-screen": "Pantalla siguiente",
         "toggle-connectors": "Conectores",
-        "toggle-library": "Biblioteca de widgets",
+        "toggle-library": "Widgets",
+        "toggle-bots": "Bots",
+        "toggle-agents": "Agentes",
+        "toggle-copilot": "Copilot",
         "toggle-account": "Cuenta",
         "toggle-community": "Comunidad",
         "toggle-settings": "Ajustes"
@@ -143,6 +176,13 @@
         "modePrivateHint": "Se ejecuta en tu navegador. Tu clave va directamente a Anthropic y nunca pasa por nuestros servidores.",
         "modePlatform": "Claves de la plataforma",
         "modePlatformSoon": "Iniciar sesión — próximamente",
+        "modePlatformHint": "Usa los créditos de IA gratuitos de Nexow. Las solicitudes pasan por nuestros servidores — no necesitas clave de API.",
+        "providerChoiceTitle": "Elige tu proveedor de IA",
+        "providerChoiceDescription": "Ya tienes una clave personal de Anthropic en este navegador. Elige cómo quieres generar a partir de ahora.",
+        "providerChoicePrivate": "Conservar mi clave privada",
+        "providerChoicePrivateHint": "Seguir usando tu clave de Anthropic directamente desde este navegador.",
+        "providerChoicePlatform": "Usar las claves de IA gratuitas de Nexow",
+        "providerChoicePlatformHint": "Usa tus créditos gratuitos de registro — no se requiere clave de API.",
         "modelLabel": "Modelo",
         "modelHint": "El modelo de Claude usado para generar widgets y enlaces.",
         "keyLabel": "Clave de API de Anthropic",
@@ -161,7 +201,11 @@
         "title": "Copia de seguridad y restauración",
         "hint": "Todo se guarda en este navegador. Exporta una copia para conservarla, pasarla a otro equipo o recuperarla tras borrar los datos del sitio.",
         "includeSecrets": "Incluir conexiones y claves de API",
-        "includeSecretsWarn": "El archivo contendrá tus credenciales del bróker y tu clave de Anthropic en texto plano. Guárdalo en un lugar privado.",
+        "includeSecretsWarn": "Se incluirán tus credenciales del bróker y tu clave de Anthropic, cifradas con una contraseña que elijas abajo.",
+        "passphrasePlaceholder": "Contraseña de cifrado",
+        "passphraseConfirmPlaceholder": "Confirmar contraseña",
+        "passphraseHint": "Necesitarás esta contraseña para restaurar la copia. No se guarda en ningún sitio y no se puede recuperar.",
+        "passphraseMismatch": "Las contraseñas no coinciden.",
         "export": "Exportar copia",
         "import": "Restaurar desde archivo",
         "exported": "Copia descargada",
@@ -170,6 +214,9 @@
         "confirmTitle": "¿Restaurar desde la copia?",
         "confirmBody": "Esto reemplaza todos los widgets, paneles, enlaces y preferencias de este navegador por el contenido de la copia y luego recarga. No se puede deshacer.",
         "confirmNoSecrets": "Esta copia no incluye conexiones ni claves de API, así que las actuales no se modifican.",
+        "importPassphrasePrompt": "Las conexiones y claves de API de esta copia están protegidas con contraseña. Introdúcela para restaurarlas.",
+        "importPassphrasePlaceholder": "Contraseña de la copia",
+        "wrongPassphrase": "Contraseña incorrecta: revísala e inténtalo de nuevo.",
         "cancel": "Cancelar",
         "replaceConfirm": "Reemplazar y restaurar"
       },

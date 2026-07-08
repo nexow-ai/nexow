@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the Polygon.io REST proxy `server/api/connectors/polygon.post.ts`.
+// Unit tests for the Polygon.io REST proxy `server/api/connections/polygon.post.ts`.
 //
 // Same pattern as the Intrinio / Alpha Vantage proxy tests: install Nitro
 // auto-imports on globalThis, stub $fetch, and assert the upstream URL, the
@@ -24,7 +24,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connectors/polygon.post')
+  const mod = await import('~~/server/api/connections/polygon.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -35,7 +35,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connectors/polygon', () => {
+describe('POST /api/connections/polygon', () => {
   it('forwards an aggregates GET with the trimmed key appended as apiKey', async () => {
     bodyToReturn = {
       apiKey: '  poly-key  ',

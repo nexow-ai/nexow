@@ -67,6 +67,26 @@ describe('useWidgetBus', () => {
     expect(feed).toHaveBeenCalledWith('B', 'symbol', 'ETH')
   })
 
+  it('consumes the echo record once, so a later identical re-emit is not dropped forever', () => {
+    const bus = useWidgetBus()
+    const feed = vi.fn()
+    const deliverB = vi.fn()
+    bus.registerLink('L2b', feed)
+    bus.registerBridge('B2b', deliverB)
+    links.value = [mkLink({ id: 'L2b', sourceWidgetId: 'A2b', targetWidgetId: 'B2b', bidirectional: true })]
+
+    // Deliver BTC into B (records the echo). No time window any more: the record is
+    // consumed on match rather than expiring, so a slow round-trip is still caught.
+    bus.emitFromLink('L2b', 'B', 'symbol', 'BTC')
+    feed.mockClear()
+
+    bus.publish('B2b', 'symbol', 'BTC') // the echo — dropped, and the record is consumed
+    expect(feed).not.toHaveBeenCalled()
+
+    bus.publish('B2b', 'symbol', 'BTC') // same value again, but the slot is now empty → routes
+    expect(feed).toHaveBeenCalledWith('B', 'symbol', 'BTC')
+  })
+
   it('does not route a one-way link from its target side', () => {
     const bus = useWidgetBus()
     const feed = vi.fn()

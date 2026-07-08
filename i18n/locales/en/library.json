@@ -1,10 +1,42 @@
 {
   "library": {
-    "title": "Library",
-    "close": "Close library",
-    "tabWidgets": "Widgets",
+    "title": "Widgets",
+    "close": "Close widgets",
+    "tabOnCanvas": "On canvas",
+    "tabLibrary": "Library",
     "tabGroups": "Groups",
     "tabLinks": "Links",
+    "welcome": {
+      "onCanvas": {
+        "title": "Widgets on your canvas",
+        "body": "A widget is a live panel on your dashboard — a chart, table, or custom view you build with AI.",
+        "action": "Add widget",
+        "hint": "Widgets live on screens. Open one to edit its code, or drag copies from the Library tab."
+      },
+      "library": {
+        "title": "Your widget library",
+        "body": "Saved widgets are reusable templates. Edit any widget's code and a version is archived here for quick reuse.",
+        "action": "Add widget",
+        "hint": "Close a widget that has code and it lands here automatically. Drag any entry back onto the canvas."
+      },
+      "groups": {
+        "title": "Widget groups",
+        "body": "A group bundles several widgets into one container — tabs, mosaic, or a frozen layout you move as a unit.",
+        "action": "Add widget",
+        "hint": "Shift-click widgets and choose Group selected, or right-click a widget → Group with…"
+      },
+      "links": {
+        "title": "Widget links",
+        "body": "A link pipes data between two widgets so one can react to the other — like feeding a chart from a table.",
+        "action": "Add widget",
+        "hint": "Right-click a widget → Link to…, or drag from its bottom port onto another widget."
+      },
+      "savedGroups": {
+        "title": "Saved groups",
+        "body": "When you close a group it is archived here. Add it back to recreate its widgets on any screen.",
+        "hint": "Close a group on the canvas to save it for later."
+      }
+    },
     "onCanvas": "On canvas · {count}",
     "noWidgetsOnScreen": "No widgets on any screen yet.",
     "cycleScreens": "Cycle through screens",
@@ -33,6 +65,9 @@
     "deleteSavedGroupDesc": "This permanently removes “{title}” from your library. This can't be undone.",
     "delete": "Delete",
     "history": "History",
-    "noVersions": "No versions yet."
+    "noVersions": "No versions yet.",
+    "versionTokens": "{tokens} tokens",
+    "versionTokensDetail": "in {input} · out {output}",
+    "versionTokensDetailCache": "in {input} · out {output} · cache {cache}"
   }
 }
