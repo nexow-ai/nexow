@@ -84,43 +84,41 @@ function onCta(p: PlanMeta): void {
     <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3">
       <span class="hero-glow hero-glow--cyan" />
       <span class="hero-glow hero-glow--violet" />
-      <div class="relative flex flex-col gap-2">
-        <div class="tier-icons flex items-center gap-1.5">
+      <div class="relative flex flex-col items-center gap-2 text-center">
+        <h3 class="plans-heading text-base font-semibold tracking-tight">{{ t('account.plans.heading') }}</h3>
+        <div class="tier-icons flex items-center justify-center gap-1">
           <UTooltip
             v-for="p in PLANS"
             :key="p.key"
             :text="t(`account.plans.items.${p.key}.name`)"
           >
             <span
-              class="tier-ico flex size-7 shrink-0 items-center justify-center rounded-lg"
+              class="tier-ico flex size-5 shrink-0 items-center justify-center rounded-md"
               :style="{ '--a': p.accent }"
               :aria-label="t(`account.plans.items.${p.key}.name`)"
             >
-              <UIcon :name="p.icon" class="size-3.5" />
+              <UIcon :name="p.icon" class="size-2.5" />
             </span>
           </UTooltip>
         </div>
-        <div class="flex flex-col items-center gap-2 text-center">
-          <h3 class="text-base font-semibold tracking-tight text-highlighted">{{ t('account.plans.heading') }}</h3>
-          <div class="flex flex-col gap-1">
-            <p class="mx-auto max-w-[16rem] text-xs leading-relaxed text-muted">{{ t('account.plans.subheading') }}</p>
-            <p class="mx-auto max-w-[16rem] text-xs leading-relaxed text-muted">{{ t('account.plans.subheading2') }}</p>
-          </div>
-          <div class="mt-1 flex flex-col items-center">
-            <UiSegmentedControl
-              :model-value="billing"
-              :items="billingItems"
-              size="sm"
-              @update:model-value="billing = ($event as typeof billing)"
-            />
-            <!-- Only on Yearly: collapses its own height + fades, so the cards below don't jump. -->
-            <div class="chip-slot" :class="{ 'chip-slot--open': billing === 'yearly' }">
-              <div class="chip-slot-inner">
-                <span class="save-note">
-                  <UIcon name="i-lucide-gift" class="size-3" />
-                  {{ t('account.plans.yearlySave') }}
-                </span>
-              </div>
+        <div class="flex flex-col gap-1">
+          <p class="mx-auto max-w-[16rem] text-xs leading-relaxed text-muted">{{ t('account.plans.subheading') }}</p>
+          <p class="mx-auto max-w-[16rem] text-xs leading-relaxed text-muted">{{ t('account.plans.subheading2') }}</p>
+        </div>
+        <div class="mt-1 flex flex-col items-center">
+          <UiSegmentedControl
+            :model-value="billing"
+            :items="billingItems"
+            size="sm"
+            @update:model-value="billing = ($event as typeof billing)"
+          />
+          <!-- Only on Yearly: collapses its own height + fades, so the cards below don't jump. -->
+          <div class="chip-slot" :class="{ 'chip-slot--open': billing === 'yearly' }">
+            <div class="chip-slot-inner">
+              <span class="save-note">
+                <UIcon name="i-lucide-gift" class="size-3" />
+                {{ t('account.plans.yearlySave') }}
+              </span>
             </div>
           </div>
         </div>
@@ -243,6 +241,21 @@ function onCta(p: PlanMeta): void {
 }
 .hero-glow--cyan { left: -34px; top: -40px; background: #22d3ee; }
 .hero-glow--violet { right: -40px; bottom: -46px; background: #a855f7; }
+.plans-heading {
+  background: linear-gradient(
+    90deg,
+    #22d3ee 0%,
+    #b072ff 25%,
+    #22c55e 50%,
+    #f6c25a 75%,
+    #22d3ee 100%
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: plans-heading-shine 10s linear infinite;
+}
 .tier-ico {
   color: var(--a);
   background:
@@ -356,9 +369,14 @@ function onCta(p: PlanMeta): void {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
 }
+@keyframes plans-heading-shine {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 100% 50%; }
+}
 @media (prefers-reduced-motion: reduce) {
   .plan-card { animation: none !important; }
   .plan-card:hover { transform: none; }
   .chip-slot { transition: opacity .15s ease; }
+  .plans-heading { animation: none; background-position: 0% 50%; }
 }
 </style>
