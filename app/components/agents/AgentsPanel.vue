@@ -120,6 +120,7 @@ const demoAgent = (() => {
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-orbit" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
+          <UBadge :label="$t('agents.soon')" color="primary" variant="subtle" size="sm" />
         </div>
         <UButton
           icon="i-lucide-x"

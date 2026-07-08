@@ -1,6 +1,7 @@
 {
   "agents": {
     "title": "Agents",
+    "soon": "Soon",
     "close": "Close",
     "tagline": "AI agents with a harness — memory, skills, tools and a model.",
     "empty": {

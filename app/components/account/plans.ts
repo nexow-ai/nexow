@@ -42,7 +42,7 @@ export const PLANS: PlanMeta[] = [
     stats: [
       { icon: 'i-lucide-coins', labelKey: 'creditsSignup', value: '10K' },
       { icon: 'i-lucide-bot', labelKey: 'bots', value: '10' },
-      { icon: 'i-lucide-cpu', labelKey: 'agents', value: '3' }
+      { icon: 'i-lucide-orbit', labelKey: 'agents', value: '3' }
     ],
     features: ['unlimited', 'connections', 'sync', 'credits', 'copilot', 'security', 'community']
   },
@@ -56,7 +56,7 @@ export const PLANS: PlanMeta[] = [
     stats: [
       { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: '50K' },
       { icon: 'i-lucide-bot', labelKey: 'bots', value: '30' },
-      { icon: 'i-lucide-cpu', labelKey: 'agents', value: '10' }
+      { icon: 'i-lucide-orbit', labelKey: 'agents', value: '10' }
     ],
     features: ['credits', 'limits', 'copilot', 'gradient', 'ui']
   },
@@ -71,7 +71,7 @@ export const PLANS: PlanMeta[] = [
     stats: [
       { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: '800K' },
       { icon: 'i-lucide-bot', labelKey: 'bots', value: '300' },
-      { icon: 'i-lucide-cpu', labelKey: 'agents', value: '100' }
+      { icon: 'i-lucide-orbit', labelKey: 'agents', value: '100' }
     ],
     features: ['credits', 'limits', 'builder', 'copilot', 'logo', 'ui']
   },
