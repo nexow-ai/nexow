@@ -62,7 +62,7 @@ export function usePanelBehavior() {
 
   const panelSwitcher = usePersistedBooleanState('nexow-panels-switcher', false)
   const panelOverlay = usePersistedBooleanState('nexow-panels-overlay', false)
-  const panelResizable = usePersistedBooleanState('nexow-panels-resizable', false)
+  const panelResizable = usePersistedBooleanState('nexow-panels-resizable', true)
 
   // Per-panel width overrides { id → px }. Empty ⇒ fall back to DEFAULT_WIDTHS.
   const widths = useState<Record<string, number>>(WIDTH_KEY, () => ({}))
