@@ -1,18 +1,13 @@
 <script setup lang="ts">
-// The Widgets tab of the library panel: every on-canvas widget grouped by title
-// ("On canvas") plus the persisted widget library ("Saved widgets"). Reads the
-// shared stores directly; the parent only loads them when the panel opens.
-import type { LibraryEntry } from '~/widgets/db'
-
+// The On canvas tab of the widgets panel: every open widget grouped by title.
+// Reads the shared stores directly; the parent only loads them when the panel opens.
 const {
   activeId,
-  deployFromLibrary,
   updateWidget,
   highlightWidgetId,
   focusWidget,
   dashboards
 } = useDashboards()
-const { library, renameLibrary, removeFromLibrary } = useWidgetLibrary()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 const { t } = useI18n()
 
@@ -45,8 +40,6 @@ const openGroups = computed<WidgetGroup[]>(() => {
   return [...groups.values()]
 })
 
-const openCount = computed(() => openGroups.value.length)
-
 /** Distinct screen names a widget group spans, for the row subtitle. */
 function groupScreens(g: WidgetGroup): string {
   return [...new Set(g.instances.map((i) => i.dashboardName))].join(', ')
@@ -69,18 +62,11 @@ function highlightGroup(g: WidgetGroup) {
   const onActive = g.instances.find((i) => i.dashboardId === activeId.value)
   highlightWidgetId.value = (onActive ?? g.instances[0])?.widgetId ?? null
 }
-
-// Confirm before permanently deleting saved library entries.
-const pendingDelete = ref<LibraryEntry | null>(null)
-async function confirmDelete() {
-  if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id)
-}
 </script>
 
 <template>
-  <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('library.onCanvas', { count: openCount }) }}</div>
-  <p v-if="!openCount" class="px-1 pb-3 text-[11px] text-dimmed">{{ $t('library.noWidgetsOnScreen') }}</p>
-  <div v-else class="flex flex-col gap-1">
+  <p v-if="!openGroups.length" class="px-1 pb-3 pt-1 text-[11px] text-dimmed">{{ $t('library.noWidgetsOnScreen') }}</p>
+  <div v-else class="flex flex-col gap-1 pt-1">
     <LibraryRow
       v-for="g in openGroups"
       :key="g.title"
@@ -106,53 +92,4 @@ async function confirmDelete() {
       </template>
     </LibraryRow>
   </div>
-
-  <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">{{ $t('library.savedWidgets', { count: library.length }) }}</div>
-  <p v-if="!library.length" class="px-1 text-[11px] text-dimmed">
-    {{ $t('library.savedWidgetsEmpty') }}
-  </p>
-  <div v-else class="flex flex-col gap-1">
-    <LibraryRow
-      v-for="entry in library"
-      :key="entry.id"
-      :title="entry.title"
-      :subtitle="$t('library.versionCount', { count: entry.versions.length }, entry.versions.length)"
-      @rename="renameLibrary(entry.id, $event)"
-      @dragstart="startDrag($event, 'library', entry.id, entry.title)"
-      @dragend="endLibraryDrag"
-    >
-      <template #actions>
-        <UButton
-          icon="i-lucide-trash-2"
-          color="error"
-          variant="ghost"
-          size="xs"
-          square
-          class="opacity-0 transition-opacity group-hover:opacity-100"
-          :aria-label="$t('library.deleteSavedWidget')"
-          @click="pendingDelete = entry"
-        />
-        <UButton
-          icon="i-lucide-plus"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          square
-          :aria-label="$t('library.addCopyToCanvas')"
-          @click="deployFromLibrary(entry)"
-        />
-      </template>
-    </LibraryRow>
-  </div>
-
-  <UiConfirmModal
-    :open="!!pendingDelete"
-    :title="$t('library.deleteSavedWidgetTitle')"
-    :description="pendingDelete
-      ? $t('library.deleteSavedWidgetDesc', { title: pendingDelete.title })
-      : ''"
-    :confirm-label="$t('library.delete')"
-    @update:open="(v) => { if (!v) pendingDelete = null }"
-    @confirm="confirmDelete"
-  />
 </template>

@@ -1,8 +1,9 @@
 {
   "library": {
-    "title": "Biblioteca",
-    "close": "Cerrar biblioteca",
-    "tabWidgets": "Widgets",
+    "title": "Widgets",
+    "close": "Cerrar widgets",
+    "tabOnCanvas": "En el lienzo",
+    "tabLibrary": "Biblioteca",
     "tabGroups": "Grupos",
     "tabLinks": "Enlaces",
     "onCanvas": "En el lienzo · {count}",

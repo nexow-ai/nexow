@@ -20,7 +20,7 @@ export interface PanelActionDef {
 // menu, so the menu always reads top-to-bottom like the strip.
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
-  { id: 'library', labelKey: 'library', icon: 'i-lucide-library' },
+  { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
   // Bots sits right after Library. Signed-out users see the sign-in pitch inside
   // the panel (same as Account → Profile).
   { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },

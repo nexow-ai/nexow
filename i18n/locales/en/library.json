@@ -1,8 +1,9 @@
 {
   "library": {
-    "title": "Library",
-    "close": "Close library",
-    "tabWidgets": "Widgets",
+    "title": "Widgets",
+    "close": "Close widgets",
+    "tabOnCanvas": "On canvas",
+    "tabLibrary": "Library",
     "tabGroups": "Groups",
     "tabLinks": "Links",
     "onCanvas": "On canvas · {count}",

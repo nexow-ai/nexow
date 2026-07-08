@@ -48,7 +48,7 @@ function panelButton(id: string): PanelDesc | null {
     case 'library':
       return {
         id,
-        icon: 'i-lucide-library',
+        icon: 'i-lucide-box',
         label: t('header.library'),
         kbds: kbdsFor('toggle-library'),
         isOpen: () => libraryOpen.value,
