@@ -47,6 +47,7 @@ const CHECKSUM_KEY = 'nexow-sync-checksum'
 const LAST_KEY = 'nexow-sync-last'
 const DEVICE_KEY = 'nexow-sync-device'
 const AUTO_PUSH_INTERVAL_MS = 20_000
+const RECONCILE_SNOOZE_KEY = 'nexow-sync-reconcile-snoozed'
 
 // Runtime state (not persisted).
 const _status = ref<SyncStatus>('idle')
@@ -152,6 +153,32 @@ function fail(e: unknown) {
   notify({ level: 'error', title: 'Sync failed', description: _error.value })
 }
 
+/** User dismissed the reconcile modal — suppress auto re-prompts for this tab session. */
+function reconcileSnoozed(): boolean {
+  if (!import.meta.client) return false
+  return sessionStorage.getItem(RECONCILE_SNOOZE_KEY) === '1'
+}
+
+function snoozeReconcile() {
+  if (import.meta.client) sessionStorage.setItem(RECONCILE_SNOOZE_KEY, '1')
+}
+
+function clearReconcileSnooze() {
+  if (import.meta.client) sessionStorage.removeItem(RECONCILE_SNOOZE_KEY)
+}
+
+/** Surface a reconcile choice unless the user dismissed it this session. */
+function offerReconcile(meta: SyncMeta | null) {
+  if (!meta || reconcileSnoozed()) {
+    setStatus('idle')
+    _busy = false
+    return
+  }
+  _reconcile.value = meta
+  setStatus('reconcile')
+  _busy = false
+}
+
 // ---- core operations -------------------------------------------------------
 
 async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildSnapshot>>['bundle'], checksum: string) {
@@ -184,9 +211,7 @@ async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildS
       void pruneVaultExcept(upload.credentialRef)
     } else if (res.conflict) {
       // Another device pushed since our revision → offer a reconcile choice.
-      _reconcile.value = await pullMeta(_client, id)
-      setStatus('reconcile')
-      _busy = false
+      offerReconcile(await pullMeta(_client, id))
     } else {
       fail(res.error)
     }
@@ -240,8 +265,14 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
         // Cloud is empty but we hold real data → don't wipe. Surface a reconcile
         // choice: the user can push this device up, or explicitly accept the empty
         // cloud (resolveUseCloud → a forced pull).
-        _reconcile.value = meta
-        setStatus('reconcile')
+        offerReconcile(meta)
+        return
+      }
+      if (res.missingObject) {
+        // Metadata references a blob that no longer exists (deleted object or RLS
+        // hiding it). Not a user-facing failure — skip quietly so the 20s auto-push
+        // loop doesn't spam error toasts or re-open the reconcile modal.
+        setStatus('idle')
         _busy = false
         return
       }
@@ -265,6 +296,7 @@ async function reconcile() {
   // look like a never-synced account and mis-branch the reconcile into 'establish').
   const id = await liveUid()
   if (!_client || !id || _busy) return
+  clearReconcileSnooze()
   setStatus('syncing')
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
@@ -290,9 +322,7 @@ async function reconcile() {
         await applyPull(meta!) // server newer → pull + reload (guarded against an empty remote)
         break
       case 'prompt':
-        _reconcile.value = meta // divergent first-link → let the user pick
-        setStatus('reconcile')
-        _busy = false
+        offerReconcile(meta) // divergent first-link → let the user pick
         break
       case 'push':
         await doPush(_localRevision.value, bundle, checksum) // local newer → push
@@ -309,7 +339,8 @@ async function reconcile() {
 
 /** Push only if local state changed since the last sync. */
 async function maybeAutoPush() {
-  if (!_client || !uid() || !autoOn() || _busy || _reconcile.value) return
+  const id = await liveUid()
+  if (!_client || !id || !autoOn() || _busy || _reconcile.value || reconcileSnoozed()) return
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
     if (checksum === _lastChecksum.value) return // not dirty
@@ -329,14 +360,46 @@ async function maybeAutoPush() {
   }
 }
 
-/** Cheap metadata check; pull only if the cloud moved ahead of us. */
+/** Cheap metadata check; pull/push only when decideReconcile says so. */
 async function onFocusPull() {
   // Returning to a backgrounded tab is the classic expired-token moment; refresh so the
   // metadata read (and any resulting pull) is authenticated instead of silently no-op'ing.
   const id = await liveUid()
-  if (!_client || !id || !autoOn() || _busy || _reconcile.value) return
-  const meta = await pullMeta(_client, id)
-  if (meta && meta.revision > _localRevision.value) await applyPull(meta)
+  if (!_client || !id || !autoOn() || _busy || _reconcile.value || reconcileSnoozed()) return
+  try {
+    const { bundle, checksum } = await buildSnapshot(secretsOn())
+    const meta = await pullMeta(_client, id)
+    const action = decideReconcile({
+      localHasContent: bundleHasContent(bundle),
+      localHasSyncableState: bundleHasSyncableState(bundle),
+      localChecksum: checksum,
+      localRevision: _localRevision.value,
+      meta
+    })
+    switch (action) {
+      case 'pull':
+        await applyPull(meta!)
+        break
+      case 'push':
+        await doPush(_localRevision.value, bundle, checksum)
+        break
+      case 'establish':
+        await doPush(0, bundle, checksum)
+        break
+      case 'adopt':
+        setLocalState(meta!.revision, checksum)
+        touchSynced()
+        setStatus('idle')
+        break
+      case 'prompt':
+        offerReconcile(meta)
+        break
+      default:
+        setStatus('idle')
+    }
+  } catch (e) {
+    fail(e)
+  }
 }
 
 function bindListeners() {
@@ -410,6 +473,7 @@ export function useSync() {
 async function resolveUseCloud() {
   const meta = _reconcile.value
   _reconcile.value = null
+  clearReconcileSnooze()
   // The user explicitly chose the cloud copy — force the pull past the empty-remote
   // guard (they may be intentionally adopting an empty/reset cloud).
   if (meta) await applyPull(meta, { force: true })
@@ -418,6 +482,7 @@ async function resolveUseCloud() {
 async function resolveUseThisDevice() {
   const meta = _reconcile.value
   _reconcile.value = null
+  clearReconcileSnooze()
   if (!meta) return
   const { bundle, checksum } = await buildSnapshot(secretsOn())
   // Overwrite the cloud: CAS against the CURRENT server revision so it lands.
@@ -426,6 +491,7 @@ async function resolveUseThisDevice() {
 
 function dismissReconcile() {
   _reconcile.value = null
+  snoozeReconcile()
   setStatus('idle')
 }
 
@@ -458,6 +524,7 @@ function onSignOut() {
   // next treats this device as "has content, unlinked" → the reconcile prompt,
   // never a silent cross-account clobber.
   _reconcile.value = null
+  clearReconcileSnooze()
   _lastSyncedAt.value = null
   setLocalState(0, null)
   if (import.meta.client) localStorage.removeItem(LAST_KEY)

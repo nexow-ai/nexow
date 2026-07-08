@@ -175,7 +175,19 @@ export async function pushSnapshot(opts: {
   return { ok: true, revision, checksum: opts.checksum, path }
 }
 
-export type PullResult = { ok: true } | { ok: false; error: string; refusedEmpty?: boolean }
+export type PullResult =
+  | { ok: true }
+  | { ok: false; error: string; refusedEmpty?: boolean; missingObject?: boolean }
+
+/** Storage RLS and a genuine 404 both surface as "Object not found" / "not found". */
+export function isMissingStorageObject(error: unknown): boolean {
+  const msg = (
+    error instanceof Error
+      ? error.message
+      : String((error as { message?: string } | null)?.message ?? error ?? '')
+  ).toLowerCase()
+  return msg.includes('object not found') || msg.includes('not found')
+}
 
 /**
  * Download the snapshot referenced by `meta` and REPLACE local state with it.
@@ -201,7 +213,13 @@ export async function pullSnapshot(
 ): Promise<PullResult> {
   if (!meta.storage_path) return { ok: false, error: 'No snapshot to pull' }
   const { data, error } = await client.storage.from(BUCKET).download(meta.storage_path)
-  if (error || !data) return { ok: false, error: error?.message ?? 'Could not download snapshot' }
+  if (error || !data) {
+    const message = error?.message ?? 'Could not download snapshot'
+    if (isMissingStorageObject(error ?? message)) {
+      return { ok: false, error: message, missingObject: true }
+    }
+    return { ok: false, error: message }
+  }
   let bundle: BackupBundle
   try {
     bundle = parseBundle(await data.text())
