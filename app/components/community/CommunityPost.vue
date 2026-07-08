@@ -12,6 +12,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+// Comment thread expands inline; loading it is public, so no auth gate to open.
+const showComments = ref(false)
+
 const authorName = computed(() =>
   props.post.author_display_name || props.post.author_username || t('community.post.unnamed')
 )
@@ -101,10 +104,18 @@ function relativeTime(value: string): string {
       >
         <span class="text-xs tabular-nums">{{ post.like_count }}</span>
       </UButton>
-      <span class="flex items-center gap-1 px-1.5 text-xs" :aria-label="$t('community.post.comments')">
-        <UIcon name="i-lucide-message-circle" class="size-4" />
-        <span class="tabular-nums">{{ post.comment_count }}</span>
-      </span>
+      <UButton
+        icon="i-lucide-message-circle"
+        :color="showComments ? 'primary' : 'neutral'"
+        variant="ghost"
+        size="xs"
+        :aria-label="$t('community.post.comments')"
+        @click="showComments = !showComments"
+      >
+        <span class="text-xs tabular-nums">{{ post.comment_count }}</span>
+      </UButton>
     </div>
+
+    <CommunityComments v-if="showComments" :post-id="post.id" />
   </article>
 </template>

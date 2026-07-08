@@ -149,10 +149,7 @@ watch(
           <AccountSignInBenefits :compact="true" />
         </div>
 
-        <div v-else-if="tab === 'people'" class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-          <UIcon name="i-lucide-user-search" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">{{ $t('community.people.comingSoon') }}</p>
-        </div>
+        <CommunityPeople v-else-if="tab === 'people'" />
 
         <div v-else-if="tab === 'you'" class="h-full overflow-y-auto">
           <div v-if="auth.isAuthenticated.value" class="p-2">

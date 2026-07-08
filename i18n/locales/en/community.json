@@ -41,8 +41,21 @@
       "likeFailed": "Could not update like.",
       "followFailed": "Could not update follow."
     },
+    "comments": {
+      "placeholder": "Write a comment…",
+      "add": "Add comment",
+      "delete": "Delete comment",
+      "empty": "No comments yet.",
+      "errors": {
+        "failed": "Could not post your comment.",
+        "notSignedIn": "Sign in to comment."
+      }
+    },
     "people": {
-      "comingSoon": "Finding people is coming soon."
+      "searchPlaceholder": "Search people by name or {'@'}handle",
+      "hint": "Search for people to follow.",
+      "empty": "No people found.",
+      "followFailed": "Could not update follow."
     }
   }
 }
