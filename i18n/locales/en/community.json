@@ -22,6 +22,25 @@
       "likes": "Likes",
       "comments": "Comments"
     },
+    "compose": {
+      "placeholder": "Share something with the community…",
+      "addMedia": "Add media",
+      "post": "Post",
+      "errors": {
+        "empty": "Write something or add media first.",
+        "unsupported": "Only image and video files are supported.",
+        "failed": "Could not publish your post.",
+        "notSignedIn": "Sign in to post."
+      }
+    },
+    "actions": {
+      "like": "Like",
+      "unlike": "Unlike",
+      "follow": "Follow",
+      "following": "Following",
+      "likeFailed": "Could not update like.",
+      "followFailed": "Could not update follow."
+    },
     "people": {
       "comingSoon": "Finding people is coming soon."
     }

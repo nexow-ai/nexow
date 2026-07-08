@@ -22,6 +22,25 @@
       "likes": "Me gusta",
       "comments": "Comentarios"
     },
+    "compose": {
+      "placeholder": "Comparte algo con la comunidad…",
+      "addMedia": "Añadir medios",
+      "post": "Publicar",
+      "errors": {
+        "empty": "Escribe algo o añade medios primero.",
+        "unsupported": "Solo se admiten archivos de imagen y vídeo.",
+        "failed": "No se pudo publicar tu publicación.",
+        "notSignedIn": "Inicia sesión para publicar."
+      }
+    },
+    "actions": {
+      "like": "Me gusta",
+      "unlike": "Ya no me gusta",
+      "follow": "Seguir",
+      "following": "Siguiendo",
+      "likeFailed": "No se pudo actualizar el me gusta.",
+      "followFailed": "No se pudo actualizar el seguimiento."
+    },
     "people": {
       "comingSoon": "La búsqueda de personas llegará pronto."
     }

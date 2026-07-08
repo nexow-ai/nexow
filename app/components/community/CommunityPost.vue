@@ -92,12 +92,11 @@ function relativeTime(value: string): string {
 
     <div class="mt-2 flex items-center gap-1 text-dimmed">
       <UButton
-        :icon="post.liked_by_viewer ? 'i-lucide-heart' : 'i-lucide-heart'"
+        icon="i-lucide-heart"
         :color="post.liked_by_viewer ? 'error' : 'neutral'"
         variant="ghost"
         size="xs"
         :aria-label="post.liked_by_viewer ? $t('community.actions.unlike') : $t('community.actions.like')"
-        :ui="{ leadingIcon: post.liked_by_viewer ? 'text-error' : '' }"
         @click="emit('like', post)"
       >
         <span class="text-xs tabular-nums">{{ post.like_count }}</span>

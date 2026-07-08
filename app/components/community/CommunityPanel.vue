@@ -7,7 +7,9 @@
 // Discover/Following share one useCommunityFeed instance; switching between them
 // reloads with the matching mode. Per-action auth: Discover reads for everyone,
 // gated tabs show the sign-in pitch until you sign in.
+import { notify } from '~/utils/notify'
 import type { FeedMode } from '~/composables/community/useCommunityFeed'
+import type { CommunityFeedItem } from '~/types/profileFeed'
 
 type CommunityTab = 'discover' | 'following' | 'people' | 'you'
 
@@ -15,8 +17,25 @@ const { communityOpen } = useCommunity()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
+const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
 const { t } = useI18n()
+
+// Like / follow are gated per-action: signed-out taps open the auth modal instead
+// of erroring. Feed reads stay public.
+async function onLike(post: CommunityFeedItem) {
+  const uid = auth.userId.value
+  if (!uid) return openAuth('email')
+  const { error } = await feed.toggleLike(post, uid)
+  if (error) notify({ level: 'error', title: t('community.actions.likeFailed') })
+}
+
+async function onFollow(post: CommunityFeedItem) {
+  const uid = auth.userId.value
+  if (!uid) return openAuth('email')
+  const { error } = await feed.toggleFollow(post.profile_id, uid)
+  if (error) notify({ level: 'error', title: t('community.actions.followFailed') })
+}
 
 const tab = ref<CommunityTab>('discover')
 
@@ -105,16 +124,26 @@ watch(
 
       <!-- Active tab body. Each tab manages its own scrolling. -->
       <div class="min-h-0 flex-1 overflow-hidden">
-        <CommunityFeed
+        <div
           v-if="(tab === 'discover' || tab === 'following') && followingReady"
-          :items="feed.items.value"
-          :loading="feed.loading.value"
-          :loading-more="feed.loadingMore.value"
-          :done="feed.done.value"
-          :error="feed.error.value"
-          :empty-text="emptyText"
-          @load-more="feed.loadMore()"
-        />
+          class="flex h-full flex-col"
+        >
+          <CommunityComposer v-if="auth.isAuthenticated.value" @posted="feed.refreshNewest()" />
+          <div class="min-h-0 flex-1">
+            <CommunityFeed
+              :items="feed.items.value"
+              :loading="feed.loading.value"
+              :loading-more="feed.loadingMore.value"
+              :done="feed.done.value"
+              :error="feed.error.value"
+              :empty-text="emptyText"
+              :viewer-id="auth.userId.value"
+              @load-more="feed.loadMore()"
+              @like="onLike"
+              @follow="onFollow"
+            />
+          </div>
+        </div>
 
         <div v-else-if="tab === 'following'" class="h-full overflow-y-auto">
           <AccountSignInBenefits :compact="true" />
