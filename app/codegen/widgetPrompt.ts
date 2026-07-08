@@ -40,6 +40,7 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.count({ collection, filter, provider }) -> Promise<number>  // count points (optionally filtered).
 - ctx.data.upsert({ collection, points, provider }) -> Promise<{ status, operationId }>  // points: [{ id, vector, payload }]. WRITES real data — gate behind an explicit user action + confirmation, like orders.
 - ctx.data.delete({ collection, ids, filter, provider }) -> Promise<{ status, operationId }>  // delete points by id list or filter. DESTRUCTIVE — confirm first.
+- ctx.data.feed({ provider, channel, query, limit }) -> Promise<SocialPost[]>  // reads a feed of posts/messages/videos from a connected SOCIAL venue (a card whose \`can\` line lists \`social feed\`, e.g. Telegram, X, YouTube, Discord). SocialPost = { id, provider, author, handle, channel, text, createdAt (unix seconds UTC), url, metrics: { likes, replies, reposts, views }, media: string[] }. Pass \`provider\` explicitly. Use \`channel\` for a channel/handle/chat-id feed, or \`query\` for a keyword search on venues whose card lists \`social search\`. See SOCIAL VENUES below.
 - ctx.embed.media({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a trusted media player over this widget for supported media URLs. Use this when the user asks to show/play/embed/watch a video, stream, or media player URL. The host validates provider-specific links and direct HTTPS video files; do NOT create third-party iframe/video embeds yourself.
 - ctx.embed.web({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a sandboxed web-page embed over this widget. Use this when the user asks to show/embed/add/open a website, web page, livecam/webcam page, dashboard, map, or other page URL, including "add this page" / "ajoute cette page web". Do NOT try to extract a hidden video first when the request is clearly for the page itself.
 - ctx.embed.clear() -> Promise<void>  // removes a host-rendered embed, returning to your own widget DOM.
@@ -76,6 +77,12 @@ VECTOR DATABASES (similarity search)
 - IMPORTANT: a sandboxed widget CANNOT call out to an embeddings API (the network is blocked by CSP), so you usually can't turn text into a query \`vector\` yourself. Prefer surfaces that need no embedding: ctx.data.search({ id }) finds points similar to an EXISTING point, and scroll/retrieve/count/collections browse without a vector. Only use search({ vector }) when an embedding is supplied to you (via ctx.state, a linked widget's event, or pasted by the user).
 - Discover what exists with ctx.data.collections() then ctx.data.collection({ collection }) (gives dimension + metric). \`filter\` uses the venue's native filter syntax — consult its reference doc (get_venue_doc) before relying on a specific filter shape. Add a sensible \`limit\`, and handle the empty/error case in ctx.mount.
 - upsert/delete MUTATE the user's data: only on an explicit user action, behind an inline confirmation step (like placing an order), and report the returned { status, operationId }.
+
+SOCIAL VENUES (posts / messages / videos)
+- A card whose \`can\` line lists \`social feed\` (e.g. telegram, twitter, youtube, discord) is a SOCIAL connector, not a market feed. It has no symbols/intervals/history()/subscribe() — read it ONLY with ctx.data.feed({ provider: '<id>', ... }), always passing the venue id explicitly.
+- ctx.data.feed returns SocialPost[] = { id, provider, author, handle, channel, text, createdAt (unix seconds UTC), url, metrics, media }. Render text/author/time; link to \`url\` when present; show \`media\` images and \`metrics\` (likes/replies/reposts/views) when available. Not every field is populated by every platform — guard for undefined.
+- Addressing differs per venue: pass \`channel\` for a channel/handle/chat/channel-id feed (a Telegram @channel, an X handle, a YouTube channel id like 'UC…', a Discord channel id). On venues whose card ALSO lists \`social search\` (twitter, youtube) you may instead pass \`query\` for a keyword search. Telegram/Discord read the messages the connected bot can see, so they need the bot added to the chat/server.
+- Sort/display by createdAt (newest first is typical). Add a sensible \`limit\`, and handle the empty/error case (catch the rejection, show a small "Connect <provider>" or error message in ctx.mount).
 
 API REFERENCE DOCS (get_venue_doc tool)
 - Some requests include an "Available reference docs" list of doc paths for connected venues. The capability cards and brief notes are summaries; the full references behind these paths give exact endpoint paths, parameter names, symbol formats and response field names.
@@ -127,8 +134,9 @@ export interface GenProvider {
   requiresKey?: boolean
   /** What a connection can do, derived from which adapter methods exist. `data` is
    *  candle market data; `query` is read-only SQL, `vector` is similarity search
-   *  (both database venues, kind=db). */
-  capabilities?: { data?: boolean; account?: boolean; trading?: boolean; query?: boolean; vector?: boolean }
+   *  (both database venues, kind=db); `social` is a posts/messages/videos feed
+   *  (social venues, kind=social). */
+  capabilities?: { data?: boolean; account?: boolean; trading?: boolean; query?: boolean; vector?: boolean; social?: boolean }
   /** Demo/live environment values this venue supports, if any. */
   environments?: string[]
   multiAccount?: boolean
@@ -154,6 +162,7 @@ function formatProviderCard(p: GenProvider): string {
   if (p.capabilities?.trading) can.push('trading')
   if (p.capabilities?.query) can.push('query (SQL)')
   if (p.capabilities?.vector) can.push('vector search')
+  if (p.capabilities?.social) can.push('social feed')
   lines.push(`can: ${can.join(', ')}`)
   const meta: string[] = []
   if (p.requiresKey === false) meta.push('market data keyless')

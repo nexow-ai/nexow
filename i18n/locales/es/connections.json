@@ -5,8 +5,6 @@
     "tabFinance": "Finanzas",
     "tabSocials": "Redes",
     "tabData": "Datos",
-    "tabSocialComingSoon": "Los conectores sociales llegarán pronto",
-    "tabSocialComingSoonDesc": "Vincula cuentas y feeds sociales con tus widgets. Esta pestaña los listará cuando estén disponibles.",
     "dataProviders": "Proveedores de datos",
     "connected": "Conectado",
     "public": "Público",
@@ -27,7 +25,9 @@
         "news": "Noticias",
         "db_sql": "Base de datos SQL",
         "db_nosql": "Base de datos NoSQL",
-        "db_vector": "Base de datos vectorial"
+        "db_vector": "Base de datos vectorial",
+        "social_feed": "Feed",
+        "social_search": "Búsqueda"
       },
       "allAssetClasses": "Todas las clases",
       "allInstrumentTypes": "Todos los instrumentos",
@@ -44,7 +44,11 @@
         "prediction_exchange": "Exchange de predicción",
         "data_provider": "Proveedor de datos",
         "aggregator": "Agregador",
-        "database": "Base de datos"
+        "database": "Base de datos",
+        "messaging": "Mensajería",
+        "social_network": "Red social",
+        "video_platform": "Vídeo",
+        "community": "Comunidad"
       },
       "descriptions": {
         "capabilities": {
@@ -54,7 +58,9 @@
           "news": "Titulares, sentimiento y fuentes de noticias financieras.",
           "db_sql": "Bases de datos SQL relacionales — persistir señales, backtests y tablas estructuradas.",
           "db_nosql": "Almacenes documentales y clave-valor para datos flexibles o sin esquema.",
-          "db_vector": "Bases de datos vectoriales — embeddings y búsqueda por similitud para funciones de IA."
+          "db_vector": "Bases de datos vectoriales — embeddings y búsqueda por similitud para funciones de IA.",
+          "social_feed": "Lee un feed de publicaciones, mensajes o vídeos de un canal o cuenta.",
+          "social_search": "Busca por palabra clave en las publicaciones o vídeos públicos de una plataforma."
         },
         "assetClasses": {
           "equities": "Acciones de empresas individuales y ETFs de renta variable.",
@@ -83,7 +89,11 @@
           "prediction_exchange": "Mercado de contratos sobre eventos valorados por probabilidad.",
           "data_provider": "Feed de solo lectura para datos de mercado, referencia, noticias o macro.",
           "aggregator": "Capa de API unificada sobre varios venues o proveedores.",
-          "database": "Conector para consultar datos propios SQL, documentales o vectoriales."
+          "database": "Conector para consultar datos propios SQL, documentales o vectoriales.",
+          "messaging": "Plataforma de chat / mensajería leída mediante un token de bot (p. ej. Telegram).",
+          "social_network": "Publicaciones y búsqueda en una red social pública (p. ej. X).",
+          "video_platform": "Canales, subidas y búsqueda en una plataforma de vídeo (p. ej. YouTube).",
+          "community": "Servidor de comunidad cuyos canales puede leer un bot (p. ej. Discord)."
         }
       }
     },
@@ -123,7 +133,11 @@
       "directBlockedKalshi": "No disponible para Kalshi. La API REST de Kalshi no envía cabeceras CORS, así que ni siquiera el historial de velas sin clave puede llegar directamente a tu navegador. Y cada llamada de cuenta y trading va firmada con tu clave privada RSA — firmarla en el navegador expondría esa clave. Por eso todas las llamadas — incluidos los gráficos — pasan por el servidor de Nexow, que mantiene tu clave privada fuera del alcance de cualquiera salvo Kalshi.",
       "directBlockedClickhouse": "No disponible para ClickHouse. Un endpoint de ClickHouse autoalojado no envía cabeceras CORS, así que tu navegador no puede consultarlo directamente. Y el servidor de Nexow es además donde se garantiza que las consultas sean de solo lectura — se rechazan las escrituras y se limita el conjunto de resultados antes de reenviar el SQL —, algo que no puede hacerse desde el navegador. Por eso cada consulta pasa por el servidor de Nexow, que mantiene la contraseña de tu base de datos fuera del alcance de cualquiera salvo tu base de datos.",
       "directBlockedPostgres": "No disponible para PostgreSQL. Postgres habla un protocolo binario sobre un socket TCP en bruto — no hay una interfaz HTTP que un navegador pueda alcanzar, así que el servidor de Nexow mantiene la conexión. Es además donde se garantiza que las consultas sean de solo lectura — se rechazan las escrituras, la sesión se abre en modo de solo lectura y se limita el conjunto de resultados antes de ejecutar el SQL —, algo que no puede hacerse desde el navegador. Por eso cada consulta pasa por el servidor de Nexow, que mantiene la contraseña de tu base de datos fuera del alcance de cualquiera salvo tu base de datos.",
-      "directBlockedQdrant": "No disponible para Qdrant. Una instancia de Qdrant autoalojada está en localhost o en una red privada, y Qdrant Cloud no envía cabeceras CORS para nuestro origen, así que tu navegador no puede alcanzarla directamente. Pasar por el servidor de Nexow también mantiene tu clave de API de Qdrant (cuando la hay) fuera del alcance de cualquiera salvo tu propia instancia. Por eso cada petición — incluida la búsqueda — pasa por el servidor de Nexow."
+      "directBlockedQdrant": "No disponible para Qdrant. Una instancia de Qdrant autoalojada está en localhost o en una red privada, y Qdrant Cloud no envía cabeceras CORS para nuestro origen, así que tu navegador no puede alcanzarla directamente. Pasar por el servidor de Nexow también mantiene tu clave de API de Qdrant (cuando la hay) fuera del alcance de cualquiera salvo tu propia instancia. Por eso cada petición — incluida la búsqueda — pasa por el servidor de Nexow.",
+      "directBlockedTelegram": "No disponible para Telegram. La Bot API no envía cabeceras CORS para nuestro origen, así que tu navegador no puede llamarla directamente. Y tu token de bot nunca debe llegar al widget — quien lo tenga puede actuar como tu bot — por eso cada lectura pasa por el servidor de Nexow, que mantiene el token fuera del alcance de cualquiera salvo Telegram.",
+      "directBlockedX": "No disponible para X (Twitter). La API de X no envía cabeceras CORS para nuestro origen, así que tu navegador no puede llamarla directamente. Y tu token bearer de la app nunca debe llegar al widget — por eso cada lectura pasa por el servidor de Nexow, que mantiene el token fuera del alcance de cualquiera salvo X.",
+      "directBlockedYoutube": "No disponible para YouTube. La clave de la Data API nunca debe llegar al widget — una clave filtrada puede abusarse contra tu cuota — por eso cada lectura pasa por el servidor de Nexow, que mantiene la clave fuera del alcance de cualquiera salvo Google.",
+      "directBlockedDiscord": "No disponible para Discord. La API de Discord no envía cabeceras CORS para nuestro origen, así que tu navegador no puede llamarla directamente. Y tu token de bot nunca debe llegar al widget — quien lo tenga puede actuar como tu bot — por eso cada lectura pasa por el servidor de Nexow, que mantiene el token fuera del alcance de cualquiera salvo Discord."
     }
   }
 }

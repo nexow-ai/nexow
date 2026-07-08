@@ -17,7 +17,9 @@ describe('connectionCatalog', () => {
       'news',
       'db_sql',
       'db_nosql',
-      'db_vector'
+      'db_vector',
+      'social_feed',
+      'social_search'
     ])
   })
 
@@ -101,8 +103,36 @@ describe('connectionCatalog', () => {
       expect(data.every((v) => v.kind === 'db')).toBe(true)
     })
 
-    it('the Socials tab matches no venues', () => {
-      expect(filterCatalog({ tab: 'socials' })).toEqual([])
+    it('the Socials tab includes social venues only', () => {
+      const socials = filterCatalog({ tab: 'socials' })
+      expect(socials.some((v) => v.id === 'telegram')).toBe(true)
+      expect(socials.some((v) => v.id === 'twitter')).toBe(true)
+      expect(socials.some((v) => v.id === 'youtube')).toBe(true)
+      expect(socials.some((v) => v.id === 'discord')).toBe(true)
+      expect(socials.some((v) => v.id === 'oanda')).toBe(false)
+      expect(socials.every((v) => v.kind === 'social')).toBe(true)
+    })
+
+    it('derives social capabilities: feed always, search only when flagged', () => {
+      expect(getVenue('telegram')?.capabilities).toEqual(['social_feed'])
+      expect(getVenue('twitter')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('youtube')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('discord')?.capabilities).toEqual(['social_feed'])
+    })
+
+    it('marks the social venues available with a resolved logo', () => {
+      for (const id of ['telegram', 'twitter', 'youtube', 'discord']) {
+        const v = getVenue(id)
+        expect(v?.available, id).toBe(true)
+        expect(v?.logoUrl, id).toBeTruthy()
+      }
+    })
+
+    it('the social feed/search filters select the right venues', () => {
+      const feed = filterCatalog({ capabilities: ['social_feed'], tab: 'socials' })
+      expect(feed.map((v) => v.id).sort()).toEqual(['discord', 'telegram', 'twitter', 'youtube'])
+      const search = filterCatalog({ capabilities: ['social_search'], tab: 'socials' })
+      expect(search.map((v) => v.id).sort()).toEqual(['twitter', 'youtube'])
     })
   })
 })

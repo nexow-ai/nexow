@@ -11,7 +11,6 @@ const stubs = {
     props: ['tab'],
     template: '<div data-testid="catalog" :data-tab="tab" />'
   },
-  ConnectionsSocialTab: true,
   ConnectionsVenueDetail: true
 }
 
@@ -58,7 +57,7 @@ describe('ConnectionsPanel', () => {
     await tabButton(wrapper, 'Socials').trigger('click')
     await nextTick()
     expect(connectionsTab.value).toBe('socials')
-    expect(wrapper.find('[data-testid="catalog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="catalog"]').attributes('data-tab')).toBe('socials')
   })
 
   it('the close button collapses the panel', async () => {

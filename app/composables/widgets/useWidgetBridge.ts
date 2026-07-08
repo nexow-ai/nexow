@@ -15,7 +15,8 @@ import type {
   DbSearchParams,
   DbUpsertParams,
   OrderParams,
-  QueryParams
+  QueryParams,
+  SocialFeedParams
 } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
@@ -40,6 +41,7 @@ type BrokerCapability =
   | 'closePosition'
   | 'query'
   | 'vectorSearch'
+  | 'fetchFeed'
 
 type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
 
@@ -117,6 +119,7 @@ export function useWidgetBridge(opts: {
     throw new Error(
       capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
       : capability === 'vectorSearch' ? 'Connect a vector database (e.g. Qdrant) for this operation'
+      : capability === 'fetchFeed' ? 'Connect a social account (e.g. Telegram) for this operation'
       : 'Connect a broker (e.g. OANDA) for this operation'
     )
   }
@@ -440,6 +443,17 @@ export function useWidgetBridge(opts: {
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'query')
             return provider.query!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'feed') {
+        // Read a feed of posts/messages/videos from a connected SOCIAL venue
+        // (e.g. Telegram, X, YouTube, Discord).
+        const params = m.params as SocialFeedParams
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'fetchFeed')
+            return provider.fetchFeed!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))

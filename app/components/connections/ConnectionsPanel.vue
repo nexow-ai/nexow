@@ -68,7 +68,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
             <div :key="connectionsTab" class="h-full overflow-y-auto p-2">
               <ConnectionsCatalog v-if="connectionsTab === 'finance'" tab="finance" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />
-              <ConnectionsSocialTab v-else />
+              <ConnectionsCatalog v-else tab="socials" />
             </div>
           </Transition>
         </div>

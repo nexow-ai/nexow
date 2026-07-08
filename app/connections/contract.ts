@@ -258,6 +258,66 @@ export interface DbWriteResult {
   operationId?: number
 }
 
+// ---------------------------------------------------------------------------
+// Social shapes (kind=social, e.g. Telegram / X / YouTube / Discord). A social
+// venue is the counterpart to the market/db surfaces: instead of candles or SQL
+// rows it answers a FEED of normalized posts/messages/videos. Like every other
+// call these run HOST-SIDE (the token never enters the iframe) and are surfaced
+// to widgets as ctx.data.feed(). One shape across every platform so a widget can
+// read any social feed — or mix them — the same way.
+// ---------------------------------------------------------------------------
+
+/** Engagement counts on a social post, when the platform exposes them. Every
+ *  field is optional — platforms surface different subsets. */
+export interface SocialMetrics {
+  likes?: number
+  replies?: number
+  reposts?: number
+  views?: number
+}
+
+/** One normalized item from a social feed: a Telegram message, an X post, a
+ *  YouTube video, a Discord message. Times are unix seconds (UTC). */
+export interface SocialPost {
+  /** Platform-native id of the post / message / video. */
+  id: string
+  /** Which venue produced it (e.g. 'telegram'). */
+  provider: string
+  /** Author display name, when known. */
+  author?: string
+  /** Author handle / username (e.g. 'nexow'), without a leading '@'. */
+  handle?: string
+  /** The channel / chat / feed this came from (id, username, or title). */
+  channel?: string
+  /** Post text / message body / video title (+ description). Never null. */
+  text: string
+  /** Creation time, unix seconds UTC. 0 when the platform omits it. */
+  createdAt: number
+  /** Canonical URL to the post / message / video, when resolvable. */
+  url?: string
+  /** Engagement counts, when the platform exposes them. */
+  metrics?: SocialMetrics
+  /** Media attachment URLs (images, video thumbnails), when present. */
+  media?: string[]
+}
+
+/** Which social venue / connection / sub-account a feed request targets, mirroring
+ *  how DataParams addresses a market connection. */
+export interface SocialFeedParams {
+  /** Venue id (e.g. 'telegram'). Omit to use the only connected social venue. */
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Channel / chat / handle / channel-id to read from (platform-specific — a
+   *  Telegram @channel, an X username, a YouTube channel id, a Discord channel id). */
+  channel?: string
+  /** Keyword search instead of a channel feed. Only venues whose card lists
+   *  `social search` (e.g. X, YouTube) honour it. */
+  query?: string
+  /** Max items to return; the adapter clamps to a safe maximum. */
+  limit?: number
+}
+
 /** The data surface handed to a widget; all calls are mediated by the host. */
 export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
@@ -288,6 +348,10 @@ export interface WidgetDataApi {
   upsert(params: DbUpsertParams): Promise<DbWriteResult>
   /** Delete vector-database points by id or filter. DESTRUCTIVE. */
   delete(params: DbDeleteParams): Promise<DbWriteResult>
+  /** Read a feed of posts/messages/videos from a connected SOCIAL venue (e.g.
+   *  Telegram, X, YouTube, Discord). Pass `channel` for a channel/handle feed or
+   *  `query` for a keyword search (venues whose card lists `social search`). */
+  feed(params: SocialFeedParams): Promise<SocialPost[]>
 }
 
 /** Declarative, model-facing addressing spec for a venue: how its instruments and

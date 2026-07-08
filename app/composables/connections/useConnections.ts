@@ -176,15 +176,17 @@ export function useConnections() {
       connected: isVenueConnected(p.id),
       description: p.description,
       requiresKey: p.requiresKey,
-      // A query- or vector-capable venue is a DATABASE (kind=db) — it serves SQL
-      // results / vector points, not candles — so it does NOT advertise the candle
+      // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
+      // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
+      // points / a posts feed, not candles — so they do NOT advertise the candle
       // `data` capability.
       capabilities: {
-        data: !p.query && !p.vectorSearch,
+        data: !p.query && !p.vectorSearch && !p.fetchFeed,
         account: !!p.fetchAccount,
         trading: !!p.placeOrder,
         query: !!p.query,
-        vector: !!p.vectorSearch
+        vector: !!p.vectorSearch,
+        social: !!p.fetchFeed
       },
       environments: p.environments?.map((e) => e.value) ?? [],
       multiAccount: !!p.multiAccount,
