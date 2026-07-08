@@ -1,0 +1,109 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import AgentsPanel from '~/components/agents/AgentsPanel.vue'
+import AgentsRadial from '~/components/agents/AgentsRadial.vue'
+import { useAgentsPanel } from '~/composables/ui-chrome/useAgentsPanel'
+import { useAgents } from '~/composables/agents/useAgents'
+import { listAgents, deleteAgent } from '~/agents/agentDb'
+import { makeAgent, type HarnessKey } from '~/agents/contract'
+
+// agentDb caches its IndexedDB handle at module scope, so the per-test IDBFactory
+// swap in test/setup.ts doesn't hand this module a fresh DB (same pattern as
+// connectionDb/widgetDb). Wipe agents before each test so the panel's onMounted
+// load() starts from an empty store.
+beforeEach(async () => {
+  for (const a of await listAgents()) await deleteAgent(a.id)
+})
+
+// A throwaway agent with a chosen set of harnesses lit, for the props-driven radial.
+function agentWith(...keys: HarnessKey[]) {
+  const a = makeAgent('r', 'R', 0, 0)
+  for (const k of keys) a.spec.harness[k].enabled = true
+  return a
+}
+
+async function openPanel() {
+  const { agentsOpen } = useAgentsPanel()
+  agentsOpen.value = true
+  return mountSuspended(AgentsPanel)
+}
+
+/** The empty-state "Create agent" CTA (a real click drives store.create). */
+async function createFirstAgent(wrapper: Awaited<ReturnType<typeof openPanel>>) {
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Create your first agent'))
+  const cta = wrapper.findAll('button').find((b) => b.text().includes('Create agent'))
+  if (!cta) throw new Error('create CTA not found')
+  await cta.trigger('click')
+  // Wait for the agent VIEW (the "N/6 wired" badge only exists there, not in the
+  // empty-state preview) so we know the real radial — not the demo — is mounted.
+  await vi.waitFor(() => expect(wrapper.text()).toContain('0/6 wired'))
+}
+
+describe('AgentsRadial (props-driven geometry)', () => {
+  it('renders 6 harness nodes and one connector line per configured harness', async () => {
+    const wrapper = await mountSuspended(AgentsRadial, { props: { agent: agentWith('model', 'memory') } })
+    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(6)
+    expect(wrapper.findAll('line.radial-line')).toHaveLength(2)
+    expect(wrapper.findAll('.node-dot--on')).toHaveLength(2)
+  })
+
+  it('lights up more connectors as more harnesses are configured', async () => {
+    const wrapper = await mountSuspended(AgentsRadial, { props: { agent: agentWith('model') } })
+    expect(wrapper.findAll('line.radial-line')).toHaveLength(1)
+    await wrapper.setProps({ agent: agentWith('model', 'skills', 'triggers') })
+    expect(wrapper.findAll('line.radial-line')).toHaveLength(3)
+  })
+
+  it('emits select with the harness key when a node is clicked', async () => {
+    const wrapper = await mountSuspended(AgentsRadial, { props: { agent: agentWith() } })
+    await wrapper.findAll('button[aria-pressed]')[0]!.trigger('click')
+    expect(wrapper.emitted('select')?.[0]).toEqual(['model'])
+  })
+})
+
+describe('AgentsPanel (end-to-end flow)', () => {
+  it('creates the first agent from the empty state and persists it', async () => {
+    const wrapper = await openPanel()
+    await createFirstAgent(wrapper)
+    // The real radial: 6 nodes, none lit yet.
+    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(6)
+    expect(wrapper.findAll('line.radial-line')).toHaveLength(0)
+    // Written through to IndexedDB.
+    await vi.waitFor(async () => expect((await listAgents()).length).toBe(1))
+  })
+
+  it('selecting a harness opens its drawer and enabling it lights a connector', async () => {
+    const wrapper = await openPanel()
+    await createFirstAgent(wrapper)
+
+    // Click the Model node (first in ring order) → its config drawer opens.
+    await wrapper.findAll('button[aria-pressed]')[0]!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('The reasoning model that powers the agent.'))
+
+    // Flip the enable switch → the node lights up and a connector line is drawn.
+    const sw = wrapper.find('[role="switch"]')
+    expect(sw.exists()).toBe(true)
+    await sw.trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.findAll('line.radial-line')).toHaveLength(1))
+    expect(wrapper.findAll('.node-dot--on')).toHaveLength(1)
+    expect(wrapper.text()).toContain('1/6 wired')
+  })
+})
+
+describe('useAgents store (local persistence)', () => {
+  it('writes a harness enable through to IndexedDB (survives a reload)', async () => {
+    const store = useAgents()
+    await store.load()
+    const a = await store.create('Test')
+    await store.setHarness(a.id, 'model', { enabled: true })
+    await store.setHarness(a.id, 'triggers', { enabled: true, cadence: '1h' })
+
+    // Read straight from the DB — the reactive store must have persisted a plain
+    // snapshot (the reactive Proxy would otherwise fail structured clone silently).
+    const row = (await listAgents()).find((r) => r.id === a.id)
+    expect(row?.spec.harness.model.enabled).toBe(true)
+    expect(row?.spec.harness.triggers).toEqual({ enabled: true, cadence: '1h' })
+    expect(row?.spec.harness.memory.enabled).toBe(false)
+  })
+})

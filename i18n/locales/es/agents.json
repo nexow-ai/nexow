@@ -1,0 +1,59 @@
+{
+  "agents": {
+    "title": "Agentes",
+    "close": "Cerrar",
+    "tagline": "Agentes de IA con un arnés: memoria, habilidades, herramientas y un modelo.",
+    "empty": {
+      "title": "Crea tu primer agente",
+      "subtitle": "Ponle un nombre y conecta su arnés —memoria a largo plazo, habilidades, herramientas y más— directamente en la órbita.",
+      "cta": "Crear agente"
+    },
+    "namePlaceholder": "Nombre del agente",
+    "create": "Crear agente",
+    "addAgent": "Añadir agente",
+    "rename": "Nombre",
+    "delete": "Eliminar agente",
+    "deploy": "Desplegar",
+    "comingSoonTitle": "Próximamente",
+    "deploySoon": "Los agentes en la nube se ejecutan en Cloudflare Workers: el despliegue llegará pronto.",
+    "wired": "{n}/{total} conectados",
+    "selectHint": "Selecciona un arnés en la órbita para configurarlo.",
+    "enable": "Activar",
+    "notSet": "Sin configurar",
+    "on": "Activo",
+    "disabledHint": "Actívalo para configurarlo e iluminarlo en la órbita.",
+    "harness": {
+      "model": "Modelo",
+      "memory": "Memoria",
+      "skills": "Habilidades",
+      "tools": "Herramientas",
+      "knowledge": "Conocimiento",
+      "triggers": "Disparadores"
+    },
+    "harnessDesc": {
+      "model": "El modelo de razonamiento que impulsa al agente.",
+      "memory": "Memoria a largo plazo que el agente conserva entre ejecuciones.",
+      "skills": "Habilidades reutilizables que el agente puede usar.",
+      "tools": "Herramientas e integraciones que el agente puede usar.",
+      "knowledge": "Fuentes de referencia de las que el agente puede nutrirse.",
+      "triggers": "Cuándo y con qué frecuencia se ejecuta el agente."
+    },
+    "fields": {
+      "model": "Modelo",
+      "memory": "Espacio",
+      "skills": "Habilidades",
+      "tools": "Herramientas",
+      "knowledge": "Fuentes",
+      "triggers": "Frecuencia"
+    },
+    "ph": {
+      "memory": "p. ej. diario-de-trading",
+      "skills": "investigar, resumir, graficar",
+      "tools": "búsqueda-web, código, correo",
+      "knowledge": "docs, una URL, un dataset…"
+    },
+    "trigger": {
+      "manual": "Manual"
+    }
+  }
+}

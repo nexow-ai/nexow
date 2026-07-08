@@ -49,11 +49,17 @@ export async function getAgent(id: string): Promise<Agent | undefined> {
 }
 
 /** Insert or replace an agent. Returns false if the write was dropped (quota) and
- *  surfaced to the user via safeIdbWrite. */
+ *  surfaced to the user via safeIdbWrite.
+ *
+ *  The input often comes from Vue reactive state (the store spreads `agents.value`),
+ *  and IndexedDB's structured clone throws on a reactive Proxy — so snapshot to a
+ *  plain, JSON-safe object first (Agents hold only strings/numbers/booleans/objects).
+ *  Without this the write silently fails and the change never persists. */
 export async function putAgent(agent: Agent): Promise<boolean> {
   if (typeof indexedDB === 'undefined') return false
+  const plain = JSON.parse(JSON.stringify(agent)) as Agent
   const conn = await db()
-  return safeIdbWrite(conn.put(STORE, agent), 'your agent')
+  return safeIdbWrite(conn.put(STORE, plain), 'your agent')
 }
 
 export async function deleteAgent(id: string): Promise<void> {

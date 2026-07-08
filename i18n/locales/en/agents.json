@@ -1,0 +1,59 @@
+{
+  "agents": {
+    "title": "Agents",
+    "close": "Close",
+    "tagline": "AI agents with a harness — memory, skills, tools and a model.",
+    "empty": {
+      "title": "Create your first agent",
+      "subtitle": "Give it a name, then wire its harness — long-term memory, skills, tools and more — right on the orbit.",
+      "cta": "Create agent"
+    },
+    "namePlaceholder": "Agent name",
+    "create": "Create agent",
+    "addAgent": "Add agent",
+    "rename": "Name",
+    "delete": "Delete agent",
+    "deploy": "Deploy",
+    "comingSoonTitle": "Coming soon",
+    "deploySoon": "Cloud agents run on Cloudflare Workers — deploy is coming soon.",
+    "wired": "{n}/{total} wired",
+    "selectHint": "Select a harness on the orbit to set it up.",
+    "enable": "Enable",
+    "notSet": "Not set up",
+    "on": "On",
+    "disabledHint": "Turn this on to configure it and light it up on the orbit.",
+    "harness": {
+      "model": "Model",
+      "memory": "Memory",
+      "skills": "Skills",
+      "tools": "Tools",
+      "knowledge": "Knowledge",
+      "triggers": "Triggers"
+    },
+    "harnessDesc": {
+      "model": "The reasoning model that powers the agent.",
+      "memory": "Long-term memory the agent carries across runs.",
+      "skills": "Reusable skills the agent can call on.",
+      "tools": "Tools and integrations the agent can use.",
+      "knowledge": "Reference sources the agent can draw from.",
+      "triggers": "When and how often the agent runs."
+    },
+    "fields": {
+      "model": "Model",
+      "memory": "Namespace",
+      "skills": "Skills",
+      "tools": "Tools",
+      "knowledge": "Sources",
+      "triggers": "Cadence"
+    },
+    "ph": {
+      "memory": "e.g. trading-journal",
+      "skills": "research, summarize, chart",
+      "tools": "web-search, code, email",
+      "knowledge": "docs, a URL, a dataset…"
+    },
+    "trigger": {
+      "manual": "Manual"
+    }
+  }
+}
