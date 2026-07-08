@@ -9,6 +9,7 @@
 // The <aside> shell (width-collapse "drawer", resize handle, overlay/push tinting)
 // mirrors BotsPanel so Copilot behaves like every other panel.
 import type { CopilotPart } from '~/composables/copilot/useCopilot'
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
 const { copilotOpen } = useCopilotPanel()
@@ -62,7 +63,7 @@ async function copyMessage(_e: MouseEvent, message: any) {
 }
 
 const assistantOptions = computed(() => ({
-  avatar: { icon: 'i-lucide-brain' },
+  avatar: { icon: COPILOT_ICON },
   actions: [{ label: t('copilot.copy'), icon: 'i-lucide-copy', onClick: copyMessage }]
 }))
 
@@ -92,7 +93,7 @@ function useExample(text: string) {
     <div class="flex h-full flex-col" :style="{ width: widthFor('copilot') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-brain" class="size-4 text-muted" />
+          <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
           <UBadge :label="$t('copilot.soon')" color="primary" variant="subtle" size="sm" />
         </div>
@@ -123,7 +124,7 @@ function useExample(text: string) {
         <!-- Empty state -->
         <div v-if="isEmpty" class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
           <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
-            <UIcon name="i-lucide-brain" class="size-6 text-primary" />
+            <UIcon :name="COPILOT_ICON" class="size-6 text-primary" />
           </div>
           <div class="space-y-1">
             <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
@@ -176,7 +177,9 @@ function useExample(text: string) {
             v-model="input"
             variant="subtle"
             :autofocus="false"
+            :submit-on-enter="false"
             :placeholder="$t('copilot.placeholder')"
+            class="px-4"
             @submit="onSubmit"
           >
             <template #footer>
@@ -204,9 +207,17 @@ function useExample(text: string) {
               <UChatPromptSubmit
                 :status="status"
                 color="neutral"
+                size="xs"
+                :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
                 @stop="copilot.stop()"
                 @reload="copilot.regenerate()"
-              />
+              >
+                <template v-if="status === 'ready'" #leading />
+                <span v-if="status === 'ready'" class="flex items-center gap-0.5">
+                  <UKbd value="ctrl" size="sm" />
+                  <UKbd value="enter" size="sm" />
+                </span>
+              </UChatPromptSubmit>
             </template>
           </UChatPrompt>
 
