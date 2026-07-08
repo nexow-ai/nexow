@@ -203,7 +203,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 <template>
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-center gap-1"
+    class="flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
     :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
