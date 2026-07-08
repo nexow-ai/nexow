@@ -3,22 +3,31 @@
 // Reads the shared stores directly; the parent only loads them when the panel opens.
 import type { LibraryEntry } from '~/widgets/db'
 
-const { deployFromLibrary } = useDashboards()
+const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const { library, renameLibrary, removeFromLibrary } = useWidgetLibrary()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
-const { t } = useI18n()
 
 // Confirm before permanently deleting saved library entries.
 const pendingDelete = ref<LibraryEntry | null>(null)
 async function confirmDelete() {
   if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id)
 }
+
+function createWidget() {
+  addWidget(activeDashboard.value?.id)
+}
 </script>
 
 <template>
-  <p v-if="!library.length" class="px-1 pt-1 text-[11px] text-dimmed">
-    {{ $t('library.savedWidgetsEmpty') }}
-  </p>
+  <LibraryWelcomePanel
+    v-if="!library.length"
+    icon="i-lucide-library"
+    title-key="library.welcome.library.title"
+    body-key="library.welcome.library.body"
+    action-label-key="library.welcome.library.action"
+    hint-key="library.welcome.library.hint"
+    @action="createWidget"
+  />
   <div v-else class="flex flex-col gap-1 pt-1">
     <LibraryRow
       v-for="entry in library"

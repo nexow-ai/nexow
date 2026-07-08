@@ -6,6 +6,37 @@
     "tabLibrary": "Biblioteca",
     "tabGroups": "Grupos",
     "tabLinks": "Enlaces",
+    "welcome": {
+      "onCanvas": {
+        "title": "Widgets en tu lienzo",
+        "body": "Un widget es un panel en vivo en tu panel — un gráfico, tabla o vista personalizada que creas con IA.",
+        "action": "Añadir widget",
+        "hint": "Los widgets viven en las pantallas. Abre uno para editar su código o arrastra copias desde la pestaña Biblioteca."
+      },
+      "library": {
+        "title": "Tu biblioteca de widgets",
+        "body": "Los widgets guardados son plantillas reutilizables. Edita el código de cualquier widget y se archiva aquí una versión para reutilizarla.",
+        "action": "Añadir widget",
+        "hint": "Cierra un widget con código y aparecerá aquí. Arrastra cualquier entrada de vuelta al lienzo."
+      },
+      "groups": {
+        "title": "Grupos de widgets",
+        "body": "Un grupo reúne varios widgets en un contenedor — pestañas, mosaico o un diseño fijo que mueves como una unidad.",
+        "action": "Añadir widget",
+        "hint": "Mayús+clic en los widgets y elige Agrupar selección, o clic derecho en un widget → Agrupar con…"
+      },
+      "links": {
+        "title": "Enlaces entre widgets",
+        "body": "Un enlace canaliza datos entre dos widgets para que uno reaccione al otro — como alimentar un gráfico desde una tabla.",
+        "action": "Añadir widget",
+        "hint": "Clic derecho en un widget → Enlazar con…, o arrastra desde su puerto inferior hasta otro widget."
+      },
+      "savedGroups": {
+        "title": "Grupos guardados",
+        "body": "Cuando cierras un grupo se archiva aquí. Vuelve a añadirlo para recrear sus widgets en cualquier pantalla.",
+        "hint": "Cierra un grupo en el lienzo para guardarlo para más tarde."
+      }
+    },
     "onCanvas": "En el lienzo · {count}",
     "noWidgetsOnScreen": "Aún no hay widgets en ninguna pantalla.",
     "cycleScreens": "Recorrer las pantallas",

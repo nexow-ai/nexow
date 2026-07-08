@@ -3,13 +3,14 @@
 // Reads the shared stores directly; the parent only loads them when the panel opens.
 const {
   activeId,
+  activeDashboard,
+  addWidget,
   updateWidget,
   highlightWidgetId,
   focusWidget,
   dashboards
 } = useDashboards()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
-const { t } = useI18n()
 
 interface WidgetInstance {
   dashboardId: string
@@ -62,10 +63,22 @@ function highlightGroup(g: WidgetGroup) {
   const onActive = g.instances.find((i) => i.dashboardId === activeId.value)
   highlightWidgetId.value = (onActive ?? g.instances[0])?.widgetId ?? null
 }
+
+function createWidget() {
+  addWidget(activeDashboard.value?.id)
+}
 </script>
 
 <template>
-  <p v-if="!openGroups.length" class="px-1 pb-3 pt-1 text-[11px] text-dimmed">{{ $t('library.noWidgetsOnScreen') }}</p>
+  <LibraryWelcomePanel
+    v-if="!openGroups.length"
+    icon="i-lucide-crosshair"
+    title-key="library.welcome.onCanvas.title"
+    body-key="library.welcome.onCanvas.body"
+    action-label-key="library.welcome.onCanvas.action"
+    hint-key="library.welcome.onCanvas.hint"
+    @action="createWidget"
+  />
   <div v-else class="flex flex-col gap-1 pt-1">
     <LibraryRow
       v-for="g in openGroups"
