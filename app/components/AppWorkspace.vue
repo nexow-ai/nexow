@@ -15,14 +15,16 @@ const { overlayActive } = usePanelBehavior()
 </script>
 
 <template>
-  <div class="flex h-full bg-default text-default">
+  <div class="relative flex h-full bg-default text-default">
     <!-- App column: header on top, then [rail | canvas] below it. In overlay
          mode the side panels float inside that row, so the header keeps full
          width; in push mode they're root-level siblings of this column (below),
          so opening one shrinks the column — header and canvas together (the
          pre-overlay behavior). `relative` anchors the header's top-edge reveal
          strip in auto-hide mode. -->
-    <div class="relative flex min-w-0 flex-1 flex-col">
+    <div
+      class="relative flex min-w-0 flex-1 flex-col transition-[flex-grow] duration-200 ease-out"
+    >
       <HeaderBar />
 
       <!-- Under-header row: the workspace rail sits below the header.
@@ -51,37 +53,11 @@ const { overlayActive } = usePanelBehavior()
             </section>
           </div>
         </main>
-
-        <!-- Overlay-mode side panels: an absolute flex row pinned right, floating
-             over the canvas (below the header, beside the rail) without reflowing
-             anything. Only mounted in overlay mode — push-mode panels live at the
-             root level (below) so they shrink the whole app column instead. -->
-        <div v-if="overlayActive" class="absolute inset-y-0 right-0 z-40 flex">
-          <ConnectionsPanel />
-          <LibraryPanel />
-          <BotsPanel />
-          <AgentsPanel />
-          <CopilotPanel />
-          <AccountPanel />
-          <CommunityPanel />
-          <SettingsPanel />
-        </div>
       </div>
     </div>
 
-    <!-- Push-mode side panels: in-flow siblings of the app column, so opening one
-         shrinks the whole column — header and canvas together (the pre-overlay
-         behavior). Overlay mode renders them inside the canvas row instead. -->
-    <template v-if="!overlayActive">
-      <ConnectionsPanel />
-      <LibraryPanel />
-      <BotsPanel />
-      <AgentsPanel />
-      <CopilotPanel />
-      <AccountPanel />
-      <CommunityPanel />
-      <SettingsPanel />
-    </template>
+    <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
+    <UiPanelStack :overlay="overlayActive" />
 
     <!-- First-run welcome (teleports to <body>). -->
     <AccountWelcomeModal />

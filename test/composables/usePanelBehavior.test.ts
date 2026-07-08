@@ -3,7 +3,6 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, nextTick } from 'vue'
 
 function resetOverlayState(viewport = 1200) {
-  useState('nexow-panels-overlay-forced').value = false
   useState('nexow-panels-viewport-w').value = viewport
 }
 
@@ -80,7 +79,8 @@ describe('usePanelBehavior overlay auto-force', () => {
     const Probe = defineComponent({
       setup() {
         resetOverlayState()
-        const { overlayActive, overlayLocked } = usePanelBehavior()
+        const { overlayActive, overlayLocked, panelOverlay } = usePanelBehavior()
+        panelOverlay.value = true
         return { overlayActive, overlayLocked }
       },
       template: '<span>{{ overlayActive }}-{{ overlayLocked }}</span>'

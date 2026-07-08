@@ -26,7 +26,6 @@ const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 // widths. Below this minimum the header can't collapse cleanly, so overlay is
 // auto-enabled until enough panels close or the viewport widens.
 const MIN_APP_COLUMN_W = 560
-const OVERLAY_RELEASE_BAND = 48
 const RAIL_DOCKED_W = 36 // w-9 — matches WorkspaceRail's in-flow spacer
 
 // Default panel widths (px), keyed by PANEL_ACTIONS id. Connectors is wider.
@@ -123,7 +122,6 @@ export function usePanelBehavior() {
   // Auto-overlay when push mode would leave the header too narrow. Modeled like
   // the small-screen switcher: a persisted pref + a forced override + a lock.
   const viewportW = useState('nexow-panels-viewport-w', () => 0)
-  const overlayForced = useState('nexow-panels-overlay-forced', () => false)
   const { railOpen, railAutoHide } = useWorkspaceRail()
 
   const openPanelIds = computed(() =>
@@ -136,30 +134,21 @@ export function usePanelBehavior() {
     const railW = railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
     return Math.max(0, viewportW.value - railW - openPanelsWidth.value)
   })
-  const wouldCrampInPushMode = computed(() =>
-    openPanelIds.value.length >= 2 && pushAppColumnW.value < MIN_APP_COLUMN_W
+  const overlayForced = computed(() =>
+    viewportW.value > 0
+    && !switcherActive.value
+    && !panelOverlay.value
+    && openPanelIds.value.length >= 2
+    && pushAppColumnW.value < MIN_APP_COLUMN_W
   )
   const overlayActive = computed(() => panelOverlay.value || overlayForced.value)
   const overlayLocked = computed(() => overlayForced.value)
-
-  // Overlay coordination — wired once, globally.
   if (import.meta.client && !_overlayWired) {
     _overlayWired = true
 
     const syncViewport = () => { viewportW.value = window.innerWidth }
     onMounted(syncViewport)
     window.addEventListener('resize', syncViewport)
-
-    watch([wouldCrampInPushMode, switcherActive, panelOverlay, openPanelIds], () => {
-      if (switcherActive.value || panelOverlay.value || openPanelIds.value.length < 2) {
-        overlayForced.value = false
-        return
-      }
-      if (wouldCrampInPushMode.value) overlayForced.value = true
-      else if (pushAppColumnW.value >= MIN_APP_COLUMN_W + OVERLAY_RELEASE_BAND) {
-        overlayForced.value = false
-      }
-    }, { immediate: true })
   }
 
   // Switcher coordination — wired once, globally.

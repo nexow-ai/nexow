@@ -32,6 +32,7 @@ watch(libraryOpen, (v) => {
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       libraryOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
