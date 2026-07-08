@@ -24,6 +24,10 @@ describe('guardScope', () => {
     expect(guardScope('/api/connections/binance')).toBe('connection')
     expect(guardScope('/api/connections/oanda')).toBe('connection')
   })
+  it('maps web embed routes to the embed scope', () => {
+    expect(guardScope('/api/embeds/web/check')).toBe('embed')
+    expect(guardScope('/api/embeds/web/server?x=1')).toBe('embed')
+  })
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')
   })
