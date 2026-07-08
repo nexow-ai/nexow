@@ -56,4 +56,19 @@ describe('SegmentedControl', () => {
     expect(a.findAll('button')).toHaveLength(items.length)
     expect(b.findAll('button')).toHaveLength(items.length)
   })
+
+  it('renders icon-only fill tabs with aria-labels and equal flex sizing', async () => {
+    const fillItems = [
+      { value: 'a', label: 'Alpha', icon: 'i-lucide-a' },
+      { value: 'b', label: 'Beta', icon: 'i-lucide-b' }
+    ]
+    const wrapper = await mountSuspended(SegmentedControl, {
+      props: { modelValue: 'a', items: fillItems, fill: true }
+    })
+    const buttons = wrapper.findAll('button')
+    expect(buttons).toHaveLength(fillItems.length)
+    expect(buttons[0]!.attributes('aria-label')).toBe('Alpha')
+    expect(buttons[1]!.attributes('aria-label')).toBe('Beta')
+    expect(wrapper.find('.w-full').exists()).toBe(true)
+  })
 })

@@ -24,8 +24,10 @@ const props = withDefaults(
     modelValue: string | null
     items: SegmentedItem[]
     size?: ButtonProps['size']
+    /** Stretch tabs equally across the row; icon items become icon-only with tooltips. */
+    fill?: boolean
   }>(),
-  { size: 'xs' }
+  { size: 'xs', fill: false }
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
@@ -37,16 +39,37 @@ function isSelected(item: SegmentedItem): boolean {
 </script>
 
 <template>
-  <div class="flex items-center gap-1">
-    <UButton
-      v-for="(item, i) in items"
-      :key="i"
-      :size="size"
-      :variant="isSelected(item) ? 'soft' : 'ghost'"
-      :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
-      :icon="item.icon"
-      :label="item.label"
-      @click="emit('update:modelValue', item.value)"
-    />
+  <div class="flex items-center gap-1" :class="fill ? 'w-full min-w-0' : ''">
+    <template v-for="(item, i) in items" :key="i">
+      <UTooltip
+        v-if="fill && item.icon"
+        :text="item.label ?? ''"
+        :disabled="!item.label"
+        class="flex min-w-0 flex-1 basis-0"
+      >
+        <UButton
+          :size="size"
+          :variant="isSelected(item) ? 'soft' : 'ghost'"
+          :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+          :icon="item.icon"
+          square
+          block
+          class="justify-center"
+          :aria-label="item.label"
+          @click="emit('update:modelValue', item.value)"
+        />
+      </UTooltip>
+      <UButton
+        v-else
+        :size="size"
+        :variant="isSelected(item) ? 'soft' : 'ghost'"
+        :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+        :icon="item.icon"
+        :label="item.label"
+        :class="fill ? 'min-w-0 flex-1 basis-0 justify-center overflow-hidden' : ''"
+        :ui="fill ? { label: 'truncate' } : undefined"
+        @click="emit('update:modelValue', item.value)"
+      />
+    </template>
   </div>
 </template>
