@@ -32,7 +32,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   patch: [patch: Partial<BotBuilder>]
   pickProcessor: [kind: ProcessorKind]
-  pickDelivery: [delivery: Delivery]
+  toggleDelivery: [delivery: Delivery]
   close: []
 }>()
 
@@ -69,7 +69,9 @@ function paramItems(f: ParamField) {
 }
 
 const activeDelivery = computed(() => (props.node ? deliveryForNode(props.node) : null))
-const isActiveOutput = computed(() => activeDelivery.value !== null && props.builder.delivery === activeDelivery.value)
+const isActiveOutput = computed(() => activeDelivery.value !== null && props.builder.delivery.includes(activeDelivery.value))
+// The last wired output can't be turned off — a bot must keep somewhere to send to.
+const isOnlyOutput = computed(() => isActiveOutput.value && props.builder.delivery.length === 1)
 </script>
 
 <template>
@@ -170,20 +172,19 @@ const isActiveOutput = computed(() => activeDelivery.value !== null && props.bui
         </template>
         <template v-else>
           <p class="text-[11px] text-muted">{{ node === 'out-bus' ? t('bots.deliveryBus') : t('bots.deliveryNotify') }}</p>
-          <UButton
-            v-if="!isActiveOutput"
-            :label="t('bots.deliverHere')"
-            icon="i-lucide-plug-zap"
-            color="primary"
-            variant="subtle"
-            size="xs"
-            block
-            @click="activeDelivery && emit('pickDelivery', activeDelivery)"
-          />
-          <div v-else class="flex items-center gap-1.5 text-[11px] font-medium text-primary">
-            <UIcon name="i-lucide-circle-check" class="size-3.5" />
-            {{ t('bots.activeOutput') }}
+          <div class="flex items-center justify-between gap-2">
+            <span class="flex items-center gap-1.5 text-[11px] font-medium" :class="isActiveOutput ? 'text-primary' : 'text-muted'">
+              <UIcon :name="isActiveOutput ? 'i-lucide-plug-zap' : 'i-lucide-unplug'" class="size-3.5" />
+              {{ isActiveOutput ? t('bots.deliveringHere') : t('bots.notDelivering') }}
+            </span>
+            <USwitch
+              :model-value="isActiveOutput"
+              size="xs"
+              :disabled="isOnlyOutput"
+              @update:model-value="activeDelivery && emit('toggleDelivery', activeDelivery)"
+            />
           </div>
+          <p v-if="isOnlyOutput" class="text-[10px] text-dimmed">{{ t('bots.minOneOutput') }}</p>
         </template>
       </div>
     </div>

@@ -24,7 +24,8 @@ const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
   library: 320,
-  bots: 320,
+  // Bots lead with a visual workflow hub — wider so the graph breathes.
+  bots: 420,
   // Agents lead with a radial harness diagram — a touch wider so the orbit breathes.
   agents: 420,
   // Copilot is a chat surface — a touch wider so messages + attachments breathe.

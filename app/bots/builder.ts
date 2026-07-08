@@ -8,7 +8,9 @@
 
 import {
   PROCESSORS,
-  defaultDeliveryFor,
+  DELIVERIES,
+  defaultDeliveriesFor,
+  normalizeDeliveries,
   type ProcessorKind,
   type BotSpec,
   type BotSource,
@@ -30,15 +32,20 @@ export interface HubNodeDef {
   comingSoon?: boolean
 }
 
-/** Fixed node positions: inputs left, bot centered, outputs right. */
+/** Node positions on a radial orbit (0–100 square space): the bot sits in the
+ *  center, its inputs orbit on the LEFT arc and its outputs on the RIGHT arc, all
+ *  ~equidistant from center so they land on the hub's dashed orbit ring (r≈36). */
 export const HUB_LAYOUT: HubNodeDef[] = [
-  { id: 'source', group: 'input', icon: 'i-lucide-chart-candlestick', x: 15, y: 28 },
-  { id: 'trigger', group: 'input', icon: 'i-lucide-timer', x: 15, y: 72 },
+  { id: 'source', group: 'input', icon: 'i-lucide-chart-candlestick', x: 20, y: 30 },
+  { id: 'trigger', group: 'input', icon: 'i-lucide-timer', x: 20, y: 70 },
   { id: 'processor', group: 'processor', icon: 'i-lucide-bot', x: 50, y: 50 },
-  { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 85, y: 22 },
-  { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 85, y: 50 },
-  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 85, y: 78, comingSoon: true }
+  { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 80, y: 30 },
+  { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 86, y: 50 },
+  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 80, y: 70, comingSoon: true }
 ]
+
+/** Radius of the dashed orbit guide ring (0–100 space) the orbit nodes sit on. */
+export const HUB_ORBIT_RADIUS = 36
 
 export interface HubEdge {
   id: string
@@ -47,14 +54,15 @@ export interface HubEdge {
   active: boolean
 }
 
-/** Which connectors light up: both inputs always feed the bot; the bot feeds the
- *  ONE selected delivery target (the DB output stays dormant until it's built). */
-export function hubEdges(delivery: Delivery): HubEdge[] {
+/** Which connectors light up: both inputs always feed the bot; the bot feeds EACH
+ *  wired delivery target (a bot can fan to several at once). The DB output stays
+ *  dormant until it's built. */
+export function hubEdges(deliveries: Delivery[]): HubEdge[] {
   return [
     { id: 'e-source', from: 'source', to: 'processor', active: true },
     { id: 'e-trigger', from: 'trigger', to: 'processor', active: true },
-    { id: 'e-notify', from: 'processor', to: 'out-notify', active: delivery === 'notify' },
-    { id: 'e-bus', from: 'processor', to: 'out-bus', active: delivery === 'bus' },
+    { id: 'e-notify', from: 'processor', to: 'out-notify', active: deliveries.includes('notify') },
+    { id: 'e-bus', from: 'processor', to: 'out-bus', active: deliveries.includes('bus') },
     { id: 'e-db', from: 'processor', to: 'out-db', active: false }
   ]
 }
@@ -64,6 +72,14 @@ export function deliveryForNode(id: BotNodeId): Delivery | null {
   if (id === 'out-notify') return 'notify'
   if (id === 'out-bus') return 'bus'
   return null
+}
+
+/** Toggle a delivery target in/out of the set, keeping DELIVERIES order and never
+ *  returning an empty set — un-wiring the last output is a no-op (a bot must keep
+ *  at least one place to send its signals). Returns a new array. */
+export function toggleDelivery(current: Delivery[], d: Delivery): Delivery[] {
+  const next = current.includes(d) ? current.filter((x) => x !== d) : [...current, d]
+  return next.length ? DELIVERIES.filter((x) => next.includes(x)) : current
 }
 
 // ── processor catalog (icons + param schemas for the config drawer) ─────────────
@@ -137,11 +153,13 @@ export interface BotBuilder {
   topic: string
   /** Heartbeat cadence ('5m' '15m' '1h' '4h' '1d'). */
   schedule: string
-  delivery: Delivery
+  /** Where the bot fans its signals — one or more outputs (inbox / widgets). */
+  delivery: Delivery[]
 }
 
-export const SCHEDULES = ['5m', '15m', '1h', '4h', '1d'] as const
-export const INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const
+// Plain string[] (not `as const`) so <USelect> infers a string model-value.
+export const SCHEDULES: string[] = ['5m', '15m', '1h', '4h', '1d']
+export const INTERVALS: string[] = ['1m', '5m', '15m', '1h', '4h', '1d']
 
 /** A blank candle-based threshold bot — the sensible starting point. */
 export function emptyBuilder(): BotBuilder {
@@ -153,7 +171,7 @@ export function emptyBuilder(): BotBuilder {
     params: defaultParams('threshold'),
     topic: 'alert',
     schedule: '15m',
-    delivery: defaultDeliveryFor('threshold')
+    delivery: defaultDeliveriesFor('threshold')
   }
 }
 
@@ -164,21 +182,24 @@ export function withProcessor(b: BotBuilder, kind: ProcessorKind): BotBuilder {
   const source: BotSource = account
     ? { provider: 'oanda', connectionId: b.source.connectionId ?? '', account: b.source.account }
     : { provider: 'binance', symbol: b.source.symbol ?? 'BTCUSDT', interval: b.source.interval ?? '1h' }
-  return { ...b, processor: kind, params: defaultParams(kind), source, delivery: defaultDeliveryFor(kind) }
+  return { ...b, processor: kind, params: defaultParams(kind), source, delivery: defaultDeliveriesFor(kind) }
 }
 
-/** Map the working draft to the executable BotSpec (drop transient/empty fields). */
+/** Map the working draft to the executable BotSpec. The draft is usually a Vue
+ *  reactive proxy, so clone source/params to plain objects before they cross into
+ *  validation / persistence. */
 export function builderToSpec(b: BotBuilder): BotSpec {
   return {
     processor: b.processor,
-    source: b.source,
-    params: b.params,
+    source: { ...b.source },
+    params: JSON.parse(JSON.stringify(b.params ?? {})),
     signal: { topic: b.topic.trim() || 'alert' }
   }
 }
 
-/** Load an existing saved bot row back into the working draft for editing. */
-export function rowToBuilder(row: { id: string; title: string; schedule: string; delivery: string; spec: unknown }): BotBuilder {
+/** Load an existing saved bot row back into the working draft for editing. Accepts
+ *  a legacy single-string delivery or the current string[] set (normalized). */
+export function rowToBuilder(row: { id: string; title: string; schedule: string; delivery: string | string[]; spec: unknown }): BotBuilder {
   const spec = row.spec as BotSpec
   return {
     id: row.id,
@@ -188,7 +209,7 @@ export function rowToBuilder(row: { id: string; title: string; schedule: string;
     params: spec.params ?? {},
     topic: spec.signal?.topic ?? 'alert',
     schedule: row.schedule || '15m',
-    delivery: (row.delivery as Delivery) || defaultDeliveryFor(spec.processor)
+    delivery: normalizeDeliveries(row.delivery)
   }
 }
 

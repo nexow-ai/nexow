@@ -3,16 +3,29 @@
 // Account tab. Signed out: the same sign-in pitch as Account → Profile. Signed in,
 // two sub-views:
 //   - Inbox:  received alerts (notify-delivery signals) — the "where do I get it".
-//   - Manage: create from a prompt, then a list of bots (run / enable / delete).
+//   - Build:  a VISUAL workflow — the bot processor centered, its data source and
+//     heartbeat feeding in, its delivery output(s) on the right (BotHub), with a
+//     config drawer per node. AI "describe it" still works — it fills the graph.
+//     Below the builder, the list of saved bots (run / enable / edit / delete).
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
-// widgets. Condition processors default to notify; digests to bus. Narrow (320px)
-// panel, so the layout stays vertical and terse.
+// widgets. Condition processors default to notify; digests to bus.
 import { generateBot } from '~/composables/codegen/useBotAI'
-import { defaultDeliveryFor, type BotSpec, type Delivery } from '~/bots/contract'
+import { defaultDeliveriesFor, normalizeDeliveries, validateSpec, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 import type { RunResult, BotRow } from '~/composables/bots/useBots'
 import { listConnections } from '~/connections/connectionDb'
 import type { Connection } from '~/connections/connectionTypes'
+import {
+  emptyBuilder,
+  withProcessor,
+  builderToSpec,
+  rowToBuilder,
+  sourceSummary,
+  toggleDelivery,
+  type BotBuilder,
+  type BotNodeId
+} from '~/bots/builder'
+import type { ProcessorKind } from '~/bots/contract'
 
 const auth = useAuth()
 const { t } = useI18n()
@@ -27,7 +40,7 @@ const cloud = useBotConnections()
 // Local connections eligible to be enabled for cloud (Tier-2 broker venues).
 const localConns = ref<Connection[]>([])
 
-const view = ref<'inbox' | 'manage'>('inbox')
+const view = ref<'inbox' | 'build'>('inbox')
 // Snapshot the read watermark when the inbox opens, so items that were unread stay
 // highlighted for this viewing even though we immediately clear the unread badge.
 const seenSnapshot = ref(0)
@@ -54,26 +67,53 @@ onUnmounted(() => { if (view.value === 'inbox') inbox.markSeen() })
 
 const viewItems = computed(() => [
   { value: 'inbox', label: t('bots.tabInbox'), icon: 'i-lucide-inbox' },
-  { value: 'manage', label: t('bots.tabManage'), icon: 'i-lucide-bot' }
+  { value: 'build', label: t('bots.tabBuild'), icon: 'i-lucide-workflow' }
 ])
 
-const deliveryItems = computed(() => [
-  { value: 'notify', label: t('bots.deliveryNotify') },
-  { value: 'bus', label: t('bots.deliveryBus') }
-])
-
-const SCHEDULES = ['5m', '15m', '1h', '4h', '1d']
-
-// --- create flow ---
+// --- visual builder ---
 const prompt = ref('')
 const generating = ref(false)
 const genError = ref('')
-const draft = ref<{ spec: BotSpec; title: string; schedule: string; delivery: Delivery } | null>(null)
-const creating = ref(false)
+const saveError = ref('')
+const saving = ref(false)
 
-function specSummary(spec: BotSpec): string {
-  if (spec.source.connectionId) return `${spec.processor} · ${spec.source.provider} account`
-  return `${spec.processor} · ${spec.source.provider} ${spec.source.symbol} ${spec.source.interval}`
+// The working draft the hub + drawer edit. `id` is null for a new bot, set when
+// editing an existing one.
+const builder = reactive<BotBuilder>(emptyBuilder())
+const selectedNode = ref<BotNodeId | null>(null)
+const editing = computed(() => builder.id !== null)
+// The full-canvas overlay: same shared draft, just more room to wire it up.
+const expanded = ref(false)
+
+function loadBuilder(b: BotBuilder) {
+  Object.assign(builder, b)
+}
+function newBot() {
+  loadBuilder(emptyBuilder())
+  selectedNode.value = null
+  saveError.value = ''
+}
+function editBot(c: BotRow) {
+  loadBuilder(rowToBuilder(c))
+  selectedNode.value = 'processor'
+  saveError.value = ''
+  view.value = 'build'
+}
+
+// --- hub / drawer interactions ---
+function onSelectNode(id: BotNodeId) {
+  // Clicking a node opens its config drawer; outputs are wired/unwired from there
+  // (a bot can fan to several at once, so a single click can't mean both).
+  selectedNode.value = selectedNode.value === id ? null : id
+}
+function onPatch(patch: Partial<BotBuilder>) {
+  Object.assign(builder, patch)
+}
+function onPickProcessor(kind: ProcessorKind) {
+  Object.assign(builder, withProcessor(builder, kind))
+}
+function onToggleDelivery(d: Delivery) {
+  builder.delivery = toggleDelivery(builder.delivery, d)
 }
 
 async function generate() {
@@ -81,18 +121,24 @@ async function generate() {
   if (!p || generating.value) return
   generating.value = true
   genError.value = ''
-  draft.value = null
   try {
     const res = await generateBot(p, {
       connections: cloud.connections.value.map((c) => ({ id: c.id, provider: c.providerId, accountId: c.accountId }))
     })
     if (!res.spec) { genError.value = res.error ?? 'Generation failed'; return }
-    draft.value = {
-      spec: res.spec,
-      title: p.length <= 48 ? p : `${res.spec.processor} · ${res.spec.source.symbol ?? res.spec.source.provider}`,
+    const spec = res.spec
+    loadBuilder({
+      id: null,
+      title: p.length <= 48 ? p : `${spec.processor} · ${spec.source.symbol ?? spec.source.provider}`,
+      processor: spec.processor,
+      source: spec.source,
+      params: spec.params ?? {},
+      topic: spec.signal?.topic ?? 'alert',
       schedule: '15m',
-      delivery: defaultDeliveryFor(res.spec.processor)
-    }
+      delivery: defaultDeliveriesFor(spec.processor)
+    })
+    selectedNode.value = 'processor'
+    prompt.value = ''
   } catch (e) {
     genError.value = e instanceof Error ? e.message : 'Generation failed'
   } finally {
@@ -100,17 +146,26 @@ async function generate() {
   }
 }
 
-async function createFromDraft() {
-  if (!draft.value || creating.value) return
-  creating.value = true
+async function saveBot() {
+  if (saving.value) return
+  const check = validateSpec(builderToSpec(builder))
+  if (!check.ok) { saveError.value = check.error; return }
+  saving.value = true
+  saveError.value = ''
+  const payload = {
+    title: builder.title || 'Untitled bot',
+    spec: check.spec,
+    schedule: builder.schedule,
+    delivery: builder.delivery
+  }
   try {
-    await store.create(draft.value)
-    draft.value = null
-    prompt.value = ''
+    if (builder.id) await store.update(builder.id, payload)
+    else await store.create(payload)
+    newBot()
   } catch (e) {
-    genError.value = e instanceof Error ? e.message : 'Could not create'
+    saveError.value = e instanceof Error ? e.message : 'Could not save'
   } finally {
-    creating.value = false
+    saving.value = false
   }
 }
 
@@ -164,7 +219,14 @@ async function disconnectCloud(id: string) {
   try { await cloud.remove(id) } catch { /* refetch surfaces state */ }
 }
 
-const rowSummary = (c: BotRow) => specSummary(c.spec as unknown as BotSpec)
+function rowSummary(c: BotRow): string {
+  const spec = c.spec as unknown as BotSpec
+  return `${t('bots.proc.' + spec.processor)} · ${sourceSummary(spec.source)}`
+}
+
+// A bot can fan to several outputs; show one icon per wired target.
+const DELIVERY_ICON: Record<Delivery, string> = { notify: 'i-lucide-bell', bus: 'i-lucide-layout-dashboard' }
+const deliveriesOf = (c: BotRow): Delivery[] => normalizeDeliveries(c.delivery)
 const statusColor = (s: string | null) => (s === 'ok' ? 'success' : s === 'error' ? 'error' : 'neutral')
 const relTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '')
 const relTimeMs = (ms: number) => new Date(ms).toLocaleString()
@@ -223,7 +285,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
         <!-- Sub-view toggle -->
         <div class="shrink-0 border-b border-default px-3 py-1.5">
           <div class="flex items-center gap-2">
-            <UiSegmentedControl :model-value="view" :items="viewItems" class="flex-1" @update:model-value="view = $event as typeof view" />
+            <UiSegmentedControl fill :model-value="view" :items="viewItems" class="flex-1" @update:model-value="view = $event as typeof view" />
             <UBadge v-if="inbox.unread.value > 0" :label="String(inbox.unread.value)" color="primary" variant="solid" size="sm" />
           </div>
         </div>
@@ -253,48 +315,58 @@ function fmtPayload(payload: Record<string, unknown>): string {
               </div>
             </template>
 
-            <!-- ============ MANAGE ============ -->
+            <!-- ============ BUILD ============ -->
             <template v-else>
-              <div class="flex flex-col gap-2">
-                <UTextarea
-                  v-model="prompt"
-                  :rows="2"
-                  :placeholder="$t('bots.promptPlaceholder')"
-                  :disabled="generating"
-                  autoresize
-                />
-                <div class="flex items-center justify-between gap-2">
-                  <p v-if="genError" class="min-w-0 truncate text-xs text-error" :title="genError">{{ genError }}</p>
-                  <span v-else />
+              <!-- Workflow header + pop-out to the full-canvas overlay. -->
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ $t('bots.workflow') }}</span>
+                <UButton :label="$t('bots.expand')" icon="i-lucide-maximize-2" color="neutral" variant="ghost" size="xs" @click="expanded = true" />
+              </div>
+
+              <!-- The visual workflow (the hero): source + trigger → bot → delivery. -->
+              <BotBuilderStage
+                :builder="builder"
+                :selected="selectedNode"
+                :connections="cloud.connections.value"
+                :saving="saving"
+                :save-error="saveError"
+                :editing="editing"
+                @select="onSelectNode"
+                @patch="onPatch"
+                @pick-processor="onPickProcessor"
+                @toggle-delivery="onToggleDelivery"
+                @close-drawer="selectedNode = null"
+                @save="saveBot"
+                @new-bot="newBot"
+              />
+
+              <!-- Or describe it with AI — a shortcut that fills the graph above. -->
+              <div class="flex flex-col gap-1.5 rounded-lg border border-dashed border-default bg-elevated/20 p-2">
+                <div class="flex items-center gap-1.5">
+                  <UIcon name="i-lucide-sparkles" class="size-3.5 text-primary" />
+                  <span class="text-[11px] font-semibold text-highlighted">{{ $t('bots.describeTitle') }}</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <UInput
+                    v-model="prompt"
+                    size="xs"
+                    class="flex-1"
+                    :placeholder="$t('bots.promptPlaceholder')"
+                    :disabled="generating"
+                    @keydown.enter="generate"
+                  />
                   <UButton
                     :label="generating ? $t('bots.generating') : $t('bots.generate')"
-                    icon="i-lucide-sparkles"
+                    icon="i-lucide-wand-sparkles"
                     color="primary"
-                    variant="solid"
+                    variant="subtle"
                     size="xs"
                     :loading="generating"
                     :disabled="!prompt.trim()"
                     @click="generate"
                   />
                 </div>
-
-                <!-- Draft preview -->
-                <div v-if="draft" class="flex flex-col gap-2 rounded-lg border border-default bg-elevated/40 p-2">
-                  <UInput v-model="draft.title" size="xs" :placeholder="$t('bots.titlePlaceholder')" />
-                  <p class="font-mono text-[11px] text-muted">{{ specSummary(draft.spec) }}</p>
-                  <div class="flex items-center gap-2">
-                    <span class="w-16 shrink-0 text-xs text-muted">{{ $t('bots.schedule') }}</span>
-                    <USelect v-model="draft.schedule" :items="SCHEDULES" size="xs" class="flex-1" />
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span class="w-16 shrink-0 text-xs text-muted">{{ $t('bots.delivery') }}</span>
-                    <USelect v-model="draft.delivery" :items="deliveryItems" value-key="value" size="xs" class="flex-1" />
-                  </div>
-                  <div class="flex items-center justify-end gap-1">
-                    <UButton :label="$t('bots.discard')" color="neutral" variant="ghost" size="xs" @click="draft = null" />
-                    <UButton :label="$t('bots.create')" icon="i-lucide-check" color="primary" variant="subtle" size="xs" :loading="creating" @click="createFromDraft" />
-                  </div>
-                </div>
+                <p v-if="genError" class="truncate text-[11px] text-error" :title="genError">{{ genError }}</p>
               </div>
 
               <!-- Cloud brokers (Tier 2): stored credentials so a bot can watch a real account -->
@@ -331,12 +403,17 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 {{ $t('bots.empty') }}
               </div>
 
-              <div v-for="c in bots" :key="c.id" class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
+              <div
+                v-for="c in bots"
+                :key="c.id"
+                class="flex flex-col gap-1.5 rounded-lg border p-2"
+                :class="c.id === builder.id ? 'border-primary/50 bg-primary/5' : 'border-default'"
+              >
                 <div class="flex items-start justify-between gap-2">
-                  <div class="min-w-0">
+                  <button type="button" class="min-w-0 text-left" :title="$t('bots.editBot')" @click="editBot(c)">
                     <p class="truncate text-sm font-medium text-highlighted">{{ c.title }}</p>
                     <p class="truncate font-mono text-[11px] text-muted">{{ rowSummary(c) }}</p>
-                  </div>
+                  </button>
                   <USwitch :model-value="c.enabled" size="xs" @update:model-value="toggle(c)" />
                 </div>
 
@@ -345,11 +422,15 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     {{ c.last_status ?? $t('bots.neverRun') }}
                   </UBadge>
                   <span class="shrink-0">{{ $t('bots.every') }} {{ c.schedule }}</span>
-                  <UIcon
-                    :name="c.delivery === 'bus' ? 'i-lucide-layout-dashboard' : 'i-lucide-bell'"
-                    class="size-3 shrink-0"
-                    :title="c.delivery === 'bus' ? $t('bots.deliveryBus') : $t('bots.deliveryNotify')"
-                  />
+                  <span class="flex shrink-0 items-center gap-0.5">
+                    <UIcon
+                      v-for="d in deliveriesOf(c)"
+                      :key="d"
+                      :name="DELIVERY_ICON[d]"
+                      class="size-3"
+                      :title="d === 'bus' ? $t('bots.deliveryBus') : $t('bots.deliveryNotify')"
+                    />
+                  </span>
                   <span v-if="c.last_run_at" class="ml-auto shrink-0">{{ relTime(c.last_run_at) }}</span>
                 </div>
 
@@ -361,6 +442,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 </div>
 
                 <div class="flex items-center justify-end gap-1">
+                  <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.editBot')" @click="editBot(c)" />
                   <UButton
                     :label="$t('bots.runNow')"
                     icon="i-lucide-play"
@@ -376,6 +458,33 @@ function fmtPayload(payload: Record<string, unknown>): string {
             </template>
           </div>
         </div>
+
+        <!-- Full-canvas builder: the same shared draft, with room to wire it up. -->
+        <UiModal
+          v-model:open="expanded"
+          :title="$t('bots.builderTitle')"
+          :description="$t('bots.buildHint')"
+          :ui="{ content: 'max-w-4xl' }"
+        >
+          <template #body>
+            <BotBuilderStage
+              expanded
+              :builder="builder"
+              :selected="selectedNode"
+              :connections="cloud.connections.value"
+              :saving="saving"
+              :save-error="saveError"
+              :editing="editing"
+              @select="onSelectNode"
+              @patch="onPatch"
+              @pick-processor="onPickProcessor"
+              @toggle-delivery="onToggleDelivery"
+              @close-drawer="selectedNode = null"
+              @save="saveBot"
+              @new-bot="newBot"
+            />
+          </template>
+        </UiModal>
       </template>
     </div>
   </aside>

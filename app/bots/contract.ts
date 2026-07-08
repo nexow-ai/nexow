@@ -342,14 +342,35 @@ export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
 }
 
 /** Where a bot's signals go: `notify` = the user's alert inbox (+ push/email
- *  later); `bus` = broadcast to widgets. Delivery is bot config, not part of
+ *  later); `bus` = broadcast to widgets. A bot fans each signal to a SET of these
+ *  (deliver to the inbox AND widgets at once). Delivery is bot config, not part of
  *  the processor logic, so it lives outside BotSpec. */
 export type Delivery = 'notify' | 'bus'
+
+/** Every selectable delivery target, in canonical display order. Normalization
+ *  keys off this so a stored set always renders/serializes the same way. */
+export const DELIVERIES: readonly Delivery[] = ['notify', 'bus']
 
 /** The sensible default for a processor: condition processors are alerts (notify);
  *  a digest is a steady data feed for widgets (bus). The user can override. */
 export function defaultDeliveryFor(kind: ProcessorKind): Delivery {
   return kind === 'digest' ? 'bus' : 'notify'
+}
+
+/** The default delivery SET for a freshly-picked processor — one sensible target
+ *  the user can extend by wiring more outputs in the hub. */
+export function defaultDeliveriesFor(kind: ProcessorKind): Delivery[] {
+  return [defaultDeliveryFor(kind)]
+}
+
+/** Coerce an untrusted delivery value — a legacy single string (rows created
+ *  before multi-output), an array, or junk — into a valid, de-duped, non-empty
+ *  set ordered by DELIVERIES. Falls back to ['notify'] so a bot always keeps at
+ *  least one reachable output. */
+export function normalizeDeliveries(input: unknown): Delivery[] {
+  const raw = Array.isArray(input) ? input : input == null ? [] : [input]
+  const out = DELIVERIES.filter((d) => raw.includes(d))
+  return out.length ? out : ['notify']
 }
 
 // ── spec validation + dispatch ───────────────────────────────────────────────
