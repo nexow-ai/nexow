@@ -1,7 +1,57 @@
 <script setup lang="ts">
+// The Community side panel: a tabbed social surface.
+//  - Discover:  global latest feed (public, browsable signed-out)
+//  - Following: posts from people you follow (auth-gated)
+//  - People:    user discovery (Phase 4 — placeholder for now)
+//  - You:       your own profile + composer (reuses AccountPublicProfile)
+// Discover/Following share one useCommunityFeed instance; switching between them
+// reloads with the matching mode. Per-action auth: Discover reads for everyone,
+// gated tabs show the sign-in pitch until you sign in.
+import type { FeedMode } from '~/composables/community/useCommunityFeed'
+
+type CommunityTab = 'discover' | 'following' | 'people' | 'you'
+
 const { communityOpen } = useCommunity()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
+const auth = useAuth()
+const feed = useCommunityFeed()
+const { t } = useI18n()
+
+const tab = ref<CommunityTab>('discover')
+
+const tabItems = computed(() => [
+  { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
+  { value: 'following' as const, label: t('community.tabs.following'), icon: 'i-lucide-users' },
+  { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' },
+  { value: 'you' as const, label: t('community.tabs.you'), icon: 'i-lucide-circle-user' }
+])
+
+const followingReady = computed(() => tab.value !== 'following' || auth.isAuthenticated.value)
+
+const emptyText = computed(() =>
+  feed.mode.value === 'following'
+    ? t('community.feed.emptyFollowing')
+    : t('community.feed.emptyDiscover')
+)
+
+// Load / refresh the shared feed as the panel opens, the tab changes, or auth
+// flips (so signing in on Following pulls the timeline in). Client-only so SSR
+// never fires the RPC or opens a Realtime channel.
+watch(
+  () => [communityOpen.value, tab.value, auth.isAuthenticated.value] as const,
+  ([open, current]) => {
+    if (!import.meta.client) return
+    const feedTab = current === 'discover' || current === 'following'
+    if (!open || !feedTab || (current === 'following' && !auth.isAuthenticated.value)) {
+      feed.stopRealtime()
+      return
+    }
+    void feed.loadInitial(current as FeedMode)
+    feed.startRealtime()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -22,6 +72,9 @@ const panelInfo = usePanelInfoMenu('community')
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
+          <UBadge v-if="feed.live.value" color="success" variant="subtle" size="sm">
+            {{ $t('community.live') }}
+          </UBadge>
         </div>
         <UButton
           icon="i-lucide-x"
@@ -34,10 +87,49 @@ const panelInfo = usePanelInfoMenu('community')
         />
       </header>
 
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <div class="flex flex-col items-center justify-center gap-2 p-6 text-center">
-          <UIcon name="i-lucide-users" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">{{ $t('community.comingSoon') }}</p>
+      <!-- Tabs (icon-only to fit the narrow panel; label via tooltip). -->
+      <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
+        <UTooltip v-for="item in tabItems" :key="item.value" :text="item.label">
+          <UButton
+            :icon="item.icon"
+            :variant="tab === item.value ? 'soft' : 'ghost'"
+            :color="tab === item.value ? 'primary' : 'neutral'"
+            size="xs"
+            square
+            class="flex-1 justify-center"
+            :aria-label="item.label"
+            @click="tab = item.value"
+          />
+        </UTooltip>
+      </div>
+
+      <!-- Active tab body. Each tab manages its own scrolling. -->
+      <div class="min-h-0 flex-1 overflow-hidden">
+        <CommunityFeed
+          v-if="(tab === 'discover' || tab === 'following') && followingReady"
+          :items="feed.items.value"
+          :loading="feed.loading.value"
+          :loading-more="feed.loadingMore.value"
+          :done="feed.done.value"
+          :error="feed.error.value"
+          :empty-text="emptyText"
+          @load-more="feed.loadMore()"
+        />
+
+        <div v-else-if="tab === 'following'" class="h-full overflow-y-auto">
+          <AccountSignInBenefits :compact="true" />
+        </div>
+
+        <div v-else-if="tab === 'people'" class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
+          <UIcon name="i-lucide-user-search" class="size-8 text-dimmed" />
+          <p class="text-sm text-muted">{{ $t('community.people.comingSoon') }}</p>
+        </div>
+
+        <div v-else-if="tab === 'you'" class="h-full overflow-y-auto">
+          <div v-if="auth.isAuthenticated.value" class="p-2">
+            <AccountPublicProfile :editable="true" :panel="true" />
+          </div>
+          <AccountSignInBenefits v-else :compact="true" />
         </div>
       </div>
     </div>

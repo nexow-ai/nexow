@@ -2,6 +2,28 @@
   "community": {
     "title": "Comunidad",
     "close": "Cerrar comunidad",
-    "comingSoon": "Comunidad próximamente."
+    "live": "En vivo",
+    "tabs": {
+      "discover": "Descubrir",
+      "following": "Siguiendo",
+      "people": "Personas",
+      "you": "Tú"
+    },
+    "feed": {
+      "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
+      "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
+      "end": "Estás al día."
+    },
+    "time": {
+      "now": "ahora"
+    },
+    "post": {
+      "unnamed": "Usuario de Nexow",
+      "likes": "Me gusta",
+      "comments": "Comentarios"
+    },
+    "people": {
+      "comingSoon": "La búsqueda de personas llegará pronto."
+    }
   }
 }

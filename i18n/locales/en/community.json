@@ -2,6 +2,28 @@
   "community": {
     "title": "Community",
     "close": "Close community",
-    "comingSoon": "Community coming soon."
+    "live": "Live",
+    "tabs": {
+      "discover": "Discover",
+      "following": "Following",
+      "people": "People",
+      "you": "You"
+    },
+    "feed": {
+      "emptyDiscover": "No posts yet. Be the first to share something.",
+      "emptyFollowing": "Posts from people you follow will show up here.",
+      "end": "You're all caught up."
+    },
+    "time": {
+      "now": "now"
+    },
+    "post": {
+      "unnamed": "Nexow user",
+      "likes": "Likes",
+      "comments": "Comments"
+    },
+    "people": {
+      "comingSoon": "Finding people is coming soon."
+    }
   }
 }
