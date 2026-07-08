@@ -28,7 +28,7 @@ export default defineAppConfig({
       variants: {
         position: {
           'bottom-left': {
-            viewport: 'left-10'
+            viewport: 'left-15'
           }
         }
       }

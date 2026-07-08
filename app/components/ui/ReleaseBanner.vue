@@ -374,7 +374,7 @@ const parsed = computed(() =>
   font: inherit;
   font-size: 0.68rem;
   font-weight: 650;
-  color: color-mix(in oklch, var(--ui-primary) 85%, black);
+  color: black;
   cursor: pointer;
   background: linear-gradient(
     100deg,
