@@ -11,7 +11,7 @@ import { notify } from '~/utils/notify'
 import type { FeedMode } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'following' | 'people' | 'you'
+type CommunityTab = 'discover' | 'following' | 'people' | 'you' | 'inbox'
 
 const { communityOpen } = useCommunity()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
@@ -19,6 +19,7 @@ const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
+const notifications = useCommunityNotifications()
 const { t } = useI18n()
 
 // Like / follow are gated per-action: signed-out taps open the auth modal instead
@@ -71,6 +72,21 @@ watch(
   },
   { immediate: true }
 )
+
+// Notifications inbox (singleton store) follows panel-open + auth.
+watch(
+  () => [communityOpen.value, auth.isAuthenticated.value] as const,
+  ([open, authed]) => {
+    if (!import.meta.client) return
+    if (open && authed) {
+      void notifications.load()
+      notifications.startRealtime()
+    } else {
+      notifications.stopRealtime()
+    }
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -95,31 +111,37 @@ watch(
             {{ $t('community.live') }}
           </UBadge>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('community.close')"
-          @click="communityOpen = false"
-        />
-      </header>
-
-      <!-- Tabs (icon-only to fit the narrow panel; label via tooltip). -->
-      <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
-        <UTooltip v-for="item in tabItems" :key="item.value" :text="item.label">
+        <div class="flex items-center gap-1">
+          <div v-if="auth.isAuthenticated.value" class="relative">
+            <UButton
+              icon="i-lucide-bell"
+              :color="tab === 'inbox' ? 'primary' : 'neutral'"
+              :variant="tab === 'inbox' ? 'soft' : 'ghost'"
+              size="xs"
+              square
+              :aria-label="$t('community.notifications.title')"
+              @click="tab = 'inbox'"
+            />
+            <span
+              v-if="notifications.unreadCount.value > 0"
+              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary"
+            />
+          </div>
           <UButton
-            :icon="item.icon"
-            :variant="tab === item.value ? 'soft' : 'ghost'"
-            :color="tab === item.value ? 'primary' : 'neutral'"
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
             size="xs"
             square
-            class="flex-1 justify-center"
-            :aria-label="item.label"
-            @click="tab = item.value"
+            :aria-label="$t('community.close')"
+            @click="communityOpen = false"
           />
-        </UTooltip>
+        </div>
+      </header>
+
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-2 py-1.5">
+        <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
       </div>
 
       <!-- Active tab body. Each tab manages its own scrolling. -->
@@ -150,6 +172,8 @@ watch(
         </div>
 
         <CommunityPeople v-else-if="tab === 'people'" />
+
+        <CommunityNotifications v-else-if="tab === 'inbox'" />
 
         <div v-else-if="tab === 'you'" class="h-full overflow-y-auto">
           <div v-if="auth.isAuthenticated.value" class="p-2">
