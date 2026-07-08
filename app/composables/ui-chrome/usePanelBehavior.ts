@@ -49,6 +49,8 @@ let _switcherWired = false
 let _overlayWired = false
 let _overflowWired = false
 let _widthInitialized = false
+// Panel id currently opening — preserved for width watchers in the same tick.
+let _overflowKeepId: string | undefined
 
 export function usePanelBehavior() {
   const { connectionsOpen } = useConnectionsPanel()
@@ -161,9 +163,19 @@ export function usePanelBehavior() {
     return Math.max(MIN_WIDTH, viewportW.value - rail - MIN_APP_COLUMN_W)
   }
 
-  function enforcePanelFit() {
+  function syncOpenOrder() {
+    const open = openPanelIds.value
+    const kept = openOrder.value.filter(id => open.includes(id))
+    for (const id of open) {
+      if (!kept.includes(id)) kept.push(id)
+    }
+    openOrder.value = kept
+  }
+
+  function enforcePanelFit(keepId?: string) {
     if (viewportW.value <= 0) return
 
+    syncOpenOrder()
     const maxW = maxPanelsWidth()
 
     if (switcherActive.value) {
@@ -181,7 +193,8 @@ export function usePanelBehavior() {
     let total = openPanelsWidth.value
     if (total <= maxW) return
 
-    for (const id of [...openOrder.value].reverse()) {
+    const evictOrder = [...openOrder.value].reverse().filter(id => id !== keepId)
+    for (const id of evictOrder) {
       if (total <= maxW) break
       if (!openById[id]?.value) continue
       openById[id]!.value = false
@@ -228,6 +241,35 @@ export function usePanelBehavior() {
       if (!on) return
       const openIds = PANEL_ACTIONS.map(a => a.id).filter(id => openById[id]?.value)
       if (openIds.length > 1) closeOthers(openIds[openIds.length - 1]!)
+    })
+  }
+
+  // Overflow guard — wired once, globally.
+  if (import.meta.client && !_overflowWired) {
+    _overflowWired = true
+
+    for (const id of Object.keys(openById)) {
+      watch(openById[id]!, (open, wasOpen) => {
+        if (open && !wasOpen) {
+          openOrder.value = [...openOrder.value.filter(x => x !== id), id]
+          enforcePanelFit(id)
+        }
+        else if (!open && wasOpen) {
+          openOrder.value = openOrder.value.filter(x => x !== id)
+        }
+      })
+    }
+
+    watch([viewportW, overlayActive, () => railOpen.value, () => railAutoHide.value], () => {
+      enforcePanelFit()
+    })
+
+    watch(widths, () => {
+      if (!isResizing.value) enforcePanelFit()
+    }, { deep: true })
+
+    watch(isResizing, (resizing, was) => {
+      if (was && !resizing) enforcePanelFit()
     })
   }
 

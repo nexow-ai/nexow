@@ -29,7 +29,7 @@ watch(overlayActive, (on) => {
 </script>
 
 <template>
-  <div class="relative flex h-full bg-default text-default">
+  <div class="relative flex h-full overflow-x-hidden bg-default text-default">
     <!-- App column: header on top, then [rail | canvas] below it. In overlay
          mode the side panels float inside that row, so the header keeps full
          width; in push mode they're root-level siblings of this column (below),
