@@ -11,7 +11,21 @@ useAppShortcuts()
 // Mount the panel-behavior coordinator so the single-panel switcher watch is
 // always live; `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
-const { overlayActive } = usePanelBehavior()
+const { overlayActive, openPanelsWidth } = usePanelBehavior()
+
+// Ease the app column wider when overlay floats panels so the header's
+// ResizeObserver ramps width instead of jumping (pairs with staged release).
+const overlayMargin = ref(0)
+
+watch(overlayActive, (on) => {
+  if (on) {
+    overlayMargin.value = openPanelsWidth.value
+    nextTick(() => { overlayMargin.value = 0 })
+  }
+  else {
+    overlayMargin.value = 0
+  }
+})
 </script>
 
 <template>
@@ -23,7 +37,8 @@ const { overlayActive } = usePanelBehavior()
          pre-overlay behavior). `relative` anchors the header's top-edge reveal
          strip in auto-hide mode. -->
     <div
-      class="relative flex min-w-0 flex-1 flex-col transition-[flex-grow] duration-200 ease-out"
+      class="relative flex min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-out"
+      :style="overlayActive ? { marginRight: `${overlayMargin}px` } : undefined"
     >
       <HeaderBar />
 

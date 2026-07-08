@@ -5,6 +5,8 @@
 //                     auto-forced (and locked) when several panels are open in push
 //                     mode and would leave the header too narrow for the viewport
 //   - panelResizable: panels can be drag-resized (width persisted per panel)
+//   - open-order stack: when the open panels would extend past the viewport,
+//     the most recently opened panel(s) close until everything fits
 //
 // Open/close state itself still lives in the individual panel composables
 // (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
@@ -45,6 +47,7 @@ const DEFAULT_WIDTHS: Record<string, number> = {
 
 let _switcherWired = false
 let _overlayWired = false
+let _overflowWired = false
 let _widthInitialized = false
 
 export function usePanelBehavior() {
@@ -143,6 +146,49 @@ export function usePanelBehavior() {
   )
   const overlayActive = computed(() => panelOverlay.value || overlayForced.value)
   const overlayLocked = computed(() => overlayForced.value)
+
+  // Most-recently-opened last — used to evict panels when the strip overflows.
+  const openOrder = useState<string[]>('nexow-panels-open-order', () => [])
+
+  function dockedRailW() {
+    return railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
+  }
+
+  function maxPanelsWidth(): number {
+    if (viewportW.value <= 0) return Infinity
+    const rail = dockedRailW()
+    if (overlayActive.value) return Math.max(MIN_WIDTH, viewportW.value - rail)
+    return Math.max(MIN_WIDTH, viewportW.value - rail - MIN_APP_COLUMN_W)
+  }
+
+  function enforcePanelFit() {
+    if (viewportW.value <= 0) return
+
+    const maxW = maxPanelsWidth()
+
+    if (switcherActive.value) {
+      const open = openPanelIds.value
+      if (open.length === 1) {
+        const id = open[0]!
+        const w = widthFor(id)
+        if (w > maxW) setWidth(id, maxW)
+      }
+      return
+    }
+
+    if (isResizing.value) return
+
+    let total = openPanelsWidth.value
+    if (total <= maxW) return
+
+    for (const id of [...openOrder.value].reverse()) {
+      if (total <= maxW) break
+      if (!openById[id]?.value) continue
+      openById[id]!.value = false
+      total -= widthFor(id)
+    }
+  }
+
   if (import.meta.client && !_overlayWired) {
     _overlayWired = true
 
@@ -189,6 +235,7 @@ export function usePanelBehavior() {
     panelSwitcher, panelOverlay, panelResizable,
     switcherActive, switcherLocked,
     overlayActive, overlayLocked,
+    openPanelsWidth,
     widthFor, setWidth, setPanelOpen, isResizing
   }
 }
