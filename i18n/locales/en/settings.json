@@ -147,6 +147,8 @@
         "next-screen": "Next screen",
         "toggle-connectors": "Connectors",
         "toggle-library": "Widgets",
+        "toggle-bots": "Bots",
+        "toggle-agents": "Agents",
         "toggle-copilot": "Copilot",
         "toggle-account": "Account",
         "toggle-community": "Community",
