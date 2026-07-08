@@ -76,7 +76,7 @@ async function onFollow(person: CommunityPerson) {
             :icon="person.following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
             :color="person.following ? 'neutral' : 'primary'"
             :variant="person.following ? 'subtle' : 'soft'"
-            size="2xs"
+            size="3xs"
             @click="onFollow(person)"
           />
         </li>

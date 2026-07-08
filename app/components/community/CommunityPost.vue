@@ -90,7 +90,7 @@ function relativeTime(value: string): string {
         :icon="post.following_author ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
         :color="post.following_author ? 'neutral' : 'primary'"
         :variant="post.following_author ? 'subtle' : 'soft'"
-        size="2xs"
+        size="3xs"
         @click="emit('follow', post)"
       />
     </div>
@@ -131,7 +131,7 @@ function relativeTime(value: string): string {
         :label="added ? $t('community.artifact.addedShort') : $t('community.artifact.add')"
         :color="added ? 'neutral' : 'primary'"
         :variant="added ? 'subtle' : 'soft'"
-        size="2xs"
+        size="3xs"
         :loading="adding"
         :disabled="added"
         @click="addArtifact"

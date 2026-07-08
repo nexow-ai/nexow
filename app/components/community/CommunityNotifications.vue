@@ -42,7 +42,7 @@ function relativeTime(value: string): string {
         :label="$t('community.notifications.markAllRead')"
         color="neutral"
         variant="ghost"
-        size="2xs"
+        size="3xs"
         @click="markAllRead"
       />
     </div>

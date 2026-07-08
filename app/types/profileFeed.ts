@@ -16,7 +16,10 @@ export interface WidgetArtifact {
 export type PostArtifact = WidgetArtifact
 export type ProfileFeedMedia = Database['public']['Tables']['profile_post_media']['Row']
 export type ProfileFeedPostRow = Database['public']['Tables']['profile_posts']['Row']
-export type ProfileFeedPost = ProfileFeedPostRow & { media: ProfileFeedMedia[] }
+export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact'> & {
+  artifact: unknown | null
+  media: ProfileFeedMedia[]
+}
 
 export interface PublicProfileSnapshot {
   profile: PublicProfile | null
