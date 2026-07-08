@@ -248,6 +248,46 @@ describe('cascadeResize', () => {
     const out = cascadeResize(rects, 'A', 360, 360, screen)
     if (out) expectNoOverlaps(out)
   })
+
+  // Adjacent boxes are stored overlapping by the 1px border-merge seam (the drag
+  // magnet snaps a neighbour's edge 1px inside its pusher). That seam must not be
+  // mistaken for sharing the perpendicular axis, or a perpendicular resize drags
+  // the neighbour into the wrong cascade and violently collapses it.
+  describe('border-merge seam does not cross-contaminate the perpendicular axis', () => {
+    it('a purely VERTICAL resize leaves a merged ROW-mate untouched', () => {
+      // A and B share a row; B sits 1px inside A's right edge (merged seam).
+      const rects = [pr('A', 0, 0, 200, 200), pr('B', 199, 0, 200, 200)]
+      const out = cascadeResize(rects, 'A', 200, 400, screen, 1)!
+      expect(out).not.toBeNull()
+      expect(out.get('A')!.h).toBeCloseTo(400) // A grew down
+      expect(out.get('B')).toEqual(rects[1]) // B completely unchanged
+    })
+
+    it('a purely HORIZONTAL resize leaves a merged COLUMN-mate untouched', () => {
+      // C and D share a column; D sits 1px inside C's bottom edge (merged seam).
+      const rects = [pr('C', 0, 0, 200, 200), pr('D', 0, 199, 200, 200)]
+      const out = cascadeResize(rects, 'C', 400, 200, screen, 1)!
+      expect(out).not.toBeNull()
+      expect(out.get('C')!.w).toBeCloseTo(400) // C grew right
+      expect(out.get('D')).toEqual(rects[1]) // D completely unchanged
+    })
+
+    it('still cascades a genuine same-axis merged neighbour, without touching its cross-axis', () => {
+      // Column-mates: a vertical resize SHOULD push D down and shrink it, but must
+      // keep D's x/width intact (the horizontal pass must not catch the seam).
+      const rects = [pr('C', 0, 0, 200, 200), pr('D', 0, 199, 200, 200)]
+      const out = cascadeResize(rects, 'C', 200, 300, screen, 1)!
+      expect(out).not.toBeNull()
+      expect(out.get('C')!.h).toBeCloseTo(300) // C grew by ~100
+      const d = out.get('D')!
+      expect(d.x).toBeCloseTo(0) // x preserved (not dragged sideways)
+      expect(d.w).toBeCloseTo(200) // width preserved
+      expect(d.y).toBeGreaterThan(199) // pushed down
+      expect(d.h).toBeGreaterThanOrEqual(MIN_PX.h) // shrunk but not below minimum
+      // Only the intentional 1px border-merge seam remains between C and D.
+      expect(d.y).toBeCloseTo(out.get('C')!.y + out.get('C')!.h - 1)
+    })
+  })
 })
 
 describe('cascadeResizeEdge', () => {

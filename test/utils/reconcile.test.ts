@@ -24,6 +24,7 @@ function decide(overrides: Partial<ReconcileInput>) {
     localHasContent: false,
     localHasSyncableState: overrides.localHasContent ?? false,
     localChecksum: 'local-sum',
+    baselineChecksum: null,
     localRevision: 0,
     meta: null,
     ...overrides
@@ -59,9 +60,16 @@ describe('decideReconcile — identical content', () => {
     expect(decide({ meta: meta({ checksum: 'same' }), localChecksum: 'same', localHasContent: true })).toBe('adopt')
   })
   it('does not adopt on a null server checksum', () => {
-    // Falls through to the has-content divergence path (server newer here → pull).
+    // Falls through to the has-content divergence path. With a baseline showing local
+    // is unchanged but the cloud moved ahead, that's a fast-forward pull.
     expect(
-      decide({ meta: meta({ checksum: null, revision: 3 }), localChecksum: 'x', localHasContent: true, localRevision: 1 })
+      decide({
+        meta: meta({ checksum: null, revision: 3 }),
+        localChecksum: 'x',
+        baselineChecksum: 'x',
+        localHasContent: true,
+        localRevision: 1
+      })
     ).toBe('pull')
   })
 })
@@ -96,14 +104,64 @@ describe('decideReconcile — empty local (restore path, the loop guard)', () =>
   })
 })
 
-describe('decideReconcile — diverging content', () => {
-  it('prompts on a first link (localRevision 0) with divergent local data', () => {
-    expect(decide({ meta: meta({ revision: 4 }), localHasContent: true, localRevision: 0 })).toBe('prompt')
+describe('decideReconcile — diverging content (baseline-driven)', () => {
+  it('prompts on a first link (no baseline) with divergent local data', () => {
+    // Fresh device/account that already carries its own data: no common ancestor, so
+    // the user must choose which side wins.
+    expect(
+      decide({ meta: meta({ revision: 4 }), localHasContent: true, baselineChecksum: null, localRevision: 0 })
+    ).toBe('prompt')
   })
-  it('pulls when the server is newer', () => {
-    expect(decide({ meta: meta({ revision: 6 }), localHasContent: true, localRevision: 3 })).toBe('pull')
+
+  it('fast-forward PULLS when only the cloud moved (local unchanged since baseline)', () => {
+    // The over-triggering case the fix targets: cloud is simply ahead, local is
+    // untouched → adopt the cloud silently, NEVER prompt.
+    expect(
+      decide({
+        meta: meta({ revision: 6, checksum: 'cloud-new' }),
+        localChecksum: 'base',
+        baselineChecksum: 'base', // local === baseline → local did NOT change
+        localHasContent: true,
+        localRevision: 3 // cloud (6) is ahead
+      })
+    ).toBe('pull')
   })
-  it('pushes when local is newer', () => {
-    expect(decide({ meta: meta({ revision: 2 }), localHasContent: true, localRevision: 5 })).toBe('push')
+
+  it('fast-forward PUSHES when only local moved (cloud unchanged since baseline)', () => {
+    expect(
+      decide({
+        meta: meta({ revision: 3, checksum: 'base' }),
+        localChecksum: 'local-new',
+        baselineChecksum: 'base', // local diverged from baseline
+        localHasContent: true,
+        localRevision: 3 // cloud === adopted revision → cloud did NOT move
+      })
+    ).toBe('push')
+  })
+
+  it('PROMPTS only on a TRUE conflict — both sides moved since the baseline', () => {
+    expect(
+      decide({
+        meta: meta({ revision: 6, checksum: 'cloud-new' }),
+        localChecksum: 'local-new',
+        baselineChecksum: 'base', // local diverged from baseline
+        localHasContent: true,
+        localRevision: 3 // AND the cloud moved ahead (6 > 3)
+      })
+    ).toBe('prompt')
+  })
+
+  it('does NOT prompt a returning device on the same account with a stale-but-unchanged local', () => {
+    // Signed out then back in: baseline preserved, local never edited, cloud advanced
+    // on another device → silent fast-forward pull, no modal.
+    expect(
+      decide({
+        meta: meta({ revision: 9, checksum: 'cloud-9' }),
+        localChecksum: 'base',
+        baselineChecksum: 'base',
+        localHasContent: true,
+        localRevision: 4
+      })
+    ).toBe('pull')
   })
 })

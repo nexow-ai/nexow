@@ -101,19 +101,23 @@ onBeforeUnmount(() => {
   >
     <template v-for="(item, i) in items" :key="i">
       <template v-if="fill && item.icon">
-        <UButton
+        <UTooltip
           v-if="iconOnly"
-          :size="size"
-          :variant="isSelected(item) ? 'soft' : 'ghost'"
-          :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
-          :icon="item.icon"
-          square
-          block
-          class="min-w-0 flex-1 basis-0 justify-center"
-          :title="item.label || undefined"
-          :aria-label="item.label"
-          @click="emit('update:modelValue', item.value)"
-        />
+          :text="item.label"
+          class="min-w-0 flex-1 basis-0"
+        >
+          <UButton
+            :size="size"
+            :variant="isSelected(item) ? 'soft' : 'ghost'"
+            :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+            :icon="item.icon"
+            square
+            block
+            class="w-full justify-center"
+            :aria-label="item.label"
+            @click="emit('update:modelValue', item.value)"
+          />
+        </UTooltip>
         <UButton
           v-else
           :size="size"

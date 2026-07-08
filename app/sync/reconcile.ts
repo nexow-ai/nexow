@@ -28,7 +28,19 @@ export interface ReconcileInput {
   localHasSyncableState: boolean
   /** Content checksum of the current local snapshot. */
   localChecksum: string
-  /** Revision this device last adopted (0 if never synced here). */
+  /**
+   * Content checksum of the last snapshot this device successfully synced FOR THE
+   * CURRENT ACCOUNT — the common ancestor. `null` when there is no trustworthy
+   * baseline: never synced on this device, or the stored baseline belongs to a
+   * different account (the caller scopes this by user id). Together with
+   * `localRevision` it lets us tell a fast-forward (only one side moved since the
+   * baseline) from a TRUE conflict (both sides moved) — the whole point of this
+   * change: we must only prompt on genuine divergence, never when one side is simply
+   * ahead of the other.
+   */
+  baselineChecksum: string | null
+  /** Revision this device last adopted (0 if never synced here, or if the stored
+   *  baseline belongs to another account). */
   localRevision: number
   /** Server sync metadata, or null if the user has never synced. */
   meta: SyncMeta | null
@@ -45,6 +57,7 @@ export function decideReconcile({
   localHasContent,
   localHasSyncableState,
   localChecksum,
+  baselineChecksum,
   localRevision,
   meta
 }: ReconcileInput): ReconcileAction {
@@ -71,8 +84,28 @@ export function decideReconcile({
   if (!localHasContent) {
     return meta.revision > localRevision ? 'pull' : 'idle'
   }
-  // Local has its own data but has never synced on this device → let the user pick.
-  if (localRevision === 0) return 'prompt'
-  // Both sides have content and diverge → last-writer-by-revision wins.
-  return meta.revision > localRevision ? 'pull' : 'push'
+
+  // Both sides hold real content and their checksums differ. Whether that is a
+  // conflict or a plain fast-forward depends on the last-synced BASELINE.
+  const haveBaseline = baselineChecksum != null && localRevision > 0
+  if (!haveBaseline) {
+    // A genuine first link on this device/account that already carries its own data:
+    // there's no common ancestor, so we can't safely fast-forward either way. Let the
+    // user choose. (This is the ONLY case that prompts without a real both-sides edit,
+    // and it can't fire for a returning device on the same account — the caller keeps
+    // the baseline across sign-out and scopes it by user id.)
+    return 'prompt'
+  }
+  // We have a common ancestor → derive which side actually moved since it.
+  const localChanged = localChecksum !== baselineChecksum
+  const cloudChanged = meta.revision > localRevision
+  // Only a TRUE divergence (both moved) surfaces the "which version wins" prompt.
+  if (localChanged && cloudChanged) return 'prompt'
+  // Only the cloud moved → fast-forward pull (adopt the newer cloud snapshot).
+  if (cloudChanged) return 'pull'
+  // Only local moved → fast-forward push (send our newer snapshot up).
+  if (localChanged) return 'push'
+  // Neither moved relative to the baseline (a checksum edge the `adopt` fast-path
+  // above should already have caught) → just re-record the revision, touch nothing.
+  return 'adopt'
 }

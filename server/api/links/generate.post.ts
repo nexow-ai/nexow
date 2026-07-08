@@ -8,6 +8,7 @@ import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/conf
 import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/codegen/config'
 import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
+import { readEventEnv } from '../../utils/runtimeEnv'
 
 interface Endpoint {
   code?: string
@@ -25,8 +26,8 @@ interface GenerateBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig()
-  const apiKey = config.anthropicApiKey || process.env.ANTHROPIC_API_KEY
+  const config = useRuntimeConfig(event)
+  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw createError({
       statusCode: 500,
