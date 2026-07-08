@@ -1,80 +1,17 @@
 <script setup lang="ts">
-// The Copilot side panel: an AI chat built from Nuxt UI's Chat components
-// (UChatPalette / UChatMessages / UChatPrompt / UChatPromptSubmit). The chat is a
-// MOCK — every reply is "Coming soon" (see useCopilot) — but the surface is
-// complete: staged image/data attachments, manual upload, a model picker, copy and
-// stop/regenerate. Attachments arrive either from the composer's paperclip or from
-// a widget's "Send image / data to Copilot" context-menu items.
-//
-// The <aside> shell (width-collapse "drawer", resize handle, overlay/push tinting)
-// mirrors BotsPanel so Copilot behaves like every other panel.
-import type { CopilotPart } from '~/composables/copilot/useCopilot'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
-import { notify } from '~/utils/notify'
 
-const { copilotOpen } = useCopilotPanel()
+const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('copilot')
-const copilot = useCopilot()
-const { messages, status, pending, isEmpty } = copilot
+const { isEmpty, clearConversation } = useCopilot()
 const { t } = useI18n()
 
-const input = ref('')
-
-function onSubmit() {
-  copilot.send(input.value)
-  input.value = ''
-}
-
-// Decorative model picker — the chat is a mock, so this only dresses the UI.
-const models = [
-  { label: 'Claude Opus 4.8', value: 'claude-opus-4-8' },
-  { label: 'Claude Sonnet 5', value: 'claude-sonnet-5' },
-  { label: 'Claude Haiku 4.5', value: 'claude-haiku-4-5' }
-]
-const model = ref('claude-opus-4-8')
-
-// Manual attach: a hidden file input driven by the paperclip button.
-const fileInput = ref<HTMLInputElement | null>(null)
-function pickFiles() {
-  fileInput.value?.click()
-}
-async function onFilesPicked(e: Event) {
-  const el = e.target as HTMLInputElement
-  if (el.files?.length) await copilot.attachFiles(el.files)
-  el.value = '' // reset so the same file can be re-selected
-}
-
-// Copy an assistant reply's text to the clipboard. `message` is the UIMessage-shaped
-// object from ChatMessages (typed loosely here — our parts are a superset).
-async function copyMessage(_e: MouseEvent, message: any) {
-  const text = ((message?.parts ?? []) as CopilotPart[])
-    .filter((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')
-    .map(p => p.text)
-    .join('\n\n')
-  if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
-    notify({ level: 'success', title: t('copilot.copied') })
-  }
-  catch {
-    notify({ level: 'error', title: t('copilot.copyError') })
-  }
-}
-
-const assistantOptions = computed(() => ({
-  avatar: { icon: COPILOT_ICON },
-  actions: [{ label: t('copilot.copy'), icon: 'i-lucide-copy', onClick: copyMessage }]
-}))
-
-const examples = computed(() => [
-  t('copilot.example1'),
-  t('copilot.example2'),
-  t('copilot.example3')
+const tabItems = computed(() => [
+  { value: 'chat', label: t('copilot.tabChat'), icon: 'i-lucide-message-circle' },
+  { value: 'history', label: t('copilot.tabHistory'), icon: 'i-lucide-history' },
+  { value: 'prompts', label: t('copilot.tabPrompts'), icon: 'i-lucide-scroll-text' }
 ])
-function useExample(text: string) {
-  input.value = text
-}
 </script>
 
 <template>
@@ -99,14 +36,14 @@ function useExample(text: string) {
         </div>
         <div class="flex items-center gap-0.5">
           <UButton
-            v-if="!isEmpty"
+            v-if="copilotTab === 'chat' && !isEmpty"
             icon="i-lucide-eraser"
             color="neutral"
             variant="ghost"
             size="xs"
             square
             :aria-label="$t('copilot.clearChat')"
-            @click="copilot.clearConversation()"
+            @click="clearConversation()"
           />
           <UButton
             icon="i-lucide-x"
@@ -115,122 +52,71 @@ function useExample(text: string) {
             size="xs"
             square
             :aria-label="$t('copilot.close')"
-            @click="copilotOpen = false"
+            @click="() => { copilotOpen = false }"
           />
         </div>
       </header>
 
-      <UChatPalette class="min-h-0 flex-1">
-        <!-- Empty state -->
-        <div v-if="isEmpty" class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-          <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
-            <UIcon :name="COPILOT_ICON" class="size-6 text-primary" />
-          </div>
-          <div class="space-y-1">
-            <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
-            <p class="text-xs text-muted">{{ $t('copilot.emptyBody') }}</p>
-          </div>
-          <div class="flex flex-wrap justify-center gap-1.5">
-            <UButton
-              v-for="(ex, i) in examples"
-              :key="i"
-              :label="ex"
-              color="neutral"
-              variant="subtle"
-              size="xs"
-              @click="useExample(ex)"
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <UiSegmentedControl
+          fill
+          :model-value="copilotTab"
+          :items="tabItems"
+          @update:model-value="copilotTab = $event as typeof copilotTab"
+        />
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-hidden">
+        <Transition name="copilot-tab" mode="out-in">
+          <div :key="copilotTab" class="h-full overflow-hidden">
+            <CopilotChatTab v-if="copilotTab === 'chat'" />
+            <CopilotPlaceholderTab
+              v-else-if="copilotTab === 'history'"
+              icon="i-lucide-history"
+              title-key="copilot.tabHistoryComingSoon"
+              body-key="copilot.tabHistoryComingSoonDesc"
+            />
+            <CopilotPlaceholderTab
+              v-else
+              icon="i-lucide-scroll-text"
+              title-key="copilot.tabPromptsComingSoon"
+              body-key="copilot.tabPromptsComingSoonDesc"
             />
           </div>
-        </div>
-
-        <!-- Conversation -->
-        <UChatMessages
-          v-else
-          :messages="(messages as any)"
-          :status="status"
-          :assistant="assistantOptions"
-          :user="{ variant: 'soft' }"
-          should-auto-scroll
-        >
-          <template #content="{ message }">
-            <template v-for="(part, i) in (message.parts as CopilotPart[])" :key="i">
-              <p v-if="part.type === 'text'" class="whitespace-pre-wrap">{{ part.text }}</p>
-              <CopilotAttachment v-else class="my-1" :attachment="part.attachment" variant="card" />
-            </template>
-          </template>
-        </UChatMessages>
-
-        <template #prompt>
-          <!-- Staged attachments -->
-          <div v-if="pending.length" class="flex flex-wrap gap-1.5 px-1 pb-1.5">
-            <CopilotAttachment
-              v-for="att in pending"
-              :key="att.id"
-              :attachment="att"
-              variant="chip"
-              removable
-              @remove="copilot.removeAttachment(att.id)"
-            />
-          </div>
-
-          <UChatPrompt
-            v-model="input"
-            variant="subtle"
-            :autofocus="false"
-            :submit-on-enter="false"
-            :placeholder="$t('copilot.placeholder')"
-            class="px-4"
-            @submit="onSubmit"
-          >
-            <template #footer>
-              <div class="flex items-center gap-1">
-                <UTooltip :text="$t('copilot.attach')">
-                  <UButton
-                    icon="i-lucide-paperclip"
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    square
-                    :aria-label="$t('copilot.attach')"
-                    @click="pickFiles"
-                  />
-                </UTooltip>
-                <USelect
-                  v-model="model"
-                  :items="models"
-                  value-key="value"
-                  variant="ghost"
-                  size="xs"
-                  icon="i-lucide-sparkles"
-                />
-              </div>
-              <UChatPromptSubmit
-                :status="status"
-                color="neutral"
-                size="xs"
-                :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
-                @stop="copilot.stop()"
-                @reload="copilot.regenerate()"
-              >
-                <template v-if="status === 'ready'" #leading />
-                <span v-if="status === 'ready'" class="flex items-center gap-0.5">
-                  <UKbd value="ctrl" size="sm" />
-                  <UKbd value="enter" size="sm" />
-                </span>
-              </UChatPromptSubmit>
-            </template>
-          </UChatPrompt>
-
-          <input
-            ref="fileInput"
-            type="file"
-            class="hidden"
-            multiple
-            accept="image/*,.json,.csv,.txt,application/json,text/csv,text/plain"
-            @change="onFilesPicked"
-          >
-        </template>
-      </UChatPalette>
+        </Transition>
+      </div>
     </div>
   </aside>
 </template>
+
+<style scoped>
+.copilot-tab-enter-active,
+.copilot-tab-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.copilot-tab-enter-from {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.copilot-tab-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copilot-tab-enter-active,
+  .copilot-tab-leave-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .copilot-tab-enter-from,
+  .copilot-tab-leave-to {
+    transform: none;
+  }
+}
+</style>
