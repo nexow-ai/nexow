@@ -44,6 +44,6 @@ export default defineEventHandler(async (event) => {
       }
     })
   } catch (err: unknown) {
-    throw createError(proxyErrorResponse(err, 'X (Twitter)'))
+    throw createError(proxyErrorResponse(err, 'X'))
   }
 })

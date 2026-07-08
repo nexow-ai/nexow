@@ -77,7 +77,12 @@ export interface RawVenue {
   name: string
   /** 'market' (brokers/exchanges/data) or 'db' (database connectors). Default 'market'. */
   kind?: VenueKind
+  /** The venue's primary type — drives its badge/avatar tint. */
   venue_type: string
+  /** Additional provider types this venue ALSO matches in the type filter (a venue
+   *  is one point in the catalog, so it still appears once — e.g. Telegram is
+   *  primarily `messaging` but also shows under `community`). */
+  extraVenueTypes?: string[]
   /** Order execution supported (true) or data-only feed (false). Default false for market venues. */
   trading?: boolean
   /** Headlines, sentiment, or news-wire feeds (in addition to market/economic data). */
@@ -291,6 +296,7 @@ export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
 
 export const VENUE_TYPE_ICONS: Record<string, string> = {
   broker: 'i-lucide-building-2',
+  prop_trading_firm: 'i-lucide-briefcase',
   exchange: 'i-lucide-repeat',
   dex: 'i-lucide-link-2',
   prediction_exchange: 'i-lucide-target',
@@ -300,6 +306,7 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   messaging: 'i-lucide-send',
   social_network: 'i-lucide-at-sign',
   video_platform: 'i-lucide-play',
+  music_platform: 'i-lucide-music',
   community: 'i-lucide-users'
 }
 
@@ -311,10 +318,12 @@ const VENUE_TYPE_ORDER = [
   'prediction_exchange',
   'data_provider',
   'aggregator',
+  'prop_trading_firm',
   'database',
   'messaging',
   'social_network',
   'video_platform',
+  'music_platform',
   'community'
 ] as const
 
@@ -476,7 +485,7 @@ export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
 }
 
 /** Provider types that belong to the Socials tab. */
-const SOCIAL_VENUE_TYPE_IDS = new Set(['messaging', 'social_network', 'video_platform', 'community'])
+const SOCIAL_VENUE_TYPE_IDS = new Set(['messaging', 'social_network', 'video_platform', 'music_platform', 'community'])
 
 /** Market venue types shown on the Finance tab (database → Data, socials → Socials). */
 export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(
@@ -588,7 +597,10 @@ export function filterCatalog(opts: {
     if (opts.tab && !venueMatchesTab(v, opts.tab)) return false
     const okAc = acs.every((a) => v.asset_classes.includes(a))
     const okIt = its.every((i) => v.instrument_types.includes(i))
-    const okVt = vts.length === 0 || vts.includes(v.venue_type)
+    // A venue matches ANY selected type — against its primary type or any of its
+    // extra types. It's still one row in `catalog`, so it's never duplicated.
+    const okVt =
+      vts.length === 0 || vts.some((t) => t === v.venue_type || (v.extraVenueTypes ?? []).includes(t))
     const okCap = caps.length === 0 || caps.some((c) => v.capabilities.includes(c))
     return okAc && okIt && okVt && okCap
   })

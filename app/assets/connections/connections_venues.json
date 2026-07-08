@@ -3190,6 +3190,9 @@
       "name": "Telegram",
       "kind": "social",
       "venue_type": "messaging",
+      "extraVenueTypes": [
+        "community"
+      ],
       "region": [
         "global"
       ],
@@ -3237,9 +3240,12 @@
     },
     {
       "id": "twitter",
-      "name": "X (Twitter)",
+      "name": "X",
       "kind": "social",
       "venue_type": "social_network",
+      "extraVenueTypes": [
+        "community"
+      ],
       "search": true,
       "region": [
         "global"
@@ -3328,6 +3334,9 @@
       "name": "Discord",
       "kind": "social",
       "venue_type": "community",
+      "extraVenueTypes": [
+        "messaging"
+      ],
       "region": [
         "global"
       ],
@@ -3369,6 +3378,56 @@
             "type": "text",
             "placeholder": "123456789012345678 (optional)",
             "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "kind": "social",
+      "venue_type": "music_platform",
+      "search": true,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Music streaming catalog via the Spotify Web API. Search tracks or read new releases from a widget with ctx.data.feed({ provider: 'spotify', query }). Add a Client ID + Client Secret from the Spotify developer dashboard.",
+      "status": "available",
+      "logo": "spotify/spotify-icon.svg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://developer.spotify.com/dashboard",
+          "label": "Create a Spotify app (Client ID + Secret)"
+        },
+        "officialDocs": {
+          "url": "https://developer.spotify.com/documentation/web-api",
+          "label": "Spotify Web API documentation"
+        },
+        "website": {
+          "url": "https://www.spotify.com/",
+          "label": "Spotify"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "text",
+            "placeholder": "Your Spotify app Client ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client Secret",
+            "type": "password",
+            "placeholder": "Your Spotify app Client Secret"
           }
         ]
       }

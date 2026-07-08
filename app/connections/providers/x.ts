@@ -108,7 +108,7 @@ async function xCall(apiKey: string, path: string, params: Record<string, unknow
 
 export const x: MarketProvider = {
   id: 'twitter',
-  name: 'X (Twitter)',
+  name: 'X',
   description:
     'Social network, read through the X API v2. A SOCIAL connector, not a market feed: read posts with ctx.data.feed({ provider: "twitter", query: "..." }) for a keyword search, or ctx.data.feed({ provider: "twitter", channel: "handle" }) for an account timeline. Add an app-only Bearer token from the X developer portal (API v2 access required).',
   requiresKey: true,
@@ -119,11 +119,11 @@ export const x: MarketProvider = {
     // A cheap authenticated read: look up a well-known public account. A bad token
     // or one without API v2 access returns no `.data` (or the proxy surfaces a 401).
     const res = (await xCall(apiKey, '/users/by/username/TwitterDev', {})) as { data?: unknown }
-    if (!res?.data) throw new Error('X (Twitter) bearer token is invalid or lacks API v2 access')
+    if (!res?.data) throw new Error('X bearer token is invalid or lacks API v2 access')
     return { accounts: [] }
   },
   async fetchFeed(params: SocialFeedParams, conn: ProviderConnection | null): Promise<SocialPost[]> {
-    if (!conn) throw new Error('Connect X (Twitter) to read posts')
+    if (!conn) throw new Error('Connect X to read posts')
     const limit = clampFeedLimit(params.limit, 10, 100)
     // X API v2 requires max_results in [5, 100]; a widget may ask for fewer, so we
     // request at least 5 and slice back down to `limit` in the mapper.
@@ -159,12 +159,12 @@ export const x: MarketProvider = {
   // provider interface and point the caller at ctx.data.feed instead.
   fetchHistory: (_params: DataParams): Promise<Candle[]> => {
     throw new Error(
-      'X (Twitter) is a social connector — read posts with ctx.data.feed({ provider: "twitter" }), not history()/subscribe().'
+      'X is a social connector — read posts with ctx.data.feed({ provider: "twitter" }), not history()/subscribe().'
     )
   },
   subscribe: (_params, _conn, _cb, onError) => {
     onError?.(
-      'X (Twitter) is a social connector — read posts with ctx.data.feed({ provider: "twitter" }), not history()/subscribe().'
+      'X is a social connector — read posts with ctx.data.feed({ provider: "twitter" }), not history()/subscribe().'
     )
     return () => {}
   }

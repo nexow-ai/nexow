@@ -146,6 +146,7 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   twitter: 'connections.detail.directBlockedX',
   youtube: 'connections.detail.directBlockedYoutube',
   discord: 'connections.detail.directBlockedDiscord',
+  spotify: 'connections.detail.directBlockedSpotify',
   coinbase: 'connections.detail.directBlockedCoinbase',
   kalshi: 'connections.detail.directBlockedKalshi',
   kraken: 'connections.detail.directBlockedKraken',

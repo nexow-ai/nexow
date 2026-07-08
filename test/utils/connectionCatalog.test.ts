@@ -105,10 +105,9 @@ describe('connectionCatalog', () => {
 
     it('the Socials tab includes social venues only', () => {
       const socials = filterCatalog({ tab: 'socials' })
-      expect(socials.some((v) => v.id === 'telegram')).toBe(true)
-      expect(socials.some((v) => v.id === 'twitter')).toBe(true)
-      expect(socials.some((v) => v.id === 'youtube')).toBe(true)
-      expect(socials.some((v) => v.id === 'discord')).toBe(true)
+      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
+        expect(socials.some((v) => v.id === id), id).toBe(true)
+      }
       expect(socials.some((v) => v.id === 'oanda')).toBe(false)
       expect(socials.every((v) => v.kind === 'social')).toBe(true)
     })
@@ -118,10 +117,11 @@ describe('connectionCatalog', () => {
       expect(getVenue('twitter')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('youtube')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('discord')?.capabilities).toEqual(['social_feed'])
+      expect(getVenue('spotify')?.capabilities).toEqual(['social_feed', 'social_search'])
     })
 
     it('marks the social venues available with a resolved logo', () => {
-      for (const id of ['telegram', 'twitter', 'youtube', 'discord']) {
+      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
         const v = getVenue(id)
         expect(v?.available, id).toBe(true)
         expect(v?.logoUrl, id).toBeTruthy()
@@ -130,9 +130,34 @@ describe('connectionCatalog', () => {
 
     it('the social feed/search filters select the right venues', () => {
       const feed = filterCatalog({ capabilities: ['social_feed'], tab: 'socials' })
-      expect(feed.map((v) => v.id).sort()).toEqual(['discord', 'telegram', 'twitter', 'youtube'])
+      expect(feed.map((v) => v.id).sort()).toEqual(['discord', 'spotify', 'telegram', 'twitter', 'youtube'])
       const search = filterCatalog({ capabilities: ['social_search'], tab: 'socials' })
-      expect(search.map((v) => v.id).sort()).toEqual(['twitter', 'youtube'])
+      expect(search.map((v) => v.id).sort()).toEqual(['spotify', 'twitter', 'youtube'])
+    })
+
+    it('renames X to just "X" and keeps the twitter venue id', () => {
+      expect(getVenue('twitter')?.name).toBe('X')
+    })
+
+    it('matches venues by their primary AND extra provider types (deduped)', () => {
+      const byType = (t: string) =>
+        filterCatalog({ venueTypes: [t], tab: 'socials' }).map((v) => v.id).sort()
+      // primary types
+      expect(byType('social_network')).toEqual(['twitter'])
+      expect(byType('video_platform')).toEqual(['youtube'])
+      expect(byType('music_platform')).toEqual(['spotify'])
+      // Telegram (messaging) + X (social_network) also surface under Community;
+      // Discord (community) also surfaces under Messaging.
+      expect(byType('community')).toEqual(['discord', 'telegram', 'twitter'])
+      expect(byType('messaging')).toEqual(['discord', 'telegram'])
+    })
+
+    it('does not double-list a venue matching several selected types', () => {
+      const both = filterCatalog({ venueTypes: ['community', 'messaging'], tab: 'socials' })
+      const ids = both.map((v) => v.id)
+      // union of {discord,telegram,twitter} and {discord,telegram} — each once
+      expect([...ids].sort()).toEqual(['discord', 'telegram', 'twitter'])
+      expect(new Set(ids).size).toBe(ids.length)
     })
   })
 })

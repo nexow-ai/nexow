@@ -32,10 +32,12 @@
         "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
         "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
         "aggregator": "Unified API layer across multiple underlying venues or providers.",
+        "prop_trading_firm": "Funded-trader or evaluation firm providing capital-backed or simulated market access (e.g. Apex, Topstep).",
         "database": "Connector for querying user-owned SQL, document, or vector data.",
         "messaging": "Chat / messaging platform reached through a bot token (e.g. Telegram).",
         "social_network": "Public social network posts and search (e.g. X).",
         "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
+        "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
         "community": "Community server whose channels a bot can read (e.g. Discord)."
       },
       "capability": {
