@@ -24,6 +24,7 @@ function decide(overrides: Partial<ReconcileInput>) {
     localHasContent: false,
     localHasSyncableState: overrides.localHasContent ?? false,
     localChecksum: 'local-sum',
+    baselineChecksum: null,
     localRevision: 0,
     meta: null,
     ...overrides
@@ -59,9 +60,16 @@ describe('decideReconcile — identical content', () => {
     expect(decide({ meta: meta({ checksum: 'same' }), localChecksum: 'same', localHasContent: true })).toBe('adopt')
   })
   it('does not adopt on a null server checksum', () => {
-    // Falls through to the has-content divergence path (server newer here → pull).
+    // Falls through to the has-content divergence path. With a baseline showing local
+    // is unchanged but the cloud moved ahead, that's a fast-forward pull.
     expect(
-      decide({ meta: meta({ checksum: null, revision: 3 }), localChecksum: 'x', localHasContent: true, localRevision: 1 })
+      decide({
+        meta: meta({ checksum: null, revision: 3 }),
+        localChecksum: 'x',
+        baselineChecksum: 'x',
+        localHasContent: true,
+        localRevision: 1
+      })
     ).toBe('pull')
   })
 })
