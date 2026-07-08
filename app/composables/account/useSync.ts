@@ -54,6 +54,14 @@ const DEVICE_KEY = 'nexow-sync-device'
 const ACCOUNT_KEY = 'nexow-sync-account'
 const AUTO_PUSH_INTERVAL_MS = 20_000
 const RECONCILE_SNOOZE_KEY = 'nexow-sync-reconcile-snoozed'
+// HARD anti-loop guard. A pull applies the cloud snapshot then reloads the page so the
+// in-memory singletons re-read storage; the auth plugin re-runs reconcile on every boot,
+// so a pull that keeps being re-selected for the SAME revision would reload forever (the
+// X-logo splash → ~92% → reload loop). We stamp the revision we last reloaded FOR into
+// sessionStorage (tab-scoped, cleared on tab close) and refuse to pull-reload that exact
+// revision twice in one session — converging to a no-op instead. A genuinely newer cloud
+// revision has a different stamp, so legitimate catch-up pulls are unaffected.
+const PULL_RELOAD_KEY = 'nexow-sync-pull-reload'
 
 // Runtime state (not persisted).
 const _status = ref<SyncStatus>('idle')
@@ -200,6 +208,45 @@ function clearReconcileSnooze() {
   if (import.meta.client) sessionStorage.removeItem(RECONCILE_SNOOZE_KEY)
 }
 
+/** Stamp the revision we're about to pull + reload for, so the post-reload reconcile can
+ *  detect (and refuse) a repeat pull-reload of the same revision — the hard loop stop. */
+function markPullReload(revision: number) {
+  if (import.meta.client) sessionStorage.setItem(PULL_RELOAD_KEY, String(revision))
+}
+
+/** Did this tab session already pull + reload for exactly this revision? Pulling it
+ *  again would loop, so the caller converges to a no-op instead of reloading. */
+function alreadyPulledReload(revision: number): boolean {
+  if (!import.meta.client) return false
+  return sessionStorage.getItem(PULL_RELOAD_KEY) === String(revision)
+}
+
+/**
+ * Adopt a pulled revision WITHOUT reloading. Used to break a pull→reload loop: we've
+ * already imported this revision's content in a prior boot this session, so all that's
+ * left is to record it as our baseline and settle into a stable no-op. The next boot's
+ * reconcile then sees a matching (or fast-forwardable) baseline instead of re-pulling.
+ */
+function convergeToRevision(meta: SyncMeta) {
+  console.warn('[nexow] sync: refusing a repeat pull-reload for revision', meta.revision, '— converging instead')
+  setLocalState(meta.revision, meta.checksum ?? null)
+  const id = uid()
+  if (id) setSyncAccount(id)
+  touchSynced()
+  setStatus('idle')
+  _busy = false
+}
+
+/** Pull the cloud snapshot, unless we already pulled + reloaded this exact revision this
+ *  session — in which case converge (no reload) so we can never loop. */
+async function pullOrConverge(meta: SyncMeta) {
+  if (alreadyPulledReload(meta.revision)) {
+    convergeToRevision(meta)
+    return
+  }
+  await applyPull(meta)
+}
+
 /** Surface a reconcile choice unless the user dismissed it this session. */
 function offerReconcile(meta: SyncMeta | null) {
   if (!meta || reconcileSnoozed()) {
@@ -318,6 +365,9 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
     setLocalState(meta.revision, meta.checksum ?? null)
     setSyncAccount(id)
     touchSynced()
+    // Stamp this revision so the reconcile that runs right after the reload refuses to
+    // pull-reload it a second time — the hard stop against an infinite reload loop.
+    markPullReload(meta.revision)
     if (import.meta.client) window.location.reload()
   } catch (e) {
     fail(e)
@@ -358,7 +408,7 @@ async function reconcile() {
         setStatus('idle')
         break
       case 'pull':
-        await applyPull(meta!) // server newer → pull + reload (guarded against an empty remote)
+        await pullOrConverge(meta!) // server newer → pull + reload (loop-guarded, empty-remote-guarded)
         break
       case 'prompt':
         offerReconcile(meta) // true divergence (both sides changed) → let the user pick
@@ -446,7 +496,7 @@ async function onFocusPull() {
     })
     switch (action) {
       case 'pull':
-        await applyPull(meta!)
+        await pullOrConverge(meta!)
         break
       case 'push':
         await doPush(baseline.revision, bundle, checksum)
