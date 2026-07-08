@@ -149,6 +149,40 @@ export function useCommunityFeed() {
       })
   }
 
+  // --- interactions --------------------------------------------------------
+  // Optimistic: flip local state, write, revert on failure. The count triggers
+  // + Realtime UPDATE reconcile the authoritative counts (absolute, not deltas,
+  // so an optimistic bump and the realtime patch converge to the same value).
+
+  async function toggleLike(post: CommunityFeedItem, viewerId: string): Promise<{ error?: string }> {
+    const liked = post.liked_by_viewer
+    post.liked_by_viewer = !liked
+    post.like_count = Math.max(0, post.like_count + (liked ? -1 : 1))
+    const { error: err } = liked
+      ? await supabase.from('profile_post_likes').delete().eq('post_id', post.id).eq('profile_id', viewerId)
+      : await supabase.from('profile_post_likes').insert({ post_id: post.id, profile_id: viewerId })
+    if (err) {
+      post.liked_by_viewer = liked
+      post.like_count = Math.max(0, post.like_count + (liked ? 1 : -1))
+      return { error: err.message?.trim() || 'Could not update like' }
+    }
+    return {}
+  }
+
+  async function toggleFollow(authorId: string, viewerId: string): Promise<{ error?: string }> {
+    const current = items.value.find((it) => it.profile_id === authorId)?.following_author ?? false
+    const next = !current
+    for (const it of items.value) if (it.profile_id === authorId) it.following_author = next
+    const { error: err } = next
+      ? await supabase.from('profile_follows').insert({ follower_id: viewerId, following_id: authorId })
+      : await supabase.from('profile_follows').delete().eq('follower_id', viewerId).eq('following_id', authorId)
+    if (err) {
+      for (const it of items.value) if (it.profile_id === authorId) it.following_author = current
+      return { error: err.message?.trim() || 'Could not update follow' }
+    }
+    return {}
+  }
+
   onBeforeUnmount(stopRealtime)
 
   return {
@@ -163,6 +197,8 @@ export function useCommunityFeed() {
     loadMore,
     refreshNewest,
     startRealtime,
-    stopRealtime
+    stopRealtime,
+    toggleLike,
+    toggleFollow
   }
 }

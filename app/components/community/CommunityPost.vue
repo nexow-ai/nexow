@@ -1,10 +1,14 @@
 <script setup lang="ts">
-// A single post card in the aggregated Community feed. Read-only in Phase 1: the
-// like / comment controls show counts but are not yet interactive (wired in later
-// phases). Author links out to their public profile page (/<username>).
+// A single post card in the aggregated Community feed. Like + follow are
+// interactive (emitted up so the panel can gate on auth); comments show a count
+// and are wired to open the thread in Phase 3. Author links to /<username>.
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
-const props = defineProps<{ post: CommunityFeedItem }>()
+const props = defineProps<{ post: CommunityFeedItem; viewerId: string | null }>()
+const emit = defineEmits<{
+  (e: 'like', post: CommunityFeedItem): void
+  (e: 'follow', post: CommunityFeedItem): void
+}>()
 
 const { t } = useI18n()
 
@@ -14,6 +18,7 @@ const authorName = computed(() =>
 const profilePath = computed(() =>
   props.post.author_username ? `/${props.post.author_username}` : ''
 )
+const isSelf = computed(() => !!props.viewerId && props.post.profile_id === props.viewerId)
 
 function mediaAlt(item: ProfileFeedMedia, index: number): string {
   return `${authorName.value} media ${index + 1}: ${item.media_type}`
@@ -54,6 +59,15 @@ function relativeTime(value: string): string {
           <span v-if="post.author_username">@{{ post.author_username }} · </span>{{ relativeTime(post.created_at) }}
         </p>
       </div>
+      <UButton
+        v-if="!isSelf"
+        :label="post.following_author ? $t('community.actions.following') : $t('community.actions.follow')"
+        :icon="post.following_author ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
+        :color="post.following_author ? 'neutral' : 'primary'"
+        :variant="post.following_author ? 'subtle' : 'soft'"
+        size="2xs"
+        @click="emit('follow', post)"
+      />
     </div>
 
     <p v-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default">{{ post.body }}</p>
@@ -76,14 +90,21 @@ function relativeTime(value: string): string {
       </figure>
     </div>
 
-    <div class="mt-2.5 flex items-center gap-4 text-dimmed">
-      <span class="flex items-center gap-1 text-xs" :aria-label="$t('community.post.likes')">
-        <UIcon :name="post.liked_by_viewer ? 'i-lucide-heart' : 'i-lucide-heart'" class="size-4" :class="post.liked_by_viewer ? 'text-error' : ''" />
-        {{ post.like_count }}
-      </span>
-      <span class="flex items-center gap-1 text-xs" :aria-label="$t('community.post.comments')">
+    <div class="mt-2 flex items-center gap-1 text-dimmed">
+      <UButton
+        :icon="post.liked_by_viewer ? 'i-lucide-heart' : 'i-lucide-heart'"
+        :color="post.liked_by_viewer ? 'error' : 'neutral'"
+        variant="ghost"
+        size="xs"
+        :aria-label="post.liked_by_viewer ? $t('community.actions.unlike') : $t('community.actions.like')"
+        :ui="{ leadingIcon: post.liked_by_viewer ? 'text-error' : '' }"
+        @click="emit('like', post)"
+      >
+        <span class="text-xs tabular-nums">{{ post.like_count }}</span>
+      </UButton>
+      <span class="flex items-center gap-1 px-1.5 text-xs" :aria-label="$t('community.post.comments')">
         <UIcon name="i-lucide-message-circle" class="size-4" />
-        {{ post.comment_count }}
+        <span class="tabular-nums">{{ post.comment_count }}</span>
       </span>
     </div>
   </article>

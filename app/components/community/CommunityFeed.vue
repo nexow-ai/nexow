@@ -12,9 +12,14 @@ const props = defineProps<{
   done: boolean
   error: string | null
   emptyText: string
+  viewerId: string | null
 }>()
 
-const emit = defineEmits<{ (e: 'load-more'): void }>()
+const emit = defineEmits<{
+  (e: 'load-more'): void
+  (e: 'like', post: CommunityFeedItem): void
+  (e: 'follow', post: CommunityFeedItem): void
+}>()
 
 const sentinel = useTemplateRef<HTMLElement>('sentinel')
 let observer: IntersectionObserver | null = null
@@ -49,7 +54,14 @@ onBeforeUnmount(() => observer?.disconnect())
     </div>
 
     <template v-else>
-      <CommunityPost v-for="post in items" :key="post.id" :post="post" />
+      <CommunityPost
+        v-for="post in items"
+        :key="post.id"
+        :post="post"
+        :viewer-id="viewerId"
+        @like="emit('like', $event)"
+        @follow="emit('follow', $event)"
+      />
       <div ref="sentinel" class="h-px" />
       <div v-if="loadingMore" class="flex justify-center py-4">
         <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
