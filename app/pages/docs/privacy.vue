@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Public privacy policy — renders PRIVACY.md for /docs/privacy links (cookie banner, etc.).
-import privacy from '../../../PRIVACY.md?raw'
+// Public privacy policy — renders docs/PRIVACY.md for /docs/privacy links (cookie banner, etc.).
+import privacy from '../../../docs/PRIVACY.md?raw'
 
 const highlights = [
   {
