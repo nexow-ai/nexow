@@ -2,6 +2,58 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.4.0-dev.6](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.5...v0.4.0-dev.6) (2026-07-08)
+
+
+### Bug Fixes
+
+* **docs:** scroll doc pages within the viewport ([1840df2](https://github.com/nexow-ai/nexow/commit/1840df2998bef2e6928db8fb7c8cfdd1f6ff3e2c))
+* **panels:** ease app column when overlay activates ([5df59b2](https://github.com/nexow-ai/nexow/commit/5df59b28d085d68ec3c9e3ee895c56534532dd54))
+* **shortcuts:** include agents panel in panel-open guard ([486cac4](https://github.com/nexow-ai/nexow/commit/486cac4288164036c154c447c9d426973c396d24))
+* **types:** resolve community and profile feed typecheck errors ([c244b06](https://github.com/nexow-ai/nexow/commit/c244b06cbc6b16b4cc446a0732f2928f55680437))
+* **ui:** use native title for icon-only segmented tabs ([475c9a7](https://github.com/nexow-ai/nexow/commit/475c9a7278411e72076d5db786da6f11e92253d5))
+
+
+### Features
+
+* **account:** add animated plans tab with billing toggle ([9d6b592](https://github.com/nexow-ai/nexow/commit/9d6b592c89bb51ef5a60c627d374877217e882cf))
+* **account:** show current plan badge on plans tab ([a6c3ea8](https://github.com/nexow-ai/nexow/commit/a6c3ea881f76c782ef02b63564b76172f162721b))
+* **agents:** add panel UI with radial harness editor ([d0af9f6](https://github.com/nexow-ai/nexow/commit/d0af9f6059888931b82b2a2bb1ba047ed9207785))
+* **agents:** scaffold local-first store and panel chrome ([d932051](https://github.com/nexow-ai/nexow/commit/d93205135e02016cf20e7e081ad834df9779ed71))
+* **bots/db:** migrate bots delivery to multi-target text array ([006e271](https://github.com/nexow-ai/nexow/commit/006e271dd3d5cf51c30ff6bcb2259e364ed84ab2))
+* **bots:** add visual builder stage with multi-output hub ([e90f71f](https://github.com/nexow-ai/nexow/commit/e90f71fe5f23f1174d7879db63b3e96d3af338d6))
+* **bots:** add visual hub builder model and components ([e7b6b73](https://github.com/nexow-ai/nexow/commit/e7b6b738322d374ca21a73d1fdba7edecdc3b61d))
+* **community/db:** add kind filter to community_feed RPC ([3dc0563](https://github.com/nexow-ai/nexow/commit/3dc05634179f4ee4a36793062ae2c1b96bc7e099))
+* **community/db:** add profile notifications with triggers ([4d9649f](https://github.com/nexow-ai/nexow/commit/4d9649f7271027e425dc198baab0bdbc2f6ff224))
+* **community/db:** add widget artifacts to profile posts ([fa3c7bd](https://github.com/nexow-ai/nexow/commit/fa3c7bd01085be937f107798c4b1d8b509d736d3))
+* **community:** add comment thread composable ([3c79aa1](https://github.com/nexow-ai/nexow/commit/3c79aa1484773d7b1e57716605fd90976446b7bf))
+* **community:** add composer and like/follow interactions ([0ca7dd4](https://github.com/nexow-ai/nexow/commit/0ca7dd466e46f68c9468f39343477028aa78588c))
+* **community:** add discover and following feed with realtime ([6f62bcd](https://github.com/nexow-ai/nexow/commit/6f62bcd126b9407824008c0059e03d19f052a59a))
+* **community:** add inline comments and people discovery ([d6fa6ca](https://github.com/nexow-ai/nexow/commit/d6fa6ca16987dfe981289351042eddffc4a66512))
+* **community:** add marketplace tab for shared widgets ([9c7fbee](https://github.com/nexow-ai/nexow/commit/9c7fbee1894db18defe4d6fa22308da41731603f))
+* **community:** add notifications inbox tab with realtime ([b48843f](https://github.com/nexow-ai/nexow/commit/b48843f188448053852b9b03730c47549db78756))
+* **community:** share and import widget artifacts in feed ([caa3fc3](https://github.com/nexow-ai/nexow/commit/caa3fc39aa7fcb4bfa5719ce8413d0d79a284fe9))
+* **community:** wire composer and auth-gated like/follow in panel ([accbe71](https://github.com/nexow-ai/nexow/commit/accbe71d25c8fc6068360d23a2c73d5daa6dbb4a))
+* **connections:** add Discord, Telegram, X, and YouTube feeds ([3d10f0d](https://github.com/nexow-ai/nexow/commit/3d10f0d10c8e04cee96c024f4f70ff27b8551c00))
+* **connections:** add Finance, Socials, and Data tabs ([c78083d](https://github.com/nexow-ai/nexow/commit/c78083df4b6c612af682464f4b664b8f9978ecea))
+* **connections:** add Spotify and cross-type venue filters ([23ad6d9](https://github.com/nexow-ai/nexow/commit/23ad6d9f23736af4deafa10134fdbdd21ae6debc))
+* **copilot:** add tabbed panel with extracted chat view ([27e977e](https://github.com/nexow-ai/nexow/commit/27e977e7235182243ad282089a518e010c8c06ba))
+* **copilot:** switch to sparkles icon and improve prompt UX ([f139f82](https://github.com/nexow-ai/nexow/commit/f139f82197a3f4d05e9fc748eea28d0283ffa453))
+* **docs:** add docs hub and privacy policy pages ([54c6042](https://github.com/nexow-ai/nexow/commit/54c6042609dad155f9642dbb161a4d7b28a7b6e9))
+* **library:** add welcome panels for empty widget tabs ([ea6813c](https://github.com/nexow-ai/nexow/commit/ea6813c1e20a7440fa30b0abfae1fec046ebad7a))
+* **panels:** auto-close panels when the strip overflows ([9ff2db3](https://github.com/nexow-ai/nexow/commit/9ff2db3077cf4338a16f4be2578ee08f5635d820))
+* **panels:** auto-enable overlay when push mode cramps header ([93f1646](https://github.com/nexow-ai/nexow/commit/93f164692a0444d1807c72282e872fa0b12b81ee))
+* **release:** add version highlights banner and changelog page ([d1fbae9](https://github.com/nexow-ai/nexow/commit/d1fbae9fcfea3ab72405c19eb09962e5e15c772b))
+* **release:** parse highlights from CHANGELOG at build time ([0a2ff21](https://github.com/nexow-ai/nexow/commit/0a2ff2181f7e5c88c7d9e0934216fc440e37cfa2))
+* **settings:** let signed-in users choose platform AI keys ([ab24b24](https://github.com/nexow-ai/nexow/commit/ab24b240ce21210b1db6e65e08beec83188d956b))
+* **shortcuts:** add Copilot panel keyboard toggle ([dc9992a](https://github.com/nexow-ai/nexow/commit/dc9992a74a5a6aefa124d86323e8f0e84c901c77))
+* **splash:** gate boot splash on first-run cookie consent ([9fbf189](https://github.com/nexow-ai/nexow/commit/9fbf189ff7aae9ce519d75c07d713ace54f3ef40))
+* **ui:** add SegmentedControl fill mode for equal icon tabs ([e0350d7](https://github.com/nexow-ai/nexow/commit/e0350d7622be48307aa3658ebc9a67a32d200bdb))
+* **ui:** add UiModal with Esc close affordance ([40b4311](https://github.com/nexow-ai/nexow/commit/40b431190aa4d9825800652875e29ed9b1323f34))
+* **ui:** enable panel resize by default ([06241bd](https://github.com/nexow-ai/nexow/commit/06241bd4ef233540530397f2a280758cd9a0fbaa))
+* **ui:** show segmented tab labels when fill row has room ([b85b618](https://github.com/nexow-ai/nexow/commit/b85b6183a9f08bd137382938d768de210ef759d4))
+* **widget:** offer sign-in and platform paths in keyless nudge ([b57e083](https://github.com/nexow-ai/nexow/commit/b57e083d8049d2aafa6d3c92ae9bdc2e4ecef804))
+
 # [0.4.0-dev.5](https://github.com/nexow-ai/nexow/compare/v0.4.0-dev.4...v0.4.0-dev.5) (2026-07-07)
 
 
