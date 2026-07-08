@@ -215,6 +215,17 @@ export function cascadeResize(
   const newW = Math.max(MIN_PX.w, Math.min(desiredW, screen.w - ax))
   const newH = Math.max(MIN_PX.h, Math.min(desiredH, screen.h - ay))
 
+  // Adjacent boxes are stored overlapping by the border-merge seam (the drag
+  // magnet snaps a neighbour's edge 1px INSIDE its pusher). That seam must NOT
+  // count as sharing the perpendicular axis, or a purely vertical resize would
+  // treat a side-by-side row-mate as a column-mate (and vice versa) and drag it
+  // into the wrong cascade — violently collapsing it. So the cross-axis overlap
+  // tests below ignore any overlap up to the seam (+ a sub-pixel epsilon for the
+  // fractional round-trip). A genuine shared-axis neighbour overlaps by far more.
+  const seam = Math.max(merge, BORDER_MERGE_PX) + 0.5
+  const spans = (aLo: number, aHi: number, bLo: number, bHi: number) =>
+    Math.min(aHi, bHi) - Math.max(aLo, bLo) > seam
+
   // Resolve the horizontal cascade for a candidate right edge `R`.
   // Returns the resulting rects, or null if a widget is pushed off-screen.
   function resolveRight(R: number): Map<string, PxRect> | null {
@@ -235,7 +246,7 @@ export function cascadeResize(
       for (const p of placed) {
         const op = orig.get(p.id)!
         if (op.x > o.x + 0.01) continue // p must originate to the left
-        const vOverlap = o.y < p.y + p.h && o.y + o.h > p.y
+        const vOverlap = spans(o.y, o.y + o.h, p.y, p.y + p.h)
         if (!vOverlap) continue
         const cand = p.x + p.w
         if (Math.abs(o.x - (op.x + op.w)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
@@ -278,7 +289,7 @@ export function cascadeResize(
       for (const p of placed) {
         const op = orig.get(p.id)!
         if (op.y > o.y + 0.01) continue
-        const hOverlap = o.x < p.x + p.w && o.x + o.w > p.x
+        const hOverlap = spans(o.x, o.x + o.w, p.x, p.x + p.w)
         if (!hOverlap) continue
         const cand = p.y + p.h
         if (Math.abs(o.y - (op.y + op.h)) < 2) glued = glued === null ? cand : Math.max(glued, cand)
