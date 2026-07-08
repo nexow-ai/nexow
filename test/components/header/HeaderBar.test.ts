@@ -40,7 +40,7 @@ describe('HeaderBar', () => {
     libraryOpen.value = false
 
     const wrapper = await mountSuspended(HeaderBar)
-    const libBtn = wrapper.find('button[aria-label="Library"]')
+    const libBtn = wrapper.find('button[aria-label="Widgets"]')
     expect(libBtn.exists()).toBe(true)
 
     await libBtn.trigger('click')

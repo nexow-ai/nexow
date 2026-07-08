@@ -184,7 +184,7 @@ async function confirmImport() {
       </div>
     </div>
 
-    <UModal v-model:open="confirmOpen" :title="$t('settings.general.backup.confirmTitle')">
+    <UiModal v-model:open="confirmOpen" :title="$t('settings.general.backup.confirmTitle')">
       <template #body>
         <div class="flex flex-col gap-2">
           <p class="text-sm text-default">{{ $t('settings.general.backup.confirmBody') }}</p>
@@ -218,6 +218,6 @@ async function confirmImport() {
           />
         </div>
       </template>
-    </UModal>
+    </UiModal>
   </section>
 </template>

@@ -5,10 +5,19 @@ import ConnectionsPanel from '~/components/connections/ConnectionsPanel.vue'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 
 // The catalog/detail bodies are exercised elsewhere; stub them so this suite
-// isolates the panel's open/close chrome.
-const stubs = { ConnectionsCatalog: true, ConnectionsVenueDetail: true }
+// isolates the panel's open/close chrome and tab bar.
+const stubs = {
+  ConnectionsCatalog: {
+    props: ['tab'],
+    template: '<div data-testid="catalog" :data-tab="tab" />'
+  },
+  ConnectionsVenueDetail: true
+}
 
 describe('ConnectionsPanel', () => {
+  const tabButton = (wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: string) =>
+    wrapper.find(`button[aria-label="${label}"]`)
+
   it('collapses to zero width when closed and expands when open', async () => {
     const { connectionsOpen } = useConnectionsPanel()
     connectionsOpen.value = false
@@ -20,6 +29,35 @@ describe('ConnectionsPanel', () => {
     connectionsOpen.value = true
     await nextTick()
     expect(wrapper.find('aside').attributes('style')).toContain('width: 384px')
+  })
+
+  it('renders the Finance, Socials and Data tabs with Finance active by default', async () => {
+    const { connectionsOpen, connectionsTab } = useConnectionsPanel()
+    connectionsOpen.value = true
+    connectionsTab.value = 'finance'
+
+    const wrapper = await mountSuspended(ConnectionsPanel, { global: { stubs } })
+    expect(tabButton(wrapper, 'Finance').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Socials').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Data').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="catalog"]').attributes('data-tab')).toBe('finance')
+  })
+
+  it('switches tab bodies when a different tab is selected', async () => {
+    const { connectionsOpen, connectionsTab } = useConnectionsPanel()
+    connectionsOpen.value = true
+    connectionsTab.value = 'finance'
+
+    const wrapper = await mountSuspended(ConnectionsPanel, { global: { stubs } })
+    await tabButton(wrapper, 'Data').trigger('click')
+    await nextTick()
+    expect(connectionsTab.value).toBe('data')
+    expect(wrapper.find('[data-testid="catalog"]').attributes('data-tab')).toBe('data')
+
+    await tabButton(wrapper, 'Socials').trigger('click')
+    await nextTick()
+    expect(connectionsTab.value).toBe('socials')
+    expect(wrapper.find('[data-testid="catalog"]').attributes('data-tab')).toBe('socials')
   })
 
   it('the close button collapses the panel', async () => {

@@ -53,6 +53,22 @@ vi.mock('~/composables/connections/useConnections', () => ({
   useConnections: vi.fn(() => ({ ensureLoaded, providerInfo: vi.fn(() => []) }))
 }))
 
+vi.mock('~/composables/codegen/useApiKey', () => ({
+  useApiKey: vi.fn(() => ({
+    mode: ref('private'),
+    hasKey: ref(true),
+    setMode: vi.fn()
+  }))
+}))
+
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: vi.fn(() => ({ isAuthenticated: ref(false) }))
+}))
+
+vi.mock('~/composables/account/useAuthModal', () => ({
+  useAuthModal: vi.fn(() => ({ openAuth: vi.fn() }))
+}))
+
 // Stub the heavy / DB-driven children so the panel renders deterministically.
 const stubs = {
   CodeBlock: true,

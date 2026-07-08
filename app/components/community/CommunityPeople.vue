@@ -1,0 +1,86 @@
+<script setup lang="ts">
+// People tab: search public profiles and follow them. Search is public; the
+// follow button opens the auth modal when signed out.
+import { notify } from '~/utils/notify'
+import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
+
+const { t } = useI18n()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+const { query, results, loading, searched, search, toggleFollow } = useCommunityPeople()
+
+// Debounce keystrokes so we don't fire a query per character.
+let timer: ReturnType<typeof setTimeout> | null = null
+watch(query, () => {
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => void search(), 300)
+})
+onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
+
+function personName(person: CommunityPerson): string {
+  return person.display_name || person.username || t('community.post.unnamed')
+}
+
+async function onFollow(person: CommunityPerson) {
+  if (!auth.userId.value) return openAuth('email')
+  const { error } = await toggleFollow(person)
+  if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
+}
+</script>
+
+<template>
+  <div class="flex h-full flex-col">
+    <div class="shrink-0 border-b border-default p-2.5">
+      <UInput
+        v-model="query"
+        icon="i-lucide-search"
+        size="sm"
+        class="w-full"
+        :placeholder="$t('community.people.searchPlaceholder')"
+        :loading="loading"
+        @keydown.enter="search"
+      />
+    </div>
+
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div v-if="!searched" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
+        <UIcon name="i-lucide-user-search" class="size-8 text-dimmed" />
+        <p class="text-sm text-muted">{{ $t('community.people.hint') }}</p>
+      </div>
+
+      <p v-else-if="!results.length && !loading" class="p-6 text-center text-sm text-dimmed">
+        {{ $t('community.people.empty') }}
+      </p>
+
+      <ul v-else class="flex flex-col">
+        <li
+          v-for="person in results"
+          :key="person.id"
+          class="flex items-center gap-2 border-b border-default px-3 py-2.5"
+        >
+          <NuxtLink v-if="person.username" :to="`/${person.username}`" class="shrink-0">
+            <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" />
+          </NuxtLink>
+          <div class="min-w-0 flex-1">
+            <component
+              :is="person.username ? 'NuxtLink' : 'span'"
+              :to="person.username ? `/${person.username}` : undefined"
+              class="block truncate text-sm font-medium text-highlighted hover:underline"
+            >
+              {{ personName(person) }}
+            </component>
+            <p v-if="person.username" class="truncate text-[11px] text-dimmed">@{{ person.username }}</p>
+          </div>
+          <UButton
+            :label="person.following ? $t('community.actions.following') : $t('community.actions.follow')"
+            :icon="person.following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
+            :color="person.following ? 'neutral' : 'primary'"
+            :variant="person.following ? 'subtle' : 'soft'"
+            size="3xs"
+            @click="onFollow(person)"
+          />
+        </li>
+      </ul>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,139 @@
+<script setup lang="ts">
+// Compact post composer at the top of the Community feed (signed-in only). Mirrors
+// the profile composer in AccountPublicProfile but publishes through
+// useCommunityCompose and asks the parent to refresh the aggregated feed. Can also
+// attach a saved library widget as a shareable artifact (marketplace seam).
+import { notify } from '~/utils/notify'
+import type { LibraryEntry } from '~/widgets/db'
+
+const emit = defineEmits<{ (e: 'posted'): void }>()
+
+const { t } = useI18n()
+const {
+  body, files, artifact, posting, canPost,
+  addFiles, removeFile, attachWidget, clearArtifact, submit
+} = useCommunityCompose()
+const { library, loadLibrary } = useWidgetLibrary()
+
+const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
+const attachOpen = ref(false)
+
+onMounted(() => { void loadLibrary() })
+
+function onMediaPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  addFiles(Array.from(input.files ?? []))
+  input.value = ''
+}
+
+function pickWidget(entry: LibraryEntry) {
+  attachWidget(entry)
+  attachOpen.value = false
+}
+
+async function publish() {
+  const { error } = await submit()
+  if (error) {
+    notify({ level: 'error', title: t(`community.compose.errors.${error}`) })
+    return
+  }
+  emit('posted')
+}
+</script>
+
+<template>
+  <div class="shrink-0 border-b border-default p-2.5">
+    <UTextarea
+      v-model="body"
+      :rows="2"
+      autoresize
+      :placeholder="$t('community.compose.placeholder')"
+      variant="none"
+      class="w-full"
+      :maxrows="8"
+    />
+
+    <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5">
+      <button
+        v-for="(file, index) in files"
+        :key="`${file.name}-${index}`"
+        type="button"
+        class="flex max-w-full items-center gap-1 rounded-full border border-default bg-default px-2 py-1 text-[11px] text-muted"
+        @click="removeFile(index)"
+      >
+        <UIcon :name="file.type.startsWith('video/') ? 'i-lucide-video' : 'i-lucide-image'" class="size-3" />
+        <span class="max-w-32 truncate">{{ file.name }}</span>
+        <UIcon name="i-lucide-x" class="size-3" />
+      </button>
+    </div>
+
+    <div
+      v-if="artifact"
+      class="mt-2 flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-2 py-1.5"
+    >
+      <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+      <span class="min-w-0 flex-1 truncate text-xs text-highlighted">{{ artifact.title }}</span>
+      <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">{{ $t('community.artifact.widget') }}</span>
+      <UButton
+        icon="i-lucide-x"
+        color="neutral"
+        variant="ghost"
+        size="3xs"
+        square
+        :aria-label="$t('community.compose.removeWidget')"
+        @click="clearArtifact"
+      />
+    </div>
+
+    <div class="mt-1.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1">
+        <input ref="mediaInput" type="file" accept="image/*,video/*" multiple class="hidden" @change="onMediaPicked">
+        <UButton
+          icon="i-lucide-paperclip"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('community.compose.addMedia')"
+          @click="mediaInput?.click()"
+        />
+        <UPopover v-model:open="attachOpen" :content="{ side: 'bottom', align: 'start' }">
+          <UButton
+            icon="i-lucide-box"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('community.compose.attachWidget')"
+          />
+          <template #content>
+            <div class="max-h-64 w-56 overflow-y-auto p-1">
+              <p v-if="!library.length" class="p-3 text-center text-xs text-dimmed">
+                {{ $t('community.compose.noWidgets') }}
+              </p>
+              <button
+                v-for="entry in library"
+                :key="entry.id"
+                type="button"
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default hover:bg-elevated"
+                @click="pickWidget(entry)"
+              >
+                <UIcon name="i-lucide-box" class="size-4 shrink-0 text-dimmed" />
+                <span class="truncate">{{ entry.title }}</span>
+              </button>
+            </div>
+          </template>
+        </UPopover>
+      </div>
+      <UButton
+        icon="i-lucide-send"
+        :label="$t('community.compose.post')"
+        color="primary"
+        size="xs"
+        :disabled="!canPost"
+        :loading="posting"
+        @click="publish"
+      />
+    </div>
+  </div>
+</template>

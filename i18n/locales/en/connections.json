@@ -2,6 +2,9 @@
   "connections": {
     "title": "Connectors",
     "close": "Close connectors",
+    "tabFinance": "Finance",
+    "tabSocials": "Socials",
+    "tabData": "Data",
     "dataProviders": "Data providers",
     "connected": "Connected",
     "public": "Public",
@@ -19,9 +22,12 @@
         "market_data": "Market data",
         "trading": "Trading",
         "economic_data": "Economic data",
+        "news": "News",
         "db_sql": "SQL database",
         "db_nosql": "NoSQL database",
-        "db_vector": "Vector database"
+        "db_vector": "Vector database",
+        "social_feed": "Feed",
+        "social_search": "Search"
       },
       "allAssetClasses": "All asset classes",
       "allInstrumentTypes": "All instruments",
@@ -38,16 +44,25 @@
         "prediction_exchange": "Prediction exchange",
         "data_provider": "Data provider",
         "aggregator": "Aggregator",
-        "database": "Database"
+        "prop_trading_firm": "Proprietary trading firm",
+        "database": "Database",
+        "messaging": "Messaging",
+        "social_network": "Social network",
+        "video_platform": "Video",
+        "community": "Community",
+        "music_platform": "Music"
       },
       "descriptions": {
         "capabilities": {
           "market_data": "Any connector that streams prices, history, or market feeds.",
           "trading": "Venues where you can place, modify, and cancel orders.",
           "economic_data": "Read-only macro, fundamental, and economic data feeds (no trading).",
+          "news": "Headlines, sentiment, and financial news-wire feeds.",
           "db_sql": "Relational SQL databases — persist signals, backtests, and structured tables.",
           "db_nosql": "Document and key-value stores for flexible or schemaless data.",
-          "db_vector": "Vector databases — embeddings and similarity search for AI features."
+          "db_vector": "Vector databases — embeddings and similarity search for AI features.",
+          "social_feed": "Read a feed of posts, messages, or videos from a channel or handle.",
+          "social_search": "Search a platform's public posts or videos by keyword."
         },
         "assetClasses": {
           "equities": "Single-name company shares and equity ETFs.",
@@ -71,12 +86,18 @@
         },
         "venueTypes": {
           "broker": "Account-based access for market data, balances, positions, and order routing.",
+          "prop_trading_firm": "Funded-trader or evaluation firm providing capital-backed or simulated market access (e.g. Apex, Topstep).",
           "exchange": "Centralized trading venue with its own order book and matching engine.",
           "dex": "On-chain trading venue using smart contracts, AMMs, or decentralized order books.",
           "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
           "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
           "aggregator": "Unified API layer across multiple underlying venues or providers.",
-          "database": "Connector for querying user-owned SQL, document, or vector data."
+          "database": "Connector for querying user-owned SQL, document, or vector data.",
+          "messaging": "Chat / messaging platform read through a bot token (e.g. Telegram).",
+          "social_network": "Public social network posts and search (e.g. X).",
+          "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
+          "community": "Community server whose channels a bot can read (e.g. Discord).",
+          "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify)."
         }
       }
     },
@@ -116,7 +137,12 @@
       "directBlockedKalshi": "Not available for Kalshi. Kalshi's REST API sends no CORS headers, so even keyless candle history can't reach your browser directly. And every account and trading call is signed with your RSA private key — signing it in the browser would expose that key. So all calls — charts included — route through the Nexow server, which keeps your private key off the wire to anyone but Kalshi.",
       "directBlockedClickhouse": "Not available for ClickHouse. A self-hosted ClickHouse endpoint sends no CORS headers, so your browser can't query it directly. And the Nexow server is also where queries are enforced read-only — writes are rejected and the result set capped before the SQL is forwarded — which can't be done from the browser. So every query routes through the Nexow server, which keeps your database password off the wire to anyone but your database.",
       "directBlockedPostgres": "Not available for PostgreSQL. Postgres speaks a binary protocol over a raw TCP socket — there's no HTTP interface a browser can reach, so the Nexow server holds the connection. It's also where queries are enforced read-only — writes are rejected, the session is opened read-only, and the result set is capped before the SQL runs — which can't be done from the browser. So every query routes through the Nexow server, which keeps your database password off the wire to anyone but your database.",
-      "directBlockedQdrant": "Not available for Qdrant. A self-hosted Qdrant instance sits on localhost or a private network, and Qdrant Cloud sends no CORS headers for our origin, so your browser can't reach it directly. Routing through the Nexow server also keeps your Qdrant API key (when set) off the wire to anyone but your own instance. So every request — search included — goes through the Nexow server."
+      "directBlockedQdrant": "Not available for Qdrant. A self-hosted Qdrant instance sits on localhost or a private network, and Qdrant Cloud sends no CORS headers for our origin, so your browser can't reach it directly. Routing through the Nexow server also keeps your Qdrant API key (when set) off the wire to anyone but your own instance. So every request — search included — goes through the Nexow server.",
+      "directBlockedTelegram": "Not available for Telegram. The Bot API sends no CORS headers for our origin, so your browser can't call it directly. And your bot token must never reach the widget — anyone holding it can act as your bot — so every read routes through the Nexow server, which keeps the token off the wire to anyone but Telegram.",
+      "directBlockedX": "Not available for X. The X API sends no CORS headers for our origin, so your browser can't call it directly. And your app bearer token must never reach the widget — so every read routes through the Nexow server, which keeps the token off the wire to anyone but X.",
+      "directBlockedYoutube": "Not available for YouTube. The Data API key must never reach the widget — a leaked key can be abused against your quota — so every read routes through the Nexow server, which keeps the key off the wire to anyone but Google.",
+      "directBlockedDiscord": "Not available for Discord. The Discord API sends no CORS headers for our origin, so your browser can't call it directly. And your bot token must never reach the widget — anyone holding it can act as your bot — so every read routes through the Nexow server, which keeps the token off the wire to anyone but Discord.",
+      "directBlockedSpotify": "Not available for Spotify. Spotify signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Spotify."
     }
   }
 }

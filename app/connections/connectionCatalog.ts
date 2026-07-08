@@ -31,16 +31,27 @@ export interface VenueAuth {
   multiAccount?: boolean
 }
 
-/** Whether a venue is a market connector or a (future) database connector. */
-export type VenueKind = 'market' | 'db'
+/** Whether a venue is a market connector, a database connector, or a social
+ *  connector (messaging / social-network / video / community feeds). */
+export type VenueKind = 'market' | 'db' | 'social'
+
+/** Top-level connections panel tabs. */
+export type ConnectionsTab = 'finance' | 'socials' | 'data'
+
+export function isConnectionsTab(s: string): s is ConnectionsTab {
+  return s === 'finance' || s === 'socials' || s === 'data'
+}
 /** Catalog capability facets — a market venue may carry several (market data + trading, etc.). */
 export type Capability =
   | 'market_data'
   | 'trading'
   | 'economic_data'
+  | 'news'
   | 'db_sql'
   | 'db_nosql'
   | 'db_vector'
+  | 'social_feed'
+  | 'social_search'
 
 export type DbType = 'sql' | 'nosql' | 'vector'
 
@@ -66,9 +77,19 @@ export interface RawVenue {
   name: string
   /** 'market' (brokers/exchanges/data) or 'db' (database connectors). Default 'market'. */
   kind?: VenueKind
+  /** The venue's primary type — drives its badge/avatar tint. */
   venue_type: string
+  /** Additional provider types this venue ALSO matches in the type filter (a venue
+   *  is one point in the catalog, so it still appears once — e.g. Telegram is
+   *  primarily `messaging` but also shows under `community`). */
+  extraVenueTypes?: string[]
   /** Order execution supported (true) or data-only feed (false). Default false for market venues. */
   trading?: boolean
+  /** Headlines, sentiment, or news-wire feeds (in addition to market/economic data). */
+  news?: boolean
+  /** Keyword search across the platform (social venues) — adds the `social_search`
+   *  facet on top of the always-present `social_feed`. */
+  search?: boolean
   region: string[]
   connectivity: string[]
   asset_classes: string[]
@@ -115,16 +136,26 @@ export const CAPABILITIES: Capability[] = [
   'trading',
   'market_data',
   'economic_data',
+  'news',
   'db_sql',
   'db_nosql',
-  'db_vector'
+  'db_vector',
+  'social_feed',
+  'social_search'
 ]
 
 /** Capabilities that hide market asset/instrument facets when exclusively selected. */
 export const DB_CAPABILITIES = new Set<Capability>(['db_sql', 'db_nosql', 'db_vector'])
 
+/** Capabilities exclusive to social venues (drive the Socials tab facet). */
+export const SOCIAL_CAPABILITIES_SET = new Set<Capability>(['social_feed', 'social_search'])
+
 export function isDbCapability(cap: Capability): boolean {
   return DB_CAPABILITIES.has(cap)
+}
+
+export function isSocialCapability(cap: Capability): boolean {
+  return SOCIAL_CAPABILITIES_SET.has(cap)
 }
 
 /** Catalog filter groups — shared dot + icon tints for facet titles and venue list traits. */
@@ -158,9 +189,12 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   market_data: { labelKey: 'connections.catalog.capabilities.market_data', class: 'bg-info/15 text-info' },
   trading: { labelKey: 'connections.catalog.capabilities.trading', class: 'bg-success/15 text-success' },
   economic_data: { labelKey: 'connections.catalog.capabilities.economic_data', class: 'bg-info/15 text-info' },
+  news: { labelKey: 'connections.catalog.capabilities.news', class: 'bg-info/15 text-info' },
   db_sql: { labelKey: 'connections.catalog.capabilities.db_sql', class: 'bg-warning/15 text-warning' },
   db_nosql: { labelKey: 'connections.catalog.capabilities.db_nosql', class: 'bg-warning/15 text-warning' },
-  db_vector: { labelKey: 'connections.catalog.capabilities.db_vector', class: 'bg-warning/15 text-warning' }
+  db_vector: { labelKey: 'connections.catalog.capabilities.db_vector', class: 'bg-warning/15 text-warning' },
+  social_feed: { labelKey: 'connections.catalog.capabilities.social_feed', class: 'bg-primary/15 text-primary' },
+  social_search: { labelKey: 'connections.catalog.capabilities.social_search', class: 'bg-primary/15 text-primary' }
 }
 
 /** i18n keys for facet tooltip descriptions in the connections catalog UI. */
@@ -204,10 +238,16 @@ function dbCapability(dbType: DbType): Capability {
 
 function deriveCapabilities(v: RawVenue): Capability[] {
   if (v.kind === 'db') return [dbCapability(resolveDbType(v))]
+  if (v.kind === 'social') {
+    const caps: Capability[] = ['social_feed']
+    if (v.search) caps.push('social_search')
+    return caps
+  }
   const caps: Capability[] = []
   if (v.trading) caps.push('trading')
   caps.push('market_data')
   if (!v.trading) caps.push('economic_data')
+  if (v.news) caps.push('news')
   return caps
 }
 
@@ -235,9 +275,12 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   market_data: 'i-lucide-candlestick-chart',
   trading: 'i-lucide-arrow-left-right',
   economic_data: 'i-lucide-landmark',
+  news: 'i-lucide-newspaper',
   db_sql: 'i-lucide-table',
   db_nosql: 'i-lucide-files',
-  db_vector: 'i-lucide-sparkles'
+  db_vector: 'i-lucide-sparkles',
+  social_feed: 'i-lucide-message-square',
+  social_search: 'i-lucide-search'
 }
 
 export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
@@ -253,12 +296,18 @@ export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
 
 export const VENUE_TYPE_ICONS: Record<string, string> = {
   broker: 'i-lucide-building-2',
+  prop_trading_firm: 'i-lucide-briefcase',
   exchange: 'i-lucide-repeat',
   dex: 'i-lucide-link-2',
   prediction_exchange: 'i-lucide-target',
   data_provider: 'i-lucide-line-chart',
   aggregator: 'i-lucide-network',
-  database: 'i-lucide-database'
+  database: 'i-lucide-database',
+  messaging: 'i-lucide-send',
+  social_network: 'i-lucide-at-sign',
+  video_platform: 'i-lucide-play',
+  music_platform: 'i-lucide-music',
+  community: 'i-lucide-users'
 }
 
 /** Display order for the provider-type facet chips. */
@@ -269,7 +318,13 @@ const VENUE_TYPE_ORDER = [
   'prediction_exchange',
   'data_provider',
   'aggregator',
-  'database'
+  'prop_trading_firm',
+  'database',
+  'messaging',
+  'social_network',
+  'video_platform',
+  'music_platform',
+  'community'
 ] as const
 
 export interface InstrumentType {
@@ -417,6 +472,40 @@ export const VENUE_TYPE_BY_ID = Object.fromEntries(VENUE_TYPES.map((vt) => [vt.i
   VenueType
 >
 
+/** Whether a venue belongs on the given panel tab. */
+export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
+  switch (tab) {
+    case 'finance':
+      return v.kind === 'market'
+    case 'data':
+      return v.kind === 'db'
+    case 'socials':
+      return v.kind === 'social'
+  }
+}
+
+/** Provider types that belong to the Socials tab. */
+const SOCIAL_VENUE_TYPE_IDS = new Set(['messaging', 'social_network', 'video_platform', 'music_platform', 'community'])
+
+/** Market venue types shown on the Finance tab (database → Data, socials → Socials). */
+export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(
+  (vt) => vt.id !== 'database' && !SOCIAL_VENUE_TYPE_IDS.has(vt.id)
+)
+
+/** Provider types shown on the Socials tab. */
+export const SOCIAL_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter((vt) => SOCIAL_VENUE_TYPE_IDS.has(vt.id))
+
+/** Capability facets for the Finance tab — excludes database and social buckets. */
+export const FINANCE_CAPABILITIES = CAPABILITIES.filter(
+  (c) => !DB_CAPABILITIES.has(c) && !SOCIAL_CAPABILITIES_SET.has(c)
+)
+
+/** Capability facets for the Data tab — database buckets only. */
+export const DATA_CAPABILITIES = CAPABILITIES.filter((c) => DB_CAPABILITIES.has(c))
+
+/** Capability facets for the Socials tab — social buckets only. */
+export const SOCIAL_CAPABILITIES = CAPABILITIES.filter((c) => SOCIAL_CAPABILITIES_SET.has(c))
+
 /** Instrument types valid for the given selected asset classes (union). Empty
  *  selection => all instrument types. Used to suppress empty filter combos. */
 export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
@@ -432,16 +521,23 @@ export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
 export function validVenueTypesFor(
   assetClassIds: string[],
   instrumentTypeIds: string[],
-  capabilities: Capability[] = []
+  capabilities: Capability[] = [],
+  tab?: ConnectionsTab
 ): Set<string> {
   const valid = new Set<string>()
-  for (const vt of VENUE_TYPES) {
+  const venueTypes =
+    tab === 'finance' ? FINANCE_VENUE_TYPES
+    : tab === 'socials' ? SOCIAL_VENUE_TYPES
+    : tab === 'data' ? []
+    : VENUE_TYPES
+  for (const vt of venueTypes) {
     if (
       filterCatalog({
         assetClasses: assetClassIds,
         instrumentTypes: instrumentTypeIds,
         capabilities,
-        venueTypes: [vt.id]
+        venueTypes: [vt.id],
+        tab
       }).length > 0
     ) {
       valid.add(vt.id)
@@ -455,16 +551,23 @@ export function validVenueTypesFor(
 export function validCapabilitiesFor(
   assetClassIds: string[],
   instrumentTypeIds: string[],
-  venueTypeIds: string[] = []
+  venueTypeIds: string[] = [],
+  tab?: ConnectionsTab
 ): Set<Capability> {
   const valid = new Set<Capability>()
-  for (const cap of CAPABILITIES) {
+  const capabilities =
+    tab === 'finance' ? FINANCE_CAPABILITIES
+    : tab === 'socials' ? SOCIAL_CAPABILITIES
+    : tab === 'data' ? DATA_CAPABILITIES
+    : CAPABILITIES
+  for (const cap of capabilities) {
     if (
       filterCatalog({
         assetClasses: assetClassIds,
         instrumentTypes: instrumentTypeIds,
         venueTypes: venueTypeIds,
-        capabilities: [cap]
+        capabilities: [cap],
+        tab
       }).length > 0
     ) {
       valid.add(cap)
@@ -484,15 +587,20 @@ export function filterCatalog(opts: {
   instrumentTypes?: string[]
   venueTypes?: string[]
   capabilities?: Capability[]
+  tab?: ConnectionsTab
 }): CatalogVenue[] {
   const acs = opts.assetClasses ?? []
   const its = opts.instrumentTypes ?? []
   const vts = opts.venueTypes ?? []
   const caps = opts.capabilities ?? []
   return catalog.filter((v) => {
+    if (opts.tab && !venueMatchesTab(v, opts.tab)) return false
     const okAc = acs.every((a) => v.asset_classes.includes(a))
     const okIt = its.every((i) => v.instrument_types.includes(i))
-    const okVt = vts.length === 0 || vts.includes(v.venue_type)
+    // A venue matches ANY selected type — against its primary type or any of its
+    // extra types. It's still one row in `catalog`, so it's never duplicated.
+    const okVt =
+      vts.length === 0 || vts.some((t) => t === v.venue_type || (v.extraVenueTypes ?? []).includes(t))
     const okCap = caps.length === 0 || caps.some((c) => v.capabilities.includes(c))
     return okAc && okIt && okVt && okCap
   })

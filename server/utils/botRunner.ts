@@ -8,6 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import { executeBot, type AccountFetcher, type RunOutcome } from './botRuntime'
+import { normalizeDeliveries } from '~/bots/contract'
 import { decryptSecret } from './secretBox'
 import { fetchOpenTrades } from './venueAccount'
 
@@ -94,17 +95,21 @@ export async function runAndPersistBot(
     .single()
 
   // Emit signals — Realtime routes them by delivery (notify → alert inbox, bus →
-  // widgets). Stamp each with the bot's delivery so the client bridge can
-  // route without joining back to the bot.
-  if (outcome.signals.length) {
+  // widgets). A bot fans to a SET of targets, so fan OUT here: one signal row per
+  // (signal × target), each stamped with a single delivery so the client bridge
+  // can route it without joining back to the bot.
+  const deliveries = normalizeDeliveries(row.delivery)
+  if (outcome.signals.length && deliveries.length) {
     await supabase.from('bot_signals').insert(
-      outcome.signals.map((s) => ({
-        bot_id: row.id,
-        user_id: row.user_id,
-        topic: s.topic,
-        payload: s.payload as unknown as Json,
-        delivery: row.delivery
-      }))
+      outcome.signals.flatMap((s) =>
+        deliveries.map((delivery) => ({
+          bot_id: row.id,
+          user_id: row.user_id,
+          topic: s.topic,
+          payload: s.payload as unknown as Json,
+          delivery
+        }))
+      )
     )
   }
 

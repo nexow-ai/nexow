@@ -17,6 +17,7 @@ export default defineNuxtPlugin(() => {
   const { loadProfile, profile } = useAuth()
   const { openAuth } = useAuthModal()
   const sync = useSync()
+  const aiProvider = useAiProviderPrompt()
 
   // Capture the recovery marker before anything rewrites the URL.
   const wantsReset =
@@ -40,6 +41,7 @@ export default defineNuxtPlugin(() => {
           cleanUrl()
         } else {
           void sync.onSignIn()
+          aiProvider.queueOnSignIn()
         }
       } else if (!u && prev) {
         // Signed out.

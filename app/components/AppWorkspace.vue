@@ -9,20 +9,37 @@ const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.v
 useAppShortcuts()
 
 // Mount the panel-behavior coordinator so the single-panel switcher watch is
-// always live; `panelOverlay` drives whether open panels push or float over the
+// always live; `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
-const { panelOverlay } = usePanelBehavior()
+const { overlayActive, openPanelsWidth } = usePanelBehavior()
+
+// Ease the app column wider when overlay floats panels so the header's
+// ResizeObserver ramps width instead of jumping (pairs with staged release).
+const overlayMargin = ref(0)
+
+watch(overlayActive, (on) => {
+  if (on) {
+    overlayMargin.value = openPanelsWidth.value
+    nextTick(() => { overlayMargin.value = 0 })
+  }
+  else {
+    overlayMargin.value = 0
+  }
+})
 </script>
 
 <template>
-  <div class="flex h-full bg-default text-default">
+  <div class="relative flex h-full overflow-x-hidden bg-default text-default">
     <!-- App column: header on top, then [rail | canvas] below it. In overlay
          mode the side panels float inside that row, so the header keeps full
          width; in push mode they're root-level siblings of this column (below),
          so opening one shrinks the column — header and canvas together (the
          pre-overlay behavior). `relative` anchors the header's top-edge reveal
          strip in auto-hide mode. -->
-    <div class="relative flex min-w-0 flex-1 flex-col">
+    <div
+      class="relative flex min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-out"
+      :style="overlayActive ? { marginRight: `${overlayMargin}px` } : undefined"
+    >
       <HeaderBar />
 
       <!-- Under-header row: the workspace rail sits below the header.
@@ -51,38 +68,20 @@ const { panelOverlay } = usePanelBehavior()
             </section>
           </div>
         </main>
-
-        <!-- Overlay-mode side panels: an absolute flex row pinned right, floating
-             over the canvas (below the header, beside the rail) without reflowing
-             anything. Only mounted in overlay mode — push-mode panels live at the
-             root level (below) so they shrink the whole app column instead. -->
-        <div v-if="panelOverlay" class="absolute inset-y-0 right-0 z-40 flex">
-          <ConnectionsPanel />
-          <LibraryPanel />
-          <BotsPanel />
-          <CopilotPanel />
-          <AccountPanel />
-          <CommunityPanel />
-          <SettingsPanel />
-        </div>
       </div>
     </div>
 
-    <!-- Push-mode side panels: in-flow siblings of the app column, so opening one
-         shrinks the whole column — header and canvas together (the pre-overlay
-         behavior). Overlay mode renders them inside the canvas row instead. -->
-    <template v-if="!panelOverlay">
-      <ConnectionsPanel />
-      <LibraryPanel />
-      <BotsPanel />
-      <CopilotPanel />
-      <AccountPanel />
-      <CommunityPanel />
-      <SettingsPanel />
-    </template>
+    <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
+    <UiPanelStack :overlay="overlayActive" />
 
     <!-- First-run welcome (teleports to <body>). -->
     <AccountWelcomeModal />
+
+    <!-- First-sign-in AI provider choice when a local key already exists. -->
+    <SettingsAiProviderChoiceModal />
+
+    <!-- Release highlights — static toast, once per version (teleports to <body>). -->
+    <UiReleaseBanner />
   </div>
 
   <!-- Host-side consent gate for broker actions requested by untrusted widget code

@@ -163,6 +163,7 @@ const data = {
   count: (params) => request('count', params),
   upsert: (params) => request('upsert', params),
   delete: (params) => request('delete', params),
+  feed: (params) => request('feed', params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');

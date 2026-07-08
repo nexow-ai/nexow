@@ -5,6 +5,7 @@
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
 import type { UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/codegen/usage'
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { t } = useI18n()
 const { events, loaded, load } = useUsage()
@@ -34,7 +35,7 @@ const area = ref<UsageArea>('widgets')
 const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
   { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
-  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: 'i-lucide-brain' },
+  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON },
   { value: 'community', label: t('account.usage.areaCommunity'), icon: 'i-lucide-users' }
 ])
 

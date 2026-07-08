@@ -1,8 +1,12 @@
 // Cross-panel behavior driven by three user settings:
 //   - panelSwitcher:  only one panel open at a time (opening one closes the rest);
 //                     forced on + locked on small screens that can't fit two panels
-//   - panelOverlay:   panels float over the dashboard instead of resizing it
+//   - panelOverlay:   panels float over the dashboard instead of resizing it;
+//                     auto-forced (and locked) when several panels are open in push
+//                     mode and would leave the header too narrow for the viewport
 //   - panelResizable: panels can be drag-resized (width persisted per panel)
+//   - open-order stack: when the open panels would extend past the viewport,
+//     the most recently opened panel(s) close until everything fits
 //
 // Open/close state itself still lives in the individual panel composables
 // (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
@@ -20,11 +24,20 @@ const MAX_WIDTH = 640
 // switcher is forced on (and its toggle locked) here.
 const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 
+// Push mode shrinks the app column (header included) by the sum of open panel
+// widths. Below this minimum the header can't collapse cleanly, so overlay is
+// auto-enabled until enough panels close or the viewport widens.
+const MIN_APP_COLUMN_W = 560
+const RAIL_DOCKED_W = 36 // w-9 — matches WorkspaceRail's in-flow spacer
+
 // Default panel widths (px), keyed by PANEL_ACTIONS id. Connectors is wider.
 const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
   library: 320,
-  bots: 320,
+  // Bots lead with a visual workflow hub — wider so the graph breathes.
+  bots: 420,
+  // Agents lead with a radial harness diagram — a touch wider so the orbit breathes.
+  agents: 420,
   // Copilot is a chat surface — a touch wider so messages + attachments breathe.
   copilot: 380,
   account: 320,
@@ -33,12 +46,17 @@ const DEFAULT_WIDTHS: Record<string, number> = {
 }
 
 let _switcherWired = false
+let _overlayWired = false
+let _overflowWired = false
 let _widthInitialized = false
+// Panel id currently opening — preserved for width watchers in the same tick.
+let _overflowKeepId: string | undefined
 
 export function usePanelBehavior() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
+  const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
@@ -49,6 +67,7 @@ export function usePanelBehavior() {
     connectors: connectionsOpen,
     library: libraryOpen,
     bots: botsOpen,
+    agents: agentsOpen,
     copilot: copilotOpen,
     account: accountOpen,
     community: communityOpen,
@@ -57,7 +76,7 @@ export function usePanelBehavior() {
 
   const panelSwitcher = usePersistedBooleanState('nexow-panels-switcher', false)
   const panelOverlay = usePersistedBooleanState('nexow-panels-overlay', false)
-  const panelResizable = usePersistedBooleanState('nexow-panels-resizable', false)
+  const panelResizable = usePersistedBooleanState('nexow-panels-resizable', true)
 
   // Per-panel width overrides { id → px }. Empty ⇒ fall back to DEFAULT_WIDTHS.
   const widths = useState<Record<string, number>>(WIDTH_KEY, () => ({}))
@@ -105,6 +124,92 @@ export function usePanelBehavior() {
   const switcherActive = computed(() => panelSwitcher.value || isSmallScreen.value)
   const switcherLocked = computed(() => isSmallScreen.value)
 
+  // Auto-overlay when push mode would leave the header too narrow. Modeled like
+  // the small-screen switcher: a persisted pref + a forced override + a lock.
+  const viewportW = useState('nexow-panels-viewport-w', () => 0)
+  const { railOpen, railAutoHide } = useWorkspaceRail()
+
+  const openPanelIds = computed(() =>
+    PANEL_ACTIONS.map(a => a.id).filter(id => openById[id]?.value)
+  )
+  const openPanelsWidth = computed(() =>
+    openPanelIds.value.reduce((sum, id) => sum + widthFor(id), 0)
+  )
+  const pushAppColumnW = computed(() => {
+    const railW = railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
+    return Math.max(0, viewportW.value - railW - openPanelsWidth.value)
+  })
+  const overlayForced = computed(() =>
+    viewportW.value > 0
+    && !switcherActive.value
+    && !panelOverlay.value
+    && openPanelIds.value.length >= 2
+    && pushAppColumnW.value < MIN_APP_COLUMN_W
+  )
+  const overlayActive = computed(() => panelOverlay.value || overlayForced.value)
+  const overlayLocked = computed(() => overlayForced.value)
+
+  // Most-recently-opened last — used to evict panels when the strip overflows.
+  const openOrder = useState<string[]>('nexow-panels-open-order', () => [])
+
+  function dockedRailW() {
+    return railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
+  }
+
+  function maxPanelsWidth(): number {
+    if (viewportW.value <= 0) return Infinity
+    const rail = dockedRailW()
+    if (overlayActive.value) return Math.max(MIN_WIDTH, viewportW.value - rail)
+    return Math.max(MIN_WIDTH, viewportW.value - rail - MIN_APP_COLUMN_W)
+  }
+
+  function syncOpenOrder() {
+    const open = openPanelIds.value
+    const kept = openOrder.value.filter(id => open.includes(id))
+    for (const id of open) {
+      if (!kept.includes(id)) kept.push(id)
+    }
+    openOrder.value = kept
+  }
+
+  function enforcePanelFit(keepId?: string) {
+    if (viewportW.value <= 0) return
+
+    syncOpenOrder()
+    const maxW = maxPanelsWidth()
+
+    if (switcherActive.value) {
+      const open = openPanelIds.value
+      if (open.length === 1) {
+        const id = open[0]!
+        const w = widthFor(id)
+        if (w > maxW) setWidth(id, maxW)
+      }
+      return
+    }
+
+    if (isResizing.value) return
+
+    let total = openPanelsWidth.value
+    if (total <= maxW) return
+
+    const evictOrder = [...openOrder.value].reverse().filter(id => id !== keepId)
+    for (const id of evictOrder) {
+      if (total <= maxW) break
+      if (!openById[id]?.value) continue
+      openById[id]!.value = false
+      total -= widthFor(id)
+    }
+  }
+
+  if (import.meta.client && !_overlayWired) {
+    _overlayWired = true
+
+    const syncViewport = () => { viewportW.value = window.innerWidth }
+    onMounted(syncViewport)
+    window.addEventListener('resize', syncViewport)
+  }
+
   // Switcher coordination — wired once, globally.
   if (import.meta.client && !_switcherWired) {
     _switcherWired = true
@@ -139,9 +244,40 @@ export function usePanelBehavior() {
     })
   }
 
+  // Overflow guard — wired once, globally.
+  if (import.meta.client && !_overflowWired) {
+    _overflowWired = true
+
+    for (const id of Object.keys(openById)) {
+      watch(openById[id]!, (open, wasOpen) => {
+        if (open && !wasOpen) {
+          openOrder.value = [...openOrder.value.filter(x => x !== id), id]
+          enforcePanelFit(id)
+        }
+        else if (!open && wasOpen) {
+          openOrder.value = openOrder.value.filter(x => x !== id)
+        }
+      })
+    }
+
+    watch([viewportW, overlayActive, () => railOpen.value, () => railAutoHide.value], () => {
+      enforcePanelFit()
+    })
+
+    watch(widths, () => {
+      if (!isResizing.value) enforcePanelFit()
+    }, { deep: true })
+
+    watch(isResizing, (resizing, was) => {
+      if (was && !resizing) enforcePanelFit()
+    })
+  }
+
   return {
     panelSwitcher, panelOverlay, panelResizable,
     switcherActive, switcherLocked,
+    overlayActive, overlayLocked,
+    openPanelsWidth,
     widthFor, setWidth, setPanelOpen, isResizing
   }
 }

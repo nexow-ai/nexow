@@ -26,8 +26,10 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
 
   { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'p' },
-  { id: 'toggle-library', label: 'Widget library', group: 'Panels', defaultCombo: 'b' },
+  { id: 'toggle-library', label: 'Widgets', group: 'Panels', defaultCombo: 'b' },
   { id: 'toggle-bots', label: 'Bots', group: 'Panels', defaultCombo: 'o' },
+  { id: 'toggle-agents', label: 'Agents', group: 'Panels', defaultCombo: 'g' },
+  { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'i' },
   { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
   { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },

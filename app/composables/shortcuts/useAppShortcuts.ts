@@ -3,6 +3,8 @@ const PANEL_TOGGLES = new Set([
   'toggle-connectors',
   'toggle-library',
   'toggle-bots',
+  'toggle-agents',
+  'toggle-copilot',
   'toggle-account',
   'toggle-community',
   'toggle-settings'
@@ -34,6 +36,8 @@ export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: strin
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
+  const { agentsOpen } = useAgentsPanel()
+  const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
@@ -41,7 +45,7 @@ export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: strin
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
 
   const panelOpen =
-    connectionsOpen.value || libraryOpen.value || botsOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+    connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
   if (panelOpen) return false
 
   focusedWidgetId.value = widgetId
@@ -71,6 +75,8 @@ export function useAppShortcuts() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
+  const { agentsOpen } = useAgentsPanel()
+  const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
@@ -106,6 +112,8 @@ export function useAppShortcuts() {
     'toggle-connectors': () => { connectionsOpen.value = !connectionsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
     'toggle-bots': () => { botsOpen.value = !botsOpen.value },
+    'toggle-agents': () => { agentsOpen.value = !agentsOpen.value },
+    'toggle-copilot': () => { copilotOpen.value = !copilotOpen.value },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
@@ -144,7 +152,7 @@ export function useAppShortcuts() {
     // shortcut still closes/switches panels). Escape and digits are left for the
     // panel's own handling.
     const panelOpen =
-      connectionsOpen.value || libraryOpen.value || botsOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+      connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
 
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)

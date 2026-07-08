@@ -48,7 +48,7 @@ export function useBots() {
     }
   }
 
-  async function create(input: { title: string; spec: BotSpec; schedule: string; delivery: Delivery }): Promise<BotRow> {
+  async function create(input: { title: string; spec: BotSpec; schedule: string; delivery: Delivery[] }): Promise<BotRow> {
     if (!user.value) throw new Error('Sign in to create bots')
     const { data, error } = await supabase
       .from('bots')
@@ -70,7 +70,7 @@ export function useBots() {
 
   async function update(
     id: string,
-    patch: Partial<{ title: string; schedule: string; enabled: boolean; spec: BotSpec; delivery: Delivery }>
+    patch: Partial<{ title: string; schedule: string; enabled: boolean; spec: BotSpec; delivery: Delivery[] }>
   ): Promise<BotRow> {
     const row: Database['public']['Tables']['bots']['Update'] = { updated_at: new Date().toISOString() }
     if (patch.title !== undefined) row.title = patch.title

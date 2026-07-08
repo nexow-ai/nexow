@@ -7,6 +7,8 @@
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
 
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+
 export interface PanelActionDef {
   id: string
   /** i18n key under `header.<labelKey>` — the button's name in the menu. */
@@ -18,12 +20,15 @@ export interface PanelActionDef {
 // menu, so the menu always reads top-to-bottom like the strip.
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
-  { id: 'library', labelKey: 'library', icon: 'i-lucide-library' },
+  { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
   // Bots sits right after Library. Signed-out users see the sign-in pitch inside
   // the panel (same as Account → Profile).
   { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },
+  // Agents: richer AI entities carrying a harness (memory/skills/model/…), shown as
+  // a radial. Local-first config for now; the Cloudflare Worker runtime is deferred.
+  { id: 'agents', labelKey: 'agents', icon: 'i-lucide-orbit' },
   // Copilot: the AI chat assistant (currently a "Coming soon" mock).
-  { id: 'copilot', labelKey: 'copilot', icon: 'i-lucide-brain' },
+  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
   { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }

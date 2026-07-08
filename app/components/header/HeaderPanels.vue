@@ -7,10 +7,12 @@
 // it and closes the popover (a panel toggle resizes the app column, header included,
 // unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
 const { botsOpen } = useBotsPanel()
+const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const auth = useAuth()
@@ -20,7 +22,7 @@ const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
 
 const { isVisible, toggle, visiblePanels } = usePanels()
-const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked } = usePanelBehavior()
+const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 interface PanelDesc {
@@ -46,7 +48,7 @@ function panelButton(id: string): PanelDesc | null {
     case 'library':
       return {
         id,
-        icon: 'i-lucide-library',
+        icon: 'i-lucide-box',
         label: t('header.library'),
         kbds: kbdsFor('toggle-library'),
         isOpen: () => libraryOpen.value,
@@ -61,10 +63,19 @@ function panelButton(id: string): PanelDesc | null {
         isOpen: () => botsOpen.value,
         toggle: () => { botsOpen.value = !botsOpen.value }
       }
+    case 'agents':
+      return {
+        id,
+        icon: 'i-lucide-orbit',
+        label: t('header.agents'),
+        kbds: kbdsFor('toggle-agents'),
+        isOpen: () => agentsOpen.value,
+        toggle: () => { agentsOpen.value = !agentsOpen.value }
+      }
     case 'copilot':
       return {
         id,
-        icon: 'i-lucide-brain',
+        icon: COPILOT_ICON,
         label: t('header.copilot'),
         kbds: kbdsFor('toggle-copilot'),
         isOpen: () => copilotOpen.value,
@@ -139,32 +150,7 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
     checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
   })),
-  // Behavior toggles — mirror the Settings → Appearance "Panels" section.
-  [
-    {
-      label: t('settings.appearance.panels.switcher'),
-      icon: 'i-lucide-square-stack',
-      type: 'checkbox' as const,
-      checked: switcherActive.value,
-      // Forced on + locked on small screens (can't fit two panels side by side).
-      disabled: switcherLocked.value,
-      onSelect: () => { if (!switcherLocked.value) panelSwitcher.value = !panelSwitcher.value }
-    },
-    {
-      label: t('settings.appearance.panels.overlay'),
-      icon: 'i-lucide-layers',
-      type: 'checkbox' as const,
-      checked: panelOverlay.value,
-      onSelect: () => { panelOverlay.value = !panelOverlay.value }
-    },
-    {
-      label: t('settings.appearance.panels.resizable'),
-      icon: 'i-lucide-move-horizontal',
-      type: 'checkbox' as const,
-      checked: panelResizable.value,
-      onSelect: () => { panelResizable.value = !panelResizable.value }
-    }
-  ]
+  behaviorItems.value
 ])
 
 function onPanelsContextMenu(e: MouseEvent) {
@@ -191,7 +177,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 <template>
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-center gap-1"
+    class="flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
     :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >

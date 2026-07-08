@@ -61,7 +61,87 @@
       "close": "Cerrar"
     },
     "plans": {
-      "comingSoon": "Planes próximamente."
+      "comingSoon": "Planes próximamente.",
+      "heading": "Elige tu plan",
+      "subheading": "Empieza gratis. Mejora a medida que creces.",
+      "subheading2": "Cancela cuando quieras.",
+      "billing": {
+        "monthly": "Mensual",
+        "yearly": "Anual"
+      },
+      "yearlySave": "2 meses gratis",
+      "perMonth": "/mes",
+      "billedYearly": "facturado anualmente a {total}",
+      "billedMonthly": "facturado mensualmente",
+      "free": "Gratis",
+      "freeForever": "para siempre",
+      "custom": "A medida",
+      "partnerPrice": "Construyámoslo juntos",
+      "popular": "Mejor rentabilidad",
+      "currentPlan": "Tu plan actual",
+      "currentPlanBadge": "Plan actual",
+      "everythingIn": "Todo lo de {plan}, y además:",
+      "soonTitle": "Los planes de pago llegan pronto",
+      "soonBody": "Estamos ultimando la facturación. ¡Gracias por tu apoyo!",
+      "stats": {
+        "creditsSignup": "créditos al registrarte",
+        "creditsMonthly": "créditos / mes",
+        "bots": "bots",
+        "agents": "agentes"
+      },
+      "items": {
+        "free": {
+          "name": "Gratis",
+          "tagline": "Todo lo que necesitas para crear.",
+          "cta": "Empieza gratis",
+          "features": {
+            "unlimited": "Pantallas, espacios y widgets ilimitados",
+            "connections": "Conexiones de navegador ilimitadas",
+            "sync": "Sincronización de dispositivos ilimitada",
+            "credits": "10.000 créditos al registrarte · compra más cuando quieras",
+            "copilot": "Copilot global",
+            "security": "Seguridad de cuenta avanzada",
+            "community": "Acceso a la comunidad y los mercados"
+          }
+        },
+        "supporter": {
+          "name": "Supporter",
+          "tagline": "Para creadores que quieren más margen.",
+          "cta": "Hazte Supporter",
+          "features": {
+            "credits": "50.000 créditos cada mes",
+            "limits": "Hasta 30 bots y 10 agentes",
+            "copilot": "Un Copilot por espacio",
+            "gradient": "Segundo color de acento (degradado)",
+            "ui": "Opciones de UI y apariencia exclusivas"
+          }
+        },
+        "sponsor": {
+          "name": "Sponsor",
+          "tagline": "Para usuarios avanzados que van en serio.",
+          "cta": "Hazte Sponsor",
+          "features": {
+            "credits": "800.000 créditos cada mes",
+            "limits": "Hasta 300 bots y 100 agentes",
+            "builder": "Conexiones a medida (Connector Builder)",
+            "copilot": "Un Copilot por pantalla",
+            "logo": "Sube tu propio logo",
+            "ui": "Personalizaciones de UI premium"
+          }
+        },
+        "partner": {
+          "name": "Partner",
+          "tagline": "Para equipos que lo necesitan todo.",
+          "cta": "Contáctanos",
+          "features": {
+            "infra": "Infraestructura privada",
+            "setup": "Configuración a medida",
+            "dev": "Desarrollo personalizado de primer nivel",
+            "personalization": "Marca y personalización a medida",
+            "support": "Soporte dedicado"
+          }
+        }
+      }
     },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",

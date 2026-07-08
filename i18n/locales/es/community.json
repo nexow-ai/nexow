@@ -2,6 +2,82 @@
   "community": {
     "title": "Comunidad",
     "close": "Cerrar comunidad",
-    "comingSoon": "Comunidad próximamente."
+    "live": "En vivo",
+    "tabs": {
+      "discover": "Descubrir",
+      "following": "Siguiendo",
+      "people": "Personas",
+      "marketplace": "Mercado"
+    },
+    "feed": {
+      "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
+      "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
+      "emptyMarketplace": "Aún no hay widgets compartidos. Adjunta un widget a una publicación para compartir uno.",
+      "end": "Estás al día."
+    },
+    "time": {
+      "now": "ahora"
+    },
+    "post": {
+      "unnamed": "Usuario de Nexow",
+      "likes": "Me gusta",
+      "comments": "Comentarios"
+    },
+    "compose": {
+      "placeholder": "Comparte algo con la comunidad…",
+      "addMedia": "Añadir medios",
+      "attachWidget": "Adjuntar un widget",
+      "removeWidget": "Quitar widget",
+      "noWidgets": "Aún no tienes widgets guardados.",
+      "post": "Publicar",
+      "errors": {
+        "empty": "Escribe algo, añade medios o adjunta un widget primero.",
+        "unsupported": "Solo se admiten archivos de imagen y vídeo.",
+        "failed": "No se pudo publicar tu publicación.",
+        "notSignedIn": "Inicia sesión para publicar."
+      }
+    },
+    "artifact": {
+      "widget": "Widget",
+      "versions": "{n} versiones",
+      "add": "Añadir",
+      "addedShort": "Añadido",
+      "added": "Widget guardado en tu biblioteca.",
+      "addFailed": "No se pudo añadir el widget."
+    },
+    "actions": {
+      "like": "Me gusta",
+      "unlike": "Ya no me gusta",
+      "follow": "Seguir",
+      "following": "Siguiendo",
+      "likeFailed": "No se pudo actualizar el me gusta.",
+      "followFailed": "No se pudo actualizar el seguimiento."
+    },
+    "comments": {
+      "placeholder": "Escribe un comentario…",
+      "add": "Añadir comentario",
+      "delete": "Eliminar comentario",
+      "empty": "Aún no hay comentarios.",
+      "errors": {
+        "failed": "No se pudo publicar tu comentario.",
+        "notSignedIn": "Inicia sesión para comentar."
+      }
+    },
+    "people": {
+      "searchPlaceholder": "Busca personas por nombre o {'@'}usuario",
+      "hint": "Busca personas para seguir.",
+      "empty": "No se encontraron personas.",
+      "followFailed": "No se pudo actualizar el seguimiento."
+    },
+    "notifications": {
+      "title": "Notificaciones",
+      "empty": "Aún no tienes notificaciones.",
+      "markAllRead": "Marcar todas como leídas",
+      "actions": {
+        "like": "le dio me gusta a tu publicación",
+        "comment": "comentó tu publicación",
+        "follow": "te siguió"
+      }
+    }
   }
 }

@@ -1,4 +1,3 @@
-import type { RealtimeChannel } from '@supabase/supabase-js'
 import { onBeforeUnmount, ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { ProfileFeedMedia, ProfileFeedPost, ProfileFeedPostRow, PublicProfile } from '~/types/profileFeed'
@@ -17,6 +16,52 @@ function sortMedia(rows: ProfileFeedMedia[]): ProfileFeedMedia[] {
   return [...rows].sort((a, b) => a.position - b.position)
 }
 
+function toPost(row: ProfileFeedPostRow, media: ProfileFeedMedia[]): ProfileFeedPost {
+  return {
+    id: row.id,
+    profile_id: row.profile_id,
+    body: row.body,
+    kind: row.kind,
+    artifact: row.artifact,
+    like_count: row.like_count,
+    comment_count: row.comment_count,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    media: sortMedia(media)
+  }
+}
+
+type PostgrestError = { message?: string } | null
+
+async function fetchPostsForProfile(
+  supabase: ReturnType<typeof useSupabaseClient<Database>>,
+  profileId: string
+): Promise<ProfileFeedPostRow[]> {
+  const result = await supabase
+    .from('profile_posts')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, created_at, updated_at')
+    .eq('profile_id', profileId)
+    .order('created_at', { ascending: false })
+    .limit(50)
+  const { data, error: err } = result as unknown as { data: ProfileFeedPostRow[] | null; error: PostgrestError }
+  if (err) throw new Error(message(err, 'Could not load feed'))
+  return data ?? []
+}
+
+async function fetchPostById(
+  supabase: ReturnType<typeof useSupabaseClient<Database>>,
+  postId: string
+): Promise<ProfileFeedPostRow | null> {
+  const result = await supabase
+    .from('profile_posts')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, created_at, updated_at')
+    .eq('id', postId)
+    .maybeSingle()
+  const { data, error: err } = result as unknown as { data: ProfileFeedPostRow | null; error: PostgrestError }
+  if (err) return null
+  return data
+}
+
 function mediaKind(file: File): MediaKind | null {
   if (file.type.startsWith('image/')) return 'image'
   if (file.type.startsWith('video/')) return 'video'
@@ -32,7 +77,7 @@ export function useProfileFeed() {
   const posting = ref(false)
   const error = ref<string | null>(null)
   const live = ref(false)
-  let channel: RealtimeChannel | null = null
+  let channel: ReturnType<typeof supabase.channel> | null = null
 
   async function loadPostMedia(postIds: string[]): Promise<Map<string, ProfileFeedMedia[]>> {
     const byPost = new Map<string, ProfileFeedMedia[]>()
@@ -43,7 +88,7 @@ export function useProfileFeed() {
       .in('post_id', postIds)
       .order('position', { ascending: true })
     if (err) throw new Error(message(err, 'Could not load feed media'))
-    for (const row of data ?? []) {
+    for (const row of (data ?? []) as ProfileFeedMedia[]) {
       const list = byPost.get(row.post_id) ?? []
       list.push(row)
       byPost.set(row.post_id, list)
@@ -52,36 +97,23 @@ export function useProfileFeed() {
   }
 
   async function loadPosts(profileId: string): Promise<void> {
-    const { data, error: err } = await supabase
-      .from('profile_posts')
-      .select('*')
-      .eq('profile_id', profileId)
-      .order('created_at', { ascending: false })
-      .limit(50)
-    if (err) throw new Error(message(err, 'Could not load feed'))
-
-    const rows = data ?? []
+    const rows = await fetchPostsForProfile(supabase, profileId)
     const media = await loadPostMedia(rows.map((row) => row.id))
-    posts.value = rows.map((row) => ({
-      ...row,
-      media: sortMedia(media.get(row.id) ?? [])
-    }))
+    const next: ProfileFeedPost[] = []
+    for (const row of rows) next.push(toPost(row, media.get(row.id) ?? []))
+    posts.value = next
   }
 
   async function reloadPost(postId: string): Promise<void> {
-    const { data, error: err } = await supabase
-      .from('profile_posts')
-      .select('*')
-      .eq('id', postId)
-      .maybeSingle()
-    if (err || !data) return
+    const data = await fetchPostById(supabase, postId)
+    if (!data) return
     const media = await loadPostMedia([postId])
-    const next: ProfileFeedPost = { ...data, media: sortMedia(media.get(postId) ?? []) }
+    const next = toPost(data, media.get(postId) ?? [])
     const index = posts.value.findIndex((post) => post.id === postId)
-    posts.value = sortPosts(index === -1
+    const merged = index === -1
       ? [next, ...posts.value]
       : posts.value.map((post) => post.id === postId ? next : post)
-    )
+    posts.value = sortPosts(merged)
   }
 
   function stopRealtime() {

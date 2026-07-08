@@ -7,7 +7,7 @@ import { notify } from '~/utils/notify'
 import { wipeLocalData } from '~/backup'
 
 const { accountOpen } = useAccount()
-const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n()
 const auth = useAuth()
@@ -64,7 +64,8 @@ const tabItems = computed(() => [
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       accountOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
@@ -152,7 +153,7 @@ const tabItems = computed(() => [
 
       <!-- Tabs -->
       <div class="shrink-0 border-b border-default px-3 py-1.5">
-        <UiSegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+        <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
       </div>
 
       <!-- Active tab body -->

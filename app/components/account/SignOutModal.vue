@@ -10,7 +10,7 @@ const emit = defineEmits<{ 'update:open': [boolean]; keep: []; clear: [] }>()
 </script>
 
 <template>
-  <UModal
+  <UiModal
     :open="props.open"
     :title="t('account.security.signOutConfirm.title')"
     :description="t('account.security.signOutConfirm.description')"
@@ -55,5 +55,5 @@ const emit = defineEmits<{ 'update:open': [boolean]; keep: []; clear: [] }>()
         />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

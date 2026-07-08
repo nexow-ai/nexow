@@ -110,7 +110,7 @@ function confirmClear() {
 
   <header
     ref="headerEl"
-    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-default bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-default bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
       compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5'
@@ -122,7 +122,7 @@ function confirmClear() {
     <!-- 1. Brand — full wordmark / square icon / hidden. `brandMode` follows the
          Appearance pref but downgrades full→icon while the header is compact. -->
     <template v-if="brandMode !== 'none'">
-      <div ref="brandEl" class="flex shrink-0 items-center">
+      <div ref="brandEl" class="flex shrink-0 items-center transition-opacity duration-200 ease-out">
         <UColorModeImage
           v-if="brandMode === 'full'"
           light="/logo-black.png"
@@ -144,7 +144,7 @@ function confirmClear() {
     <!-- 3. Toolbar + panel button zones — one flex child so there's no header gap
          between the strips; dividers frame each side of the toolbar and separate it
          from the panel toggles. -->
-    <div class="flex h-full shrink-0 items-stretch">
+    <div class="flex h-full shrink-0 items-stretch transition-[gap,opacity] duration-200 ease-out">
       <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />
       <HeaderToolbar />
       <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />

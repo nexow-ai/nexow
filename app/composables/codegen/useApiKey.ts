@@ -1,15 +1,13 @@
 // AI provider mode + the user's own Anthropic API key ("private mode").
 //
 // Two modes:
-//   - 'private' (default): the user supplies their own Anthropic key; codegen runs
-//     directly in the browser (see useAnthropicStream) and the key never touches
-//     our server. This is the fully-local, no-auth path — the app costs the
-//     operator nothing to run, which is why it's the default while auth is deferred.
+//   - 'private' (default for anonymous users): the user supplies their own Anthropic
+//     key; codegen runs directly in the browser (see useAnthropicStream) and the
+//     key never touches our server. This is the fully-local, no-auth path.
 //   - 'platform': codegen goes through the Nitro proxy routes, which spend the
-//     deployment's server-side key. Gated behind sign-in (not built yet) and
-//     additionally hard-off on the server unless explicitly enabled
-//     (NEXOW_PLATFORM_CODEGEN — see server/middleware/0.guard.ts), so an anonymous
-//     user can never spend the operator's budget.
+//     deployment's server-side key. Default for first sign-in when no local key
+//     exists (see useAiProviderPrompt). Additionally hard-off on the server unless
+//     explicitly enabled (NEXOW_PLATFORM_CODEGEN — see server/middleware/0.guard.ts).
 //
 // The mode is a non-secret preference (localStorage). The key is a secret and
 // lives in IndexedDB via settingsDb. Module-level refs make this a singleton so
@@ -30,6 +28,7 @@ const _mode = ref<AiMode>('private')
 const _model = ref<string>(DEFAULT_CODEGEN_MODEL)
 const _apiKey = ref('')
 let _initialized = false
+let _secretLoad: Promise<void> = Promise.resolve()
 
 /** Create a browser-side Anthropic client. Dynamic import keeps the SDK out of
  *  the main bundle until private mode actually needs it. */
@@ -45,9 +44,15 @@ export function useApiKey() {
     if (savedMode === 'private' || savedMode === 'platform') _mode.value = savedMode
     const savedModel = localStorage.getItem(MODEL_KEY)
     if (savedModel && isCodegenModel(savedModel)) _model.value = savedModel
-    getSecret(SECRET_NAME)
+    _secretLoad = getSecret(SECRET_NAME)
       .then((v) => { if (v) _apiKey.value = v })
       .catch((err) => console.warn('[nexow] could not load saved API key from storage', err))
+      .then(() => {})
+  }
+
+  /** Resolves once the IndexedDB key lookup has finished (success or failure). */
+  function whenHydrated(): Promise<void> {
+    return _secretLoad
   }
 
   const hasKey = computed(() => !!_apiKey.value)
@@ -88,5 +93,5 @@ export function useApiKey() {
     })
   }
 
-  return { mode: _mode, model: _model, apiKey: _apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey }
+  return { mode: _mode, model: _model, apiKey: _apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey, whenHydrated }
 }

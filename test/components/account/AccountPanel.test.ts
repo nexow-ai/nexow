@@ -9,10 +9,10 @@ async function openPanel() {
   return mountSuspended(AccountPanel)
 }
 
-/** The tab bar's button whose label matches (SegmentedControl renders UButtons). */
+/** The tab bar's button whose aria-label matches (fill mode renders icon-only tabs). */
 function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string) {
-  const btn = wrapper.findAll('button').find((b) => b.text() === label)
-  if (!btn) throw new Error(`tab button "${label}" not found`)
+  const btn = wrapper.find(`button[aria-label="${label}"]`)
+  if (!btn.exists()) throw new Error(`tab button "${label}" not found`)
   return btn
 }
 
@@ -32,10 +32,10 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).not.toContain('Unlock the full Nexow')
   })
 
-  it('switches to the Plans tab and shows the coming soon placeholder', async () => {
+  it('switches to the Plans tab and shows the pricing cards', async () => {
     const wrapper = await openPanel()
     await tabButton(wrapper, 'Plans').trigger('click')
-    expect(wrapper.text()).toContain('Plans coming soon.')
+    expect(wrapper.text()).toContain('Choose your plan')
   })
 
   it('does not show Security in the tab bar when signed out', async () => {

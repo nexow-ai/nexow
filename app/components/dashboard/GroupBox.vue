@@ -5,6 +5,7 @@ import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
@@ -196,7 +197,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     },
     {
       label: t('widget.sendImageToCopilot'),
-      icon: 'i-lucide-brain',
+      icon: COPILOT_ICON,
       disabled: allPrompt.value,
       onSelect: sendImageToCopilot
     }

@@ -36,6 +36,8 @@ import type {
   ProviderSpec,
   QueryParams,
   QueryResult,
+  SocialFeedParams,
+  SocialPost,
   VectorPoint
 } from '~/connections/contract'
 import type { ConnectionAccount, ConnectionScope } from '~/connections/connectionTypes'
@@ -125,4 +127,9 @@ export interface MarketProvider {
   vectorUpsert?: (params: DbUpsertParams, conn: ProviderConnection | null) => Promise<DbWriteResult>
   /** Delete points by id or filter. DESTRUCTIVE. */
   vectorDelete?: (params: DbDeleteParams, conn: ProviderConnection | null) => Promise<DbWriteResult>
+  /** Read a normalized feed of posts/messages/videos. Present only for SOCIAL
+   *  venues (kind=social, e.g. Telegram/X/YouTube/Discord): these serve a feed
+   *  instead of candles, so a widget reads them with ctx.data.feed() rather than
+   *  history()/subscribe(). Its presence IS the social capability marker. */
+  fetchFeed?: (params: SocialFeedParams, conn: ProviderConnection | null) => Promise<SocialPost[]>
 }

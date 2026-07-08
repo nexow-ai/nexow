@@ -3,7 +3,7 @@
     "purpose": "Faceted classification model for a multi-broker/-exchange trading platform. Drives a searchable filter where users pick asset classes + instrument types to narrow the list of connectable API venues.",
     "audience": "Retail / professional / quant traders. Scope is venues that expose DATA and/or TRADING via API. Institutional OTC-dealer instruments (vanilla swaps, FRAs, swaptions, CLNs, NDFs) are intentionally excluded as un-reachable for this audience.",
     "filter_model": {
-      "primary_facets": ["asset_class", "instrument_type", "venue_type", "capability"],
+      "primary_facets": ["venue_type", "capability", "asset_class", "instrument_type"],
       "secondary_facets": ["connectivity", "region"],
       "principles": [
         "asset_class = WHAT the exposure is (the underlying). instrument_type = HOW it is delivered. They are orthogonal axes; a venue is a point in that grid.",
@@ -11,7 +11,7 @@
         "'Futures' / 'Options' as a browse category = (any asset_class) + future / option. Do not duplicate them as asset classes.",
         "Use 'valid_instrument_types' on each asset_class to suppress empty filter combinations in the UI.",
         "A venue lists every (asset_class, instrument_type) pair it can actually route or stream, so filtering is set-membership: show venue if it covers ALL selected facet values.",
-        "capability facets are non-exclusive for market venues: market_data (all data APIs), trading (trading: true), economic_data (trading: false); db_sql / db_nosql / db_vector for database connectors. venue_type covers broker/exchange/etc. db connectors carry no asset_class/instrument_type."
+        "capability facets are non-exclusive for market venues: market_data (all data APIs), trading (trading: true), economic_data (trading: false), news (news: true); db_sql / db_nosql / db_vector for database connectors. venue_type covers broker/exchange/etc. db connectors carry no asset_class/instrument_type."
       ]
     },
     "vocabularies": {
@@ -32,15 +32,24 @@
         "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
         "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
         "aggregator": "Unified API layer across multiple underlying venues or providers.",
-        "database": "Connector for querying user-owned SQL, document, or vector data."
+        "prop_trading_firm": "Funded-trader or evaluation firm providing capital-backed or simulated market access (e.g. Apex, Topstep).",
+        "database": "Connector for querying user-owned SQL, document, or vector data.",
+        "messaging": "Chat / messaging platform reached through a bot token (e.g. Telegram).",
+        "social_network": "Public social network posts and search (e.g. X).",
+        "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
+        "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
+        "community": "Community server whose channels a bot can read (e.g. Discord)."
       },
       "capability": {
         "market_data": "Any connector that streams prices, history, or market feeds.",
         "trading": "Venues where you can place, modify, and cancel orders.",
         "economic_data": "Read-only macro, fundamental, and economic data feeds.",
+        "news": "Headlines, sentiment, and financial news-wire feeds.",
         "db_sql": "Relational SQL database connectors.",
         "db_nosql": "Document and key-value database connectors.",
-        "db_vector": "Vector database connectors for embeddings and similarity search."
+        "db_vector": "Vector database connectors for embeddings and similarity search.",
+        "social_feed": "Read a feed of posts, messages, or videos from a channel/handle.",
+        "social_search": "Keyword search across a social platform's public content."
       },
       "connectivity": ["rest", "websocket", "fix", "on_chain", "sql", "driver"],
       "region": ["US", "EU", "UK", "global", "global_ex_us", "on_chain"]

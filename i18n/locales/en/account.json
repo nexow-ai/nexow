@@ -61,7 +61,87 @@
       "close": "Close"
     },
     "plans": {
-      "comingSoon": "Plans coming soon."
+      "comingSoon": "Plans coming soon.",
+      "heading": "Choose your plan",
+      "subheading": "Start free. Upgrade as you grow.",
+      "subheading2": "Cancel anytime.",
+      "billing": {
+        "monthly": "Monthly",
+        "yearly": "Yearly"
+      },
+      "yearlySave": "2 months free",
+      "perMonth": "/mo",
+      "billedYearly": "billed yearly at {total}",
+      "billedMonthly": "billed monthly",
+      "free": "Free",
+      "freeForever": "forever",
+      "custom": "Custom",
+      "partnerPrice": "Let's build together",
+      "popular": "Best return",
+      "currentPlan": "Your current plan",
+      "currentPlanBadge": "Current plan",
+      "everythingIn": "Everything in {plan}, plus:",
+      "soonTitle": "Paid plans are coming soon",
+      "soonBody": "We're putting the finishing touches on billing. Thanks for the support!",
+      "stats": {
+        "creditsSignup": "credits on sign-up",
+        "creditsMonthly": "credits / mo",
+        "bots": "bots",
+        "agents": "agents"
+      },
+      "items": {
+        "free": {
+          "name": "Free",
+          "tagline": "Everything you need to build.",
+          "cta": "Get started free",
+          "features": {
+            "unlimited": "Unlimited screens, workspaces & widgets",
+            "connections": "Unlimited browser connections",
+            "sync": "Unlimited device sync",
+            "credits": "10,000 credits on sign-up · buy more anytime",
+            "copilot": "Global Copilot",
+            "security": "Advanced account security",
+            "community": "Community & marketplace access"
+          }
+        },
+        "supporter": {
+          "name": "Supporter",
+          "tagline": "For makers who want more room.",
+          "cta": "Become a Supporter",
+          "features": {
+            "credits": "50,000 credits every month",
+            "limits": "Up to 30 bots & 10 agents",
+            "copilot": "A Copilot per workspace",
+            "gradient": "Second accent color (gradient)",
+            "ui": "Exclusive UI & appearance options"
+          }
+        },
+        "sponsor": {
+          "name": "Sponsor",
+          "tagline": "For power users going pro.",
+          "cta": "Become a Sponsor",
+          "features": {
+            "credits": "800,000 credits every month",
+            "limits": "Up to 300 bots & 100 agents",
+            "builder": "Custom connections (Connector Builder)",
+            "copilot": "A Copilot per screen",
+            "logo": "Upload your own logo",
+            "ui": "Premium UI customizations"
+          }
+        },
+        "partner": {
+          "name": "Partner",
+          "tagline": "For teams that need it all.",
+          "cta": "Contact us",
+          "features": {
+            "infra": "Private infrastructure",
+            "setup": "White-glove setup",
+            "dev": "First-class custom development",
+            "personalization": "Bespoke branding & personalization",
+            "support": "Dedicated support"
+          }
+        }
+      }
     },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",

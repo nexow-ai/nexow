@@ -52,6 +52,10 @@ export interface Database {
           id: string
           profile_id: string
           body: string | null
+          kind: string
+          artifact: Json | null
+          like_count: number
+          comment_count: number
           created_at: string
           updated_at: string
         }
@@ -59,6 +63,10 @@ export interface Database {
           id?: string
           profile_id: string
           body?: string | null
+          kind?: string
+          artifact?: Json | null
+          like_count?: number
+          comment_count?: number
           created_at?: string
           updated_at?: string
         }
@@ -66,8 +74,111 @@ export interface Database {
           id?: string
           profile_id?: string
           body?: string | null
+          kind?: string
+          artifact?: Json | null
+          like_count?: number
+          comment_count?: number
           created_at?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      profile_follows: {
+        Row: {
+          follower_id: string
+          following_id: string
+          created_at: string
+        }
+        Insert: {
+          follower_id: string
+          following_id: string
+          created_at?: string
+        }
+        Update: {
+          follower_id?: string
+          following_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      profile_post_likes: {
+        Row: {
+          post_id: string
+          profile_id: string
+          created_at: string
+        }
+        Insert: {
+          post_id: string
+          profile_id: string
+          created_at?: string
+        }
+        Update: {
+          post_id?: string
+          profile_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      profile_post_comments: {
+        Row: {
+          id: string
+          post_id: string
+          profile_id: string
+          parent_id: string | null
+          body: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          profile_id: string
+          parent_id?: string | null
+          body: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          profile_id?: string
+          parent_id?: string | null
+          body?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profile_notifications: {
+        Row: {
+          id: string
+          recipient_id: string
+          actor_id: string
+          type: 'like' | 'comment' | 'follow'
+          post_id: string | null
+          comment_id: string | null
+          read: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          recipient_id: string
+          actor_id: string
+          type: 'like' | 'comment' | 'follow'
+          post_id?: string | null
+          comment_id?: string | null
+          read?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          recipient_id?: string
+          actor_id?: string
+          type?: 'like' | 'comment' | 'follow'
+          post_id?: string | null
+          comment_id?: string | null
+          read?: boolean
+          created_at?: string
         }
         Relationships: []
       }
@@ -174,7 +285,7 @@ export interface Database {
           trigger_type: string
           schedule: string
           enabled: boolean
-          delivery: string
+          delivery: string[]
           state: Json
           last_run_at: string | null
           last_status: string | null
@@ -195,7 +306,7 @@ export interface Database {
           trigger_type?: string
           schedule?: string
           enabled?: boolean
-          delivery?: string
+          delivery?: string[]
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -216,7 +327,7 @@ export interface Database {
           trigger_type?: string
           schedule?: string
           enabled?: boolean
-          delivery?: string
+          delivery?: string[]
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -358,6 +469,31 @@ export interface Database {
           p_bundle_version: number
         }
         Returns: number
+      }
+      community_feed: {
+        Args: {
+          p_mode?: string
+          p_before?: string | null
+          p_limit?: number
+          p_kind?: string | null
+        }
+        Returns: {
+          id: string
+          profile_id: string
+          body: string | null
+          kind: string
+          artifact: Json | null
+          created_at: string
+          updated_at: string
+          like_count: number
+          comment_count: number
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          liked_by_viewer: boolean
+          following_author: boolean
+          media: Json
+        }[]
       }
     }
     Enums: {

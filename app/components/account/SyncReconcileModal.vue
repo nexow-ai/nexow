@@ -22,7 +22,7 @@ async function useCloud() {
 </script>
 
 <template>
-  <UModal
+  <UiModal
     :open="open"
     :title="t('account.security.sync.reconcileTitle')"
     :description="t('account.security.sync.reconcileDescription')"
@@ -68,5 +68,5 @@ async function useCloud() {
         />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

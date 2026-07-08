@@ -33,7 +33,7 @@ function onOpenChange(open: boolean) {
 </script>
 
 <template>
-  <UModal
+  <UiModal
     :open="hasPending"
     :dismissible="false"
     :close="false"
@@ -67,5 +67,5 @@ function onOpenChange(open: boolean) {
         />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

@@ -2,9 +2,16 @@
 import { computed } from 'vue'
 import { getVenue } from '~/connections/connectionCatalog'
 
-const { connectionsOpen, selectedVenueId } = useConnectionsPanel()
-const { widthFor, panelOverlay, panelResizable, isResizing } = usePanelBehavior()
+const { connectionsOpen, selectedVenueId, connectionsTab } = useConnectionsPanel()
+const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('connectors')
+const { t } = useI18n()
+
+const tabItems = computed(() => [
+  { value: 'finance', label: t('connections.tabFinance'), icon: 'i-lucide-landmark' },
+  { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
+  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' }
+])
 
 // Master-detail within the panel: a selected venue swaps the catalog list for
 // its detail (docs + accounts). Resolves to null if the id is unknown.
@@ -15,7 +22,8 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      panelOverlay ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       connectionsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
@@ -41,12 +49,28 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
         />
       </header>
 
+      <!-- Tabs -->
+      <div class="shrink-0 border-b border-default px-3 py-1.5">
+        <UiSegmentedControl
+          fill
+          :model-value="connectionsTab"
+          :items="tabItems"
+          @update:model-value="connectionsTab = $event as typeof connectionsTab"
+        />
+      </div>
+
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <div
-          class="h-full overflow-y-auto p-2"
+          class="h-full overflow-hidden"
           :class="selectedVenue ? 'pointer-events-none' : undefined"
         >
-          <ConnectionsCatalog />
+          <Transition name="connections-tab" mode="out-in">
+            <div :key="connectionsTab" class="h-full overflow-y-auto p-2">
+              <ConnectionsCatalog v-if="connectionsTab === 'finance'" tab="finance" />
+              <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />
+              <ConnectionsCatalog v-else tab="socials" />
+            </div>
+          </Transition>
         </div>
 
         <Transition name="venue-detail-slide">
@@ -67,6 +91,23 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
 </template>
 
 <style scoped>
+.connections-tab-enter-active,
+.connections-tab-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.connections-tab-enter-from {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.connections-tab-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
 .venue-detail-slide-enter-active,
 .venue-detail-slide-leave-active {
   transition:
@@ -81,11 +122,15 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .connections-tab-enter-active,
+  .connections-tab-leave-active,
   .venue-detail-slide-enter-active,
   .venue-detail-slide-leave-active {
     transition: opacity 0.01s linear;
   }
 
+  .connections-tab-enter-from,
+  .connections-tab-leave-to,
   .venue-detail-slide-enter-from,
   .venue-detail-slide-leave-to {
     transform: none;

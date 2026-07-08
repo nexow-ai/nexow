@@ -4,40 +4,48 @@ import LibraryPanel from '~/components/library/LibraryPanel.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
-// LibraryPanel has three tabs (Widgets / Groups / Links). The Widgets tab
-// lists open widgets ("On canvas") and persisted ones ("Saved widgets"), driven
-// by the shared useDashboards store. With a fresh store both sections are empty.
+// LibraryPanel has four icon tabs (On canvas / Library / Groups / Links). The On
+// canvas tab lists open widgets; the Library tab lists persisted ones. With a fresh
+// store both widget tabs show welcome panels with create actions.
 describe('LibraryPanel', () => {
-  it('renders the three tabs and the Widgets sections by default', async () => {
+  const tabButton = (wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: string) =>
+    wrapper.find(`button[aria-label="${label}"]`)
+
+  it('renders the four tabs and the On canvas welcome panel by default', async () => {
     const wrapper = await mountSuspended(LibraryPanel)
-    expect(wrapper.text()).toContain('Widgets')
-    expect(wrapper.text()).toContain('Groups')
-    expect(wrapper.text()).toContain('Links')
-    expect(wrapper.text()).toContain('On canvas')
-    expect(wrapper.text()).toContain('Saved widgets')
+    expect(tabButton(wrapper, 'On canvas').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Library').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Groups').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Links').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Widgets on your canvas')
+    expect(wrapper.text()).toContain('Add widget')
   })
 
-  it('switches to the Groups and Links tabs', async () => {
+  it('switches to the Library, Groups and Links welcome panels', async () => {
     const wrapper = await mountSuspended(LibraryPanel)
-    const tabButton = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)!
 
-    await tabButton('Groups').trigger('click')
-    expect(wrapper.text()).toContain('No groups yet')
-    expect(wrapper.text()).toContain('Saved groups')
+    await tabButton(wrapper, 'Library').trigger('click')
+    expect(wrapper.text()).toContain('Your widget library')
 
-    await tabButton('Links').trigger('click')
-    expect(wrapper.text()).toContain('No links yet')
+    await tabButton(wrapper, 'Groups').trigger('click')
+    expect(wrapper.text()).toContain('Widget groups')
+
+    await tabButton(wrapper, 'Links').trigger('click')
+    expect(wrapper.text()).toContain('Widget links')
   })
 
-  it('shows the empty-state texts when there are no widgets', async () => {
+  it('shows welcome panels with create actions when there are no widgets', async () => {
     const wrapper = await mountSuspended(LibraryPanel)
-    // No open widgets across any screen.
-    expect(wrapper.text()).toContain('No widgets on any screen yet.')
-    // No saved library entries.
-    expect(wrapper.text()).toContain("Edit a widget's code and it's saved here")
+    expect(wrapper.text()).toContain('Widgets on your canvas')
+
+    await tabButton(wrapper, 'Library').trigger('click')
+    expect(wrapper.text()).toContain('Your widget library')
+
+    await tabButton(wrapper, 'Links').trigger('click')
+    expect(wrapper.findAll('button').filter((b) => b.text() === 'Add widget').length).toBeGreaterThan(0)
   })
 
-  it('lists open widgets under "On canvas" with their screen name as subtitle', async () => {
+  it('lists open widgets on the On canvas tab with their screen name as subtitle', async () => {
     const { activeDashboard, addWidget } = useDashboards()
     const d = activeDashboard.value!
     addWidget(d.id)
@@ -45,10 +53,8 @@ describe('LibraryPanel', () => {
 
     const wrapper = await mountSuspended(LibraryPanel)
     expect(wrapper.text()).toContain(widget.title)
-    // The subtitle is the owning screen's name.
     expect(wrapper.text()).toContain(d.name)
-    // Empty state for open widgets is gone.
-    expect(wrapper.text()).not.toContain('No widgets on any screen yet.')
+    expect(wrapper.text()).not.toContain('Widgets on your canvas')
   })
 
   it('closes the panel via the x button by setting libraryOpen false', async () => {
@@ -56,7 +62,7 @@ describe('LibraryPanel', () => {
     libraryOpen.value = true
 
     const wrapper = await mountSuspended(LibraryPanel)
-    const closeBtn = wrapper.find('button[aria-label="Close library"]')
+    const closeBtn = wrapper.find('button[aria-label="Close widgets"]')
     expect(closeBtn.exists()).toBe(true)
 
     await closeBtn.trigger('click')

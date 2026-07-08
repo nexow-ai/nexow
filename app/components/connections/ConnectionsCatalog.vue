@@ -4,27 +4,35 @@ import {
   ASSET_CLASSES,
   ASSET_CLASS_ICONS,
   assetClassDescriptionKey,
-  CAPABILITIES,
   CAPABILITY_ICONS,
   CATALOG_FACET_COLORS,
   capabilityDescriptionKey,
   capabilityLabelKey,
+  DATA_CAPABILITIES,
   DB_CAPABILITIES,
+  FINANCE_CAPABILITIES,
+  FINANCE_VENUE_TYPES,
+  SOCIAL_CAPABILITIES,
+  SOCIAL_VENUE_TYPES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
-  VENUE_TYPES,
-  VENUE_TYPE_ICONS,
   venueTypeDescriptionKey,
   venueTypeLabelKey,
+  VENUE_TYPE_ICONS,
   filterCatalog,
   validCapabilitiesFor,
   validInstrumentTypesFor,
   validVenueTypesFor,
-  type Capability
+  type Capability,
+  type ConnectionsTab
 } from '~/connections/connectionCatalog'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
+
+const props = defineProps<{
+  tab: ConnectionsTab
+}>()
 
 const { ensureLoaded, connectionsForVenue } = useConnections()
 const { selectedVenueId } = useConnectionsPanel()
@@ -38,10 +46,24 @@ const selectedVenueTypes = ref<string[]>([])
 const connectedOnly = ref(false)
 
 const showMarketFacets = computed(() => {
+  if (props.tab !== 'finance') return false
   const caps = selectedCapabilities.value
   if (!caps.length) return true
   return caps.some((c) => !DB_CAPABILITIES.has(c))
 })
+
+const tabCapabilities = computed(() =>
+  props.tab === 'finance' ? FINANCE_CAPABILITIES
+  : props.tab === 'socials' ? SOCIAL_CAPABILITIES
+  : DATA_CAPABILITIES
+)
+
+// Finance and Socials both browse by provider type; the Data tab does not.
+const tabVenueTypes = computed(() =>
+  props.tab === 'socials' ? SOCIAL_VENUE_TYPES : FINANCE_VENUE_TYPES
+)
+
+const showVenueTypeFacet = computed(() => props.tab === 'finance' || props.tab === 'socials')
 
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 
@@ -66,14 +88,16 @@ const validVenueTypes = computed(() =>
     validVenueTypesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
-      selectedCapabilities.value
+      selectedCapabilities.value,
+      props.tab
     ),
     (vt) =>
       filterCatalog({
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         capabilities: selectedCapabilities.value,
-        venueTypes: [vt]
+        venueTypes: [vt],
+        tab: props.tab
       }).some((v) => connectionsForVenue(v.id).length > 0)
   )
 )
@@ -83,14 +107,16 @@ const validCapabilities = computed(() =>
     validCapabilitiesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
-      selectedVenueTypes.value
+      selectedVenueTypes.value,
+      props.tab
     ),
     (cap) =>
       filterCatalog({
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         venueTypes: selectedVenueTypes.value,
-        capabilities: [cap]
+        capabilities: [cap],
+        tab: props.tab
       }).some((v) => connectionsForVenue(v.id).length > 0)
   )
 )
@@ -161,7 +187,8 @@ const baseFilterOpts = computed(() => ({
   assetClasses: marketAssetClasses.value,
   instrumentTypes: marketInstrumentTypes.value,
   venueTypes: selectedVenueTypes.value,
-  capabilities: selectedCapabilities.value
+  capabilities: selectedCapabilities.value,
+  tab: props.tab
 }))
 
 const assetClassCounts = computed(() => {
@@ -191,7 +218,7 @@ const instrumentTypeCounts = computed(() => {
 const venueTypeCounts = computed(() => {
   const counts: Record<string, number> = {}
   const base = baseFilterOpts.value
-  for (const vt of VENUE_TYPES) {
+  for (const vt of tabVenueTypes.value) {
     counts[vt.id] = countMatchingVenues({ ...base, venueTypes: [vt.id] })
   }
   return counts
@@ -200,7 +227,7 @@ const venueTypeCounts = computed(() => {
 const capabilityCounts = computed(() => {
   const counts: Record<string, number> = {}
   const base = baseFilterOpts.value
-  for (const cap of CAPABILITIES) {
+  for (const cap of tabCapabilities.value) {
     counts[cap] = countMatchingVenues({ ...base, capabilities: [cap] })
   }
   return counts
@@ -215,6 +242,94 @@ const venues = computed(() => {
 
 <template>
   <div class="flex flex-col gap-2">
+    <!-- Provider type facet -->
+    <div v-if="showVenueTypeFacet" class="flex flex-col gap-1">
+      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        <span
+          class="size-1.5 shrink-0 rounded-full"
+          :class="CATALOG_FACET_COLORS.venue_type.dot"
+          aria-hidden="true"
+        />
+        {{ $t('connections.catalog.venueType') }}
+      </span>
+      <div class="flex flex-wrap gap-1">
+        <ConnectionsCatalogFacetHint
+          v-for="vt in tabVenueTypes"
+          :key="vt.id"
+          :label="$t(venueTypeLabelKey(vt.id))"
+          :description="$t(venueTypeDescriptionKey(vt.id))"
+          :icon="VENUE_TYPE_ICONS[vt.id]"
+          :count="venueTypeCounts[vt.id]"
+        >
+          <span
+            class="inline-flex"
+            :class="!validVenueTypes.has(vt.id) ? 'cursor-not-allowed' : undefined"
+          >
+            <button
+              type="button"
+              :disabled="!validVenueTypes.has(vt.id)"
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
+              :class="selectedVenueTypes.includes(vt.id)
+                ? 'border-primary bg-primary/15 text-primary'
+                : 'border-default text-muted hover:bg-elevated'"
+              @click="toggleVenueType(vt.id)"
+            >
+              <UIcon
+                v-if="VENUE_TYPE_ICONS[vt.id]"
+                :name="VENUE_TYPE_ICONS[vt.id]"
+                class="size-3 shrink-0"
+              />
+              {{ $t(venueTypeLabelKey(vt.id)) }}
+            </button>
+          </span>
+        </ConnectionsCatalogFacetHint>
+      </div>
+    </div>
+
+    <!-- Capability facet -->
+    <div class="flex flex-col gap-1">
+      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+        <span
+          class="size-1.5 shrink-0 rounded-full"
+          :class="CATALOG_FACET_COLORS.capability.dot"
+          aria-hidden="true"
+        />
+        {{ $t('connections.catalog.capability') }}
+      </span>
+      <div class="flex flex-wrap gap-1">
+        <ConnectionsCatalogFacetHint
+          v-for="cap in tabCapabilities"
+          :key="cap"
+          :label="$t(capabilityLabelKey(cap))"
+          :description="$t(capabilityDescriptionKey(cap))"
+          :icon="CAPABILITY_ICONS[cap]"
+          :count="capabilityCounts[cap]"
+        >
+          <span
+            class="inline-flex"
+            :class="!validCapabilities.has(cap) ? 'cursor-not-allowed' : undefined"
+          >
+            <button
+              type="button"
+              :disabled="!validCapabilities.has(cap)"
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
+              :class="selectedCapabilities.includes(cap)
+                ? 'border-primary bg-primary/15 text-primary'
+                : 'border-default text-muted hover:bg-elevated'"
+              @click="toggleCapability(cap)"
+            >
+              <UIcon
+                v-if="CAPABILITY_ICONS[cap]"
+                :name="CAPABILITY_ICONS[cap]"
+                class="size-3 shrink-0"
+              />
+              {{ $t(capabilityLabelKey(cap)) }}
+            </button>
+          </span>
+        </ConnectionsCatalogFacetHint>
+      </div>
+    </div>
+
     <!-- Asset class facet -->
     <div v-if="showMarketFacets" class="flex flex-col gap-1">
       <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
@@ -291,94 +406,6 @@ const venues = computed(() => {
                 class="size-3 shrink-0"
               />
               {{ it.label }}
-            </button>
-          </span>
-        </ConnectionsCatalogFacetHint>
-      </div>
-    </div>
-
-    <!-- Venue type facet -->
-    <div class="flex flex-col gap-1">
-      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-        <span
-          class="size-1.5 shrink-0 rounded-full"
-          :class="CATALOG_FACET_COLORS.venue_type.dot"
-          aria-hidden="true"
-        />
-        {{ $t('connections.catalog.venueType') }}
-      </span>
-      <div class="flex flex-wrap gap-1">
-        <ConnectionsCatalogFacetHint
-          v-for="vt in VENUE_TYPES"
-          :key="vt.id"
-          :label="$t(venueTypeLabelKey(vt.id))"
-          :description="$t(venueTypeDescriptionKey(vt.id))"
-          :icon="VENUE_TYPE_ICONS[vt.id]"
-          :count="venueTypeCounts[vt.id]"
-        >
-          <span
-            class="inline-flex"
-            :class="!validVenueTypes.has(vt.id) ? 'cursor-not-allowed' : undefined"
-          >
-            <button
-              type="button"
-              :disabled="!validVenueTypes.has(vt.id)"
-              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
-              :class="selectedVenueTypes.includes(vt.id)
-                ? 'border-primary bg-primary/15 text-primary'
-                : 'border-default text-muted hover:bg-elevated'"
-              @click="toggleVenueType(vt.id)"
-            >
-              <UIcon
-                v-if="VENUE_TYPE_ICONS[vt.id]"
-                :name="VENUE_TYPE_ICONS[vt.id]"
-                class="size-3 shrink-0"
-              />
-              {{ $t(venueTypeLabelKey(vt.id)) }}
-            </button>
-          </span>
-        </ConnectionsCatalogFacetHint>
-      </div>
-    </div>
-
-    <!-- Capability facet -->
-    <div class="flex flex-col gap-1">
-      <span class="flex items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-        <span
-          class="size-1.5 shrink-0 rounded-full"
-          :class="CATALOG_FACET_COLORS.capability.dot"
-          aria-hidden="true"
-        />
-        {{ $t('connections.catalog.capability') }}
-      </span>
-      <div class="flex flex-wrap gap-1">
-        <ConnectionsCatalogFacetHint
-          v-for="cap in CAPABILITIES"
-          :key="cap"
-          :label="$t(capabilityLabelKey(cap))"
-          :description="$t(capabilityDescriptionKey(cap))"
-          :icon="CAPABILITY_ICONS[cap]"
-          :count="capabilityCounts[cap]"
-        >
-          <span
-            class="inline-flex"
-            :class="!validCapabilities.has(cap) ? 'cursor-not-allowed' : undefined"
-          >
-            <button
-              type="button"
-              :disabled="!validCapabilities.has(cap)"
-              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-30"
-              :class="selectedCapabilities.includes(cap)
-                ? 'border-primary bg-primary/15 text-primary'
-                : 'border-default text-muted hover:bg-elevated'"
-              @click="toggleCapability(cap)"
-            >
-              <UIcon
-                v-if="CAPABILITY_ICONS[cap]"
-                :name="CAPABILITY_ICONS[cap]"
-                class="size-3 shrink-0"
-              />
-              {{ $t(capabilityLabelKey(cap)) }}
             </button>
           </span>
         </ConnectionsCatalogFacetHint>

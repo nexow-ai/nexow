@@ -24,6 +24,15 @@ export default defineAppConfig({
         { size: '3xs', square: true, class: 'p-0.5' }
       ]
     },
+    toaster: {
+      variants: {
+        position: {
+          'bottom-left': {
+            viewport: 'left-15'
+          }
+        }
+      }
+    },
     // Glassy modals — translucent panel + soft blurred backdrop, matching AuthModal.
     modal: {
       slots: {

@@ -127,11 +127,26 @@ export function directFlagStorageKey(venue: DirectFlagKey): string {
  *  `Access-Control-Allow-Origin` for our origin), so the browser can't reach it
  *  directly. Routing through the Nexow server also keeps the Qdrant API key (when
  *  set) off the wire to anyone but the user's own instance. Shown locked-off (not
- *  hidden), like the venues above. */
+ *  hidden), like the venues above.
+ *
+ *  Telegram / X / YouTube / Discord are the SOCIAL connectors, all FULLY
+ *  proxy-only. Two compounding reasons, shared across the four: (1) CORS — none of
+ *  these platform APIs send an `Access-Control-Allow-Origin` for our origin, so the
+ *  browser can't call them directly; (2) Security — each carries a long-lived
+ *  secret (a bot token for Telegram/Discord, an app bearer for X, a Data API key
+ *  for YouTube) that must never reach the browser-run widget, where a leak would let
+ *  anyone act as the bot or burn the key's quota. Routing every read through the
+ *  Nexow server keeps that secret off the wire to anyone but the platform. Shown
+ *  locked-off (not hidden) with that explanation, like the venues above. */
 export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   clickhouse: 'connections.detail.directBlockedClickhouse',
   postgres: 'connections.detail.directBlockedPostgres',
   qdrant: 'connections.detail.directBlockedQdrant',
+  telegram: 'connections.detail.directBlockedTelegram',
+  twitter: 'connections.detail.directBlockedX',
+  youtube: 'connections.detail.directBlockedYoutube',
+  discord: 'connections.detail.directBlockedDiscord',
+  spotify: 'connections.detail.directBlockedSpotify',
   coinbase: 'connections.detail.directBlockedCoinbase',
   kalshi: 'connections.detail.directBlockedKalshi',
   kraken: 'connections.detail.directBlockedKraken',
