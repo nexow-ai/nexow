@@ -1,0 +1,44 @@
+import type { ContextMenuItem } from '@nuxt/ui'
+
+/** Checkbox items for panel layout behavior — shared by panel bar and panel surface context menus. */
+export function usePanelBehaviorMenuItems() {
+  const { t } = useI18n()
+  const {
+    panelSwitcher,
+    panelOverlay,
+    panelResizable,
+    switcherActive,
+    switcherLocked,
+    overlayActive,
+    overlayLocked
+  } = usePanelBehavior()
+
+  const behaviorItems = computed<ContextMenuItem[]>(() => [
+    {
+      label: t('settings.appearance.panels.switcher'),
+      icon: 'i-lucide-square-stack',
+      type: 'checkbox' as const,
+      checked: switcherActive.value,
+      // Forced on + locked on small screens (can't fit two panels side by side).
+      disabled: switcherLocked.value,
+      onSelect: () => { if (!switcherLocked.value) panelSwitcher.value = !panelSwitcher.value }
+    },
+    {
+      label: t('settings.appearance.panels.overlay'),
+      icon: 'i-lucide-layers',
+      type: 'checkbox' as const,
+      checked: overlayActive.value,
+      disabled: overlayLocked.value,
+      onSelect: () => { if (!overlayLocked.value) panelOverlay.value = !panelOverlay.value }
+    },
+    {
+      label: t('settings.appearance.panels.resizable'),
+      icon: 'i-lucide-move-horizontal',
+      type: 'checkbox' as const,
+      checked: panelResizable.value,
+      onSelect: () => { panelResizable.value = !panelResizable.value }
+    }
+  ])
+
+  return { behaviorItems }
+}

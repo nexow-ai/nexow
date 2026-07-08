@@ -22,7 +22,7 @@ const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
 
 const { isVisible, toggle, visiblePanels } = usePanels()
-const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
+const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 interface PanelDesc {
@@ -150,33 +150,7 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
     checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
   })),
-  // Behavior toggles — mirror the Settings → Appearance "Panels" section.
-  [
-    {
-      label: t('settings.appearance.panels.switcher'),
-      icon: 'i-lucide-square-stack',
-      type: 'checkbox' as const,
-      checked: switcherActive.value,
-      // Forced on + locked on small screens (can't fit two panels side by side).
-      disabled: switcherLocked.value,
-      onSelect: () => { if (!switcherLocked.value) panelSwitcher.value = !panelSwitcher.value }
-    },
-    {
-      label: t('settings.appearance.panels.overlay'),
-      icon: 'i-lucide-layers',
-      type: 'checkbox' as const,
-      checked: overlayActive.value,
-      disabled: overlayLocked.value,
-      onSelect: () => { if (!overlayLocked.value) panelOverlay.value = !panelOverlay.value }
-    },
-    {
-      label: t('settings.appearance.panels.resizable'),
-      icon: 'i-lucide-move-horizontal',
-      type: 'checkbox' as const,
-      checked: panelResizable.value,
-      onSelect: () => { panelResizable.value = !panelResizable.value }
-    }
-  ]
+  behaviorItems.value
 ])
 
 function onPanelsContextMenu(e: MouseEvent) {

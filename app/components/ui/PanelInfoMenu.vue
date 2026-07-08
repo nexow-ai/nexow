@@ -3,7 +3,7 @@
 // state for this panel id (opened by the panel's root @contextmenu via
 // usePanelInfoMenu) and renders, through the shared UiContextMenu overlay, an info
 // header (icon + title + description) plus quick actions: close the panel, hide its
-// button from the panel bar, and jump to the panel settings.
+// button from the panel bar, toggle panel layout behavior, and jump to panel settings.
 //
 // Content is derived from PANEL_ACTIONS (icon + labelKey) + i18n, so adding a panel
 // to the registry is enough — no per-panel wiring here.
@@ -16,6 +16,7 @@ const { open, x, y, close } = usePanelInfoMenu(() => props.panelId)
 const { setPanelOpen } = usePanelBehavior()
 const { toggle } = usePanels()
 const { openSettings } = useSettings()
+const { behaviorItems } = usePanelBehaviorMenuItems()
 
 const def = computed(() => PANEL_ACTIONS.find(a => a.id === props.panelId) ?? null)
 
@@ -45,6 +46,7 @@ const items = computed<ContextMenuItem[][]>(() => {
         onSelect: () => toggle(d.id)
       }
     ],
+    behaviorItems.value,
     [
       {
         label: t('header.info.settings'),
