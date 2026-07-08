@@ -44,14 +44,16 @@ export interface CodegenModel {
   hint: string
 }
 
-/** UI order runs most-capable → fastest. The first entry is the default. */
+/** UI order runs most-capable → fastest. */
 export const CODEGEN_MODELS: CodegenModel[] = [
   { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Most capable — best for complex widgets' },
   { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', hint: 'Faster and cheaper, still strong' },
   { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', hint: 'Fastest and most economical' }
 ]
 
-export const DEFAULT_CODEGEN_MODEL = CODEGEN_MODELS[0]!.id
+// Sonnet is the default: it balances capability and cost for most widgets, so
+// new users aren't billed at Opus rates until they opt into it.
+export const DEFAULT_CODEGEN_MODEL = 'claude-sonnet-4-6'
 
 /** Whether an id is one we offer — guards persisted/user-supplied values. */
 export function isCodegenModel(id: string): boolean {
