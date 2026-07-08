@@ -43,6 +43,7 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.feed({ provider, channel, query, limit }) -> Promise<SocialPost[]>  // reads a feed of posts/messages/videos from a connected SOCIAL venue (a card whose \`can\` line lists \`social feed\`, e.g. Telegram, X, YouTube, Discord). SocialPost = { id, provider, author, handle, channel, text, createdAt (unix seconds UTC), url, metrics: { likes, replies, reposts, views }, media: string[] }. Pass \`provider\` explicitly. Use \`channel\` for a channel/handle/chat-id feed, or \`query\` for a keyword search on venues whose card lists \`social search\`. See SOCIAL VENUES below.
 - ctx.embed.media({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a trusted media player over this widget for supported media URLs. Use this when the user asks to show/play/embed/watch a video, stream, or media player URL. The host validates provider-specific links and direct HTTPS video files; do NOT create third-party iframe/video embeds yourself.
 - ctx.embed.web({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a sandboxed web-page embed over this widget. Use this when the user asks to show/embed/add/open a website, web page, livecam/webcam page, dashboard, map, or other page URL, including "add this page" / "ajoute cette page web". Do NOT try to extract a hidden video first when the request is clearly for the page itself.
+- ctx.embed.camera({ title, facingMode }) -> Promise<EmbeddedMedia>  // asks the host to render the user's local camera over this widget. Use this when the user asks for their own camera/webcam/device camera/selfie camera. facingMode may be 'user' or 'environment'. This is local browser capture, not a website embed.
 - ctx.embed.clear() -> Promise<void>  // removes a host-rendered embed, returning to your own widget DOM.
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
@@ -62,8 +63,10 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 
 EMBEDDED MEDIA
 - When the user provides a video/media URL and asks to display, play, embed, or watch it, call \`await ctx.embed.media({ url, title })\` from render(). This is the preferred path for media links; do not decide support from provider names inside the widget.
-- When the user asks to show a web page, website, livecam/webcam page, map, dashboard, or says "add this page" / "ajoute cette page web", call \`await ctx.embed.web({ url, title })\`. Do not first try to parse/import a video from the page unless the user explicitly asks for the raw video stream.
-- Do NOT build your own external \`<iframe>\` or \`<video>\`. The host owns trusted embeds, validates the URL, and avoids punching holes in the sandbox CSP.
+- When the user asks to show a web page, website, livecam/webcam page, map, dashboard, calendar, or says "add this page" / "ajoute cette page web", call \`await ctx.embed.web({ url, title })\`. Do not first try to parse/import a video from the page unless the user explicitly asks for the raw video stream.
+- When the user asks for their own camera, webcam, device camera, front/selfie camera, or rear camera, call \`await ctx.embed.camera({ title, facingMode })\`. Use \`facingMode: 'user'\` for front/selfie camera and \`facingMode: 'environment'\` for rear camera. Do not use this for public webcam/livecam websites; those are web embeds.
+- Do NOT build your own external \`<iframe>\`, \`<video>\`, placeholder, screenshot, summary, or link-only replica for a requested website embed. The host owns trusted embeds, validates the URL, and avoids punching holes in the sandbox CSP.
+- For Forex Factory Calendar or any external calendar/dashboard website, use \`ctx.embed.web\`. Never render a black placeholder that says "Embedded ... calendar" with only an "Open original" link.
 - Keep your own DOM minimal for embed widgets: render a small loading/error label in \`ctx.mount\`, call the right \`ctx.embed.*\` method, and catch rejection to display the host error message as-is. You may include a simple "Open original" link for the original URL, but do not hard-code or explain a fixed platform whitelist in the widget UI. Call \`ctx.embed.clear()\` only when the user explicitly removes/switches away from the embed.
 
 DATABASE VENUES (SQL)
@@ -143,6 +146,68 @@ export interface GenProvider {
   spec?: ProviderSpec
   /** Authoritative API notes (docs[0]); attached for connected venues only. */
   brief?: string
+}
+
+export interface SimpleWebEmbedRequest {
+  url: string
+  title: string
+  force?: boolean
+}
+
+const WEB_EMBED_ACTION_RE =
+  /\b(embed|embedded|show|display|open|add|website|web\s*site|webpage|web\s*page|site|page|calendar|ajoute|affiche|ouvre|int[eé]gre|embarque)\b/i
+const FOREX_FACTORY_RE = /\bforex\s*factory\b|forexfactory/i
+
+function titleFromUrl(url: URL): string {
+  return url.hostname.replace(/^www\./, '')
+}
+
+function escapeWidgetString(value: string): string {
+  return JSON.stringify(value)
+}
+
+export function simpleWebEmbedRequest(prompt: string): SimpleWebEmbedRequest | null {
+  const text = prompt.trim()
+  if (!text) return null
+
+  if (FOREX_FACTORY_RE.test(text) && /\bcalendar\b|calendrier/i.test(text)) {
+    return {
+      url: 'https://www.forexfactory.com/calendar',
+      title: 'Forex Factory Calendar',
+      force: true
+    }
+  }
+
+  if (!WEB_EMBED_ACTION_RE.test(text)) return null
+  const rawUrl = text.match(/https:\/\/[^\s"'<>`]+/i)?.[0]
+  if (!rawUrl) return null
+
+  try {
+    const url = new URL(rawUrl.replace(/[),.;]+$/, ''))
+    if (url.protocol !== 'https:') return null
+    return {
+      url: url.toString(),
+      title: titleFromUrl(url),
+      force: true
+    }
+  } catch {
+    return null
+  }
+}
+
+export function buildSimpleWebEmbedCode(request: SimpleWebEmbedRequest): string {
+  const url = escapeWidgetString(request.url)
+  const title = escapeWidgetString(request.title)
+  return `export async function render(ctx) {
+  ctx.mount.innerHTML = '<div style="padding:8px;font:12px ui-sans-serif,system-ui;color:var(--nexow-text,#a1a1aa)">Loading web embed...</div>'
+  try {
+    await ctx.embed.web({ url: ${url}, title: ${title} })
+  } catch (err) {
+    const message = err && err.message ? err.message : String(err)
+    ctx.mount.innerHTML = '<pre style="margin:0;padding:8px;white-space:pre-wrap;color:#f87171;font:12px ui-monospace,monospace"></pre>'
+    ctx.mount.querySelector('pre').textContent = message
+  }
+}`
 }
 
 /** One venue's capability card — the structured "knobs" the model targets. */
@@ -253,6 +318,30 @@ export function hasNamedExport(code: string, name: string): boolean {
   )
 }
 
+function moduleSyntaxError(code: string): string | null {
+  try {
+    // Parse only, never execute. The generated code is an ES module, so normalize
+    // the small export surface we support into script syntax first. Static CDN
+    // imports are outside the preferred contract but still valid modules; drop
+    // simple import declarations so this parser does not reject them outright.
+    const script = code
+      .replace(/^\s*import\s+[^;\n]+(?:;|\n)/gm, '')
+      .replace(/\bexport\s+(async\s+function\s+)/g, '$1')
+      .replace(/\bexport\s+(function\s+)/g, '$1')
+      .replace(/\bexport\s+(class\s+)/g, '$1')
+      .replace(/\bexport\s+(const|let|var)\s+/g, '$1 ')
+      .replace(/\bexport\s*\{[^}]*\}\s*;?/g, '')
+    // eslint-disable-next-line no-new-func
+    new Function(script)
+    return null
+  } catch (err) {
+    if (err instanceof SyntaxError) return err.message
+    // If a future page CSP blocks Function construction, skip this lint rather
+    // than forcing every generated widget through a doomed repair pass.
+    return null
+  }
+}
+
 export function lintWidgetCode(code: string, providers?: GenProvider[]): string[] {
   const issues: string[] = []
   // The most common hard-fail the provider-only lint missed: code with no render
@@ -262,6 +351,10 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
     issues.push(
       'The widget has no `render` export. It must `export async function render(ctx) { … }` (or `export const render = (ctx) => { … }`).'
     )
+  }
+  const syntaxError = code.trim() ? moduleSyntaxError(code) : null
+  if (syntaxError) {
+    issues.push(`The widget code is not valid JavaScript and fails to parse: ${syntaxError}.`)
   }
   if (providers?.length) {
     const known = new Set(providers.map((p) => p.id.toLowerCase()))

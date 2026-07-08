@@ -1,14 +1,31 @@
-export type EmbeddedMediaProvider = 'youtube' | 'vimeo' | 'srg-ssr' | 'direct' | 'web'
+export type EmbeddedMediaProvider = 'youtube' | 'vimeo' | 'srg-ssr' | 'direct' | 'web' | 'device'
+
+export type WebEmbedBlockReason = 'frame-ancestors' | 'x-frame-options' | 'fetch-error'
+
+export interface WebEmbedBlock {
+  reason: WebEmbedBlockReason
+  message: string
+  header?: string
+  headerValue?: string
+}
 
 export type EmbeddedMedia =
   | {
+      kind: 'camera'
+      provider: Extract<EmbeddedMediaProvider, 'device'>
+      url: 'device:camera'
+      title: string
+      facingMode?: 'user' | 'environment'
+    }
+  | {
       kind: 'iframe'
-      provider: Exclude<EmbeddedMediaProvider, 'direct'>
+      provider: Exclude<EmbeddedMediaProvider, 'direct' | 'device'>
       url: string
       title: string
       allow: string
       sandbox?: string
       referrerPolicy?: ReferrerPolicy
+      blocked?: WebEmbedBlock
     }
   | {
       kind: 'video'
@@ -176,7 +193,9 @@ function directVideo(url: URL, title?: string): EmbeddedMedia | null {
   }
 }
 
-function webPage(url: URL, title?: string): EmbeddedMedia {
+type IframeEmbeddedMedia = Extract<EmbeddedMedia, { kind: 'iframe' }>
+
+function webPage(url: URL, title?: string): IframeEmbeddedMedia {
   return {
     kind: 'iframe',
     provider: 'web',
@@ -207,9 +226,25 @@ export function resolveMediaEmbed(rawUrl: string, opts: { title?: string } = {})
   return media
 }
 
-export function resolveWebEmbed(rawUrl: string, opts: { title?: string } = {}): EmbeddedMedia {
+export function resolveWebEmbed(rawUrl: string, opts: { title?: string } = {}): IframeEmbeddedMedia {
   const url = parseUrl(rawUrl, 'web page URL')
   return webPage(url, opts.title)
+}
+
+export function resolveCameraEmbed(opts: { title?: string; facingMode?: 'user' | 'environment' } = {}): EmbeddedMedia {
+  return {
+    kind: 'camera',
+    provider: 'device',
+    url: 'device:camera',
+    title: opts.title?.trim() || 'Camera',
+    facingMode: opts.facingMode
+  }
+}
+
+function sameWebEmbedBlock(a: WebEmbedBlock | undefined, b: WebEmbedBlock | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.reason === b.reason && a.message === b.message && a.header === b.header && a.headerValue === b.headerValue
 }
 
 export function sameEmbeddedMedia(a: EmbeddedMedia | null, b: EmbeddedMedia | null): boolean {
@@ -217,8 +252,14 @@ export function sameEmbeddedMedia(a: EmbeddedMedia | null, b: EmbeddedMedia | nu
   if (!a || !b) return false
   if (a.kind !== b.kind || a.provider !== b.provider || a.url !== b.url || a.title !== b.title) return false
   if (a.kind === 'iframe' && b.kind === 'iframe') {
-    return a.allow === b.allow && a.sandbox === b.sandbox && a.referrerPolicy === b.referrerPolicy
+    return (
+      a.allow === b.allow &&
+      a.sandbox === b.sandbox &&
+      a.referrerPolicy === b.referrerPolicy &&
+      sameWebEmbedBlock(a.blocked, b.blocked)
+    )
   }
   if (a.kind === 'video' && b.kind === 'video') return a.contentType === b.contentType
+  if (a.kind === 'camera' && b.kind === 'camera') return a.facingMode === b.facingMode
   return false
 }

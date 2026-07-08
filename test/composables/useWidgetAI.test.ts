@@ -38,6 +38,25 @@ describe('useWidgetAI.generate', () => {
     vi.unstubAllGlobals()
   })
 
+  it('uses a deterministic host embed for Forex Factory Calendar requests', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { generate, streamedCode, generating, error } = useWidgetAI('w-ai')
+
+    const { code, usage } = await generate({
+      prompt: 'make a Forex Factory Calendar widget',
+      previousCode: 'export async function render(ctx) { ctx.mount.textContent = "Embedded Forex Factory calendar." }'
+    })
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(usage).toBeNull()
+    expect(code).toContain('ctx.embed.web')
+    expect(code).toContain('https://www.forexfactory.com/calendar')
+    expect(streamedCode.value).toBe(code)
+    expect(generating.value).toBe(false)
+    expect(error.value).toBeNull()
+  })
+
   it('resolves with the sanitized concatenation of streamed chunks', async () => {
     vi.stubGlobal(
       'fetch',

@@ -179,6 +179,16 @@ export default defineNuxtConfig({
     // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
     // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
     secretsKey: '',
+    // Optional remote browser provider for level-3 web embeds. The endpoint should
+    // accept POST { url, mode, transport, viewport } with a bearer key and return an
+    // embeddable viewerUrl/liveUrl. Server-only; never exposed to the browser.
+    browserAgentEndpoint: '',
+    browserAgentKey: '',
+    browserAgentProvider: '',
+    // Native Browserbase provider for level-3 web embeds. Override with
+    // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
+    browserbaseApiKey: '',
+    browserbaseProjectId: '',
     public: {
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown

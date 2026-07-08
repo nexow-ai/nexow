@@ -15,16 +15,17 @@ async function pick(mode: 'private' | 'platform') {
 
 <template>
   <UiModal
-    :open="open"
+    v-model:open="open"
     :title="t('settings.general.ai.providerChoiceTitle')"
     :description="t('settings.general.ai.providerChoiceDescription')"
     :dismissible="false"
+    :close="false"
   >
     <template #body>
       <div class="flex flex-col gap-2">
         <button
           type="button"
-          class="flex flex-col gap-0.5 rounded-md border border-default p-3 text-left transition hover:border-primary disabled:opacity-60"
+          class="flex cursor-pointer flex-col gap-0.5 rounded-md border border-default p-3 text-left transition hover:border-primary disabled:cursor-default disabled:opacity-60"
           :disabled="busy"
           @click="pick('private')"
         >
@@ -37,7 +38,7 @@ async function pick(mode: 'private' | 'platform') {
 
         <button
           type="button"
-          class="flex flex-col gap-0.5 rounded-md border border-default p-3 text-left transition hover:border-primary disabled:opacity-60"
+          class="flex cursor-pointer flex-col gap-0.5 rounded-md border border-default p-3 text-left transition hover:border-primary disabled:cursor-default disabled:opacity-60"
           :disabled="busy"
           @click="pick('platform')"
         >

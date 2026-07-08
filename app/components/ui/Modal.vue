@@ -29,10 +29,25 @@ withDefaults(
 defineOptions({ inheritAttrs: false })
 
 const slots = useSlots()
+const attrs = useAttrs()
+
+const modalAttrs = computed(() => {
+  const { ui: _ui, ...rest } = attrs
+  return rest
+})
+
+const modalUi = computed(() => {
+  const ui = (attrs.ui && typeof attrs.ui === 'object' ? attrs.ui : {}) as Record<string, string | undefined>
+  return {
+    ...ui,
+    overlay: ['z-[120]', ui.overlay].filter(Boolean).join(' '),
+    content: ['z-[130]', ui.content].filter(Boolean).join(' ')
+  }
+})
 </script>
 
 <template>
-  <UModal v-bind="$attrs" :close="close" :dismissible="dismissible">
+  <UModal v-bind="modalAttrs" :ui="modalUi" :close="close" :dismissible="dismissible">
     <!-- Re-expose every consumer-provided slot with its original scope. -->
     <template v-for="(_, name) in slots" #[name]="scope" :key="name">
       <slot :name="name" v-bind="scope ?? {}" />
