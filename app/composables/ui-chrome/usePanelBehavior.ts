@@ -25,6 +25,8 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
   library: 320,
   bots: 320,
+  // Agents lead with a radial harness diagram — a touch wider so the orbit breathes.
+  agents: 420,
   // Copilot is a chat surface — a touch wider so messages + attachments breathe.
   copilot: 380,
   account: 320,
@@ -39,6 +41,7 @@ export function usePanelBehavior() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
+  const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
@@ -49,6 +52,7 @@ export function usePanelBehavior() {
     connectors: connectionsOpen,
     library: libraryOpen,
     bots: botsOpen,
+    agents: agentsOpen,
     copilot: copilotOpen,
     account: accountOpen,
     community: communityOpen,

@@ -11,6 +11,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
 const { botsOpen } = useBotsPanel()
+const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const auth = useAuth()
@@ -60,6 +61,15 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-bots'),
         isOpen: () => botsOpen.value,
         toggle: () => { botsOpen.value = !botsOpen.value }
+      }
+    case 'agents':
+      return {
+        id,
+        icon: 'i-lucide-orbit',
+        label: t('header.agents'),
+        kbds: kbdsFor('toggle-agents'),
+        isOpen: () => agentsOpen.value,
+        toggle: () => { agentsOpen.value = !agentsOpen.value }
       }
     case 'copilot':
       return {
