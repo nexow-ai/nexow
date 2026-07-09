@@ -11,6 +11,7 @@ import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
@@ -192,6 +193,17 @@ function sendDataToCopilot() {
   void copilot.sendWidgetData({ id: props.widget.id, title: props.widget.title })
 }
 
+// "Send image / data to new post": forward a screenshot or the widget's host-visible
+// state into the Community composer (see useCommunityCompose). Opens the panel,
+// stages the draft and toasts the result.
+const compose = useCommunityCompose()
+function sendImageToPost() {
+  void compose.sendWidgetImage({ id: props.widget.id, title: props.widget.title })
+}
+function sendDataToPost() {
+  void compose.sendWidgetData({ id: props.widget.id, title: props.widget.title })
+}
+
 // Grouped together in the menu; the screenshot item needs a running iframe (dropped
 // in prompt mode, like Download image), while data reads persisted state and works
 // either way.
@@ -206,6 +218,20 @@ const copilotGroup = computed<ContextMenuItem[]>(() => [
     label: t('widget.sendDataToCopilot'),
     icon: 'i-lucide-braces',
     onSelect: sendDataToCopilot
+  }
+])
+
+const postGroup = computed<ContextMenuItem[]>(() => [
+  {
+    label: t('widget.sendImageToPost'),
+    icon: COMMUNITY_ICON,
+    disabled: isPrompt.value,
+    onSelect: sendImageToPost
+  },
+  {
+    label: t('widget.sendDataToPost'),
+    icon: 'i-lucide-braces',
+    onSelect: sendDataToPost
   }
 ])
 
@@ -304,7 +330,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   // Copilot send stays available — it doesn't mutate the widget.
   if (isLocked.value) {
     if (lockMenuItem.value) main.unshift(lockMenuItem.value)
-    return [main, zoomGroup.value, copilotGroup.value]
+    return [main, zoomGroup.value, copilotGroup.value, postGroup.value]
   }
 
   main.unshift({
@@ -326,6 +352,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     main,
     zoomGroup.value,
     copilotGroup.value,
+    postGroup.value,
     [
       {
         label: t('widget.removeWidget'),

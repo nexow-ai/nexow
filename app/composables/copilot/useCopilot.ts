@@ -189,10 +189,7 @@ export function useCopilot() {
 
   // ---- Widget context-menu entry points ----
 
-  /** Stage an already-rasterized PNG (opens the panel + toasts). Shared by the
-   *  widget and group image sends. */
-  function stageImage(opts: { dataUrl: string, title?: string, fallback?: string }) {
-    open()
+  function commitImage(opts: { dataUrl: string, title?: string, fallback?: string }) {
     addAttachment({
       id: uid(),
       kind: 'image',
@@ -205,12 +202,59 @@ export function useCopilot() {
     notify({ level: 'success', title: t('copilot.attachedImage', { name: opts.title || t('copilot.widget') }) })
   }
 
+  function commitData(widget: { id: string, title?: string }, json: string) {
+    addAttachment({
+      id: uid(),
+      kind: 'data',
+      name: `${slug(widget.title, 'widget')}.json`,
+      mediaType: 'application/json',
+      url: `data:application/json;charset=utf-8,${encodeURIComponent(json)}`,
+      text: json,
+      size: json.length,
+      source: widget.title
+    })
+    notify({ level: 'success', title: t('copilot.attachedData', { name: widget.title || t('copilot.widget') }) })
+  }
+
+  /** Stage an already-rasterized PNG (opens the panel + toasts). Shared by the
+   *  widget and group image sends. Pass `sourceSelector` to fly from the element. */
+  function stageImage(opts: {
+    dataUrl: string
+    title?: string
+    fallback?: string
+    sourceSelector?: string
+  }) {
+    const transfer = useCopilotTransfer()
+    const finish = () => {
+      open()
+      commitImage(opts)
+    }
+    if (opts.sourceSelector) {
+      void transfer.flyFromSource({
+        selector: opts.sourceSelector,
+        kind: 'image',
+        dataUrl: opts.dataUrl,
+        onComplete: finish
+      })
+      return
+    }
+    finish()
+  }
+
   /** "Send image to Copilot": rasterize the widget and stage it as an attachment. */
   async function sendWidgetImage(widget: { id: string, title?: string }) {
-    open()
     try {
       const { dataUrl } = await capture.snapshotWidget({ id: widget.id })
-      stageImage({ dataUrl, title: widget.title })
+      const transfer = useCopilotTransfer()
+      await transfer.flyFromWidget({
+        widgetId: widget.id,
+        kind: 'image',
+        dataUrl,
+        onComplete: () => {
+          open()
+          commitImage({ dataUrl, title: widget.title })
+        }
+      })
     }
     catch {
       notify({ level: 'error', title: t('copilot.sendError') })
@@ -219,22 +263,19 @@ export function useCopilot() {
 
   /** "Send data to Copilot": read the widget's host-visible state and stage it as JSON. */
   async function sendWidgetData(widget: { id: string, title?: string }) {
-    open()
     try {
       const state = await getWidgetState(widget.id).catch(() => ({}))
       const payload = { widget: { id: widget.id, title: widget.title ?? '' }, state }
       const json = JSON.stringify(payload, null, 2)
-      addAttachment({
-        id: uid(),
+      const transfer = useCopilotTransfer()
+      await transfer.flyFromWidget({
+        widgetId: widget.id,
         kind: 'data',
-        name: `${slug(widget.title, 'widget')}.json`,
-        mediaType: 'application/json',
-        url: `data:application/json;charset=utf-8,${encodeURIComponent(json)}`,
-        text: json,
-        size: json.length,
-        source: widget.title
+        onComplete: () => {
+          open()
+          commitData(widget, json)
+        }
       })
-      notify({ level: 'success', title: t('copilot.attachedData', { name: widget.title || t('copilot.widget') }) })
     }
     catch {
       notify({ level: 'error', title: t('copilot.sendError') })

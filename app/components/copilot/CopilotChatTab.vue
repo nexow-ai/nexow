@@ -5,6 +5,7 @@ import { notify } from '~/utils/notify'
 
 const copilot = useCopilot()
 const { messages, status, pending, isEmpty } = copilot
+const { promptLanding } = useCopilotTransfer()
 const { t } = useI18n()
 
 const input = ref('')
@@ -103,6 +104,11 @@ function useExample(text: string) {
     </UChatMessages>
 
     <template #prompt>
+      <div
+        data-copilot-prompt
+        class="rounded-xl transition-shadow duration-300"
+        :class="promptLanding ? 'copilot-prompt-land' : ''"
+      >
       <div v-if="pending.length" class="flex flex-wrap gap-1.5 px-1 pb-1.5">
         <CopilotAttachment
           v-for="att in pending"
@@ -170,6 +176,19 @@ function useExample(text: string) {
         accept="image/*,.json,.csv,.txt,application/json,text/csv,text/plain"
         @change="onFilesPicked"
       >
+      </div>
     </template>
   </UChatPalette>
 </template>
+
+<style scoped>
+.copilot-prompt-land {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copilot-prompt-land {
+    box-shadow: none;
+  }
+}
+</style>
