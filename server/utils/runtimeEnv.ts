@@ -31,7 +31,17 @@ export function readIntEnv(event: H3Event, name: string, fallback: number): numb
   return Number.isFinite(n) && n > 0 ? n : fallback
 }
 
-/** Truthy-flag env var (`1`/`true`/`yes`, case-insensitive). */
+/** Truthy-flag env var (`1`/`true`/`yes`, case-insensitive). Unset → false. */
 export function readBoolEnv(event: H3Event, name: string): boolean {
   return ['1', 'true', 'yes'].includes((readEventEnv(event, name) || '').trim().toLowerCase())
+}
+
+/** Boolean-flag env var with an explicit default when unset. `1/true/yes` → true,
+ *  `0/false/no` → false, anything else (including unset) → `fallback`. Use for flags
+ *  that default ON but must remain operator-disablable. */
+export function readBoolEnvDefault(event: H3Event, name: string, fallback: boolean): boolean {
+  const raw = (readEventEnv(event, name) || '').trim().toLowerCase()
+  if (['1', 'true', 'yes'].includes(raw)) return true
+  if (['0', 'false', 'no'].includes(raw)) return false
+  return fallback
 }

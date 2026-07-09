@@ -5,9 +5,10 @@
 //     key; codegen runs directly in the browser (see useAnthropicStream) and the
 //     key never touches our server. This is the fully-local, no-auth path.
 //   - 'platform': codegen goes through the Nitro proxy routes, which spend the
-//     deployment's server-side key. Default for first sign-in when no local key
-//     exists (see useAiProviderPrompt). Additionally hard-off on the server unless
-//     explicitly enabled (NEXOW_PLATFORM_CODEGEN — see server/middleware/0.guard.ts).
+//     deployment's server-side key (metered by credits). Default for first sign-in
+//     when no local key exists (see useAiProviderPrompt). Enabled on the server by
+//     default; an operator can opt out with NEXOW_PLATFORM_CODEGEN=0 (see
+//     server/middleware/0.guard.ts).
 //
 // The mode is a non-secret preference (localStorage). The key is a secret and
 // lives in IndexedDB via settingsDb. Module-level refs make this a singleton so

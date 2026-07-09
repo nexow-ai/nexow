@@ -26,14 +26,16 @@ adds their own Anthropic key in Settings → General ("private" mode) and widget
 codegen runs in their browser — nothing is sent to the server, so an
 unauthenticated user costs the operator nothing.
 
-The server-side (platform) codegen path is **off by default** while sign-in is
-still pending — the codegen routes return `503` until you opt in. To enable it
-(e.g. for trusted testing), provide a server key and turn the gate on:
+The server-side (platform) codegen path is **on by default**: signed-in users can
+spend credits instead of bringing a key. It's safe because those routes are
+credit-gated — they authenticate the user and reserve credits before any spend, so
+an anonymous caller gets `401` and a user with no credits `402`, never an un-metered
+drain. Provide a server key so platform mode has something to spend:
 
 ```bash
 # .env
 NUXT_ANTHROPIC_API_KEY=sk-ant-...   # operator key, only spent in platform mode
-NEXOW_PLATFORM_CODEGEN=1            # enable the server-side codegen routes
+# NEXOW_PLATFORM_CODEGEN=0          # opt OUT: BYOK-only deployment (routes return 503)
 # NUXT_CODEGEN_SECRET=…             # optional: also require this header on those routes
 ```
 
