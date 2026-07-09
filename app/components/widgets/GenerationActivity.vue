@@ -8,7 +8,15 @@ import { venueFromDocPath } from '~/codegen/activity'
 // code. Replaces the old blank "// Generating…" pause that made the creator feel
 // frozen. Reads the shared per-widget generation state so it keeps rendering even if
 // the prompt panel remounts mid-run.
-const props = defineProps<{ widgetId: string }>()
+const props = withDefaults(
+  defineProps<{
+    widgetId: string
+    /** Hide the streaming code block — used inside the chat bubble, where the built
+     *  code lands as a version rather than a live preview. */
+    hideCode?: boolean
+  }>(),
+  { hideCode: false }
+)
 const { t } = useI18n()
 
 const { phase, thinking, docReads, streamedCode } = useWidgetGeneration(props.widgetId)
@@ -89,7 +97,7 @@ watch(thinking, async () => {
     </div>
 
     <!-- Streaming code -->
-    <div class="min-h-0 flex-1 overflow-auto">
+    <div v-if="!hideCode" class="min-h-0 flex-1 overflow-auto">
       <CodeBlock :code="streamedCode || $t('widget.generatingComment')" />
     </div>
   </div>

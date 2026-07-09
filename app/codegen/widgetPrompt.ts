@@ -124,6 +124,31 @@ REQUIREMENTS
 - Do not throw at module top-level; do all work inside render().
 - Keep it self-contained: one module, no external state beyond ctx.`
 
+// ---------------------------------------------------------------------------
+// Chat mode. The creator is a back-and-forth conversation scoped to ONE widget.
+// This directive is appended to WIDGET_CONTRACT_PROMPT and deliberately OVERRIDES
+// its "output ONLY raw JavaScript" rule: in a conversation the model replies in
+// natural language and emits code ONLY through the write_widget tool, so prose and
+// code never mix. Everything else the contract says about ctx.*, providers,
+// capabilities, trading, embeds, links and reference docs still governs the code.
+// Kept static (like WIDGET_CONTRACT_PROMPT) so the cached system prefix stays stable.
+// ---------------------------------------------------------------------------
+
+export const WIDGET_CHAT_DIRECTIVE = `CONVERSATION MODE (overrides the OUTPUT FORMAT section above)
+You are now in a back-and-forth conversation with the user about building and refining THIS ONE widget. In this mode:
+- Reply to the user in natural language — plain text, concise, friendly. The "output ONLY raw JavaScript" rule above does NOT apply to your chat replies. Everything else the contract says about ctx.*, providers, capabilities, trading, embeds, links and reference docs STILL fully applies to the code you write.
+- The user's connected data connections are listed in the conversation. Prefer them. When several fit the request, ask which to use rather than guessing.
+- Ask a SHORT clarifying question ONLY when the request is genuinely ambiguous or a choice materially changes the result (e.g. which connected data source, chart vs table, which symbol/timeframe). Otherwise pick sensible defaults and just build — do not interrogate the user.
+- When you offer a small set of choices, end your message with ONE final line formatted EXACTLY as: Options: A · B · C  (2 to 4 short options separated by " · "). The UI turns these into quick-reply buttons. Put nothing after that line.
+- When you are ready to create or change the widget, call the write_widget tool with the COMPLETE module source (the full \`export async function render(ctx) { … }\` module — never a diff, never a fragment). Do NOT put widget code in your chat text; only via write_widget.
+- After write_widget runs, tell the user in one or two sentences what you built or changed. Do not paste the code.
+- If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live.`
+
+/** The full system prompt for the conversational creator: the widget contract plus
+ *  the conversation-mode override. Built once and kept byte-stable so the cached
+ *  system prefix is reused across chat turns (mirrors WIDGET_CONTRACT_PROMPT). */
+export const WIDGET_CHAT_SYSTEM = `${WIDGET_CONTRACT_PROMPT}\n\n${WIDGET_CHAT_DIRECTIVE}`
+
 /** What the codegen builder is told about one venue — a compact "capability card"
  *  derived from the provider registry, plus the venue's authoritative API `brief`
  *  (connected venues only). One shape, shared by the client and the Nitro route,
@@ -293,6 +318,60 @@ export function buildGenerationPrompt(opts: {
   }
   parts.push(`New request:\n${opts.prompt}`)
   return parts.join('\n\n---\n\n')
+}
+
+/** A one-line, salient summary of which venues the user has CONNECTED, so the chat
+ *  agent leads with them and asks which to use when several fit. The capability
+ *  cards already mark each venue connected/not, but calling it out up front makes
+ *  the agent reliably connection-aware. */
+export function connectedSummary(providers?: GenProvider[]): string {
+  const connected = (providers ?? []).filter((p) => p.connected)
+  if (!connected.length) {
+    return 'The user has no data connections connected yet. If the widget needs live market or account data, briefly suggest connecting one — but you can still build with public/keyless venues or clearly-labelled demo data.'
+  }
+  const list = connected.map((p) => (p.name && p.name !== p.id ? `${p.id} (${p.name})` : p.id)).join(', ')
+  return `Connected data connections (prefer these; ask which to use when several fit): ${list}.`
+}
+
+/** Build the current user turn for a chat request: the connected-connections
+ *  summary + the same capability cards / briefs / reference-doc index / current
+ *  code that one-shot generation gets, then the user's message. Only the LATEST
+ *  turn carries this heavy context; earlier turns are replayed as plain text. */
+export function buildChatTurn(opts: {
+  text: string
+  previousCode?: string
+  providers?: GenProvider[]
+  docIndex?: { id: string; name: string; paths: string[] }[]
+}): string {
+  return `${connectedSummary(opts.providers)}\n\n---\n\n${buildGenerationPrompt({
+    prompt: opts.text,
+    previousCode: opts.previousCode,
+    providers: opts.providers,
+    docIndex: opts.docIndex
+  })}`
+}
+
+/** Split a trailing "Options: A · B · C" line off an assistant chat reply into
+ *  quick-reply buttons. Returns the visible message (line removed) and the parsed
+ *  options. Requires ≥2 options; otherwise the text is returned untouched so a
+ *  stray "Options:" mention in prose is never mangled. Pure + DOM-free (tested). */
+export function parseAssistantOptions(reply: string): { content: string; options: string[] } {
+  const text = reply ?? ''
+  const lines = text.split('\n')
+  let last = -1
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i]!.trim()) { last = i; break }
+  }
+  if (last < 0) return { content: text, options: [] }
+  const m = lines[last]!.match(/^\s*Options?\s*:\s*(.+?)\s*$/i)
+  if (!m) return { content: text, options: [] }
+  const options = m[1]!
+    .split(/\s*(?:·|•|\||\/|,)\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 4)
+  if (options.length < 2) return { content: text, options: [] }
+  return { content: lines.slice(0, last).join('\n').trimEnd(), options }
 }
 
 /**

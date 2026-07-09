@@ -4,6 +4,7 @@
 
 import {
   WIDGET_CONTRACT_PROMPT,
+  WIDGET_CHAT_SYSTEM,
   buildSimpleWebEmbedCode,
   buildGenerationPrompt,
   buildRepairPrompt,
@@ -11,7 +12,7 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { WIDGET_DOC_TOOLS } from '~/codegen/widgetToolLoop'
+import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS } from '~/codegen/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
 import { loadDoc } from '~/connections/connectionDocs'
@@ -218,10 +219,97 @@ export function useWidgetAI(widgetId: string) {
     }
   }
 
+  /** One conversational turn of the widget creator. Streams the assistant's prose
+   *  reply (onText) and, if the model called write_widget, returns the captured
+   *  module source. Reuses the shared activity feed (thinking / reading docs) so the
+   *  chat bubble shows what the model is doing. Works in both modes: private runs the
+   *  tool loop in-browser (executeTool captures the code); platform runs it on the
+   *  server and streams the code back as a `widget` activity record (onWidgetCode).
+   *  A build turn returns `code`; a pure question/answer turn returns code: null. */
+  async function chat(input: {
+    /** Prior turns as plain text + the current user turn already built with context. */
+    apiMessages: { role: 'user' | 'assistant'; content: string }[]
+    docIndex?: GenerateInput['docIndex']
+    onText?: (full: string) => void
+  }): Promise<{ text: string; code: string | null; usage: TokenUsage | null }> {
+    const controller = beginWidgetAbort(widgetId)
+    generating.value = true
+    error.value = null
+    // Fresh activity feed for this turn (stale thinking/doc chips must not linger).
+    phase.value = 'thinking'
+    thinking.value = ''
+    docReads.value = []
+
+    let capturedCode: string | null = null
+    const docExec = makeDocExecutor(input.docIndex)
+    // Private-mode executor: reads docs in-browser and captures write_widget's code.
+    const executeTool = async (name: string, toolInput: Record<string, unknown>): Promise<string> => {
+      if (name === 'write_widget') {
+        const code = String((toolInput as { code?: unknown })?.code ?? '')
+        if (code.trim()) capturedCode = code
+        phase.value = 'writing'
+        return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+      }
+      return docExec(name, toolInput)
+    }
+
+    let usage: TokenUsage | null = null
+    const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
+
+    try {
+      const text = await streamCompletion({
+        model: model.value,
+        maxTokens: CODEGEN_MAX_TOKENS,
+        thinking: true,
+        system: WIDGET_CHAT_SYSTEM,
+        userContent: '',
+        history: input.apiMessages,
+        endpoint: '/api/widgets/generate',
+        body: { messages: input.apiMessages, docIndex: input.docIndex },
+        tools: WIDGET_CHAT_TOOLS,
+        executeTool,
+        signal: controller.signal,
+        onText: (full) => { input.onText?.(full) },
+        onThinking: (delta) => { thinking.value += delta },
+        onPhase: (p) => { phase.value = p },
+        onToolStart: ({ name, input: toolInput }) => {
+          if (name === 'get_venue_doc') {
+            phase.value = 'reading-docs'
+            const path = String((toolInput as { path?: unknown })?.path ?? '')
+            docReads.value = [...docReads.value, { path, done: false }]
+          } else if (name === 'write_widget') {
+            phase.value = 'writing'
+          }
+        },
+        onToolEnd: ({ name }) => {
+          if (name !== 'get_venue_doc') return
+          const arr = docReads.value.slice()
+          for (let i = arr.length - 1; i >= 0; i--) {
+            if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+          }
+          docReads.value = arr
+        },
+        // Platform mode: the server ran write_widget and streamed the code back.
+        onWidgetCode: (code) => { if (code.trim()) { capturedCode = code; phase.value = 'writing' } },
+        onUsage: trackUsage
+      })
+      phase.value = 'done'
+      return { text, code: capturedCode, usage }
+    } catch (e) {
+      if (controller.signal.aborted) throw e
+      error.value = e instanceof Error ? e.message : String(e)
+      phase.value = 'error'
+      throw e
+    } finally {
+      generating.value = false
+      endWidgetAbort(widgetId, controller)
+    }
+  }
+
   /** Cancel the in-flight generation for this widget (Stop button). */
   function abort(): void {
     abortWidgetGeneration(widgetId)
   }
 
-  return { generating, streamedCode, error, generate, generateTitle, abort }
+  return { generating, streamedCode, error, generate, chat, generateTitle, abort }
 }

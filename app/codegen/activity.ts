@@ -32,6 +32,10 @@ export type ActivityEvent =
   | { t: 'phase'; phase: ActivityPhase }
   | { t: 'thinking'; d: string }
   | { t: 'tool'; name: string; input?: string; done?: boolean }
+  // The chat's write_widget tool produced a complete module. The full source rides
+  // in the record body; JSON.stringify escapes its newlines/braces so it can never
+  // be mistaken for the surrounding code text or another marker.
+  | { t: 'widget'; code: string }
 
 /** ASCII record separator — distinct from USAGE_MARKER ('\x1f') and TURN_RESET ('\f'). */
 export const ACTIVITY_MARKER = '\x1e'

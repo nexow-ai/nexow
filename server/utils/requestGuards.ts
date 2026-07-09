@@ -155,6 +155,26 @@ export function validateWidgetGenerateBody(body: unknown): Violation | null {
   return checks.find((c): c is Violation => c !== null) ?? null
 }
 
+/** Validate a POST /api/widgets/generate body in CHAT mode (carries `messages`).
+ *  Bounds the conversation size — turn count and each turn's length — plus the same
+ *  docIndex caps as one-shot generation, so a chat request can't inflate the
+ *  (operator-key-spending) call any more than one-shot can. */
+export function validateWidgetChatBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const checks: (Violation | null)[] = [
+    capArray('messages', b.messages, FIELD_CAPS.historyItems),
+    capArray('docIndex', b.docIndex, FIELD_CAPS.docIndex),
+    capString('label', b.label, FIELD_CAPS.reportTitle)
+  ]
+  if (Array.isArray(b.messages)) {
+    for (const m of b.messages) checks.push(capString('messages.content', asRecord(m).content, FIELD_CAPS.code))
+  }
+  if (Array.isArray(b.docIndex)) {
+    for (const d of b.docIndex) checks.push(capArray('docIndex.paths', asRecord(d).paths, FIELD_CAPS.docPaths))
+  }
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
 /** Validate a POST /api/links/generate body. */
 export function validateLinkGenerateBody(body: unknown): Violation | null {
   const b = asRecord(body)

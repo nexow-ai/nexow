@@ -44,6 +44,31 @@ export const WIDGET_DOC_TOOLS: ToolDef[] = [
   }
 ]
 
+/** The tool the CHAT loop calls to create or replace the widget's code. Separating
+ *  the module source from the assistant's prose (which stays natural language) is
+ *  what lets the creator be a conversation: the model asks/answers in text and emits
+ *  code ONLY through this tool, so the two channels never bleed into each other. */
+export const WRITE_WIDGET_TOOL: ToolDef = {
+  name: 'write_widget',
+  description:
+    'Create or replace the widget. Pass the COMPLETE ES module source — the full ' +
+    '`export async function render(ctx) { … }` module, never a diff or a fragment. ' +
+    'Call this whenever you are ready to build or change the widget; it re-renders ' +
+    'immediately and a new version is saved. Put NO widget code in your chat text — ' +
+    'only here. After it runs, tell the user in one or two sentences what you built.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      code: { type: 'string', description: 'The full widget module source (the entire render() module).' }
+    },
+    required: ['code']
+  }
+}
+
+/** Chat-mode toolset: read references on demand AND write the widget via a tool so
+ *  prose and code stay on separate channels. */
+export const WIDGET_CHAT_TOOLS: ToolDef[] = [...WIDGET_DOC_TOOLS, WRITE_WIDGET_TOOL]
+
 // Minimal structural views of the Anthropic SDK surface the loop touches, so the
 // same code runs against the browser client and the server client with no SDK
 // import or version coupling.
@@ -75,8 +100,13 @@ export interface WidgetToolLoopOptions {
   maxTokens: number
   thinking?: boolean
   system: string
-  /** The fully-built user message (capability cards, briefs, doc index, request). */
+  /** The fully-built user message (capability cards, briefs, doc index, request).
+   *  Ignored when `history` is supplied. */
   userContent: string
+  /** Full prior conversation to seed the loop with (chat mode). When present it
+   *  REPLACES the single `userContent` user message — the last entry is the current
+   *  user turn (already built with its context). Each turn's text is a plain string. */
+  history?: { role: 'user' | 'assistant'; content: string }[]
   /** Tools to expose; pass [] to run a plain single-turn generation. */
   tools: ToolDef[]
   /** Resolve a tool call to a string result fed back to the model. */
@@ -122,7 +152,11 @@ export interface WidgetToolLoopOptions {
  * tool use are combined.
  */
 export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<string> {
-  const messages: MessageParam[] = [{ role: 'user', content: opts.userContent }]
+  // Chat mode seeds the loop with the full conversation; one-shot mode with a single
+  // built user message. Either way the loop appends assistant/tool turns from here.
+  const messages: MessageParam[] = opts.history?.length
+    ? opts.history.map((m) => ({ role: m.role, content: m.content }))
+    : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
 

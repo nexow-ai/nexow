@@ -23,6 +23,23 @@ export interface WidgetDocRead {
   done: boolean
 }
 
+/** One turn in the widget creator's chat thread. Shared per widget id so the thread
+ *  survives the prompt panel unmounting (view toggle) mid-conversation. */
+export interface WidgetChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  /** The visible text (assistant prose or the user's message; code lives in versions). */
+  content: string
+  /** Quick-reply suggestions parsed from a trailing "Options:" line. */
+  options?: string[]
+  /** This assistant turn called write_widget and produced a new saved version. */
+  builtVersion?: boolean
+  /** True while the assistant reply is still streaming. */
+  pending?: boolean
+  /** True when this turn ended in an error (shown in an error style). */
+  error?: boolean
+}
+
 export interface WidgetGeneration {
   /** True while a generation request is streaming. */
   generating: Ref<boolean>
@@ -38,6 +55,8 @@ export interface WidgetGeneration {
   thinking: Ref<string>
   /** Venue reference docs the model pulled this run (get_venue_doc), for chips. */
   docReads: Ref<WidgetDocRead[]>
+  /** The creator chat thread for this widget (turn-based, connection-aware). */
+  chatMessages: Ref<WidgetChatMessage[]>
 }
 
 // In-flight generation controllers, keyed by widget id, so a run can be cancelled
@@ -77,7 +96,8 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
     revision: useState<number>(`nexow-widget-revision-${widgetId}`, () => 0),
     phase: useState<ActivityPhase>(`nexow-widget-phase-${widgetId}`, () => 'idle'),
     thinking: useState<string>(`nexow-widget-thinking-${widgetId}`, () => ''),
-    docReads: useState<WidgetDocRead[]>(`nexow-widget-docreads-${widgetId}`, () => [])
+    docReads: useState<WidgetDocRead[]>(`nexow-widget-docreads-${widgetId}`, () => []),
+    chatMessages: useState<WidgetChatMessage[]>(`nexow-widget-chat-${widgetId}`, () => [])
   }
 }
 
@@ -98,4 +118,5 @@ export function clearWidgetGeneration(widgetId: string): void {
   g.phase.value = 'idle'
   g.thinking.value = ''
   g.docReads.value = []
+  g.chatMessages.value = []
 }

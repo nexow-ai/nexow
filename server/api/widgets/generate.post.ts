@@ -8,14 +8,14 @@
 // client transport strips.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { WIDGET_CONTRACT_PROMPT, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/codegen/widgetToolLoop'
+import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS } from '../../../app/codegen/widgetToolLoop'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { encodeActivity } from '../../../app/codegen/activity'
 import { loadServerDoc } from '../../utils/connectionDocs'
-import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
+import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody, validateWidgetChatBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
@@ -26,6 +26,12 @@ interface GenerateBody {
   providers?: GenProvider[]
   docIndex?: { id: string; name: string; paths: string[] }[]
   model?: string
+  /** Chat mode: the full conversation (prior turns as plain text + the current user
+   *  turn already built with its context). When present the route runs the chat loop
+   *  (WIDGET_CHAT_SYSTEM + write_widget) instead of one-shot generation. */
+  messages?: { role: 'user' | 'assistant'; content: string }[]
+  /** Short human label for the credit-ledger event (the raw user message). */
+  label?: string
 }
 
 // Mirror of the client cap (useWidgetAI) so a doc reads the same length whichever
@@ -44,14 +50,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody<GenerateBody>(event)
+  // Chat mode carries the conversation in `messages`; one-shot mode a single `prompt`.
+  const isChat = Array.isArray(body?.messages) && body.messages.length > 0
   const prompt = (body?.prompt ?? '').trim()
-  if (!prompt) {
+  if (!isChat && !prompt) {
     throw createError({ statusCode: 400, statusMessage: 'Missing prompt' })
   }
 
   // Per-field size caps: reject a single oversized field that slipped under the
   // middleware's total byte cap before it inflates the (key-spending) Opus call.
-  const violation = validateWidgetGenerateBody(body)
+  const violation = isChat ? validateWidgetChatBody(body) : validateWidgetGenerateBody(body)
   if (violation) {
     throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
   }
@@ -62,34 +70,56 @@ export default defineEventHandler(async (event) => {
   const model = body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
 
   const client = new Anthropic({ apiKey })
-  const userContent = buildGenerationPrompt({
-    prompt,
-    previousCode: body?.previousCode,
-    history: body?.history,
-    providers: body?.providers,
-    docIndex: body?.docIndex
-  })
+  // One-shot mode builds a single user message; chat mode seeds the loop with the
+  // conversation the client sent (`messages`) and uses the conversation-mode system.
+  const system = isChat ? WIDGET_CHAT_SYSTEM : WIDGET_CONTRACT_PROMPT
+  const userContent = isChat
+    ? ''
+    : buildGenerationPrompt({
+        prompt,
+        previousCode: body?.previousCode,
+        history: body?.history,
+        providers: body?.providers,
+        docIndex: body?.docIndex
+      })
+  const inputChars = isChat
+    ? (body.messages ?? []).reduce((n, m) => n + (m.content?.length ?? 0), 0)
+    : userContent.length
+  // Short label for the credit-ledger event (chat sends the raw user message).
+  const label = isChat ? ((body.label ?? '').trim().slice(0, 200) || 'widget chat') : prompt
 
   // Only the doc paths the client advertised are readable, and only from the
   // bundled docs tree (storage can't escape its mount) — so a tool call can't be
   // steered at arbitrary server files.
   const allowed = new Set((body?.docIndex ?? []).flatMap((d) => d.paths ?? []))
   const hasDocs = allowed.size > 0
+  // Chat always exposes write_widget, and a build turn may follow doc reads with a
+  // confirmation turn, so it can run a few more rounds than one-shot generation.
+  const maxRounds = isChat ? 6 : hasDocs ? 4 : 1
 
-  // Reserve credits before spending the operator's key. The doc tool-loop can take up
-  // to maxRounds turns (re-sending the growing context each round), so size the input
+  // Reserve credits before spending the operator's key. The tool loop can take up to
+  // maxRounds turns (re-sending the growing context each round), so size the input
   // reserve from the payload we send and count that many rounds. Caps the output
   // budget to what the user can afford; two-phase settle at the end (see finally).
   const gate = await openCreditGate(event, {
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
-    inputCap: estimateTokens(userContent.length + WIDGET_CONTRACT_PROMPT.length),
-    rounds: hasDocs ? 4 : 1,
+    inputCap: estimateTokens(inputChars + system.length),
+    rounds: maxRounds,
     kind: 'widget',
     route: '/api/widgets/generate'
   })
 
+  // The chat's write_widget tool streams its module source back to the browser as a
+  // `widget` activity record (see codegen/activity.ts); wired once the stream opens.
+  let emitWidgetCode: (code: string) => void = () => {}
+
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name === 'write_widget') {
+      const code = String((input as { code?: unknown })?.code ?? '')
+      if (code.trim()) emitWidgetCode(code)
+      return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+    }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) return `Document '${path}' is not available.`
@@ -116,18 +146,24 @@ export default defineEventHandler(async (event) => {
   const encoder = new TextEncoder()
   return new ReadableStream({
     async start(controller) {
+      // write_widget's module source rides back as a `widget` activity record; the
+      // client turns it into a new version. Available only now that the stream is open.
+      emitWidgetCode = (code) => controller.enqueue(encoder.encode(encodeActivity({ t: 'widget', code })))
       try {
-        // Stream live token-by-token. With no docs it's a single turn; with docs the
-        // loop may take tool turns first (silent per the contract), then stream the
-        // final code. A turn-reset marker separates turns as a safety net.
+        // Stream live token-by-token. One-shot: with no docs a single turn; with docs
+        // the loop may take silent tool turns first, then stream the final code. Chat:
+        // the model reads docs / calls write_widget, then confirms in natural language.
+        // A turn-reset marker separates turns as a safety net.
         await runWidgetToolLoop({
           client: client as never,
           model,
           maxTokens: gate.cappedMaxTokens,
           thinking: true,
-          system: WIDGET_CONTRACT_PROMPT,
+          system,
           userContent,
-          tools: hasDocs ? WIDGET_DOC_TOOLS : [],
+          history: isChat ? body.messages : undefined,
+          tools: isChat ? WIDGET_CHAT_TOOLS : hasDocs ? WIDGET_DOC_TOOLS : [],
+          maxRounds,
           executeTool,
           signal: ac.signal,
           onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
@@ -145,7 +181,7 @@ export default defineEventHandler(async (event) => {
         })
         // Settle the real usage BEFORE closing the stream so the Worker stays alive
         // through the ledger write (post-close async work can be dropped on Workers).
-        await gate.finish({ usage, outChars, label: prompt })
+        await gate.finish({ usage, outChars, label })
         // Total spend (all turns) rides at the end of the stream behind the usage
         // marker — the client transport strips it and records the accounting event.
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
@@ -154,7 +190,7 @@ export default defineEventHandler(async (event) => {
         // On a client-disconnect cancel the stream is already torn down (cancel()
         // settles); only settle + surface here for a timeout / upstream failure.
         if (!cancelled) {
-          await gate.finish({ usage, outChars, label: prompt })
+          await gate.finish({ usage, outChars, label })
           controller.error(err)
         }
       } finally {
@@ -167,7 +203,7 @@ export default defineEventHandler(async (event) => {
       ac.abort()
       // Client went away mid-generation — settle whatever was already spent (finish
       // is idempotent and never throws). waitUntil keeps the Worker alive for it.
-      const p = gate.finish({ usage, outChars, label: prompt })
+      const p = gate.finish({ usage, outChars, label })
       event.waitUntil?.(p)
     }
   })

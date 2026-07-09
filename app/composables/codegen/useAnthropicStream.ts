@@ -36,8 +36,12 @@ export interface StreamOptions {
   /** Direct-mode request (private). */
   model: string
   system: string
-  /** The single user message content built client-side from the contract helpers. */
+  /** The single user message content built client-side from the contract helpers.
+   *  Ignored when `history` is supplied (chat mode). */
   userContent: string
+  /** Full prior conversation (chat mode). When set, the private tool loop is seeded
+   *  with it instead of `userContent`; platform mode carries it inside `body`. */
+  history?: { role: 'user' | 'assistant'; content: string }[]
   maxTokens: number
   thinking?: boolean
   /** Proxy-mode request (platform). */
@@ -52,6 +56,10 @@ export interface StreamOptions {
   onPhase?: (phase: ActivityLoopPhase) => void
   onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
   onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
+  /** The chat's write_widget tool produced a complete module (chat mode). Fired in
+   *  platform mode from the stream's `widget` activity record; in private mode the
+   *  caller's `executeTool` captures the code directly, so this stays unused there. */
+  onWidgetCode?: (code: string) => void
   /** Token-usage deltas as they become known: per turn in the private tool loop,
    *  once per single-turn request, once (the run's total) per platform stream.
    *  Callers accumulate with addUsage(). */
@@ -88,6 +96,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         thinking: opts.thinking,
         system: opts.system,
         userContent: opts.userContent,
+        history: opts.history,
         tools: opts.tools,
         executeTool: opts.executeTool,
         signal: opts.signal,
@@ -172,6 +181,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       if (ev.done) opts.onToolEnd?.(info)
       else opts.onToolStart?.(info)
     }
+    else if (ev.t === 'widget') opts.onWidgetCode?.(ev.code)
   }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.
