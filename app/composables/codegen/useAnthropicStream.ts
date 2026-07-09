@@ -45,7 +45,7 @@ export interface StreamOptions {
   maxTokens: number
   thinking?: boolean
   /** Anthropic output effort (output_config.effort) — 'high' for deep-think. */
-  effort?: string
+  effort?: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
   /** Proxy-mode request (platform). */
   endpoint: string
   body: unknown

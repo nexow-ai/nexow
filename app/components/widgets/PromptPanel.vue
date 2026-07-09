@@ -68,8 +68,15 @@ watch(
 // hide Links/Logs until there's something to link to or log.
 const hasCode = computed(() => !!activeVersion.value)
 
-const tabItems = computed(() => {
-  const items = [
+type PromptTabItem = {
+  value: string
+  label: string
+  icon: string
+  chip?: { show: boolean, color: 'error' }
+}
+
+const tabItems = computed((): PromptTabItem[] => {
+  const items: PromptTabItem[] = [
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' },
     { value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' }
   ]
