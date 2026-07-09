@@ -174,7 +174,10 @@ function selectPanel(p: PanelDesc) {
 // for the staged collapse decision.
 const rootEl = ref<HTMLElement | null>(null)
 onMounted(() => reportChromeEls({ sidebar: rootEl.value }))
-onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
+onBeforeUnmount(() => {
+  if (popoverOpen.value) unlock()
+  if (accountSwitchOpen.value) unlock()
+})
 </script>
 
 <template>

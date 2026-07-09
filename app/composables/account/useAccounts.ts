@@ -406,6 +406,11 @@ async function restorePending(): Promise<void> {
       if (snap) {
         await importBundle(snap.bundle)
         restoreSyncKeys(snap.sync)
+      } else {
+        // First switch to an account that has a session but no snapshot yet
+        // (e.g. freshly added) — start clean and let reconcile pull from cloud.
+        await importBundle(emptyBundle())
+        clearSyncKeys()
       }
     } else {
       await importBundle(emptyBundle())
