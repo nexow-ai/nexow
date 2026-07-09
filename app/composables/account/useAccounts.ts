@@ -267,6 +267,19 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   await refresh()
 }
 
+/** Re-seal the ACTIVE account's session after a silent background token refresh
+ *  (Supabase autoRefreshToken). The live session rotates its single-use refresh
+ *  token over time; if the sealed copy lags behind, a later switch would replay a
+ *  consumed token and trip reuse detection. Keeping the stored copy current means
+ *  every switch always has a live, un-consumed token to restore. */
+async function syncActiveSession(): Promise<void> {
+  if (!import.meta.client) return
+  const id = currentUserId()
+  if (!id) return
+  const tokens = await currentTokens()
+  if (tokens) await sealSession(id, tokens)
+}
+
 /** Persist the given account's live workspace (bundle + sync keys + session). */
 async function snapshotCurrent(userId: string): Promise<void> {
   const bundle = await exportBundle({ includeSecrets: true })
@@ -314,11 +327,25 @@ async function switchTo(userId: string): Promise<void> {
     }
     await rehydrateWorkspace()
 
-    const { error } = await _client!.auth.setSession({
+    const { data, error } = await _client!.auth.setSession({
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token
     })
     if (error) throw error
+    // Refresh tokens are single-use: if the stored access token had expired,
+    // setSession just CONSUMED this refresh token and rotated to a new one.
+    // Persist the resulting session now so the next switch uses the fresh token —
+    // replaying the consumed one trips Supabase reuse detection, which revokes the
+    // whole session and forces a full re-login. Don't rely on the async user-watcher
+    // re-seal (registerActive), which can miss the rotation.
+    const rotated = data.session
+    if (rotated?.access_token && rotated.refresh_token) {
+      await sealSession(userId, {
+        access_token: rotated.access_token,
+        refresh_token: rotated.refresh_token,
+        expires_at: rotated.expires_at
+      })
+    }
     await setActiveUserId(userId)
     await refresh()
   } catch (e) {
@@ -496,6 +523,7 @@ export function useAccounts() {
     hasOtherAccounts: computed(() => _accounts.value.some((a) => a.userId !== _activeId.value)),
     // lifecycle (auth plugin + boot plugin)
     registerActive,
+    syncActiveSession,
     finishAdd,
     onSignedIn,
     refreshActiveProfile,

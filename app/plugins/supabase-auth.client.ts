@@ -78,6 +78,13 @@ export default defineNuxtPlugin(() => {
   const { data: sub } = client.auth.onAuthStateChange((event) => {
     if (event === 'PASSWORD_RECOVERY') {
       queueMicrotask(() => openAuth('set-password'))
+    } else if (event === 'TOKEN_REFRESHED') {
+      // The live session just rotated its single-use refresh token. Re-seal the
+      // active account so the multi-account switcher never restores a consumed
+      // token (which reuse detection would revoke). Defer — see the lock caveat.
+      queueMicrotask(() => {
+        void accounts.syncActiveSession()
+      })
     }
   })
   if (import.meta.hot) {
