@@ -1,8 +1,10 @@
 // Runs an Agent as a live chat — the thing that makes the builder "workable" now,
-// before the deferred Cloudflare Worker runtime. The browser talks straight to
-// Anthropic with the user's own key (private/BYOK mode: the same createBrowserAnthropic
-// transport codegen uses), so nothing leaves the device — faithful to the Agents
-// feature being local-first with no server round-trip.
+// before the deferred Cloudflare Worker runtime. Two transports, mirroring codegen:
+//   - private/BYOK: the browser talks straight to Anthropic with the user's own key
+//     (createBrowserAnthropic), so nothing leaves the device.
+//   - platform: POST /api/agents/run, which spends the operator's key and meters the
+//     turn against the user's credits (server-gated). Lets a signed-in user with no
+//     BYOK key run agents on their plan/credits, like every other platform AI path.
 //
 // The system prompt + model come from the pure runContract (composed from the
 // agent's enabled harness). Conversation is in-memory and session-scoped, keyed by
@@ -19,8 +21,10 @@ import {
 } from '~/agents/runContract'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { cachedSystem } from '~/codegen/config'
-import { usageFromMessage } from '~/codegen/usage'
+import { USAGE_MARKER, splitUsageTrailer, totalTokens, usageFromMessage, type TokenUsage } from '~/codegen/usage'
+import { InsufficientCreditsError } from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
+import { useCredits } from '~/composables/account/useCredits'
 
 export type AgentRunStatus = 'idle' | 'streaming' | 'error'
 
@@ -37,6 +41,7 @@ function uid(): string {
 export function useAgentRun() {
   const { t } = useI18n()
   const { mode, apiKey, hasKey, whenHydrated } = useApiKey()
+  const credits = useCredits()
 
   // agent id → transcript / status. Shared across every component instance.
   const chats = useState<Record<string, AgentChatMessage[]>>('agent-run-chats', () => ({}))
@@ -63,7 +68,9 @@ export function useAgentRun() {
     if (!body || statusFor(agent.id) === 'streaming') return
 
     await whenHydrated()
-    if (!hasKey.value) {
+    // Private/BYOK needs the user's own key; platform mode spends credits (server-gated),
+    // so a keyless signed-in user can still run agents on their plan.
+    if (mode.value === 'private' && !hasKey.value) {
       // Surface the missing-key state inline as a failed assistant turn so the
       // (real) chat still feels responsive and points at the fix.
       setMessages(agent.id, [
@@ -96,34 +103,18 @@ export function useAgentRun() {
       .map((m) => ({ role: m.role, content: m.content }))
 
     const model = resolveRunModel(agent)
+    const system = composeSystemPrompt(agent)
     const controller = new AbortController()
     controllers.set(agent.id, controller)
 
     try {
-      const client = await createBrowserAnthropic(apiKey.value)
-      let buffer = ''
-      const stream = client.messages.stream(
-        {
-          model,
-          max_tokens: AGENT_RUN_MAX_TOKENS,
-          system: cachedSystem(composeSystemPrompt(agent)),
-          messages: history
-        },
-        { signal: controller.signal }
-      )
-      stream.on('text', (delta) => {
-        buffer += delta
-        paint(buffer)
-      })
-      const message = await stream.finalMessage()
-      // A safety refusal is an HTTP 200 with stop_reason 'refusal' (notably on
-      // Fable 5), not a thrown error — surface it rather than a blank turn.
-      const refused = (message as { stop_reason?: string }).stop_reason === 'refusal'
-      paint(buffer || t(refused ? 'agents.run.refused' : 'agents.run.empty'), refused && !buffer)
+      const usage = mode.value === 'platform'
+        ? await runPlatform({ model, system, history, paint }, controller.signal)
+        : await runPrivate({ model, system, history, apiKey: apiKey.value, paint }, controller.signal)
       setStatus(agent.id, 'idle')
-
-      const usage = usageFromMessage(message as { usage?: unknown })
-      if (usage) {
+      // Platform mode just settled the turn's credits server-side — sync the balance.
+      if (mode.value === 'platform') credits.refresh()
+      if (usage && totalTokens(usage) > 0) {
         void recordUsage({ kind: 'agent', mode: mode.value, model, label: body, usage })
       }
     } catch (err) {
@@ -132,6 +123,10 @@ export function useAgentRun() {
       if (controller.signal.aborted) {
         if (!live()?.content) paint(t('agents.run.stopped'))
         setStatus(agent.id, 'idle')
+      } else if (err instanceof InsufficientCreditsError) {
+        // Platform mode, out of credits: point to the top-up / upgrade / BYOK path.
+        paint(t('agents.run.needCreditsInline'), true)
+        setStatus(agent.id, 'error')
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         paint(t('agents.run.error', { msg }), true)
@@ -140,6 +135,76 @@ export function useAgentRun() {
     } finally {
       controllers.delete(agent.id)
     }
+  }
+
+  /** Private/BYOK: stream straight from the browser with the user's own key. Returns the
+   *  turn's token usage (for the accounting event), or null when none was reported. */
+  async function runPrivate(
+    opts: { model: string; system: string; history: { role: string; content: string }[]; apiKey: string; paint: (c: string, e?: boolean) => void },
+    signal: AbortSignal
+  ): Promise<TokenUsage | null> {
+    const client = await createBrowserAnthropic(opts.apiKey)
+    let buffer = ''
+    const stream = client.messages.stream(
+      {
+        model: opts.model,
+        max_tokens: AGENT_RUN_MAX_TOKENS,
+        system: cachedSystem(opts.system),
+        messages: opts.history as { role: 'user' | 'assistant'; content: string }[]
+      },
+      { signal }
+    )
+    stream.on('text', (delta) => {
+      buffer += delta
+      opts.paint(buffer)
+    })
+    const message = await stream.finalMessage()
+    // A safety refusal is an HTTP 200 with stop_reason 'refusal' (notably on Fable 5),
+    // not a thrown error — surface it rather than a blank turn.
+    const refused = (message as { stop_reason?: string }).stop_reason === 'refusal'
+    opts.paint(buffer || t(refused ? 'agents.run.refused' : 'agents.run.empty'), refused && !buffer)
+    return usageFromMessage(message as { usage?: unknown })
+  }
+
+  /** Platform: POST to the credit-gated proxy, stream plain text + a usage trailer. Throws
+   *  InsufficientCreditsError on 402 so the caller can surface the top-up prompt. */
+  async function runPlatform(
+    opts: { model: string; system: string; history: { role: string; content: string }[]; paint: (c: string, e?: boolean) => void },
+    signal: AbortSignal
+  ): Promise<TokenUsage | null> {
+    const res = await fetch('/api/agents/run', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: opts.model, system: opts.system, messages: opts.history }),
+      signal
+    })
+    if (!res.ok || !res.body) {
+      if (res.status === 402) {
+        const payload = await res.json().catch(() => ({}) as Record<string, unknown>)
+        const data = payload as { data?: { balance?: number }; balance?: number }
+        credits.refresh()
+        throw new InsufficientCreditsError(Number(data?.data?.balance ?? data?.balance ?? 0))
+      }
+      const text = await res.text().catch(() => '')
+      throw new Error(text || `Run failed (${res.status})`)
+    }
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    const visible = () => {
+      const i = buffer.indexOf(USAGE_MARKER)
+      return i >= 0 ? buffer.slice(0, i) : buffer
+    }
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      opts.paint(visible())
+    }
+    buffer += decoder.decode()
+    const { text, usage } = splitUsageTrailer(buffer)
+    opts.paint(text || t('agents.run.empty'))
+    return usage
   }
 
   /** Cancel the in-flight turn for one agent. */
@@ -154,5 +219,5 @@ export function useAgentRun() {
     setStatus(id, 'idle')
   }
 
-  return { messagesFor, statusFor, send, stop, reset, hasKey }
+  return { messagesFor, statusFor, send, stop, reset, hasKey, mode }
 }

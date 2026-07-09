@@ -82,6 +82,7 @@
       "needKeyBody": "Probar un agente se ejecuta directamente en tu navegador con tu propia clave: nunca pasa por un servidor.",
       "needKeyCta": "Añadir clave API",
       "needKeyInline": "No hay clave de API de Anthropic configurada. Añade tu propia clave en Ajustes → General para ejecutar agentes: se queda en tu navegador.",
+      "needCreditsInline": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir ejecutando agentes, o cambia a tu propia clave de Anthropic en Ajustes → General.",
       "stopped": "Detenido.",
       "empty": "(sin respuesta)",
       "refused": "El sistema de seguridad del modelo rechazó esta petición. Prueba a reformularla.",

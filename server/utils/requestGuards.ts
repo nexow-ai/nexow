@@ -99,6 +99,9 @@ export function guardScope(path: string): GuardScope | null {
   // codegen scope — inheriting the platform-mode off-switch, per-IP budget and body
   // cap. Its loop runs client-side; each round is one operator-keyed Anthropic turn.
   if (p.startsWith('/api/copilot/')) return 'codegen'
+  // The Agents run stream also spends the operator key in platform mode (one turn per
+  // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
+  if (p.startsWith('/api/agents/')) return 'codegen'
   if (p.startsWith('/api/embeds/')) return 'embed'
   // The Stripe webhook must NOT be per-IP rate limited (it arrives from Stripe's
   // egress IPs and is authenticated by signature) — leave it unguarded. Checkout /

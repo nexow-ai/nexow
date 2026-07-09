@@ -66,6 +66,12 @@ export const AGENT_MODELS = [
 ] as const
 export type AgentModel = (typeof AGENT_MODELS)[number]
 
+/** Whether an id is a model the Agents runner offers — guards a body-supplied model on the
+ *  platform run route so a caller can't pin an arbitrary/expensive model. */
+export function isAgentModel(id: string): id is AgentModel {
+  return (AGENT_MODELS as readonly string[]).includes(id)
+}
+
 /** Trigger cadences the Triggers harness can pick (mirrors bot schedules + manual). */
 export const AGENT_TRIGGERS = ['manual', '15m', '1h', '4h', '1d'] as const
 export type AgentTrigger = (typeof AGENT_TRIGGERS)[number]

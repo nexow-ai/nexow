@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // The "Test" view of the builder: a real conversation with the agent as configured.
-// It runs locally in private/BYOK mode (useAgentRun → browser-direct Anthropic), so
-// the agent is workable now without the deferred cloud runtime. The transcript is
-// per-agent and in-memory (session-scoped); switching agents shows that agent's own
-// chat. When no API key is set we nudge the user to Settings → General rather than
-// silently failing.
+// Runs via useAgentRun — browser-direct Anthropic in private/BYOK mode, or the
+// credit-gated /api/agents/run proxy in platform mode — so the agent is workable now
+// without the deferred cloud runtime. The transcript is per-agent and in-memory
+// (session-scoped); switching agents shows that agent's own chat. In private mode with
+// no API key we nudge the user to Settings → General rather than silently failing.
 import type { Agent } from '~/agents/contract'
 import { resolveRunModel } from '~/agents/runContract'
 import { useSettings } from '~/composables/settings/useSettings'
@@ -91,7 +91,7 @@ const examples = computed(() => [
         </span>
         <p class="text-[13px] leading-snug text-muted">{{ $t('agents.run.emptyBody', { name: agent.name }) }}</p>
 
-        <div v-if="!run.hasKey.value" class="w-full rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-left">
+        <div v-if="run.mode.value === 'private' && !run.hasKey.value" class="w-full rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-left">
           <p class="text-[12px] font-medium text-highlighted">{{ $t('agents.run.needKeyTitle') }}</p>
           <p class="mt-0.5 text-[11px] leading-snug text-muted">{{ $t('agents.run.needKeyBody') }}</p>
           <UButton

@@ -82,6 +82,7 @@
       "needKeyBody": "Testing an agent runs directly in your browser with your own key — it never touches a server.",
       "needKeyCta": "Add API key",
       "needKeyInline": "No Anthropic API key set. Add your own key in Settings → General to run agents — it stays in your browser.",
+      "needCreditsInline": "You're out of AI credits. Top up or upgrade your plan to keep running agents — or switch to your own Anthropic key in Settings → General.",
       "stopped": "Stopped.",
       "empty": "(no response)",
       "refused": "This request was declined by the model's safety system. Try rephrasing.",
