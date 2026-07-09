@@ -92,6 +92,66 @@
       "direction": "Dirección",
       "fast": "Periodo rápido",
       "slow": "Periodo lento"
+    },
+    "mc": {
+      "launch": "Centro de control",
+      "title": "Centro de control",
+      "subtitle": "Tu flota, en vivo",
+      "close": "Cerrar",
+      "due": "pendiente",
+      "timeline": "Línea de ejecuciones",
+      "runsLoaded": "ejecuciones",
+      "timelineEmpty": "Aún no hay ejecuciones: activa un bot o ejecútalo ahora para verlo aquí.",
+      "inspectorHint": "Selecciona un bot para inspeccionarlo.",
+      "constellationSoon": "Cargando la flota…",
+      "kpi": {
+        "activeBots": "Activos",
+        "runs24h": "Ejecuciones · 24h",
+        "signals24h": "Señales · 24h",
+        "errorRate": "Tasa de error",
+        "nextRun": "Próximo latido"
+      },
+      "empty": {
+        "noBots": "Aún no hay bots. Crea uno en el panel de Bots y cobrará vida aquí.",
+        "noRuns": "Aún no hay ejecuciones.",
+        "noSelection": "Selecciona un bot en la constelación para ver su configuración, registros y controles."
+      },
+      "status": {
+        "ok": "Sano",
+        "error": "Error",
+        "skipped": "Omitido",
+        "paused": "Pausado",
+        "idle": "Inactivo"
+      },
+      "controls": {
+        "run": "Ejecutar ya",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "edit": "Editar",
+        "delete": "Eliminar"
+      },
+      "inspector": {
+        "source": "Origen",
+        "schedule": "Latido",
+        "outputs": "Salidas",
+        "recentRuns": "Ejecuciones recientes",
+        "lastRun": "Última ejecución",
+        "neverRun": "Sin ejecutar",
+        "running": "Ejecutando…",
+        "selectRun": "Selecciona una ejecución para ver sus registros."
+      },
+      "logs": {
+        "title": "Registros",
+        "empty": "No hay líneas de registro para esta ejecución.",
+        "noRun": "Ejecuta este bot para ver registros en vivo."
+      },
+      "outputs": {
+        "inbox": "Bandeja",
+        "widgets": "Widgets",
+        "telegram": "Telegram",
+        "webhook": "Webhook",
+        "database": "Base de datos"
+      }
     }
   }
 }

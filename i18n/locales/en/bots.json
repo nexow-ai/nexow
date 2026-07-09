@@ -92,6 +92,66 @@
       "direction": "Direction",
       "fast": "Fast period",
       "slow": "Slow period"
+    },
+    "mc": {
+      "launch": "Mission Control",
+      "title": "Mission Control",
+      "subtitle": "Your fleet, live",
+      "close": "Close",
+      "due": "due",
+      "timeline": "Execution timeline",
+      "runsLoaded": "runs",
+      "timelineEmpty": "No runs yet — enable a bot or run one now to watch it here.",
+      "inspectorHint": "Select a bot to inspect it.",
+      "constellationSoon": "Loading the fleet…",
+      "kpi": {
+        "activeBots": "Active",
+        "runs24h": "Runs · 24h",
+        "signals24h": "Signals · 24h",
+        "errorRate": "Error rate",
+        "nextRun": "Next heartbeat"
+      },
+      "empty": {
+        "noBots": "No bots yet. Create one in the Bots panel and it will come alive here.",
+        "noRuns": "No runs yet.",
+        "noSelection": "Select a bot from the constellation to see its config, logs and controls."
+      },
+      "status": {
+        "ok": "Healthy",
+        "error": "Error",
+        "skipped": "Skipped",
+        "paused": "Paused",
+        "idle": "Idle"
+      },
+      "controls": {
+        "run": "Run now",
+        "pause": "Pause",
+        "resume": "Resume",
+        "edit": "Edit",
+        "delete": "Delete"
+      },
+      "inspector": {
+        "source": "Source",
+        "schedule": "Heartbeat",
+        "outputs": "Outputs",
+        "recentRuns": "Recent runs",
+        "lastRun": "Last run",
+        "neverRun": "Never run",
+        "running": "Running…",
+        "selectRun": "Select a run to see its logs."
+      },
+      "logs": {
+        "title": "Logs",
+        "empty": "No log lines for this run.",
+        "noRun": "Run this bot to see live logs."
+      },
+      "outputs": {
+        "inbox": "Inbox",
+        "widgets": "Widgets",
+        "telegram": "Telegram",
+        "webhook": "Webhook",
+        "database": "Database"
+      }
     }
   }
 }

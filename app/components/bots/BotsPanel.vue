@@ -26,6 +26,7 @@ import {
   type BotNodeId
 } from '~/bots/builder'
 import type { ProcessorKind } from '~/bots/contract'
+import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 
 const auth = useAuth()
 const { t } = useI18n()
@@ -36,6 +37,7 @@ const store = useBots()
 const { bots, loaded } = store
 const inbox = useBotInbox()
 const cloud = useBotConnections()
+const { mcOpen } = useBotsMissionControl()
 
 // Local connections eligible to be enabled for cloud (Tier-2 broker venues).
 const localConns = ref<Connection[]>([])
@@ -283,6 +285,19 @@ function fmtPayload(payload: Record<string, unknown>): string {
       </div>
 
       <template v-else>
+        <!-- Launch the full-screen fleet cockpit (Mission Control). -->
+        <div class="shrink-0 border-b border-default px-3 py-2">
+          <UButton
+            block
+            icon="i-lucide-radar"
+            :label="$t('bots.mc.launch')"
+            color="primary"
+            variant="subtle"
+            size="sm"
+            @click="mcOpen = true"
+          />
+        </div>
+
         <!-- Sub-view toggle -->
         <div class="shrink-0 border-b border-default px-3 py-1.5">
           <div class="flex items-center gap-2">
@@ -486,7 +501,14 @@ function fmtPayload(payload: Record<string, unknown>): string {
             />
           </template>
         </UiModal>
+
+        <!-- The full-screen fleet cockpit. Mounted inside the authenticated branch
+             so it tears down (and stops its Realtime channel) on sign-out; it
+             teleports to <body> via its modal, so nesting in this narrow aside is
+             fine. -->
+        <BotsMissionControl />
       </template>
     </div>
   </aside>
 </template>
+
