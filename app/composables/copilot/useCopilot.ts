@@ -32,15 +32,17 @@ import {
   COPILOT_EFFORT,
   COPILOT_THINKING,
   DEFAULT_COPILOT_MODEL,
-  isCopilotModel
+  isCopilotModel,
+  type CopilotModelId
 } from '~/copilot/copilotContract'
-import { runCopilotAgentLoop, type LoopEvent } from '~/copilot/copilotAgentLoop'
+import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent } from '~/copilot/copilotAgentLoop'
 import {
   COPILOT_SERVER_TOOLS,
   copilotClientTools,
   copilotToolKind,
   copilotToolTitle,
   makeCopilotExecutor,
+  type CopilotProviderCard,
   type CopilotToolDeps
 } from '~/copilot/copilotTools'
 import {
@@ -84,7 +86,7 @@ export function useCopilot() {
   const conns = useConnections()
 
   // The Copilot's own model preference (independent of the codegen model).
-  const model = usePersistedStringState('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
+  const model = usePersistedStringState<CopilotModelId>('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
 
   // A ref-driven widget-versions instance so create_widget can generate into a
   // freshly-added widget without calling a composable outside setup.
@@ -222,8 +224,26 @@ export function useCopilot() {
     return out
   }
 
+  function toCopilotProviderCards(): CopilotProviderCard[] {
+    return conns.providerInfo().map((c) => ({
+      id: c.id,
+      name: c.name,
+      connected: c.connected,
+      description: c.description,
+      capabilities: {
+        data: c.capabilities?.data ?? false,
+        account: c.capabilities?.account ?? false,
+        trading: c.capabilities?.trading ?? false,
+        query: c.capabilities?.query ?? false,
+        vector: c.capabilities?.vector ?? false,
+        social: c.capabilities?.social ?? false
+      },
+      spec: c.spec
+    }))
+  }
+
   function connectionsSummary(): string {
-    const cards = conns.providerInfo().filter((c) => c.connected)
+    const cards = toCopilotProviderCards().filter((c) => c.connected)
     if (!cards.length) return ''
     return cards.map((c) => `- ${c.id} (${c.name}): ${Object.entries(c.capabilities).filter(([, v]) => v).map(([k]) => k).join(', ')}`).join('\n')
   }
@@ -235,7 +255,7 @@ export function useCopilot() {
 
   function buildDeps(): CopilotToolDeps {
     return {
-      providerInfo: () => conns.providerInfo(),
+      providerInfo: toCopilotProviderCards,
       runtimeConnFor: (venueId, opts) => conns.runtimeConnFor(venueId, opts),
       providers: PROVIDERS,
       connectedVenueIds: () => Array.from(new Set(Object.values(conns.connections.value).map((c) => c.venueId))),
@@ -408,7 +428,7 @@ export function useCopilot() {
         tradingEnabled: true
       }))
       await runCopilotAgentLoop({
-        client,
+        client: client as unknown as AnthropicLike,
         model: model.value,
         maxTokens: COPILOT_MAX_TOKENS,
         thinking: COPILOT_THINKING,

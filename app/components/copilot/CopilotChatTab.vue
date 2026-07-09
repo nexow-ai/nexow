@@ -70,7 +70,7 @@ const scrollSignal = computed(() => {
   const last = messages.value[messages.value.length - 1]
   const evs = last?.events ?? []
   const lastEv = evs[evs.length - 1]
-  const tail = lastEv && 'text' in lastEv ? lastEv.text.length : 0
+  const tail = lastEv && 'text' in lastEv ? (lastEv.text?.length ?? 0) : 0
   return `${messages.value.length}:${evs.length}:${tail}`
 })
 watch(scrollSignal, () => {

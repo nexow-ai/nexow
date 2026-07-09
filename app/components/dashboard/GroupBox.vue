@@ -154,8 +154,7 @@ async function sendImageToCopilot() {
       copilot.stageImage({
         dataUrl: shot.dataUrl,
         title: props.group.title || m.title,
-        fallback: 'group',
-        sourceSelector: `[data-widget-id="${m.id}"]`
+        fallback: 'group'
       })
     } else {
       if (!bodyEl.value) throw new Error('Group body not mounted')
@@ -166,8 +165,7 @@ async function sendImageToCopilot() {
       copilot.stageImage({
         dataUrl: shot.dataUrl,
         title: props.group.title,
-        fallback: 'group',
-        sourceSelector: `[data-group-id="${props.group.id}"]`
+        fallback: 'group'
       })
     }
   } catch {

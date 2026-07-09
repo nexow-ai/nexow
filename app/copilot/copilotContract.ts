@@ -27,12 +27,14 @@ export const COPILOT_MODELS: CopilotModel[] = [
   { id: 'claude-fable-5', label: 'Claude Fable 5', hint: 'Deepest reasoning for the hardest questions' }
 ]
 
+export type CopilotModelId = (typeof COPILOT_MODELS)[number]['id']
+
 // Opus 4.8 is the default: the Copilot is the flagship assistant surface, and it is
 // BYOK (the user's own key), so quality wins over the codegen cost-default.
-export const DEFAULT_COPILOT_MODEL = 'claude-opus-4-8'
+export const DEFAULT_COPILOT_MODEL: CopilotModelId = 'claude-opus-4-8'
 
 /** Whether an id is one we offer — guards persisted/user-supplied values. */
-export function isCopilotModel(id: string): boolean {
+export function isCopilotModel(id: string): id is CopilotModelId {
   return COPILOT_MODELS.some((m) => m.id === id)
 }
 
