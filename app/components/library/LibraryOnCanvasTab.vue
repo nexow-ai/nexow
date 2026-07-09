@@ -11,7 +11,7 @@ const {
   dashboards
 } = useDashboards()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
-const { thumbnailFor } = useWidgetThumbnails()
+const { thumbnailFor, isFresh } = useWidgetThumbnails()
 
 interface WidgetInstance {
   dashboardId: string
@@ -56,6 +56,11 @@ function groupThumbnail(g: WidgetGroup): string | undefined {
   return undefined
 }
 
+/** True while any instance of the group just had its preview (re)captured. */
+function groupFresh(g: WidgetGroup): boolean {
+  return g.instances.some((i) => isFresh(i.widgetId))
+}
+
 /** Cycle the locate target to the next screen the widget is on. */
 function locateGroup(g: WidgetGroup) {
   const current = g.instances.findIndex((i) => i.dashboardId === activeId.value)
@@ -97,6 +102,7 @@ function createWidget() {
       :subtitle="groupScreens(g)"
       preview
       :thumbnail="groupThumbnail(g)"
+      :fresh="groupFresh(g)"
       @rename="renameGroup(g, $event)"
       @dragstart="startDrag($event, 'open', g.instances[0]!.widgetId, g.title)"
       @dragend="endLibraryDrag"

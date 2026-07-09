@@ -8,6 +8,7 @@ import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
+import { getWidgetRecord } from '~/widgets/db'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
@@ -42,8 +43,10 @@ const emit = defineEmits<{
 const view = useWidgetView()
 const viewMode = computed(() => view.get(props.widget.id))
 
-const { saveWidgetToLibrary } = useWidgetLibrary()
+const { saveWidgetToLibrary, libraryOpen } = useWidgetLibrary()
 const thumbnails = useWidgetThumbnails()
+// The ghost fly (widget → Library toggle) after the first version renders.
+const widgetFly = useWidgetFly()
 
 // The active generated code lives in IndexedDB (keyed by widget id).
 const code = useWidgetCode()
@@ -114,9 +117,29 @@ async function refreshLibraryAndPreview() {
     const entry = await saveWidgetToLibrary(props.widget.id, props.widget.title)
     const thumb = await thumbnails.captureThumbnailFor(props.widget.id)
     if (thumb && entry) await thumbnails.setThumbnail(entry.id, thumb)
+    const flew = await maybeFlyToLibrary(thumb)
+    // A re-generated thumbnail (no first-render fly) still pulses the closed Library
+    // toggle so the update is noticeable without opening the panel. When the panel is
+    // open the library/on-canvas row pulses instead (useWidgetThumbnails.isFresh).
+    if (thumb && !flew && !libraryOpen.value) widgetFly.pulseTarget()
   } finally {
     capturingPreview = false
   }
+}
+
+// Ghost fly: on the widget's FIRST rendered version, toss its thumbnail from the
+// canvas box into the Library toggle so the user sees where it was filed. Once per
+// widget per session; a no-op when the library is already open, on reduced-motion,
+// or when this isn't the first version (later versions just refresh the thumbnail).
+// Returns whether a fly was actually scheduled.
+async function maybeFlyToLibrary(thumb: string | null): Promise<boolean> {
+  if (widgetFly.hasFlown(props.widget.id)) return false
+  const rec = await getWidgetRecord(props.widget.id)
+  const isFirstVersion = !!rec && rec.versions.length === 1
+  // Mark done either way so we never re-check or fly on a later version.
+  widgetFly.markFlown(props.widget.id)
+  if (!isFirstVersion || !thumb || libraryOpen.value) return false
+  return widgetFly.flyToLibrary({ widgetId: props.widget.id, dataUrl: thumb })
 }
 
 // After generating or restoring a version, show the result in UI mode.

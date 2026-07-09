@@ -11,6 +11,9 @@ import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
+// Pulses the Library toggle when a widget's thumbnail lands in it (ghost fly / a
+// re-generated preview while the panel is closed).
+const { landing: libraryLanding } = useWidgetFly()
 const { botsOpen } = useBotsPanel()
 const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
@@ -189,7 +192,7 @@ onBeforeUnmount(() => {
   >
     <!-- Merged: one trigger (active dot when any panel is open) + popover. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
-      <div class="relative">
+      <div class="relative" data-panel-toggle="panels" :class="libraryLanding ? 'panel-toggle-pulse' : ''">
         <UButton
           icon="i-lucide-panel-right"
           color="neutral"
@@ -269,7 +272,11 @@ onBeforeUnmount(() => {
         </UPopover>
 
         <UTooltip v-else :text="p.label" :kbds="p.kbds">
-          <div class="relative">
+          <div
+            class="relative"
+            :data-panel-toggle="p.id"
+            :class="p.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''"
+          >
             <UButton
               :icon="p.icon"
               color="neutral"
@@ -343,3 +350,30 @@ onBeforeUnmount(() => {
     />
   </div>
 </template>
+
+<style scoped>
+/* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a
+   re-generated preview while the panel is closed), so the update is noticeable. */
+.panel-toggle-pulse {
+  border-radius: 0.5rem;
+  animation: panel-toggle-pulse 1.3s ease-out 2;
+}
+
+@keyframes panel-toggle-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 60%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-toggle-pulse {
+    animation: none;
+  }
+}
+</style>

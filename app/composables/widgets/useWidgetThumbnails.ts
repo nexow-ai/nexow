@@ -63,10 +63,36 @@ function downscale(dataUrl: string, maxEdge = THUMB_MAX_EDGE): Promise<string> {
   })
 }
 
+// How long a just-updated preview stays "fresh" (pulses in the panel rows).
+const FRESH_MS = 2600
+
 export function useWidgetThumbnails() {
   // Reactive mirror of the persisted previews, keyed by id (widget or entry).
   const thumbnails = useState<Record<string, string>>('nexow-widget-thumbnails', () => ({}))
+  // Ids whose preview was (re)captured very recently, so the library / on-canvas
+  // rows can pulse — making a new version's thumbnail update perceptible. Keyed by
+  // the same id space as `thumbnails` (widget id or library-entry id).
+  const freshThumbnails = useState<Record<string, number>>('nexow-fresh-thumbnails', () => ({}))
   const capture = useWidgetCapture()
+
+  /** Flag an id as freshly-updated for FRESH_MS, then auto-clear it (unless it was
+   *  re-marked in the meantime). Drives the row pulse. */
+  function markFresh(id: string) {
+    if (!import.meta.client) return
+    const stamp = Date.now()
+    freshThumbnails.value = { ...freshThumbnails.value, [id]: stamp }
+    window.setTimeout(() => {
+      if (freshThumbnails.value[id] !== stamp) return
+      const next = { ...freshThumbnails.value }
+      delete next[id]
+      freshThumbnails.value = next
+    }, FRESH_MS)
+  }
+
+  /** True while an id's preview counts as freshly-updated (for the pulse). */
+  function isFresh(id: string): boolean {
+    return !!freshThumbnails.value[id]
+  }
 
   async function loadThumbnails() {
     if (!import.meta.client) return
@@ -84,6 +110,7 @@ export function useWidgetThumbnails() {
     if (!import.meta.client) return
     await saveThumbnail(id, dataUrl)
     thumbnails.value = { ...thumbnails.value, [id]: dataUrl }
+    markFresh(id)
   }
 
   /** Copy a preview from one id to another (deploy / archive), updating state. */
@@ -91,7 +118,10 @@ export function useWidgetThumbnails() {
     if (!import.meta.client) return
     await copyThumbnail(fromId, toId)
     const src = await getThumbnail(toId)
-    if (src) thumbnails.value = { ...thumbnails.value, [toId]: src.dataUrl }
+    if (src) {
+      thumbnails.value = { ...thumbnails.value, [toId]: src.dataUrl }
+      markFresh(toId)
+    }
   }
 
   async function removeThumbnail(id: string) {
@@ -158,6 +188,7 @@ export function useWidgetThumbnails() {
     thumbnails,
     loadThumbnails,
     thumbnailFor,
+    isFresh,
     setThumbnail,
     copyThumbnailTo,
     removeThumbnail,
