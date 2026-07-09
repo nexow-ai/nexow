@@ -25,18 +25,28 @@ export default defineNuxtPlugin(() => {
     if (wasOpen && !isOpen) accounts.cancelAddIfAborted()
   })
 
+  // Keep the switcher @username in sync after the claim-username gate.
+  watch(() => profile.value?.username, (username, prev) => {
+    if (username && username !== prev && user.value) {
+      void accounts.refreshActiveProfile(user.value, profile.value)
+    }
+  })
+
   watch(
     user,
     (u, prev) => {
-      if (u && !prev) {
-        // Signed in (fresh login, OAuth/email callback, or restored session).
+      const uid = userId(u)
+      const prevUid = userId(prev ?? null)
+      // Fresh sign-in, restored session, OR a session swap (e.g. "add account"
+      // while already signed in — Supabase goes straight from user A to B, never
+      // through null, so `u && !prev` alone would miss it).
+      const signedIn = !!u && (!prevUid || uid !== prevUid)
+
+      if (signedIn) {
         void loadProfile().then(async () => {
           const reloading = await accounts.onSignedIn(u, profile.value)
           accounts.clearOverlay()
 
-          // Gate: an account with no @handle yet (e.g. a Google sign-up, which
-          // never runs the sign-up form) must claim one before continuing. Skip
-          // during password recovery — that flow owns the modal.
           if (!wantsReset && profile.value && !profile.value.username) {
             openAuth('claim-username')
           }
@@ -51,7 +61,6 @@ export default defineNuxtPlugin(() => {
           cleanUrl()
         }
       } else if (!u && prev) {
-        // Signed out.
         if (accounts.isAdding()) accounts.cancelAddIfAborted()
         sync.onSignOut()
       }
@@ -79,4 +88,8 @@ function cleanUrl() {
   url.searchParams.delete('mode')
   url.searchParams.delete('code')
   window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+}
+
+function userId(u: { sub?: string; id?: string } | null | undefined): string | null {
+  return u?.sub ?? u?.id ?? null
 }

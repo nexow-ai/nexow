@@ -7,9 +7,20 @@
 // run before `app.mount()`, so we relocate the splash to <body> first (making it a
 // sibling of #__nuxt that survives the mount), then hand off to the template script's
 // finish sequence once the app has actually rendered underneath.
+//
+// Account switches set `nexow-accounts-switching` in sessionStorage; the template
+// script replaces the splash with #nexow-account-switch-boot instead. Nothing to
+// drive here — SwitchOverlay removes the boot node once Vue is up.
 import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 
 export default defineNuxtPlugin((nuxtApp) => {
+  const accountSwitchBoot = document.getElementById('nexow-account-switch-boot')
+  if (accountSwitchBoot) {
+    // Pre-mount relocate — same reason as the boot splash (Vue wipes #__nuxt).
+    document.body.appendChild(accountSwitchBoot)
+    return
+  }
+
   const splash = document.getElementById('nexow-splash')
   if (!splash) return
 

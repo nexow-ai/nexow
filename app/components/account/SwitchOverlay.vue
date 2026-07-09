@@ -2,10 +2,21 @@
 // Full-screen branded overlay shown while switching accounts (or finishing an
 // add-account reload). Driven by useAccounts().switching — the label survives
 // the reload via sessionStorage so the transition feels continuous.
+//
+// On reload, spa-loading-template.html paints a matching lightweight boot
+// overlay (#nexow-account-switch-boot) instead of the full Nexow splash; we
+// remove that node once Vue has mounted this component.
 const { t } = useI18n()
 const { switching } = useAccounts()
 
 const label = computed(() => switching.value)
+
+onMounted(() => {
+  // Hand off from the inline boot overlay painted by spa-loading-template.html.
+  requestAnimationFrame(() => {
+    document.getElementById('nexow-account-switch-boot')?.remove()
+  })
+})
 </script>
 
 <template>
@@ -13,7 +24,7 @@ const label = computed(() => switching.value)
     <Transition name="account-switch">
       <div
         v-if="label"
-        class="pointer-events-auto fixed inset-0 z-[200] flex flex-col items-center justify-center gap-4 bg-default/90 backdrop-blur-md"
+        class="pointer-events-auto fixed inset-0 z-[2147483000] flex flex-col items-center justify-center gap-4 bg-default/90 backdrop-blur-md"
         role="status"
         aria-live="polite"
         aria-busy="true"

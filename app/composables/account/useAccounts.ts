@@ -46,6 +46,7 @@ interface AuthClaims {
 
 /** Optional profile fields used to enrich a registry row for the switcher. */
 interface ProfileMeta {
+  id?: string
   username?: string | null
   display_name?: string | null
   avatar_url?: string | null
@@ -92,16 +93,17 @@ function clearIntent() {
 }
 
 /** The user id that was active when an "add account" flow started ('' if the
- *  device was signed out). Absent when no add is in progress. */
+ *  device was signed out). Stored in localStorage (not sessionStorage) so an
+ *  email-confirmation link opened in another tab can still finish the add flow. */
 function readAdding(): string | null {
   if (!import.meta.client) return null
-  return sessionStorage.getItem(ADDING_KEY)
+  return localStorage.getItem(ADDING_KEY)
 }
 function setAdding(startUid: string) {
-  if (import.meta.client) sessionStorage.setItem(ADDING_KEY, startUid)
+  if (import.meta.client) localStorage.setItem(ADDING_KEY, startUid)
 }
 function clearAdding() {
-  if (import.meta.client) sessionStorage.removeItem(ADDING_KEY)
+  if (import.meta.client) localStorage.removeItem(ADDING_KEY)
 }
 
 function setOverlay(label: string | null) {
@@ -302,6 +304,10 @@ async function beginAddAccount(): Promise<void> {
   if (active) {
     await settle()
     await snapshotCurrent(active)
+    // Keep the departing account in the switcher with fresh metadata (snapshot
+    // alone only saves workspace + session tokens).
+    const auth = useAuth()
+    await registerActive(useSupabaseUser().value as AuthClaims, auth.profile.value)
   }
   setAdding(active ?? '')
   useAuthModal().openAuth('email')
@@ -390,6 +396,16 @@ async function onSignedIn(user: AuthClaims | null, profile?: ProfileMeta | null)
   return false
 }
 
+/** Refresh the active account's switcher row when profile metadata changes
+ *  (e.g. after claiming a @username post-sign-up). */
+async function refreshActiveProfile(user: AuthClaims | null, profile?: ProfileMeta | null): Promise<void> {
+  if (!import.meta.client || !user || !profile) return
+  const id = claimsId(user)
+  if (!id || id !== currentUserId()) return
+  if (profile.id && profile.id !== id) return
+  await registerActive(user, profile)
+}
+
 /**
  * Apply a pending switch/add intent EARLY in boot, before the auth plugin runs
  * cloud reconcile. Restores the target account's workspace snapshot (switch) or
@@ -446,6 +462,7 @@ export function useAccounts() {
     registerActive,
     finishAdd,
     onSignedIn,
+    refreshActiveProfile,
     isAdding,
     cancelAddIfAborted,
     restorePending,

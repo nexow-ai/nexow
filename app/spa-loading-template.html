@@ -227,6 +227,59 @@
 </style>
 <script>
   (() => {
+    const ACCOUNT_SWITCH_KEY = 'nexow-accounts-switching'
+
+    const escapeHtml = (value) => String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+
+    const readLocale = () => {
+      const cookie = document.cookie.match(/(?:^|;\s*)nexow-locale=([^;]+)/)
+      if (cookie?.[1]) return decodeURIComponent(cookie[1])
+      try {
+        const saved = localStorage.getItem('nexow-locale')
+        if (saved) return saved
+      } catch { /* ignore */ }
+      return navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en'
+    }
+
+    let switchLabel = null
+    try { switchLabel = sessionStorage.getItem(ACCOUNT_SWITCH_KEY) } catch {}
+    if (switchLabel) {
+      // Account switch reload — skip the full boot splash (ring, progress %, dot
+      // field). Show a lightweight overlay until Vue's SwitchOverlay mounts.
+      const boot = document.getElementById('nexow-splash')
+      if (boot) {
+        const dark = document.documentElement.classList.contains('dark')
+        const locale = readLocale() === 'es' ? 'es' : 'en'
+        const safe = escapeHtml(switchLabel)
+        const text = locale === 'es' ? `Cambiando a ${safe}…` : `Switching to ${safe}…`
+        boot.id = 'nexow-account-switch-boot'
+        boot.replaceChildren()
+        boot.removeAttribute('class')
+        boot.setAttribute('role', 'status')
+        boot.setAttribute('aria-live', 'polite')
+        boot.setAttribute('aria-busy', 'true')
+        boot.style.cssText = [
+          'position:fixed', 'inset:0', 'z-index:2147483000',
+          'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center', 'gap:16px',
+          `background:${dark ? 'rgba(24,24,27,0.92)' : 'rgba(255,255,255,0.92)'}`,
+          'backdrop-filter:blur(12px)', '-webkit-backdrop-filter:blur(12px)'
+        ].join(';')
+        const icon = document.createElement('div')
+        icon.setAttribute('aria-hidden', 'true')
+        icon.style.cssText = 'width:56px;height:56px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:rgba(16,185,129,0.15)'
+        icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#10b981"><path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="12" r="10"/></svg>'
+        const msg = document.createElement('p')
+        msg.style.cssText = `margin:0;font:500 14px/1.4 ui-sans-serif,system-ui,sans-serif;color:${dark ? 'rgba(255,255,255,0.9)' : 'rgba(24,24,27,0.9)'}`
+        msg.textContent = text
+        boot.append(icon, msg)
+      }
+      return
+    }
+
     const splash = document.getElementById('nexow-splash')
     const percent = splash?.querySelector('.nexow-splash__percent')
     const ring = splash?.querySelector('.nexow-splash__ring-fill')

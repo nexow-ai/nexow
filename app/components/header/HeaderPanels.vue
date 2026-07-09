@@ -240,28 +240,27 @@ onBeforeUnmount(() => {
         <UPopover
           v-if="p.id === 'account' && auth.isAuthenticated.value && accounts.hasOtherAccounts.value"
           v-model:open="accountSwitchOpen"
+          mode="hover"
+          enable-touch
+          :open-delay="200"
+          :close-delay="200"
           :content="{ side: 'bottom', align: 'end' }"
         >
-          <UTooltip :text="p.label" :kbds="p.kbds">
-            <div
-              class="relative"
-              @contextmenu.capture.prevent.stop="accountSwitchOpen = !accountSwitchOpen"
-            >
-              <UButton
-                :icon="p.icon"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                square
-                :aria-label="p.label"
-                :class="p.isOpen() || accountSwitchOpen ? 'bg-elevated' : ''"
-                @click="p.toggle()"
-              />
-              <span
-                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
-              />
-            </div>
-          </UTooltip>
+          <div class="relative">
+            <UButton
+              :icon="p.icon"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              :aria-label="p.label"
+              :class="p.isOpen() || accountSwitchOpen ? 'bg-elevated' : ''"
+              @click="p.toggle()"
+            />
+            <span
+              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+            />
+          </div>
           <template #content>
             <div class="w-56 p-2">
               <AccountSwitcher />
