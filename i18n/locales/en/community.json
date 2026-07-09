@@ -6,6 +6,7 @@
     "tabs": {
       "discover": "Discover",
       "following": "Following",
+      "contacts": "Contacts",
       "people": "People",
       "marketplace": "Marketplace"
     },
@@ -72,6 +73,7 @@
       "unlike": "Unlike",
       "follow": "Follow",
       "following": "Following",
+      "unfollow": "Unfollow",
       "likeFailed": "Could not update like.",
       "followFailed": "Could not update follow."
     },
@@ -95,6 +97,34 @@
       "hint": "Search for people to follow.",
       "empty": "No people found.",
       "followFailed": "Could not update follow."
+    },
+    "contacts": {
+      "tabs": {
+        "contacts": "Contacts",
+        "followers": "Followers",
+        "following": "Following"
+      },
+      "emptyContacts": "No contacts yet. When you and someone follow each other, they become a contact you can chat with.",
+      "emptyFollowers": "No followers yet.",
+      "emptyFollowing": "You're not following anyone yet.",
+      "emptyBlocked": "You haven't blocked anyone.",
+      "remove": "Remove contact",
+      "block": "Block",
+      "unblock": "Unblock",
+      "blocked": "Blocked",
+      "moreActions": "More actions for {name}",
+      "actionFailed": "Something went wrong. Please try again."
+    },
+    "messages": {
+      "placeholder": "Write a message…",
+      "send": "Send",
+      "open": "Open chat",
+      "back": "Back to contacts",
+      "empty": "No messages yet. Say hello!",
+      "sendFailed": "Could not send your message.",
+      "unavailable": "Direct messages unavailable",
+      "needsMutual": "You can message {name} once they follow you back.",
+      "needsMutualShort": "They need to follow you back to chat."
     },
     "notifications": {
       "title": "Notifications",

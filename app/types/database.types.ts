@@ -686,6 +686,102 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_contacts: {
+        Row: {
+          profile_a: string
+          profile_b: string
+          created_at: string
+        }
+        Insert: {
+          profile_a: string
+          profile_b: string
+          created_at?: string
+        }
+        Update: {
+          profile_a?: string
+          profile_b?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      profile_blocks: {
+        Row: {
+          blocker_id: string
+          blocked_id: string
+          created_at: string
+        }
+        Insert: {
+          blocker_id: string
+          blocked_id: string
+          created_at?: string
+        }
+        Update: {
+          blocker_id?: string
+          blocked_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      dm_conversations: {
+        Row: {
+          id: string
+          profile_a: string
+          profile_b: string
+          last_message_at: string | null
+          last_message_body: string | null
+          last_message_sender_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          profile_a: string
+          profile_b: string
+          last_message_at?: string | null
+          last_message_body?: string | null
+          last_message_sender_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          profile_a?: string
+          profile_b?: string
+          last_message_at?: string | null
+          last_message_body?: string | null
+          last_message_sender_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      dm_messages: {
+        Row: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          read_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          read_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          conversation_id?: string
+          sender_id?: string
+          recipient_id?: string
+          body?: string
+          read_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -808,6 +904,22 @@ export interface Database {
       release_stale_holds: {
         Args: { p_now?: string }
         Returns: number
+      }
+      can_dm: {
+        Args: { p_sender: string; p_recipient: string }
+        Returns: boolean
+      }
+      send_direct_message: {
+        Args: { p_recipient: string; p_body: string }
+        Returns: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          read_at: string | null
+          created_at: string
+        }
       }
     }
     Enums: {
