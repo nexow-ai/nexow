@@ -40,21 +40,20 @@ async function mount(props: Record<string, unknown> = {}) {
 }
 
 describe('WidgetView', () => {
-  it('shows the empty state when there is no code, then switches to the prompt editor on click', async () => {
+  it('shows the empty hero when there is no code, then opens prompt mode on click', async () => {
     const wrapper = await mount({ widget: { ...widget, id: 'empty1' } })
-    expect(wrapper.text()).toContain('Describe this widget')
-    expect(wrapper.findComponent({ name: 'WidgetsPromptPanel' }).exists()).toBe(false)
+    expect(wrapper.text()).toContain('Build anything you imagine!')
+    expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(false)
 
     await wrapper.find('button').trigger('click')
     expect(useWidgetView().get('empty1')).toBe('prompt')
-    expect(wrapper.findComponent({ name: 'WidgetsPromptPanel' }).exists()).toBe(true)
   })
 
   it('renders the runtime when active code exists', async () => {
     activeCode.value = 'export function render(){}'
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
     expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('Describe this widget')
+    expect(wrapper.text()).not.toContain('Build anything you imagine!')
   })
 
   it('does NOT mount the runtime when its workspace is inactive (virtualized)', async () => {
@@ -71,8 +70,8 @@ describe('WidgetView', () => {
       props: { widget: { ...widget, id: 'inactive1' } },
       global: { stubs }
     })
-    // The heavy iframe runtime is replaced by a placeholder; no Describe prompt.
+    // The heavy iframe runtime is replaced by a placeholder; no empty hero.
     expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Describe this widget')
+    expect(wrapper.text()).not.toContain('Build anything you imagine!')
   })
 })

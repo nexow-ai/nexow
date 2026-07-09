@@ -40,6 +40,18 @@ export interface Bounds {
 // the live canvas when a widget is created.
 export const DEFAULT_PX = { w: 280, h: 200 }
 export const MIN_PX = { w: 140, h: 100 }
+/** First widget on an empty screen — large, centered hero placement. */
+export const HERO_PX = { w: 520, h: 360 }
+
+/** Centered hero geometry for the lone widget on an empty canvas. */
+export function heroGeometry(b: Bounds): FracGeom {
+  const margin = 24
+  const w = Math.max(MIN_PX.w, Math.min(HERO_PX.w, b.w - margin * 2))
+  const h = Math.max(MIN_PX.h, Math.min(HERO_PX.h, b.h - margin * 2))
+  const x = (b.w - w) / 2
+  const y = (b.h - h) / 2
+  return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }
+}
 
 // How many pixels adjacent boxes overlap so their 1px borders merge into a single
 // seamless seam instead of reading as a doubled 2px divider. Shared by the drag
@@ -86,6 +98,8 @@ export function findFreeSlot(rects: Rect[], size: { w: number; h: number }, boun
  * geometry and, in the split case, shrinks the largest widget in place.
  */
 export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
+  if (!widgets.length) return heroGeometry(b)
+
   const rects = toPxRects(widgets, b)
   let size = { ...DEFAULT_PX }
   let slot = findFreeSlot(rects, size, b)
@@ -94,8 +108,6 @@ export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
     slot = findFreeSlot(rects, size, b)
   }
   if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
-
-  if (!widgets.length) return { fx: 0.04, fy: 0.06, fw: DEFAULT_PX.w / b.w, fh: DEFAULT_PX.h / b.h }
 
   let largest = widgets[0]!
   for (const w of widgets) if (w.fw * w.fh > largest.fw * largest.fh) largest = w

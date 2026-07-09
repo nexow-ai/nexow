@@ -57,6 +57,9 @@
     "close": "Close",
     "unlock": "Unlock",
     "locked": "Locked",
+    "emptyHeroTitle": "Build anything you imagine!",
+    "emptyHeroSubtitle": "Describe what you want to see — charts, dashboards, tools — and we'll build the first version for you.",
+    "emptyHeroCta": "Click to describe your widget",
     "describeThisWidget": "Describe this widget",
     "iframeTitle": "widget",
     "connections": {

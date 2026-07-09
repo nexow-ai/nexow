@@ -149,11 +149,12 @@ describe('dropGeometry', () => {
 describe('nextSlotGeometry', () => {
   const bounds = { w: 1000, h: 800 }
 
-  it('places a default-sized widget in the first free slot', () => {
+  it('places a hero-sized centered widget on an empty board', () => {
     const g = nextSlotGeometry([], bounds)
-    expect(g.fx * bounds.w).toBeCloseTo(24)
-    expect(g.fw * bounds.w).toBeCloseTo(DEFAULT_PX.w)
-    expect(g.fh * bounds.h).toBeCloseTo(DEFAULT_PX.h)
+    expect(g.fw * bounds.w).toBeCloseTo(520)
+    expect(g.fh * bounds.h).toBeCloseTo(360)
+    expect(g.fx * bounds.w + (g.fw * bounds.w) / 2).toBeCloseTo(bounds.w / 2)
+    expect(g.fy * bounds.h + (g.fh * bounds.h) / 2).toBeCloseTo(bounds.h / 2)
   })
 
   it('splits the largest widget in half horizontally when the board is full', () => {

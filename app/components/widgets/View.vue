@@ -161,6 +161,7 @@ watch(
   <div class="relative min-h-0 flex-1">
     <WidgetsPromptPanel
       v-if="viewMode === 'prompt' && !isLocked"
+      class="widget-body-panel"
       :widget-id="widget.id"
       :widget-title="widget.title"
       :logs="logs"
@@ -174,6 +175,7 @@ watch(
     />
     <WidgetsRuntime
       v-else-if="activeCode && widgetsActive"
+      class="widget-body-panel"
       :code="activeCode"
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
@@ -195,11 +197,34 @@ watch(
     <button
       v-else
       :disabled="isLocked"
-      class="flex h-full w-full flex-col items-center justify-center gap-2 select-none text-xs text-dimmed transition-colors enabled:hover:text-muted disabled:cursor-default"
+      class="group/empty widget-body-panel flex h-full w-full flex-col items-stretch justify-center overflow-hidden border-0 bg-transparent p-0 text-left transition-colors enabled:cursor-pointer disabled:cursor-default"
+      :aria-label="isLocked ? $t('widget.locked') : $t('widget.emptyHeroCta')"
       @click="view.set(widget.id, 'prompt')"
     >
-      <UIcon name="i-lucide-wand-sparkles" class="size-5" />
-      <span>{{ isLocked ? $t('widget.locked') : $t('widget.describeThisWidget') }}</span>
+      <WidgetsEmptyHero :disabled="isLocked" />
     </button>
   </div>
 </template>
+
+<style scoped>
+.widget-body-panel {
+  animation: widget-body-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes widget-body-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-body-panel {
+    animation: none;
+  }
+}
+</style>

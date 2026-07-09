@@ -57,6 +57,9 @@
     "close": "Cerrar",
     "unlock": "Desbloquear",
     "locked": "Bloqueado",
+    "emptyHeroTitle": "¡Construye lo que imagines!",
+    "emptyHeroSubtitle": "Describe lo que quieres ver — gráficos, paneles, herramientas — y crearemos la primera versión por ti.",
+    "emptyHeroCta": "Haz clic para describir tu widget",
     "describeThisWidget": "Describe este widget",
     "iframeTitle": "widget",
     "connections": {
