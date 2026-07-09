@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { WidgetVersion } from '~/widgets/db'
+import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 
 // Code tab body: View/Edit toggle, the read-only CodeBlock view, the CodeMirror
 // editor, and the save actions. Markup moved verbatim from WidgetPromptPanel.vue.
@@ -32,6 +33,19 @@ const modeItems = computed(() => [
 // toggle and drop straight into the editor.
 const editOnly = computed(() => !props.activeVersion)
 const showEditor = computed(() => editOnly.value || props.codeMode === 'edit')
+
+// Seed the editor with a starter skeleton the first time a brand-new (code-less)
+// widget's Edit view opens, so hand-writing a widget begins from a working render()
+// + a quick tour of `ctx` instead of a blank page. Never overwrites real code or an
+// in-progress draft, and seeds at most once per mount.
+let seeded = false
+function maybeSeedTemplate() {
+  if (seeded || props.activeVersion || props.modelValue.trim() || !showEditor.value) return
+  seeded = true
+  emit('update:modelValue', WIDGET_STARTER_TEMPLATE)
+}
+onMounted(maybeSeedTemplate)
+watch(showEditor, maybeSeedTemplate)
 </script>
 
 <template>

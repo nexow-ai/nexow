@@ -4,8 +4,11 @@ import {
   parseAssistantOptions,
   connectedSummary,
   buildChatTurn,
+  lintWidgetCode,
+  hasNamedExport,
   WIDGET_CHAT_SYSTEM,
   WIDGET_CONTRACT_PROMPT,
+  WIDGET_STARTER_TEMPLATE,
   type GenProvider
 } from '~/codegen/widgetPrompt'
 
@@ -73,6 +76,14 @@ describe('buildChatTurn', () => {
     })
     expect(turn).toContain('Connected data connections')
     expect(turn).toContain('New request:\na BTC candlestick chart')
+  })
+})
+
+describe('WIDGET_STARTER_TEMPLATE', () => {
+  it('is a valid, lint-clean render() module (renders as-is if saved)', () => {
+    expect(hasNamedExport(WIDGET_STARTER_TEMPLATE, 'render')).toBe(true)
+    // No render export gap, no syntax error, no unknown-provider reference.
+    expect(lintWidgetCode(WIDGET_STARTER_TEMPLATE, [])).toEqual([])
   })
 })
 

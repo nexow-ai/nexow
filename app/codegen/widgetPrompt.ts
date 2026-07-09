@@ -173,6 +173,38 @@ export interface GenProvider {
   brief?: string
 }
 
+/** Starter skeleton seeded into the manual Code editor for a brand-new (code-less)
+ *  widget, so hand-writing a widget begins from a working `render()` + a quick tour
+ *  of the `ctx` surface instead of a blank page. Kept minimal and lint-clean (it
+ *  exports render, parses, and targets no provider), so it renders as-is if saved. */
+export const WIDGET_STARTER_TEMPLATE = `export async function render(ctx) {
+  // Your widget runs in a sandboxed iframe — no bundler, no framework. \`ctx\` is the
+  // ONLY capability surface. A few of the most useful bits:
+  //
+  //   ctx.mount   the element to render into (already sized — fill it, stay responsive)
+  //   ctx.theme   { dark, colors: { background, text, grid, up, down, accent } }
+  //   ctx.data.history({ symbol, interval, limit, provider })  -> Promise<Candle[]>
+  //   ctx.data.subscribe({ symbol, interval, provider }, candle => {}) -> unsubscribe()
+  //   ctx.data.account({ provider }) / ctx.data.positions({ provider })  // connected broker
+  //   ctx.setState(patch) / ctx.state   // persist small runtime selections across reloads
+  //   ctx.onCleanup(fn)  // teardown: remove listeners, dispose charts, clear timers
+  //
+  // You MAY import ESM libraries from a CDN with a full URL, e.g.
+  //   const { createChart } = await import('https://esm.sh/lightweight-charts@4')
+  //
+  // Handle the empty/error case gracefully, and do all work inside render().
+
+  ctx.mount.style.cssText =
+    'display:flex;align-items:center;justify-content:center;height:100%;' +
+    'font:14px system-ui,sans-serif;color:' + ctx.theme.colors.text
+  ctx.mount.textContent = 'Hello from your widget 👋'
+
+  ctx.onCleanup(() => {
+    // Clean up subscriptions, charts and timers here.
+  })
+}
+`
+
 export interface SimpleWebEmbedRequest {
   url: string
   title: string
