@@ -12,6 +12,7 @@
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
 import { runWidgetToolLoop, type ToolDef } from '~/codegen/widgetToolLoop'
+import type { ActivityLoopPhase } from '~/codegen/activity'
 import { cachedSystem, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
@@ -44,6 +45,13 @@ export interface StreamOptions {
   body: unknown
   /** Called with the full accumulated text each time more arrives. */
   onText: (full: string) => void
+  /** Live activity, so the UI shows what the model is doing instead of a blank
+   *  pause. Wired identically in both modes: direct SDK events (private) or decoded
+   *  from the platform stream's activity records (see codegen/activity.ts). */
+  onThinking?: (delta: string) => void
+  onPhase?: (phase: ActivityLoopPhase) => void
+  onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
+  onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
   /** Token-usage deltas as they become known: per turn in the private tool loop,
    *  once per single-turn request, once (the run's total) per platform stream.
    *  Callers accumulate with addUsage(). */
@@ -91,11 +99,16 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
           turnBuf += delta
           opts.onText(turnBuf)
         },
+        onThinking: opts.onThinking,
+        onPhase: opts.onPhase,
+        onToolStart: opts.onToolStart,
+        onToolEnd: opts.onToolEnd,
         onUsage: opts.onUsage
       })
     }
 
     let buffer = ''
+    let sawText = false
     const thinking = normalizeThinking(opts.thinking)
     const stream = client.messages.stream({
       model: opts.model,
@@ -104,7 +117,12 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       system: cachedSystem(opts.system),
       messages: [{ role: 'user', content: opts.userContent }]
     }, opts.signal ? { signal: opts.signal } : undefined)
+    stream.on('thinking', (delta) => {
+      opts.onPhase?.('thinking')
+      opts.onThinking?.(delta)
+    })
     stream.on('text', (delta) => {
+      if (!sawText) { sawText = true; opts.onPhase?.('writing') }
       buffer += delta
       opts.onText(buffer)
     })
