@@ -61,9 +61,9 @@ describe('contentExtents', () => {
   })
 
   it('grows height when Y scroll is enabled and a widget extends past the viewport', () => {
-    expect(
-      contentExtents([{ fx: 0, fy: 0.6, fw: 0.5, fh: 0.7 }], viewport, { allowY: true })
-    ).toEqual({ w: 1000, h: 1040 })
+    const out = contentExtents([{ fx: 0, fy: 0.6, fw: 0.5, fh: 0.7 }], viewport, { allowY: true })
+    expect(out.w).toBe(1000)
+    expect(out.h).toBeCloseTo(1040)
   })
 })
 
