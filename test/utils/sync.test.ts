@@ -30,6 +30,10 @@ function mockClient(opts: {
   uploadError?: string
   rpc?: (fn: string, args: unknown) => { data: unknown; error: unknown }
   download?: (path: string) => { data: { text: () => Promise<string> } | null; error: unknown }
+  /** The `user_sync.storage_path` the conflict-cleanup guard reads. `undefined` → no row. */
+  liveStoragePath?: string | null
+  /** Force the metadata read to throw (offline / RLS), exercising the safe-keep path. */
+  metaReadThrows?: boolean
 }) {
   const removed: string[] = []
   const uploaded: string[] = []
@@ -48,6 +52,17 @@ function mockClient(opts: {
           opts.download ? opts.download(path) : { data: null, error: { message: 'not found' } }
       })
     },
+    // removeUploadIfOrphan reads user_sync via from().select().eq().maybeSingle().
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => {
+            if (opts.metaReadThrows) throw new Error('offline')
+            return { data: opts.liveStoragePath === undefined ? null : { storage_path: opts.liveStoragePath }, error: null }
+          }
+        })
+      })
+    }),
     rpc: async (fn: string, args: unknown) => (opts.rpc ? opts.rpc(fn, args) : { data: null, error: null })
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -109,12 +124,30 @@ describe('pushSnapshot', () => {
     expect(removed).toContain('u/4.json')
   })
 
-  it('treats a NULL rpc result as a conflict and cleans up the uploaded object', async () => {
-    const { client, removed, uploaded } = mockClient({ rpc: () => ({ data: null, error: null }) })
+  it('treats a NULL rpc result as a conflict and cleans up a genuinely orphaned upload', async () => {
+    // Server jumped ahead (points elsewhere) → our upload is a true orphan → remove it.
+    const { client, removed, uploaded } = mockClient({ rpc: () => ({ data: null, error: null }), liveStoragePath: 'u/3.json' })
     const res = await pushSnapshot({ client, expectedRevision: 0, ...base })
     expect(res).toEqual({ ok: false, conflict: true })
     expect(uploaded).toContain('u/1.json')
     expect(removed).toContain('u/1.json')
+  })
+
+  it('does NOT delete the uploaded object when a same-revision peer committed that exact path', async () => {
+    // The CAS winner's live snapshot lives at OUR path (both computed u/1.json). Deleting
+    // it would dangle user_sync.storage_path → the recurring "Object not found".
+    const { client, removed } = mockClient({ rpc: () => ({ data: null, error: null }), liveStoragePath: 'u/1.json' })
+    const res = await pushSnapshot({ client, expectedRevision: 0, ...base })
+    expect(res).toEqual({ ok: false, conflict: true })
+    expect(removed).not.toContain('u/1.json')
+  })
+
+  it('keeps the uploaded object when the ownership check cannot be made', async () => {
+    // Can't confirm whether a peer owns the path (offline/RLS) → err safe and keep it.
+    const { client, removed } = mockClient({ rpc: () => ({ data: null, error: null }), metaReadThrows: true })
+    const res = await pushSnapshot({ client, expectedRevision: 0, ...base })
+    expect(res).toEqual({ ok: false, conflict: true })
+    expect(removed).not.toContain('u/1.json')
   })
 
   it('fails without calling the CAS when the upload errors', async () => {

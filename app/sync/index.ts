@@ -163,8 +163,12 @@ export async function pushSnapshot(opts: {
   // sync_push returns the new revision, or NULL on a CAS miss (conflict).
   const revision = typeof data === 'number' ? data : Array.isArray(data) ? Number(data[0]) : null
   if (error || revision == null || Number.isNaN(revision)) {
-    // Best-effort: drop the object we optimistically uploaded.
-    void opts.client.storage.from(BUCKET).remove([path])
+    // Clean up the object we optimistically uploaded — but NEVER when a concurrent winner
+    // committed this exact path. Two devices at the same `expectedRevision` compute the
+    // SAME `<uid>/<rev>.json`, so a naive delete here removes the LIVE snapshot the winner
+    // just committed, leaving `user_sync.storage_path` dangling — which surfaces as the
+    // recurring "Object not found" on every subsequent pull/merge.
+    await removeUploadIfOrphan(opts.client, opts.userId, path)
     return { ok: false, conflict: !error, error: error?.message }
   }
 
@@ -173,6 +177,31 @@ export async function pushSnapshot(opts: {
     void opts.client.storage.from(BUCKET).remove([`${opts.userId}/${opts.expectedRevision}.json`])
   }
   return { ok: true, revision, checksum: opts.checksum, path }
+}
+
+/**
+ * Delete an object we optimistically uploaded after a CAS miss — UNLESS the server's live
+ * snapshot references it. On a same-revision race two devices upload the identical
+ * `<uid>/<rev>.json`, so the winner's committed object lives at the very path the loser is
+ * about to clean up; deleting it orphans the live snapshot and every later pull reports
+ * "Object not found". We only remove the object when the current `user_sync` row points
+ * elsewhere (a genuine orphan — the server jumped more than one revision past us). If the
+ * check can't be made, we KEEP the object: a stray orphan is harmless, a deleted live one
+ * is not.
+ */
+async function removeUploadIfOrphan(client: SupabaseClient, userId: string, path: string): Promise<void> {
+  try {
+    const { data } = await client
+      .from('user_sync')
+      .select('storage_path')
+      .eq('user_id', userId)
+      .maybeSingle()
+    const live = (data as { storage_path?: string | null } | null)?.storage_path ?? null
+    if (live === path) return // a peer committed this exact object — must not delete it
+  } catch {
+    return // can't confirm ownership → err on the safe side and keep it
+  }
+  void client.storage.from(BUCKET).remove([path])
 }
 
 export type PullResult =

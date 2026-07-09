@@ -27,6 +27,7 @@ import {
   pushSnapshot,
   pullSnapshot,
   fetchCloudBundle,
+  isMissingStorageObject,
   type SyncMeta
 } from '~/sync'
 import { decideReconcile } from '~/sync/reconcile'
@@ -410,6 +411,15 @@ async function openMerge(meta: SyncMeta | null) {
     setStatus('reconcile')
     _busy = false
   } catch (e) {
+    // The metadata references a snapshot object that no longer exists (pruned by a race
+    // or RLS-hidden). Mirror applyPull's missingObject branch: converge to idle quietly
+    // rather than spamming a "Sync failed — Object not found" toast on every auto-push
+    // tick. A later push re-creates the object and the next reconcile resolves it.
+    if (isMissingStorageObject(e)) {
+      setStatus('idle')
+      _busy = false
+      return
+    }
     fail(e)
   }
 }
