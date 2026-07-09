@@ -388,7 +388,8 @@
           "cloud": "Nube",
           "apply": "Aplicar fusión",
           "allLocal": "Conservar todo en este dispositivo",
-          "allCloud": "Traer todo de la nube"
+          "allCloud": "Traer todo de la nube",
+          "autoMerged": "{n} más fusionados automáticamente"
         },
         "secretsConfirm": {
           "onTitle": "¿Sincronizar tus credenciales?",

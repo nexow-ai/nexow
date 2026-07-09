@@ -39,8 +39,21 @@ import {
   diffAgainstBaseline,
   type DomainDelta
 } from '~/sync/baseline'
-import { classifyDomains, buildMergedBundle, defaultChoices, type DomainState, type DomainChoice } from '~/sync/merge'
-import type { SyncDomain } from '~/sync/domains'
+import {
+  classifyDomains,
+  buildMergedBundle,
+  defaultChoices,
+  classifyItems,
+  defaultItemChoices,
+  type DomainState,
+  type DomainChoice,
+  type WidgetItemChoices,
+  type WidgetItemCollection
+} from '~/sync/merge'
+import { widgetHashes, libraryHashes, groupHashes, type SyncDomain } from '~/sync/domains'
+
+/** Which id-keyed widget collections support per-item conflict resolution. */
+const WIDGET_ITEM_COLLECTIONS: WidgetItemCollection[] = ['widgets', 'library', 'groups']
 import {
   saveRecoverySnapshot,
   getRecoverySnapshot,
@@ -66,6 +79,13 @@ export interface MergeContext {
   states: Record<SyncDomain, DomainState>
   /** The side chosen for each domain (auto for non-conflicts; user-flippable conflicts). */
   choices: Record<SyncDomain, DomainChoice>
+  /** Phase 2 — when the WIDGETS domain conflicts, its per-item classification (widgets /
+   *  library / groups, keyed by id) so the sheet can resolve individual widgets instead
+   *  of the whole bucket. Absent when widgets isn't a conflict. */
+  itemStates?: Record<WidgetItemCollection, Record<string, DomainState>>
+  /** The chosen side per item (auto for non-conflicts; user-flippable conflicts). Passed
+   *  to buildMergedBundle so the widgets domain merges per-item. */
+  itemChoices?: WidgetItemChoices
 }
 
 const AUTO_KEY = 'nexow-sync-auto'
@@ -328,7 +348,25 @@ async function openMerge(meta: SyncMeta | null) {
     const base = baselineForAccount(id)
     const states = classifyDomains(base, local, cloud)
     if (!secretsOn()) states.connections = 'unchanged'
-    _merge.value = { meta, local, cloud, states, choices: defaultChoices(states) }
+
+    // Phase 2: when the widgets domain conflicts, expand it into a per-ITEM
+    // classification (widgets / library / groups) so the sheet resolves individual
+    // widgets. Only one side touched an item → auto; both touched → user picks.
+    let itemStates: MergeContext['itemStates']
+    let itemChoices: WidgetItemChoices | undefined
+    if (states.widgets === 'conflict') {
+      const localHashes = { widgets: widgetHashes(local), library: libraryHashes(local), groups: groupHashes(local) }
+      const cloudHashes = { widgets: widgetHashes(cloud), library: libraryHashes(cloud), groups: groupHashes(cloud) }
+      const baseHashes = { widgets: base?.widgets, library: base?.library, groups: base?.groups }
+      itemStates = { widgets: {}, library: {}, groups: {} }
+      itemChoices = { widgets: {}, library: {}, groups: {} }
+      for (const col of WIDGET_ITEM_COLLECTIONS) {
+        itemStates[col] = classifyItems(baseHashes[col], localHashes[col], cloudHashes[col])
+        itemChoices[col] = defaultItemChoices(itemStates[col])
+      }
+    }
+
+    _merge.value = { meta, local, cloud, states, choices: defaultChoices(states), itemStates, itemChoices }
     setStatus('reconcile')
     _busy = false
   } catch (e) {
@@ -769,6 +807,7 @@ export function useSync() {
     pullNow,
     openMerge,
     setMergeChoice,
+    setItemChoice,
     applyMerge,
     cancelMerge,
     // merge-sheet master shortcuts
@@ -807,6 +846,13 @@ function setMergeChoice(domain: SyncDomain, choice: DomainChoice) {
   _merge.value = { ..._merge.value, choices: { ..._merge.value.choices, [domain]: choice } }
 }
 
+/** Flip one widget-domain ITEM's side (phase-2 per-widget resolution). */
+function setItemChoice(collection: WidgetItemCollection, id: string, choice: DomainChoice) {
+  const ic = _merge.value?.itemChoices
+  if (!ic) return
+  _merge.value = { ..._merge.value!, itemChoices: { ...ic, [collection]: { ...ic[collection], [id]: choice } } }
+}
+
 /** Dismiss the merge sheet without resolving — snooze re-prompts for this tab session. */
 function cancelMerge() {
   _merge.value = null
@@ -830,7 +876,9 @@ async function applyMerge() {
     // Force the connections domain to local when credential sync is off, so a
     // secrets-off device never writes the cloud's credentials into its push.
     const choices = secretsOn() ? ctx.choices : { ...ctx.choices, connections: 'local' as DomainChoice }
-    const merged = buildMergedBundle(ctx.local, ctx.cloud, choices)
+    // itemChoices (present only on a widgets conflict) makes buildMergedBundle resolve
+    // the widgets domain per-item instead of taking the whole bucket from one side.
+    const merged = buildMergedBundle(ctx.local, ctx.cloud, choices, ctx.itemChoices)
     const checksum = await bundleChecksum(merged)
     // Reversible: stash this device before the destructive import (mirrors applyPull).
     if (bundleHasContent(ctx.local)) {

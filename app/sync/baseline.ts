@@ -17,6 +17,8 @@ import {
   domainHashes,
   widgetHashes,
   connectionHashes,
+  libraryHashes,
+  groupHashes,
   type SyncDomain
 } from './domains'
 
@@ -34,6 +36,11 @@ export interface SyncBaseline {
   widgets: Record<string, string>
   /** Per-connection content hash (id → hash). */
   connections: Record<string, string>
+  /** Per-library-entry content hash (id → hash) for per-item widget-domain merge.
+   *  Optional so baselines written before phase-2 still load (treated as empty). */
+  library?: Record<string, string>
+  /** Per-group-entry content hash (id → hash) for per-item widget-domain merge. */
+  groups?: Record<string, string>
 }
 
 export interface DomainDelta {
@@ -67,7 +74,9 @@ export function fingerprint(bundle: BackupBundle, accountId: string, revision: n
     revision,
     domains: domainHashes(bundle),
     widgets: widgetHashes(bundle),
-    connections: connectionHashes(bundle)
+    connections: connectionHashes(bundle),
+    library: libraryHashes(bundle),
+    groups: groupHashes(bundle)
   }
 }
 

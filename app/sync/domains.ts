@@ -114,6 +114,26 @@ export function connectionHashes(bundle: BackupBundle): Record<string, string> {
   return out
 }
 
+/** Per-library-entry content hash keyed by id (for per-item widget-domain merge). */
+export function libraryHashes(bundle: BackupBundle): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const e of bundle.widgets?.library ?? []) {
+    const id = (e as { id?: string })?.id
+    if (id) out[id] = hashValue(e)
+  }
+  return out
+}
+
+/** Per-group-entry content hash keyed by id (for per-item widget-domain merge). */
+export function groupHashes(bundle: BackupBundle): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const g of bundle.widgets?.groups ?? []) {
+    const id = (g as { id?: string })?.id
+    if (id) out[id] = hashValue(g)
+  }
+  return out
+}
+
 /** Content hash for each of the four domains. Excludes widget logs / usage / runtime
  *  state (telemetry churn) so a domain only reads as "changed" on a real edit. */
 export function domainHashes(bundle: BackupBundle): Record<SyncDomain, string> {

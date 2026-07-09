@@ -35,6 +35,58 @@ function pick(domain: SyncDomain, choice: 'local' | 'cloud') {
   sync.setMergeChoice(domain, choice)
 }
 
+// ---- phase 2: per-widget (item-level) resolution of a widgets conflict ------
+const COLS = ['widgets', 'library', 'groups'] as const
+const COL_ICON = { widgets: 'i-lucide-box', library: 'i-lucide-bookmark', groups: 'i-lucide-layers' } as const
+
+const itemStates = computed(() => sync.merge.value?.itemStates)
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function itemLabel(col: (typeof COLS)[number], id: string): string {
+  const m = sync.merge.value
+  if (!m) return id
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const nameFrom = (b: any): string | undefined => {
+    const dump = b?.widgets
+    if (col === 'widgets') {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const w = dump?.widgets?.find((x: any) => x.widgetId === id)
+      return w?.title ?? w?.name
+    }
+    const arr = col === 'library' ? dump?.library : dump?.groups
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const e = arr?.find((x: any) => x.id === id)
+    return e?.name ?? e?.title
+  }
+  return nameFrom(m.local) ?? nameFrom(m.cloud) ?? id.slice(0, 8)
+}
+
+// The items that need a user decision (conflicts), across the three collections.
+const conflictItems = computed(() => {
+  const st = itemStates.value
+  if (!st) return []
+  const out: { collection: (typeof COLS)[number]; id: string; label: string; choice: 'local' | 'cloud' }[] = []
+  for (const col of COLS) {
+    for (const [id, state] of Object.entries(st[col] ?? {})) {
+      if (state === 'conflict') {
+        out.push({ collection: col, id, label: itemLabel(col, id), choice: sync.merge.value?.itemChoices?.[col]?.[id] ?? 'local' })
+      }
+    }
+  }
+  return out
+})
+// Items resolved automatically (only one side touched them) — shown as a count.
+const autoMergedCount = computed(() => {
+  const st = itemStates.value
+  if (!st) return 0
+  let n = 0
+  for (const col of COLS) for (const s of Object.values(st[col] ?? {})) if (s === 'local-only' || s === 'cloud-only') n++
+  return n
+})
+function pickItem(collection: (typeof COLS)[number], id: string, choice: 'local' | 'cloud') {
+  sync.setItemChoice(collection, id, choice)
+}
+
 async function apply() {
   busy.value = true
   await sync.applyMerge() // reloads on success
@@ -80,29 +132,61 @@ async function allCloud() {
               </span>
             </div>
 
-            <!-- Conflict: choose a side -->
-            <div v-if="r.state === 'conflict'" class="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                class="flex items-center gap-1.5 rounded-md border p-2 text-left text-xs transition"
-                :class="r.choice === 'local' ? 'border-primary bg-primary/10 text-highlighted' : 'border-default text-muted hover:border-primary/50'"
-                @click="pick(r.domain, 'local')"
-              >
-                <UIcon name="i-lucide-monitor" class="size-3.5 shrink-0" />
-                <span class="flex-1">{{ t('account.security.sync.merge.thisDevice') }}</span>
-                <UIcon v-if="r.choice === 'local'" name="i-lucide-check" class="size-3.5 shrink-0 text-primary" />
-              </button>
-              <button
-                type="button"
-                class="flex items-center gap-1.5 rounded-md border p-2 text-left text-xs transition"
-                :class="r.choice === 'cloud' ? 'border-primary bg-primary/10 text-highlighted' : 'border-default text-muted hover:border-primary/50'"
-                @click="pick(r.domain, 'cloud')"
-              >
-                <UIcon name="i-lucide-cloud" class="size-3.5 shrink-0" />
-                <span class="flex-1">{{ t('account.security.sync.merge.cloud') }}</span>
-                <UIcon v-if="r.choice === 'cloud'" name="i-lucide-check" class="size-3.5 shrink-0 text-primary" />
-              </button>
-            </div>
+            <!-- Conflict -->
+            <template v-if="r.state === 'conflict'">
+              <!-- Widgets domain → resolve individual widgets / library / groups -->
+              <div v-if="r.domain === 'widgets' && itemStates" class="flex flex-col gap-1.5">
+                <p v-if="autoMergedCount" class="text-[11px] text-dimmed">
+                  {{ t('account.security.sync.merge.autoMerged', { n: autoMergedCount }) }}
+                </p>
+                <div v-for="it in conflictItems" :key="it.collection + ':' + it.id" class="flex items-center gap-2">
+                  <UIcon :name="COL_ICON[it.collection]" class="size-3.5 shrink-0 text-dimmed" />
+                  <span class="min-w-0 flex-1 truncate text-xs text-highlighted">{{ it.label }}</span>
+                  <div class="flex shrink-0 overflow-hidden rounded-md border border-default">
+                    <button
+                      type="button"
+                      class="px-2 py-1 text-[11px] transition"
+                      :class="it.choice === 'local' ? 'bg-primary/15 text-primary' : 'text-muted hover:bg-elevated'"
+                      @click="pickItem(it.collection, it.id, 'local')"
+                    >
+                      {{ t('account.security.sync.merge.thisDevice') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="border-l border-default px-2 py-1 text-[11px] transition"
+                      :class="it.choice === 'cloud' ? 'bg-primary/15 text-primary' : 'text-muted hover:bg-elevated'"
+                      @click="pickItem(it.collection, it.id, 'cloud')"
+                    >
+                      {{ t('account.security.sync.merge.cloud') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Other domains → choose the whole side -->
+              <div v-else class="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  class="flex items-center gap-1.5 rounded-md border p-2 text-left text-xs transition"
+                  :class="r.choice === 'local' ? 'border-primary bg-primary/10 text-highlighted' : 'border-default text-muted hover:border-primary/50'"
+                  @click="pick(r.domain, 'local')"
+                >
+                  <UIcon name="i-lucide-monitor" class="size-3.5 shrink-0" />
+                  <span class="flex-1">{{ t('account.security.sync.merge.thisDevice') }}</span>
+                  <UIcon v-if="r.choice === 'local'" name="i-lucide-check" class="size-3.5 shrink-0 text-primary" />
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center gap-1.5 rounded-md border p-2 text-left text-xs transition"
+                  :class="r.choice === 'cloud' ? 'border-primary bg-primary/10 text-highlighted' : 'border-default text-muted hover:border-primary/50'"
+                  @click="pick(r.domain, 'cloud')"
+                >
+                  <UIcon name="i-lucide-cloud" class="size-3.5 shrink-0" />
+                  <span class="flex-1">{{ t('account.security.sync.merge.cloud') }}</span>
+                  <UIcon v-if="r.choice === 'cloud'" name="i-lucide-check" class="size-3.5 shrink-0 text-primary" />
+                </button>
+              </div>
+            </template>
           </li>
         </ul>
 

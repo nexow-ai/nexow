@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { classifyDomains, autoChoice, defaultChoices, buildMergedBundle } from '~/sync/merge'
+import { classifyDomains, autoChoice, defaultChoices, buildMergedBundle, classifyItems, mergeWidgetsDomain, defaultItemChoices } from '~/sync/merge'
 import { fingerprint } from '~/sync/baseline'
 import type { BackupBundle } from '~/backup'
 
@@ -105,5 +105,96 @@ describe('buildMergedBundle', () => {
     const merged = buildMergedBundle(local, cloud, { widgets: 'local', layout: 'local', settings: 'local', connections: 'local' })
     expect(merged.includesSecrets).toBe(false)
     expect(merged.connections).toEqual([]) // secrets-off device keeps its (empty) local creds
+  })
+})
+
+// ---- per-item (phase 2) -----------------------------------------------------
+
+describe('classifyItems', () => {
+  it('classifies each id: unchanged / added / removed / modified', () => {
+    const base = { a: '1', b: '1', d: '1' }
+    const local = { a: '1', b: '2', c: '1' } // b modified, c added, d removed
+    const cloud = { a: '1', b: '1', d: '1', e: '1' } // e added
+    const s = classifyItems(base, local, cloud)
+    expect(s.a).toBe('unchanged')
+    expect(s.b).toBe('local-only') // only local changed b
+    expect(s.c).toBe('local-only') // added on local
+    expect(s.d).toBe('local-only') // removed on local (changed vs base); cloud unchanged
+    expect(s.e).toBe('cloud-only') // added on cloud
+  })
+  it('conflicts when both change the same id; null base → any differ is a conflict', () => {
+    expect(classifyItems({ a: '0' }, { a: '1' }, { a: '2' }).a).toBe('conflict')
+    expect(classifyItems(undefined, { a: '1' }, { a: '2' }).a).toBe('conflict')
+    expect(classifyItems(undefined, { a: '1' }, { a: '1' }).a).toBe('unchanged')
+  })
+  it('defaultItemChoices auto-takes the changed side', () => {
+    expect(defaultItemChoices({ a: 'cloud-only', b: 'local-only', c: 'unchanged' })).toEqual({ a: 'cloud', b: 'local', c: 'local' })
+  })
+})
+
+describe('mergeWidgetsDomain', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const wrec = (id: string, code = 'v1'): any => ({ widgetId: id, versions: [{ code }] })
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const dump = (over: Record<string, unknown> = {}): any => ({ widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [], ...over })
+
+  it('keeps each side’s distinct per-widget edit', () => {
+    const local = dump({ widgets: [wrec('a', 'A2'), wrec('b', 'B1')] })
+    const cloud = dump({ widgets: [wrec('a', 'A1'), wrec('b', 'B2')] })
+    const merged = mergeWidgetsDomain(local, cloud, { widgets: { a: 'local', b: 'cloud' }, library: {}, groups: {} })
+    expect(Object.fromEntries(merged.widgets.map((w) => [w.widgetId, (w as { versions: { code: string }[] }).versions[0].code]))).toEqual({ a: 'A2', b: 'B2' })
+  })
+
+  it('drops a widget removed on the chosen side (deletion respected)', () => {
+    const local = dump({ widgets: [wrec('a')] }) // b deleted locally
+    const cloud = dump({ widgets: [wrec('a'), wrec('b')] })
+    const merged = mergeWidgetsDomain(local, cloud, { widgets: { a: 'local', b: 'local' }, library: {}, groups: {} })
+    expect(merged.widgets.map((w) => w.widgetId)).toEqual(['a'])
+  })
+
+  it('filters dangling links once a widget is gone', () => {
+    const local = dump({ widgets: [wrec('a'), wrec('b')], links: [{ id: 'l1', sourceWidgetId: 'a', targetWidgetId: 'b' }] })
+    const cloud = dump({ widgets: [wrec('a')] })
+    const merged = mergeWidgetsDomain(local, cloud, { widgets: { a: 'local', b: 'cloud' }, library: {}, groups: {} })
+    expect(merged.widgets.map((w) => w.widgetId)).toEqual(['a']) // b:'cloud' → cloud lacks b → dropped
+    expect(merged.links).toEqual([]) // l1 (a→b) dangles → filtered
+  })
+
+  it('takes each surviving widget’s state from its chosen side', () => {
+    const local = dump({ widgets: [wrec('a')], state: [{ widgetId: 'a', state: { v: 1 } }] })
+    const cloud = dump({ widgets: [wrec('a')], state: [{ widgetId: 'a', state: { v: 2 } }] })
+    const merged = mergeWidgetsDomain(local, cloud, { widgets: { a: 'cloud' }, library: {}, groups: {} })
+    expect(merged.state).toEqual([{ widgetId: 'a', state: { v: 2 } }])
+  })
+
+  it('unions logs + usage (telemetry never lost)', () => {
+    const local = dump({ logs: [{ versionId: 'v1' }], usage: [{ id: 'u1' }] })
+    const cloud = dump({ logs: [{ versionId: 'v2' }], usage: [{ id: 'u1' }, { id: 'u2' }] })
+    const merged = mergeWidgetsDomain(local, cloud, { widgets: {}, library: {}, groups: {} })
+    expect((merged.logs as { versionId: string }[]).map((l) => l.versionId).sort()).toEqual(['v1', 'v2'])
+    expect((merged.usage as { id: string }[]).map((u) => u.id).sort()).toEqual(['u1', 'u2'])
+  })
+})
+
+describe('buildMergedBundle — per-item widgets', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const wrec = (id: string, code = 'v1'): any => ({ widgetId: id, versions: [{ code }] })
+  it('merges widgets per-item while other domains stay whole', () => {
+    const local = bundle({
+      widgets: { widgets: [wrec('a', 'A2'), wrec('b', 'B1')], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+      local: { 'nexow-theme': 'dark' }
+    })
+    const cloud = bundle({
+      widgets: { widgets: [wrec('a', 'A1'), wrec('b', 'B2')], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+      local: { 'nexow-theme': 'light' }
+    })
+    const merged = buildMergedBundle(
+      local,
+      cloud,
+      { widgets: 'local', layout: 'local', settings: 'cloud', connections: 'local' },
+      { widgets: { a: 'local', b: 'cloud' }, library: {}, groups: {} }
+    )
+    expect(Object.fromEntries(merged.widgets.widgets.map((w) => [w.widgetId, (w as { versions: { code: string }[] }).versions[0].code]))).toEqual({ a: 'A2', b: 'B2' })
+    expect(merged.local['nexow-theme']).toBe('light') // settings domain still taken whole (cloud)
   })
 })

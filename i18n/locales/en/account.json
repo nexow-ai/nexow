@@ -388,7 +388,8 @@
           "cloud": "Cloud",
           "apply": "Apply merge",
           "allLocal": "Keep everything on this device",
-          "allCloud": "Take everything from cloud"
+          "allCloud": "Take everything from cloud",
+          "autoMerged": "{n} more merged automatically"
         },
         "secretsConfirm": {
           "onTitle": "Sync your credentials?",
