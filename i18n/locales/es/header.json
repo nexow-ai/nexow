@@ -34,6 +34,7 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
+      "screenshot": "Hacer captura",
       "undo": "Deshacer",
       "redo": "Rehacer",
       "lock": "Bloquear panel",
@@ -82,6 +83,19 @@
         "savedTitle": "Guardado en la nube",
         "savedBody": "Tus cambios están sincronizados."
       }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "Captura realizada",
+      "description": "{name} está lista.",
+      "save": "Guardar",
+      "publish": "Publicar",
+      "cancel": "Cancelar"
+    },
+    "errors": {
+      "unsupported": "La captura de pantalla no es compatible con este dispositivo o navegador.",
+      "failed": "No se pudo capturar la pantalla."
     }
   }
 }

@@ -20,6 +20,7 @@ export interface ToolbarActionDef {
 // show/hide menu, so the menu always reads top-to-bottom like the toolbar.
 export const TOOLBAR_ACTIONS: ToolbarActionDef[] = [
   { id: 'add-widget', labelKey: 'addWidget', icon: 'i-lucide-plus' },
+  { id: 'screenshot', labelKey: 'screenshot', icon: 'i-lucide-camera' },
   { id: 'undo', labelKey: 'undo', icon: 'i-lucide-undo-2' },
   { id: 'redo', labelKey: 'redo', icon: 'i-lucide-redo-2' },
   { id: 'toggle-lock', labelKey: 'lock', icon: 'i-lucide-lock' },

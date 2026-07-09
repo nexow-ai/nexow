@@ -34,6 +34,7 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
+      "screenshot": "Take screenshot",
       "undo": "Undo",
       "redo": "Redo",
       "lock": "Lock dashboard",
@@ -82,6 +83,19 @@
         "savedTitle": "Saved to cloud",
         "savedBody": "Your changes are synced."
       }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "Screenshot captured",
+      "description": "{name} is ready.",
+      "save": "Save",
+      "publish": "Publish",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "unsupported": "Screen capture is not supported on this device or browser.",
+      "failed": "Could not capture the screen."
     }
   }
 }

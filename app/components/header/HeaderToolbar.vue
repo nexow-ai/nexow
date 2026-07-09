@@ -17,10 +17,15 @@ const {
 } = useDashboards()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
+const toast = useToast()
+const screenCapture = useScreenCapture()
+const communityCompose = useCommunityCompose()
 
 const colorMode = useColorMode()
 const { toggleMode } = useAppearance()
 const isDark = computed(() => colorMode.value === 'dark')
+const capturingScreenshot = ref(false)
+const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, toggle, visibleActions } = useToolbar()
 const { toolbarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
@@ -34,7 +39,78 @@ interface ToolbarButton {
   variant: 'solid' | 'ghost'
   disabled?: boolean
   active?: boolean
-  onClick: () => void
+  onClick: () => unknown
+}
+
+function screenshotErrorKey(error: unknown): 'unsupported' | 'failed' | 'cancelled' {
+  if (error instanceof Error && (error.message === 'unsupported' || error.message === 'cancelled')) {
+    return error.message
+  }
+  return 'failed'
+}
+
+async function takeScreenshot() {
+  if (capturingScreenshot.value) return
+  capturingScreenshot.value = true
+  try {
+    const { file } = await screenCapture.capture()
+    if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+
+    const added = toast.add({
+      title: t('screenshot.toast.title'),
+      description: t('screenshot.toast.description', { name: file.name }),
+      icon: 'i-lucide-camera',
+      color: 'info',
+      duration: 0,
+      actions: [
+        {
+          label: t('screenshot.toast.save'),
+          icon: 'i-lucide-download',
+          color: 'primary',
+          onClick: () => {
+            screenCapture.download(file)
+            if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+            screenshotToastId.value = null
+          }
+        },
+        {
+          label: t('screenshot.toast.publish'),
+          icon: 'i-lucide-send',
+          color: 'neutral',
+          variant: 'subtle',
+          onClick: () => {
+            communityCompose.open()
+            communityCompose.addFiles([file])
+            if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+            screenshotToastId.value = null
+          }
+        },
+        {
+          label: t('screenshot.toast.cancel'),
+          color: 'neutral',
+          variant: 'ghost',
+          onClick: () => {
+            if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+            screenshotToastId.value = null
+          }
+        }
+      ]
+    })
+    screenshotToastId.value = added.id
+  }
+  catch (error) {
+    const key = screenshotErrorKey(error)
+    if (key !== 'cancelled') {
+      toast.add({
+        title: t(`screenshot.errors.${key}`),
+        color: 'error',
+        icon: 'i-lucide-circle-alert'
+      })
+    }
+  }
+  finally {
+    capturingScreenshot.value = false
+  }
 }
 
 // Resolve one action id into a fully-evaluated button descriptor. Reads reactive
@@ -51,6 +127,17 @@ function toolbarButton(id: string): ToolbarButton | null {
         color: 'neutral',
         variant: 'ghost',
         onClick: () => addWidget()
+      }
+    case 'screenshot':
+      return {
+        id,
+        icon: 'i-lucide-camera',
+        tooltip: t('header.toolbar.screenshot'),
+        kbds: kbdsFor('screenshot'),
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: capturingScreenshot.value,
+        onClick: () => takeScreenshot()
       }
     case 'undo':
       return {
@@ -178,7 +265,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         variant="ghost"
         size="sm"
         square
-        :aria-label="$t('header.moreActions')"
+        :aria-label="t('header.moreActions')"
         :class="popoverOpen ? 'bg-elevated' : ''"
       />
 
@@ -222,7 +309,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
           :disabled="btn.disabled"
           :aria-label="btn.tooltip"
           :class="btn.active ? 'bg-elevated' : ''"
-          @click="btn.onClick"
+          @click="runAction(btn)"
         />
       </UTooltip>
     </template>
@@ -237,7 +324,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         size="sm"
         square
         class="opacity-40"
-        :aria-label="$t('header.toolbar.empty')"
+        :aria-label="t('header.toolbar.empty')"
         :class="popoverOpen ? 'bg-elevated' : ''"
       />
 
