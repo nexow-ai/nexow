@@ -39,11 +39,19 @@ const description = ref('')
 const username = ref('')
 const countryCode = ref<string | null>(null)
 const accentColor = ref<string | null>(null)
+const showCountryOnPosts = ref(true)
+const showAccentOnPosts = ref(true)
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
 const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
 const profileCountryEmoji = computed(() => countryFlagEmoji(profile.value?.country_code))
 const profileAccentStyle = computed(() => profileAccentRingStyle(profile.value?.accent_color))
+const postCountryCode = computed(() =>
+  profile.value?.show_country_on_posts ? profile.value.country_code : null
+)
+const postAccentColor = computed(() =>
+  profile.value?.show_accent_on_posts ? profile.value.accent_color : null
+)
 
 const profile = computed(() => feed.profile.value)
 const displayAvatarUrl = computed(() => pendingAvatarPreview.value ?? profile.value?.avatar_url ?? undefined)
@@ -86,6 +94,8 @@ watch(profile, (p) => {
   username.value = p?.username ?? ''
   countryCode.value = p?.country_code ?? null
   accentColor.value = p?.accent_color ?? null
+  showCountryOnPosts.value = p?.show_country_on_posts ?? true
+  showAccentOnPosts.value = p?.show_accent_on_posts ?? true
 }, { immediate: true })
 
 function clearPendingImages() {
@@ -104,6 +114,8 @@ function resetProfileForm() {
   username.value = p?.username ?? ''
   countryCode.value = p?.country_code ?? null
   accentColor.value = p?.accent_color ?? null
+  showCountryOnPosts.value = p?.show_country_on_posts ?? true
+  showAccentOnPosts.value = p?.show_accent_on_posts ?? true
   clearPendingImages()
 }
 
@@ -159,7 +171,9 @@ async function saveProfile() {
     description: description.value.trim() || null,
     username: nextUsername || null,
     country_code: countryCode.value ? countryCode.value.toUpperCase() : null,
-    accent_color: accentColor.value
+    accent_color: accentColor.value,
+    show_country_on_posts: showCountryOnPosts.value,
+    show_accent_on_posts: showAccentOnPosts.value
   })
   savingProfile.value = false
   if (error) {
@@ -343,7 +357,14 @@ async function copyProfileLink() {
                     class="w-full"
                   />
                 </UFormField>
-                <UFormField :label="$t('account.profile.country')" :hint="$t('account.profile.countryHint')">
+                <UFormField :label="$t('account.profile.country')">
+                  <template #hint>
+                    <USwitch
+                      v-model="showCountryOnPosts"
+                      size="xs"
+                      :aria-label="$t('account.profile.countryOnPosts')"
+                    />
+                  </template>
                   <USelectMenu
                     v-model="countryCode"
                     :items="countryItems"
@@ -356,7 +377,14 @@ async function copyProfileLink() {
                     class="w-full"
                   />
                 </UFormField>
-                <UFormField :label="$t('account.profile.accent')" :hint="$t('account.profile.accentHint')">
+                <UFormField :label="$t('account.profile.color')">
+                  <template #hint>
+                    <USwitch
+                      v-model="showAccentOnPosts"
+                      size="xs"
+                      :aria-label="$t('account.profile.colorOnPosts')"
+                    />
+                  </template>
                   <AccountProfileAccentPicker v-model="accentColor" />
                 </UFormField>
                 <div class="flex justify-end gap-2">
@@ -392,7 +420,7 @@ async function copyProfileLink() {
                       v-if="profile.accent_color"
                       class="size-2.5 shrink-0 rounded-full"
                       :style="{ backgroundColor: profile.accent_color }"
-                      :title="$t('account.profile.accent')"
+                      :title="$t('account.profile.color')"
                     />
                   </div>
                   <p v-if="profile.username" class="text-sm text-primary">@{{ profile.username }}</p>
@@ -473,8 +501,8 @@ async function copyProfileLink() {
           :author-name="displayName"
           :author-username="profile.username"
           :author-avatar="profile.avatar_url"
-          :author-country-code="profile.country_code"
-          :author-accent-color="profile.accent_color"
+          :author-country-code="postCountryCode"
+          :author-accent-color="postAccentColor"
           :editable="editable"
           @pin="setPinned(post, $event)"
           @delete="pendingDeletePost = post"
@@ -498,8 +526,8 @@ async function copyProfileLink() {
           :author-name="displayName"
           :author-username="profile.username"
           :author-avatar="profile.avatar_url"
-          :author-country-code="profile.country_code"
-          :author-accent-color="profile.accent_color"
+          :author-country-code="postCountryCode"
+          :author-accent-color="postAccentColor"
           :editable="editable"
           @pin="setPinned(post, $event)"
           @delete="pendingDeletePost = post"

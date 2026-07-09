@@ -27,6 +27,8 @@ export interface Database {
           username: string | null
           country_code: string | null
           accent_color: string | null
+          show_country_on_posts: boolean
+          show_accent_on_posts: boolean
           updated_at: string
         }
         Insert: {
@@ -38,6 +40,8 @@ export interface Database {
           username?: string | null
           country_code?: string | null
           accent_color?: string | null
+          show_country_on_posts?: boolean
+          show_accent_on_posts?: boolean
           updated_at?: string
         }
         Update: {
@@ -49,6 +53,8 @@ export interface Database {
           username?: string | null
           country_code?: string | null
           accent_color?: string | null
+          show_country_on_posts?: boolean
+          show_accent_on_posts?: boolean
           updated_at?: string
         }
         Relationships: []
