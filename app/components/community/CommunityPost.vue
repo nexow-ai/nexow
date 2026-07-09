@@ -44,9 +44,60 @@ const profilePath = computed(() =>
   props.post.author_username ? `/${props.post.author_username}` : ''
 )
 const isSelf = computed(() => !!props.viewerId && props.post.profile_id === props.viewerId)
+const heartBursts = ref<Array<{ id: number, offset: string, delay: string, rotate: string }>>([])
+let heartBurstSeq = 0
+
+const editing = ref(false)
+const editDraft = ref('')
+const saving = ref(false)
+const { updatePostBody } = usePostEdit()
+
+function startEdit() {
+  editDraft.value = props.post.body ?? ''
+  editing.value = true
+}
+
+function cancelEdit() {
+  editing.value = false
+  editDraft.value = ''
+}
+
+async function saveEdit() {
+  saving.value = true
+  const { error } = await updatePostBody({
+    id: props.post.id,
+    createdAt: props.post.created_at,
+    body: editDraft.value
+  })
+  saving.value = false
+  if (error) {
+    notify({ level: 'error', title: t(`community.post.editErrors.${error}`) })
+    if (error === 'expired') editing.value = false
+    return
+  }
+  props.post.body = editDraft.value.trim() || null
+  editing.value = false
+}
 
 function mediaAlt(item: ProfileFeedMedia, index: number): string {
   return `${authorName.value} media ${index + 1}: ${item.media_type}`
+}
+
+function onLikeClick() {
+  const willLike = !props.post.liked_by_viewer
+  emit('like', props.post)
+  if (!willLike) return
+
+  const burst = [
+    { id: ++heartBurstSeq, offset: '-0.35rem', delay: '0ms', rotate: '-14deg' },
+    { id: ++heartBurstSeq, offset: '0.15rem', delay: '45ms', rotate: '10deg' },
+    { id: ++heartBurstSeq, offset: '0.55rem', delay: '85ms', rotate: '22deg' }
+  ]
+  const ids = new Set(burst.map((item) => item.id))
+  heartBursts.value.push(...burst)
+  window.setTimeout(() => {
+    heartBursts.value = heartBursts.value.filter((item) => !ids.has(item.id))
+  }, 900)
 }
 
 // Compact relative time ("5m", "2h", "3d"), falling back to a date past a week.
@@ -86,16 +137,24 @@ function relativeTime(value: string): string {
       </div>
       <UButton
         v-if="!isSelf"
-        :label="post.following_author ? $t('community.actions.following') : $t('community.actions.follow')"
+        :label="post.following_author ? t('community.actions.following') : t('community.actions.follow')"
         :icon="post.following_author ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
         :color="post.following_author ? 'neutral' : 'primary'"
         :variant="post.following_author ? 'subtle' : 'soft'"
         size="3xs"
         @click="emit('follow', post)"
       />
+      <CommunityPostEditButton v-if="isSelf" :created-at="post.created_at" @click="startEdit" />
     </div>
 
-    <p v-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default">{{ post.body }}</p>
+    <CommunityPostEditForm
+      v-if="editing"
+      v-model="editDraft"
+      :saving="saving"
+      @save="saveEdit"
+      @cancel="cancelEdit"
+    />
+    <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default">{{ post.body }}</p>
 
     <div v-if="post.media.length" class="mt-2.5 flex snap-x gap-2 overflow-x-auto pb-1">
       <figure
@@ -123,12 +182,12 @@ function relativeTime(value: string): string {
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium text-highlighted">{{ post.artifact.title }}</p>
         <p class="text-[11px] text-dimmed">
-          {{ $t('community.artifact.widget') }} · {{ $t('community.artifact.versions', { n: post.artifact.versions.length }) }}
+          {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: post.artifact.versions.length }) }}
         </p>
       </div>
       <UButton
         :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
-        :label="added ? $t('community.artifact.addedShort') : $t('community.artifact.add')"
+        :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
         :color="added ? 'neutral' : 'primary'"
         :variant="added ? 'subtle' : 'soft'"
         size="3xs"
@@ -140,13 +199,24 @@ function relativeTime(value: string): string {
 
     <div class="mt-2 flex items-center gap-1 text-dimmed">
       <UButton
-        icon="i-lucide-heart"
         :color="post.liked_by_viewer ? 'error' : 'neutral'"
         variant="ghost"
         size="xs"
-        :aria-label="post.liked_by_viewer ? $t('community.actions.unlike') : $t('community.actions.like')"
-        @click="emit('like', post)"
+        class="like-button relative overflow-visible"
+        :class="{ 'is-liked': post.liked_by_viewer }"
+        :aria-label="post.liked_by_viewer ? t('community.actions.unlike') : t('community.actions.like')"
+        @click="onLikeClick"
       >
+        <span class="heart-burst-layer" aria-hidden="true">
+          <UIcon
+            v-for="burst in heartBursts"
+            :key="burst.id"
+            name="i-lucide-heart"
+            class="heart-burst size-3.5"
+            :style="{ '--heart-offset': burst.offset, '--heart-rotate': burst.rotate, animationDelay: burst.delay }"
+          />
+        </span>
+        <UIcon name="i-lucide-heart" class="like-heart size-4" />
         <span class="text-xs tabular-nums">{{ post.like_count }}</span>
       </UButton>
       <UButton
@@ -154,7 +224,7 @@ function relativeTime(value: string): string {
         :color="showComments ? 'primary' : 'neutral'"
         variant="ghost"
         size="xs"
-        :aria-label="$t('community.post.comments')"
+        :aria-label="t('community.post.comments')"
         @click="showComments = !showComments"
       >
         <span class="text-xs tabular-nums">{{ post.comment_count }}</span>
@@ -164,3 +234,64 @@ function relativeTime(value: string): string {
     <CommunityComments v-if="showComments" :post-id="post.id" />
   </article>
 </template>
+
+<style scoped>
+.like-button {
+  transition: color 160ms ease, transform 160ms ease;
+}
+
+.like-button:active {
+  transform: scale(0.92);
+}
+
+.like-button.is-liked .like-heart {
+  animation: heart-pop 420ms cubic-bezier(0.2, 1.7, 0.36, 1);
+  fill: currentColor;
+}
+
+.heart-burst-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+
+.heart-burst {
+  position: absolute;
+  left: 0.55rem;
+  top: 0.35rem;
+  color: var(--ui-error);
+  fill: currentColor;
+  opacity: 0;
+  transform: translateY(0) scale(0.4) rotate(0deg);
+  animation: heart-fly 820ms ease-out forwards;
+}
+
+@keyframes heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.45) rotate(-8deg);
+  }
+  68% {
+    transform: scale(0.88) rotate(5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes heart-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4) rotate(-12deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--heart-offset), -2.25rem) scale(1.25) rotate(var(--heart-rotate));
+  }
+}
+</style>

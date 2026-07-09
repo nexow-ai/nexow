@@ -13,7 +13,7 @@ import type { CommunityFeedItem } from '~/types/profileFeed'
 
 type CommunityTab = 'discover' | 'following' | 'people' | 'marketplace' | 'inbox'
 
-const { communityOpen } = useCommunity()
+const { communityOpen, composeRequested } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
@@ -39,6 +39,10 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 const tab = ref<CommunityTab>('discover')
+
+watch(composeRequested, () => {
+  tab.value = 'discover'
+})
 
 const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },

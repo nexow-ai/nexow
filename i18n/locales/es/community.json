@@ -21,7 +21,15 @@
     "post": {
       "unnamed": "Usuario de Nexow",
       "likes": "Me gusta",
-      "comments": "Comentarios"
+      "comments": "Comentarios",
+      "edit": "Editar publicación",
+      "editTooltip": "Editable durante {time}",
+      "editSave": "Guardar",
+      "editCancel": "Cancelar",
+      "editErrors": {
+        "expired": "Las publicaciones solo se pueden editar durante 1 hora tras publicarlas.",
+        "failed": "No se pudo actualizar la publicación."
+      }
     },
     "compose": {
       "placeholder": "Comparte algo con la comunidad…",
@@ -30,6 +38,10 @@
       "removeWidget": "Quitar widget",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
+      "stagedImage": "Se añadió una captura de {name} a tu publicación",
+      "stagedData": "Se añadieron datos de {name} a tu publicación",
+      "sendError": "No se pudo enviar a la publicación",
+      "widget": "widget",
       "errors": {
         "empty": "Escribe algo, añade medios o adjunta un widget primero.",
         "unsupported": "Solo se admiten archivos de imagen y vídeo.",
@@ -54,7 +66,12 @@
       "followFailed": "No se pudo actualizar el seguimiento."
     },
     "comments": {
-      "placeholder": "Escribe un comentario…",
+      "placeholder": "Escribe un comentario con {'@'}amigos y #hashtags…",
+      "replyPlaceholder": "Escribe una respuesta…",
+      "reply": "Responder",
+      "replyingTo": "Respondiendo a {name}",
+      "cancelReply": "Cancelar respuesta",
+      "syntaxHint": "Usa {'@'}usuario para mencionar amigos y #hashtags para etiquetar ideas.",
       "add": "Añadir comentario",
       "delete": "Eliminar comentario",
       "empty": "Aún no hay comentarios.",

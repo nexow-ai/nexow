@@ -21,7 +21,15 @@
     "post": {
       "unnamed": "Nexow user",
       "likes": "Likes",
-      "comments": "Comments"
+      "comments": "Comments",
+      "edit": "Edit post",
+      "editTooltip": "Editable for {time}",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editErrors": {
+        "expired": "Posts can only be edited within 1 hour of publishing.",
+        "failed": "Could not update post."
+      }
     },
     "compose": {
       "placeholder": "Share something with the community…",
@@ -30,6 +38,10 @@
       "removeWidget": "Remove widget",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",
+      "stagedImage": "Added a screenshot of {name} to your post",
+      "stagedData": "Added data from {name} to your post",
+      "sendError": "Couldn't send to post",
+      "widget": "widget",
       "errors": {
         "empty": "Write something, add media, or attach a widget first.",
         "unsupported": "Only image and video files are supported.",
@@ -54,7 +66,12 @@
       "followFailed": "Could not update follow."
     },
     "comments": {
-      "placeholder": "Write a comment…",
+      "placeholder": "Write a comment with {'@'}friends and #hashtags…",
+      "replyPlaceholder": "Write a reply…",
+      "reply": "Reply",
+      "replyingTo": "Replying to {name}",
+      "cancelReply": "Cancel reply",
+      "syntaxHint": "Use {'@'}username to mention friends and #hashtags to tag ideas.",
       "add": "Add comment",
       "delete": "Delete comment",
       "empty": "No comments yet.",
