@@ -10,11 +10,16 @@ const props = defineProps<{
   // description), used by the panel "what is this?" right-click card. Omitted for
   // plain action menus (canvas, tabs, …).
   header?: { icon?: string, title: string, description?: string }
+  // Set false to hide the shared "Report a bug" footer (rare — most menus show it).
+  showReportBug?: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
 }>()
+
+const { t } = useI18n()
+const { show: showReportBugModal } = useReportBugModal()
 
 // Unwrap in case a parent passes refs nested inside a plain object (Vue only
 // auto-unwraps refs at the template root, not e.g. menu.open on a composable).
@@ -75,6 +80,13 @@ function runItem(item: ContextMenuItem) {
   // other item closes.
   if (item.type !== 'checkbox' && !(item as { keepOpen?: boolean }).keepOpen) emit('close')
 }
+
+function onReportBug() {
+  showReportBugModal()
+  emit('close')
+}
+
+const showReportBugFooter = computed(() => props.showReportBug !== false)
 
 function onMenuKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
@@ -147,19 +159,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
                   :class="item.color === 'error' ? 'text-error' : 'text-dimmed'"
                 />
                 {{ item.label }}
-                <span v-if="(item as any).kbds?.length" class="ml-auto flex items-center gap-0.5 pl-3">
-                  <UKbd v-for="(key, ki) in (item as any).kbds" :key="ki" :value="key" size="sm" />
+                <span
+                  v-if="(item as any).kbds?.length || item.type === 'checkbox'"
+                  class="ml-auto flex items-center gap-1.5 pl-3"
+                >
+                  <span v-if="(item as any).kbds?.length" class="flex items-center gap-0.5">
+                    <UKbd v-for="(key, ki) in (item as any).kbds" :key="ki" :value="key" size="sm" />
+                  </span>
+                  <UIcon
+                    v-if="item.type === 'checkbox'"
+                    name="i-lucide-check"
+                    class="size-4 shrink-0 transition-opacity"
+                    :class="item.checked ? 'text-primary opacity-100' : 'opacity-0'"
+                  />
                 </span>
-                <!-- Checkbox items show a trailing tick; the reserved space keeps
-                     checked and unchecked rows aligned. -->
-                <UIcon
-                  v-if="item.type === 'checkbox'"
-                  name="i-lucide-check"
-                  class="ml-auto size-4 shrink-0 transition-opacity"
-                  :class="item.checked ? 'text-primary opacity-100' : 'opacity-0'"
-                />
               </button>
             </template>
+          </div>
+          <div v-if="showReportBugFooter" class="border-t border-default p-1">
+            <button
+              type="button"
+              class="group relative flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-dimmed outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:text-muted hover:before:bg-elevated/50"
+              @click="onReportBug"
+            >
+              <UIcon name="i-lucide-bug" class="size-3.5 shrink-0" />
+              {{ t('common.reportBug') }}
+            </button>
           </div>
         </div>
       </div>

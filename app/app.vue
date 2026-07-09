@@ -11,5 +11,6 @@ const toaster = { position: 'bottom-left' as const }
     <NuxtPage />
     <CopilotTransferFly />
     <HeaderScreenCaptureCropOverlay />
+    <UiReportBugModal />
   </UApp>
 </template>

@@ -31,8 +31,9 @@ describe('WidgetContextMenu', () => {
     const items = makeItems()
     await mountMenu({ open: true, x: 10, y: 20, items })
     const buttons = document.body.querySelectorAll('button')
-    expect(buttons).toHaveLength(3)
+    expect(buttons).toHaveLength(4)
     expect(document.body.textContent).toContain('Delete')
+    expect(document.body.textContent).toContain('Report a bug')
   })
 
   it('clicking an item calls onSelect and emits close', async () => {
@@ -74,5 +75,22 @@ describe('WidgetContextMenu', () => {
   it('renders nothing when open is false', async () => {
     await mountMenu({ open: false, x: 0, y: 0, items: makeItems() })
     expect(document.body.querySelector('div.fixed.inset-0')).toBeNull()
+  })
+
+  it('renders a report-a-bug footer that opens the shared modal', async () => {
+    const { useReportBugModal } = await import('~/composables/ui-chrome/useReportBugModal')
+    const { open } = useReportBugModal()
+    open.value = false
+
+    const wrapper = await mountMenu({ open: true, x: 0, y: 0, items: makeItems() })
+    const buttons = [...document.body.querySelectorAll('button')]
+    const reportButton = buttons.find((b) => b.textContent?.includes('Report a bug'))
+    expect(reportButton).toBeTruthy()
+
+    reportButton!.click()
+    await wrapper.vm.$nextTick()
+
+    expect(open.value).toBe(true)
+    expect(wrapper.emitted('close')).toBeTruthy()
   })
 })
