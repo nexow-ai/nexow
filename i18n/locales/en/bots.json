@@ -37,6 +37,7 @@
     "disconnect": "Disconnect",
     "noEligible": "Connect a broker (e.g. OANDA) in Connections first, then enable it here for cloud use.",
     "promptPlaceholder": "Describe an alert, e.g. \"tell me when BTC drops 5% in an hour\"",
+    "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep building bots — or add your own Anthropic key in Settings → General.",
     "generate": "Generate",
     "generating": "Generating…",
     "titlePlaceholder": "Bot name",

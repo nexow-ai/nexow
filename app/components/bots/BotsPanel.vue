@@ -10,6 +10,7 @@
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
 // widgets. Condition processors default to notify; digests to bus.
 import { generateBot } from '~/composables/codegen/useBotAI'
+import { InsufficientCreditsError } from '~/codegen/credits'
 import { defaultDeliveriesFor, normalizeDeliveries, validateSpec, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 import type { RunResult, BotRow } from '~/composables/bots/useBots'
@@ -152,7 +153,10 @@ async function generate() {
     selectedNode.value = 'processor'
     prompt.value = ''
   } catch (e) {
-    genError.value = e instanceof Error ? e.message : 'Generation failed'
+    // Platform mode out of credits: point to the top-up / upgrade path like the other
+    // AI surfaces, instead of surfacing the raw "insufficient_credits" string.
+    if (e instanceof InsufficientCreditsError) genError.value = t('bots.needCredits')
+    else genError.value = e instanceof Error ? e.message : 'Generation failed'
   } finally {
     generating.value = false
   }

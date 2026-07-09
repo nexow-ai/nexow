@@ -37,6 +37,7 @@
     "disconnect": "Desconectar",
     "noEligible": "Conecta un bróker (p. ej. OANDA) en Conexiones y luego actívalo aquí para la nube.",
     "promptPlaceholder": "Describe una alerta, p. ej. \"avísame cuando BTC caiga un 5% en una hora\"",
+    "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir creando bots, o añade tu propia clave de Anthropic en Ajustes → General.",
     "generate": "Generar",
     "generating": "Generando…",
     "titlePlaceholder": "Nombre del bot",
