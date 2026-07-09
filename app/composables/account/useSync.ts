@@ -53,7 +53,7 @@ import {
   type WidgetItemChoices,
   type WidgetItemCollection
 } from '~/sync/merge'
-import { widgetHashes, libraryHashes, groupHashes, type SyncDomain } from '~/sync/domains'
+import { widgetHashes, libraryHashes, groupHashes, DOMAIN_ORDER, type SyncDomain } from '~/sync/domains'
 import { onLocalStoreChange } from '~/utils/persistence/crossTab'
 import { REALTIME_SYNC_KEY, realtimeSyncEnabled, setRealtimeSyncEnabled } from '~/sync/realtimePref'
 
@@ -407,6 +407,22 @@ async function openMerge(meta: SyncMeta | null, opts?: { forceSheet?: boolean })
     const states = classifyDomains(base, local, cloud)
     if (!secretsOn()) states.connections = 'unchanged'
 
+    // classifyDomains marks lh===ch as 'unchanged' even when both sides moved since
+    // the baseline — which leaves the review sheet empty while the popover still lists
+    // edits. Re-derive those domains from per-side baseline diffs when force-reviewing.
+    if (opts?.forceSheet && base) {
+      const localDeltas = diffAgainstBaseline(local, base)
+      const cloudDeltas = diffAgainstBaseline(cloud, base)
+      for (const d of DOMAIN_ORDER) {
+        if (states[d] !== 'unchanged') continue
+        const localCh = localDeltas.find((x) => x.domain === d)?.changed
+        const cloudCh = cloudDeltas.find((x) => x.domain === d)?.changed
+        if (localCh && cloudCh) states[d] = 'conflict'
+        else if (localCh) states[d] = 'local-only'
+        else if (cloudCh) states[d] = 'cloud-only'
+      }
+    }
+
     // Phase 2: when the widgets domain conflicts, expand it into a per-ITEM
     // classification (widgets / library / groups) so the sheet resolves individual
     // widgets. Only one side touched an item → auto; both touched → user picks.
@@ -435,6 +451,11 @@ async function openMerge(meta: SyncMeta | null, opts?: { forceSheet?: boolean })
     _merge.value = { meta, local, cloud, states, choices: defaultChoices(states), itemStates, itemChoices }
     setStatus('reconcile')
     _busy = false
+    if (opts?.forceSheet && !DOMAIN_ORDER.some((d) => states[d] !== 'unchanged')) {
+      notify({ level: 'info', title: 'No differences', description: 'Local and cloud already match.' })
+      _merge.value = null
+      setStatus('idle')
+    }
   } catch (e) {
     // The metadata references a snapshot object that no longer exists (pruned by a race
     // or RLS-hidden). Mirror applyPull's missingObject branch: converge to idle quietly
@@ -798,14 +819,22 @@ async function pullNow() {
  * which bails immediately, so it looked dead. We fetch the current meta here. We also clear
  * any reconcile snooze first — the user is explicitly asking to review, so a sheet they
  * dismissed earlier this session must not suppress the one they just requested. openMerge
- * then either opens the per-domain sheet (a genuine conflict) or converges silently
- * (disjoint changes), so the click always does something.
+ * Opens the per-domain merge sheet for a divergence (both sides changed). forceSheet
+ * ensures every changed domain is listed even when there is no genuine per-item conflict.
  */
 async function reviewChanges() {
   const id = await liveUid()
-  if (!_client || !id || _busy) return
+  if (!_client || !id) return
   clearReconcileSnooze()
-  await openMerge(await pullMeta(_client, id), { forceSheet: true })
+  // User-initiated review must not be silently dropped behind a background sync tick.
+  if (_status.value === 'syncing') setStatus('idle')
+  _busy = false
+  const meta = await pullMeta(_client, id)
+  if (!meta) {
+    notify({ level: 'warning', title: 'Nothing to review', description: 'No cloud snapshot exists yet.' })
+    return
+  }
+  await openMerge(meta, { forceSheet: true })
 }
 
 /**

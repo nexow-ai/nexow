@@ -148,7 +148,6 @@ const tabItems = computed(() => [
     <!-- Auth + sync-merge sheets teleport to <body>, so they show even when
          the panel is collapsed to width 0. -->
     <AccountAuthModal />
-    <AccountSyncMergeSheet />
     <AccountSignOutModal
       v-model:open="signOutOpen"
       :busy="signingOut"
