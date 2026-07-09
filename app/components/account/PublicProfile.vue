@@ -28,8 +28,10 @@ const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 
 const editingProfile = ref(false)
 const savingProfile = ref(false)
-const uploadingAvatar = ref(false)
-const uploadingBanner = ref(false)
+const pendingAvatarFile = ref<File | null>(null)
+const pendingBannerFile = ref<File | null>(null)
+const pendingAvatarPreview = ref<string | null>(null)
+const pendingBannerPreview = ref<string | null>(null)
 const postBody = ref('')
 const selectedFiles = ref<File[]>([])
 const name = ref('')
@@ -44,6 +46,8 @@ const profileCountryEmoji = computed(() => countryFlagEmoji(profile.value?.count
 const profileAccentStyle = computed(() => profileAccentRingStyle(profile.value?.accent_color))
 
 const profile = computed(() => feed.profile.value)
+const displayAvatarUrl = computed(() => pendingAvatarPreview.value ?? profile.value?.avatar_url ?? undefined)
+const displayBannerUrl = computed(() => pendingBannerPreview.value ?? profile.value?.banner_url ?? undefined)
 const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
 const publicPath = computed(() => profile.value?.username ? `/${profile.value.username}` : '')
 const publicUrl = computed(() => {
@@ -84,9 +88,35 @@ watch(profile, (p) => {
   accentColor.value = p?.accent_color ?? null
 }, { immediate: true })
 
+function clearPendingImages() {
+  if (pendingAvatarPreview.value) URL.revokeObjectURL(pendingAvatarPreview.value)
+  if (pendingBannerPreview.value) URL.revokeObjectURL(pendingBannerPreview.value)
+  pendingAvatarFile.value = null
+  pendingBannerFile.value = null
+  pendingAvatarPreview.value = null
+  pendingBannerPreview.value = null
+}
+
+function resetProfileForm() {
+  const p = profile.value
+  name.value = p?.display_name ?? ''
+  description.value = p?.description ?? ''
+  username.value = p?.username ?? ''
+  countryCode.value = p?.country_code ?? null
+  accentColor.value = p?.accent_color ?? null
+  clearPendingImages()
+}
+
 function startEditing() {
   editingProfile.value = true
 }
+
+function cancelEditing() {
+  resetProfileForm()
+  editingProfile.value = false
+}
+
+onUnmounted(clearPendingImages)
 
 async function saveProfile() {
   const current = normalizeUsername(auth.profile.value?.username ?? '')
@@ -108,6 +138,22 @@ async function saveProfile() {
   }
 
   savingProfile.value = true
+  if (pendingAvatarFile.value) {
+    const avatarResult = await auth.uploadImage(pendingAvatarFile.value, 'avatars')
+    if (avatarResult.error) {
+      savingProfile.value = false
+      notify({ level: 'error', title: t('account.profile.uploadFailed'), description: avatarResult.error })
+      return
+    }
+  }
+  if (pendingBannerFile.value) {
+    const bannerResult = await auth.uploadImage(pendingBannerFile.value, 'banners')
+    if (bannerResult.error) {
+      savingProfile.value = false
+      notify({ level: 'error', title: t('account.profile.uploadFailed'), description: bannerResult.error })
+      return
+    }
+  }
   const { error } = await auth.updateProfile({
     display_name: name.value.trim() || null,
     description: description.value.trim() || null,
@@ -121,24 +167,25 @@ async function saveProfile() {
     return
   }
   if (auth.profile.value) await feed.loadProfile(auth.profile.value)
+  clearPendingImages()
   editingProfile.value = false
   notify({ level: 'success', title: t('account.profile.saved') })
 }
 
-async function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
+function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  const flag = bucket === 'avatars' ? uploadingAvatar : uploadingBanner
-  flag.value = true
-  const { error } = await auth.uploadImage(file, bucket)
-  flag.value = false
-  if (error) {
-    notify({ level: 'error', title: t('account.profile.uploadFailed'), description: error })
+  if (bucket === 'avatars') {
+    if (pendingAvatarPreview.value) URL.revokeObjectURL(pendingAvatarPreview.value)
+    pendingAvatarFile.value = file
+    pendingAvatarPreview.value = URL.createObjectURL(file)
     return
   }
-  if (auth.profile.value) await feed.loadProfile(auth.profile.value)
+  if (pendingBannerPreview.value) URL.revokeObjectURL(pendingBannerPreview.value)
+  pendingBannerFile.value = file
+  pendingBannerPreview.value = URL.createObjectURL(file)
 }
 
 function onMediaPicked(e: Event) {
@@ -163,8 +210,11 @@ async function publishPost() {
   selectedFiles.value = []
 }
 
-async function deletePost(post: ProfileFeedPost) {
-  const { error } = await feed.deletePost(post)
+const pendingDeletePost = ref<ProfileFeedPost | null>(null)
+
+async function confirmDeletePost() {
+  if (!pendingDeletePost.value) return
+  const { error } = await feed.deletePost(pendingDeletePost.value)
   if (error) notify({ level: 'error', title: t('account.profile.feed.deleteFailed'), description: error })
 }
 
@@ -198,18 +248,17 @@ async function copyProfileLink() {
       <section class="overflow-hidden rounded-xl border border-default bg-elevated/30">
         <div
           class="relative h-36 bg-elevated bg-cover bg-center sm:h-44"
-          :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : undefined"
+          :style="displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})` } : undefined"
         >
           <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
           <UButton
-            v-if="editable"
+            v-if="editable && editingProfile"
             icon="i-lucide-image"
             color="neutral"
             variant="solid"
             size="xs"
             square
             class="absolute right-2 top-2 opacity-90"
-            :loading="uploadingBanner"
             :aria-label="$t('account.profile.banner')"
             @click="bannerInput?.click()"
           />
@@ -219,21 +268,20 @@ async function copyProfileLink() {
           <div class="-mt-10 flex items-end justify-between gap-3">
             <div class="relative">
               <UAvatar
-                :src="profile.avatar_url ?? undefined"
+                :src="displayAvatarUrl"
                 :alt="displayName"
                 size="3xl"
                 class="rounded-full ring-4 ring-default"
                 :style="profileAccentStyle"
               />
               <UButton
-                v-if="editable"
+                v-if="editable && editingProfile"
                 icon="i-lucide-camera"
                 color="neutral"
                 variant="solid"
                 size="3xs"
                 square
                 class="absolute bottom-0 right-0"
-                :loading="uploadingAvatar"
                 :aria-label="$t('account.profile.change')"
                 @click="avatarInput?.click()"
               />
@@ -296,11 +344,14 @@ async function copyProfileLink() {
                   />
                 </UFormField>
                 <UFormField :label="$t('account.profile.country')" :hint="$t('account.profile.countryHint')">
-                  <USelect
+                  <USelectMenu
                     v-model="countryCode"
                     :items="countryItems"
                     value-key="value"
                     label-key="label"
+                    :filter-fields="['label', 'value']"
+                    :search-input="{ placeholder: $t('account.profile.countrySearchPlaceholder'), icon: 'i-lucide-search' }"
+                    virtualize
                     size="sm"
                     class="w-full"
                   />
@@ -315,7 +366,7 @@ async function copyProfileLink() {
                     variant="ghost"
                     size="xs"
                     :disabled="savingProfile"
-                    @click="editingProfile = false"
+                    @click="cancelEditing"
                   />
                   <UButton
                     :label="$t('account.profile.save')"
@@ -426,7 +477,7 @@ async function copyProfileLink() {
           :author-accent-color="profile.accent_color"
           :editable="editable"
           @pin="setPinned(post, $event)"
-          @delete="deletePost(post)"
+          @delete="pendingDeletePost = post"
         />
       </section>
 
@@ -451,9 +502,18 @@ async function copyProfileLink() {
           :author-accent-color="profile.accent_color"
           :editable="editable"
           @pin="setPinned(post, $event)"
-          @delete="deletePost(post)"
+          @delete="pendingDeletePost = post"
         />
       </section>
     </template>
+
+    <UiConfirmModal
+      :open="!!pendingDeletePost"
+      :title="$t('account.profile.feed.deleteConfirmTitle')"
+      :description="$t('account.profile.feed.deleteConfirmDesc')"
+      :confirm-label="$t('account.profile.feed.delete')"
+      @update:open="(v) => { if (!v) pendingDeletePost = null }"
+      @confirm="confirmDeletePost"
+    />
   </div>
 </template>
