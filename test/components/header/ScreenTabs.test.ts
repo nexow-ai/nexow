@@ -38,13 +38,14 @@ describe('ScreenTabs', () => {
     await nextTick()
 
     const input = await vi.waitFor(() => {
-      const el = document.body.querySelector('input[type="text"]')
+      const el = document.body.querySelector('input[type="text"]') as HTMLInputElement | null
       if (!el) throw new Error('rename input not open')
       return el
     })
-    expect(input).toBeTruthy()
-    await wrapper.find('input[type="text"]').setValue('Renamed')
-    await input.trigger('keydown.enter')
+    input.value = 'Renamed'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await nextTick()
 
     const renamed = dashboards.value.find((d) => d.id === firstId)
