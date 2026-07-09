@@ -133,7 +133,7 @@ async function onReactionClick(emoji: string) {
 </script>
 
 <template>
-  <article class="mb-3 break-inside-avoid overflow-hidden rounded-xl border border-default bg-elevated/25 transition-colors hover:border-primary/40">
+  <article class="mb-3 break-inside-avoid overflow-hidden rounded-lg border border-default bg-elevated/25 transition-colors hover:border-primary/40">
     <div class="flex items-center gap-2 px-3 pt-3">
       <UAvatar
         :src="ownerAvatar ?? undefined"

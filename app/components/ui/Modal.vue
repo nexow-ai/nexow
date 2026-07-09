@@ -64,7 +64,7 @@ const modalUi = computed(() => {
         :aria-label="$t('common.close')"
         class="absolute top-3.5 end-3.5"
       >
-        <UKbd value="escape" />
+        <UKbd value="escape" size="sm" />
       </UButton>
     </template>
   </UModal>

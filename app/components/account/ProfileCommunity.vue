@@ -87,17 +87,17 @@ onBeforeUnmount(() => observer?.disconnect())
         <USkeleton
           v-for="n in 6"
           :key="n"
-          class="mb-3 w-full rounded-xl"
+          class="mb-3 w-full rounded-lg"
           :class="n % 3 === 0 ? 'h-52' : n % 2 === 0 ? 'h-32' : 'h-40'"
         />
       </div>
 
-      <div v-else-if="feed.error.value && !feed.items.value.length" class="rounded-xl border border-default bg-elevated/30 p-8 text-center">
+      <div v-else-if="feed.error.value && !feed.items.value.length" class="rounded-lg border border-default bg-elevated/30 p-8 text-center">
         <UIcon name="i-lucide-cloud-alert" class="mx-auto mb-2 size-8 text-dimmed" />
         <p class="text-sm text-muted">{{ $t('account.profile.community.error') }}</p>
       </div>
 
-      <div v-else-if="!feed.items.value.length" class="rounded-xl border border-dashed border-default p-8 text-center">
+      <div v-else-if="!feed.items.value.length" class="rounded-lg border border-dashed border-default p-8 text-center">
         <UIcon name="i-lucide-orbit" class="mx-auto mb-2 size-8 text-dimmed" />
         <p class="text-sm font-medium text-highlighted">{{ $t('account.profile.community.empty') }}</p>
         <p class="mt-1 text-xs text-dimmed">{{ $t('account.profile.community.emptyHint') }}</p>

@@ -147,7 +147,7 @@ function commentsLeave(el: Element) {
 
 <template>
   <article
-    class="rounded-xl border bg-elevated/25 p-3"
+    class="rounded-lg border bg-elevated/25 p-3"
     :class="isPinned ? 'border-primary/40 bg-primary/5' : 'border-default'"
   >
     <div

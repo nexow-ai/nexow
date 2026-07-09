@@ -149,7 +149,7 @@ function close() { mcOpen.value = false }
           <h2 class="text-sm font-semibold text-highlighted">{{ t('bots.mc.title') }}</h2>
           <span class="text-[11px] text-dimmed">{{ t('bots.mc.subtitle') }}</span>
           <div class="ml-auto flex items-center gap-1.5">
-            <UKbd value="esc" />
+            <UKbd value="esc" size="sm" />
             <UButton
               icon="i-lucide-x"
               color="neutral"

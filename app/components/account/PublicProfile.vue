@@ -335,12 +335,12 @@ async function copyProfileLink() {
 <template>
   <div class="flex flex-col gap-3" :class="panel ? '' : 'mx-auto w-full max-w-3xl'">
     <div v-if="feed.loading.value" class="flex flex-col gap-3">
-      <USkeleton class="h-40 w-full rounded-xl" />
-      <USkeleton class="h-24 w-full rounded-xl" />
-      <USkeleton class="h-28 w-full rounded-xl" />
+      <USkeleton class="h-40 w-full rounded-lg" />
+      <USkeleton class="h-24 w-full rounded-lg" />
+      <USkeleton class="h-28 w-full rounded-lg" />
     </div>
 
-    <div v-else-if="!profile" class="rounded-xl border border-default bg-elevated/35 p-6 text-center">
+    <div v-else-if="!profile" class="rounded-lg border border-default bg-elevated/35 p-6 text-center">
       <UIcon name="i-lucide-user-x" class="mx-auto mb-2 size-8 text-dimmed" />
       <p class="text-sm font-medium text-highlighted">{{ $t('account.profile.notFound') }}</p>
       <p class="mt-1 text-xs text-dimmed">{{ $t('account.profile.notFoundHint') }}</p>
@@ -348,7 +348,7 @@ async function copyProfileLink() {
 
     <template v-else>
       <section
-        class="overflow-hidden rounded-xl border bg-elevated/30 transition-[border-color,box-shadow] duration-300"
+        class="overflow-hidden rounded-lg border bg-elevated/30 transition-[border-color,box-shadow] duration-300"
         :class="profileDirty
           ? 'border-primary/45 shadow-[0_0_0_1px_color-mix(in_oklch,var(--ui-primary)_30%,transparent),0_0_28px_color-mix(in_oklch,var(--ui-primary)_16%,transparent)]'
           : 'border-default'"
@@ -551,7 +551,7 @@ async function copyProfileLink() {
         </div>
       </section>
 
-      <section v-if="editable" class="rounded-xl border border-default bg-elevated/30 p-3">
+      <section v-if="editable" class="rounded-lg border border-default bg-elevated/30 p-3">
         <UTextarea
           v-model="postBody"
           :rows="3"
@@ -622,7 +622,7 @@ async function copyProfileLink() {
           <span class="text-[11px] text-dimmed">{{ $t('account.profile.feed.count', feed.posts.value.length) }}</span>
         </div>
 
-        <p v-if="!feed.posts.value.length" class="rounded-xl border border-dashed border-default p-5 text-center text-sm text-dimmed">
+        <p v-if="!feed.posts.value.length" class="rounded-lg border border-dashed border-default p-5 text-center text-sm text-dimmed">
           {{ editable ? $t('account.profile.feed.emptyOwner') : $t('account.profile.feed.emptyPublic') }}
         </p>
 

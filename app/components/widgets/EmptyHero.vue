@@ -2,12 +2,55 @@
 // Empty-widget hero: animated illustration + title inviting the user to describe
 // their first widget. Decorative motion honours prefers-reduced-motion.
 defineProps<{ disabled?: boolean }>()
+
+const GLOW_COLORS = [
+  '#ec4899', // pink
+  '#ef4444', // red
+  '#22c55e', // green
+  '#3b82f6', // blue
+  '#84cc16', // lime
+  '#a855f7', // violet
+  '#22d3ee', // cyan
+  '#f97316', // orange
+  '#eab308', // yellow
+] as const
+
+function pickRandom<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)]!
+}
+
+function randomBetween(min: number, max: number): number {
+  return min + Math.random() * (max - min)
+}
+
+const GLOW_SIZES = [110, 165, 230] as const
+const GLOW_BLUR = [26, 36, 48] as const
+
+const glowBalls = Array.from({ length: 3 }, (_, index) => ({
+  color: pickRandom(GLOW_COLORS),
+  left: randomBetween(2, 78),
+  top: randomBetween(2, 78),
+  size: GLOW_SIZES[index]!,
+  blur: GLOW_BLUR[index]!,
+}))
 </script>
 
 <template>
   <div class="empty-hero relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-6 py-8 text-center">
-    <span class="empty-hero-glow empty-hero-glow--cyan" aria-hidden="true" />
-    <span class="empty-hero-glow empty-hero-glow--violet" aria-hidden="true" />
+    <span
+      v-for="(ball, index) in glowBalls"
+      :key="index"
+      class="empty-hero-glow"
+      aria-hidden="true"
+      :style="{
+        left: `${ball.left}%`,
+        top: `${ball.top}%`,
+        background: ball.color,
+        width: `${ball.size}px`,
+        height: `${ball.size}px`,
+        filter: `blur(${ball.blur}px)`,
+      }"
+    />
 
     <div class="empty-hero-art relative mb-5" aria-hidden="true">
       <svg
@@ -114,24 +157,9 @@ defineProps<{ disabled?: boolean }>()
 
 .empty-hero-glow {
   position: absolute;
-  width: 140px;
-  height: 140px;
   border-radius: 999px;
   opacity: 0.45;
-  filter: blur(32px);
   pointer-events: none;
-}
-
-.empty-hero-glow--cyan {
-  left: 8%;
-  top: 18%;
-  background: #22d3ee;
-}
-
-.empty-hero-glow--violet {
-  right: 10%;
-  bottom: 16%;
-  background: #a855f7;
 }
 
 .empty-hero-art {
