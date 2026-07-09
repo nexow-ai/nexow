@@ -116,7 +116,10 @@ export function useAgentRun() {
         paint(buffer)
       })
       const message = await stream.finalMessage()
-      paint(buffer || t('agents.run.empty'))
+      // A safety refusal is an HTTP 200 with stop_reason 'refusal' (notably on
+      // Fable 5), not a thrown error — surface it rather than a blank turn.
+      const refused = (message as { stop_reason?: string }).stop_reason === 'refusal'
+      paint(buffer || t(refused ? 'agents.run.refused' : 'agents.run.empty'), refused && !buffer)
       setStatus(agent.id, 'idle')
 
       const usage = usageFromMessage(message as { usage?: unknown })

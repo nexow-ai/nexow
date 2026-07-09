@@ -84,6 +84,7 @@
       "needKeyInline": "No Anthropic API key set. Add your own key in Settings → General to run agents — it stays in your browser.",
       "stopped": "Stopped.",
       "empty": "(no response)",
+      "refused": "This request was declined by the model's safety system. Try rephrasing.",
       "error": "Run failed: {msg}"
     }
   }

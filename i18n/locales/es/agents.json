@@ -84,6 +84,7 @@
       "needKeyInline": "No hay clave de API de Anthropic configurada. Añade tu propia clave en Ajustes → General para ejecutar agentes: se queda en tu navegador.",
       "stopped": "Detenido.",
       "empty": "(sin respuesta)",
+      "refused": "El sistema de seguridad del modelo rechazó esta petición. Prueba a reformularla.",
       "error": "La ejecución falló: {msg}"
     }
   }
