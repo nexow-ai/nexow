@@ -185,7 +185,6 @@ function activateOverflow(d: Dashboard) {
 // hidden mirror renders every tab at its natural width so overflowed tabs (absent
 // from the live row) still have a known width.
 const navEl = ref<HTMLElement | null>(null)
-const contentEndEl = ref<HTMLElement | null>(null)
 const mirrorEl = ref<HTMLElement | null>(null)
 
 function measureTabs() {
@@ -202,7 +201,7 @@ function measureTabs() {
 
 onMounted(() => {
   reportChromeEls({ tabsNav: navEl.value })
-  reportToolbarPositionEls({ tabsNav: navEl.value, contentEnd: contentEndEl.value })
+  reportToolbarPositionEls({ tabsNav: navEl.value })
   measureTabs()
   if (import.meta.client && 'fonts' in document) {
     document.fonts.ready.then(measureTabs).catch(() => {})
@@ -350,13 +349,11 @@ onBeforeUnmount(() => {
         size="xs"
         square
         class="shrink-0"
+        data-toolbar-content-end
         :aria-label="$t('screens.addScreen')"
         @click="addDashboard()"
       />
     </UTooltip>
-
-    <!-- Sentinel for toolbar slack measurement (right edge of tab chrome). -->
-    <div ref="contentEndEl" :aria-hidden="true" class="h-0 w-0 shrink-0" />
 
     <!-- Hidden mirror: every tab at natural width, measured to feed the fit. -->
     <div

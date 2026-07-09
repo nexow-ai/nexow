@@ -13,7 +13,7 @@ export interface ToolbarPositionApi {
   maxOffset: Ref<number>
   canMove: ComputedRef<boolean>
   dragging: Ref<boolean>
-  reportEls: (els: { tabsNav?: HTMLElement | null, contentEnd?: HTMLElement | null }) => void
+  reportEls: (els: { tabsNav?: HTMLElement | null }) => void
   scheduleMeasure: () => void
   onPointerDown: (e: PointerEvent) => void
   onPointerMove: (e: PointerEvent) => void
@@ -33,11 +33,12 @@ function build(): ToolbarPositionApi {
   const dragging = ref(false)
 
   let tabsNavEl: HTMLElement | null = null
-  let contentEndEl: HTMLElement | null = null
   let startX = 0
   let startOffset = 0
   let rafId: number | null = null
   let observer: ResizeObserver | null = null
+
+  const CONTENT_END_SELECTOR = '[data-toolbar-content-end]'
 
   if (import.meta.client && !_initialized) {
     _initialized = true
@@ -59,9 +60,11 @@ function build(): ToolbarPositionApi {
   const canMove = computed(() => maxOffset.value > 0)
 
   function measure() {
-    if (!tabsNavEl || !contentEndEl) return
+    if (!tabsNavEl) return
+    const endEl = tabsNavEl.querySelector(CONTENT_END_SELECTOR) as HTMLElement | null
+    if (!endEl) return
     const navRect = tabsNavEl.getBoundingClientRect()
-    const endRect = contentEndEl.getBoundingClientRect()
+    const endRect = endEl.getBoundingClientRect()
     const slack = Math.max(0, Math.round(navRect.right - endRect.right))
     maxOffset.value = slack
     if (offset.value > slack) offset.value = slack
@@ -73,7 +76,7 @@ function build(): ToolbarPositionApi {
     rafId = requestAnimationFrame(() => { rafId = null; measure() })
   }
 
-  function reportEls(els: { tabsNav?: HTMLElement | null, contentEnd?: HTMLElement | null }) {
+  function reportEls(els: { tabsNav?: HTMLElement | null }) {
     if (els.tabsNav !== undefined) {
       tabsNavEl = els.tabsNav
       if (import.meta.client && typeof ResizeObserver !== 'undefined') {
@@ -85,7 +88,6 @@ function build(): ToolbarPositionApi {
         }
       }
     }
-    if (els.contentEnd !== undefined) contentEndEl = els.contentEnd
     scheduleMeasure()
   }
 

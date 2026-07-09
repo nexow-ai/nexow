@@ -253,7 +253,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 <template>
   <div
     ref="rootEl"
-    class="canvas-grid flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
+    class="toolbar-grid flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
     :class="toolbarEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onToolbarContextMenu"
   >

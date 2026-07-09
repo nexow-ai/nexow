@@ -131,3 +131,14 @@ body {
   background-size: 22px 22px;
   background-position: -1px -1px;
 }
+
+/* Denser dot grid for the header toolbar — smaller dots, tighter spacing. */
+.toolbar-grid {
+  background-color: var(--ui-bg);
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--ui-text-dimmed) 50%, transparent) 0.5px,
+    transparent 0.5px
+  );
+  background-size: 8px 8px;
+  background-position: -0.5px -0.5px;
+}
