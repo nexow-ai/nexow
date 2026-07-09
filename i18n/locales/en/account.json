@@ -294,6 +294,33 @@
         "pin": "Pin post",
         "unpin": "Unpin post",
         "pinFailed": "Could not update pin"
+      },
+      "community": {
+        "title": "Community",
+        "subtitle": "{name}'s activity across Nexow",
+        "tabProfile": "Profile",
+        "tabCommunity": "Community",
+        "empty": "No community activity yet",
+        "emptyHint": "Posts, comments and likes will show up here.",
+        "error": "Could not load activity.",
+        "end": "You're all caught up.",
+        "widget": "Widget",
+        "someone": "someone",
+        "filters": {
+          "all": "All",
+          "posts": "Posts",
+          "comments": "Comments",
+          "likes": "Likes"
+        },
+        "action": {
+          "post": "shared a post",
+          "commentOwn": "commented on their own post",
+          "commentOn": "commented on {name}'s post",
+          "commentPrefix": "commented on",
+          "likeOwn": "liked their own post",
+          "like": "liked {name}'s post",
+          "likePrefix": "liked"
+        }
       }
     },
     "security": {

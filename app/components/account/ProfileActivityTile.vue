@@ -1,0 +1,188 @@
+<script setup lang="ts">
+// A single tile in the public-profile "Community" mosaic. Renders one activity —
+// a post the profile shared, a comment they wrote, or a post they liked — with a
+// snapshot of the target post so it reads standalone. The actor (avatar + name in
+// the header) is always the profile being viewed; the target post's author is
+// linked out when it's someone else's post.
+import { countryFlagEmoji } from '~/utils/profile/country'
+import { profileAccentRingStyle } from '~/utils/profile/accent'
+import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
+
+const props = withDefaults(defineProps<{
+  item: ProfileActivityItem
+  ownerName: string
+  ownerAvatar?: string | null
+  ownerAccentColor?: string | null
+}>(), {
+  ownerAvatar: null,
+  ownerAccentColor: null
+})
+
+const { t } = useI18n()
+
+const ownerAccentStyle = computed(() => profileAccentRingStyle(props.ownerAccentColor))
+const authorAccentStyle = computed(() => profileAccentRingStyle(props.item.author_accent_color))
+const authorCountryEmoji = computed(() => countryFlagEmoji(props.item.author_country_code))
+
+const authorName = computed(() =>
+  props.item.author_display_name || props.item.author_username || t('account.profile.community.someone')
+)
+const authorPath = computed(() =>
+  props.item.author_username ? `/${props.item.author_username}` : ''
+)
+
+const cover = computed<ProfileFeedMedia | null>(() => props.item.media[0] ?? null)
+const extraMedia = computed(() => Math.max(0, props.item.media.length - 1))
+const isWidget = computed(() => props.item.post_kind === 'widget')
+
+const typeMeta = computed(() => {
+  switch (props.item.activity_type) {
+    case 'comment':
+      return { icon: 'i-lucide-message-circle', color: 'text-primary' }
+    case 'like':
+      return { icon: 'i-lucide-heart', color: 'text-error' }
+    default:
+      return { icon: 'i-lucide-square-pen', color: 'text-success' }
+  }
+})
+
+const actionText = computed(() => {
+  const name = authorName.value
+  switch (props.item.activity_type) {
+    case 'comment':
+      return props.item.is_own_post
+        ? t('account.profile.community.action.commentOwn')
+        : t('account.profile.community.action.commentOn', { name })
+    case 'like':
+      return props.item.is_own_post
+        ? t('account.profile.community.action.likeOwn')
+        : t('account.profile.community.action.like', { name })
+    default:
+      return t('account.profile.community.action.post')
+  }
+})
+
+// Show the target post as a quoted reference on comment tiles, and on like tiles
+// for someone else's post — i.e. whenever the post itself isn't the headline.
+const showPostQuote = computed(() =>
+  props.item.activity_type === 'comment'
+  || (props.item.activity_type === 'like' && !props.item.is_own_post)
+)
+
+function relativeTime(value: string): string {
+  const then = Date.parse(value)
+  if (Number.isNaN(then)) return ''
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
+  if (secs < 60) return t('community.time.now')
+  const mins = Math.floor(secs / 60)
+  if (mins < 60) return `${mins}m`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d`
+  return new Date(then).toLocaleDateString()
+}
+</script>
+
+<template>
+  <article class="mb-3 break-inside-avoid overflow-hidden rounded-xl border border-default bg-elevated/25 transition-colors hover:border-primary/40">
+    <div class="flex items-center gap-2 px-3 pt-3">
+      <UAvatar
+        :src="ownerAvatar ?? undefined"
+        :alt="ownerName"
+        size="2xs"
+        class="shrink-0 rounded-full"
+        :style="ownerAccentStyle"
+      />
+      <div class="flex min-w-0 flex-1 items-center gap-1 text-[11px] leading-tight text-dimmed">
+        <UIcon :name="typeMeta.icon" class="size-3.5 shrink-0" :class="typeMeta.color" />
+        <span class="min-w-0 truncate">
+          <span class="font-medium text-muted">{{ ownerName }}</span>
+          {{ ' ' }}
+          <template v-if="showPostQuote && authorPath && !item.is_own_post">
+            {{ item.activity_type === 'comment' ? $t('account.profile.community.action.commentPrefix') : $t('account.profile.community.action.likePrefix') }}
+            <NuxtLink :to="authorPath" class="font-medium text-primary hover:underline">@{{ item.author_username }}</NuxtLink>
+          </template>
+          <template v-else>{{ actionText }}</template>
+        </span>
+        <span class="shrink-0">· {{ relativeTime(item.activity_at) }}</span>
+      </div>
+    </div>
+
+    <!-- Comment the profile wrote -->
+    <p
+      v-if="item.activity_type === 'comment' && item.comment_body"
+      class="whitespace-pre-wrap px-3 pt-2 text-sm leading-6 text-default"
+    >
+      {{ item.comment_body }}
+    </p>
+
+    <!-- Headline post body (post tiles + own-post likes) -->
+    <p
+      v-if="!showPostQuote && item.post_body"
+      class="whitespace-pre-wrap px-3 pt-2 text-sm leading-6 text-default"
+      :class="{ 'line-clamp-6': item.activity_type !== 'post' }"
+    >
+      {{ item.post_body }}
+    </p>
+
+    <!-- Quoted target post (comment tiles + others' likes) -->
+    <div
+      v-if="showPostQuote"
+      class="mx-3 mt-2 rounded-lg border border-default bg-default/60 px-2.5 py-2"
+    >
+      <div class="mb-1 flex items-center gap-1 text-[11px] text-dimmed">
+        <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" class="rounded-full" :style="authorAccentStyle" />
+        <NuxtLink v-if="authorPath" :to="authorPath" class="min-w-0 truncate font-medium text-muted hover:underline">{{ authorName }}</NuxtLink>
+        <span v-else class="min-w-0 truncate font-medium text-muted">{{ authorName }}</span>
+        <span class="shrink-0">{{ authorCountryEmoji }}</span>
+      </div>
+      <p v-if="item.post_body" class="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-muted">{{ item.post_body }}</p>
+      <p v-else-if="isWidget" class="flex items-center gap-1 text-xs text-muted">
+        <UIcon name="i-lucide-box" class="size-3.5 text-primary" />{{ $t('account.profile.community.widget') }}
+      </p>
+    </div>
+
+    <!-- Media cover -->
+    <div v-if="cover" class="relative mt-2.5">
+      <img
+        v-if="cover.media_type === 'image'"
+        :src="cover.url"
+        :alt="`${ownerName} media`"
+        class="max-h-72 w-full object-cover"
+        loading="lazy"
+      >
+      <div v-else class="relative">
+        <video :src="cover.url" class="max-h-72 w-full bg-black object-cover" preload="metadata" muted playsinline />
+        <span class="absolute inset-0 flex items-center justify-center">
+          <UIcon name="i-lucide-play" class="size-8 text-white/90 drop-shadow" />
+        </span>
+      </div>
+      <span
+        v-if="extraMedia"
+        class="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white"
+      >+{{ extraMedia }}</span>
+    </div>
+
+    <!-- Widget chip for headline widget posts with no media -->
+    <div
+      v-else-if="isWidget && !showPostQuote"
+      class="mx-3 mt-2.5 flex items-center gap-1.5 rounded-lg border border-default bg-elevated/40 px-2.5 py-2 text-xs text-muted"
+    >
+      <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+      <span class="truncate">{{ $t('account.profile.community.widget') }}</span>
+    </div>
+
+    <!-- Interaction counts -->
+    <div class="flex items-center gap-3 px-3 pb-3 pt-2 text-[11px] text-dimmed">
+      <span class="flex items-center gap-1" :class="{ 'text-error': item.activity_type === 'like' }">
+        <UIcon name="i-lucide-heart" class="size-3.5" />
+        <span class="tabular-nums">{{ item.like_count }}</span>
+      </span>
+      <span class="flex items-center gap-1">
+        <UIcon name="i-lucide-message-circle" class="size-3.5" />
+        <span class="tabular-nums">{{ item.comment_count }}</span>
+      </span>
+    </div>
+  </article>
+</template>

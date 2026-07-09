@@ -294,6 +294,33 @@
         "pin": "Fijar publicación",
         "unpin": "Desfijar publicación",
         "pinFailed": "No se pudo actualizar la fijación"
+      },
+      "community": {
+        "title": "Comunidad",
+        "subtitle": "Actividad de {name} en Nexow",
+        "tabProfile": "Perfil",
+        "tabCommunity": "Comunidad",
+        "empty": "Aún no hay actividad en la comunidad",
+        "emptyHint": "Las publicaciones, comentarios y me gusta aparecerán aquí.",
+        "error": "No se pudo cargar la actividad.",
+        "end": "Estás al día.",
+        "widget": "Widget",
+        "someone": "alguien",
+        "filters": {
+          "all": "Todo",
+          "posts": "Publicaciones",
+          "comments": "Comentarios",
+          "likes": "Me gusta"
+        },
+        "action": {
+          "post": "compartió una publicación",
+          "commentOwn": "comentó en su propia publicación",
+          "commentOn": "comentó en la publicación de {name}",
+          "commentPrefix": "comentó en",
+          "likeOwn": "dio me gusta a su propia publicación",
+          "like": "dio me gusta a la publicación de {name}",
+          "likePrefix": "dio me gusta a"
+        }
       }
     },
     "security": {
