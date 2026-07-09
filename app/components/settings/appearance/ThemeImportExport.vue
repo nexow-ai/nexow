@@ -9,7 +9,7 @@ import {
 import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
 import { isHex } from '~/utils/appearance/colorRamp'
 
-const { prefs, userThemes, applyUserTheme, addUserTheme } = useAppearance()
+const { prefs, userThemes, editingThemeId, applyUserTheme, addUserTheme } = useAppearance()
 const { t } = useI18n()
 
 const activeUserTheme = computed(() => userThemes.value.find(ut => ut.id === prefs.value.activePreset) ?? null)
@@ -68,7 +68,7 @@ function saveOrApply() {
   if (!next) return
   const name = ioName.value.trim()
   if (name) applyUserTheme(addUserTheme(name, next).id)
-  else { next.mode = prefs.value.mode; prefs.value = next }
+  else { next.mode = prefs.value.mode; prefs.value = next; editingThemeId.value = null }
   if (!ioNote.value) ioOpen.value = false
 }
 function pickFile() { fileInput.value?.click() }
@@ -88,6 +88,7 @@ async function importFile(e: Event) {
   if (!next) return
   next.mode = prefs.value.mode
   prefs.value = next // applied live; stays open so it can be named + saved
+  editingThemeId.value = null
 }
 
 function isValidAccent(a: any): boolean {

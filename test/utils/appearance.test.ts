@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, resolveSplashLoaderColors } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, resolveSplashLoaderColors, resolveBootSplashColors } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('defaultAppearance', () => {
@@ -60,6 +60,40 @@ describe('splashLoader sanitize', () => {
     })
     expect(p.splashLoaderColors.light).toEqual({ fill: '#112233', bg: null })
     expect(p.splashLoaderColors.dark).toEqual({ fill: null, bg: '#0a0a0a' })
+  })
+})
+
+describe('resolveBootSplashColors', () => {
+  it('uses neutral defaults on first visit (no saved prefs)', () => {
+    expect(resolveBootSplashColors(null, 'light')).toEqual({
+      fill: '#000000',
+      bg: '#ffffff'
+    })
+    expect(resolveBootSplashColors(null, 'dark')).toEqual({
+      fill: '#ffffff',
+      bg: '#18181b'
+    })
+  })
+
+  it('uses the theme accent for returning users when loader fill is unset', () => {
+    const prefs = defaultAppearance()
+    expect(resolveBootSplashColors(prefs, 'light')).toEqual({
+      fill: '#14b8a6',
+      bg: '#ffffff'
+    })
+    expect(resolveBootSplashColors(prefs, 'dark')).toEqual({
+      fill: '#22c55e',
+      bg: '#18181b'
+    })
+  })
+
+  it('prefers explicit splash loader overrides over accent', () => {
+    const prefs = defaultAppearance()
+    prefs.splashLoaderColors.light.fill = '#ff00aa'
+    expect(resolveBootSplashColors(prefs, 'light')).toEqual({
+      fill: '#ff00aa',
+      bg: '#ffffff'
+    })
   })
 })
 

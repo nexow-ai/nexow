@@ -117,6 +117,31 @@ export function resolveSplashLoaderColors(
   }
 }
 
+/** Boot splash colors read before Vue loads (spa-loading-template.html).
+ *  First visit (no saved prefs) stays neutral black/white; returning users get
+ *  the active theme accent for the progress ring unless explicitly overridden. */
+export function resolveBootSplashColors(
+  prefs: AppearancePrefs | null,
+  mode: 'light' | 'dark'
+): { fill: string, bg: string } {
+  const fallback = SPLASH_LOADER_COLOR_DEFAULTS[mode]
+  if (!prefs) return { fill: fallback.fill, bg: fallback.bg }
+
+  const picked = prefs.splashLoaderColors?.[mode]
+  const bg = picked?.bg ?? fallback.bg
+  if (picked?.fill) return { fill: picked.fill, bg }
+
+  const accent = prefs.themes?.[mode]?.accent
+  if (accent?.type === 'custom' && isHex(accent.hex)) {
+    return { fill: accent.hex.trim(), bg }
+  }
+  if (accent?.type === 'palette' && PALETTE_HEX[accent.name]) {
+    return { fill: PALETTE_HEX[accent.name], bg }
+  }
+
+  return { fill: fallback.fill, bg }
+}
+
 // Font families are declared as `--font-*` theme tokens in main.css so @nuxt/fonts
 // detects and loads them; here we map a key to the var (with a system fallback).
 export const SANS_FONTS: Record<string, { label: string; stack: string }> = {
@@ -338,7 +363,18 @@ function migratePrefs(input: unknown): unknown {
 
 const STORAGE_KEY = 'nexow-appearance'
 const THEMES_KEY = 'nexow-appearance-themes'
+// The saved theme currently being edited. Ephemeral (not persisted): it's
+// re-seeded from `activePreset` on load, so we don't add a stored key/migration.
+const EDITING_KEY = 'nexow-appearance-editing'
 const STYLE_ID = 'nexow-appearance'
+
+/** Compare two prefs by *look* only. A theme is a look, not a mode or a
+ *  selection, so `mode` and `activePreset` are normalised out before comparing.
+ *  Mirrors the JSON-compare idiom used by `isDefault`. */
+export function sameLook(a: AppearancePrefs, b: AppearancePrefs): boolean {
+  const strip = (p: AppearancePrefs) => JSON.stringify({ ...p, mode: 'system', activePreset: null })
+  return strip(a) === strip(b)
+}
 
 // The apply layer is intentionally a once-per-app-lifetime singleton, gated by the
 // same `import.meta.client && !_initialized` convention used across the composable
@@ -448,6 +484,10 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
 export function useAppearance() {
   const prefs = useState<AppearancePrefs>(STORAGE_KEY, defaultAppearance)
   const userThemes = useState<SavedTheme[]>(THEMES_KEY, () => [])
+  // Which saved theme is being edited (drives the "unsaved changes" affordance).
+  // Unlike `activePreset` it survives `touched()`, so we never lose track of the
+  // theme mid-edit.
+  const editingThemeId = useState<string | null>(EDITING_KEY, () => null)
   const colorMode = useColorMode()
   const appConfig = useAppConfig()
 
@@ -467,6 +507,13 @@ export function useAppearance() {
       }
     }
     catch {}
+
+    // Re-associate the edited theme after a reload: if a saved theme is applied
+    // cleanly (activePreset points at it), resume editing it. Unsaved edits (where
+    // activePreset was nulled) resurface as "Custom" — the look is preserved.
+    if (prefs.value.activePreset && userThemes.value.some(t => t.id === prefs.value.activePreset)) {
+      editingThemeId.value = prefs.value.activePreset
+    }
 
     // Apply the theme immediately (during setup, before paint) and on every
     // change. Color-mode is handled separately below — not here — so that
@@ -511,6 +558,11 @@ export function useAppearance() {
   const activeKey = computed<'light' | 'dark'>(() => (colorMode.value === 'dark' ? 'dark' : 'light'))
   const activeTheme = computed(() => prefs.value.themes[activeKey.value])
 
+  // The saved theme being edited, and whether the current look has diverged from
+  // its stored snapshot (i.e. there are unsaved changes to "Save" or "Revert").
+  const editingTheme = computed(() => userThemes.value.find(t => t.id === editingThemeId.value) ?? null)
+  const isEditingDirty = computed(() => !!editingTheme.value && !sameLook(prefs.value, editingTheme.value.prefs))
+
   function setMode(mode: AppearancePrefs['mode']) {
     prefs.value.mode = mode
     prefs.value.activePreset = null
@@ -553,6 +605,7 @@ export function useAppearance() {
 
   function resetAll() {
     prefs.value = defaultAppearance()
+    editingThemeId.value = null
   }
 
   const isDefault = computed(() => JSON.stringify(prefs.value) === JSON.stringify(defaultAppearance()))
@@ -560,7 +613,8 @@ export function useAppearance() {
   // ---- saved (named) themes --------------------------------------------------
 
   /** Apply a saved theme's look while keeping the current light/dark mode — a
-   *  theme defines appearance, not which mode is shown. */
+   *  theme defines appearance, not which mode is shown. Marks it as the theme
+   *  under edit so subsequent tweaks surface a "Save changes" affordance. */
   function applyUserTheme(id: string) {
     const t = userThemes.value.find(x => x.id === id)
     if (!t) return
@@ -568,6 +622,7 @@ export function useAppearance() {
     next.mode = prefs.value.mode
     next.activePreset = t.id
     prefs.value = next
+    editingThemeId.value = t.id
   }
   /** Save `source` under `name` as a new theme and return it. */
   function addUserTheme(name: string, source: AppearancePrefs): SavedTheme {
@@ -575,15 +630,40 @@ export function useAppearance() {
     userThemes.value = [...userThemes.value, t]
     return t
   }
+  /** Overwrite a saved theme's snapshot with `source` (keeps id + name), then
+   *  mark it clean again — the "Save changes" action for the theme under edit. */
+  function updateUserTheme(id: string, source: AppearancePrefs) {
+    const snap = sanitizePrefs(source)
+    userThemes.value = userThemes.value.map(t => (t.id === id ? { ...t, prefs: snap } : t))
+    prefs.value.activePreset = id
+    editingThemeId.value = id
+  }
+  function renameUserTheme(id: string, name: string) {
+    userThemes.value = userThemes.value.map(t => (t.id === id ? { ...t, name } : t))
+  }
+  /** Copy an existing saved theme under a new name (preset forking is handled by
+   *  the caller, which resolves the preset to prefs and calls addUserTheme). */
+  function duplicateUserTheme(id: string, name: string): SavedTheme | null {
+    const t = userThemes.value.find(x => x.id === id)
+    if (!t) return null
+    return addUserTheme(name, t.prefs)
+  }
+  /** Discard unsaved edits to the theme under edit, restoring its snapshot. */
+  function revertActiveTheme() {
+    if (editingTheme.value) applyUserTheme(editingTheme.value.id)
+  }
   function deleteUserTheme(id: string) {
     userThemes.value = userThemes.value.filter(t => t.id !== id)
     if (prefs.value.activePreset === id) prefs.value.activePreset = null
+    if (editingThemeId.value === id) editingThemeId.value = null
   }
 
   return {
     prefs, activeKey, activeTheme,
     setMode, toggleMode, touched,
     resetSection, resetAll, isDefault,
-    userThemes, applyUserTheme, addUserTheme, deleteUserTheme
+    userThemes, editingThemeId, editingTheme, isEditingDirty,
+    applyUserTheme, addUserTheme, updateUserTheme, renameUserTheme,
+    duplicateUserTheme, revertActiveTheme, deleteUserTheme
   }
 }
