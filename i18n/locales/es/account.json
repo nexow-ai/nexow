@@ -9,6 +9,19 @@
     "tabSecurity": "Seguridad",
     "signIn": "Iniciar sesión",
     "signedInAs": "Sesión iniciada como",
+    "switcher": {
+      "title": "Cuentas en este dispositivo",
+      "addAccount": "Añadir cuenta",
+      "unnamed": "Cuenta",
+      "switchingTo": "Cambiando a {account}…",
+      "removeFromDevice": "Quitar {account} de este dispositivo",
+      "removeTitle": "¿Quitar de este dispositivo?",
+      "removeDescription": "Quitar {account} de este dispositivo. Tus datos en la nube siguen seguros — inicia sesión de nuevo para restaurarlos.",
+      "removeConfirm": "Quitar",
+      "removeCancel": "Cancelar",
+      "removed": "Cuenta quitada de este dispositivo",
+      "removeFailed": "No se pudo quitar la cuenta"
+    },
     "benefits": {
       "title": "Desbloquea todo Nexow",
       "subtitle": "Crea una cuenta gratis y obtén:",

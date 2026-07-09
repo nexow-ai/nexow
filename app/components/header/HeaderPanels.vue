@@ -16,6 +16,7 @@ const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const auth = useAuth()
+const accounts = useAccounts()
 const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
@@ -160,7 +161,9 @@ function onPanelsContextMenu(e: MouseEvent) {
 // Popover open state drives the interaction lock so a resize can't un-merge the
 // anchor while its popover is open.
 const popoverOpen = ref(false)
+const accountSwitchOpen = ref(false)
 watch(popoverOpen, (open) => { open ? lock() : unlock() })
+watch(accountSwitchOpen, (open) => { open ? lock() : unlock() })
 
 function selectPanel(p: PanelDesc) {
   p.toggle()
@@ -230,25 +233,59 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 
     <!-- Inline: the visible panel toggles. -->
     <template v-else-if="panels.length">
-      <UTooltip v-for="p in panels" :key="p.id" :text="p.label" :kbds="p.kbds">
-        <div class="relative">
-          <UButton
-            :icon="p.icon"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            square
-            :aria-label="p.label"
-            :class="p.isOpen() ? 'bg-elevated' : ''"
-            @click="p.toggle()"
-          />
-          <span
-            v-if="p.id === 'account'"
-            class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
-            :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-          />
-        </div>
-      </UTooltip>
+      <template v-for="p in panels" :key="p.id">
+        <UPopover
+          v-if="p.id === 'account' && auth.isAuthenticated.value && accounts.hasOtherAccounts.value"
+          v-model:open="accountSwitchOpen"
+          :content="{ side: 'bottom', align: 'end' }"
+        >
+          <UTooltip :text="p.label" :kbds="p.kbds">
+            <div
+              class="relative"
+              @contextmenu.capture.prevent.stop="accountSwitchOpen = !accountSwitchOpen"
+            >
+              <UButton
+                :icon="p.icon"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                square
+                :aria-label="p.label"
+                :class="p.isOpen() || accountSwitchOpen ? 'bg-elevated' : ''"
+                @click="p.toggle()"
+              />
+              <span
+                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+              />
+            </div>
+          </UTooltip>
+          <template #content>
+            <div class="w-56 p-2">
+              <AccountSwitcher />
+            </div>
+          </template>
+        </UPopover>
+
+        <UTooltip v-else :text="p.label" :kbds="p.kbds">
+          <div class="relative">
+            <UButton
+              :icon="p.icon"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              :aria-label="p.label"
+              :class="p.isOpen() ? 'bg-elevated' : ''"
+              @click="p.toggle()"
+            />
+            <span
+              v-if="p.id === 'account'"
+              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
+              :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+            />
+          </div>
+        </UTooltip>
+      </template>
     </template>
 
     <!-- Every button hidden: popover lists all panels (click), right-click toggles

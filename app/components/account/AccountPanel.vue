@@ -12,6 +12,7 @@ const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const accounts = useAccounts()
 
 const tab = ref<'profile' | 'usage' | 'plans' | 'security'>('profile')
 const menuOpen = ref(false)
@@ -150,6 +151,14 @@ const tabItems = computed(() => [
           />
         </div>
       </header>
+
+      <!-- Account switcher (signed in, or when other accounts are stored on device) -->
+      <div
+        v-if="auth.isAuthenticated.value || accounts.accounts.length"
+        class="shrink-0 border-b border-default px-3 py-2"
+      >
+        <AccountSwitcher />
+      </div>
 
       <!-- Tabs -->
       <div class="shrink-0 border-b border-default px-3 py-1.5">

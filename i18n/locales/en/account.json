@@ -9,6 +9,19 @@
     "tabSecurity": "Security",
     "signIn": "Sign in",
     "signedInAs": "Signed in as",
+    "switcher": {
+      "title": "Accounts on this device",
+      "addAccount": "Add account",
+      "unnamed": "Account",
+      "switchingTo": "Switching to {account}…",
+      "removeFromDevice": "Remove {account} from this device",
+      "removeTitle": "Remove from this device?",
+      "removeDescription": "Remove {account} from this device. Your cloud data stays safe — sign in again to restore it.",
+      "removeConfirm": "Remove",
+      "removeCancel": "Cancel",
+      "removed": "Account removed from this device",
+      "removeFailed": "Could not remove account"
+    },
     "benefits": {
       "title": "Unlock the full Nexow",
       "subtitle": "Create a free account and get:",
