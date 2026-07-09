@@ -14,11 +14,12 @@ onMounted(() => { void load() })
 // Feature areas. Each rolls up one or more accounting `kind`s; Copilot and
 // Community have no kinds recorded yet, so they render as empty scaffolds until
 // their AI paths start calling recordUsage().
-type UsageArea = 'widgets' | 'bots' | 'copilot' | 'community'
+type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot' | 'community'
 
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
   bots: ['bot'],
+  agents: ['agent'],
   copilot: [],
   community: []
 }
@@ -26,6 +27,7 @@ const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
 const AREA_EMPTY: Record<UsageArea, string> = {
   widgets: 'account.usage.emptyWidgets',
   bots: 'account.usage.emptyBots',
+  agents: 'account.usage.emptyAgents',
   copilot: 'account.usage.emptyCopilot',
   community: 'account.usage.emptyCommunity'
 }
@@ -35,6 +37,7 @@ const area = ref<UsageArea>('widgets')
 const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
   { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
+  { value: 'agents', label: t('account.usage.areaAgents'), icon: 'i-lucide-orbit' },
   { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON },
   { value: 'community', label: t('account.usage.areaCommunity'), icon: 'i-lucide-users' }
 ])
@@ -47,14 +50,16 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   widget: 'i-lucide-box',
   link: 'i-lucide-link',
   title: 'i-lucide-type',
-  bot: 'i-lucide-bot'
+  bot: 'i-lucide-bot',
+  agent: 'i-lucide-orbit'
 }
 
 const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   widget: 'account.usage.kindWidget',
   link: 'account.usage.kindLink',
   title: 'account.usage.kindTitle',
-  bot: 'account.usage.kindBot'
+  bot: 'account.usage.kindBot',
+  agent: 'account.usage.kindAgent'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {

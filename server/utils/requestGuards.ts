@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing'
 
 export interface RateRule {
   limit: number
@@ -36,7 +36,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   bot: { limit: 60, windowMs: 60_000 },
   // Web embed checks/previews perform server-side egress to arbitrary public HTTPS
   // pages. Keep them separate from connector BYOK budgets.
-  embed: { limit: 60, windowMs: 60_000 }
+  embed: { limit: 60, windowMs: 60_000 },
+  // Billing (checkout/portal) — auth-gated, each creates a Stripe object, so a modest
+  // per-IP budget. The webhook is exempt (returns null from guardScope): it's inbound
+  // from Stripe's egress IPs and is protected by signature verification instead.
+  billing: { limit: 30, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -52,7 +56,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A run body is an id + optional inline spec — small.
   bot: 32 * 1024,
   // A web embed body carries only the target URL.
-  embed: 8 * 1024
+  embed: 8 * 1024,
+  // A checkout/portal body is a tiny { plan, interval }.
+  billing: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -90,6 +96,11 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/bots/generate')) return 'codegen'
   if (p.startsWith('/api/bots/')) return 'bot'
   if (p.startsWith('/api/embeds/')) return 'embed'
+  // The Stripe webhook must NOT be per-IP rate limited (it arrives from Stripe's
+  // egress IPs and is authenticated by signature) — leave it unguarded. Checkout /
+  // portal (auth-gated, user-initiated) get the modest `billing` budget.
+  if (p.startsWith('/api/billing/webhook')) return null
+  if (p.startsWith('/api/billing/')) return 'billing'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'

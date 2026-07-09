@@ -6,9 +6,10 @@ import Anthropic from '@anthropic-ai/sdk'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/codegen/linkContract'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/codegen/config'
-import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/codegen/usage'
+import { encodeUsageTrailer, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
 interface Endpoint {
   code?: string
@@ -61,6 +62,17 @@ export default defineEventHandler(async (event) => {
     target: { code: body?.target?.code ?? '', history: body?.target?.history }
   })
 
+  // Reserve credits before spending the operator's key (single turn). Caps the output
+  // budget to what the user can afford; two-phase settle at the end.
+  const gate = await openCreditGate(event, {
+    model,
+    maxTokens: CODEGEN_MAX_TOKENS,
+    inputCap: estimateTokens(userContent.length + LINK_CONTRACT_PROMPT.length),
+    rounds: 1,
+    kind: 'link',
+    route: '/api/links/generate'
+  })
+
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')
   setHeader(event, 'cache-control', 'no-cache, no-transform')
 
@@ -70,6 +82,11 @@ export default defineEventHandler(async (event) => {
   let cancelled = false
   const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
 
+  // Hoisted so the cancel() disconnect path can settle the partial spend. usage is
+  // only known at finalMessage(); on an early abort we fall back to the char floor.
+  let usage = zeroUsage()
+  let outChars = 0
+
   const encoder = new TextEncoder()
   return new ReadableStream({
     async start(controller) {
@@ -77,22 +94,27 @@ export default defineEventHandler(async (event) => {
         const ms = client.messages.stream(
           {
             model,
-            max_tokens: CODEGEN_MAX_TOKENS,
+            max_tokens: gate.cappedMaxTokens,
             thinking: normalizeThinking(true),
             system: cachedSystem(LINK_CONTRACT_PROMPT),
             messages: [{ role: 'user', content: userContent }]
           },
           { signal: ac.signal }
         )
-        ms.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
+        ms.on('text', (delta) => { outChars += delta.length; controller.enqueue(encoder.encode(delta)) })
         const message = await ms.finalMessage()
+        usage = usageFromMessage(message) ?? usage
+        // Settle before closing so the Worker stays alive through the ledger write.
+        await gate.finish({ usage, outChars, label: prompt })
         // Token spend rides at the end of the stream behind the usage marker —
         // the client transport strips it and records the accounting event.
-        const usage = usageFromMessage(message)
-        if (usage && totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
+        if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
         controller.close()
       } catch (err) {
-        if (!cancelled) controller.error(err)
+        if (!cancelled) {
+          await gate.finish({ usage, outChars, label: prompt })
+          controller.error(err)
+        }
       } finally {
         clearTimeout(timeout)
       }
@@ -101,6 +123,7 @@ export default defineEventHandler(async (event) => {
       cancelled = true
       clearTimeout(timeout)
       ac.abort()
+      event.waitUntil?.(gate.finish({ usage, outChars, label: prompt }))
     }
   })
 })

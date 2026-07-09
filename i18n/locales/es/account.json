@@ -147,10 +147,12 @@
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
+      "areaAgents": "Agentes",
       "areaCopilot": "Copilot",
       "areaCommunity": "Comunidad",
       "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
       "emptyBots": "Aún no hay uso de bots: el gasto de tokens de tus bots en la nube aparecerá aquí.",
+      "emptyAgents": "Aún no hay uso de agentes: el gasto de tokens de probar tus agentes aparecerá aquí.",
       "emptyCopilot": "El seguimiento de uso de Copilot llegará pronto.",
       "emptyCommunity": "El seguimiento de uso de la comunidad llegará pronto.",
       "generations": "{count} generación | {count} generaciones",
@@ -161,7 +163,8 @@
       "kindWidget": "Widget",
       "kindLink": "Link",
       "kindTitle": "Título",
-      "kindBot": "Bot"
+      "kindBot": "Bot",
+      "kindAgent": "Agente"
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",
@@ -273,7 +276,12 @@
         "emptyPublic": "Aún no hay publicaciones públicas.",
         "postFailed": "No se pudo publicar",
         "delete": "Eliminar publicación",
-        "deleteFailed": "No se pudo eliminar la publicación"
+        "deleteFailed": "No se pudo eliminar la publicación",
+        "pinnedTitle": "Fijadas",
+        "pinned": "Fijada",
+        "pin": "Fijar publicación",
+        "unpin": "Desfijar publicación",
+        "pinFailed": "No se pudo actualizar la fijación"
       }
     },
     "security": {
@@ -306,6 +314,19 @@
         "useCloud": "Usar la nube",
         "useCloudHint": "Reemplaza este dispositivo con la versión de la nube (recarga la app). Tus datos actuales se guardan primero, así puedes deshacerlo.",
         "dismiss": "Ahora no",
+        "headerHint": "Guarda y trae desde la cabecera",
+        "merge": {
+          "title": "Fusionar cambios",
+          "descConflicts": "{n} área cambió en ambos lados — elige cuál conservar. | {n} áreas cambiaron en ambos lados — elige cuáles conservar.",
+          "descClean": "Revisa qué se sincronizará entre este dispositivo y la nube.",
+          "keptLocal": "de este dispositivo",
+          "tookCloud": "de la nube",
+          "thisDevice": "Este dispositivo",
+          "cloud": "Nube",
+          "apply": "Aplicar fusión",
+          "allLocal": "Conservar todo en este dispositivo",
+          "allCloud": "Traer todo de la nube"
+        },
         "secretsConfirm": {
           "onTitle": "¿Sincronizar tus credenciales?",
           "onBody": "Esto cifra tus claves de API y credenciales de conectores y las guarda en la nube para que se sincronicen en todos los dispositivos donde inicies sesión. Se cifran en reposo, pero el operador puede técnicamente descifrarlas. Actívalo solo en dispositivos y una cuenta en los que confíes.",

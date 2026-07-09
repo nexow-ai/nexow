@@ -1,0 +1,175 @@
+// Server-side credit enforcement for platform-mode AI codegen.
+//
+// The one guarantee this module exists to make: a platform generation can never spend
+// more of the operator's Anthropic budget than the signed-in user has paid for. It
+// wires the money-critical lifecycle around each proxy route —
+//
+//   reserve (hold worst-case credits, atomically, under the account-row lock)
+//     → cap max_tokens to what the hold can pay for
+//       → run the Anthropic call
+//         → settle the REAL usage (two-phase: record_pending then settle_credits,
+//            clamped to the hold so actual ≤ reserved); or release on failure.
+//
+// The authoritative balance + all mutation lives in Postgres
+// (supabase/migrations/0018_credits.sql); this is a thin, typed shell over its
+// SECURITY DEFINER RPCs, invoked with the service-role client (the only role granted
+// execute). If the ledger is unreachable we throw BEFORE the Anthropic call, so a
+// billing outage fails closed (no un-metered spend). A crash between the two settle
+// phases is reconciled by the sweep (server/tasks/billing/sweep.ts) from the hold's
+// pending_* columns — a completed generation is never silently refunded.
+
+import type { H3Event } from 'h3'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { serverSupabaseUser } from '#supabase/server'
+import { serviceRoleClient } from '../supabaseService'
+import type { Database, Json } from '~/types/database.types'
+import type { TokenUsage } from '~/codegen/usage'
+import { totalTokens } from '~/codegen/usage'
+import { reserveEstimate, minReserve, affordableMaxTokens, creditsFor } from '~/codegen/credits'
+import { readBoolEnv } from '../runtimeEnv'
+
+// Hold TTL. Must exceed CODEGEN_TIMEOUT_MS (120s) by a wide margin so the reconcile
+// sweep never expires a hold whose generation is still legitimately streaming.
+const HOLD_TTL_SECONDS = 300
+
+// Chars→tokens fudge, used to size the input reserve from the payload we send and
+// (on an abort before any usage object arrived) to charge a conservative output floor
+// so we never under-bill tokens Anthropic already served. ~3.5 chars/token.
+const CHARS_PER_TOKEN = 3.5
+
+/** Conservative token count from a character length (round up — never under-bill). */
+export function estimateTokens(chars: number): number {
+  return Math.ceil(Math.max(0, chars) / CHARS_PER_TOKEN)
+}
+
+export interface CreditGateOptions {
+  model: string
+  /** The route's own output cap (CODEGEN_MAX_TOKENS / BOT_MAX_TOKENS / 32). */
+  maxTokens: number
+  /** Realistic input tokens the request sends per round (from the payload length). */
+  inputCap: number
+  /** Tool-loop rounds; >1 only for the doc-reading widget loop. */
+  rounds?: number
+  /** Reserve rounds×output (zero operator-leak) vs 1×output (softer, better UX). */
+  strict?: boolean
+  /** ai_usage_events.kind: 'widget' | 'link' | 'bot' | 'title'. */
+  kind: string
+  /** Hold.route label / request path. */
+  route: string
+}
+
+export interface CreditGate {
+  userId: string
+  holdId: string
+  granted: number
+  /** max_tokens clamped to what the granted hold can pay for (never overspends). */
+  cappedMaxTokens: number
+  /**
+   * Terminal, once-only. Settles the real usage (or, if the stream was cut before any
+   * usage object arrived, a conservative floor from `outChars`); releases the hold for
+   * a full refund when nothing was spent. Never throws — a settle failure is logged and
+   * left for the sweep to reconcile, so it can't crash an already-sent response.
+   */
+  finish(result: { usage: TokenUsage; outChars?: number; label?: string }): Promise<void>
+}
+
+/**
+ * Open a credit gate for a platform-mode request: authenticate, reserve worst-case
+ * credits, and compute the capped output budget. Throws 401 (no session), 402
+ * (insufficient credits, current balance in `data`) or 503 (ledger unreachable —
+ * fail closed). Call `finish()` exactly once on every terminal path (success, error,
+ * abort); the gate is idempotent, but if you never reach it the hold lingers until the
+ * sweep releases it.
+ */
+export async function openCreditGate(event: H3Event, opts: CreditGateOptions): Promise<CreditGate> {
+  const user = await serverSupabaseUser(event)
+  if (!user) {
+    throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
+  }
+
+  const rounds = opts.rounds ?? 1
+  const strict = opts.strict ?? readBoolEnv(event, 'NEXOW_STRICT_RESERVE')
+  const estimate = reserveEstimate({ model: opts.model, maxTokens: opts.maxTokens, inputCap: opts.inputCap, rounds, strict })
+  const min = minReserve(opts.model, opts.inputCap)
+
+  const db = serviceRoleClient()
+  const idem = crypto.randomUUID()
+  const { data, error } = await db.rpc('reserve_credits', {
+    p_user_id: user.id,
+    p_estimate: estimate,
+    p_min: min,
+    p_idempotency_key: idem,
+    p_route: opts.route,
+    p_ttl_seconds: HOLD_TTL_SECONDS
+  })
+  if (error) {
+    // Ledger unreachable → fail closed (never spend the key un-metered).
+    console.error('[credits] reserve failed', error)
+    throw createError({ statusCode: 503, statusMessage: 'Billing temporarily unavailable' })
+  }
+  const row = Array.isArray(data) ? data[0] : undefined
+  const granted = Number(row?.granted ?? 0)
+  const holdId = row?.hold_id ?? null
+  if (!holdId || granted <= 0) {
+    const balance = await currentBalance(db, user.id)
+    throw createError({
+      statusCode: 402,
+      statusMessage: 'insufficient_credits',
+      data: { error: 'insufficient_credits', balance }
+    })
+  }
+
+  // Credits set aside for input/cache; the remainder buys output tokens.
+  const inputReserve = creditsFor(
+    { inputTokens: opts.inputCap * rounds, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: opts.inputCap },
+    opts.model
+  )
+  const affordable = affordableMaxTokens(opts.model, granted, inputReserve)
+  const cappedMaxTokens = Math.max(1, Math.min(opts.maxTokens, affordable))
+
+  let finalized = false
+  async function finish(result: { usage: TokenUsage; outChars?: number; label?: string }): Promise<void> {
+    if (finalized) return
+    finalized = true
+    try {
+      let usage = result.usage
+      const outChars = result.outChars ?? 0
+      if (totalTokens(usage) === 0 && outChars > 0) {
+        // Cut before any usage object arrived — charge a conservative floor (output
+        // from streamed chars + the input we know we sent) so we never under-bill.
+        usage = {
+          inputTokens: opts.inputCap * rounds,
+          outputTokens: estimateTokens(outChars),
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0
+        }
+      }
+      if (totalTokens(usage) === 0) {
+        await db.rpc('release_hold', { p_hold_id: holdId as string }) // full refund
+        return
+      }
+      const actual = creditsFor(usage, opts.model)
+      await db.rpc('record_pending', {
+        p_hold_id: holdId as string,
+        p_actual: actual,
+        p_usage: usage as unknown as Json, // camelCase TokenUsage stored verbatim
+        p_model: opts.model,
+        p_kind: opts.kind,
+        p_label: (result.label ?? '').slice(0, 200)
+      })
+      await db.rpc('settle_credits', { p_hold_id: holdId as string })
+    } catch (err) {
+      // The response is already sent; a settle failure here can't be surfaced. If
+      // record_pending landed, the hold carries pending_* and the sweep settles it;
+      // otherwise the sweep releases it. Either way, log loudly.
+      console.error('[credits] settle failed; sweep will reconcile hold', holdId, err)
+    }
+  }
+
+  return { userId: user.id, holdId, granted, cappedMaxTokens, finish }
+}
+
+async function currentBalance(db: SupabaseClient<Database>, userId: string): Promise<number> {
+  const { data } = await db.from('credit_accounts').select('balance').eq('user_id', userId).maybeSingle()
+  return Number(data?.balance ?? 0)
+}

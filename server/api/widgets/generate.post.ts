@@ -16,6 +16,7 @@ import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../a
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
 interface GenerateBody {
   prompt?: string
@@ -73,6 +74,20 @@ export default defineEventHandler(async (event) => {
   // steered at arbitrary server files.
   const allowed = new Set((body?.docIndex ?? []).flatMap((d) => d.paths ?? []))
   const hasDocs = allowed.size > 0
+
+  // Reserve credits before spending the operator's key. The doc tool-loop can take up
+  // to maxRounds turns (re-sending the growing context each round), so size the input
+  // reserve from the payload we send and count that many rounds. Caps the output
+  // budget to what the user can afford; two-phase settle at the end (see finally).
+  const gate = await openCreditGate(event, {
+    model,
+    maxTokens: CODEGEN_MAX_TOKENS,
+    inputCap: estimateTokens(userContent.length + WIDGET_CONTRACT_PROMPT.length),
+    rounds: hasDocs ? 4 : 1,
+    kind: 'widget',
+    route: '/api/widgets/generate'
+  })
+
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
@@ -92,6 +107,11 @@ export default defineEventHandler(async (event) => {
   let cancelled = false
   const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
 
+  // Accumulated across the whole tool loop (all turns) — settled once at the end.
+  // Hoisted so the cancel() disconnect path can settle the partial spend too.
+  let usage = zeroUsage()
+  let outChars = 0
+
   const encoder = new TextEncoder()
   return new ReadableStream({
     async start(controller) {
@@ -99,11 +119,10 @@ export default defineEventHandler(async (event) => {
         // Stream live token-by-token. With no docs it's a single turn; with docs the
         // loop may take tool turns first (silent per the contract), then stream the
         // final code. A turn-reset marker separates turns as a safety net.
-        let usage = zeroUsage()
         await runWidgetToolLoop({
           client: client as never,
           model,
-          maxTokens: CODEGEN_MAX_TOKENS,
+          maxTokens: gate.cappedMaxTokens,
           thinking: true,
           system: WIDGET_CONTRACT_PROMPT,
           userContent,
@@ -111,17 +130,23 @@ export default defineEventHandler(async (event) => {
           executeTool,
           signal: ac.signal,
           onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
-          onDelta: (delta) => controller.enqueue(encoder.encode(delta)),
+          onDelta: (delta) => { outChars += delta.length; controller.enqueue(encoder.encode(delta)) },
           onUsage: (u) => { usage = addUsage(usage, u) }
         })
+        // Settle the real usage BEFORE closing the stream so the Worker stays alive
+        // through the ledger write (post-close async work can be dropped on Workers).
+        await gate.finish({ usage, outChars, label: prompt })
         // Total spend (all turns) rides at the end of the stream behind the usage
         // marker — the client transport strips it and records the accounting event.
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
         controller.close()
       } catch (err) {
-        // On a client-disconnect cancel the stream is already torn down, so only
-        // surface the error (timeout / upstream failure) when we're still live.
-        if (!cancelled) controller.error(err)
+        // On a client-disconnect cancel the stream is already torn down (cancel()
+        // settles); only settle + surface here for a timeout / upstream failure.
+        if (!cancelled) {
+          await gate.finish({ usage, outChars, label: prompt })
+          controller.error(err)
+        }
       } finally {
         clearTimeout(timeout)
       }
@@ -130,6 +155,10 @@ export default defineEventHandler(async (event) => {
       cancelled = true
       clearTimeout(timeout)
       ac.abort()
+      // Client went away mid-generation — settle whatever was already spent (finish
+      // is idempotent and never throws). waitUntil keeps the Worker alive for it.
+      const p = gate.finish({ usage, outChars, label: prompt })
+      event.waitUntil?.(p)
     }
   })
 })

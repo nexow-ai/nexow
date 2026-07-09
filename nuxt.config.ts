@@ -189,6 +189,19 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
+    // Stripe (prepaid credits / plan subscriptions). Server-only. On Workers set these
+    // via `wrangler secret put STRIPE_SECRET_KEY` etc. (raw names, read by
+    // server/utils/billing/stripe.ts); these NUXT_STRIPE_* runtimeConfig keys are the
+    // fallback. Price IDs come from the Stripe Dashboard (Products → Prices). When the
+    // secret/webhook secret are empty, the billing routes fail closed (503).
+    stripe: {
+      secretKey: '',
+      webhookSecret: '',
+      priceSupporterMonthly: '',
+      priceSupporterYearly: '',
+      priceSponsorMonthly: '',
+      priceSponsorYearly: ''
+    },
     public: {
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown

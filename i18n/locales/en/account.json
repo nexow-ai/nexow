@@ -147,10 +147,12 @@
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
+      "areaAgents": "Agents",
       "areaCopilot": "Copilot",
       "areaCommunity": "Community",
       "emptyWidgets": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "emptyBots": "No bot usage yet — token spend from your cloud bots will appear here.",
+      "emptyAgents": "No agent usage yet — token spend from testing your agents will appear here.",
       "emptyCopilot": "Copilot usage tracking is coming soon.",
       "emptyCommunity": "Community usage tracking is coming soon.",
       "generations": "{count} generation | {count} generations",
@@ -161,7 +163,8 @@
       "kindWidget": "Widget",
       "kindLink": "Link",
       "kindTitle": "Title",
-      "kindBot": "Bot"
+      "kindBot": "Bot",
+      "kindAgent": "Agent"
     },
     "auth": {
       "emailTitle": "Sign in or create an account",
@@ -273,7 +276,12 @@
         "emptyPublic": "No public posts yet.",
         "postFailed": "Could not publish post",
         "delete": "Delete post",
-        "deleteFailed": "Could not delete post"
+        "deleteFailed": "Could not delete post",
+        "pinnedTitle": "Pinned",
+        "pinned": "Pinned",
+        "pin": "Pin post",
+        "unpin": "Unpin post",
+        "pinFailed": "Could not update pin"
       }
     },
     "security": {
@@ -306,6 +314,19 @@
         "useCloud": "Use the cloud",
         "useCloudHint": "Replace this device with the cloud version (reloads the app). Your current data is saved first, so you can undo it.",
         "dismiss": "Not now",
+        "headerHint": "Save & pull from the header",
+        "merge": {
+          "title": "Merge changes",
+          "descConflicts": "{n} area changed on both sides — pick which to keep. | {n} areas changed on both sides — pick which to keep.",
+          "descClean": "Review what will sync between this device and the cloud.",
+          "keptLocal": "kept from this device",
+          "tookCloud": "updated from cloud",
+          "thisDevice": "This device",
+          "cloud": "Cloud",
+          "apply": "Apply merge",
+          "allLocal": "Keep everything on this device",
+          "allCloud": "Take everything from cloud"
+        },
         "secretsConfirm": {
           "onTitle": "Sync your credentials?",
           "onBody": "This encrypts your API keys and connector credentials and stores them in the cloud so they sync to every device where you sign in. They're encrypted at rest, but the operator can technically decrypt them. Only turn this on for devices and an account you trust.",

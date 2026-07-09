@@ -11,9 +11,10 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { BOT_SYSTEM_PROMPT, buildBotPrompt, BOT_MAX_TOKENS } from '../../../app/codegen/botPrompt'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem } from '../../../app/codegen/config'
-import { encodeUsageTrailer, totalTokens, usageFromMessage } from '../../../app/codegen/usage'
+import { encodeUsageTrailer, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, FIELD_CAPS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
 interface GenerateBody {
   prompt?: string
@@ -38,12 +39,27 @@ export default defineEventHandler(async (event) => {
   const client = new Anthropic({ apiKey })
   const userContent = buildBotPrompt({ prompt })
 
+  // Reserve credits before spending the operator's key (single small turn). Caps the
+  // output budget to what the user can afford; two-phase settle at the end.
+  const gate = await openCreditGate(event, {
+    model,
+    maxTokens: BOT_MAX_TOKENS,
+    inputCap: estimateTokens(userContent.length + BOT_SYSTEM_PROMPT.length),
+    rounds: 1,
+    kind: 'bot',
+    route: '/api/bots/generate'
+  })
+
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')
   setHeader(event, 'cache-control', 'no-cache, no-transform')
 
   const ac = new AbortController()
   let cancelled = false
   const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
+
+  // Hoisted so the cancel() disconnect path can settle the partial spend.
+  let usage = zeroUsage()
+  let outChars = 0
 
   const encoder = new TextEncoder()
   return new ReadableStream({
@@ -52,19 +68,23 @@ export default defineEventHandler(async (event) => {
         const stream = client.messages.stream(
           {
             model,
-            max_tokens: BOT_MAX_TOKENS,
+            max_tokens: gate.cappedMaxTokens,
             system: cachedSystem(BOT_SYSTEM_PROMPT),
             messages: [{ role: 'user', content: userContent }]
           },
           { signal: ac.signal }
         )
-        stream.on('text', (delta) => controller.enqueue(encoder.encode(delta)))
+        stream.on('text', (delta) => { outChars += delta.length; controller.enqueue(encoder.encode(delta)) })
         const message = await stream.finalMessage()
-        const usage = usageFromMessage(message as { usage?: unknown })
-        if (usage && totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
+        usage = usageFromMessage(message as { usage?: unknown }) ?? usage
+        await gate.finish({ usage, outChars, label: prompt })
+        if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
         controller.close()
       } catch (err) {
-        if (!cancelled) controller.error(err)
+        if (!cancelled) {
+          await gate.finish({ usage, outChars, label: prompt })
+          controller.error(err)
+        }
       } finally {
         clearTimeout(timeout)
       }
@@ -73,6 +93,7 @@ export default defineEventHandler(async (event) => {
       cancelled = true
       clearTimeout(timeout)
       ac.abort()
+      event.waitUntil?.(gate.finish({ usage, outChars, label: prompt }))
     }
   })
 })
