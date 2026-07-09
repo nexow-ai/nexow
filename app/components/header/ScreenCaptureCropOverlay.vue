@@ -138,7 +138,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <div
           ref="stageEl"
-          class="relative min-h-0 flex-1 cursor-crosshair touch-none select-none overflow-hidden p-4"
+          class="relative min-h-0 flex-1 cursor-crosshair touch-none select-none overflow-hidden bg-muted p-4"
           @pointerdown="onPointerDown"
           @pointermove="onPointerMove"
           @pointerup="onPointerUp"
