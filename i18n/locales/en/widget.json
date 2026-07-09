@@ -94,7 +94,30 @@
       "followUpPlaceholder": "Ask for a change, or answer above…",
       "send": "Send",
       "built": "Widget updated",
-      "versions": "Versions ({count})"
+      "versions": "Versions ({count})",
+      "resizeComposer": "Resize prompt input",
+      "errorTitle": "Couldn't reach the AI",
+      "retry": "Retry",
+      "showReasoning": "Show reasoning",
+      "hideReasoning": "Hide reasoning",
+      "viewVersion": "Show this version in the widget panel",
+      "toggles": {
+        "fast": "Fast",
+        "fastHint": "Skip extended thinking for a quicker reply",
+        "deep": "Deep",
+        "deepHint": "Reason harder before building",
+        "web": "Web",
+        "webHint": "Search the web for current API details"
+      },
+      "action": {
+        "connector": "Read {venue} reference",
+        "connectorGeneric": "Read connector reference",
+        "webSearch": "Searched the web",
+        "webSearchQuery": "Searched: {query}",
+        "writing": "Wrote the widget",
+        "thinking": "Reasoning",
+        "results": "{count} results"
+      }
     },
     "needKey": {
       "title": "Set up AI to generate",

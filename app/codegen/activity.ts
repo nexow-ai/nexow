@@ -32,6 +32,10 @@ export type ActivityEvent =
   | { t: 'phase'; phase: ActivityPhase }
   | { t: 'thinking'; d: string }
   | { t: 'tool'; name: string; input?: string; done?: boolean }
+  // A web_search server-tool call: the `start` record carries the query; the `done`
+  // record carries the results (or an error). Emitted by the platform proxy so the
+  // browser records the same web searches BYOK mode observes from the SDK directly.
+  | { t: 'search'; query?: string; results?: { title: string; url: string }[]; error?: string; done?: boolean }
   // The chat's write_widget tool produced a complete module. The full source rides
   // in the record body; JSON.stringify escapes its newlines/braces so it can never
   // be mistaken for the surrounding code text or another marker.

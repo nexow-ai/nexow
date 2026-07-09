@@ -9,7 +9,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS } from '../../../app/codegen/widgetToolLoop'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL } from '../../../app/codegen/widgetToolLoop'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
@@ -32,6 +32,12 @@ interface GenerateBody {
   messages?: { role: 'user' | 'assistant'; content: string }[]
   /** Short human label for the credit-ledger event (the raw user message). */
   label?: string
+  /** Fast-response toggle: skip extended thinking for a quicker/cheaper reply. */
+  fast?: boolean
+  /** Deep-think toggle: raise the output effort so the model reasons harder. */
+  deep?: boolean
+  /** Web-search toggle: expose Anthropic's web_search server tool (chat mode). */
+  webSearch?: boolean
 }
 
 // Mirror of the client cap (useWidgetAI) so a doc reads the same length whichever
@@ -158,7 +164,11 @@ export default defineEventHandler(async (event) => {
           client: client as never,
           model,
           maxTokens: gate.cappedMaxTokens,
-          thinking: true,
+          // Fast toggle skips extended thinking; deep toggle raises output effort.
+          thinking: !body.fast,
+          effort: body.deep ? 'high' : undefined,
+          // Web search is chat-only and gated behind the composer toggle.
+          serverTools: isChat && body.webSearch ? [WEB_SEARCH_TOOL] : undefined,
           system,
           userContent,
           history: isChat ? body.messages : undefined,
@@ -177,6 +187,8 @@ export default defineEventHandler(async (event) => {
             controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? '') }))),
           onToolEnd: ({ name, input }) =>
             controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? ''), done: true }))),
+          onSearchStart: ({ query }) => controller.enqueue(encoder.encode(encodeActivity({ t: 'search', query }))),
+          onSearchResult: ({ results, error }) => controller.enqueue(encoder.encode(encodeActivity({ t: 'search', done: true, results, error }))),
           onUsage: (u) => { usage = addUsage(usage, u) }
         })
         // Settle the real usage BEFORE closing the stream so the Worker stays alive

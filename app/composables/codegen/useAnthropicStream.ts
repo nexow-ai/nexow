@@ -11,7 +11,7 @@
 
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
-import { runWidgetToolLoop, type ToolDef } from '~/codegen/widgetToolLoop'
+import { runWidgetToolLoop, type ToolDef, type ServerToolSpec, type WidgetSearchResult } from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
 import { cachedSystem, normalizeThinking } from '~/codegen/config'
 import {
@@ -44,6 +44,8 @@ export interface StreamOptions {
   history?: { role: 'user' | 'assistant'; content: string }[]
   maxTokens: number
   thinking?: boolean
+  /** Anthropic output effort (output_config.effort) — 'high' for deep-think. */
+  effort?: string
   /** Proxy-mode request (platform). */
   endpoint: string
   body: unknown
@@ -56,6 +58,11 @@ export interface StreamOptions {
   onPhase?: (phase: ActivityLoopPhase) => void
   onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
   onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
+  /** A web_search server-tool call started (query known) / returned (results).
+   *  Wired identically in both modes: SDK message content (private) or decoded from
+   *  the platform stream's `search` activity records. */
+  onSearchStart?: (info: { toolUseId: string; query?: string }) => void
+  onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
   /** The chat's write_widget tool produced a complete module (chat mode). Fired in
    *  platform mode from the stream's `widget` activity record; in private mode the
    *  caller's `executeTool` captures the code directly, so this stays unused there. */
@@ -67,6 +74,9 @@ export interface StreamOptions {
   /** Retrieval tools. When present (and an executor is given), private mode runs a
    *  client-side tool loop; platform mode runs the same loop server-side. */
   tools?: ToolDef[]
+  /** Anthropic server tools (web_search) — passed to the private tool loop; platform
+   *  mode gets them from the request body server-side. */
+  serverTools?: ServerToolSpec[]
   /** Resolves a tool call client-side (private mode only — platform reads docs on
    *  the server). */
   executeTool?: (name: string, input: Record<string, unknown>) => Promise<string>
@@ -94,6 +104,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         model: opts.model,
         maxTokens: opts.maxTokens,
         thinking: opts.thinking,
+        effort: opts.effort,
+        serverTools: opts.serverTools,
         system: opts.system,
         userContent: opts.userContent,
         history: opts.history,
@@ -112,6 +124,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onPhase: opts.onPhase,
         onToolStart: opts.onToolStart,
         onToolEnd: opts.onToolEnd,
+        onSearchStart: opts.onSearchStart,
+        onSearchResult: opts.onSearchResult,
         onUsage: opts.onUsage
       })
     }
@@ -123,6 +137,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       model: opts.model,
       max_tokens: opts.maxTokens,
       ...(thinking ? { thinking } : {}),
+      ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),
       system: cachedSystem(opts.system),
       messages: [{ role: 'user', content: opts.userContent }]
     }, opts.signal ? { signal: opts.signal } : undefined)
@@ -183,6 +198,13 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown> }
       if (ev.done) opts.onToolEnd?.(info)
       else opts.onToolStart?.(info)
+    }
+    else if (ev.t === 'search') {
+      // The platform proxy has no tool_use_id vocabulary on the wire; the query is a
+      // stable enough key to pair a start with its result within one turn.
+      const toolUseId = ev.query ?? 'web-search'
+      if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error })
+      else opts.onSearchStart?.({ toolUseId, query: ev.query })
     }
     else if (ev.t === 'widget') opts.onWidgetCode?.(ev.code)
   }

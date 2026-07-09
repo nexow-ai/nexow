@@ -26,10 +26,62 @@ export interface WidgetVersion {
   usage?: TokenUsage
 }
 
+/** One recorded step the widget agent took during a turn (recognizing/reading a
+ *  connector reference, searching the web, writing the widget). Persisted on the
+ *  chat message so the transcript of what the agent DID survives reloads + cloud
+ *  sync, not just the live "what it's doing" feed. */
+export interface WidgetChatAction {
+  /** Drives the icon/label. 'connector' = read a venue reference (recognized a
+   *  connector); 'web-search' = an Anthropic web_search; 'writing' = wrote the
+   *  widget module; 'thinking' = a reasoning pass. */
+  kind: 'connector' | 'web-search' | 'writing' | 'thinking'
+  /** Short detail: venue name, search query, etc. */
+  detail?: string
+  /** Web-search results, when kind === 'web-search'. */
+  results?: { title: string; url: string }[]
+  /** False while the step is in flight, true once it settled. */
+  done?: boolean
+}
+
+/** One turn in the widget creator's chat thread. Persisted on the WidgetRecord so
+ *  the thread — with each turn's recorded actions and reasoning — survives the
+ *  prompt panel unmounting AND page reloads, and rides the cloud snapshot. */
+export interface WidgetChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  /** The visible text (assistant prose or the user's message; code lives in versions). */
+  content: string
+  /** Quick-reply suggestions parsed from a trailing "Options:" line. */
+  options?: string[]
+  /** This assistant turn called write_widget and produced a new saved version. */
+  builtVersion?: boolean
+  /** The version this build turn produced — links the "Widget updated" button to
+   *  the git-style version (short id + timestamp + click-to-render). */
+  versionId?: string
+  /** When the build landed (mirrors the version's createdAt, kept on the message
+   *  so the timestamp survives even after that version is pruned from history). */
+  builtAt?: number
+  /** The recorded actions the agent took on this turn (connectors, searches, …). */
+  actions?: WidgetChatAction[]
+  /** The summarized reasoning for this turn (thinking history, stored). */
+  thinking?: string
+  /** True while the assistant reply is still streaming. */
+  pending?: boolean
+  /** True when this turn ended in an error (shown in an error style). */
+  error?: boolean
+  /** A transient/transport failure (network, timeout) — show a Retry affordance. */
+  retryable?: boolean
+  /** Platform mode without a session — show the sign-in / add-key gate instead of text. */
+  authRequired?: boolean
+}
+
 export interface WidgetRecord {
   widgetId: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  /** The creator chat thread (persisted so it survives reloads + rides cloud sync).
+   *  Absent on records that predate chat persistence / were never chatted with. */
+  chat?: WidgetChatMessage[]
 }
 
 /**
@@ -110,6 +162,10 @@ const MAX_LOGS = 500
 // unbounded and (via read-modify-write rewrites on every save) approach the
 // origin quota. The cap preserves the active version and its parent chain.
 const MAX_VERSIONS = 50
+// Cap retained chat turns per widget. The thread (with recorded actions + summarized
+// reasoning) rides the record — and therefore the cloud snapshot — so keep only the
+// most recent turns rather than letting a long authoring session grow it unbounded.
+const MAX_CHAT_MESSAGES = 200
 
 /**
  * Keep the most recent `max` versions plus the active version and its full
@@ -269,7 +325,10 @@ export async function addVersion(
   const record: WidgetRecord = {
     widgetId,
     versions: pruneVersions(versions, version.id),
-    activeVersionId: version.id
+    activeVersionId: version.id,
+    // Preserve the chat thread across a new version write (the record is rebuilt
+    // from scratch here, so it must be carried forward explicitly).
+    chat: existing?.chat
   }
   try {
     await tx.store.put(record)
@@ -308,6 +367,28 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
   record.activeVersionId = versionId
   await tx.store.put(record)
   await tx.done
+}
+
+/** Persist the creator chat thread (recorded actions + reasoning + version links)
+ *  onto the widget's record, capped to the most recent turns. Upserts a chat-only
+ *  record when the widget has no versions yet (clarifying Q&A before the first
+ *  build), preserving any existing versions/active pointer. Runs in one transaction
+ *  so it can't clobber a concurrent version write. */
+export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const trimmed = chat.length > MAX_CHAT_MESSAGES ? chat.slice(chat.length - MAX_CHAT_MESSAGES) : chat
+  const record: WidgetRecord = existing
+    ? { ...existing, chat: trimmed }
+    : { widgetId, versions: [], activeVersionId: null, chat: trimmed }
+  try {
+    await tx.store.put(record)
+    await tx.done
+  } catch (err) {
+    surfaceStorageError('this widget', err)
+    throw err
+  }
 }
 
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {

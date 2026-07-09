@@ -94,7 +94,30 @@
       "followUpPlaceholder": "Pide un cambio o responde arriba…",
       "send": "Enviar",
       "built": "Widget actualizado",
-      "versions": "Versiones ({count})"
+      "versions": "Versiones ({count})",
+      "resizeComposer": "Redimensionar el campo de prompt",
+      "errorTitle": "No se pudo contactar con la IA",
+      "retry": "Reintentar",
+      "showReasoning": "Mostrar razonamiento",
+      "hideReasoning": "Ocultar razonamiento",
+      "viewVersion": "Mostrar esta versión en el panel del widget",
+      "toggles": {
+        "fast": "Rápido",
+        "fastHint": "Omite el razonamiento extendido para una respuesta más rápida",
+        "deep": "Profundo",
+        "deepHint": "Razona más antes de construir",
+        "web": "Web",
+        "webHint": "Busca en la web detalles actuales de APIs"
+      },
+      "action": {
+        "connector": "Leer referencia de {venue}",
+        "connectorGeneric": "Leer referencia del conector",
+        "webSearch": "Búsqueda en la web",
+        "webSearchQuery": "Buscado: {query}",
+        "writing": "Escribió el widget",
+        "thinking": "Razonando",
+        "results": "{count} resultados"
+      }
     },
     "needKey": {
       "title": "Configura la IA para generar",

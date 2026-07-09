@@ -13,9 +13,11 @@ import { computed } from 'vue'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useConnections } from '~/composables/connections/useConnections'
 import { AuthRequiredError } from '~/codegen/credits'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
+import { getWidgetRecord, setWidgetChat } from '~/widgets/db'
 
 let _uidCounter = 0
 function uid(): string {
@@ -27,6 +29,7 @@ export function useWidgetChat(widgetId: () => string) {
   const { chatMessages, generating } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
   const versions = useWidgetVersions(widgetId)
+  const { prefs } = useWidgetChatPrefs()
   const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
 
   const messages = chatMessages
@@ -34,6 +37,26 @@ export function useWidgetChat(widgetId: () => string) {
 
   function patch(id: string, changes: Partial<(typeof chatMessages.value)[number]>): void {
     chatMessages.value = chatMessages.value.map((m) => (m.id === id ? { ...m, ...changes } : m))
+  }
+
+  /** Persist the settled thread (recorded actions + reasoning + version links) onto
+   *  the widget record so it survives reloads and rides the cloud snapshot. The
+   *  `pending`/`retryable` transients are dropped — only durable turns are stored. */
+  function persist(): void {
+    const durable = chatMessages.value
+      .filter((m) => !m.pending)
+      .map(({ pending: _p, retryable: _r, ...rest }) => rest)
+    void setWidgetChat(widgetId(), durable)
+  }
+
+  /** Hydrate the thread from IndexedDB on a fresh load (empty in-memory thread).
+   *  A no-op once the shared per-widget state already holds turns. */
+  async function hydrate(): Promise<void> {
+    if (chatMessages.value.length) return
+    const rec = await getWidgetRecord(widgetId())
+    if (rec?.chat?.length && !chatMessages.value.length) {
+      chatMessages.value = rec.chat.map((m) => ({ ...m, pending: false }))
+    }
   }
 
   /** Send one user message: append the turn, stream the assistant reply, and — if the
@@ -76,13 +99,25 @@ export function useWidgetChat(widgetId: () => string) {
     const apiMessages = [...priorTurns, latest]
 
     try {
-      const { text: reply, code, usage } = await ai.chat({
+      const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
         docIndex,
+        fast: prefs.value.fastResponse,
+        deepThink: prefs.value.deepThink,
+        webSearch: prefs.value.webSearch,
         onText: (full) => patch(asstId, { content: full })
       })
       const { content, options } = parseAssistantOptions(reply)
-      patch(asstId, { content: content || reply, options, pending: false })
+      // Store the recorded actions + reasoning on the message so the transcript of
+      // what the agent DID (recognized connectors, web searches) survives — not just
+      // the live feed. Empty arrays/strings are dropped to keep the record lean.
+      patch(asstId, {
+        content: content || reply,
+        options,
+        pending: false,
+        actions: actions.length ? actions : undefined,
+        thinking: thinking.trim() || undefined
+      })
 
       if (code) {
         const clean = sanitizeCode(code)
@@ -91,9 +126,20 @@ export function useWidgetChat(widgetId: () => string) {
         // turn) — chat doesn't run the one-shot repair pass.
         const issues = lintWidgetCode(clean, providersWithBriefs)
         await versions.commitGeneratedCode({ prompt: t, code: clean, usage })
-        patch(asstId, { builtVersion: true, error: issues.length > 0 })
+        // The just-committed version is now active — link the message to it (short id
+        // + timestamp + click-to-render) and stamp the build time onto the message so
+        // it survives even if that version is later pruned from history.
+        const built = versions.activeVersion.value
+        patch(asstId, {
+          builtVersion: true,
+          versionId: built?.id,
+          builtAt: built?.createdAt,
+          error: issues.length > 0
+        })
+        persist()
         return { builtVersion: true }
       }
+      persist()
       return { builtVersion: false }
     } catch (e) {
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
@@ -104,21 +150,45 @@ export function useWidgetChat(widgetId: () => string) {
       }
       if (e instanceof AuthRequiredError) {
         patch(asstId, { content: '', pending: false, error: true, authRequired: true })
+        persist()
         return null
       }
-      patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true })
+      // A transport/network failure is transient — flag it retryable so the UI can
+      // offer a Retry button instead of a dead end.
+      patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true, retryable: true })
+      persist()
       return null
     }
   }
 
-  /** Clear the conversation thread (fresh start). */
+  /** Retry the last turn (after a transient failure): drop the failed assistant
+   *  reply and its user message, then resend that message so a fresh turn runs. */
+  async function retry(): Promise<{ builtVersion: boolean } | null> {
+    if (generating.value) return null
+    // Walk back to the most recent user message (the turn that failed is last).
+    let idx = -1
+    for (let i = chatMessages.value.length - 1; i >= 0; i--) {
+      if (chatMessages.value[i]!.role === 'user') { idx = i; break }
+    }
+    if (idx < 0) return null
+    const text = chatMessages.value[idx]!.content
+    // Remove that user message and everything after it (the failed assistant bubble);
+    // send() re-appends a clean pair.
+    chatMessages.value = chatMessages.value.slice(0, idx)
+    return send(text)
+  }
+
+  /** Clear the conversation thread (fresh start), including the persisted copy. */
   function reset(): void {
     chatMessages.value = []
+    persist()
   }
 
   return {
     messages,
     send,
+    retry,
+    hydrate,
     sending,
     stop: ai.abort,
     reset,
