@@ -191,14 +191,12 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
 
 /** Update billing STATE only (never balance/held — those move solely through the
  *  ledger RPCs). Drops undefined keys so a partial patch never nulls a live field. */
-async function updateAccount(
-  db: Db,
-  userId: string,
-  patch: Partial<Database['public']['Tables']['credit_accounts']['Update']>
-) {
+type AccountUpdate = Database['public']['Tables']['credit_accounts']['Update']
+
+async function updateAccount(db: Db, userId: string, patch: Partial<AccountUpdate>) {
   const clean: Record<string, unknown> = { ...patch, updated_at: new Date().toISOString() }
   for (const k of Object.keys(clean)) if (clean[k] === undefined) delete clean[k]
-  const { error } = await db.from('credit_accounts').update(clean).eq('user_id', userId)
+  const { error } = await db.from('credit_accounts').update(clean as AccountUpdate).eq('user_id', userId)
   if (error) throw new Error(`account update: ${error.message}`)
 }
 
