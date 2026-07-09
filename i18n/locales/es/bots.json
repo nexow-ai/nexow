@@ -11,6 +11,10 @@
       "subtitle": "Cuando se cumple la condición de un bot, su alerta llega aquí. Crea un bot para empezar a recibirlas.",
       "cta": "Crea un bot"
     },
+    "buildWelcome": {
+      "title": "Tus bots viven aquí",
+      "subtitle": "Crea uno con el gráfico de arriba, o descríbelo con IA y se completará solo."
+    },
     "delivery": "Entrega",
     "deliveryNotify": "Avisarme",
     "deliveryBus": "Enviar a widgets",

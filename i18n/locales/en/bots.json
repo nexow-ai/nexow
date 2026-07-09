@@ -11,6 +11,10 @@
       "subtitle": "When a bot's condition fires, its alert lands here. Build a bot to start receiving them.",
       "cta": "Build a bot"
     },
+    "buildWelcome": {
+      "title": "Your bots live here",
+      "subtitle": "Build one with the graph above, or describe it with AI — it fills the graph for you."
+    },
     "delivery": "Delivery",
     "deliveryNotify": "Notify me",
     "deliveryBus": "Send to widgets",

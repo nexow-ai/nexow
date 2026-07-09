@@ -435,9 +435,17 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
               <div class="h-px bg-default" />
 
-              <!-- List -->
-              <div v-if="loaded && bots.length === 0" class="px-3 py-6 text-center text-sm text-muted">
-                {{ $t('bots.empty') }}
+              <!-- List — a welcome card while no bots are saved yet (the graph above
+                   is already the creation surface, so this reinforces where saved
+                   bots will live rather than repeating the visual). -->
+              <div v-if="loaded && bots.length === 0" class="flex flex-col items-center gap-2.5 px-3 py-6 text-center">
+                <span class="flex size-12 items-center justify-center rounded-2xl border border-dashed border-default text-dimmed">
+                  <UIcon name="i-lucide-bot" class="size-6" />
+                </span>
+                <div class="flex flex-col gap-1">
+                  <h3 class="text-sm font-semibold text-highlighted">{{ $t('bots.buildWelcome.title') }}</h3>
+                  <p class="text-[12px] leading-snug text-muted">{{ $t('bots.buildWelcome.subtitle') }}</p>
+                </div>
               </div>
 
               <div
