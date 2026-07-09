@@ -14,8 +14,12 @@ const LEVELS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] as const
 
 const activeIndex = computed(() => {
   const idx = LEVELS.findIndex((v) => Math.abs(v - props.modelValue) < 0.001)
-  return idx >= 0 ? idx : LEVELS.reduce((best, v, i) =>
-    Math.abs(v - props.modelValue) < Math.abs(LEVELS[best]! - props.modelValue) ? i : best, 0)
+  if (idx >= 0) return idx
+  let best = 0
+  for (let i = 1; i < LEVELS.length; i++) {
+    if (Math.abs(LEVELS[i]! - props.modelValue) < Math.abs(LEVELS[best]! - props.modelValue)) best = i
+  }
+  return best
 })
 
 const levelName = computed(() => {
@@ -169,10 +173,6 @@ function pick(value: number) {
   box-shadow: 0 0 6px color-mix(in oklch, white 80%, var(--ui-primary));
 }
 
-.temp-trigger.composer-toggle-on {
-  border-color: color-mix(in oklch, var(--ui-primary) 55%, transparent);
-}
-
 /* Shared pill styles (mirrors CopilotChatTab composer toggles). */
 .composer-toggle {
   display: inline-flex;
@@ -191,6 +191,18 @@ function pick(value: number) {
 
 .composer-toggle:hover {
   color: var(--ui-text-muted);
-  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+  border-color: var(--ui-border-accented);
+}
+
+.composer-toggle-on,
+.temp-trigger.composer-toggle-on {
+  border-color: var(--ui-text-highlighted);
+  background: var(--ui-text-highlighted);
+  color: var(--ui-bg);
+}
+
+.composer-toggle-on:hover {
+  color: var(--ui-bg);
+  border-color: var(--ui-text-highlighted);
 }
 </style>

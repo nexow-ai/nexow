@@ -122,6 +122,32 @@ export function copilotUrlHost(url: string): string {
   }
 }
 
+/** Merge consecutive text blocks into one answer node (API often splits markdown). */
+export function mergeCopilotEventsForDisplay(events: CopilotEvent[]): CopilotEvent[] {
+  const out: CopilotEvent[] = []
+  for (const ev of events) {
+    const prev = out[out.length - 1]
+    if (ev.type === 'text' && prev?.type === 'text') {
+      out[out.length - 1] = {
+        ...prev,
+        text: prev.text + ev.text,
+        done: ev.done ?? prev.done
+      }
+    } else {
+      out.push({ ...ev })
+    }
+  }
+  return out
+}
+
+/** Tidy common markdown glitches before rendering assistant answers. */
+export function normalizeCopilotMarkdown(text: string): string {
+  return text
+    .replace(/^\s*-\s*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 /** Concatenate all text produced in an assistant turn (for history + auto-title). */
 export function assistantText(msg: CopilotMessage): string {
   return (msg.events ?? [])

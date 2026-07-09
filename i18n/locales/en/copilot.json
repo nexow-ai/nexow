@@ -40,7 +40,10 @@
       "tempCool": "Cool",
       "tempBalanced": "Balanced",
       "tempWarm": "Warm",
-      "tempHot": "Hot"
+      "tempHot": "Hot",
+      "label": "Chat settings",
+      "show": "Show",
+      "hide": "Hide"
     },
     "boot": "> nexow copilot // local session · ready",
     "working": "Working",
@@ -51,7 +54,8 @@
     "example3": "Query my database for the latest rows",
     "example4": "Build a widget charting BTC vs ETH",
     "reasoning": "Reasoning",
-    "searching": "web_search",
+    "searching": "Searching the web…",
+    "searchSources": "{count} source | {count} sources",
     "refused": "The assistant declined to answer this request.",
     "stepRunning": "Running",
     "stepError": "Failed",

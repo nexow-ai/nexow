@@ -5,13 +5,14 @@
 // event timeline (CopilotEventItem). The CRT skin (scanlines/phosphor/type-in) is
 // toggled from the panel header; a calm theme-following look is the alternative.
 import type { CopilotPart } from '~/copilot/copilotTypes'
+import { mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS } from '~/copilot/copilotContract'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const copilot = useCopilot()
 const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs } = copilot
-const { toggle, setReasoning, setTemperature } = useCopilotPrefs()
+const { toggle, setReasoning, setTemperature, toggleControlsOpen } = useCopilotPrefs()
 const { copilotCrt } = useCopilotPanel()
 const { t } = useI18n()
 
@@ -48,7 +49,13 @@ const activeEventId = computed(() => {
   if (last?.role !== 'assistant') return ''
   const evs = last.events ?? []
   const lastEv = evs[evs.length - 1]
-  return lastEv && lastEv.type === 'text' ? lastEv.id : ''
+  if (!lastEv || lastEv.type !== 'text') return ''
+  let id = lastEv.id
+  for (let i = evs.length - 2; i >= 0; i--) {
+    if (evs[i]?.type === 'text') id = evs[i]!.id
+    else break
+  }
+  return id
 })
 
 function userText(part: CopilotPart): string {
@@ -176,7 +183,7 @@ const reasoningLevels = computed(() => [
             </div>
             <div>
               <CopilotEventItem
-                v-for="ev in (m.events ?? [])"
+                v-for="ev in mergeCopilotEventsForDisplay(m.events ?? [])"
                 :key="ev.id"
                 :event="ev"
                 :active="ev.id === activeEventId"
@@ -288,46 +295,64 @@ const reasoningLevels = computed(() => [
       >
 
       <!-- Tool / reasoning / temperature controls -->
-      <div class="mt-2 flex flex-col gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button
-            v-for="b in toolToggles"
-            :key="b.key"
-            type="button"
-            class="composer-toggle"
-            :class="{ 'composer-toggle-on': b.on }"
-            :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
-            :aria-pressed="b.on"
-            :aria-label="b.label"
-            :title="`${b.label} — ${b.hint}`"
-            @click="toggle(b.key)"
-          >
-            <UIcon :name="b.icon" class="size-3.5" />
-            <span class="composer-toggle-label">{{ b.label }}</span>
-          </button>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.reasoning') }}</span>
-          <button
-            v-for="level in reasoningLevels"
-            :key="level.value"
-            type="button"
-            class="composer-toggle"
-            :class="{ 'composer-toggle-on': copilotPrefs.reasoningLevel === level.value }"
-            :aria-pressed="copilotPrefs.reasoningLevel === level.value"
-            :aria-label="level.label"
-            :title="`${level.label} — ${level.hint}`"
-            @click="setReasoning(level.value)"
-          >
-            {{ level.label }}
-          </button>
-
-          <CopilotTemperaturePopover
-            class="ml-auto"
-            :model-value="copilotPrefs.temperature"
-            @update:model-value="setTemperature"
+      <div class="mt-2">
+        <button
+          type="button"
+          class="controls-bar"
+          :aria-expanded="copilotPrefs.controlsOpen"
+          @click="toggleControlsOpen()"
+        >
+          <UIcon
+            :name="copilotPrefs.controlsOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'"
+            class="size-3.5 shrink-0 text-dimmed"
           />
+          <span>{{ $t('copilot.controls.label') }}</span>
+          <span class="ml-auto text-[10px] text-dimmed">
+            {{ copilotPrefs.controlsOpen ? $t('copilot.controls.hide') : $t('copilot.controls.show') }}
+          </span>
+        </button>
+
+        <div v-show="copilotPrefs.controlsOpen" class="flex flex-col gap-2 pt-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-for="b in toolToggles"
+              :key="b.key"
+              type="button"
+              class="composer-toggle"
+              :class="{ 'composer-toggle-on': b.on }"
+              :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
+              :aria-pressed="b.on"
+              :aria-label="b.label"
+              :title="`${b.label} — ${b.hint}`"
+              @click="toggle(b.key)"
+            >
+              <UIcon :name="b.icon" class="size-3.5" />
+              <span class="composer-toggle-label">{{ b.label }}</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.reasoning') }}</span>
+            <button
+              v-for="level in reasoningLevels"
+              :key="level.value"
+              type="button"
+              class="composer-toggle"
+              :class="{ 'composer-toggle-on': copilotPrefs.reasoningLevel === level.value }"
+              :aria-pressed="copilotPrefs.reasoningLevel === level.value"
+              :aria-label="level.label"
+              :title="`${level.label} — ${level.hint}`"
+              @click="setReasoning(level.value)"
+            >
+              {{ level.label }}
+            </button>
+
+            <CopilotTemperaturePopover
+              class="ml-auto"
+              :model-value="copilotPrefs.temperature"
+              @update:model-value="setTemperature"
+            />
+          </div>
         </div>
       </div>
 
@@ -432,13 +457,39 @@ const reasoningLevels = computed(() => [
 
 .composer-toggle:hover {
   color: var(--ui-text-muted);
-  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+  border-color: var(--ui-border-accented);
 }
 
 .composer-toggle-on {
-  border-color: color-mix(in oklch, var(--ui-primary) 55%, transparent);
-  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
-  color: var(--ui-primary);
+  border-color: var(--ui-text-highlighted);
+  background: var(--ui-text-highlighted);
+  color: var(--ui-bg);
+}
+
+.composer-toggle-on:hover {
+  color: var(--ui-bg);
+  border-color: var(--ui-text-highlighted);
+}
+
+.controls-bar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.375rem;
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0.25rem;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.controls-bar:hover {
+  color: var(--ui-text-muted);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 65%, transparent);
 }
 
 .composer-toggle:disabled {

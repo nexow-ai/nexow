@@ -25,6 +25,8 @@ export interface CopilotPrefs {
   tradingEnabled: boolean
   reasoningLevel: CopilotReasoningLevel
   temperature: number
+  /** Composer config row (tools, reasoning, temperature) visible. */
+  controlsOpen: boolean
 }
 
 const STORAGE_KEY = 'nexow-copilot-prefs'
@@ -34,7 +36,8 @@ const DEFAULTS: CopilotPrefs = {
   webSearch: true,
   tradingEnabled: true,
   reasoningLevel: 'balanced',
-  temperature: DEFAULT_COPILOT_TEMPERATURE
+  temperature: DEFAULT_COPILOT_TEMPERATURE,
+  controlsOpen: true
 }
 
 let _initialized = false
@@ -85,5 +88,9 @@ export function useCopilotPrefs() {
     prefs.value = { ...prefs.value, temperature: clampTemperature(value) }
   }
 
-  return { prefs, toggle, setReasoning, setTemperature }
+  function toggleControlsOpen(): void {
+    prefs.value = { ...prefs.value, controlsOpen: !prefs.value.controlsOpen }
+  }
+
+  return { prefs, toggle, setReasoning, setTemperature, toggleControlsOpen }
 }

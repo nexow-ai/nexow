@@ -16,7 +16,7 @@ const { t } = useI18n()
 const nodeIcon = computed(() => {
   switch (props.event.type) {
     case 'thinking': return 'i-lucide-brain'
-    case 'text': return 'i-lucide-terminal'
+    case 'text': return 'i-lucide-file-text'
     case 'tool': return copilotKindIcon(props.event.kind)
     case 'search': return 'i-lucide-globe'
     case 'refusal': return 'i-lucide-shield-alert'
@@ -29,6 +29,7 @@ const nodeColor = computed(() => {
   if (props.event.type === 'error') return 'text-error'
   if (props.event.type === 'refusal') return 'text-warning'
   if (props.event.type === 'thinking') return 'text-muted'
+  if (props.event.type === 'text' || props.event.type === 'search') return 'text-muted'
   return 'text-primary'
 })
 
@@ -68,21 +69,29 @@ const reasoningOpen = ref(true)
       </div>
 
       <!-- Answer text -->
-      <p v-else-if="event.type === 'text'" class="copilot-answer whitespace-pre-wrap break-words leading-relaxed text-default">{{ event.text }}<span v-if="active" class="copilot-caret" aria-hidden="true">▋</span></p>
+      <CopilotAnswer v-else-if="event.type === 'text'" :text="event.text" :active="active" />
 
       <!-- Tool / connection / action step -->
       <CopilotToolCard v-else-if="event.type === 'tool'" :event="event" />
 
       <!-- Web search -->
-      <div v-else-if="event.type === 'search'" class="overflow-hidden rounded-md border border-default bg-elevated/50 text-xs">
-        <div class="flex items-center gap-2 px-2 py-1.5">
-          <UIcon name="i-lucide-globe" class="size-3.5 shrink-0 text-primary" />
-          <span class="font-mono font-medium text-highlighted">{{ t('copilot.searching') }}</span>
-          <span v-if="event.query" class="min-w-0 flex-1 truncate font-mono text-muted">{{ event.query }}</span>
-          <span v-else class="flex-1" />
-          <UIcon v-if="event.status === 'running'" name="i-lucide-loader-2" class="size-3.5 shrink-0 animate-spin text-primary" />
-          <UIcon v-else-if="event.status === 'error'" name="i-lucide-x" class="size-3.5 shrink-0 text-error" />
-          <span v-else-if="event.results" class="shrink-0 font-mono text-[10px] text-dimmed">{{ event.results.length }}</span>
+      <div v-else-if="event.type === 'search'" class="overflow-hidden rounded-md border border-default bg-elevated/40 text-xs">
+        <div class="flex items-start gap-2 px-2.5 py-2">
+          <UIcon name="i-lucide-globe" class="mt-0.5 size-3.5 shrink-0 text-muted" />
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-medium text-highlighted">{{ t('copilot.searching') }}</span>
+              <UIcon v-if="event.status === 'running'" name="i-lucide-loader-2" class="size-3 shrink-0 animate-spin text-muted" />
+              <UIcon v-else-if="event.status === 'error'" name="i-lucide-x" class="size-3 shrink-0 text-error" />
+              <span
+                v-else-if="event.results?.length"
+                class="shrink-0 rounded-full border border-default px-1.5 py-px font-mono text-[10px] text-dimmed"
+              >
+                {{ t('copilot.searchSources', { count: event.results.length }) }}
+              </span>
+            </div>
+            <p v-if="event.query" class="mt-0.5 truncate font-mono text-[11px] text-muted">“{{ event.query }}”</p>
+          </div>
         </div>
         <ul v-if="event.results?.length" class="border-t border-default/60">
           <li v-for="(r, i) in event.results" :key="i">
@@ -90,15 +99,15 @@ const reasoningOpen = ref(true)
               :href="r.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="flex items-center gap-2 px-2 py-1 transition-colors hover:bg-elevated"
+              class="flex items-center gap-2 px-2.5 py-1.5 transition-colors hover:bg-elevated"
             >
-              <UIcon name="i-lucide-arrow-up-right" class="size-3 shrink-0 text-dimmed" />
-              <span class="min-w-0 flex-1 truncate text-toned">{{ r.title }}</span>
+              <span class="flex size-4 shrink-0 items-center justify-center rounded bg-default font-mono text-[9px] text-dimmed">{{ i + 1 }}</span>
+              <span class="min-w-0 flex-1 truncate text-toned">{{ r.title || copilotUrlHost(r.url) }}</span>
               <span class="shrink-0 font-mono text-[10px] text-dimmed">{{ copilotUrlHost(r.url) }}</span>
             </a>
           </li>
         </ul>
-        <p v-else-if="event.error" class="border-t border-default/60 px-2 py-1 text-error">{{ event.error }}</p>
+        <p v-else-if="event.error" class="border-t border-default/60 px-2.5 py-1.5 text-error">{{ event.error }}</p>
       </div>
 
       <!-- Refusal -->

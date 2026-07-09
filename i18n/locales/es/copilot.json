@@ -40,7 +40,10 @@
       "tempCool": "Frío",
       "tempBalanced": "Equilibrado",
       "tempWarm": "Templado",
-      "tempHot": "Caliente"
+      "tempHot": "Caliente",
+      "label": "Ajustes del chat",
+      "show": "Mostrar",
+      "hide": "Ocultar"
     },
     "boot": "> nexow copilot // sesión local · listo",
     "working": "Trabajando",
@@ -51,7 +54,8 @@
     "example3": "Consulta mi base de datos por las últimas filas",
     "example4": "Crea un widget que compare BTC y ETH",
     "reasoning": "Razonamiento",
-    "searching": "web_search",
+    "searching": "Buscando en la web…",
+    "searchSources": "{count} fuente | {count} fuentes",
     "refused": "El asistente prefirió no responder a esta solicitud.",
     "stepRunning": "Ejecutando",
     "stepError": "Falló",
