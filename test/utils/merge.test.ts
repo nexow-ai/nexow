@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { classifyDomains, autoChoice, defaultChoices, buildMergedBundle, classifyItems, mergeWidgetsDomain, defaultItemChoices } from '~/sync/merge'
+import { classifyDomains, autoChoice, defaultChoices, buildMergedBundle, classifyItems, mergeWidgetsDomain, defaultItemChoices, hasGenuineConflict } from '~/sync/merge'
+import type { DomainState, WidgetItemStates } from '~/sync/merge'
+import type { SyncDomain } from '~/sync/domains'
 import { fingerprint } from '~/sync/baseline'
 import type { BackupBundle } from '~/backup'
 
@@ -196,5 +198,41 @@ describe('buildMergedBundle — per-item widgets', () => {
     )
     expect(Object.fromEntries(merged.widgets.widgets.map((w) => [w.widgetId, (w as { versions: { code: string }[] }).versions[0].code]))).toEqual({ a: 'A2', b: 'B2' })
     expect(merged.local['nexow-theme']).toBe('light') // settings domain still taken whole (cloud)
+  })
+})
+
+describe('hasGenuineConflict', () => {
+  const states = (over: Partial<Record<SyncDomain, DomainState>> = {}): Record<SyncDomain, DomainState> => ({
+    widgets: 'unchanged',
+    layout: 'unchanged',
+    settings: 'unchanged',
+    connections: 'unchanged',
+    ...over
+  })
+
+  it('is false when nothing conflicts (all one-sided or unchanged)', () => {
+    expect(hasGenuineConflict(states())).toBe(false)
+    expect(hasGenuineConflict(states({ layout: 'local-only', settings: 'cloud-only' }))).toBe(false)
+  })
+
+  it('is true when a non-widgets domain conflicts', () => {
+    expect(hasGenuineConflict(states({ settings: 'conflict' }))).toBe(true)
+    expect(hasGenuineConflict(states({ connections: 'conflict' }))).toBe(true)
+  })
+
+  it('defers a conflicting widgets domain to its per-item states', () => {
+    const itemStates: WidgetItemStates = {
+      widgets: { a: 'local-only', b: 'cloud-only' }, // disjoint edits — NOT a real clash
+      library: {},
+      groups: {}
+    }
+    expect(hasGenuineConflict(states({ widgets: 'conflict' }), itemStates)).toBe(false)
+
+    itemStates.widgets.a = 'conflict' // now the same widget changed on both sides
+    expect(hasGenuineConflict(states({ widgets: 'conflict' }), itemStates)).toBe(true)
+  })
+
+  it('treats a conflicting widgets domain with NO item breakdown as a conflict', () => {
+    expect(hasGenuineConflict(states({ widgets: 'conflict' }))).toBe(true)
   })
 })

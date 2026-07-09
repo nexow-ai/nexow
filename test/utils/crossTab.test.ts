@@ -11,7 +11,14 @@
 // file passes in isolation). The fake gives correct semantics regardless of run order.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { broadcastStoreChange, onStoreChange, __resetCrossTabChannel } from '~/utils/persistence/crossTab'
+import {
+  broadcastStoreChange,
+  notifyLocalChange,
+  onStoreChange,
+  onLocalStoreChange,
+  __resetCrossTabChannel
+} from '~/utils/persistence/crossTab'
+import { setRealtimeSyncEnabled } from '~/sync/realtimePref'
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -51,9 +58,11 @@ describe('crossTab', () => {
     FakeBroadcastChannel.groups.clear()
     vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
     __resetCrossTabChannel() // adopt the fake on next use, dropping any real channel
+    setRealtimeSyncEnabled(true) // default; some tests flip it off
   })
   afterEach(() => {
     __resetCrossTabChannel()
+    setRealtimeSyncEnabled(true)
     vi.unstubAllGlobals()
   })
 
@@ -125,6 +134,43 @@ describe('crossTab', () => {
 
     offL()
     offG()
+    otherTab.close()
+  })
+
+  it('fans a local broadcast out to same-tab subscribers (BroadcastChannel does not self-deliver)', async () => {
+    const local = vi.fn()
+    const off = onLocalStoreChange(local)
+    broadcastStoreChange('widgets', 'w-9')
+    // Fan-out is synchronous; the same-tab subscriber gets no args (id is for peers).
+    expect(local).toHaveBeenCalledTimes(1)
+    notifyLocalChange()
+    expect(local).toHaveBeenCalledTimes(2)
+    off()
+    broadcastStoreChange('links')
+    expect(local).toHaveBeenCalledTimes(2) // unsubscribed
+  })
+
+  it('goes silent — cross-tab, self-deliver, and local fan-out — when Realtime sync is off', async () => {
+    setRealtimeSyncEnabled(false)
+    const peer = vi.fn()
+    const local = vi.fn()
+    const offPeer = onStoreChange('library', peer)
+    const offLocal = onLocalStoreChange(local)
+    const otherTab = new BroadcastChannel('nexow-crosstab')
+
+    // A local broadcast neither posts to peers nor fans out locally.
+    broadcastStoreChange('library')
+    notifyLocalChange()
+    await tick()
+    expect(local).not.toHaveBeenCalled()
+
+    // An incoming message from another tab is suppressed at the receiver too.
+    otherTab.postMessage({ store: 'library' })
+    await tick()
+    expect(peer).not.toHaveBeenCalled()
+
+    offPeer()
+    offLocal()
     otherTab.close()
   })
 })

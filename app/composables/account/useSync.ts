@@ -159,6 +159,9 @@ let _initialized = false
 let _listenersBound = false
 // Trailing-debounce timer for the realtime cloud push (edit-driven, see scheduleRealtimePush).
 let _realtimePushTimer: ReturnType<typeof setTimeout> | null = null
+// Collapses the burst of `nexow-sync-*` storage events one sibling-tab push emits into a
+// single status refresh.
+let _crossTabStatusTimer: ReturnType<typeof setTimeout> | null = null
 
 /** The signed-in user's id from the JWT claims (`sub`), or null. */
 function uid(): string | null {
@@ -392,6 +395,15 @@ async function openMerge(meta: SyncMeta | null) {
         itemStates[col] = classifyItems(baseHashes[col], localHashes[col], cloudHashes[col])
         itemChoices[col] = defaultItemChoices(itemStates[col])
       }
+    }
+
+    // No domain (or per-item) BOTH sides changed → nothing to ask; converge
+    // automatically instead of popping an empty/pointless sheet. This is what keeps
+    // realtime auto-push seamless (redundant multi-tab pushes, disjoint cross-device
+    // edits) and also declutters the manual Save flow.
+    if (!hasGenuineConflict(states, itemStates)) {
+      await autoConverge(meta, id, local, cloud, states, itemChoices)
+      return
     }
 
     _merge.value = { meta, local, cloud, states, choices: defaultChoices(states), itemStates, itemChoices }
@@ -803,12 +815,15 @@ export function useSync() {
   // button drives pushes; auto-pull on sign-in still happens via reconcile().
   const autoSync = usePersistedBooleanState(AUTO_KEY, false)
   const syncSecrets = usePersistedBooleanState(SECRETS_KEY, false)
+  // Realtime sync defaults ON: live cross-tab + cross-device propagation.
+  const realtime = usePersistedBooleanState(REALTIME_SYNC_KEY, true)
 
   if (import.meta.client && !_initialized) {
     _initialized = true
     _client = useSupabaseClient() as unknown as SupabaseClient
     _user = useSupabaseUser() as unknown as Ref<{ sub?: string; id?: string } | null>
     _autoSync = autoSync
+    _realtimeRef = realtime
     _syncSecretsRef = syncSecrets
 
     _localRevision.value = Number(localStorage.getItem(REV_KEY) || '0') || 0
@@ -823,8 +838,36 @@ export function useSync() {
     }
     _deviceId.value = dev
 
+    // Mirror the reactive realtime pref into the Nuxt-free flag that crossTab.ts and the
+    // workspaces storage listener read (they run outside a setup context).
+    watch(realtime, (v) => setRealtimeSyncEnabled(v), { immediate: true })
+
     // Toggling "sync credentials" changes what a snapshot contains → push it.
     watch(syncSecrets, () => void maybeAutoPush())
+
+    // Realtime cross-device push: any same-tab edit (widget/library/group/link via the
+    // change fan-out, layout via the persist nudge) schedules a debounced cloud push.
+    onLocalStoreChange(scheduleRealtimePush)
+
+    // Cross-tab baseline sync: when another tab on THIS device advances the sync
+    // bookkeeping (revision/checksum/account) after a push, adopt it so we don't see
+    // ourselves as dirty and redundantly re-push the same content. (A residual race is
+    // still handled gracefully by autoConverge.) The workspaces/content blob syncs via
+    // its own storage listener; this only carries the `nexow-sync-*` bookkeeping.
+    window.addEventListener('storage', (e) => {
+      if (!e.key || !e.key.startsWith('nexow-sync-')) return
+      _localRevision.value = Number(localStorage.getItem(REV_KEY) || '0') || 0
+      _lastChecksum.value = localStorage.getItem(CHECKSUM_KEY)
+      _accountId.value = localStorage.getItem(ACCOUNT_KEY)
+      const l = localStorage.getItem(LAST_KEY)
+      _lastSyncedAt.value = l ? Number(l) : null
+      // Recompute the button's state once for the whole burst of keys a single push writes.
+      if (_crossTabStatusTimer) clearTimeout(_crossTabStatusTimer)
+      _crossTabStatusTimer = setTimeout(() => {
+        _crossTabStatusTimer = null
+        void refreshStatus()
+      }, 250)
+    })
 
     // Surface an "undo" if the last boot's pull replaced local content.
     void getRecoverySnapshot().then((s) => { _recovery.value = s })
@@ -850,6 +893,7 @@ export function useSync() {
     changeCount: _changeCount,
     hasPendingChanges: computed(() => _changes.value.some((c) => c.changed)),
     autoSync,
+    realtime,
     syncSecrets,
     // lifecycle (called by the auth plugin)
     onSignIn: reconcile,
@@ -916,10 +960,118 @@ function cancelMerge() {
 }
 
 /**
- * Apply the per-domain merge: assemble the merged snapshot, CAS-push it against the
- * cloud revision we merged from, then import it locally and reload. Reversible — a
- * recovery snapshot of this device is saved first. On a fresh CAS miss (a third device
- * pushed meanwhile) it rebuilds the merge against the newer cloud instead of clobbering.
+ * Assemble the merged snapshot for the given resolved choices, CAS-push it against the
+ * cloud revision it was merged from, then import it locally and reload. Reversible — a
+ * recovery snapshot of this device is saved first. Returns 'ok' | 'conflict' | 'error'
+ * WITHOUT touching `_merge.value`, so both the merge sheet (applyMerge) and the automatic
+ * no-conflict convergence (autoConverge) can reuse it — the latter without flashing a
+ * sheet. `merged`/`checksum` may be precomputed by the caller to avoid rebuilding.
+ */
+async function commitMerge(
+  meta: SyncMeta,
+  local: BackupBundle,
+  cloud: BackupBundle,
+  choices: Record<SyncDomain, DomainChoice>,
+  itemChoices?: WidgetItemChoices,
+  pre?: { merged: BackupBundle; checksum: string }
+): Promise<'ok' | 'conflict' | 'error'> {
+  const id = await liveUid()
+  if (!_client || !id) return 'error'
+  // Force the connections domain to local when credential sync is off, so a
+  // secrets-off device never writes the cloud's credentials into its push.
+  const effective = secretsOn() ? choices : { ...choices, connections: 'local' as DomainChoice }
+  const merged = pre?.merged ?? buildMergedBundle(local, cloud, effective, itemChoices)
+  const checksum = pre?.checksum ?? (await bundleChecksum(merged))
+  // Reversible: stash this device before the destructive import (mirrors applyPull).
+  if (bundleHasContent(local)) {
+    const saved = await saveRecoverySnapshot(local)
+    if (saved) _recovery.value = saved
+  }
+  const upload = await sealForCloud(merged)
+  const res = await pushSnapshot({
+    client: _client,
+    userId: id,
+    expectedRevision: meta.revision,
+    includeSecrets: secretsOn(),
+    deviceId: _deviceId.value,
+    bundle: upload,
+    checksum
+  })
+  if (!res.ok) {
+    if (res.conflict) return 'conflict'
+    fail(res.error)
+    return 'error'
+  }
+  // Cloud accepted the merge → make local match it, adopt, and reload.
+  await importBundle(merged)
+  setLocalState(res.revision, res.checksum)
+  setSyncAccount(id)
+  recordBaseline(merged, id, res.revision)
+  touchSynced()
+  void pruneVaultExcept(upload.credentialRef)
+  markPullReload(res.revision)
+  if (import.meta.client) window.location.reload()
+  return 'ok'
+}
+
+/**
+ * Resolve a CAS-miss / divergence that has NO genuine per-domain (or per-item) conflict —
+ * every difference is one-sided, so no user decision is needed. Called by openMerge in
+ * place of showing the sheet. Converges by the cheapest correct path:
+ *   - merged == local == cloud → just fast-forward the baseline to the cloud revision
+ *     (the common multi-tab redundant-push race: no upload, no reload).
+ *   - merged == cloud (we had nothing new) → adopt the cloud via the reversible pull.
+ *   - otherwise (local-only, or local+cloud in disjoint domains) → commit the merge.
+ */
+async function autoConverge(
+  meta: SyncMeta,
+  id: string,
+  local: BackupBundle,
+  cloud: BackupBundle,
+  states: Record<SyncDomain, DomainState>,
+  itemChoices?: WidgetItemChoices
+) {
+  const merged = buildMergedBundle(local, cloud, defaultChoices(states), itemChoices)
+  const [mc, lc, cc] = await Promise.all([
+    bundleChecksum(merged),
+    bundleChecksum(local),
+    bundleChecksum(cloud)
+  ])
+  if (mc === lc && mc === cc) {
+    // Nothing to upload or import — our content already equals the cloud's. Adopt the
+    // revision so we stop looking dirty/behind (multi-tab sibling redundant push).
+    setLocalState(meta.revision, meta.checksum ?? mc)
+    setSyncAccount(id)
+    recordBaseline(merged, id, meta.revision)
+    touchSynced()
+    setStatus('idle')
+    _busy = false
+    return
+  }
+  if (mc === lc) {
+    // Local already equals the merge (cloud brought nothing we lack) → just push it; no
+    // import or reload needed. doPush adopts on success, or re-routes on a fresh CAS miss.
+    await doPush(meta.revision, merged, mc)
+    return
+  }
+  if (mc === cc) {
+    // Merge introduces only cloud content → adopt it via the reversible pull (+ reload).
+    await pullOrConverge(meta)
+    return
+  }
+  // Merge carries local content the cloud lacks → push it (import + reload). commitMerge
+  // handles a fresh CAS miss (a third writer) by reporting 'conflict', which we re-evaluate.
+  const result = await commitMerge(meta, local, cloud, defaultChoices(states), itemChoices, {
+    merged,
+    checksum: mc
+  })
+  if (result === 'conflict') await openMerge(await pullMeta(_client!, id))
+}
+
+/**
+ * Apply the per-domain merge the user resolved in the sheet. Delegates the push/import/
+ * reload to commitMerge; on a fresh CAS miss (a third device pushed meanwhile) it
+ * rebuilds the merge against the newer cloud instead of clobbering.
  */
 async function applyMerge() {
   const ctx = _merge.value
@@ -928,49 +1080,14 @@ async function applyMerge() {
   if (!_client || !id) return
   setStatus('syncing')
   try {
-    // Force the connections domain to local when credential sync is off, so a
-    // secrets-off device never writes the cloud's credentials into its push.
-    const choices = secretsOn() ? ctx.choices : { ...ctx.choices, connections: 'local' as DomainChoice }
-    // itemChoices (present only on a widgets conflict) makes buildMergedBundle resolve
-    // the widgets domain per-item instead of taking the whole bucket from one side.
-    const merged = buildMergedBundle(ctx.local, ctx.cloud, choices, ctx.itemChoices)
-    const checksum = await bundleChecksum(merged)
-    // Reversible: stash this device before the destructive import (mirrors applyPull).
-    if (bundleHasContent(ctx.local)) {
-      const saved = await saveRecoverySnapshot(ctx.local)
-      if (saved) _recovery.value = saved
-    }
-    const upload = await sealForCloud(merged)
-    const res = await pushSnapshot({
-      client: _client,
-      userId: id,
-      expectedRevision: ctx.meta.revision,
-      includeSecrets: secretsOn(),
-      deviceId: _deviceId.value,
-      bundle: upload,
-      checksum
-    })
-    if (!res.ok) {
-      if (res.conflict) {
-        // A third device pushed between our fetch and now → re-merge against the newer
-        // cloud rather than overwrite it.
-        _merge.value = null
-        await openMerge(await pullMeta(_client, id))
-        return
-      }
-      fail(res.error)
+    const result = await commitMerge(ctx.meta, ctx.local, ctx.cloud, ctx.choices, ctx.itemChoices)
+    if (result === 'conflict') {
+      // A third device pushed between our fetch and now → re-merge against newer cloud.
+      _merge.value = null
+      await openMerge(await pullMeta(_client, id))
       return
     }
-    // Cloud accepted the merge → make local match it, adopt, and reload.
-    await importBundle(merged)
-    setLocalState(res.revision, res.checksum)
-    setSyncAccount(id)
-    recordBaseline(merged, id, res.revision)
-    touchSynced()
-    _merge.value = null
-    void pruneVaultExcept(upload.credentialRef)
-    markPullReload(res.revision)
-    if (import.meta.client) window.location.reload()
+    if (result === 'ok') _merge.value = null
   } catch (e) {
     fail(e)
   }
