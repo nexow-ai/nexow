@@ -68,14 +68,20 @@ watch(
 // hide Links/Logs until there's something to link to or log.
 const hasCode = computed(() => !!activeVersion.value)
 
-// Prompt/Code tab buttons (Logs is rendered separately so it can carry the
-// error-count chip).
 const tabItems = computed(() => {
   const items = [
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' },
     { value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' }
   ]
-  if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+  if (hasCode.value) {
+    items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+    items.push({
+      value: 'logs',
+      label: t('widget.tabs.logs'),
+      icon: 'i-lucide-terminal',
+      chip: { show: logErrorCount.value > 0, color: 'error' }
+    })
+  }
   return items
 })
 
@@ -112,23 +118,13 @@ async function onUpdateCurrent() {
   <div class="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
     <!-- Tabs + show-widget shortcut when a version exists -->
     <div class="flex shrink-0 items-center gap-1">
-      <div class="flex min-w-0 flex-1 items-center gap-1">
-        <UiSegmentedControl
-          :model-value="tab"
-          :items="tabItems"
-          @update:model-value="tab = $event as 'prompt' | 'code' | 'links'"
-        />
-        <UChip v-if="hasCode" :show="logErrorCount > 0" color="error" size="sm" :inset="true">
-          <UButton
-            size="xs"
-            :variant="tab === 'logs' ? 'soft' : 'ghost'"
-            :color="tab === 'logs' ? 'primary' : 'neutral'"
-            icon="i-lucide-terminal"
-            :label="$t('widget.tabs.logs')"
-            @click="tab = 'logs'"
-          />
-        </UChip>
-      </div>
+      <UiSegmentedControl
+        fill
+        class="min-w-0 flex-1"
+        :model-value="tab"
+        :items="tabItems"
+        @update:model-value="tab = $event as typeof tab"
+      />
       <UTooltip v-if="hasCode" :text="$t('widget.showWidget')" :kbds="kbdsFor('toggle-edit')">
         <UButton
           icon="i-lucide-layout-dashboard"

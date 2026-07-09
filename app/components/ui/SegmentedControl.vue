@@ -17,6 +17,8 @@ interface SegmentedItem {
   label?: string
   icon?: string
   color?: ButtonProps['color']
+  /** Optional inset chip (e.g. error badge on the Logs tab). */
+  chip?: { show?: boolean, color?: ButtonProps['color'] }
 }
 
 const props = withDefaults(
@@ -106,7 +108,28 @@ onBeforeUnmount(() => {
           :text="item.label"
           class="min-w-0 flex-1 basis-0"
         >
+          <UChip
+            v-if="item.chip"
+            :show="!!item.chip.show"
+            :color="item.chip.color ?? 'error'"
+            size="sm"
+            :inset="true"
+            class="w-full"
+          >
+            <UButton
+              :size="size"
+              :variant="isSelected(item) ? 'soft' : 'ghost'"
+              :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+              :icon="item.icon"
+              square
+              block
+              class="w-full justify-center"
+              :aria-label="item.label"
+              @click="emit('update:modelValue', item.value)"
+            />
+          </UChip>
           <UButton
+            v-else
             :size="size"
             :variant="isSelected(item) ? 'soft' : 'ghost'"
             :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
@@ -118,6 +141,26 @@ onBeforeUnmount(() => {
             @click="emit('update:modelValue', item.value)"
           />
         </UTooltip>
+        <UChip
+          v-else-if="item.chip"
+          :show="!!item.chip.show"
+          :color="item.chip.color ?? 'error'"
+          size="sm"
+          :inset="true"
+          class="min-w-0 flex-1 basis-0"
+        >
+          <UButton
+            :size="size"
+            :variant="isSelected(item) ? 'soft' : 'ghost'"
+            :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+            :icon="item.icon"
+            :label="item.label"
+            class="w-full justify-center overflow-hidden"
+            :ui="{ label: 'truncate' }"
+            :aria-label="item.label"
+            @click="emit('update:modelValue', item.value)"
+          />
+        </UChip>
         <UButton
           v-else
           :size="size"
