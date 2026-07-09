@@ -710,6 +710,27 @@ async function pullNow() {
   }
 }
 
+/**
+ * A peer device pushed a new revision (Realtime UPDATE on user_sync — see
+ * plugins/sync-realtime.client.ts). Refresh the badge, then — if this device has
+ * nothing unsynced to lose — fast-forward pull so it goes live ("Live after Save").
+ *
+ * A DIRTY device is intentionally left showing "updates available"/diverged and is
+ * neither auto-pulled (would clobber local edits) nor shown a surprise merge modal;
+ * the user resolves it on their own time via the Save button. This is deliberately
+ * independent of the auto-push toggle — that governs OUTGOING edits, whereas
+ * receiving a peer's saved state live is the whole point of the cross-device feature.
+ * The pusher receives its own UPDATE too, but by then baseline==cloud so it's a no-op.
+ */
+async function onRemoteRevision() {
+  const id = await liveUid()
+  if (!_client || !id || _busy || _merge.value) return
+  await refreshStatus()
+  // refreshStatus set _behind (cloud ahead of our baseline) and _dirty (unsynced
+  // local edits). Live-pull only a clean, behind device; pullNow re-verifies + reloads.
+  if (_behind.value && !_dirty.value) await pullNow()
+}
+
 function bindListeners() {
   if (_listenersBound || !import.meta.client) return
   _listenersBound = true
@@ -805,6 +826,7 @@ export function useSync() {
     refreshStatus,
     pushNow,
     pullNow,
+    onRemoteRevision,
     openMerge,
     setMergeChoice,
     setItemChoice,
