@@ -4,12 +4,14 @@ import {
   cascadeResize,
   cascadeResizeEdge,
   computeFlowLayout,
+  contentExtents,
   dropGeometry,
   findFreeSlot,
   nextSlotGeometry,
   fillGaps,
   overlapEps,
   rectsOverlap,
+  resizeScreenBounds,
   tileMembers,
   toPxRects,
   newWidgetPx,
@@ -42,6 +44,36 @@ describe('tileMembers', () => {
 
   it('a single member fills the whole content area', () => {
     expect(tileMembers(1)).toEqual([{ fx: 0, fy: 0, fw: 1, fh: 1 }])
+  })
+})
+
+describe('contentExtents', () => {
+  const viewport = { w: 1000, h: 800 }
+
+  it('returns the viewport when scroll is disabled', () => {
+    expect(contentExtents([{ fx: 0.5, fy: 0, fw: 0.8, fh: 0.5 }], viewport, {})).toEqual(viewport)
+  })
+
+  it('grows width when X scroll is enabled and a widget extends past the viewport', () => {
+    expect(
+      contentExtents([{ fx: 0.5, fy: 0, fw: 0.8, fh: 0.5 }], viewport, { allowX: true })
+    ).toEqual({ w: 1300, h: 800 })
+  })
+
+  it('grows height when Y scroll is enabled and a widget extends past the viewport', () => {
+    expect(
+      contentExtents([{ fx: 0, fy: 0.6, fw: 0.5, fh: 0.7 }], viewport, { allowY: true })
+    ).toEqual({ w: 1000, h: 1040 })
+  })
+})
+
+describe('resizeScreenBounds', () => {
+  it('expands only the enabled scroll axes for cascade resize', () => {
+    const viewport = { w: 1000, h: 800 }
+    expect(resizeScreenBounds(viewport, {})).toEqual(viewport)
+    expect(resizeScreenBounds(viewport, { allowX: true }).w).toBeGreaterThan(1000)
+    expect(resizeScreenBounds(viewport, { allowY: true }).h).toBeGreaterThan(800)
+    expect(resizeScreenBounds(viewport, { allowX: true }).h).toBe(800)
   })
 })
 

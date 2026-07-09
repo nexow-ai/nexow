@@ -48,7 +48,15 @@ async function mount(opts: { siblings?: unknown[] } = {}) {
     global: {
       stubs,
       provide: {
-        [CANVAS_CONTEXT_KEY]: { size: ref({ w: 1000, h: 800 }), topLevelItems: ref(opts.siblings ?? []), reflow: ref(false), reflowRects: ref(new Map()) }
+        [CANVAS_CONTEXT_KEY]: {
+          size: ref({ w: 1000, h: 800 }),
+          contentSize: ref({ w: 1000, h: 800 }),
+          allowXScroll: ref(false),
+          allowYScroll: ref(false),
+          topLevelItems: ref(opts.siblings ?? []),
+          reflow: ref(false),
+          reflowRects: ref(new Map())
+        }
       }
     }
   })
