@@ -1,0 +1,233 @@
+<script setup lang="ts">
+// Header credits button: shows the live platform-credit balance and opens a popover
+// to top up via Stripe Checkout. Mirrors HeaderSyncButton's layout (title row, body,
+// primary action). Hidden until billing is configured and the balance has loaded.
+import { CREDIT_PACKS, packDiscount, type CreditPack } from '~/billing/plans'
+import { formatTokens } from '~/codegen/usage'
+import { useCredits } from '~/composables/account/useCredits'
+import { notify } from '~/utils/notify'
+
+const { t, locale } = useI18n()
+const user = useSupabaseUser()
+const credits = useCredits()
+
+const signedIn = computed(() => !!(user.value?.sub ?? user.value?.id))
+
+watch(signedIn, (v) => {
+  if (v) void credits.load()
+  else credits.reset()
+}, { immediate: true })
+
+const open = ref(false)
+watch(open, (v) => { if (v) credits.refresh() })
+
+const availableLabel = computed(() =>
+  t('header.credits.tip', { n: formatTokens(credits.available.value) })
+)
+
+const planLabel = computed(() =>
+  t(`account.plans.items.${credits.plan.value}.name`)
+)
+
+const lowBalance = computed(() => credits.available.value < 5_000)
+
+const busy = ref<string | null>(null)
+
+function usd(cents: number): string {
+  return (cents / 100).toLocaleString(locale.value, { style: 'currency', currency: 'USD' })
+}
+
+function packCreditsLabel(n: number): string {
+  return n.toLocaleString(locale.value)
+}
+
+function discountPct(pack: CreditPack): number {
+  return Math.round(packDiscount(pack) * 100)
+}
+
+async function buy(pack: CreditPack): Promise<void> {
+  if (busy.value) return
+  busy.value = pack.id
+  try {
+    const { url } = await $fetch<{ url: string | null }>('/api/billing/checkout-credits', {
+      method: 'POST',
+      body: { packId: pack.id }
+    })
+    if (url && import.meta.client) {
+      window.location.href = url
+      return
+    }
+    throw new Error('no checkout url')
+  } catch (err) {
+    const status = (err as { statusCode?: number })?.statusCode
+    notify({
+      level: status === 503 ? 'info' : 'error',
+      title: t('account.credits.buyTitle'),
+      description: t('account.credits.checkoutError')
+    })
+  } finally {
+    busy.value = null
+  }
+}
+</script>
+
+<template>
+  <UPopover
+    v-if="signedIn && credits.loaded.value"
+    v-model:open="open"
+    :content="{ side: 'bottom', align: 'end' }"
+  >
+    <UTooltip :text="availableLabel">
+      <div class="relative">
+        <UButton
+          icon="i-lucide-coins"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="availableLabel"
+          :class="[open ? 'bg-elevated' : '', lowBalance ? 'text-warning' : 'text-dimmed']"
+        />
+        <span
+          v-if="lowBalance"
+          class="pointer-events-none absolute right-1 top-1 size-1.5 rounded-full bg-warning"
+        />
+      </div>
+    </UTooltip>
+
+    <template #content>
+      <div class="flex w-80 flex-col gap-2 p-3">
+        <!-- Header -->
+        <div class="flex items-center justify-between gap-2">
+          <span class="flex items-center gap-1.5 text-xs font-semibold text-highlighted">
+            <UIcon name="i-lucide-coins" class="size-3.5" />
+            {{ t('header.credits.title') }}
+          </span>
+          <span class="credits-plan rounded-full px-2 py-0.5 text-[10px] font-semibold">
+            {{ planLabel }}
+          </span>
+        </div>
+
+        <!-- Balance -->
+        <div class="credits-balance flex items-center gap-2.5 rounded-lg border border-default px-2.5 py-2">
+          <span class="credits-ico flex size-8 shrink-0 items-center justify-center rounded-lg">
+            <UIcon name="i-lucide-sparkles" class="size-4" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-xl font-bold leading-none text-highlighted">
+                {{ formatTokens(credits.available.value) }}
+              </span>
+              <span class="text-[11px] text-muted">{{ t('account.usage.creditsAvailable') }}</span>
+            </div>
+            <p class="mt-0.5 text-[11px] text-dimmed">
+              {{ t('account.usage.creditsTitle') }}
+              <template v-if="credits.held.value > 0">
+                · {{ t('account.usage.creditsReserved', { n: formatTokens(credits.held.value) }) }}
+              </template>
+            </p>
+          </div>
+        </div>
+
+        <p v-if="lowBalance" class="flex items-start gap-1.5 text-[11px] text-warning">
+          <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0" />
+          {{ t('header.credits.lowBalance') }}
+        </p>
+
+        <!-- Top-up packs -->
+        <div class="flex flex-col gap-1.5">
+          <span class="text-[11px] font-semibold text-muted">{{ t('header.credits.topUp') }}</span>
+          <button
+            v-for="pack in CREDIT_PACKS"
+            :key="pack.id"
+            type="button"
+            class="pack relative flex items-center gap-2.5 rounded-lg border px-2 py-1.5 text-left transition"
+            :class="{ 'pack--featured': pack.featured }"
+            :disabled="!!busy"
+            @click="buy(pack)"
+          >
+            <span class="pack-ico flex size-7 shrink-0 items-center justify-center rounded-md">
+              <UIcon name="i-lucide-coins" class="size-3.5" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1">
+                <span class="text-xs font-bold text-highlighted">{{ packCreditsLabel(pack.credits) }}</span>
+                <span class="text-[10px] text-muted">{{ t('account.credits.credits') }}</span>
+                <span v-if="pack.featured" class="best-badge">{{ t('account.credits.bestValue') }}</span>
+                <span v-else-if="discountPct(pack) > 0" class="off-badge">
+                  {{ t('account.credits.off', { pct: discountPct(pack) }) }}
+                </span>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <span class="text-xs font-semibold text-highlighted">{{ usd(pack.priceCents) }}</span>
+              <UIcon
+                :name="busy === pack.id ? 'i-lucide-loader-circle' : 'i-lucide-arrow-right'"
+                class="size-3.5 text-muted"
+                :class="{ 'animate-spin': busy === pack.id }"
+              />
+            </div>
+          </button>
+          <p class="text-[10px] leading-relaxed text-dimmed">{{ t('account.credits.buyFootnote') }}</p>
+        </div>
+      </div>
+    </template>
+  </UPopover>
+</template>
+
+<style scoped>
+.credits-balance {
+  background:
+    linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 6%, transparent), transparent 70%),
+    color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+.credits-ico {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 26%, transparent);
+}
+.credits-plan {
+  color: var(--ui-text-muted);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-border) 90%, transparent);
+}
+.pack {
+  border-color: color-mix(in oklch, var(--ui-border) 88%, transparent);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 55%, transparent);
+}
+.pack:hover:not(:disabled) {
+  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  box-shadow: 0 10px 22px -18px color-mix(in oklch, var(--ui-primary) 70%, transparent);
+}
+.pack:disabled { opacity: 0.6; cursor: default; }
+.pack--featured {
+  border-color: color-mix(in oklch, var(--ui-primary) 50%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 10%, transparent), transparent 60%),
+    color-mix(in oklch, var(--ui-bg-elevated) 70%, transparent);
+}
+.pack-ico {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 26%, transparent);
+}
+.best-badge, .off-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.best-badge {
+  color: white;
+  background: linear-gradient(135deg, color-mix(in oklch, var(--ui-primary) 85%, white), var(--ui-primary));
+}
+.off-badge {
+  color: #059669;
+  background: color-mix(in oklch, #16c79a 14%, transparent);
+  border: 1px solid color-mix(in oklch, #16c79a 26%, transparent);
+}
+</style>

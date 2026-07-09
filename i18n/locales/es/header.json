@@ -43,6 +43,12 @@
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones"
     },
+    "credits": {
+      "title": "Créditos de IA",
+      "topUp": "Añadir créditos",
+      "lowBalance": "Quedan pocos — recarga para seguir generando.",
+      "tip": "{n} créditos disponibles"
+    },
     "sync": {
       "title": "Sincronización",
       "save": "Guardar en la nube",

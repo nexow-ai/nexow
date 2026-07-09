@@ -351,6 +351,10 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </template>
     </UPopover>
 
+    <!-- Platform credits — balance + top-up popover; hidden when signed out or billing
+         is off. Sits before cloud sync at the toolbar's trailing edge. -->
+    <HeaderCreditsButton />
+
     <!-- Cloud-sync Save button — standalone (own state + popover), self-hides when
          signed out. Sits at the toolbar's trailing edge in every collapse state. -->
     <HeaderSyncButton />

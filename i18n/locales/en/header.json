@@ -43,6 +43,12 @@
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions"
     },
+    "credits": {
+      "title": "AI credits",
+      "topUp": "Add credits",
+      "lowBalance": "Running low — top up to keep generating.",
+      "tip": "{n} credits available"
+    },
     "sync": {
       "title": "Cloud sync",
       "save": "Save to cloud",
