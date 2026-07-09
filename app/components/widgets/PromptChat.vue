@@ -28,7 +28,7 @@ const emit = defineEmits<{ rename: [title: string] }>()
 const { t } = useI18n()
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, error, history } = chat
-const { prefs, toggle } = useWidgetChatPrefs()
+const { prefs, toggle } = useWidgetChatPrefs(() => props.widgetId)
 const view = useWidgetView()
 
 const draft = ref('')

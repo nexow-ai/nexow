@@ -1,6 +1,6 @@
-// useWidgetChatPrefs — the widget creator's composer toggles, persisted globally in
-// localStorage (mirrors usePanels): they're an authoring preference, not per-widget
-// state, so they stick across widgets and reloads.
+// useWidgetChatPrefs — the widget creator's composer toggles, kept PER WIDGET so each
+// widget remembers how it should be built. Persisted as a single localStorage map
+// (widgetId → prefs; mirrors usePanels) so the blob stays lean and survives reloads.
 //
 //   - fastResponse: skip extended thinking for a quicker / cheaper reply.
 //   - deepThink:    raise output effort so the model reasons harder.
@@ -9,7 +9,7 @@
 // fastResponse and deepThink are opposite ends of the same "how hard should it think"
 // dial, so turning one on turns the other off (they can't both be true).
 
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 
 interface ChatPrefs {
   fastResponse: boolean
@@ -21,27 +21,34 @@ const STORAGE_KEY = 'nexow-widget-chat-prefs'
 const DEFAULTS: ChatPrefs = { fastResponse: false, deepThink: false, webSearch: false }
 let _initialized = false
 
-export function useWidgetChatPrefs() {
-  const prefs = useState<ChatPrefs>(STORAGE_KEY, () => ({ ...DEFAULTS }))
+export function useWidgetChatPrefs(widgetId: string | (() => string)) {
+  const id = () => (typeof widgetId === 'function' ? widgetId() : widgetId)
+  // Shared map of widgetId → prefs, persisted as one localStorage blob so per-widget
+  // toggles don't sprawl one key per widget.
+  const all = useState<Record<string, ChatPrefs>>(STORAGE_KEY, () => ({}))
 
   if (import.meta.client && !_initialized) {
     _initialized = true
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) prefs.value = { ...DEFAULTS, ...JSON.parse(saved) }
+      if (saved) all.value = JSON.parse(saved)
     } catch {}
 
-    watch(prefs, (v) => {
+    watch(all, (v) => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)) } catch {}
     }, { deep: true })
   }
 
-  /** Flip one toggle; keep fast/deep mutually exclusive. */
+  /** This widget's prefs, defaulted (a widget with no saved entry gets DEFAULTS). */
+  const prefs = computed<ChatPrefs>(() => ({ ...DEFAULTS, ...all.value[id()] }))
+
+  /** Flip one toggle for THIS widget; keep fast/deep mutually exclusive. */
   function toggle(key: keyof ChatPrefs): void {
-    const next = { ...prefs.value, [key]: !prefs.value[key] }
+    const current = { ...DEFAULTS, ...all.value[id()] }
+    const next = { ...current, [key]: !current[key] }
     if (key === 'fastResponse' && next.fastResponse) next.deepThink = false
     if (key === 'deepThink' && next.deepThink) next.fastResponse = false
-    prefs.value = next
+    all.value = { ...all.value, [id()]: next }
   }
 
   return { prefs, toggle }

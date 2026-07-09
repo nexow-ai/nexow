@@ -29,7 +29,7 @@ export function useWidgetChat(widgetId: () => string) {
   const { chatMessages, generating } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
   const versions = useWidgetVersions(widgetId)
-  const { prefs } = useWidgetChatPrefs()
+  const { prefs } = useWidgetChatPrefs(widgetId)
   const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
 
   const messages = chatMessages
