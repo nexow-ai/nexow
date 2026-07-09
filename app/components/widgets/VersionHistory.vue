@@ -19,6 +19,11 @@ function shortTime(ts: number): string {
   return new Date(ts).toLocaleString()
 }
 
+/** Git-style short commit id from the version UUID (dashes stripped, first 7 chars). */
+function shortId(id: string): string {
+  return id.replace(/-/g, '').slice(0, 7)
+}
+
 /** Input/output(/cache) breakdown shown in the token count's tooltip. */
 function usageDetail(v: WidgetVersion): string {
   if (!v.usage) return ''
@@ -47,7 +52,10 @@ function usageDetail(v: WidgetVersion): string {
       >
         <div class="truncate text-xs text-highlighted">{{ v.prompt }}</div>
         <div class="flex items-center justify-between gap-2 text-[10px] text-dimmed">
-          <span>{{ shortTime(v.createdAt) }}</span>
+          <span class="flex items-center gap-1.5">
+            <span class="font-mono text-primary/70">{{ shortId(v.id) }}</span>
+            <span>{{ shortTime(v.createdAt) }}</span>
+          </span>
           <UTooltip v-if="v.usage" :text="usageDetail(v)">
             <span class="shrink-0">
               {{ $t('library.versionTokens', { tokens: formatTokens(totalTokens(v.usage)) }) }}
