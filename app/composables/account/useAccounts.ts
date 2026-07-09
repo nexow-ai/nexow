@@ -342,7 +342,7 @@ async function removeAccount(userId: string): Promise<void> {
 
   if (!isActive) return
 
-  const next = _accounts.value.find((a) => a.userId !== userId) ?? null
+  const next = _accounts.value[0] ?? null
   if (next) {
     await switchTo(next.userId)
   } else {
