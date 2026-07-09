@@ -25,6 +25,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
+import { drainActivity } from '~/codegen/activity'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
 // `useRuntimeConfig` is auto-imported from `#app/nuxt`; replace it with a stub
@@ -154,6 +155,15 @@ async function drain(stream: ReadableStream): Promise<string> {
   return out
 }
 
+// The stream interleaves \x1e activity records (thinking / phase / tool / widget)
+// with the code text; the client strips them before parsing (codegen/activity.ts).
+// Mirror that here so assertions run against the code channel, not the raw wire.
+// The \f turn-reset and \x1f usage trailer are NOT activity records, so they pass
+// through untouched (a couple of tests still assert on them).
+function codeChannel(raw: string): string {
+  return drainActivity(raw).text
+}
+
 const fakeEvent = () => ({}) as unknown
 
 describe('POST /api/widgets/generate', () => {
@@ -220,8 +230,9 @@ describe('POST /api/widgets/generate', () => {
     expect(args.messages[0]!.content).toContain('oanda (OANDA) — CONNECTED')
     expect(args.messages[0]!.content).toContain('a candlestick chart for ETH')
 
-    // The deltas emitted by the stream reached the consumer in order.
-    expect(streamed).toBe('export async function render(){}')
+    // The deltas emitted by the stream reached the consumer in order (once the
+    // interleaved activity records — e.g. the phase:writing marker — are stripped).
+    expect(codeChannel(streamed)).toBe('export async function render(){}')
     expect(streamState.finalMessage).toHaveBeenCalled()
   })
 
@@ -246,7 +257,7 @@ describe('POST /api/widgets/generate', () => {
     expect(args.messages[0]!.content).toContain('oanda/v20/endpoints/Order.md')
     // No tool was actually called (mock returns no tool_use), so the code streams
     // straight through with no turn-reset marker.
-    expect(streamed).toBe('export async function render(){}')
+    expect(codeChannel(streamed)).toBe('export async function render(){}')
     expect(streamed).not.toContain('\f')
   })
 
@@ -259,7 +270,9 @@ describe('POST /api/widgets/generate', () => {
 
     const streamed = await drain(await handler(fakeEvent()))
 
-    const [text, trailer, extra] = streamed.split('\x1f')
+    // Strip activity records first; the \x1f usage trailer is not an activity record
+    // so it survives into the code channel, split off here.
+    const [text, trailer, extra] = codeChannel(streamed).split('\x1f')
     expect(text).toBe('export async function render(){}')
     expect(extra).toBeUndefined() // exactly one trailer
     expect(JSON.parse(trailer!)).toEqual({
@@ -273,8 +286,53 @@ describe('POST /api/widgets/generate', () => {
   it('sends no trailer when the SDK reports no usage (mock/partial response)', async () => {
     streamState.deltas = ['code']
     const streamed = await drain(await handler(fakeEvent()))
-    expect(streamed).toBe('code')
+    expect(codeChannel(streamed)).toBe('code')
     expect(streamed).not.toContain('\x1f')
+  })
+
+  it('runs the chat loop (chat system + write_widget) when `messages` is sent', async () => {
+    bodyToReturn = {
+      messages: [
+        { role: 'user', content: 'a forex chart' },
+        { role: 'assistant', content: 'OANDA or Binance?' },
+        { role: 'user', content: 'OANDA — build it' }
+      ],
+      label: 'a forex chart'
+    }
+    // The model calls write_widget, then confirms in natural language.
+    const code = 'export async function render(ctx){ ctx.mount.textContent = "fx" }'
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('Built your OANDA chart.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? { id: 'm0', content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }] }
+            : { id: 'm1', content: [{ type: 'text', text: 'Built your OANDA chart.' }] }
+      }
+    })
+
+    const streamed = await drain(await handler(fakeEvent()))
+
+    // Chat mode uses the conversation-mode system and exposes write_widget.
+    const args = streamState.streamArgs as {
+      system: { text: string }[]
+      tools?: { name: string }[]
+      messages: { role: string; content: string }[]
+    }
+    expect(args.system[0]!.text).toContain('CONVERSATION MODE')
+    expect(args.tools?.map((t) => t.name)).toEqual(expect.arrayContaining(['get_venue_doc', 'write_widget']))
+
+    // The written module rides back as a `widget` activity record (not the code
+    // channel), and the assistant's confirmation is the visible text.
+    const events = drainActivity(streamed).events
+    expect(events).toContainEqual({ t: 'widget', code })
+    expect(codeChannel(streamed)).toContain('Built your OANDA chart.')
   })
 
   it('does NOT offer tools when no docIndex is sent', async () => {

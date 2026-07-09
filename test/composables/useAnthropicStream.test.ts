@@ -155,7 +155,9 @@ describe('streamCompletion — private mode', () => {
       expect.objectContaining({
         model: 'claude-opus-4-8',
         max_tokens: 64000,
-        thinking: { type: 'adaptive' },
+        // display:'summarized' streams the reasoning summary (the fix for the blank
+        // "frozen" pause); omitted/default 'omitted' emitted empty thinking blocks.
+        thinking: { type: 'adaptive', display: 'summarized' },
         // System is sent as a cache-controlled content block for prompt caching (#37).
         system: [{ type: 'text', text: 'SYS', cache_control: { type: 'ephemeral' } }],
         messages: [{ role: 'user', content: 'USER' }]

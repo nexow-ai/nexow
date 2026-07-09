@@ -34,6 +34,7 @@ describe('usePanelBehavior overlay auto-force', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
+    sessionStorage.clear()
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,
       writable: true,
@@ -120,6 +121,7 @@ describe('usePanelBehavior overlay auto-force', () => {
 describe('usePanelBehavior panel overflow', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     sessionStorage.clear()
     resetPanelOpenState()
     Object.defineProperty(window, 'innerWidth', {
