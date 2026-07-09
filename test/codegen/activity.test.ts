@@ -97,6 +97,25 @@ describe('activity record round-trip', () => {
     expect(text).toBe('code()')
     expect(rest).toBe('')
   })
+
+  it('round-trips a widget code record (chat write_widget) without leaking into code text', () => {
+    // The full module — braces, newlines, an activity marker inside a string — is
+    // JSON-escaped, so it can never be mistaken for surrounding text or a marker.
+    const code = 'export async function render(ctx){\n  ctx.mount.textContent = "hi \x1e there"\n}\n'
+    const wire = encodeActivity({ t: 'widget', code }) + 'confirmation text'
+    const { events, text, rest } = drainActivity(wire)
+    expect(events).toEqual([{ t: 'widget', code }])
+    expect(text).toBe('confirmation text')
+    expect(rest).toBe('')
+  })
+
+  it('drains a widget record split byte-by-byte across chunks', () => {
+    const code = 'export async function render(ctx){}\n'
+    const wire = encodeActivity({ t: 'widget', code })
+    const r = runPlatformParse(chunkEvery(wire, 1))
+    expect(r.events).toEqual([{ t: 'widget', code }])
+    expect(r.code).toBe('') // the widget rides in the record, never in the code channel
+  })
 })
 
 describe('venueFromDocPath', () => {
