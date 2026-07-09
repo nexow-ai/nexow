@@ -20,6 +20,7 @@
 
 import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } from '#imports'
 import { rampFromHex, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
+import { profilePageThemeOverride, resolveProfileThemePrefs } from '~/utils/profile/theme'
 
 export const PALETTES = [
   'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal',
@@ -519,7 +520,10 @@ export function useAppearance() {
     // change. Color-mode is handled separately below — not here — so that
     // simply *reading* saved prefs never writes colorMode.preference at boot.
     _stops.push(watchEffect(() => {
-      const p = prefs.value
+      const override = profilePageThemeOverride.value
+      const p = override !== undefined
+        ? resolveProfileThemePrefs(override)
+        : prefs.value
       const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
       const t = p.themes[key]
       // Named accent + neutral → Nuxt UI runtime config (regenerates --ui-color-*
