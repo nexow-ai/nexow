@@ -62,10 +62,14 @@
     "artifact": {
       "widget": "Widget",
       "versions": "{n} versions",
+      "installs": "{n} installs",
       "add": "Add",
       "addedShort": "Added",
       "added": "Widget saved to your library.",
       "addFailed": "Could not add the widget.",
+      "addToCanvas": "Add to canvas",
+      "deployed": "Widget added to your canvas.",
+      "deployFailed": "Could not add the widget to your canvas.",
       "previewUnavailable": "This widget preview is unavailable."
     },
     "actions": {
