@@ -22,8 +22,12 @@ export type DomainChoice = 'local' | 'cloud'
 
 /** The id-keyed collections inside the widgets domain that support per-ITEM merge. */
 export type WidgetItemCollection = 'widgets' | 'library' | 'groups'
+/** The three per-item collections, for iteration. */
+export const WIDGET_ITEM_COLLECTIONS: WidgetItemCollection[] = ['widgets', 'library', 'groups']
 /** Per-item side choices for the widgets domain (keyed by item id within each collection). */
 export type WidgetItemChoices = Record<WidgetItemCollection, Record<string, DomainChoice>>
+/** Per-item states for the widgets domain (keyed by item id within each collection). */
+export type WidgetItemStates = Record<WidgetItemCollection, Record<string, DomainState>>
 
 // Mirror app/backup BUNDLE_FORMAT / BUNDLE_VERSION as literals so this module stays
 // free of the backup module's runtime import graph (keeps it node-pure). Kept in
@@ -118,6 +122,33 @@ export function defaultChoices(states: Record<SyncDomain, DomainState>): Record<
   const out = {} as Record<SyncDomain, DomainChoice>
   for (const d of DOMAIN_ORDER) out[d] = autoChoice(states[d])
   return out
+}
+
+/**
+ * True when at least one domain (or, for a conflicting widgets domain, one per-ITEM
+ * entry) is a genuine 'conflict' — i.e. BOTH sides changed it from the shared baseline.
+ * A merge only needs the user when this holds; otherwise every difference auto-resolves
+ * (one-sided changes) and the caller can converge without a prompt. When the widgets
+ * domain conflicts but per-item states are supplied, we defer to the items: a whole-
+ * domain hash conflict often decomposes into disjoint per-item edits that don't actually
+ * clash. Missing item states for a conflicting widgets domain → treat as a conflict.
+ */
+export function hasGenuineConflict(
+  states: Record<SyncDomain, DomainState>,
+  itemStates?: WidgetItemStates
+): boolean {
+  for (const d of DOMAIN_ORDER) {
+    if (d === 'widgets') continue
+    if (states[d] === 'conflict') return true
+  }
+  if (states.widgets !== 'conflict') return false
+  if (!itemStates) return true
+  for (const col of WIDGET_ITEM_COLLECTIONS) {
+    for (const s of Object.values(itemStates[col])) {
+      if (s === 'conflict') return true
+    }
+  }
+  return false
 }
 
 // ---- per-item widget-domain merge ------------------------------------------

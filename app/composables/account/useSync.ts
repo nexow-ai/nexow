@@ -30,6 +30,7 @@ import {
   type SyncMeta
 } from '~/sync'
 import { decideReconcile } from '~/sync/reconcile'
+import { isAccountSwitchInProgress } from '~/composables/account/useAccounts'
 import { sealForCloud, openFromCloud } from '~/sync/credentials'
 import { exportBundle, importBundle, type BackupBundle } from '~/backup'
 import {
@@ -45,12 +46,15 @@ import {
   defaultChoices,
   classifyItems,
   defaultItemChoices,
+  hasGenuineConflict,
   type DomainState,
   type DomainChoice,
   type WidgetItemChoices,
   type WidgetItemCollection
 } from '~/sync/merge'
 import { widgetHashes, libraryHashes, groupHashes, type SyncDomain } from '~/sync/domains'
+import { onLocalStoreChange } from '~/utils/persistence/crossTab'
+import { REALTIME_SYNC_KEY, realtimeSyncEnabled, setRealtimeSyncEnabled } from '~/sync/realtimePref'
 
 /** Which id-keyed widget collections support per-item conflict resolution. */
 const WIDGET_ITEM_COLLECTIONS: WidgetItemCollection[] = ['widgets', 'library', 'groups']
@@ -504,6 +508,7 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
  *  by the manual "Sync now". The branch policy lives in the pure `decideReconcile`
  *  (app/sync/reconcile.ts, unit-tested there); this only performs the I/O. */
 async function reconcile() {
+  if (isAccountSwitchInProgress()) return
   // Refresh first so `pullMeta` reads the real server row (a stale token would make it
   // look like a never-synced account and mis-branch the reconcile into 'establish').
   const id = await liveUid()
@@ -557,6 +562,7 @@ async function reconcile() {
  *  Always recomputes `_dirty` (even with auto-sync OFF) so the manual "Save to cloud"
  *  affordance knows there's something to save. */
 async function maybeAutoPush() {
+  if (isAccountSwitchInProgress()) return
   const id = await liveUid()
   if (!_client || !id || _busy || _merge.value || reconcileSnoozed()) return
   try {
