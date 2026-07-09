@@ -15,6 +15,18 @@
       "title": "Your bots live here",
       "subtitle": "Build one with the graph above, or describe it with AI — it fills the graph for you."
     },
+    "monitor": {
+      "title": "Fleet monitor",
+      "expand": "Open Mission Control",
+      "emptyTitle": "No bots deployed yet",
+      "emptySubtitle": "Deploy your first bot and watch it come alive here.",
+      "emptyCta": "Create your first bot",
+      "active": "Active",
+      "runs": "Runs",
+      "signals": "Signals",
+      "errors": "Errors",
+      "nextHeartbeat": "Next heartbeat"
+    },
     "delivery": "Delivery",
     "deliveryNotify": "Notify me",
     "deliveryBus": "Send to widgets",

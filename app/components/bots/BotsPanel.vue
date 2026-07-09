@@ -27,6 +27,7 @@ import {
 } from '~/bots/builder'
 import type { ProcessorKind } from '~/bots/contract'
 import BotsMissionControl from './mission-control/BotsMissionControl.vue'
+import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 
 const auth = useAuth()
 const { t } = useI18n()
@@ -38,7 +39,6 @@ const { bots, loaded } = store
 const inbox = useBotInbox()
 const cloud = useBotConnections()
 const { mcOpen } = useBotsMissionControl()
-const activeCount = computed(() => bots.value.filter((b) => b.enabled).length)
 
 // Decorative bot graph for the empty-inbox welcome hero (both outputs lit so the
 // little pipeline reads full + alive) — the Bots analog of the Agents preview radial.
@@ -104,6 +104,11 @@ function editBot(c: BotRow) {
   loadBuilder(rowToBuilder(c))
   selectedNode.value = 'processor'
   saveError.value = ''
+  view.value = 'build'
+}
+// From the fleet monitor's empty state: jump straight into building the first bot.
+function startFirstBot() {
+  newBot()
   view.value = 'build'
 }
 
@@ -290,20 +295,11 @@ function fmtPayload(payload: Record<string, unknown>): string {
       </div>
 
       <template v-else>
-        <!-- Launch the full-screen fleet cockpit (Mission Control). -->
+        <!-- Live fleet monitor, docked at the top: a compact glance at the fleet
+             (or an invitation to deploy the first bot), with a maximize button that
+             opens the full-screen Mission Control cockpit. -->
         <div class="shrink-0 border-b border-default px-3 py-2">
-          <UButton
-            block
-            icon="i-lucide-radar"
-            :label="$t('bots.mc.launch')"
-            color="primary"
-            variant="subtle"
-            size="sm"
-            @click="mcOpen = true"
-          />
-          <p v-if="bots.length" class="mt-1.5 text-center text-[10px] text-dimmed">
-            {{ $t('bots.mc.fleetSummary', { active: activeCount, total: bots.length }) }}
-          </p>
+          <BotsFleetMonitor :active="botsOpen" @create="startFirstBot" />
         </div>
 
         <!-- Sub-view toggle -->

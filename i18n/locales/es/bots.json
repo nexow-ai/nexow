@@ -15,6 +15,18 @@
       "title": "Tus bots viven aquí",
       "subtitle": "Crea uno con el gráfico de arriba, o descríbelo con IA y se completará solo."
     },
+    "monitor": {
+      "title": "Monitor de flota",
+      "expand": "Abrir Centro de control",
+      "emptyTitle": "Aún no hay bots desplegados",
+      "emptySubtitle": "Despliega tu primer bot y míralo cobrar vida aquí.",
+      "emptyCta": "Crea tu primer bot",
+      "active": "Activos",
+      "runs": "Ejecuc.",
+      "signals": "Señales",
+      "errors": "Errores",
+      "nextHeartbeat": "Próximo latido"
+    },
     "delivery": "Entrega",
     "deliveryNotify": "Avisarme",
     "deliveryBus": "Enviar a widgets",
