@@ -11,10 +11,14 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { onBeforeUnmount, ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
+import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 
 // 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
 // gallery) — no following filter, kind = 'widget'.
 export type FeedMode = 'discover' | 'following' | 'marketplace'
+
+/** Post-type filter for Discover / Following (Marketplace is widget-only). */
+export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
 
 const PAGE_SIZE = 20
 
@@ -28,10 +32,7 @@ function parseMedia(value: CommunityFeedRow['media']): ProfileFeedMedia[] {
 }
 
 function parseArtifact(value: CommunityFeedRow['artifact']): PostArtifact | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const a = value as Record<string, unknown>
-  if (a.kind !== 'widget' || typeof a.title !== 'string' || !Array.isArray(a.versions)) return null
-  return value as unknown as PostArtifact
+  return parseWidgetArtifact(value)
 }
 
 function toItem(row: CommunityFeedRow): CommunityFeedItem {
@@ -47,6 +48,7 @@ export function useCommunityFeed() {
   const supabase = useSupabaseClient<Database>()
 
   const mode = ref<FeedMode>('discover')
+  const filter = ref<FeedFilter>('all')
   const items = ref<CommunityFeedItem[]>([])
   const loading = ref(false)
   const loadingMore = ref(false)
@@ -58,13 +60,22 @@ export function useCommunityFeed() {
   let channel: RealtimeChannel | null = null
   let refreshing = false
 
-  async function fetchPage(before: string | null): Promise<CommunityFeedItem[]> {
+  function feedRpcArgs() {
     const marketplace = mode.value === 'marketplace'
-    const { data, error: err } = await supabase.rpc('community_feed', {
+    return {
       p_mode: marketplace ? 'discover' : mode.value,
-      p_before: before,
       p_limit: PAGE_SIZE,
-      p_kind: marketplace ? 'widget' : null
+      p_kind: marketplace || filter.value === 'widget' ? 'widget' : null,
+      p_media_type: marketplace || filter.value === 'widget' || filter.value === 'all'
+        ? null
+        : filter.value
+    } as const
+  }
+
+  async function fetchPage(before: string | null): Promise<CommunityFeedItem[]> {
+    const { data, error: err } = await supabase.rpc('community_feed', {
+      ...feedRpcArgs(),
+      p_before: before
     })
     if (err) throw new Error(err.message?.trim() || 'Could not load the feed')
     return (data ?? []).map(toItem)
@@ -78,8 +89,9 @@ export function useCommunityFeed() {
     items.value = sortDesc([...byId.values()])
   }
 
-  async function loadInitial(next: FeedMode = mode.value): Promise<void> {
+  async function loadInitial(next: FeedMode = mode.value, nextFilter: FeedFilter = 'all'): Promise<void> {
     mode.value = next
+    filter.value = next === 'marketplace' ? 'all' : nextFilter
     loading.value = true
     error.value = null
     done.value = false
@@ -196,8 +208,14 @@ export function useCommunityFeed() {
 
   onBeforeUnmount(stopRealtime)
 
+  async function setFilter(next: FeedFilter): Promise<void> {
+    if (filter.value === next || mode.value === 'marketplace') return
+    await loadInitial(mode.value, next)
+  }
+
   return {
     mode,
+    filter,
     items,
     loading,
     loadingMore,
@@ -205,6 +223,7 @@ export function useCommunityFeed() {
     done,
     live,
     loadInitial,
+    setFilter,
     loadMore,
     refreshNewest,
     startRealtime,

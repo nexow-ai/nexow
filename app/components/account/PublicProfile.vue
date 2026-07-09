@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
+import { countryFlagEmoji, countryName, countrySelectOptions } from '~/utils/profile/country'
+import { profileAccentRingStyle } from '~/utils/profile/accent'
 import type { ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -33,7 +35,13 @@ const selectedFiles = ref<File[]>([])
 const name = ref('')
 const description = ref('')
 const username = ref('')
+const countryCode = ref<string | null>(null)
+const accentColor = ref<string | null>(null)
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
+
+const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
+const profileCountryEmoji = computed(() => countryFlagEmoji(profile.value?.country_code))
+const profileAccentStyle = computed(() => profileAccentRingStyle(profile.value?.accent_color))
 
 const profile = computed(() => feed.profile.value)
 const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
@@ -72,6 +80,8 @@ watch(profile, (p) => {
   name.value = p?.display_name ?? ''
   description.value = p?.description ?? ''
   username.value = p?.username ?? ''
+  countryCode.value = p?.country_code ?? null
+  accentColor.value = p?.accent_color ?? null
 }, { immediate: true })
 
 function startEditing() {
@@ -101,7 +111,9 @@ async function saveProfile() {
   const { error } = await auth.updateProfile({
     display_name: name.value.trim() || null,
     description: description.value.trim() || null,
-    username: nextUsername || null
+    username: nextUsername || null,
+    country_code: countryCode.value ? countryCode.value.toUpperCase() : null,
+    accent_color: accentColor.value
   })
   savingProfile.value = false
   if (error) {
@@ -210,7 +222,8 @@ async function copyProfileLink() {
                 :src="profile.avatar_url ?? undefined"
                 :alt="displayName"
                 size="3xl"
-                class="ring-4 ring-default"
+                class="rounded-full ring-4 ring-default"
+                :style="profileAccentStyle"
               />
               <UButton
                 v-if="editable"
@@ -282,6 +295,19 @@ async function copyProfileLink() {
                     class="w-full"
                   />
                 </UFormField>
+                <UFormField :label="$t('account.profile.country')" :hint="$t('account.profile.countryHint')">
+                  <USelect
+                    v-model="countryCode"
+                    :items="countryItems"
+                    value-key="value"
+                    label-key="label"
+                    size="sm"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField :label="$t('account.profile.accent')" :hint="$t('account.profile.accentHint')">
+                  <AccountProfileAccentPicker v-model="accentColor" />
+                </UFormField>
                 <div class="flex justify-end gap-2">
                   <UButton
                     :label="$t('account.profile.cancel')"
@@ -306,7 +332,18 @@ async function copyProfileLink() {
             <template v-else>
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <h1 class="truncate text-lg font-semibold text-highlighted">{{ displayName }}</h1>
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    <h1 class="truncate text-lg font-semibold text-highlighted">{{ displayName }}</h1>
+                    <span class="shrink-0 text-base leading-none" :title="countryName(profile.country_code) ?? $t('account.profile.countryWorld')">
+                      {{ profileCountryEmoji }}
+                    </span>
+                    <span
+                      v-if="profile.accent_color"
+                      class="size-2.5 shrink-0 rounded-full"
+                      :style="{ backgroundColor: profile.accent_color }"
+                      :title="$t('account.profile.accent')"
+                    />
+                  </div>
                   <p v-if="profile.username" class="text-sm text-primary">@{{ profile.username }}</p>
                   <p v-if="profile.description" class="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">
                     {{ profile.description }}
@@ -385,6 +422,8 @@ async function copyProfileLink() {
           :author-name="displayName"
           :author-username="profile.username"
           :author-avatar="profile.avatar_url"
+          :author-country-code="profile.country_code"
+          :author-accent-color="profile.accent_color"
           :editable="editable"
           @pin="setPinned(post, $event)"
           @delete="deletePost(post)"
@@ -408,6 +447,8 @@ async function copyProfileLink() {
           :author-name="displayName"
           :author-username="profile.username"
           :author-avatar="profile.avatar_url"
+          :author-country-code="profile.country_code"
+          :author-accent-color="profile.accent_color"
           :editable="editable"
           @pin="setPinned(post, $event)"
           @delete="deletePost(post)"

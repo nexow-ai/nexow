@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { notify } from '~/utils/notify'
+import { countryFlagEmoji } from '~/utils/profile/country'
+import { profileAccentRingStyle } from '~/utils/profile/accent'
 import type { ProfileFeedMedia, ProfileFeedPost } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -7,10 +9,14 @@ const props = withDefaults(defineProps<{
   authorName: string
   authorUsername?: string | null
   authorAvatar?: string | null
+  authorCountryCode?: string | null
+  authorAccentColor?: string | null
   editable?: boolean
 }>(), {
   authorUsername: null,
   authorAvatar: null,
+  authorCountryCode: null,
+  authorAccentColor: null,
   editable: false
 })
 
@@ -27,6 +33,8 @@ const draft = ref('')
 const saving = ref(false)
 
 const isPinned = computed(() => !!props.post.pinned_at)
+const authorCountryEmoji = computed(() => countryFlagEmoji(props.authorCountryCode))
+const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAccentColor))
 
 function formatTime(value: string): string {
   return new Date(value).toLocaleString()
@@ -79,10 +87,24 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
 
     <div class="mb-2 flex items-start justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2">
-        <UAvatar :src="authorAvatar ?? undefined" :alt="authorName" size="sm" />
+        <UAvatar
+          :src="authorAvatar ?? undefined"
+          :alt="authorName"
+          size="sm"
+          class="rounded-full"
+          :style="authorAccentStyle"
+        />
         <div class="min-w-0">
-          <p class="truncate text-sm font-medium text-highlighted">{{ authorName }}</p>
-          <p class="text-[11px] text-dimmed">
+          <div class="flex min-w-0 items-center gap-1">
+            <p class="truncate text-sm font-medium text-highlighted">{{ authorName }}</p>
+            <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+          </div>
+          <p class="flex min-w-0 items-center gap-1 text-[11px] text-dimmed">
+            <span
+              v-if="authorAccentColor"
+              class="size-2 shrink-0 rounded-full"
+              :style="{ backgroundColor: authorAccentColor }"
+            />
             <span v-if="authorUsername">@{{ authorUsername }} · </span>{{ formatTime(post.created_at) }}
           </p>
         </div>

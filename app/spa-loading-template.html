@@ -13,6 +13,11 @@
      the boot splash matches Settings → Appearance before Vue loads. First visit
      (no saved prefs) uses neutral black/white; returning users use the accent. -->
 <div id="nexow-splash" class="nexow-splash--rounded" role="progressbar" aria-busy="true" aria-label="Loading Nexow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <!-- Interactive dot field: the static grid is the CSS radial-gradient on
+       #nexow-splash (matches app/assets/css/main.css .canvas-grid, so it paints
+       instantly). The canvas layers on top and lights up + gathers the dots near
+       the pointer (or a slow auto-drift when idle) once the inline script runs. -->
+  <canvas class="nexow-splash__field" aria-hidden="true"></canvas>
   <div class="nexow-splash__inner">
     <div class="nexow-splash__mark-wrap">
       <svg class="nexow-splash__ring" viewBox="0 0 100 100" aria-hidden="true">
@@ -44,7 +49,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--nexow-splash-bg, #ffffff);
+    background-color: var(--nexow-splash-bg, #ffffff);
+    /* Static dotted canvas grid — mirrors .canvas-grid in main.css so the loader
+       reads as the same surface the app paints onto. */
+    background-image: radial-gradient(
+      color-mix(in oklch, var(--nexow-splash-fill, #000000) 16%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 22px 22px;
+    background-position: -1px -1px;
     opacity: 1;
     transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
   }
@@ -55,7 +68,17 @@
     opacity: 0;
     pointer-events: none;
   }
+  .nexow-splash__field {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
   .nexow-splash__inner {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -197,6 +220,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     #nexow-splash { transition: opacity 0.2s linear; }
+    .nexow-splash__field { display: none; }
     .nexow-splash__ring-fill,
     .nexow-splash__bar-fill { transition: none; }
   }
@@ -274,6 +298,127 @@
     let ticking = false
     const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
+    // ── Living dot field ──────────────────────────────────────────────────────
+    // Draws the dots within reach of the pointer brighter, larger, and gently
+    // pulled toward it (magnetic gather); when the pointer is idle a slow drifting
+    // light keeps the grid alive. The full static grid is the CSS radial-gradient
+    // underneath, so this canvas only ever touches the ~few hundred dots near the
+    // active point — cheap regardless of screen size.
+    let stopField = null
+    const hexToRgb = (hex) => {
+      const m = /^#([0-9a-f]{6})$/i.exec((hex || '').trim())
+      if (!m) return { r: 0, g: 0, b: 0 }
+      const n = parseInt(m[1], 16)
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
+    }
+    const startField = () => {
+      const field = splash.querySelector('.nexow-splash__field')
+      const ctx = field?.getContext?.('2d')
+      if (!field || !ctx || prefersReducedMotion) return
+
+      const SPACING = 22
+      const ORIGIN = 10
+      const R = 150
+      const rgb = hexToRgb(colors.fill)
+      const rgba = (a) => `rgba(${rgb.r},${rgb.g},${rgb.b},${a})`
+
+      let vw = 0
+      let vh = 0
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        vw = window.innerWidth
+        vh = window.innerHeight
+        field.width = Math.round(vw * dpr)
+        field.height = Math.round(vh * dpr)
+        field.style.width = vw + 'px'
+        field.style.height = vh + 'px'
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      }
+      resize()
+      window.addEventListener('resize', resize, { passive: true })
+
+      let pointerX = vw / 2
+      let pointerY = vh / 2
+      let hasPointer = false
+      let lastMove = -Infinity
+      const onMove = (e) => {
+        pointerX = e.clientX
+        pointerY = e.clientY
+        hasPointer = true
+        lastMove = performance.now()
+      }
+      window.addEventListener('pointermove', onMove, { passive: true })
+
+      let raf = 0
+      let running = true
+      const draw = (now) => {
+        if (!running) return
+        ctx.clearRect(0, 0, vw, vh)
+
+        // Auto-drift target when the pointer hasn't moved recently, so the field
+        // feels alive on load and on touch devices.
+        let cx = pointerX
+        let cy = pointerY
+        if (!hasPointer || now - lastMove > 1100) {
+          const drift = now * 0.001
+          const dx = vw * (0.5 + 0.3 * Math.sin(drift * 0.19))
+          const dy = vh * (0.5 + 0.24 * Math.sin(drift * 0.26 + 1.3))
+          if (hasPointer) {
+            // Ease from the last real pointer position into the drift path.
+            cx = pointerX + (dx - pointerX) * 0.04
+            cy = pointerY + (dy - pointerY) * 0.04
+            pointerX = cx
+            pointerY = cy
+          } else {
+            cx = dx
+            cy = dy
+          }
+        }
+
+        // Soft halo trailing the light.
+        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.25)
+        glow.addColorStop(0, rgba(0.1))
+        glow.addColorStop(1, rgba(0))
+        ctx.fillStyle = glow
+        ctx.fillRect(cx - R * 1.3, cy - R * 1.3, R * 2.6, R * 2.6)
+
+        const i0 = Math.floor((cx - R - ORIGIN) / SPACING)
+        const i1 = Math.ceil((cx + R - ORIGIN) / SPACING)
+        const j0 = Math.floor((cy - R - ORIGIN) / SPACING)
+        const j1 = Math.ceil((cy + R - ORIGIN) / SPACING)
+        for (let i = i0; i <= i1; i++) {
+          for (let j = j0; j <= j1; j++) {
+            const bx = ORIGIN + i * SPACING
+            const by = ORIGIN + j * SPACING
+            const ddx = cx - bx
+            const ddy = cy - by
+            const dist = Math.hypot(ddx, ddy)
+            if (dist > R) continue
+            let t = 1 - dist / R
+            t = t * t
+            const twinkle = 0.85 + 0.15 * Math.sin(now * 0.004 + i * 0.7 + j * 0.7)
+            const move = t * 5
+            const nx = dist > 0.001 ? bx + (ddx / dist) * move : bx
+            const ny = dist > 0.001 ? by + (ddy / dist) * move : by
+            ctx.beginPath()
+            ctx.fillStyle = rgba(Math.min(1, (0.14 + t * 0.85) * twinkle))
+            ctx.arc(nx, ny, 1 + t * 2.4, 0, 6.283185307)
+            ctx.fill()
+          }
+        }
+
+        raf = requestAnimationFrame(draw)
+      }
+      raf = requestAnimationFrame(draw)
+
+      stopField = () => {
+        running = false
+        if (raf) cancelAnimationFrame(raf)
+        window.removeEventListener('resize', resize)
+        window.removeEventListener('pointermove', onMove)
+      }
+    }
+
     const render = (value) => {
       const next = Math.max(0, Math.min(100, Math.round(value)))
       const progress = next / 100
@@ -292,6 +437,7 @@
       const drop = () => {
         if (phase === 'done') return
         phase = 'done'
+        stopField?.()
         splash.remove()
       }
 
@@ -351,6 +497,7 @@
     }
 
     ensureTick()
+    startField()
 
     const CONSENT_KEY = 'nexow-cookie-consent'
     const CONSENT_EVENT = 'nexow:cookie-consent'

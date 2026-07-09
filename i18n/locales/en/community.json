@@ -13,7 +13,16 @@
       "emptyDiscover": "No posts yet. Be the first to share something.",
       "emptyFollowing": "Posts from people you follow will show up here.",
       "emptyMarketplace": "No shared widgets yet. Attach a widget to a post to share one.",
+      "emptyImages": "No image posts yet.",
+      "emptyVideos": "No video posts yet.",
+      "emptyWidgets": "No widget posts yet.",
       "end": "You're all caught up."
+    },
+    "filters": {
+      "all": "All",
+      "images": "Images",
+      "videos": "Videos",
+      "widgets": "Widgets"
     },
     "time": {
       "now": "now"
@@ -55,7 +64,8 @@
       "add": "Add",
       "addedShort": "Added",
       "added": "Widget saved to your library.",
-      "addFailed": "Could not add the widget."
+      "addFailed": "Could not add the widget.",
+      "previewUnavailable": "This widget preview is unavailable."
     },
     "actions": {
       "like": "Like",

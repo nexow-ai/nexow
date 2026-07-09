@@ -11,6 +11,8 @@ export interface WidgetArtifact {
   title: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  /** Sanitized community feed payloads carry the count without full history. */
+  versionCount?: number
 }
 
 export type PostArtifact = WidgetArtifact

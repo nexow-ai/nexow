@@ -8,7 +8,7 @@
 // reloads with the matching mode. Per-action auth: reads are public, actions call
 // openAuth. (Your own profile lives in Account → Profile, not here.)
 import { notify } from '~/utils/notify'
-import type { FeedMode } from '~/composables/community/useCommunityFeed'
+import type { FeedFilter, FeedMode } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 type CommunityTab = 'discover' | 'following' | 'people' | 'marketplace' | 'inbox'
@@ -56,8 +56,15 @@ const followingReady = computed(() => tab.value !== 'following' || auth.isAuthen
 const emptyText = computed(() => {
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.mode.value === 'marketplace') return t('community.feed.emptyMarketplace')
+  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
+  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
+  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
   return t('community.feed.emptyDiscover')
 })
+
+function onFilterChange(next: FeedFilter) {
+  void feed.setFilter(next)
+}
 
 // Load / refresh the shared feed as the panel opens, the tab changes, or auth
 // flips (so signing in on Following pulls the timeline in). Client-only so SSR
@@ -158,6 +165,11 @@ watch(
           <CommunityComposer
             v-if="auth.isAuthenticated.value && tab !== 'marketplace'"
             @posted="feed.refreshNewest()"
+          />
+          <CommunityFeedFilters
+            v-if="tab !== 'marketplace'"
+            :model-value="feed.filter.value"
+            @update:model-value="onFilterChange"
           />
           <div class="min-h-0 flex-1">
             <CommunityFeed

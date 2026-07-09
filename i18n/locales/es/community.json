@@ -13,7 +13,16 @@
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
       "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
       "emptyMarketplace": "Aún no hay widgets compartidos. Adjunta un widget a una publicación para compartir uno.",
+      "emptyImages": "Aún no hay publicaciones con imágenes.",
+      "emptyVideos": "Aún no hay publicaciones con vídeos.",
+      "emptyWidgets": "Aún no hay publicaciones con widgets.",
       "end": "Estás al día."
+    },
+    "filters": {
+      "all": "Todo",
+      "images": "Imágenes",
+      "videos": "Vídeos",
+      "widgets": "Widgets"
     },
     "time": {
       "now": "ahora"
@@ -55,7 +64,8 @@
       "add": "Añadir",
       "addedShort": "Añadido",
       "added": "Widget guardado en tu biblioteca.",
-      "addFailed": "No se pudo añadir el widget."
+      "addFailed": "No se pudo añadir el widget.",
+      "previewUnavailable": "La vista previa de este widget no está disponible."
     },
     "actions": {
       "like": "Me gusta",

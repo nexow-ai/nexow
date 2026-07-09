@@ -20,6 +20,8 @@ export interface Profile {
   avatar_url: string | null
   banner_url: string | null
   username: string | null
+  country_code: string | null
+  accent_color: string | null
   updated_at: string
 }
 

@@ -25,6 +25,8 @@ export interface Database {
           avatar_url: string | null
           banner_url: string | null
           username: string | null
+          country_code: string | null
+          accent_color: string | null
           updated_at: string
         }
         Insert: {
@@ -34,6 +36,8 @@ export interface Database {
           avatar_url?: string | null
           banner_url?: string | null
           username?: string | null
+          country_code?: string | null
+          accent_color?: string | null
           updated_at?: string
         }
         Update: {
@@ -43,6 +47,8 @@ export interface Database {
           avatar_url?: string | null
           banner_url?: string | null
           username?: string | null
+          country_code?: string | null
+          accent_color?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -714,6 +720,7 @@ export interface Database {
           p_before?: string | null
           p_limit?: number
           p_kind?: string | null
+          p_media_type?: string | null
         }
         Returns: {
           id: string
@@ -728,10 +735,18 @@ export interface Database {
           author_username: string | null
           author_display_name: string | null
           author_avatar_url: string | null
+          author_country_code: string | null
+          author_accent_color: string | null
           liked_by_viewer: boolean
           following_author: boolean
           media: Json
         }[]
+      }
+      community_widget_import: {
+        Args: {
+          p_post_id: string
+        }
+        Returns: Json
       }
       reserve_credits: {
         Args: {

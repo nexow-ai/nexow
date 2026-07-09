@@ -4,7 +4,11 @@
 // and are wired to open the thread in Phase 3. Author links to /<username>.
 import { notify } from '~/utils/notify'
 import { saveToLibrary } from '~/widgets/db'
+import { countryFlagEmoji } from '~/utils/profile/country'
+import { profileAccentRingStyle } from '~/utils/profile/accent'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
+import type { Database } from '~/types/database.types'
+import { artifactVersionCount, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 
 const props = defineProps<{ post: CommunityFeedItem; viewerId: string | null }>()
 const emit = defineEmits<{
@@ -18,15 +22,25 @@ const { t } = useI18n()
 const showComments = ref(false)
 
 // Marketplace artifact: import the attached widget into this device's library.
-// Local IndexedDB write — no auth needed.
+// Local IndexedDB write — no auth needed. The feed carries a sanitized artifact
+// (active code only); fetch the full history on import.
+const supabase = useSupabaseClient<Database>()
 const adding = ref(false)
 const added = ref(false)
 
+const widgetVersionCount = computed(() =>
+  props.post.artifact ? artifactVersionCount(props.post.artifact) : 0
+)
+
 async function addArtifact() {
-  const art = props.post.artifact
-  if (!art || added.value || adding.value) return
+  const preview = props.post.artifact
+  if (!preview || added.value || adding.value) return
   adding.value = true
   try {
+    let art = preview
+    const { data: full } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
+    const parsed = parseWidgetArtifact(full)
+    if (parsed) art = parsed
     await saveToLibrary({ title: art.title, versions: art.versions, activeVersionId: art.activeVersionId })
     added.value = true
     notify({ level: 'success', title: t('community.artifact.added') })
@@ -40,6 +54,8 @@ async function addArtifact() {
 const authorName = computed(() =>
   props.post.author_display_name || props.post.author_username || t('community.post.unnamed')
 )
+const authorCountryEmoji = computed(() => countryFlagEmoji(props.post.author_country_code))
+const authorAccentStyle = computed(() => profileAccentRingStyle(props.post.author_accent_color))
 const profilePath = computed(() =>
   props.post.author_username ? `/${props.post.author_username}` : ''
 )
@@ -100,6 +116,41 @@ function onLikeClick() {
   }, 900)
 }
 
+function beforeCommentsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = '0'
+  node.style.opacity = '0'
+  node.style.transform = 'translateY(-6px)'
+}
+
+function commentsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = `${node.scrollHeight}px`
+  node.style.opacity = '1'
+  node.style.transform = 'translateY(0)'
+}
+
+function afterCommentsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = 'auto'
+}
+
+function beforeCommentsLeave(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = `${node.scrollHeight}px`
+  node.style.opacity = '1'
+  node.style.transform = 'translateY(0)'
+}
+
+function commentsLeave(el: Element) {
+  const node = el as HTMLElement
+  requestAnimationFrame(() => {
+    node.style.height = '0'
+    node.style.opacity = '0'
+    node.style.transform = 'translateY(-6px)'
+  })
+}
+
 // Compact relative time ("5m", "2h", "3d"), falling back to a date past a week.
 function relativeTime(value: string): string {
   const then = Date.parse(value)
@@ -119,19 +170,32 @@ function relativeTime(value: string): string {
 <template>
   <article class="border-b border-default px-3 py-3">
     <div class="mb-2 flex items-center gap-2">
-      <NuxtLink v-if="profilePath" :to="profilePath" class="shrink-0">
+      <NuxtLink v-if="profilePath" :to="profilePath" class="shrink-0 rounded-full" :style="authorAccentStyle">
         <UAvatar :src="post.author_avatar_url ?? undefined" :alt="authorName" size="sm" />
       </NuxtLink>
-      <UAvatar v-else :src="post.author_avatar_url ?? undefined" :alt="authorName" size="sm" class="shrink-0" />
+      <UAvatar
+        v-else
+        :src="post.author_avatar_url ?? undefined"
+        :alt="authorName"
+        size="sm"
+        class="shrink-0 rounded-full"
+        :style="authorAccentStyle"
+      />
       <div class="min-w-0 flex-1">
         <component
           :is="profilePath ? 'NuxtLink' : 'span'"
           :to="profilePath || undefined"
-          class="block truncate text-sm font-medium text-highlighted hover:underline"
+          class="flex min-w-0 items-center gap-1 truncate text-sm font-medium text-highlighted hover:underline"
         >
-          {{ authorName }}
+          <span class="truncate">{{ authorName }}</span>
+          <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
         </component>
-        <p class="truncate text-[11px] text-dimmed">
+        <p class="flex min-w-0 items-center gap-1 truncate text-[11px] text-dimmed">
+          <span
+            v-if="post.author_accent_color"
+            class="size-2 shrink-0 rounded-full"
+            :style="{ backgroundColor: post.author_accent_color }"
+          />
           <span v-if="post.author_username">@{{ post.author_username }} · </span>{{ relativeTime(post.created_at) }}
         </p>
       </div>
@@ -176,24 +240,31 @@ function relativeTime(value: string): string {
 
     <div
       v-if="post.kind === 'widget' && post.artifact"
-      class="mt-2.5 flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5"
+      class="mt-2.5 overflow-hidden rounded-lg border border-default"
     >
-      <UIcon name="i-lucide-box" class="size-5 shrink-0 text-primary" />
-      <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium text-highlighted">{{ post.artifact.title }}</p>
-        <p class="text-[11px] text-dimmed">
-          {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: post.artifact.versions.length }) }}
-        </p>
+      <div class="flex items-center gap-2 border-b border-default bg-elevated/40 px-2.5 py-2">
+        <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-medium text-highlighted">{{ post.artifact.title }}</p>
+          <p class="text-[11px] text-dimmed">
+            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}
+          </p>
+        </div>
+        <UButton
+          :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
+          :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+          :color="added ? 'neutral' : 'primary'"
+          :variant="added ? 'subtle' : 'soft'"
+          size="3xs"
+          :loading="adding"
+          :disabled="added"
+          @click="addArtifact"
+        />
       </div>
-      <UButton
-        :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
-        :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
-        :color="added ? 'neutral' : 'primary'"
-        :variant="added ? 'subtle' : 'soft'"
-        size="3xs"
-        :loading="adding"
-        :disabled="added"
-        @click="addArtifact"
+      <CommunityWidgetPreview
+        :post-id="post.id"
+        :artifact="post.artifact"
+        class="h-[min(360px,52vh)]"
       />
     </div>
 
@@ -231,7 +302,16 @@ function relativeTime(value: string): string {
       </UButton>
     </div>
 
-    <CommunityComments v-if="showComments" :post-id="post.id" />
+    <Transition
+      name="comments-panel"
+      @before-enter="beforeCommentsEnter"
+      @enter="commentsEnter"
+      @after-enter="afterCommentsEnter"
+      @before-leave="beforeCommentsLeave"
+      @leave="commentsLeave"
+    >
+      <CommunityComments v-if="showComments" :post-id="post.id" class="comments-panel" />
+    </Transition>
   </article>
 </template>
 
@@ -264,6 +344,15 @@ function relativeTime(value: string): string {
   opacity: 0;
   transform: translateY(0) scale(0.4) rotate(0deg);
   animation: heart-fly 820ms ease-out forwards;
+}
+
+.comments-panel {
+  overflow: hidden;
+}
+
+.comments-panel-enter-active,
+.comments-panel-leave-active {
+  transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes heart-pop {
