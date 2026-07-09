@@ -32,6 +32,7 @@ import {
 } from '~/sync'
 import { decideReconcile } from '~/sync/reconcile'
 import { isAccountSwitchInProgress } from '~/composables/account/useAccounts'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { sealForCloud, openFromCloud } from '~/sync/credentials'
 import { exportBundle, importBundle, type BackupBundle } from '~/backup'
 import {
@@ -465,7 +466,7 @@ async function openMerge(meta: SyncMeta | null, opts?: { forceSheet?: boolean })
     // tick. A later push re-creates the object and the next reconcile resolves it.
     if (isMissingStorageObject(e)) {
       if (opts?.forceSheet) {
-        notify({ level: 'warning', title: 'Could not load cloud snapshot', description: 'Try saving again in a moment.' })
+        notify({ level: 'warn', title: 'Could not load cloud snapshot', description: 'Try saving again in a moment.' })
       }
       setStatus('idle')
       _busy = false
@@ -892,7 +893,7 @@ async function reviewChanges() {
   _busy = false
   const meta = await pullMeta(_client, id)
   if (!meta) {
-    notify({ level: 'warning', title: 'Nothing to review', description: 'No cloud snapshot exists yet.' })
+    notify({ level: 'warn', title: 'Nothing to review', description: 'No cloud snapshot exists yet.' })
     return
   }
   await openMerge(meta, { forceSheet: true })

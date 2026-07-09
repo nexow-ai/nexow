@@ -4,6 +4,7 @@
 // sync. Domains only one side touched are auto-merged (shown read-only); domains both
 // sides touched are conflicts the user resolves by picking a side. Master shortcuts keep
 // the old all-or-nothing choices. Driven by useSync().merge.
+import { useI18n } from '#imports'
 import { DOMAIN_ORDER, type SyncDomain } from '~/sync/domains'
 
 const { t } = useI18n()

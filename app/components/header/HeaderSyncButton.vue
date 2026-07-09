@@ -3,6 +3,7 @@
 // (saved / unsaved / updates-available / diverged / syncing / error); clicking opens a
 // popover that lists what changed locally and offers the one action that fits —
 // Save to cloud, Pull updates, or Review changes. Only rendered when signed in.
+import { useI18n } from '#imports'
 import { notify } from '~/utils/notify'
 import type { SyncDomain } from '~/sync/domains'
 
