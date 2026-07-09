@@ -256,10 +256,11 @@ const canvasOverflowClass = computed(() => {
 })
 
 const scrollContentStyle = computed(() => {
-  if (reflow.value || (!allowXScroll.value && !allowYScroll.value)) return undefined
+  if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
+  const cs = contentSize.value
   return {
-    width: `${contentSize.value.w}px`,
-    height: `${contentSize.value.h}px`,
+    width: allowXScroll.value ? `${cs.w}px` : undefined,
+    height: allowYScroll.value ? `${cs.h}px` : undefined,
     minWidth: '100%',
     minHeight: '100%'
   }
@@ -461,13 +462,16 @@ function confirmClear() {
     :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
     :class="canvasOverflowClass"
-    @pointerdown.self="onCanvasPointerDown"
-    @contextmenu.self.prevent="onCanvasContextMenu"
     @dragenter.prevent
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
-    <div class="relative" :style="scrollContentStyle">
+    <div
+      class="relative"
+      :style="scrollContentStyle"
+      @pointerdown.self="onCanvasPointerDown"
+      @contextmenu.self.prevent="onCanvasContextMenu"
+    >
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content. -->
       <div
