@@ -6,6 +6,11 @@
     "tabInbox": "Inbox",
     "tabBuild": "Build",
     "inboxEmpty": "No alerts yet. Create a bot and enable it to start receiving them.",
+    "inboxWelcome": {
+      "title": "Your alert inbox",
+      "subtitle": "When a bot's condition fires, its alert lands here. Build a bot to start receiving them.",
+      "cta": "Build a bot"
+    },
     "delivery": "Delivery",
     "deliveryNotify": "Notify me",
     "deliveryBus": "Send to widgets",

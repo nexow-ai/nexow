@@ -40,6 +40,10 @@ const cloud = useBotConnections()
 const { mcOpen } = useBotsMissionControl()
 const activeCount = computed(() => bots.value.filter((b) => b.enabled).length)
 
+// Decorative bot graph for the empty-inbox welcome hero (both outputs lit so the
+// little pipeline reads full + alive) — the Bots analog of the Agents preview radial.
+const demoBuilder = { ...emptyBuilder(), delivery: ['notify', 'bus'] as Delivery[] }
+
 // Local connections eligible to be enabled for cloud (Tier-2 broker venues).
 const localConns = ref<Connection[]>([])
 
@@ -314,8 +318,21 @@ function fmtPayload(payload: Record<string, unknown>): string {
           <div class="flex flex-col gap-3">
             <!-- ============ INBOX ============ -->
             <template v-if="view === 'inbox'">
-              <div v-if="inbox.loaded.value && inbox.signals.value.length === 0" class="px-3 py-8 text-center text-sm text-muted">
-                {{ $t('bots.inboxEmpty') }}
+              <!-- Welcome hero when there's nothing in the inbox yet (mirrors the
+                   Agents panel's empty state): a decorative bot pipeline + a nudge to
+                   build one or open Mission Control. -->
+              <div v-if="inbox.loaded.value && inbox.signals.value.length === 0" class="flex flex-col items-center gap-4 px-3 py-6 text-center">
+                <div class="pointer-events-none w-full max-w-[240px] opacity-90">
+                  <BotHub :builder="demoBuilder" />
+                </div>
+                <div class="flex flex-col gap-1">
+                  <h3 class="text-base font-semibold text-highlighted">{{ $t('bots.inboxWelcome.title') }}</h3>
+                  <p class="text-[13px] leading-snug text-muted">{{ $t('bots.inboxWelcome.subtitle') }}</p>
+                </div>
+                <div class="flex w-full max-w-[280px] flex-col gap-2">
+                  <UButton block icon="i-lucide-plus" :label="$t('bots.inboxWelcome.cta')" color="primary" variant="subtle" size="sm" @click="view = 'build'" />
+                  <UButton block icon="i-lucide-radar" :label="$t('bots.mc.launch')" color="neutral" variant="ghost" size="sm" @click="mcOpen = true" />
+                </div>
               </div>
               <div
                 v-for="s in inbox.signals.value"

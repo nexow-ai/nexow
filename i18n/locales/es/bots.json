@@ -6,6 +6,11 @@
     "tabInbox": "Bandeja",
     "tabBuild": "Crear",
     "inboxEmpty": "Aún no hay alertas. Crea un bot y actívalo para empezar a recibirlas.",
+    "inboxWelcome": {
+      "title": "Tu bandeja de alertas",
+      "subtitle": "Cuando se cumple la condición de un bot, su alerta llega aquí. Crea un bot para empezar a recibirlas.",
+      "cta": "Crea un bot"
+    },
     "delivery": "Entrega",
     "deliveryNotify": "Avisarme",
     "deliveryBus": "Enviar a widgets",
