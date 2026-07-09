@@ -13,6 +13,7 @@
     "tabPromptsComingSoonDesc": "Store reusable prompts for widgets, data, and dashboard questions.",
     "clearChat": "New chat",
     "placeholder": "Ask the Copilot anything…",
+    "resizeComposer": "Resize prompt input",
     "attach": "Attach image or data",
     "boot": "> nexow copilot // local session · ready",
     "working": "Working",

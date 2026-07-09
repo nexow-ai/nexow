@@ -76,6 +76,41 @@ const scrollSignal = computed(() => {
 watch(scrollSignal, () => {
   if (stick) nextTick(scrollToBottom)
 })
+
+// Composer height — drag the top edge up/down to give the prompt more room.
+const COMPOSER_MIN = 56
+const COMPOSER_MAX = 280
+const composerHeight = ref(112)
+const composerResizing = ref(false)
+let resizeStartY = 0
+let resizeStartHeight = 0
+
+function onComposerResizeMove(e: PointerEvent) {
+  composerHeight.value = Math.min(
+    COMPOSER_MAX,
+    Math.max(COMPOSER_MIN, resizeStartHeight + (resizeStartY - e.clientY))
+  )
+}
+
+function stopComposerResize() {
+  if (!composerResizing.value) return
+  composerResizing.value = false
+  window.removeEventListener('pointermove', onComposerResizeMove)
+  window.removeEventListener('pointerup', stopComposerResize)
+  window.removeEventListener('pointercancel', stopComposerResize)
+}
+
+function onComposerResizeStart(e: PointerEvent) {
+  e.preventDefault()
+  resizeStartY = e.clientY
+  resizeStartHeight = composerHeight.value
+  composerResizing.value = true
+  window.addEventListener('pointermove', onComposerResizeMove)
+  window.addEventListener('pointerup', stopComposerResize)
+  window.addEventListener('pointercancel', stopComposerResize)
+}
+
+onBeforeUnmount(stopComposerResize)
 </script>
 
 <template>
@@ -142,65 +177,91 @@ watch(scrollSignal, () => {
       </div>
     </div>
 
-    <!-- Composer -->
-    <div class="shrink-0 border-t border-default px-3 pb-3 pt-2">
-      <div v-if="pending.length" class="flex flex-wrap gap-1.5 pb-1.5">
-        <CopilotAttachment
-          v-for="att in pending"
-          :key="att.id"
-          :attachment="att"
-          variant="chip"
-          removable
-          @remove="copilot.removeAttachment(att.id)"
+    <!-- Composer — drag the top edge to resize vertically -->
+    <div class="group/composer relative shrink-0 border-t border-default px-3 pb-3 pt-3">
+      <div
+        class="absolute inset-x-3 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        :aria-label="$t('copilot.resizeComposer')"
+        @pointerdown="onComposerResizeStart"
+      >
+        <UIcon
+          name="i-lucide-ellipsis"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/composer:opacity-100"
+          :class="composerResizing ? 'opacity-100 text-muted' : ''"
         />
       </div>
 
-      <UChatPrompt
-        v-model="input"
-        variant="subtle"
-        :autofocus="false"
-        :submit-on-enter="false"
-        :placeholder="$t('copilot.placeholder')"
-        @submit="onSubmit"
+      <div
+        class="flex min-h-0 flex-col gap-1.5 overflow-hidden"
+        :style="{ height: `${composerHeight}px` }"
       >
-        <template #footer>
-          <div class="flex items-center gap-1">
-            <UTooltip :text="$t('copilot.attach')">
-              <UButton
-                icon="i-lucide-paperclip"
-                color="neutral"
+        <div v-if="pending.length" class="flex shrink-0 flex-wrap gap-1.5">
+          <CopilotAttachment
+            v-for="att in pending"
+            :key="att.id"
+            :attachment="att"
+            variant="chip"
+            removable
+            @remove="copilot.removeAttachment(att.id)"
+          />
+        </div>
+
+        <UChatPrompt
+          v-model="input"
+          variant="subtle"
+          class="min-h-0 flex-1"
+          :autofocus="false"
+          :autoresize="false"
+          :submit-on-enter="false"
+          :placeholder="$t('copilot.placeholder')"
+          :ui="{
+            root: 'h-full min-h-0 flex flex-col',
+            body: 'min-h-0 flex-1 flex flex-col',
+            base: 'min-h-0 flex-1 resize-none overflow-y-auto'
+          }"
+          @submit="onSubmit"
+        >
+          <template #footer>
+            <div class="flex items-center gap-1">
+              <UTooltip :text="$t('copilot.attach')">
+                <UButton
+                  icon="i-lucide-paperclip"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :aria-label="$t('copilot.attach')"
+                  @click="pickFiles"
+                />
+              </UTooltip>
+              <USelect
+                v-model="model"
+                :items="models"
+                value-key="value"
                 variant="ghost"
                 size="xs"
-                square
-                :aria-label="$t('copilot.attach')"
-                @click="pickFiles"
+                icon="i-lucide-sparkles"
               />
-            </UTooltip>
-            <USelect
-              v-model="model"
-              :items="models"
-              value-key="value"
-              variant="ghost"
+            </div>
+            <UChatPromptSubmit
+              :status="status"
+              color="neutral"
               size="xs"
-              icon="i-lucide-sparkles"
-            />
-          </div>
-          <UChatPromptSubmit
-            :status="status"
-            color="neutral"
-            size="xs"
-            :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
-            @stop="copilot.stop()"
-            @reload="copilot.regenerate()"
-          >
-            <template v-if="status === 'ready'" #leading />
-            <span v-if="status === 'ready'" class="flex items-center gap-0.5">
-              <UKbd value="ctrl" size="sm" />
-              <UKbd value="enter" size="sm" />
-            </span>
-          </UChatPromptSubmit>
-        </template>
-      </UChatPrompt>
+              :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
+              @stop="copilot.stop()"
+              @reload="copilot.regenerate()"
+            >
+              <template v-if="status === 'ready'" #leading />
+              <span v-if="status === 'ready'" class="flex items-center gap-0.5">
+                <UKbd value="ctrl" size="sm" />
+                <UKbd value="enter" size="sm" />
+              </span>
+            </UChatPromptSubmit>
+          </template>
+        </UChatPrompt>
+      </div>
 
       <input
         ref="fileInput"
@@ -210,6 +271,10 @@ watch(scrollSignal, () => {
         accept="image/*,.json,.csv,.txt,application/json,text/csv,text/plain"
         @change="onFilesPicked"
       >
+
+      <Teleport to="body">
+        <div v-if="composerResizing" class="fixed inset-0 z-[100] cursor-row-resize" />
+      </Teleport>
     </div>
   </div>
 </template>

@@ -59,6 +59,7 @@ import {
   type CopilotStatus
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
+import { useCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 
 // Re-export the shared types so existing imports (`~/composables/copilot/useCopilot`)
 // keep working.
@@ -93,6 +94,7 @@ export function useCopilot() {
   const dashboards = useDashboards()
   const orderConfirm = useOrderConfirm()
   const conns = useConnections()
+  const { prefs: copilotPrefs } = useCopilotPrefs()
 
   // The Copilot's own model preference (independent of the codegen model).
   const model = usePersistedStringState<CopilotModelId>('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
@@ -440,18 +442,25 @@ export function useCopilot() {
       const system = cachedSystem(buildCopilotSystemPrompt({
         connectionsSummary: connectionsSummary(),
         widgetsSummary: widgetsSummary(),
-        tradingEnabled: true
+        tradingEnabled: copilotPrefs.value.toolsEnabled && copilotPrefs.value.tradingEnabled
       }))
+      const thinking = copilotThinkingForLevel(copilotPrefs.value.reasoningLevel)
+      const effort = copilotEffortForLevel(copilotPrefs.value.reasoningLevel)
+      const serverTools = copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : []
+      const clientTools = copilotPrefs.value.toolsEnabled
+        ? copilotClientTools({ trading: copilotPrefs.value.tradingEnabled })
+        : []
       await runCopilotAgentLoop({
         client: client as unknown as AnthropicLike,
         model: model.value,
         maxTokens: COPILOT_MAX_TOKENS,
-        thinking: COPILOT_THINKING,
-        outputConfig: { effort: COPILOT_EFFORT },
+        temperature: copilotPrefs.value.temperature,
+        thinking,
+        outputConfig: { effort },
         system,
         messages: history,
-        serverTools: COPILOT_SERVER_TOOLS,
-        clientTools: copilotClientTools({ trading: true }),
+        serverTools,
+        clientTools: clientTools,
         executeTool: makeCopilotExecutor(buildDeps()),
         onEvent,
         onUsage: (u) => { usage = addUsage(usage, u) },
@@ -513,6 +522,7 @@ export function useCopilot() {
     pending.value = []
     status.value = 'ready'
     activeId.value = null
+    copilotTab.value = 'chat'
   }
   // Header "clear chat" button starts a new thread (history is preserved).
   const clearConversation = newChat
@@ -589,6 +599,7 @@ export function useCopilot() {
     isEmpty,
     isStreaming,
     model,
+    copilotPrefs,
     conversations,
     activeId,
     open,

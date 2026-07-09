@@ -55,6 +55,24 @@ export const COPILOT_THINKING = { type: 'adaptive' as const, display: 'summarize
 /** Hard cap on assistant turns (tool round-trips + resumes) before the loop stops. */
 export const COPILOT_MAX_ROUNDS = 12
 
+/** Default response temperature (0 = deterministic, 1 = most varied). */
+export const DEFAULT_COPILOT_TEMPERATURE = 0.7
+
+export type CopilotReasoningLevel = 'fast' | 'balanced' | 'deep'
+
+/** Map the user's reasoning dial to Anthropic `thinking` config. Fast skips it. */
+export function copilotThinkingForLevel(level: CopilotReasoningLevel): Record<string, unknown> | undefined {
+  if (level === 'fast') return undefined
+  return COPILOT_THINKING
+}
+
+/** Map the user's reasoning dial to Anthropic output effort. */
+export function copilotEffortForLevel(level: CopilotReasoningLevel): 'low' | 'medium' | 'high' {
+  if (level === 'fast') return 'low'
+  if (level === 'deep') return 'high'
+  return 'medium'
+}
+
 // ───────────────────────────── system prompt ─────────────────────────────
 
 export interface CopilotPromptContext {

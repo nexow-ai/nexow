@@ -13,6 +13,7 @@
     "tabPromptsComingSoonDesc": "Guarda prompts reutilizables para widgets, datos y preguntas sobre tu panel.",
     "clearChat": "Nuevo chat",
     "placeholder": "Pregúntale lo que quieras al Copilot…",
+    "resizeComposer": "Redimensionar el campo de prompt",
     "attach": "Adjuntar imagen o datos",
     "boot": "> nexow copilot // sesión local · listo",
     "working": "Trabajando",
