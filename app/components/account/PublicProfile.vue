@@ -3,6 +3,7 @@ import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
 import { countryFlagEmoji, countryName, countrySelectOptions } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { resolveProfileThemePreset } from '~/utils/profile/theme'
 import type { ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -41,6 +42,7 @@ const countryCode = ref<string | null>(null)
 const accentColor = ref<string | null>(null)
 const showCountryOnPosts = ref(true)
 const showAccentOnPosts = ref(true)
+const profileThemePreset = ref<string | null>(null)
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
 const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
@@ -96,6 +98,7 @@ watch(profile, (p) => {
   accentColor.value = p?.accent_color ?? null
   showCountryOnPosts.value = p?.show_country_on_posts ?? true
   showAccentOnPosts.value = p?.show_accent_on_posts ?? true
+  profileThemePreset.value = p?.profile_theme_preset ?? resolveProfileThemePreset(null)
 }, { immediate: true })
 
 function clearPendingImages() {
@@ -116,6 +119,7 @@ function resetProfileForm() {
   accentColor.value = p?.accent_color ?? null
   showCountryOnPosts.value = p?.show_country_on_posts ?? true
   showAccentOnPosts.value = p?.show_accent_on_posts ?? true
+  profileThemePreset.value = p?.profile_theme_preset ?? resolveProfileThemePreset(null)
   clearPendingImages()
 }
 
@@ -173,7 +177,8 @@ async function saveProfile() {
     country_code: countryCode.value ? countryCode.value.toUpperCase() : null,
     accent_color: accentColor.value,
     show_country_on_posts: showCountryOnPosts.value,
-    show_accent_on_posts: showAccentOnPosts.value
+    show_accent_on_posts: showAccentOnPosts.value,
+    profile_theme_preset: profileThemePreset.value
   })
   savingProfile.value = false
   if (error) {
@@ -386,6 +391,9 @@ async function copyProfileLink() {
                     />
                   </template>
                   <AccountProfileAccentPicker v-model="accentColor" />
+                </UFormField>
+                <UFormField :label="$t('account.profile.theme')" :hint="$t('account.profile.themeHint')">
+                  <AccountProfileThemePicker v-model="profileThemePreset" />
                 </UFormField>
                 <div class="flex justify-end gap-2">
                   <UButton

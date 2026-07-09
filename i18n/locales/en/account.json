@@ -257,6 +257,8 @@
       "countrySearchPlaceholder": "Search countries…",
       "color": "Color",
       "colorOnPosts": "Show color on posts",
+      "theme": "Profile theme",
+      "themeHint": "Applied on your public profile page",
       "avatar": "Profile picture",
       "banner": "Banner",
       "change": "Change",

@@ -24,6 +24,7 @@ export interface Profile {
   accent_color: string | null
   show_country_on_posts: boolean
   show_accent_on_posts: boolean
+  profile_theme_preset: string | null
   updated_at: string
 }
 

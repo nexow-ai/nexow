@@ -13,6 +13,8 @@ const { data } = await useAsyncData(
 const profile = computed(() => data.value?.profile ?? null)
 const posts = computed(() => data.value?.posts ?? [])
 
+useProfilePageTheme(() => profile.value?.profile_theme_preset)
+
 // Mobile: a single column at a time, toggled by the tab bar. On lg+ both halves
 // show side by side and this is ignored.
 type ProfileTab = 'profile' | 'community'
@@ -43,7 +45,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <main class="flex h-dvh flex-col bg-default text-default">
+  <main id="public-profile-page" class="flex h-dvh flex-col bg-default text-default">
     <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
       <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
         <UiNexowMarkIcon size="sm" />
