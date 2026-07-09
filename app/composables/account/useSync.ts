@@ -105,6 +105,9 @@ const DEVICE_KEY = 'nexow-sync-device'
 // modal from popping up on every returning sign-in.
 const ACCOUNT_KEY = 'nexow-sync-account'
 const AUTO_PUSH_INTERVAL_MS = 20_000
+// Realtime auto-push: how long after an edit settles before pushing to the cloud, so a
+// drag/generate burst collapses into one push (the local persist already debounces 200ms).
+const REALTIME_PUSH_DEBOUNCE_MS = 1_500
 const RECONCILE_SNOOZE_KEY = 'nexow-sync-reconcile-snoozed'
 // HARD anti-loop guard. A pull applies the cloud snapshot then reloads the page so the
 // in-memory singletons re-read storage; the auth plugin re-runs reconcile on every boot,
@@ -149,10 +152,13 @@ const _dirty = ref(false)
 let _client: SupabaseClient | null = null
 let _user: Ref<{ sub?: string; id?: string } | null> | null = null
 let _autoSync: Ref<boolean> | null = null
+let _realtimeRef: Ref<boolean> | null = null
 let _syncSecretsRef: Ref<boolean> | null = null
 let _busy = false
 let _initialized = false
 let _listenersBound = false
+// Trailing-debounce timer for the realtime cloud push (edit-driven, see scheduleRealtimePush).
+let _realtimePushTimer: ReturnType<typeof setTimeout> | null = null
 
 /** The signed-in user's id from the JWT claims (`sub`), or null. */
 function uid(): string | null {
@@ -205,6 +211,24 @@ function secretsOn(): boolean {
 }
 function autoOn(): boolean {
   return _autoSync?.value ?? false
+}
+/** Realtime sync (default ON): drives instant cross-tab propagation + cross-device
+ *  auto-push on edit + auto-live-pull. Falls back to the plain mirror before init. */
+function realtimeOn(): boolean {
+  return _realtimeRef?.value ?? realtimeSyncEnabled()
+}
+
+/** Push to the cloud shortly after an edit settles, when Realtime sync is on. Trailing-
+ *  debounced so an edit burst collapses into one push. Reuses maybeAutoPush, so every
+ *  anti-wipe / CAS / token guard still applies. Fired from the same-tab change fan-out
+ *  (onLocalStoreChange) + the layout persist nudge. */
+function scheduleRealtimePush(): void {
+  if (!import.meta.client || !realtimeOn()) return
+  if (_realtimePushTimer) clearTimeout(_realtimePushTimer)
+  _realtimePushTimer = setTimeout(() => {
+    _realtimePushTimer = null
+    void maybeAutoPush()
+  }, REALTIME_PUSH_DEBOUNCE_MS)
 }
 
 function setStatus(s: SyncStatus) {
@@ -583,7 +607,9 @@ async function maybeAutoPush() {
     const pending = checksum !== _lastChecksum.value && bundleHasSyncableState(bundle)
     _dirty.value = pending
     if (!pending) return
-    if (!autoOn()) return // manual mode — leave it dirty for the user's "Save to cloud"
+    // Auto-push when EITHER background auto-sync or realtime sync is on; otherwise stay
+    // dirty for the user's manual "Save to cloud".
+    if (!autoOn() && !realtimeOn()) return
     // Only auto-push against a baseline that belongs to THIS account; otherwise let the
     // full reconcile establish/adopt first (avoids CASing with a stale foreign revision).
     if (_accountId.value !== id) return
@@ -733,8 +759,9 @@ async function onRemoteRevision() {
   if (!_client || !id || _busy || _merge.value) return
   await refreshStatus()
   // refreshStatus set _behind (cloud ahead of our baseline) and _dirty (unsynced
-  // local edits). Live-pull only a clean, behind device; pullNow re-verifies + reloads.
-  if (_behind.value && !_dirty.value) await pullNow()
+  // local edits). Live-pull only a clean, behind device — and only when Realtime sync
+  // is on; with it off a peer push just badges "updates available" for a manual pull.
+  if (realtimeOn() && _behind.value && !_dirty.value) await pullNow()
 }
 
 function bindListeners() {
