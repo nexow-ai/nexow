@@ -45,7 +45,7 @@ const needsKey = computed(() => mode.value === 'private' && !hasKey.value)
 // generating / streamedCode / error come from the SAME composable that runs the
 // generation, so the loader + live streaming preview stay wired to it.
 const versions = useWidgetVersions(() => props.widgetId)
-const { record, activeVersion, isFirstPrompt, history, generating, streamedCode, error } = versions
+const { record, activeVersion, isFirstPrompt, history, generating, error } = versions
 
 const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
 const codeMode = ref<'view' | 'edit'>('view')
@@ -74,8 +74,8 @@ const hasCode = computed(() => !!activeVersion.value)
 // error-count chip).
 const tabItems = computed(() => {
   const items = [
-    { value: 'prompt', label: t('widget.tabs.prompt') },
-    { value: 'code', label: t('widget.tabs.code') }
+    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' },
+    { value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' }
   ]
   if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links') })
   return items
@@ -286,10 +286,12 @@ async function onUpdateCurrent() {
 
       <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>
 
-      <!-- Live stream preview while generating: beautified as it streams in. -->
-      <div v-if="generating" class="min-h-40 flex-1 overflow-auto">
-        <CodeBlock :code="streamedCode || $t('widget.generatingComment')" />
-      </div>
+      <!-- Live activity feed while generating: thinking, reading docs, writing. -->
+      <WidgetsGenerationActivity
+        v-if="generating"
+        :widget-id="widgetId"
+        class="min-h-40 flex-1 overflow-hidden"
+      />
 
       <!-- Version history -->
       <WidgetsVersionHistory

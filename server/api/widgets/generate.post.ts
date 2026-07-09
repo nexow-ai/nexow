@@ -13,6 +13,7 @@ import { runWidgetToolLoop, WIDGET_DOC_TOOLS } from '../../../app/codegen/widget
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
+import { encodeActivity } from '../../../app/codegen/activity'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
@@ -131,6 +132,15 @@ export default defineEventHandler(async (event) => {
           signal: ac.signal,
           onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
           onDelta: (delta) => { outChars += delta.length; controller.enqueue(encoder.encode(delta)) },
+          // Interleave structured activity records so the browser can render a live
+          // "what it's doing" feed (thinking / reading docs / writing). The client
+          // strips these before the code text is parsed (see codegen/activity.ts).
+          onThinking: (delta) => controller.enqueue(encoder.encode(encodeActivity({ t: 'thinking', d: delta }))),
+          onPhase: (p) => controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))),
+          onToolStart: ({ name, input }) =>
+            controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? '') }))),
+          onToolEnd: ({ name, input }) =>
+            controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? ''), done: true }))),
           onUsage: (u) => { usage = addUsage(usage, u) }
         })
         // Settle the real usage BEFORE closing the stream so the Worker stays alive

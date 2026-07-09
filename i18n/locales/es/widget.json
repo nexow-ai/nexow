@@ -75,6 +75,16 @@
     "generate": "Generar",
     "stop": "Detener",
     "generatingComment": "// Generando…",
+    "activity": {
+      "thinking": "Pensando…",
+      "reading": "Leyendo la referencia de {venue}…",
+      "readingGeneric": "Leyendo documentación de referencia…",
+      "writing": "Escribiendo el widget…",
+      "repairing": "Corrigiendo el código…",
+      "reasoning": "Razonamiento",
+      "done": "Listo",
+      "error": "Falló la generación"
+    },
     "needKey": {
       "title": "Configura la IA para generar",
       "body": "Elige cómo quieres impulsar la generación de widgets.",

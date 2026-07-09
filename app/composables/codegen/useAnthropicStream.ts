@@ -12,7 +12,7 @@
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
 import { runWidgetToolLoop, type ToolDef } from '~/codegen/widgetToolLoop'
-import type { ActivityLoopPhase } from '~/codegen/activity'
+import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
 import { cachedSystem, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
@@ -157,29 +157,52 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   }
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  // The platform stream interleaves activity records (ACTIVITY_MARKER + JSON + '\n')
+  // with the code text, plus TURN_RESET between turns and a USAGE_MARKER trailer at
+  // the end. Drain and dispatch the activity records first, then apply the existing
+  // turn-reset + usage-trailer stripping to the remaining code text. A server that
+  // emits no records leaves the code text untouched (backward compatible).
+  let codeBuffer = '' // code text, records stripped (still carries \f and the \x1f trailer)
+  let pending = '' // trailing bytes holding a not-yet-complete activity record
+  const dispatch = (ev: ActivityEvent) => {
+    if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
+    else if (ev.t === 'phase') opts.onPhase?.(ev.phase as ActivityLoopPhase)
+    else if (ev.t === 'tool') {
+      const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown> }
+      if (ev.done) opts.onToolEnd?.(info)
+      else opts.onToolStart?.(info)
+    }
+  }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.
   const keepLastTurn = () => {
-    const i = buffer.lastIndexOf(TURN_RESET)
-    if (i >= 0) buffer = buffer.slice(i + 1)
+    const i = codeBuffer.lastIndexOf(TURN_RESET)
+    if (i >= 0) codeBuffer = codeBuffer.slice(i + 1)
   }
   // The usage trailer (marker + JSON, possibly split across chunks) is transport
   // metadata — never show it as text.
   const visible = () => {
-    const i = buffer.indexOf(USAGE_MARKER)
-    return i >= 0 ? buffer.slice(0, i) : buffer
+    const i = codeBuffer.indexOf(USAGE_MARKER)
+    return i >= 0 ? codeBuffer.slice(0, i) : codeBuffer
   }
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
-    buffer += decoder.decode(value, { stream: true })
+    pending += decoder.decode(value, { stream: true })
+    const drained = drainActivity(pending)
+    pending = drained.rest
+    drained.events.forEach(dispatch)
+    codeBuffer += drained.text
     keepLastTurn()
     opts.onText(visible())
   }
-  buffer += decoder.decode()
+  pending += decoder.decode()
+  const final = drainActivity(pending)
+  final.events.forEach(dispatch)
+  codeBuffer += final.text
+  // final.rest (an unterminated activity record, if any) is junk — drop it.
   keepLastTurn()
-  const { text, usage } = splitUsageTrailer(buffer)
+  const { text, usage } = splitUsageTrailer(codeBuffer)
   if (usage) opts.onUsage?.(usage)
   opts.onText(text)
   // The server just settled this generation's credit spend — sync the balance.

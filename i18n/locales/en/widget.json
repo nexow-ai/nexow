@@ -75,6 +75,16 @@
     "generate": "Generate",
     "stop": "Stop",
     "generatingComment": "// Generating…",
+    "activity": {
+      "thinking": "Thinking…",
+      "reading": "Reading {venue} reference…",
+      "readingGeneric": "Reading reference docs…",
+      "writing": "Writing the widget…",
+      "repairing": "Fixing up the code…",
+      "reasoning": "Reasoning",
+      "done": "Ready",
+      "error": "Generation failed"
+    },
     "needKey": {
       "title": "Set up AI to generate",
       "body": "Choose how you want to power widget generation.",

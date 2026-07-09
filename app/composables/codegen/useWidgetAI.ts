@@ -106,10 +106,11 @@ export function useWidgetAI(widgetId: string) {
   const { model } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
-  const { generating, streamedCode, error } = useWidgetGeneration(widgetId)
+  const { generating, streamedCode, error, phase, thinking, docReads } = useWidgetGeneration(widgetId)
 
   // One generation turn over the shared transport (same path for the initial pass
-  // and the repair pass; works in both platform and private/BYOK mode).
+  // and the repair pass; works in both platform and private/BYOK mode). The activity
+  // callbacks feed the live "what it's doing" feed (thinking / reading docs / writing).
   function streamOnce(
     input: GenerateInput,
     signal: AbortSignal | undefined,
@@ -131,6 +132,21 @@ export function useWidgetAI(widgetId: string) {
       executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
       signal,
       onText: (full) => { streamedCode.value = full },
+      onThinking: (delta) => { thinking.value += delta },
+      onPhase: (p) => { phase.value = p },
+      onToolStart: ({ input: toolInput }) => {
+        phase.value = 'reading-docs'
+        const path = String((toolInput as { path?: unknown })?.path ?? '')
+        docReads.value = [...docReads.value, { path, done: false }]
+      },
+      onToolEnd: () => {
+        // Mark the most recent unfinished read done (get_venue_doc runs sequentially).
+        const arr = docReads.value.slice()
+        for (let i = arr.length - 1; i >= 0; i--) {
+          if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+        }
+        docReads.value = arr
+      },
       onUsage
     })
   }
@@ -148,6 +164,7 @@ export function useWidgetAI(widgetId: string) {
       generating.value = false
       streamedCode.value = code
       error.value = null
+      phase.value = 'done'
       return { code, usage: null }
     }
 
@@ -155,6 +172,10 @@ export function useWidgetAI(widgetId: string) {
     generating.value = true
     streamedCode.value = ''
     error.value = null
+    // Reset the activity feed for this run so stale thinking/doc chips don't linger.
+    phase.value = 'thinking'
+    thinking.value = ''
+    docReads.value = []
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
     try {
@@ -163,6 +184,7 @@ export function useWidgetAI(widgetId: string) {
 
       const issues = lintWidgetCode(code, input.providers)
       if (issues.length) {
+        phase.value = 'repairing'
         try {
           const repaired = sanitizeCode(
             await streamOnce(
@@ -181,12 +203,14 @@ export function useWidgetAI(widgetId: string) {
         }
         streamedCode.value = code
       }
+      phase.value = 'done'
       return { code, usage }
     } catch (e) {
       // A user/removal cancel isn't an error: leave error null so the caller
       // (useWidgetVersions) just no-ops and no version is written.
       if (controller.signal.aborted) throw e
       error.value = e instanceof Error ? e.message : String(e)
+      phase.value = 'error'
       throw e
     } finally {
       generating.value = false
