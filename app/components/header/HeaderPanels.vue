@@ -7,6 +7,7 @@
 // it and closes the popover (a panel toggle resizes the app column, header included,
 // unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
@@ -70,7 +71,7 @@ function panelButton(id: string): PanelDesc | null {
     case 'agents':
       return {
         id,
-        icon: 'i-lucide-orbit',
+        icon: AGENTS_ICON,
         label: t('header.agents'),
         kbds: kbdsFor('toggle-agents'),
         isOpen: () => agentsOpen.value,

@@ -2,6 +2,7 @@
 // bullets, stat labels) lives in i18n under `account.plans.*`; this file holds only
 // the non-localised bits: icon, accent hue, quotas, and which plan each builds on.
 // Dollar amounts come from ~/billing/plans (Stripe sync source of truth).
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import {
   planCredits,
   SIGNUP_BONUS_CREDITS,
@@ -53,7 +54,7 @@ export function buildPlans(marginPct: number): PlanMeta[] {
       stats: [
         { icon: 'i-lucide-coins', labelKey: 'creditsSignup', value: creditsLabel(SIGNUP_BONUS_CREDITS) },
         { icon: 'i-lucide-bot', labelKey: 'bots', value: '10' },
-        { icon: 'i-lucide-orbit', labelKey: 'agents', value: '3' }
+        { icon: AGENTS_ICON, labelKey: 'agents', value: '3' }
       ],
       features: ['unlimited', 'connections', 'sync', 'credits', 'copilot', 'security', 'community']
     },
@@ -67,7 +68,7 @@ export function buildPlans(marginPct: number): PlanMeta[] {
       stats: [
         { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(planCredits('supporter', marginPct)) },
         { icon: 'i-lucide-bot', labelKey: 'bots', value: '30' },
-        { icon: 'i-lucide-orbit', labelKey: 'agents', value: '10' }
+        { icon: AGENTS_ICON, labelKey: 'agents', value: '10' }
       ],
       features: ['credits', 'limits', 'copilot', 'gradient', 'ui']
     },
@@ -82,7 +83,7 @@ export function buildPlans(marginPct: number): PlanMeta[] {
       stats: [
         { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(planCredits('sponsor', marginPct)) },
         { icon: 'i-lucide-bot', labelKey: 'bots', value: '300' },
-        { icon: 'i-lucide-orbit', labelKey: 'agents', value: '100' }
+        { icon: AGENTS_ICON, labelKey: 'agents', value: '100' }
       ],
       features: ['credits', 'limits', 'builder', 'copilot', 'logo', 'ui']
     },

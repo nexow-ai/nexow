@@ -15,6 +15,7 @@ import {
   type HarnessConfig,
   type HarnessKey
 } from '~/agents/contract'
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
@@ -150,7 +151,7 @@ const demoAgent = (() => {
     <div class="flex h-full flex-col" :style="{ width: widthFor('agents') + 'px' }">
       <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-orbit" class="size-4 text-muted" />
+          <UIcon :name="AGENTS_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
           <UBadge :label="$t('agents.soon')" color="primary" variant="subtle" size="sm" />
         </div>

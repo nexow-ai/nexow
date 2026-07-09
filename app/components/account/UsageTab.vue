@@ -6,6 +6,7 @@
 import type { UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/codegen/usage'
 import { creditsFor } from '~/codegen/credits'
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { useCredits } from '~/composables/account/useCredits'
 
@@ -48,7 +49,7 @@ const area = ref<UsageArea>('widgets')
 const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
   { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
-  { value: 'agents', label: t('account.usage.areaAgents'), icon: 'i-lucide-orbit' },
+  { value: 'agents', label: t('account.usage.areaAgents'), icon: AGENTS_ICON },
   { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON },
   { value: 'community', label: t('account.usage.areaCommunity'), icon: 'i-lucide-users' }
 ])
@@ -63,7 +64,7 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   link: 'i-lucide-link',
   title: 'i-lucide-type',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-orbit',
+  agent: AGENTS_ICON,
   copilot: COPILOT_ICON
 }
 

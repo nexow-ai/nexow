@@ -7,6 +7,7 @@
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
 
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 export interface PanelActionDef {
@@ -26,7 +27,7 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },
   // Agents: richer AI entities carrying a harness (memory/skills/model/…), shown as
   // a radial. Local-first config for now; the Cloudflare Worker runtime is deferred.
-  { id: 'agents', labelKey: 'agents', icon: 'i-lucide-orbit' },
+  { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON },
   // Copilot: the AI chat assistant (currently a "Coming soon" mock).
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
