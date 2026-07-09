@@ -33,9 +33,24 @@ const tabItems = computed(() => [
         <div class="flex items-center gap-2">
           <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
-          <UBadge :label="$t('copilot.soon')" color="primary" variant="subtle" size="sm" />
+          <!-- Live "AI active" pulse while a run is streaming. -->
+          <span v-if="isStreaming" class="relative flex size-2" :aria-label="$t('copilot.active')">
+            <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
+            <span class="relative inline-flex size-2 rounded-full bg-primary" />
+          </span>
         </div>
         <div class="flex items-center gap-0.5">
+          <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')">
+            <UButton
+              icon="i-lucide-scan-line"
+              :color="copilotCrt ? 'primary' : 'neutral'"
+              :variant="copilotCrt ? 'soft' : 'ghost'"
+              size="xs"
+              square
+              :aria-label="$t('copilot.crtMode')"
+              @click="copilotCrt = !copilotCrt"
+            />
+          </UTooltip>
           <UButton
             v-if="copilotTab === 'chat' && !isEmpty"
             icon="i-lucide-eraser"
@@ -72,12 +87,7 @@ const tabItems = computed(() => [
         <Transition name="copilot-tab" mode="out-in">
           <div :key="copilotTab" class="h-full overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />
-            <CopilotPlaceholderTab
-              v-else-if="copilotTab === 'history'"
-              icon="i-lucide-history"
-              title-key="copilot.tabHistoryComingSoon"
-              body-key="copilot.tabHistoryComingSoonDesc"
-            />
+            <CopilotHistoryTab v-else-if="copilotTab === 'history'" />
             <CopilotPlaceholderTab
               v-else
               icon="i-lucide-scroll-text"

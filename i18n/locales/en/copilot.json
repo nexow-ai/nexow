@@ -2,6 +2,10 @@
   "copilot": {
     "title": "Copilot",
     "soon": "Soon",
+    "active": "AI active",
+    "crtMode": "CRT mode",
+    "crtOn": "CRT mode on",
+    "crtOff": "CRT mode off",
     "close": "Close",
     "tabChat": "Chat",
     "tabHistory": "History",
