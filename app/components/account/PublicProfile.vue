@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
-import type { ProfileFeedMedia, ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
+import type { ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
   username?: string
@@ -44,6 +44,9 @@ const publicUrl = computed(() => {
 })
 const canPost = computed(() => props.editable && (!!postBody.value.trim() || selectedFiles.value.length > 0))
 
+const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned_at))
+const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
+
 watch(
   () => [props.username, auth.profile.value, props.editable, props.initialProfile] as const,
   async ([routeUsername, authProfile, editable]) => {
@@ -70,10 +73,6 @@ watch(profile, (p) => {
   description.value = p?.description ?? ''
   username.value = p?.username ?? ''
 }, { immediate: true })
-
-function formatTime(value: string): string {
-  return new Date(value).toLocaleString()
-}
 
 function startEditing() {
   editingProfile.value = true
@@ -157,14 +156,15 @@ async function deletePost(post: ProfileFeedPost) {
   if (error) notify({ level: 'error', title: t('account.profile.feed.deleteFailed'), description: error })
 }
 
+async function setPinned(post: ProfileFeedPost, pinned: boolean) {
+  const { error } = await feed.setPinned(post, pinned)
+  if (error) notify({ level: 'error', title: t('account.profile.feed.pinFailed'), description: error })
+}
+
 async function copyProfileLink() {
   if (!publicUrl.value || !navigator?.clipboard) return
   await navigator.clipboard.writeText(publicUrl.value)
   notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
-}
-
-function mediaAlt(item: ProfileFeedMedia, index: number): string {
-  return `${displayName.value} media ${index + 1}: ${item.media_type}`
 }
 </script>
 
@@ -373,6 +373,24 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
         </div>
       </section>
 
+      <section v-if="pinnedPosts.length" class="flex flex-col gap-2">
+        <div class="flex items-center gap-1.5">
+          <UIcon name="i-lucide-pin" class="size-3.5 text-primary" />
+          <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.feed.pinnedTitle') }}</h2>
+        </div>
+        <AccountProfilePostCard
+          v-for="post in pinnedPosts"
+          :key="post.id"
+          :post="post"
+          :author-name="displayName"
+          :author-username="profile.username"
+          :author-avatar="profile.avatar_url"
+          :editable="editable"
+          @pin="setPinned(post, $event)"
+          @delete="deletePost(post)"
+        />
+      </section>
+
       <section class="flex flex-col gap-2">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.feed.title') }}</h2>
@@ -383,63 +401,17 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
           {{ editable ? $t('account.profile.feed.emptyOwner') : $t('account.profile.feed.emptyPublic') }}
         </p>
 
-        <article
-          v-for="post in feed.posts.value"
+        <AccountProfilePostCard
+          v-for="post in regularPosts"
           :key="post.id"
-          class="rounded-xl border border-default bg-elevated/25 p-3"
-        >
-          <div class="mb-2 flex items-start justify-between gap-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <UAvatar :src="profile.avatar_url ?? undefined" :alt="displayName" size="sm" />
-              <div class="min-w-0">
-                <p class="truncate text-sm font-medium text-highlighted">{{ displayName }}</p>
-                <p class="text-[11px] text-dimmed">
-                  <span v-if="profile.username">@{{ profile.username }} · </span>{{ formatTime(post.created_at) }}
-                </p>
-              </div>
-            </div>
-            <UButton
-              v-if="editable"
-              icon="i-lucide-trash-2"
-              color="error"
-              variant="ghost"
-              size="3xs"
-              square
-              :aria-label="$t('account.profile.feed.delete')"
-              @click="deletePost(post)"
-            />
-          </div>
-
-          <p v-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default">{{ post.body }}</p>
-
-          <div
-            v-if="post.media.length"
-            class="mt-3 flex snap-x gap-2 overflow-x-auto pb-1"
-            :class="post.media.length === 1 ? '' : 'scroll-px-1'"
-          >
-            <figure
-              v-for="(item, index) in post.media"
-              :key="item.id"
-              class="min-w-full snap-start overflow-hidden rounded-lg border border-default bg-default"
-              :class="post.media.length === 1 ? '' : 'sm:min-w-[82%]'"
-            >
-              <img
-                v-if="item.media_type === 'image'"
-                :src="item.url"
-                :alt="mediaAlt(item, index)"
-                class="max-h-[520px] w-full object-cover"
-                loading="lazy"
-              >
-              <video
-                v-else
-                :src="item.url"
-                class="max-h-[520px] w-full bg-black"
-                controls
-                playsinline
-              />
-            </figure>
-          </div>
-        </article>
+          :post="post"
+          :author-name="displayName"
+          :author-username="profile.username"
+          :author-avatar="profile.avatar_url"
+          :editable="editable"
+          @pin="setPinned(post, $event)"
+          @delete="deletePost(post)"
+        />
       </section>
     </template>
   </div>

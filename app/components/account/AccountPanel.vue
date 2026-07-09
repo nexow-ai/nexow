@@ -165,10 +165,10 @@ const tabItems = computed(() => [
       </div>
     </div>
 
-    <!-- Auth + sync-reconcile modals teleport to <body>, so they show even when
+    <!-- Auth + sync-merge sheets teleport to <body>, so they show even when
          the panel is collapsed to width 0. -->
     <AccountAuthModal />
-    <AccountSyncReconcileModal />
+    <AccountSyncMergeSheet />
     <AccountSignOutModal
       v-model:open="signOutOpen"
       :busy="signingOut"
