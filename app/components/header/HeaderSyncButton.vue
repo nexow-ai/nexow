@@ -86,7 +86,7 @@ async function pull() {
 
 async function review() {
   open.value = false
-  await sync.openMerge(null)
+  await sync.reviewChanges() // fetches the real cloud meta + clears any snooze, then opens the merge
 }
 </script>
 

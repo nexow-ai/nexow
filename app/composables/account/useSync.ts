@@ -765,6 +765,25 @@ async function pullNow() {
 }
 
 /**
+ * Header "Review changes" action. The button shows in the DIVERGED state — this device has
+ * unsynced edits AND the cloud moved ahead (both sides changed), which realtime sync
+ * deliberately leaves for manual resolution instead of surprising the user with a modal.
+ *
+ * openMerge needs the REAL cloud metadata: the button previously called openMerge(null),
+ * which bails immediately, so it looked dead. We fetch the current meta here. We also clear
+ * any reconcile snooze first — the user is explicitly asking to review, so a sheet they
+ * dismissed earlier this session must not suppress the one they just requested. openMerge
+ * then either opens the per-domain sheet (a genuine conflict) or converges silently
+ * (disjoint changes), so the click always does something.
+ */
+async function reviewChanges() {
+  const id = await liveUid()
+  if (!_client || !id || _busy) return
+  clearReconcileSnooze()
+  await openMerge(await pullMeta(_client, id))
+}
+
+/**
  * A peer device pushed a new revision (Realtime UPDATE on user_sync — see
  * plugins/sync-realtime.client.ts). Refresh the badge, then — if this device has
  * nothing unsynced to lose — fast-forward pull so it goes live ("Live after Save").
@@ -915,6 +934,7 @@ export function useSync() {
     pullNow,
     onRemoteRevision,
     openMerge,
+    reviewChanges,
     setMergeChoice,
     setItemChoice,
     applyMerge,
