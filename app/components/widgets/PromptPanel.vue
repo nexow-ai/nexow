@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
@@ -46,6 +48,8 @@ const needsKey = computed(() => mode.value === 'private' && !hasKey.value)
 // and the tab-visibility gate.
 const versions = useWidgetVersions(() => props.widgetId)
 const { activeVersion } = versions
+const view = useWidgetView()
+const { kbdsFor } = useShortcutConfig()
 
 const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
 const codeMode = ref<'view' | 'edit'>('view')
@@ -106,23 +110,36 @@ async function onUpdateCurrent() {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
-    <!-- Tabs -->
-    <div class="flex shrink-0 gap-1">
-      <UiSegmentedControl
-        :model-value="tab"
-        :items="tabItems"
-        @update:model-value="tab = $event as 'prompt' | 'code' | 'links'"
-      />
-      <UChip v-if="hasCode" :show="logErrorCount > 0" color="error" size="sm" :inset="true">
-        <UButton
-          size="xs"
-          :variant="tab === 'logs' ? 'soft' : 'ghost'"
-          :color="tab === 'logs' ? 'primary' : 'neutral'"
-          icon="i-lucide-terminal"
-          :label="$t('widget.tabs.logs')"
-          @click="tab = 'logs'"
+    <!-- Tabs + show-widget shortcut when a version exists -->
+    <div class="flex shrink-0 items-center gap-1">
+      <div class="flex min-w-0 flex-1 items-center gap-1">
+        <UiSegmentedControl
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="tab = $event as 'prompt' | 'code' | 'links'"
         />
-      </UChip>
+        <UChip v-if="hasCode" :show="logErrorCount > 0" color="error" size="sm" :inset="true">
+          <UButton
+            size="xs"
+            :variant="tab === 'logs' ? 'soft' : 'ghost'"
+            :color="tab === 'logs' ? 'primary' : 'neutral'"
+            icon="i-lucide-terminal"
+            :label="$t('widget.tabs.logs')"
+            @click="tab = 'logs'"
+          />
+        </UChip>
+      </div>
+      <UTooltip v-if="hasCode" :text="$t('widget.showWidget')" :kbds="kbdsFor('toggle-edit')">
+        <UButton
+          icon="i-lucide-layout-dashboard"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('widget.showWidget')"
+          @click="view.set(widgetId, 'ui')"
+        />
+      </UTooltip>
     </div>
 
     <!-- Prompt tab -->

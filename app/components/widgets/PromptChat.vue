@@ -179,12 +179,18 @@ async function onRestore(versionId: string) {
           v-if="!sending"
           size="xs"
           color="primary"
-          icon="i-lucide-arrow-up"
+          class="shrink-0 gap-1"
           :loading="naming"
           :disabled="!draft.trim() || disabled"
           :aria-label="$t('widget.chat.send')"
           @click="onSend()"
-        />
+        >
+          <UIcon name="i-lucide-arrow-up" class="size-3.5" />
+          <span class="flex items-center gap-0.5">
+            <UKbd value="meta" size="sm" />
+            <UKbd value="enter" size="sm" />
+          </span>
+        </UButton>
         <UButton
           v-else
           size="xs"

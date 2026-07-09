@@ -1,0 +1,118 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
+
+// PromptChat owns the auto-title-on-first-message flow (moved out of PromptPanel):
+// on the widget's very first chat message, if it still carries its default "Widget N"
+// name, derive a title and emit `rename` BEFORE sending. The turn loop itself lives
+// in useWidgetChat, which is mocked here to a controlled stand-in.
+
+const messages = ref<any[]>([])
+const sending = ref(false)
+const error = ref<string | null>(null)
+const history = ref<any[]>([])
+const record = ref<any>(null)
+const isFirstPrompt = ref(false)
+const send = vi.fn(async () => ({ builtVersion: false }))
+const refresh = vi.fn(async () => '')
+const restore = vi.fn(async () => {})
+const generateTitle = vi.fn(async () => 'BTC Candles')
+const stop = vi.fn()
+
+vi.mock('~/composables/widgets/useWidgetChat', () => ({
+  useWidgetChat: vi.fn(() => ({
+    messages,
+    send,
+    sending,
+    stop,
+    error,
+    history,
+    record,
+    isFirstPrompt,
+    refresh,
+    restore,
+    generateTitle
+  }))
+}))
+
+const stubs = {
+  UIcon: true,
+  UButton: true,
+  UKbd: true,
+  WidgetsGenerationActivity: true,
+  WidgetsVersionHistory: true
+}
+
+beforeEach(() => {
+  messages.value = []
+  sending.value = false
+  error.value = null
+  history.value = []
+  record.value = null
+  isFirstPrompt.value = false
+  vi.clearAllMocks()
+  generateTitle.mockResolvedValue('BTC Candles')
+})
+
+async function mount(props: Record<string, unknown> = {}) {
+  return mountSuspended(WidgetsPromptChat, {
+    props: { widgetId: 'w1', widgetTitle: 'Widget 1', ...props },
+    global: { stubs }
+  })
+}
+
+async function submit(wrapper: any, text: string) {
+  const ta = wrapper.find('textarea')
+  await ta.setValue(text)
+  await ta.trigger('keydown', { key: 'Enter', metaKey: true })
+  await new Promise((r) => setTimeout(r))
+}
+
+describe('WidgetsPromptChat', () => {
+  it('auto-names on the first message when the title is still the default, before sending', async () => {
+    isFirstPrompt.value = true
+    const wrapper = await mount({ widgetTitle: 'Widget 1' })
+    await submit(wrapper, 'btc candlestick chart')
+
+    expect(generateTitle).toHaveBeenCalledWith('btc candlestick chart')
+    expect(wrapper.emitted('rename')?.[0]).toEqual(['BTC Candles'])
+    expect(send).toHaveBeenCalledWith('btc candlestick chart')
+  })
+
+  it('does not auto-name when the widget already has a custom title', async () => {
+    isFirstPrompt.value = true
+    const wrapper = await mount({ widgetTitle: 'My Custom Name' })
+    await submit(wrapper, 'btc candlestick chart')
+
+    expect(generateTitle).not.toHaveBeenCalled()
+    expect(wrapper.emitted('rename')).toBeFalsy()
+    expect(send).toHaveBeenCalledWith('btc candlestick chart')
+  })
+
+  it('does not auto-name once the widget already has versions (isFirstPrompt false)', async () => {
+    isFirstPrompt.value = false
+    const wrapper = await mount({ widgetTitle: 'Widget 1' })
+    await submit(wrapper, 'add a moving average')
+
+    expect(generateTitle).not.toHaveBeenCalled()
+    expect(wrapper.emitted('rename')).toBeFalsy()
+    expect(send).toHaveBeenCalledWith('add a moving average')
+  })
+
+  it('does not auto-name on a follow-up message (thread not empty)', async () => {
+    isFirstPrompt.value = true
+    messages.value = [{ id: 'a', role: 'user', content: 'first' }]
+    const wrapper = await mount({ widgetTitle: 'Widget 1' })
+    await submit(wrapper, 'now add volume')
+
+    expect(generateTitle).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledWith('now add volume')
+  })
+
+  it('does not send when disabled (no key / credits)', async () => {
+    const wrapper = await mount({ disabled: true })
+    await submit(wrapper, 'a chart')
+    expect(send).not.toHaveBeenCalled()
+  })
+})
