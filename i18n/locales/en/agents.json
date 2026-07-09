@@ -60,6 +60,11 @@
       "build": "Build",
       "test": "Test"
     },
+    "appearance": {
+      "label": "Appearance",
+      "accent": "Accent color",
+      "icon": "Icon"
+    },
     "instructions": {
       "label": "Instructions",
       "placeholder": "Describe what this agent does, how it should behave, and its goals…"

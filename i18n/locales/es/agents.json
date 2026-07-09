@@ -60,6 +60,11 @@
       "build": "Construir",
       "test": "Probar"
     },
+    "appearance": {
+      "label": "Apariencia",
+      "accent": "Color de acento",
+      "icon": "Icono"
+    },
     "instructions": {
       "label": "Instrucciones",
       "placeholder": "Describe qué hace este agente, cómo debe comportarse y sus objetivos…"

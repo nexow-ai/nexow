@@ -9,6 +9,8 @@ import {
   makeAgent,
   configuredCount,
   HARNESSES,
+  AGENT_ACCENTS,
+  AGENT_ICONS,
   type Agent,
   type HarnessConfig,
   type HarnessKey
@@ -90,6 +92,18 @@ function commitInstructions() {
   if (a && instructionsDraft.value !== (a.spec.instructions ?? '')) {
     void store.setInstructions(a.id, instructionsDraft.value)
   }
+}
+
+// Identity pickers — accent tint + center glyph, both persisted immediately.
+const accents = AGENT_ACCENTS
+const icons = AGENT_ICONS
+function setAccent(accent: string) {
+  const a = activeAgent.value
+  if (a && a.accent !== accent) void store.update(a.id, { accent })
+}
+function setIcon(icon: string) {
+  const a = activeAgent.value
+  if (a && a.icon !== icon) void store.update(a.id, { icon })
 }
 
 async function removeActive() {
@@ -232,6 +246,47 @@ const demoAgent = (() => {
             <UBadge color="neutral" variant="subtle" size="sm">
               {{ $t('agents.wired', { n: wiredCount, total: HARNESSES.length }) }}
             </UBadge>
+          </div>
+
+          <!-- Identity: accent tint + center glyph -->
+          <div class="flex flex-col gap-1.5 px-3 pt-3">
+            <span class="text-[11px] font-medium text-muted">{{ $t('agents.appearance.label') }}</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                v-for="c in accents"
+                :key="c"
+                type="button"
+                class="size-5 rounded-full border transition"
+                :class="activeAgent.accent === c ? 'scale-110' : 'border-transparent opacity-70 hover:opacity-100'"
+                :style="{
+                  backgroundColor: c,
+                  borderColor: activeAgent.accent === c ? c : 'transparent',
+                  boxShadow: activeAgent.accent === c ? `0 0 0 2px color-mix(in oklch, ${c} 45%, transparent)` : 'none'
+                }"
+                :aria-label="$t('agents.appearance.accent')"
+                :aria-pressed="activeAgent.accent === c"
+                @click="setAccent(c)"
+              />
+            </div>
+            <div class="flex flex-wrap items-center gap-1">
+              <button
+                v-for="ic in icons"
+                :key="ic"
+                type="button"
+                class="flex size-7 items-center justify-center rounded-lg border transition"
+                :class="activeAgent.icon === ic ? '' : 'border-default text-muted hover:text-highlighted'"
+                :style="activeAgent.icon === ic ? {
+                  color: activeAgent.accent,
+                  borderColor: `color-mix(in oklch, ${activeAgent.accent} 55%, transparent)`,
+                  backgroundColor: `color-mix(in oklch, ${activeAgent.accent} 12%, transparent)`
+                } : {}"
+                :aria-label="$t('agents.appearance.icon')"
+                :aria-pressed="activeAgent.icon === ic"
+                @click="setIcon(ic)"
+              >
+                <UIcon :name="ic" class="size-4" />
+              </button>
+            </div>
           </div>
 
           <!-- Instructions (the agent's system prompt / persona) -->
