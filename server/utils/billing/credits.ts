@@ -137,10 +137,14 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
       let usage = result.usage
       const outChars = result.outChars ?? 0
       if (totalTokens(usage) === 0 && outChars > 0) {
-        // Cut before any usage object arrived — charge a conservative floor (output
-        // from streamed chars + the input we know we sent) so we never under-bill.
+        // Cut before any usage object arrived — charge a conservative floor (output from
+        // streamed chars + a single round of input). Deliberately NOT × rounds: on the
+        // multi-round docs loop the stream is almost always cut in the FIRST round (only
+        // then is output text streaming), so × rounds would over-bill a barely-started,
+        // cancelled generation ~4×. Charge the one round we know was sent; a rare late
+        // abort under-bills the operator slightly — the right side to err (never the user).
         usage = {
-          inputTokens: opts.inputCap * rounds,
+          inputTokens: opts.inputCap,
           outputTokens: estimateTokens(outChars),
           cacheReadTokens: 0,
           cacheWriteTokens: 0

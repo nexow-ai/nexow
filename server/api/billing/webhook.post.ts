@@ -98,18 +98,12 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
 
       if (s.mode === 'payment') {
         if (s.payment_status !== 'paid') {
-          console.warn('[stripe] credit purchase checkout not paid yet', s.id, s.payment_status)
-          return
+          // Async method (bank debit, etc.) still clearing — do NOT fulfill yet. The
+          // checkout.session.async_payment_succeeded event grants it when it settles.
+          console.warn('[stripe] credit purchase pending async payment', s.id, s.payment_status)
+          break
         }
-        const packId = s.metadata?.pack_id ?? ''
-        if (!resolvePurchaseCredits(packId, s.metadata?.credits)) {
-          console.warn('[stripe] credit purchase with no credits', s.id, { packId })
-          return
-        }
-        await fulfillCreditPurchase(db, s)
-        // Store the customer id if this was the user's first-ever Stripe interaction.
-        const cust = customerId(s)
-        if (cust) await updateAccount(db, userId, { stripe_customer_id: cust })
+        await fulfillPaymentSession(db, s, userId)
         break
       }
 
@@ -132,6 +126,18 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
         current_period_end: periodEnd,
         cancel_at_period_end: cancelAt
       })
+      break
+    }
+
+    // A delayed/async payment method (bank debit, etc.) cleared AFTER checkout — the
+    // checkout.session.completed above returned without granting (payment_status wasn't
+    // 'paid'). Fulfill the pack now, idempotent on the session id. Subscriptions are
+    // granted by invoice.paid, so act only on one-time payment sessions.
+    case 'checkout.session.async_payment_succeeded': {
+      const s = evt.data.object as Stripe.Checkout.Session
+      const userId = s.client_reference_id
+      if (!userId || s.mode !== 'payment') break
+      await fulfillPaymentSession(db, s, userId)
       break
     }
 
@@ -230,6 +236,21 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
     default:
       break // ignore everything else
   }
+}
+
+/** Grant a paid one-time credit-pack session (idempotent on the session id via
+ *  fulfillCreditPurchase) + store the customer id. Shared by the synchronous
+ *  checkout.session.completed[paid] path and the async_payment_succeeded path. */
+async function fulfillPaymentSession(db: Db, s: Stripe.Checkout.Session, userId: string) {
+  const packId = s.metadata?.pack_id ?? ''
+  if (!resolvePurchaseCredits(packId, s.metadata?.credits)) {
+    console.warn('[stripe] credit purchase with no credits', s.id, { packId })
+    return
+  }
+  await fulfillCreditPurchase(db, s)
+  // Store the customer id if this was the user's first-ever Stripe interaction.
+  const cust = customerId(s)
+  if (cust) await updateAccount(db, userId, { stripe_customer_id: cust })
 }
 
 /** Insert a billing-history row, idempotent on the Stripe object id (re-delivery →
