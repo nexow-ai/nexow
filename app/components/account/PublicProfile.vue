@@ -4,6 +4,10 @@ import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/c
 import { countryFlagEmoji, countryName, countrySelectOptions } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
 import { resolveProfileThemePreset } from '~/utils/profile/theme'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
 import type { ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -22,6 +26,12 @@ const props = withDefaults(defineProps<{
 const { t } = useI18n()
 const auth = useAuth()
 const feed = useProfileFeed()
+
+const postIds = computed(() =>
+  props.editable ? [] : feed.posts.value.map((post) => post.id)
+)
+const postInteractions = useProfilePostInteractions(postIds)
+provide(PROFILE_POST_INTERACTIONS_KEY, postInteractions)
 
 const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
 const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
@@ -137,7 +147,13 @@ watch(
       return
     }
     if (props.initialProfile) {
-      feed.setInitialProfile(props.initialProfile, props.initialPosts)
+      // Same profile, live metadata update (theme/avatar/bio): patch in place so
+      // realtime post updates aren't wiped by a re-seed.
+      if (feed.profile.value?.id === props.initialProfile.id) {
+        feed.patchProfile(props.initialProfile)
+      } else {
+        feed.setInitialProfile(props.initialProfile, props.initialPosts)
+      }
       return
     }
     if (routeUsername) await feed.loadByUsername(routeUsername)
@@ -594,6 +610,7 @@ async function copyProfileLink() {
           :author-country-code="postCountryCode"
           :author-accent-color="postAccentColor"
           :editable="editable"
+          :interactive="!editable"
           @pin="setPinned(post, $event)"
           @delete="pendingDeletePost = post"
         />
@@ -619,6 +636,7 @@ async function copyProfileLink() {
           :author-country-code="postCountryCode"
           :author-accent-color="postAccentColor"
           :editable="editable"
+          :interactive="!editable"
           @pin="setPinned(post, $event)"
           @delete="pendingDeletePost = post"
         />

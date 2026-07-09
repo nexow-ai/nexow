@@ -137,6 +137,27 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_post_reactions: {
+        Row: {
+          post_id: string
+          profile_id: string
+          emoji: string
+          created_at: string
+        }
+        Insert: {
+          post_id: string
+          profile_id: string
+          emoji: string
+          created_at?: string
+        }
+        Update: {
+          post_id?: string
+          profile_id?: string
+          emoji?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_post_comments: {
         Row: {
           id: string

@@ -3,6 +3,8 @@ import type { PublicProfileSnapshot } from '~/types/profileFeed'
 
 const route = useRoute()
 const { t } = useI18n()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
 const username = computed(() => String(route.params.username ?? '').replace(/^@/, '').toLowerCase())
 const { data } = await useAsyncData(
   () => `public-profile:${username.value}`,
@@ -10,10 +12,44 @@ const { data } = await useAsyncData(
   { watch: [username] }
 )
 
-const profile = computed(() => data.value?.profile ?? null)
+const ssrProfile = computed(() => data.value?.profile ?? null)
 const posts = computed(() => data.value?.posts ?? [])
 
+// Live profile row: seeds from SSR, then patches on `profiles` UPDATE so metadata
+// + theme changes stream in without a reload.
+const { profile: liveProfile } = useProfileRealtime(ssrProfile)
+const profile = computed(() => liveProfile.value ?? ssrProfile.value)
+
 useProfilePageTheme(() => profile.value?.profile_theme_preset)
+
+const liveRoom = useProfileLiveRoom(() => profile.value?.id ?? null)
+const {
+  floatingEvents,
+  remoteCursors,
+  viewerCount,
+  sendReaction,
+  sendSticker,
+  broadcastCursor
+} = liveRoom
+
+function onPagePointerMove(event: PointerEvent) {
+  if (!profile.value?.id) return
+  const target = event.currentTarget as HTMLElement
+  const rect = target.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  broadcastCursor(
+    (event.clientX - rect.left) / rect.width,
+    (event.clientY - rect.top) / rect.height
+  )
+}
+
+function onLiveReaction(emoji: string) {
+  sendReaction(emoji, Math.random() * 0.8 + 0.1, Math.random() * 0.5 + 0.2)
+}
+
+function onLiveSticker(stickerId: string) {
+  sendSticker(stickerId, Math.random() * 0.8 + 0.1, Math.random() * 0.5 + 0.2)
+}
 
 // Mobile: a single column at a time, toggled by the tab bar. On lg+ both halves
 // show side by side and this is ignored.
@@ -45,7 +81,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <main id="public-profile-page" class="flex h-dvh flex-col bg-default text-default">
+  <main id="public-profile-page" class="relative flex h-dvh flex-col bg-default text-default" @pointermove="onPagePointerMove">
     <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
       <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
         <UiNexowMarkIcon size="sm" />
@@ -61,16 +97,19 @@ useHead(() => ({
         />
       </div>
 
-      <UButton
-        to="/"
-        icon="i-lucide-layout-dashboard"
-        color="neutral"
-        variant="subtle"
-        size="xs"
-        class="ml-auto shrink-0 lg:ml-0"
-      >
-        {{ $t('account.profile.openApp') }}
-      </UButton>
+      <div class="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+        <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
+        <UButton
+          v-else
+          icon="i-lucide-user-plus"
+          color="primary"
+          variant="solid"
+          size="xs"
+          @click="openAuth('email')"
+        >
+          {{ $t('account.profile.signUp') }}
+        </UButton>
+      </div>
     </header>
 
     <div class="flex min-h-0 flex-1">
@@ -92,5 +131,15 @@ useHead(() => ({
         <AccountProfileCommunity :profile="profile" />
       </section>
     </div>
+
+    <AccountProfileLiveReactions :events="floatingEvents" />
+    <AccountProfileLiveCursors :cursors="remoteCursors" />
+    <AccountProfileLiveBar
+      :viewer-count="viewerCount"
+      @reaction="onLiveReaction"
+      @sticker="onLiveSticker"
+    />
+
+    <AccountAuthModal />
   </main>
 </template>

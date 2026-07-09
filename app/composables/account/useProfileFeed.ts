@@ -161,6 +161,13 @@ export function useProfileFeed() {
       })
   }
 
+  /** Patch profile metadata in place (avatar, banner, bio, theme, ...) without
+   *  touching posts or the realtime subscription — used when a live `profiles`
+   *  UPDATE arrives for the profile already being shown. */
+  function patchProfile(next: PublicProfile) {
+    profile.value = { ...(profile.value ?? {} as PublicProfile), ...next }
+  }
+
   function setInitialProfile(target: PublicProfile | null, initialPosts: ProfileFeedPost[] = []) {
     profile.value = target
     posts.value = sortPosts(initialPosts.map((post) => ({
@@ -296,6 +303,7 @@ export function useProfileFeed() {
     loadByUsername,
     loadProfile,
     setInitialProfile,
+    patchProfile,
     startRealtime,
     createPost,
     setPinned,

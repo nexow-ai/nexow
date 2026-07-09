@@ -157,6 +157,38 @@ export function useProfileActivity() {
           }
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'profile_post_likes', filter: `profile_id=eq.${id}` },
+        () => { void refreshNewest() }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'profile_post_comments', filter: `profile_id=eq.${id}` },
+        () => { void refreshNewest() }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles' },
+        (payload) => {
+          const row = payload.new as {
+            id: string
+            username?: string | null
+            display_name?: string | null
+            avatar_url?: string | null
+            country_code?: string | null
+            accent_color?: string | null
+          }
+          for (const it of items.value) {
+            if (it.author_id !== row.id) continue
+            if (row.username !== undefined) it.author_username = row.username
+            if (row.display_name !== undefined) it.author_display_name = row.display_name
+            if (row.avatar_url !== undefined) it.author_avatar_url = row.avatar_url
+            if (row.country_code !== undefined) it.author_country_code = row.country_code
+            if (row.accent_color !== undefined) it.author_accent_color = row.accent_color
+          }
+        }
+      )
       .subscribe((status) => {
         live.value = status === 'SUBSCRIBED'
       })

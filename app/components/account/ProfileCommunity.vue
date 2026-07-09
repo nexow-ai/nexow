@@ -5,6 +5,10 @@
 // profile_activity RPC via useProfileActivity; tiles render in a masonry column
 // layout. Read-only and anon-safe.
 import type { ActivityFilter } from '~/composables/account/useProfileActivity'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
 import type { PublicProfile } from '~/types/profileFeed'
 
 const props = defineProps<{
@@ -13,6 +17,12 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const feed = useProfileActivity()
+
+const postIds = computed(() =>
+  feed.items.value.filter((item) => item.activity_type === 'post').map((item) => item.post_id)
+)
+const postInteractions = useProfilePostInteractions(postIds)
+provide(PROFILE_POST_INTERACTIONS_KEY, postInteractions)
 
 const ownerName = computed(() =>
   props.profile?.display_name || props.profile?.username || t('account.profile.unnamed')
@@ -102,6 +112,7 @@ onBeforeUnmount(() => observer?.disconnect())
             :owner-name="ownerName"
             :owner-avatar="profile?.avatar_url"
             :owner-accent-color="profile?.accent_color"
+            :interactive="item.activity_type === 'post'"
           />
         </div>
         <div ref="sentinel" class="h-px" />
