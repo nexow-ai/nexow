@@ -15,6 +15,11 @@ import {
   type LibraryEntry,
   type WidgetVersion
 } from '~/widgets/db'
+import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+
+// Registers the cross-tab library subscriber only once, however many components
+// use the composable (mirrors useLinks).
+let _libraryCrossTabBound = false
 
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */
@@ -25,6 +30,15 @@ export function useWidgetLibrary() {
 
   async function loadLibrary() {
     if (import.meta.client) library.value = await getLibrary()
+  }
+
+  // Another tab mutated the library → reload ours from IndexedDB. Bound once; the
+  // plain loadLibrary() (no re-broadcast) keeps it loop-free.
+  if (import.meta.client && !_libraryCrossTabBound) {
+    _libraryCrossTabBound = true
+    onStoreChange('library', () => {
+      void loadLibrary()
+    })
   }
 
   /** Active version's code in a version list (used to dedupe library snapshots). */
@@ -51,6 +65,7 @@ export function useWidgetLibrary() {
     let entry = current.find((e) => activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
     if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId })
     library.value = await getLibrary()
+    broadcastStoreChange('library')
     return entry
   }
 
@@ -82,12 +97,14 @@ export function useWidgetLibrary() {
     await renameLibraryEntry(id, next)
     const e = library.value.find((x) => x.id === id)
     if (e) e.title = next
+    broadcastStoreChange('library')
   }
 
   async function removeFromLibrary(id: string) {
     await deleteLibraryEntry(id)
     const idx = library.value.findIndex((x) => x.id === id)
     if (idx !== -1) library.value.splice(idx, 1)
+    broadcastStoreChange('library')
   }
 
   return {

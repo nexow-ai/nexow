@@ -24,6 +24,7 @@ import {
   type WidgetRecord,
   type WidgetVersion
 } from '~/widgets/db'
+import { broadcastStoreChange } from '~/utils/persistence/crossTab'
 
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */
@@ -106,6 +107,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function commit(): Promise<void> {
     await refresh()
     revision.value++
+    // Tell other tabs this widget's code changed so their mounted runtime reloads
+    // it from IndexedDB (reload / last-writer-wins, not a merge).
+    broadcastStoreChange('widgets', widgetId())
   }
 
   async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
@@ -162,6 +166,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function restore(versionId: string): Promise<void> {
     await setActiveVersion(widgetId(), versionId)
     await refresh()
+    broadcastStoreChange('widgets', widgetId())
   }
 
   async function saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
@@ -172,6 +177,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       parentId: record.value?.activeVersionId ?? undefined
     })
     await refresh()
+    broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
   }
 
@@ -181,6 +187,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
     await updateVersionCode(widgetId(), versionId, codeDraft)
     await refresh()
+    broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
   }
 
