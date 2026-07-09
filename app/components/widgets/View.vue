@@ -7,6 +7,7 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
+import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
 // version-history / logs editor. Extracted from WidgetBox so it can be hosted in
@@ -141,6 +142,23 @@ watch(
     void refreshLibraryAndPreview()
   }
 )
+
+// Another browser tab changed THIS widget's code (generate / restore / save) →
+// reload the running code so its mounted runtime re-renders. Unlike the revision
+// watcher above this only reloads: the originating tab already snapshotted the
+// library + preview and broadcast that separately, and we don't yank this tab's
+// view mode out from under the user. The handler reads props.widget.id lazily so
+// a reused instance (id-swap) keeps filtering on its current widget.
+let unbindCrossTab: (() => void) | null = null
+onMounted(() => {
+  unbindCrossTab = onStoreChange('widgets', (id) => {
+    if (id === props.widget.id) void loadCode()
+  })
+})
+onBeforeUnmount(() => {
+  unbindCrossTab?.()
+  unbindCrossTab = null
+})
 
 // Keyboard shortcut actions dispatched by useAppShortcuts (one handler per id).
 const { registerHandler, unregisterHandler } = useWidgetFocus()
