@@ -15,6 +15,7 @@ import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
+const { show: showReportBugModal } = useReportBugModal()
 
 const props = defineProps<{
   widget: Widget
@@ -332,7 +333,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   // Copilot send stays available — it doesn't mutate the widget.
   if (isLocked.value) {
     if (lockMenuItem.value) main.unshift(lockMenuItem.value)
-    return [main, zoomGroup.value, copilotGroup.value, postGroup.value]
+    return [
+      main,
+      zoomGroup.value,
+      copilotGroup.value,
+      postGroup.value,
+      [
+        {
+          label: t('common.reportBug'),
+          icon: 'i-lucide-bug',
+          onSelect: () => showReportBugModal()
+        }
+      ]
+    ]
   }
 
   main.unshift({
@@ -356,6 +369,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     copilotGroup.value,
     postGroup.value,
     [
+      {
+        label: t('common.reportBug'),
+        icon: 'i-lucide-bug',
+        onSelect: () => showReportBugModal()
+      },
       {
         label: t('widget.removeWidget'),
         icon: 'i-lucide-x',
@@ -518,7 +536,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @click.stop
     />
 
-    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
 
     <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
          widget iframe keeps pointer events flowing to `window`, so the move never
