@@ -8,7 +8,7 @@ import { countryFlagEmoji } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
 import type { CommunityFeedItem, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
-import { artifactVersionCount, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 
 const props = defineProps<{ post: CommunityFeedItem; viewerId: string | null }>()
 const emit = defineEmits<{
@@ -37,12 +37,21 @@ const widgetVersionCount = computed(() =>
 )
 const installCount = computed(() => props.post.install_count ?? 0)
 
-/** Record the install (counter bump) and resolve the sanitized artifact to import;
- *  falls back to the already-loaded feed artifact if the RPC is unavailable. */
+/** Record the install (counter bump) and resolve the sanitized artifact to import.
+ *  The feed already carries the same sanitized (active-only) artifact, so a down
+ *  counter RPC never blocks the import — we just fall back to what's on screen. */
 async function importArtifact(): Promise<WidgetArtifact | null> {
-  const { data, error } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
-  if (!error) props.post.install_count = installCount.value + 1
-  return parseWidgetArtifact(data) ?? props.post.artifact
+  try {
+    const { data, error } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
+    if (!error) {
+      props.post.install_count = installCount.value + 1
+      const parsed = parseWidgetArtifact(data)
+      if (parsed) return parsed
+    }
+  } catch {
+    // Counter RPC unavailable — import the artifact already loaded in the feed.
+  }
+  return props.post.artifact
 }
 
 async function addToLibrary() {
@@ -51,7 +60,7 @@ async function addToLibrary() {
   try {
     const art = await importArtifact()
     if (!art) throw new Error('no artifact')
-    await saveToLibrary({ title: art.title, versions: art.versions, activeVersionId: art.activeVersionId })
+    await saveToLibrary(libraryInputFromArtifact(art))
     added.value = true
     notify({ level: 'success', title: t('community.artifact.added') })
   } catch {
@@ -67,11 +76,7 @@ async function addToCanvas() {
   try {
     const art = await importArtifact()
     if (!art) throw new Error('no artifact')
-    await deployWidgetArtifact({
-      title: art.title,
-      versions: art.versions,
-      activeVersionId: art.activeVersionId
-    })
+    await deployWidgetArtifact(libraryInputFromArtifact(art))
     notify({ level: 'success', title: t('community.artifact.deployed') })
   } catch {
     notify({ level: 'error', title: t('community.artifact.deployFailed') })

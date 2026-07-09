@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   artifactVersionCount,
+  libraryInputFromArtifact,
   parseWidgetArtifact,
   resolveActiveWidgetCode
 } from '~/utils/community/widgetArtifact'
@@ -55,5 +56,26 @@ describe('widgetArtifact', () => {
     const parsed = parseWidgetArtifact(sanitized)
     expect(parsed?.versions).toHaveLength(1)
     expect(parsed?.versions.every((v) => v.prompt === '')).toBe(true)
+  })
+
+  // libraryInputFromArtifact is what both "Add to library" and "Add to canvas"
+  // feed into saveToLibrary / deployWidgetArtifact — the import contract.
+  it('libraryInputFromArtifact keeps only the runnable fields', () => {
+    const input = libraryInputFromArtifact(sanitized)
+    expect(input).toEqual({
+      title: 'Bitcoin Price',
+      activeVersionId: 'v2',
+      versions: sanitized.versions
+    })
+    // Feed-only fields never travel into the local library / canvas copy.
+    expect(input).not.toHaveProperty('versionCount')
+    expect(input).not.toHaveProperty('kind')
+  })
+
+  it('libraryInputFromArtifact imports active-only code with prompts stripped', () => {
+    const input = libraryInputFromArtifact(sanitized)
+    expect(input.versions).toHaveLength(1)
+    expect(input.versions[0]!.id).toBe('v2')
+    expect(input.versions.every((v) => v.prompt === '')).toBe(true)
   })
 })

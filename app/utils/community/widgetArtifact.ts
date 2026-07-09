@@ -21,6 +21,22 @@ export function resolveActiveWidgetCode(artifact: WidgetArtifact): string | null
   return code || null
 }
 
+/** Reduce a (sanitized) widget artifact to the input that saveToLibrary /
+ *  deployWidgetArtifact expect: the runnable versions + active pointer only, with
+ *  the feed-only `versionCount`/`kind` fields dropped. Shared by "Add to library"
+ *  and "Add to canvas" so both import exactly the same shape. */
+export function libraryInputFromArtifact(artifact: WidgetArtifact): {
+  title: string
+  versions: WidgetVersion[]
+  activeVersionId: string | null
+} {
+  return {
+    title: artifact.title,
+    versions: artifact.versions,
+    activeVersionId: artifact.activeVersionId
+  }
+}
+
 /** Parse a widget artifact jsonb payload (feed or import RPC). */
 export function parseWidgetArtifact(value: unknown): WidgetArtifact | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
