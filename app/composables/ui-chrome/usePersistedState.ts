@@ -60,3 +60,27 @@ export function usePersistedStringState<T extends string>(
   })
   return state
 }
+
+/** Re-read a boolean pref from localStorage (after importBundle on account switch). */
+export function reloadPersistedBooleanState(key: string, defaultValue = false) {
+  const state = useState<boolean>(key, () => defaultValue)
+  if (!import.meta.client) return
+  try {
+    const saved = localStorage.getItem(key)
+    state.value = saved != null ? saved === 'true' : defaultValue
+  } catch {
+    state.value = defaultValue
+  }
+}
+
+/** Re-read a nullable string pref from localStorage (after importBundle on account switch). */
+export function reloadPersistedNullableStringState(key: string) {
+  const state = useState<string | null>(key, () => null)
+  if (!import.meta.client) return
+  try {
+    const saved = localStorage.getItem(key)
+    state.value = saved ? saved : null
+  } catch {
+    state.value = null
+  }
+}

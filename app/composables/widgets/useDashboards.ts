@@ -18,6 +18,8 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
+import { notifyLocalChange } from '~/utils/persistence/crossTab'
+import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 
@@ -315,6 +317,19 @@ export function normalize(state: PersistedState): PersistedState {
   return state
 }
 
+/** Read the workspace blob from localStorage (used after importBundle on account switch). */
+export function readWorkspacesFromStorage(): PersistedState {
+  return load()
+}
+
+/** Cancel a pending debounced persist so a storage swap isn't overwritten. */
+export function cancelWorkspacesPersist(): void {
+  if (_persistTimer) {
+    clearTimeout(_persistTimer)
+    _persistTimer = null
+  }
+}
+
 function load(): PersistedState {
   if (import.meta.client) {
     // Preferred: the workspace-shaped payload.
@@ -420,6 +435,9 @@ export function useDashboards() {
         _persistTimer = null
       }
       safeLocalSet(STORAGE_KEY, JSON.stringify(persisted.value))
+      // Other tabs adopt this via the `storage` event below; also nudge the realtime
+      // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
+      notifyLocalChange()
     }
     watch(
       persisted,
@@ -442,6 +460,9 @@ export function useDashboards() {
     // clobbered; the adopted state invalidates the local undo history.
     window.addEventListener('storage', (e) => {
       if (e.key !== STORAGE_KEY || e.newValue == null || isGesturing()) return
+      // Live cross-tab layout adoption is a Realtime-sync feature; skip while it's off
+      // (the tab still keeps its own edits, just doesn't auto-adopt another tab's).
+      if (!realtimeSyncEnabled()) return
       try {
         const incoming = normalize(JSON.parse(e.newValue))
         if (JSON.stringify(incoming) === JSON.stringify(persisted.value)) return
@@ -491,6 +512,15 @@ export function useDashboards() {
       activeWorkspaceId.value = id
       resetUndo()
     }
+  }
+
+  /** Re-read layout state from storage after an account switch (no page reload). */
+  function reloadFromStorage() {
+    cancelWorkspacesPersist()
+    persisted.value = readWorkspacesFromStorage()
+    resetUndo()
+    canvasSize.value = { w: 0, h: 0 }
+    highlightWidgetId.value = null
   }
 
   function addWorkspace() {
@@ -1132,6 +1162,7 @@ export function useDashboards() {
     deployWidgetArtifact,
     deployFromWidget,
     highlightWidgetId,
+    reloadFromStorage,
     focusWidget,
     snapshot,
     beginGesture,

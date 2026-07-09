@@ -70,6 +70,11 @@ let controller: AbortController | null = null
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 let hydrated = false
 
+/** Allow Copilot history to reload after an account switch. */
+export function resetCopilotHydration(): void {
+  hydrated = false
+}
+
 /** Turn a widget/group title into a safe file base name. */
 function slug(title: string | undefined, fallback: string): string {
   const base = (title ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
@@ -564,6 +569,19 @@ export function useCopilot() {
     }
   }
 
+  /** Re-read Copilot prefs + history after an account switch. */
+  async function reloadFromStorage(): Promise<void> {
+    if (!import.meta.client) return
+    messages.value = []
+    status.value = 'ready'
+    pending.value = []
+    conversations.value = []
+    const savedActive = localStorage.getItem('nexow-copilot-active')
+    activeId.value = savedActive || null
+    hydrated = false
+    await hydrate()
+  }
+
   return {
     messages,
     status,
@@ -589,6 +607,7 @@ export function useCopilot() {
     stageImage,
     sendWidgetImage,
     sendWidgetData,
-    hasKey
+    hasKey,
+    reloadFromStorage
   }
 }

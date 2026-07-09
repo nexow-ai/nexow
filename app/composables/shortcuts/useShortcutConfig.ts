@@ -123,7 +123,17 @@ export function useShortcutConfig() {
     return comboToKbds(getCombo(id))
   }
 
-  return { overrides, recording, getCombo, setCombo, resetOne, resetAll, isCustomized, comboToKbds, kbdsFor }
+  function reloadFromStorage() {
+    if (!import.meta.client) return
+    try {
+      const saved = localStorage.getItem('nexow-shortcut-overrides')
+      overrides.value = saved ? (JSON.parse(saved) as Record<string, string>) : {}
+    } catch {
+      overrides.value = {}
+    }
+  }
+
+  return { overrides, recording, getCombo, setCombo, resetOne, resetAll, isCustomized, comboToKbds, kbdsFor, reloadFromStorage }
 }
 
 // ---- Event ↔ combo conversion (client-only) ----

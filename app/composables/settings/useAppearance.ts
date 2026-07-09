@@ -662,12 +662,43 @@ export function useAppearance() {
     if (editingThemeId.value === id) editingThemeId.value = null
   }
 
+  /** Re-read appearance prefs from localStorage after an account switch. */
+  function reloadPrefsFromStorage() {
+    if (!import.meta.client) return
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) prefs.value = sanitizePrefs(migratePrefs(JSON.parse(saved)))
+      else prefs.value = defaultAppearance()
+    } catch (err) {
+      console.warn('[nexow] saved appearance was unreadable; using defaults', err)
+      prefs.value = defaultAppearance()
+    }
+    try {
+      const arr = JSON.parse(localStorage.getItem(THEMES_KEY) ?? 'null')
+      if (Array.isArray(arr)) {
+        userThemes.value = arr
+          .filter(t => t && typeof t.id === 'string' && typeof t.name === 'string')
+          .map(t => ({ id: t.id, name: t.name, prefs: sanitizePrefs(t.prefs) }))
+      } else {
+        userThemes.value = []
+      }
+    } catch {
+      userThemes.value = []
+    }
+    if (prefs.value.activePreset && userThemes.value.some(t => t.id === prefs.value.activePreset)) {
+      editingThemeId.value = prefs.value.activePreset
+    } else {
+      editingThemeId.value = null
+    }
+  }
+
   return {
     prefs, activeKey, activeTheme,
     setMode, toggleMode, touched,
     resetSection, resetAll, isDefault,
     userThemes, editingThemeId, editingTheme, isEditingDirty,
     applyUserTheme, addUserTheme, updateUserTheme, renameUserTheme,
-    duplicateUserTheme, revertActiveTheme, deleteUserTheme
+    duplicateUserTheme, revertActiveTheme, deleteUserTheme,
+    reloadPrefsFromStorage
   }
 }
