@@ -9,6 +9,7 @@ const auth = useAuth()
 const {
   accounts,
   activeId,
+  busy,
   switchTo,
   beginAddAccount,
   removeAccount,
@@ -17,7 +18,6 @@ const {
 
 const removeOpen = ref(false)
 const removeTarget = ref<string | null>(null)
-const busy = ref(false)
 
 const currentId = computed(() => auth.userId.value ?? activeId.value)
 
@@ -32,22 +32,12 @@ function isActive(userId: string): boolean {
 
 async function onSwitch(userId: string) {
   if (isActive(userId) || busy.value) return
-  busy.value = true
-  try {
-    await switchTo(userId)
-  } finally {
-    busy.value = false
-  }
+  await switchTo(userId)
 }
 
 async function onAdd() {
   if (busy.value) return
-  busy.value = true
-  try {
-    await beginAddAccount()
-  } finally {
-    busy.value = false
-  }
+  await beginAddAccount()
 }
 
 function requestRemove(userId: string) {
@@ -58,7 +48,6 @@ function requestRemove(userId: string) {
 async function confirmRemove() {
   const id = removeTarget.value
   if (!id || busy.value) return
-  busy.value = true
   try {
     await removeAccount(id)
     removeOpen.value = false
@@ -70,8 +59,6 @@ async function confirmRemove() {
       title: t('account.switcher.removeFailed'),
       description: e instanceof Error ? e.message : String(e)
     })
-  } finally {
-    busy.value = false
   }
 }
 
