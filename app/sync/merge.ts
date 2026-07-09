@@ -108,7 +108,7 @@ export function autoChoice(state: DomainState): DomainChoice {
 /** Auto per-item choices for one collection (caller overrides conflicts from the UI). */
 export function defaultItemChoices(states: Record<string, DomainState>): Record<string, DomainChoice> {
   const out: Record<string, DomainChoice> = {}
-  for (const id of Object.keys(states)) out[id] = autoChoice(states[id])
+  for (const [id, state] of Object.entries(states)) out[id] = autoChoice(state)
   return out
 }
 

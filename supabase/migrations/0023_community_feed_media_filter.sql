@@ -1,6 +1,7 @@
 -- Community feed: optional media-type filter (image / video) alongside p_kind.
 
 drop function if exists public.community_feed(text, timestamptz, integer, text);
+drop function if exists public.community_feed(text, timestamptz, integer, text, text);
 
 create function public.community_feed(
   p_mode       text default 'discover',

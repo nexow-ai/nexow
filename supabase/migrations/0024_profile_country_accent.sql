@@ -4,11 +4,19 @@ alter table public.profiles
   add column if not exists country_code text,
   add column if not exists accent_color text;
 
-alter table public.profiles
-  add constraint country_code_format
-    check (country_code is null or country_code ~ '^[A-Z]{2}$'),
-  add constraint accent_color_format
-    check (accent_color is null or accent_color ~ '^#[0-9a-fA-F]{6}$');
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'country_code_format') then
+    alter table public.profiles
+      add constraint country_code_format
+        check (country_code is null or country_code ~ '^[A-Z]{2}$');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'accent_color_format') then
+    alter table public.profiles
+      add constraint accent_color_format
+        check (accent_color is null or accent_color ~ '^#[0-9a-fA-F]{6}$');
+  end if;
+end $$;
 
 -- Rebuild community_feed to expose author country + accent on each post.
 drop function if exists public.community_feed(text, timestamptz, integer, text, text);
