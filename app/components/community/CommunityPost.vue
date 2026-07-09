@@ -6,7 +6,7 @@ import { notify } from '~/utils/notify'
 import { saveToLibrary } from '~/widgets/db'
 import { countryFlagEmoji } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
-import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
+import type { CommunityFeedItem, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 import { artifactVersionCount, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 
@@ -21,26 +21,36 @@ const { t } = useI18n()
 // Comment thread expands inline; loading it is public, so no auth gate to open.
 const showComments = ref(false)
 
-// Marketplace artifact: import the attached widget into this device's library.
-// Local IndexedDB write — no auth needed. The feed carries a sanitized artifact
-// (active code only); fetch the full history on import.
+// Marketplace artifact: import the attached widget to this device's library or
+// straight onto the canvas. Local writes — no auth needed. The feed carries a
+// sanitized artifact (active version's code only, no prompts/history); importing
+// through community_widget_import re-fetches that same sanitized payload and bumps
+// the post's install counter server-side.
 const supabase = useSupabaseClient<Database>()
+const { deployWidgetArtifact } = useDashboards()
 const adding = ref(false)
 const added = ref(false)
+const deploying = ref(false)
 
 const widgetVersionCount = computed(() =>
   props.post.artifact ? artifactVersionCount(props.post.artifact) : 0
 )
+const installCount = computed(() => props.post.install_count ?? 0)
 
-async function addArtifact() {
-  const preview = props.post.artifact
-  if (!preview || added.value || adding.value) return
+/** Record the install (counter bump) and resolve the sanitized artifact to import;
+ *  falls back to the already-loaded feed artifact if the RPC is unavailable. */
+async function importArtifact(): Promise<WidgetArtifact | null> {
+  const { data, error } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
+  if (!error) props.post.install_count = installCount.value + 1
+  return parseWidgetArtifact(data) ?? props.post.artifact
+}
+
+async function addToLibrary() {
+  if (!props.post.artifact || added.value || adding.value) return
   adding.value = true
   try {
-    let art = preview
-    const { data: full } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
-    const parsed = parseWidgetArtifact(full)
-    if (parsed) art = parsed
+    const art = await importArtifact()
+    if (!art) throw new Error('no artifact')
     await saveToLibrary({ title: art.title, versions: art.versions, activeVersionId: art.activeVersionId })
     added.value = true
     notify({ level: 'success', title: t('community.artifact.added') })
@@ -48,6 +58,25 @@ async function addArtifact() {
     notify({ level: 'error', title: t('community.artifact.addFailed') })
   } finally {
     adding.value = false
+  }
+}
+
+async function addToCanvas() {
+  if (!props.post.artifact || deploying.value) return
+  deploying.value = true
+  try {
+    const art = await importArtifact()
+    if (!art) throw new Error('no artifact')
+    await deployWidgetArtifact({
+      title: art.title,
+      versions: art.versions,
+      activeVersionId: art.activeVersionId
+    })
+    notify({ level: 'success', title: t('community.artifact.deployed') })
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.deployFailed') })
+  } finally {
+    deploying.value = false
   }
 }
 
@@ -247,19 +276,31 @@ function relativeTime(value: string): string {
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted">{{ post.artifact.title }}</p>
           <p class="text-[11px] text-dimmed">
-            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}
+            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template>
           </p>
         </div>
-        <UButton
-          :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
-          :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
-          :color="added ? 'neutral' : 'primary'"
-          :variant="added ? 'subtle' : 'soft'"
-          size="3xs"
-          :loading="adding"
-          :disabled="added"
-          @click="addArtifact"
-        />
+        <div class="flex shrink-0 items-center gap-1">
+          <UButton
+            icon="i-lucide-layout-dashboard"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="deploying"
+            :aria-label="t('community.artifact.addToCanvas')"
+            :title="t('community.artifact.addToCanvas')"
+            @click="addToCanvas"
+          />
+          <UButton
+            :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
+            :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+            :color="added ? 'neutral' : 'primary'"
+            :variant="added ? 'subtle' : 'soft'"
+            size="3xs"
+            :loading="adding"
+            :disabled="added"
+            @click="addToLibrary"
+          />
+        </div>
       </div>
       <CommunityWidgetPreview
         :post-id="post.id"

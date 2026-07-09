@@ -903,6 +903,7 @@ export interface Database {
           updated_at: string
           like_count: number
           comment_count: number
+          install_count: number
           author_username: string | null
           author_display_name: string | null
           author_avatar_url: string | null

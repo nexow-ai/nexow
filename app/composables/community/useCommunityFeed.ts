@@ -155,11 +155,12 @@ export function useCommunityFeed() {
             if (id) items.value = items.value.filter((it) => it.id !== id)
             return
           }
-          const row = payload.new as { id: string; like_count?: number; comment_count?: number; body?: string | null; updated_at?: string }
+          const row = payload.new as { id: string; like_count?: number; comment_count?: number; install_count?: number; body?: string | null; updated_at?: string }
           const existing = items.value.find((it) => it.id === row.id)
           if (existing) {
             if (typeof row.like_count === 'number') existing.like_count = row.like_count
             if (typeof row.comment_count === 'number') existing.comment_count = row.comment_count
+            if (typeof row.install_count === 'number') existing.install_count = row.install_count
             if (row.body !== undefined) existing.body = row.body
             if (row.updated_at) existing.updated_at = row.updated_at
           } else if (payload.eventType === 'INSERT') {

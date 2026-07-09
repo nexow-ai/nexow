@@ -653,6 +653,18 @@ export function useDashboards() {
     await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id)
   }
 
+  /**
+   * Deploy a shared community-marketplace widget artifact straight onto the canvas
+   * as a fresh copy. No thumbnail source (the code came from another user, not the
+   * local library), so its panel row re-captures a preview on first codegen.
+   */
+  async function deployWidgetArtifact(
+    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null },
+    at?: { x: number; y: number }
+  ) {
+    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at)
+  }
+
   /** Deploy a copy of an already-open widget (dragged from the panel). */
   async function deployFromWidget(widgetId: string, at?: { x: number; y: number }) {
     const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
@@ -1117,6 +1129,7 @@ export function useDashboards() {
     removeGroup,
     deployGroup,
     deployFromLibrary,
+    deployWidgetArtifact,
     deployFromWidget,
     highlightWidgetId,
     focusWidget,
