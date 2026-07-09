@@ -164,7 +164,11 @@
       "kindLink": "Link",
       "kindTitle": "Título",
       "kindBot": "Bot",
-      "kindAgent": "Agente"
+      "kindAgent": "Agente",
+      "creditsTitle": "Créditos de IA",
+      "creditsAvailable": "disponibles",
+      "creditsReserved": "{n} reservados",
+      "creditsPlan": "Plan"
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",

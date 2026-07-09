@@ -8,10 +8,18 @@
 // sign-up when signed out and surfaces a "coming soon" notice when signed in.
 import { PLANS, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
 import { notify } from '~/utils/notify'
+import { useCredits } from '~/composables/account/useCredits'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const credits = useCredits()
+
+// Load the current plan/balance when the tab mounts (no-op / defaults when signed out).
+onMounted(() => { void credits.load() })
+
+// Which plan's checkout is redirecting right now (disables that card's CTA).
+const busy = ref<PlanKey | null>(null)
 
 const billing = ref<'monthly' | 'yearly'>('yearly')
 const billingItems = computed(() => [
@@ -38,9 +46,9 @@ function priceOf(p: PlanMeta): PriceView {
 // meta + resolved price in one pass; recomputes on billing/locale change.
 const cards = computed(() => PLANS.map(p => ({ meta: p, price: priceOf(p) })))
 
-// Until billing is wired, everyone is on Free.
-const currentPlanKey = computed<PlanKey>(() => 'free')
-const currentPlanMeta = computed(() => PLANS.find(p => p.key === currentPlanKey.value)!)
+// The live plan from the credit account (defaults to 'free' when signed out / unloaded).
+const currentPlanKey = computed<PlanKey>(() => (credits.plan.value as PlanKey) || 'free')
+const currentPlanMeta = computed(() => PLANS.find(p => p.key === currentPlanKey.value) ?? PLANS[0]!)
 
 const isCurrent = (p: PlanMeta) => p.key === currentPlanKey.value && auth.isAuthenticated.value
 
@@ -67,8 +75,8 @@ function ctaStyle(p: PlanMeta): Record<string, string> {
   return ctaColor(p) === 'primary' ? { '--ui-primary': p.accent } : {}
 }
 
-function onCta(p: PlanMeta): void {
-  if (isCurrent(p)) return
+async function onCta(p: PlanMeta): Promise<void> {
+  if (isCurrent(p) || busy.value) return
   if (p.cta === 'contact') {
     if (import.meta.client) window.location.href = PARTNER_CONTACT
     return
@@ -77,8 +85,30 @@ function onCta(p: PlanMeta): void {
     openAuth('email')
     return
   }
-  // Signed in + paid tier: billing isn't live yet.
-  notify({ level: 'info', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+  // Signed in + paid tier → start Stripe Checkout and redirect to it.
+  busy.value = p.key
+  try {
+    const { url } = await $fetch<{ url: string | null }>('/api/billing/checkout', {
+      method: 'POST',
+      body: { plan: p.key, interval: billing.value }
+    })
+    if (url && import.meta.client) {
+      window.location.href = url
+      return // navigating away; keep the button disabled through the redirect
+    }
+    throw new Error('no checkout url')
+  } catch (err) {
+    const status = (err as { statusCode?: number; status?: number })?.statusCode
+      ?? (err as { response?: { status?: number } })?.response?.status
+    if (status === 503) {
+      // Billing backend isn't configured on this deploy — keep the friendly nudge.
+      notify({ level: 'info', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+    } else {
+      notify({ level: 'error', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+    }
+  } finally {
+    busy.value = null
+  }
 }
 </script>
 
@@ -200,7 +230,8 @@ function onCta(p: PlanMeta): void {
           :icon="ctaIcon(c.meta)"
           :color="ctaColor(c.meta)"
           :variant="ctaVariant(c.meta)"
-          :disabled="isCurrent(c.meta)"
+          :disabled="isCurrent(c.meta) || (!!busy && busy !== c.meta.key)"
+          :loading="busy === c.meta.key"
           :style="ctaStyle(c.meta)"
           size="sm"
           block

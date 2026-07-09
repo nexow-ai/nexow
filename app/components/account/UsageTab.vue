@@ -6,10 +6,12 @@
 import type { UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/codegen/usage'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { useCredits } from '~/composables/account/useCredits'
 
 const { t } = useI18n()
 const { events, loaded, load } = useUsage()
-onMounted(() => { void load() })
+const credits = useCredits()
+onMounted(() => { void load(); void credits.load() })
 
 // Feature areas. Each rolls up one or more accounting `kind`s; Copilot and
 // Community have no kinds recorded yet, so they render as empty scaffolds until
@@ -51,7 +53,8 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   link: 'i-lucide-link',
   title: 'i-lucide-type',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-orbit'
+  agent: 'i-lucide-orbit',
+  copilot: COPILOT_ICON
 }
 
 const KIND_LABEL: Record<UsageEvent['kind'], string> = {
@@ -59,7 +62,8 @@ const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   link: 'account.usage.kindLink',
   title: 'account.usage.kindTitle',
   bot: 'account.usage.kindBot',
-  agent: 'account.usage.kindAgent'
+  agent: 'account.usage.kindAgent',
+  copilot: 'account.usage.areaCopilot'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {
@@ -79,6 +83,31 @@ function shortTime(ts: number): string {
 <template>
   <!-- The panel body (AccountPanel) owns scrolling; this tab is plain flow content. -->
   <div class="flex flex-col gap-2">
+    <!-- Live credit balance (platform mode). Hidden until loaded so anonymous /
+         BYOK users, who never spend credits, don't see a scary 0. -->
+    <div v-if="credits.loaded.value" class="credits-card rounded-md border border-default p-2">
+      <div class="flex items-center gap-2">
+        <span class="credits-ico flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <UIcon name="i-lucide-coins" class="size-4" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline gap-1.5">
+            <span class="text-lg font-bold leading-none text-highlighted">{{ formatTokens(credits.available.value) }}</span>
+            <span class="text-[11px] text-muted">{{ $t('account.usage.creditsAvailable') }}</span>
+          </div>
+          <div class="mt-0.5 text-[10px] text-dimmed">
+            {{ $t('account.usage.creditsTitle') }}
+            <template v-if="credits.held.value > 0">
+              · {{ $t('account.usage.creditsReserved', { n: formatTokens(credits.held.value) }) }}
+            </template>
+          </div>
+        </div>
+        <span class="credits-plan shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+          {{ $t(`account.plans.items.${credits.plan.value}.name`) }}
+        </span>
+      </div>
+    </div>
+
     <!-- Sub-tabs: split the accounting history by feature area. -->
     <UiSegmentedControl
       :model-value="area"
@@ -143,3 +172,21 @@ function shortTime(ts: number): string {
     </div>
   </div>
 </template>
+
+<style scoped>
+.credits-card {
+  background:
+    linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 6%, transparent), transparent 70%),
+    color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+.credits-ico {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 26%, transparent);
+}
+.credits-plan {
+  color: var(--ui-text-muted);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-border) 90%, transparent);
+}
+</style>
