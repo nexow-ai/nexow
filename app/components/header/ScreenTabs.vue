@@ -29,11 +29,15 @@ const visibleDashboards = computed(() => {
   // While the layout is frozen by an interaction lock, a just-added screen can be
   // in neither set — show it in the strip rather than nowhere, until the plan
   // reflows on unlock (which guarantees the active tab visible).
-  return dashboards.value.filter(d => visible.has(d.id) || !known.has(d.id))
+  // Pin the tab being renamed so its popover anchor stays in the strip even if
+  // a reflow (e.g. resize while the menu was open) pushed it into overflow.
+  return dashboards.value.filter(
+    d => visible.has(d.id) || !known.has(d.id) || d.id === editingId.value
+  )
 })
 const overflowDashboards = computed(() => {
   const set = new Set(tabLayout.value.overflowIds)
-  return dashboards.value.filter(d => set.has(d.id))
+  return dashboards.value.filter(d => set.has(d.id) && d.id !== editingId.value)
 })
 
 // Drag-to-reorder screen tabs. Reordering happens live as the dragged tab
@@ -62,10 +66,31 @@ function onDragEnd() {
   unlock()
 }
 
-// A rename freezes the layout too (fixed-width input, but the swap from label to
-// input can still change the row), released on commit/cancel.
-function onEditing(editing: boolean) {
-  editing ? lock() : unlock()
+// ---- Inline rename popover (context menu → Rename, like the workspace rail) --
+const editingId = ref<string | null>(null)
+const editName = ref('')
+
+function openEditor(d: Dashboard) {
+  if (d.locked) return
+  setActive(d.id)
+  closeTabMenu()
+  editingId.value = d.id
+  editName.value = d.name
+  lock()
+}
+
+function commitEdit() {
+  const id = editingId.value
+  if (!id) return
+  const name = editName.value.trim()
+  if (name) renameDashboard(id, name)
+  cancelEdit()
+}
+
+function cancelEdit() {
+  editingId.value = null
+  editName.value = ''
+  unlock()
 }
 
 // Closing a screen is destructive, so confirm first — unless it's already empty,
@@ -93,6 +118,12 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
       }
     ],
     [
+      {
+        label: t('screens.rename'),
+        icon: 'i-lucide-pencil',
+        disabled: d.locked,
+        onSelect: () => openEditor(d)
+      },
       {
         label: t('screens.remove', { name: d.name }),
         icon: 'i-lucide-trash-2',
@@ -170,40 +201,89 @@ onMounted(() => {
 // Re-measure when a screen is added/removed or renamed (deep watch catches names).
 watch(dashboards, () => nextTick(measureTabs), { deep: true })
 
-onBeforeUnmount(() => { if (overflowOpen.value) unlock() })
+onBeforeUnmount(() => {
+  if (overflowOpen.value) unlock()
+  if (editingId.value) unlock()
+})
 </script>
 
 <template>
   <nav ref="navEl" class="relative flex min-w-0 flex-1 items-center gap-1 overflow-hidden transition-[opacity] duration-200 ease-out">
-    <div
-      v-for="d in visibleDashboards"
-      :key="d.id"
-      draggable="true"
-      class="flex h-7 min-w-0 shrink items-center rounded-lg border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
-      :class="[
-        d.id === activeId
-          ? 'border-primary/50 bg-primary/10 text-highlighted'
-          : 'border-transparent text-muted hover:bg-elevated hover:text-default',
-        draggingId === d.id ? 'opacity-50' : '',
-        'cursor-grab active:cursor-grabbing'
-      ]"
-      @contextmenu.prevent.stop="onTabContextMenu($event, d)"
-      @dragstart="onDragStart(d.id, $event)"
-      @dragenter.prevent="onDragEnter(d.id)"
-      @dragover.prevent
-      @dragend="onDragEnd"
-    >
-      <div class="min-w-0 cursor-pointer" @click="setActive(d.id)">
-        <UiEditableLabel
-          :model-value="d.name"
-          :editable="!d.locked"
-          label-class="block truncate text-xs font-medium text-highlighted"
-          input-class="w-24 bg-transparent text-xs outline-none"
-          @update:model-value="renameDashboard(d.id, $event)"
-          @update:editing="onEditing"
-        />
+    <template v-for="d in visibleDashboards" :key="d.id">
+      <UPopover
+        v-if="editingId === d.id"
+        :open="true"
+        :content="{ side: 'bottom', align: 'start' }"
+        @update:open="(v: boolean) => { if (!v) cancelEdit() }"
+      >
+        <div
+          class="flex h-7 min-w-0 shrink cursor-default items-center rounded-lg border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
+          :class="[
+            d.id === activeId
+              ? 'border-primary/50 bg-primary/10 text-highlighted'
+              : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+            draggingId === d.id ? 'opacity-50' : ''
+          ]"
+        >
+          <div class="min-w-0 cursor-pointer" @click="setActive(d.id)">
+            <span class="block truncate text-xs font-medium text-highlighted">{{ d.name }}</span>
+          </div>
+        </div>
+
+        <template #content>
+          <div class="flex items-center gap-1.5 p-1.5">
+            <span
+              class="flex h-7 shrink-0 items-center justify-center rounded-lg border border-default px-2 text-xs font-medium uppercase"
+              aria-hidden="true"
+            >
+              {{ editName.trim().charAt(0) || '?' }}
+            </span>
+            <UInput
+              v-model="editName"
+              autofocus
+              size="sm"
+              :placeholder="t('screens.namePlaceholder')"
+              @keydown.enter="commitEdit"
+              @keydown.escape="cancelEdit"
+            />
+            <UButton
+              icon="i-lucide-check"
+              color="primary"
+              size="sm"
+              square
+              :aria-label="t('screens.renameConfirm')"
+              @click="commitEdit"
+            />
+          </div>
+        </template>
+      </UPopover>
+
+      <div
+        v-else
+        draggable="true"
+        class="flex h-7 min-w-0 shrink items-center rounded-lg border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
+        :class="[
+          d.id === activeId
+            ? 'border-primary/50 bg-primary/10 text-highlighted'
+            : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+          draggingId === d.id ? 'opacity-50' : '',
+          'cursor-grab active:cursor-grabbing'
+        ]"
+        @contextmenu.prevent.stop="onTabContextMenu($event, d)"
+        @dragstart="onDragStart(d.id, $event)"
+        @dragenter.prevent="onDragEnter(d.id)"
+        @dragover.prevent
+        @dragend="onDragEnd"
+      >
+        <div
+          class="min-w-0 cursor-pointer"
+          @click="setActive(d.id)"
+          @dblclick.stop="!d.locked && openEditor(d)"
+        >
+          <span class="block truncate text-xs font-medium text-highlighted">{{ d.name }}</span>
+        </div>
       </div>
-    </div>
+    </template>
 
     <!-- "+N" overflow: the screens with no room, behind a popover. -->
     <UPopover
