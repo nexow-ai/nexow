@@ -22,6 +22,7 @@ const { t } = useI18n()
 // below feeds it each tab's natural width. lock()/unlock() freeze that decision
 // while a drag / rename / overflow popover is in flight so tabs don't reshuffle.
 const { tabLayout, reportChromeEls, reportTabWidths, lock, unlock } = useHeaderResponsive()
+const { reportEls: reportToolbarPositionEls, scheduleMeasure: scheduleToolbarMeasure } = useToolbarPosition()
 
 const visibleDashboards = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
@@ -184,6 +185,7 @@ function activateOverflow(d: Dashboard) {
 // hidden mirror renders every tab at its natural width so overflowed tabs (absent
 // from the live row) still have a known width.
 const navEl = ref<HTMLElement | null>(null)
+const contentEndEl = ref<HTMLElement | null>(null)
 const mirrorEl = ref<HTMLElement | null>(null)
 
 function measureTabs() {
@@ -195,10 +197,12 @@ function measureTabs() {
     if (id) map.set(id, Math.ceil(child.getBoundingClientRect().width))
   }
   reportTabWidths(map)
+  scheduleToolbarMeasure()
 }
 
 onMounted(() => {
   reportChromeEls({ tabsNav: navEl.value })
+  reportToolbarPositionEls({ tabsNav: navEl.value, contentEnd: contentEndEl.value })
   measureTabs()
   if (import.meta.client && 'fonts' in document) {
     document.fonts.ready.then(measureTabs).catch(() => {})
@@ -350,6 +354,9 @@ onBeforeUnmount(() => {
         @click="addDashboard()"
       />
     </UTooltip>
+
+    <!-- Sentinel for toolbar slack measurement (right edge of tab chrome). -->
+    <div ref="contentEndEl" class="h-0 w-0 shrink-0" aria-hidden="true" />
 
     <!-- Hidden mirror: every tab at natural width, measured to feed the fit. -->
     <div

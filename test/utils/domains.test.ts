@@ -40,6 +40,7 @@ describe('classifyLocalKey', () => {
       'nexow-locale',
       'nexow-shortcut-overrides',
       'nexow-toolbar-hidden',
+      'nexow-toolbar-offset',
       'nexow-panels-width',
       'nexow-ai-model',
       'nexow-workspace-rail-open',

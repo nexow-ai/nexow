@@ -29,6 +29,7 @@ const SETTINGS_KEYS = new Set([
   'nexow-locale',
   'nexow-shortcut-overrides',
   'nexow-toolbar-hidden',
+  'nexow-toolbar-offset',
   'nexow-header-autohide',
   'nexow-canvas-size'
 ])

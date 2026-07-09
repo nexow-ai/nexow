@@ -5,6 +5,7 @@
 import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
 import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
+import { reloadToolbarOffset } from '~/composables/ui-chrome/useToolbarPosition'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -89,6 +90,7 @@ export async function rehydrateWorkspace(): Promise<void> {
 
   reloadJsonState('nexow-panels-hidden')
   reloadJsonState('nexow-toolbar-hidden')
+  reloadToolbarOffset()
   reloadBooleanPref('nexow-header-autohide')
   reloadBooleanPref('nexow-workspace-rail-open', true)
   reloadBooleanPref('nexow-workspace-rail-autohide')
