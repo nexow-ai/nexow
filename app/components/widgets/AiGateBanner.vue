@@ -93,6 +93,7 @@ const keyModalOpen = ref(false)
         </div>
       </div>
     </div>
+    </div>
 
     <WidgetsAnthropicKeyModal v-model:open="keyModalOpen" />
   </div>
