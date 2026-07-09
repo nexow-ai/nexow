@@ -11,6 +11,12 @@ const PANEL_TOGGLES = new Set([
   'toggle-settings'
 ])
 
+// Chrome visibility shortcuts — always available, even when a panel is open.
+const CHROME_TOGGLES = new Set([
+  'toggle-header-autohide',
+  'toggle-workspace-autohide'
+])
+
 // Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
 // inside the iframe document, so parent keydown listeners never see them).
 const WIDGET_SHORTCUT_IDS = [
@@ -164,7 +170,7 @@ export function useAppShortcuts() {
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)
       if (combo && matchesEvent(combo, e)) {
-        if (panelOpen && !PANEL_TOGGLES.has(def.id)) return
+        if (panelOpen && !PANEL_TOGGLES.has(def.id) && !CHROME_TOGGLES.has(def.id)) return
         e.preventDefault()
         actions[def.id]?.()
         return
