@@ -6,6 +6,8 @@
 // the password-recovery deep link, and (d) register the active account in the
 // on-device multi-account registry (see useAccounts).
 
+import { ACCOUNT_SWITCH_TOAST_ID } from '~/composables/account/useAccounts'
+
 export default defineNuxtPlugin(() => {
   const client = useSupabaseClient()
   const user = useSupabaseUser()
@@ -14,6 +16,7 @@ export default defineNuxtPlugin(() => {
   const sync = useSync()
   const aiProvider = useAiProviderPrompt()
   const accounts = useAccounts()
+  const toast = useToast()
 
   // Capture the recovery marker before anything rewrites the URL.
   const wantsReset =
@@ -46,6 +49,7 @@ export default defineNuxtPlugin(() => {
         void loadProfile().then(async () => {
           const reloading = await accounts.onSignedIn(u, profile.value)
           accounts.clearSwitchNotice()
+          toast.remove(ACCOUNT_SWITCH_TOAST_ID)
 
           if (!wantsReset && profile.value && !profile.value.username) {
             openAuth('claim-username')

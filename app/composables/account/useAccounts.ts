@@ -117,13 +117,10 @@ function readSwitchPending(): string | null {
   return sessionStorage.getItem(ACCOUNT_SWITCH_NOTICE_KEY)
 }
 
-/** Dismiss the switching toast once profile/theme are ready. */
+/** Dismiss the switching notice once profile/theme are ready (storage only). */
 function clearSwitchNotice(): void {
   if (!import.meta.client) return
   sessionStorage.removeItem(ACCOUNT_SWITCH_NOTICE_KEY)
-  try {
-    useToast().remove(ACCOUNT_SWITCH_TOAST_ID)
-  } catch { /* pre-toaster boot */ }
 }
 
 // ---- sync-key capture / restore -------------------------------------------

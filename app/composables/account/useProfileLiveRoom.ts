@@ -215,7 +215,7 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
         if (status === 'SUBSCRIBED') trackPresence()
       })
 
-    cursorCleanupTimer = window.setInterval(() => {
+    cursorCleanupTimer = setInterval(() => {
       const cutoff = Date.now() - 8000
       const next = new Map(remoteCursors.value)
       let changed = false
@@ -286,7 +286,7 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
     if (!channel || !auth.userId.value) return
     pendingCursor = { x: clamp01(x), y: clamp01(y) }
     if (cursorTimer) return
-    cursorTimer = window.setTimeout(flushCursor, 40)
+    cursorTimer = setTimeout(flushCursor, 40)
   }
 
   onBeforeUnmount(stop)
