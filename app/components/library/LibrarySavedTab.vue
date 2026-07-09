@@ -5,6 +5,7 @@ import type { LibraryEntry } from '~/widgets/db'
 
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const { library, renameLibrary, removeFromLibrary } = useWidgetLibrary()
+const { thumbnailFor } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 
 // Confirm before permanently deleting saved library entries.
@@ -34,6 +35,7 @@ function createWidget() {
       :key="entry.id"
       :title="entry.title"
       :subtitle="$t('library.versionCount', { count: entry.versions.length }, entry.versions.length)"
+      :thumbnail="thumbnailFor(entry.id)"
       @rename="renameLibrary(entry.id, $event)"
       @dragstart="startDrag($event, 'library', entry.id, entry.title)"
       @dragend="endLibraryDrag"

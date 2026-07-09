@@ -41,6 +41,7 @@ const view = useWidgetView()
 const viewMode = computed(() => view.get(props.widget.id))
 
 const { saveWidgetToLibrary } = useWidgetLibrary()
+const thumbnails = useWidgetThumbnails()
 
 // The active generated code lives in IndexedDB (keyed by widget id).
 const code = useWidgetCode()
@@ -97,12 +98,29 @@ async function loadCode() {
   await hydrateFor(vid)
 }
 
-// After generating or restoring a version, show the result in UI mode. A real
-// code change (not a plain restore) is also snapshotted into the widget library.
+// After a real code change (generate or manual save — not a plain restore),
+// snapshot the widget into the library, then capture a rendered preview once the
+// new code paints and attach it to BOTH the live widget (on-canvas rows) and the
+// library entry (library rows). Guarded so the prompt-panel emit and the
+// revision watcher (which both fire for an AI generation) don't double-capture.
+let capturingPreview = false
+async function refreshLibraryAndPreview() {
+  if (capturingPreview) return
+  capturingPreview = true
+  try {
+    const entry = await saveWidgetToLibrary(props.widget.id, props.widget.title)
+    const thumb = await thumbnails.captureThumbnailFor(props.widget.id)
+    if (thumb && entry) await thumbnails.setThumbnail(entry.id, thumb)
+  } finally {
+    capturingPreview = false
+  }
+}
+
+// After generating or restoring a version, show the result in UI mode.
 async function onGenerated(opts?: { savedVersion?: boolean }) {
   await loadCode()
   view.set(props.widget.id, 'ui')
-  if (opts?.savedVersion) void saveWidgetToLibrary(props.widget.id, props.widget.title)
+  if (opts?.savedVersion) void refreshLibraryAndPreview()
 }
 
 onMounted(loadCode)
@@ -119,6 +137,8 @@ watch(
   async () => {
     await loadCode()
     view.set(props.widget.id, 'ui')
+    // A finished codegen: refresh the library snapshot + rendered preview.
+    void refreshLibraryAndPreview()
   }
 )
 

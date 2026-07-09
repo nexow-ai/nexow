@@ -6,6 +6,7 @@ const { libraryOpen, loadLibrary } = useWidgetLibrary()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
+const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n()
 
@@ -22,6 +23,7 @@ watch(libraryOpen, (v) => {
   if (v) {
     void loadLibrary()
     void loadGroupLibrary()
+    void loadThumbnails()
     void loadLinks()
   }
 })

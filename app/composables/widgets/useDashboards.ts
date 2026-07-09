@@ -402,6 +402,9 @@ export function useDashboards() {
   // consume restoreMissingRecords to recreate records a restored layout brings back.
   // `resetUndo`/`isGesturing` are used by setActiveWorkspace + the cross-tab listener.
   const { recycleAndArchive, restoreMissingRecords } = useRecycleBin()
+  // Carry a widget's rendered preview onto its fresh copies (deploy/drag) so the
+  // new on-canvas row shows the same image without waiting for a re-capture.
+  const { copyThumbnailTo } = useWidgetThumbnails()
   const { snapshot, beginGesture, endGesture, undo, redo, canUndo, canRedo, resetUndo, isGesturing } =
     useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
 
@@ -625,12 +628,21 @@ export function useDashboards() {
    * Place a fresh copy on the active screen. Writes the cloned record FIRST
    * (WidgetBox reads its code on mount), then drops it at `at` or the next slot.
    */
-  async function placeCopy(title: string, versions: WidgetVersion[], activeVersionId: string | null, at?: { x: number; y: number }) {
+  async function placeCopy(
+    title: string,
+    versions: WidgetVersion[],
+    activeVersionId: string | null,
+    at?: { x: number; y: number },
+    fromThumbId?: string
+  ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
     if (versions.length) await createWidgetRecord(newId, versions, activeVersionId)
+    // Clone the source's rendered preview onto the copy so its panel row shows an
+    // image right away (until its own next codegen re-captures one).
+    if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
     const b = bounds()
     const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
     d.widgets.push({ id: newId, title, ...geom })
@@ -638,7 +650,7 @@ export function useDashboards() {
 
   /** Deploy a saved library widget as a fresh, independent copy. */
   async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
-    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at)
+    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id)
   }
 
   /** Deploy a copy of an already-open widget (dragged from the panel). */
@@ -646,7 +658,7 @@ export function useDashboards() {
     const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
     if (!src) return
     const rec = await getWidgetRecord(widgetId)
-    await placeCopy(src.title, rec?.versions ?? [], rec?.activeVersionId ?? null, at)
+    await placeCopy(src.title, rec?.versions ?? [], rec?.activeVersionId ?? null, at, widgetId)
   }
 
   // Widget id currently highlighted from the side panel (hover, or a "locate"

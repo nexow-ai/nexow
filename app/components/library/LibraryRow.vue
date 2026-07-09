@@ -5,7 +5,7 @@
 // rename), an optional subtitle, and a slot for the row-specific trailing
 // actions (locate; or delete + add a copy).
 const props = withDefaults(
-  defineProps<{ title: string; subtitle?: string; draggable?: boolean }>(),
+  defineProps<{ title: string; subtitle?: string; draggable?: boolean; thumbnail?: string }>(),
   { draggable: true }
 )
 
@@ -24,6 +24,19 @@ const canDrag = computed(() => props.draggable && !label.value?.editing)
     @dragend="emit('dragend')"
   >
     <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
+    <!-- Rendered preview from the widget's latest codegen (falls back to an icon). -->
+    <div
+      class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-default bg-elevated"
+    >
+      <img
+        v-if="thumbnail"
+        :src="thumbnail"
+        :alt="title"
+        class="size-full object-cover"
+        draggable="false"
+      >
+      <UIcon v-else name="i-lucide-layout-dashboard" class="size-4 text-dimmed" />
+    </div>
     <div class="min-w-0 flex-1">
       <UiEditableLabel
         ref="label"

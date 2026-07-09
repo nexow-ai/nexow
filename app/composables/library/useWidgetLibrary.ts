@@ -5,6 +5,7 @@
 // since that mutates a dashboard; everything here is pure library state + CRUD.
 
 import {
+  copyThumbnail,
   deleteWidgetRecord,
   getWidgetRecord,
   saveToLibrary,
@@ -35,31 +36,43 @@ export function useWidgetLibrary() {
    * Save a snapshot of a widget's version history into the library, refreshing
    * the reactive list. Skips when an identical snapshot (same active code)
    * already exists, so re-saving or closing an unchanged widget never piles up
-   * duplicates.
+   * duplicates. Returns the resulting entry (new or the matched duplicate) so the
+   * caller can attach its freshly-rendered preview to it, or null when there's
+   * nothing to save.
    */
-  async function snapshotToLibrary(title: string, versions: WidgetVersion[], activeVersionId: string | null) {
-    if (!import.meta.client || !versions.length) return
+  async function snapshotToLibrary(
+    title: string,
+    versions: WidgetVersion[],
+    activeVersionId: string | null
+  ): Promise<LibraryEntry | null> {
+    if (!import.meta.client || !versions.length) return null
     const code = activeCodeOf(versions, activeVersionId)
     const current = await getLibrary()
-    const dup = current.some((e) => activeCodeOf(e.versions, e.activeVersionId) === code)
-    if (!dup) await saveToLibrary({ title, versions, activeVersionId })
+    let entry = current.find((e) => activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
+    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId })
     library.value = await getLibrary()
+    return entry
   }
 
   /** Snapshot a live widget (by id) into the library — called after each edit. */
-  async function saveWidgetToLibrary(widgetId: string, title: string) {
+  async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
-    if (rec) await snapshotToLibrary(title, rec.versions, rec.activeVersionId)
+    if (!rec) return null
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId)
   }
 
   /**
    * Archive a closed widget into the library (instead of losing it), then drop
    * its now-orphaned instance record. Empty widgets carry nothing worth saving,
-   * so they're just deleted.
+   * so they're just deleted. The widget's rendered preview travels to the archived
+   * entry before the instance (and its preview) is deleted.
    */
   async function archiveWidget(widget: { id: string; title: string }) {
     const rec = await getWidgetRecord(widget.id)
-    if (rec && rec.versions.length) await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId)
+    if (rec && rec.versions.length) {
+      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId)
+      if (entry) await copyThumbnail(widget.id, entry.id)
+    }
     await deleteWidgetRecord(widget.id)
   }
 

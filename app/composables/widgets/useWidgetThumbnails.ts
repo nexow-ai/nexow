@@ -1,0 +1,137 @@
+// Widget thumbnails: rendered previews captured automatically after each codegen
+// so the library + on-canvas panel rows can show what a widget actually looks
+// like. The sandboxed iframe is the only context that can rasterize the widget's
+// DOM (see useWidgetCapture / sandbox.ts capture()), so we ask it for a PNG, then
+// downscale to a lean data URL before persisting it (IndexedDB, keyed by widget
+// id or library-entry id).
+//
+// The reactive map mirrors the persisted store so a preview captured while the
+// panel is open shows up immediately; `loadThumbnails()` hydrates it on open.
+
+import { getAllThumbnails, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail } from '~/widgets/db'
+import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+
+// The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
+// enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
+// the encoded data URL stays a few KB per widget.
+const THUMB_MAX_EDGE = 480
+// JPEG keeps previews small; the capture bakes an opaque page background in, so
+// there's no transparency to preserve.
+const THUMB_QUALITY = 0.82
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Downscale a captured data URL so its longer edge is at most `maxEdge` px. */
+function downscale(dataUrl: string, maxEdge = THUMB_MAX_EDGE): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      const { width, height } = img
+      if (!width || !height) return reject(new Error('Empty capture'))
+      const scale = Math.min(1, maxEdge / Math.max(width, height))
+      const w = Math.max(1, Math.round(width * scale))
+      const h = Math.max(1, Math.round(height * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return reject(new Error('Canvas unavailable'))
+      ctx.drawImage(img, 0, 0, w, h)
+      resolve(canvas.toDataURL('image/jpeg', THUMB_QUALITY))
+    }
+    img.onerror = () => reject(new Error('Failed to decode capture'))
+    img.src = dataUrl
+  })
+}
+
+export function useWidgetThumbnails() {
+  // Reactive mirror of the persisted previews, keyed by id (widget or entry).
+  const thumbnails = useState<Record<string, string>>('nexow-widget-thumbnails', () => ({}))
+  const capture = useWidgetCapture()
+
+  async function loadThumbnails() {
+    if (!import.meta.client) return
+    const all = await getAllThumbnails()
+    thumbnails.value = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
+  }
+
+  /** The reactive preview data URL for an id, or undefined. */
+  function thumbnailFor(id: string): string | undefined {
+    return thumbnails.value[id]
+  }
+
+  /** Persist a preview and update the reactive map. */
+  async function setThumbnail(id: string, dataUrl: string) {
+    if (!import.meta.client) return
+    await saveThumbnail(id, dataUrl)
+    thumbnails.value = { ...thumbnails.value, [id]: dataUrl }
+  }
+
+  /** Copy a preview from one id to another (deploy / archive), updating state. */
+  async function copyThumbnailTo(fromId: string, toId: string) {
+    if (!import.meta.client) return
+    await copyThumbnail(fromId, toId)
+    const src = await getThumbnail(toId)
+    if (src) thumbnails.value = { ...thumbnails.value, [toId]: src.dataUrl }
+  }
+
+  async function removeThumbnail(id: string) {
+    if (!import.meta.client) return
+    await deleteThumbnail(id)
+    if (id in thumbnails.value) {
+      const next = { ...thumbnails.value }
+      delete next[id]
+      thumbnails.value = next
+    }
+  }
+
+  /**
+   * Capture a fresh preview for a live widget once its runtime has rendered.
+   * Waits for the widget's capturable runtime to register (the iframe rebuilds on
+   * a code change), lets it settle so data/charts paint, then rasterizes and
+   * downscales. Returns the stored data URL, or null if the widget never became
+   * capturable / the capture failed (a missing preview is non-fatal).
+   */
+  async function captureThumbnailFor(
+    widgetId: string,
+    opts?: { settleMs?: number; maxWaitMs?: number }
+  ): Promise<string | null> {
+    if (!import.meta.client) return null
+    const settleMs = opts?.settleMs ?? 1200
+    const maxWaitMs = opts?.maxWaitMs ?? 6000
+    const start = Date.now()
+    // Wait for the (possibly rebuilding) runtime to be capturable again.
+    while (!capture.isCapturable(widgetId)) {
+      if (Date.now() - start > maxWaitMs) return null
+      await delay(150)
+    }
+    // Let the freshly-booted widget render its content (data fetches, chart paint).
+    await delay(settleMs)
+    // Retry once: right after a code change the iframe may still be re-booting, so
+    // the first capture can hit a not-yet-ready contentWindow.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const shot = await capture.snapshotWidget({ id: widgetId })
+        if (shot.dataUrl) {
+          const thumb = await downscale(shot.dataUrl)
+          await setThumbnail(widgetId, thumb)
+          return thumb
+        }
+      } catch {
+        // fall through to the retry / null
+      }
+      if (attempt === 0) await delay(600)
+    }
+    return null
+  }
+
+  return {
+    thumbnails,
+    loadThumbnails,
+    thumbnailFor,
+    setThumbnail,
+    copyThumbnailTo,
+    removeThumbnail,
+    captureThumbnailFor
+  }
+}

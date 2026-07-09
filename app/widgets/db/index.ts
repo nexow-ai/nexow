@@ -54,6 +54,19 @@ export interface WidgetLogEntry {
   time: number
 }
 
+/**
+ * A rendered PNG/JPEG preview of a widget, captured automatically after each
+ * codegen so the library + on-canvas panel rows can show what the widget looks
+ * like. Keyed by whatever id owns the preview — a live widget's `widgetId` or a
+ * `LibraryEntry.id` — so the same store backs both surfaces.
+ */
+export interface WidgetThumbnail {
+  id: string
+  /** A (downscaled) data URL — small enough to keep the store lean. */
+  dataUrl: string
+  updatedAt: number
+}
+
 const DB_NAME = 'nexow-widgets'
 // Schema timeline (all upgrades are additive so far; the upgrade() below branches
 // on oldVersion so the next structural change has a defined home — mirrors the
@@ -64,7 +77,9 @@ const DB_NAME = 'nexow-widgets'
 //          store (SCALABILITY_FINDINGS #26, #51).
 //   v7     added the usage store (+ time index): per-generation token-usage
 //          events for the Account → Usage history (see app/account/usageDb.ts).
-const DB_VERSION = 7
+//   v8     added the thumbnails store: rendered widget previews captured after
+//          each codegen, keyed by widget id or library-entry id.
+const DB_VERSION = 8
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -85,6 +100,10 @@ const GROUP_LIBRARY_STORE = 'groups'
 // (see app/account/usageDb.ts). Co-located here so the account's usage history
 // travels with the rest of the local state in backup export/import.
 const USAGE_STORE = 'usage'
+// Rendered widget previews (see WidgetThumbnail), keyed by widget id or library
+// entry id. Kept in its own store so writing a fresh preview never rewrites the
+// (much heavier) code/version record.
+const THUMBNAIL_STORE = 'thumbnails'
 const MAX_LOGS = 500
 // Cap retained version snapshots per widget/link. Each version stores the full
 // code string, so an aggressively iterated widget would otherwise grow its record
@@ -174,6 +193,10 @@ export function getDb(): Promise<IDBPDatabase> {
           : database.createObjectStore(USAGE_STORE, { keyPath: 'id' })
         if (!usageStore.indexNames.contains('time')) {
           usageStore.createIndex('time', 'time')
+        }
+        // v8: rendered widget previews, keyed by widget/library-entry id.
+        if (!database.objectStoreNames.contains(THUMBNAIL_STORE)) {
+          database.createObjectStore(THUMBNAIL_STORE, { keyPath: 'id' })
         }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
@@ -293,13 +316,15 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   // fully cascades or not at all. The link cascade uses the v6 endpoint indexes
   // instead of scanning the whole links store. Done inline (rather than importing
   // linkDb) to keep this the single DB-schema owner and avoid a module cycle.
-  const tx = database.transaction([STORE, LOG_STORE, STATE_STORE, LINK_STORE], 'readwrite')
+  const tx = database.transaction([STORE, LOG_STORE, STATE_STORE, LINK_STORE, THUMBNAIL_STORE], 'readwrite')
   const record = (await tx.objectStore(STORE).get(widgetId)) as WidgetRecord | undefined
   await tx.objectStore(STORE).delete(widgetId)
   // Drop each version's logs so deleting a widget leaves nothing orphaned.
   if (record) for (const v of record.versions) await tx.objectStore(LOG_STORE).delete(v.id)
   // Drop the widget's persisted runtime state (keyed by widget id).
   await tx.objectStore(STATE_STORE).delete(widgetId)
+  // Drop the widget's rendered preview (keyed by widget id).
+  await tx.objectStore(THUMBNAIL_STORE).delete(widgetId)
   const linkStore = tx.objectStore(LINK_STORE)
   const ids = new Set<IDBValidKey>([
     ...(await linkStore.index('sourceWidgetId').getAllKeys(widgetId)),
@@ -449,7 +474,45 @@ export async function renameLibraryEntry(id: string, title: string): Promise<voi
 }
 
 export async function deleteLibraryEntry(id: string): Promise<void> {
-  await (await db()).delete(LIBRARY_STORE, id)
+  const database = await db()
+  const tx = database.transaction([LIBRARY_STORE, THUMBNAIL_STORE], 'readwrite')
+  await tx.objectStore(LIBRARY_STORE).delete(id)
+  // Drop the entry's rendered preview alongside it.
+  await tx.objectStore(THUMBNAIL_STORE).delete(id)
+  await tx.done
+}
+
+// ---------------------------------------------------------------------------
+// Widget thumbnails — rendered previews captured after each codegen, shown in
+// the library + on-canvas panel rows. Keyed by widget id or library-entry id.
+// ---------------------------------------------------------------------------
+
+/** The rendered preview for an id, or undefined if none captured yet. */
+export async function getThumbnail(id: string): Promise<WidgetThumbnail | undefined> {
+  return (await db()).get(THUMBNAIL_STORE, id)
+}
+
+/** Every stored preview (for hydrating the reactive map on panel open). */
+export async function getAllThumbnails(): Promise<WidgetThumbnail[]> {
+  return (await db()).getAll(THUMBNAIL_STORE)
+}
+
+/** Store (or replace) an id's rendered preview. */
+export async function saveThumbnail(id: string, dataUrl: string): Promise<void> {
+  await safeIdbWrite(
+    (await db()).put(THUMBNAIL_STORE, { id, dataUrl, updatedAt: Date.now() } satisfies WidgetThumbnail),
+    'widget preview'
+  )
+}
+
+/** Copy one id's preview onto another (deploy / archive), if the source exists. */
+export async function copyThumbnail(fromId: string, toId: string): Promise<void> {
+  const src = await getThumbnail(fromId)
+  if (src) await saveThumbnail(toId, src.dataUrl)
+}
+
+export async function deleteThumbnail(id: string): Promise<void> {
+  await (await db()).delete(THUMBNAIL_STORE, id)
 }
 
 // ---------------------------------------------------------------------------
@@ -550,7 +613,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -562,20 +625,23 @@ export interface WidgetDbDump {
   /** Token-usage events (typed in app/account/usageDb.ts; opaque here like links).
    *  Optional so bundles exported before v7 import cleanly. */
   usage?: unknown[]
+  /** Rendered widget previews. Optional so bundles exported before v8 import cleanly. */
+  thumbnails?: WidgetThumbnail[]
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   const database = await db()
-  const [widgets, logs, library, links, state, groups, usage] = await Promise.all([
+  const [widgets, logs, library, links, state, groups, usage, thumbnails] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
     database.getAll(LINK_STORE),
     database.getAll(STATE_STORE),
     database.getAll(GROUP_LIBRARY_STORE),
-    database.getAll(USAGE_STORE)
+    database.getAll(USAGE_STORE),
+    database.getAll(THUMBNAIL_STORE)
   ])
-  return { widgets, logs, library, links, state, groups, usage }
+  return { widgets, logs, library, links, state, groups, usage, thumbnails }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -592,7 +658,8 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(LINK_STORE, dump.links),
     ...put(STATE_STORE, dump.state),
     ...put(GROUP_LIBRARY_STORE, dump.groups),
-    ...put(USAGE_STORE, dump.usage)
+    ...put(USAGE_STORE, dump.usage),
+    ...put(THUMBNAIL_STORE, dump.thumbnails)
   ])
   await tx.done
 }
