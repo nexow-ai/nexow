@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
@@ -33,12 +33,17 @@ describe('ScreenTabs', () => {
     const wrapper = await mountSuspended(ScreenTabs)
 
     const firstId = dashboards.value[0]!.id
-    await wrapper.find('span').trigger('dblclick')
+    const tabLabel = wrapper.find('span.block.truncate')
+    await tabLabel.trigger('dblclick')
     await nextTick()
 
-    const input = wrapper.find('input[type="text"]')
-    expect(input.exists()).toBe(true)
-    await input.setValue('Renamed')
+    const input = await vi.waitFor(() => {
+      const el = document.body.querySelector('input[type="text"]')
+      if (!el) throw new Error('rename input not open')
+      return el
+    })
+    expect(input).toBeTruthy()
+    await wrapper.find('input[type="text"]').setValue('Renamed')
     await input.trigger('keydown.enter')
     await nextTick()
 

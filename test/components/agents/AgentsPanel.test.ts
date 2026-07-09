@@ -65,8 +65,9 @@ describe('AgentsPanel (end-to-end flow)', () => {
   it('creates the first agent from the empty state and persists it', async () => {
     const wrapper = await openPanel()
     await createFirstAgent(wrapper)
+    const radial = wrapper.findComponent(AgentsRadial)
     // The real radial: 6 nodes, none lit yet.
-    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(6)
+    expect(radial.findAll('button[aria-pressed]')).toHaveLength(6)
     expect(wrapper.findAll('line.radial-line')).toHaveLength(0)
     // Written through to IndexedDB.
     await vi.waitFor(async () => expect((await listAgents()).length).toBe(1))
@@ -75,9 +76,10 @@ describe('AgentsPanel (end-to-end flow)', () => {
   it('selecting a harness opens its drawer and enabling it lights a connector', async () => {
     const wrapper = await openPanel()
     await createFirstAgent(wrapper)
+    const radial = wrapper.findComponent(AgentsRadial)
 
     // Click the Model node (first in ring order) → its config drawer opens.
-    await wrapper.findAll('button[aria-pressed]')[0]!.trigger('click')
+    await radial.findAll('button[aria-pressed]')[0]!.trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('The reasoning model that powers the agent.'))
 
     // Flip the enable switch → the node lights up and a connector line is drawn.

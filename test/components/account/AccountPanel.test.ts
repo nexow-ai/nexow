@@ -38,9 +38,11 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).toContain('Choose your plan')
   })
 
-  it('does not show Security in the tab bar when signed out', async () => {
+  it('shows the Security tab when signed out', async () => {
     const wrapper = await openPanel()
-    expect(() => tabButton(wrapper, 'Security')).toThrow()
+    expect(tabButton(wrapper, 'Security').exists()).toBe(true)
+    await tabButton(wrapper, 'Security').trigger('click')
+    expect(wrapper.text()).toContain('Sign in to manage your account.')
   })
 
   it('the close button collapses the panel', async () => {
