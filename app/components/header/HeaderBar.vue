@@ -213,8 +213,9 @@ function confirmClear() {
        (which would otherwise swallow pointer moves) but below the header. -->
   <div
     v-if="autoHide"
-    class="absolute inset-x-0 top-0 z-40 h-1.5"
+    class="absolute inset-x-0 top-0 z-40 h-3"
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
+    @pointerenter="revealHeader"
   />
 </template>

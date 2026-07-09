@@ -74,6 +74,8 @@ export function useShortcutConfig() {
         if ('toggle-fullscreen' in parsed) {
           delete parsed['toggle-fullscreen']
           localStorage.setItem('nexow-shortcut-overrides', JSON.stringify(parsed))
+          // The old Ctrl+H fullscreen binding often left users stuck in header autohide.
+          localStorage.setItem('nexow-reset-header-autohide', '1')
         }
         overrides.value = parsed
       }
