@@ -27,7 +27,9 @@ export interface ModelRate {
 
 // $/MTok × 100. Cache-read ≈ 0.1× input, cache-write(5m) ≈ 1.25× input.
 export const MODEL_RATES: Record<string, ModelRate> = {
+  'claude-fable-5': { input: 1000, output: 5000, cacheRead: 100, cacheWrite: 1250 },
   'claude-opus-4-8': { input: 500, output: 2500, cacheRead: 50, cacheWrite: 625 },
+  'claude-sonnet-5': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },
   'claude-sonnet-4-6': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },
   'claude-haiku-4-5': { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 }
 }

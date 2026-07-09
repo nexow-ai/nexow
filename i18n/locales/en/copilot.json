@@ -31,6 +31,7 @@
     "stepInput": "Input",
     "stepResult": "Result",
     "needKeyInline": "No Anthropic key found. Add your key in Settings → General to use the Copilot — it runs privately in your browser with your own key.",
+    "needCreditsInline": "You're out of AI credits. Top up in Account → Plans, or switch to your own Anthropic key in Settings → General.",
     "error": "Something went wrong: {msg}",
     "untitled": "Untitled chat",
     "newChat": "New chat",

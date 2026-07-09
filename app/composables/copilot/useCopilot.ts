@@ -21,9 +21,12 @@ import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, zeroUsage } from '~/codegen/usage'
+import { InsufficientCreditsError } from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
+import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
 import {
   buildCopilotSystemPrompt,
@@ -79,7 +82,8 @@ const MAX_DATA_INLINE = 20000
 export function useCopilot() {
   const { t } = useI18n()
   const { copilotOpen, copilotTab } = useCopilotPanel()
-  const { apiKey, hasKey, whenHydrated } = useApiKey()
+  const { apiKey, hasKey, mode, whenHydrated } = useApiKey()
+  const credits = useCredits()
   const capture = useWidgetCapture()
   const dashboards = useDashboards()
   const orderConfirm = useOrderConfirm()
@@ -400,7 +404,9 @@ export function useCopilot() {
     ]
     const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now() }
 
-    if (!hasKey.value) {
+    // Private/BYOK mode needs the user's own key; platform mode spends credits and
+    // needs no key (the operator's key lives server-side).
+    if (mode.value === 'private' && !hasKey.value) {
       const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [{ id: copilotUid(), type: 'error', message: t('copilot.needKeyInline') }], status: 'error', createdAt: Date.now() }
       messages.value = [...messages.value, userMsg, assistantMsg]
       status.value = 'error'
@@ -421,7 +427,11 @@ export function useCopilot() {
     await conns.ensureLoaded().catch(() => {})
 
     try {
-      const client = await createBrowserAnthropic(apiKey.value)
+      // Private mode → browser-direct with the user's key; platform mode → the
+      // credit-gated Nexow proxy adapter. Both satisfy the same loop client contract.
+      const client = mode.value === 'platform'
+        ? createPlatformAnthropic()
+        : await createBrowserAnthropic(apiKey.value)
       const system = cachedSystem(buildCopilotSystemPrompt({
         connectionsSummary: connectionsSummary(),
         widgetsSummary: widgetsSummary(),
@@ -449,6 +459,11 @@ export function useCopilot() {
       if (controller?.signal.aborted) {
         setAssistantStatus(assistantMsg.id, 'done')
         status.value = 'ready'
+      } else if (err instanceof InsufficientCreditsError) {
+        // Platform mode, out of credits: point to the top-up / upgrade path.
+        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.needCreditsInline') })
+        setAssistantStatus(assistantMsg.id, 'error')
+        status.value = 'error'
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
@@ -457,8 +472,10 @@ export function useCopilot() {
       }
     } finally {
       controller = null
+      // Platform mode just settled credits server-side — sync the displayed balance.
+      if (mode.value === 'platform') credits.refresh()
       if (usage.inputTokens + usage.outputTokens > 0) {
-        void recordUsage({ kind: 'copilot', mode: 'private', model: model.value, label: body || t('copilot.untitled'), usage })
+        void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
       }
       schedulePersist()
     }

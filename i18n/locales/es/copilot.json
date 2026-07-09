@@ -31,6 +31,7 @@
     "stepInput": "Entrada",
     "stepResult": "Resultado",
     "needKeyInline": "No se encontró ninguna clave de Anthropic. Añade tu clave en Ajustes → General para usar el Copilot — se ejecuta de forma privada en tu navegador con tu propia clave.",
+    "needCreditsInline": "Te has quedado sin créditos de IA. Recarga en Cuenta → Planes, o cambia a tu propia clave de Anthropic en Ajustes → General.",
     "error": "Algo salió mal: {msg}",
     "untitled": "Chat sin título",
     "newChat": "Nuevo chat",
