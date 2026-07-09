@@ -38,6 +38,7 @@ const { bots, loaded } = store
 const inbox = useBotInbox()
 const cloud = useBotConnections()
 const { mcOpen } = useBotsMissionControl()
+const activeCount = computed(() => bots.value.filter((b) => b.enabled).length)
 
 // Local connections eligible to be enabled for cloud (Tier-2 broker venues).
 const localConns = ref<Connection[]>([])
@@ -296,6 +297,9 @@ function fmtPayload(payload: Record<string, unknown>): string {
             size="sm"
             @click="mcOpen = true"
           />
+          <p v-if="bots.length" class="mt-1.5 text-center text-[10px] text-dimmed">
+            {{ $t('bots.mc.fleetSummary', { active: activeCount, total: bots.length }) }}
+          </p>
         </div>
 
         <!-- Sub-view toggle -->

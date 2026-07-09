@@ -95,6 +95,7 @@
     },
     "mc": {
       "launch": "Mission Control",
+      "fleetSummary": "{active} of {total} active",
       "title": "Mission Control",
       "subtitle": "Your fleet, live",
       "close": "Close",
@@ -112,7 +113,8 @@
         "nextRun": "Next heartbeat"
       },
       "empty": {
-        "noBots": "No bots yet. Create one in the Bots panel and it will come alive here.",
+        "noBots": "No bots yet. Build one to see it come alive here.",
+        "cta": "Build your first bot",
         "noRuns": "No runs yet.",
         "noSelection": "Select a bot from the constellation to see its config, logs and controls."
       },
