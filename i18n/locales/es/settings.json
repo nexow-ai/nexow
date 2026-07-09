@@ -155,7 +155,6 @@
         "redo": "Rehacer",
         "toggle-color-mode": "Cambiar modo de color",
         "toggle-lock": "Bloquear / desbloquear panel",
-        "toggle-fullscreen": "Pantalla completa",
         "toggle-header-autohide": "Ocultar cabecera automáticamente",
         "toggle-workspace-autohide": "Ocultar barra de espacios automáticamente",
         "add-widget": "Añadir widget",
@@ -178,6 +177,7 @@
         "toggle-settings": "Ajustes"
       },
       "fixed": {
+        "toggle-fullscreen": "Pantalla completa",
         "screen-1-9": "Ir a la pantalla 1–9",
         "submit-prompt": "Enviar prompt"
       }

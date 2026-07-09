@@ -155,7 +155,6 @@
         "redo": "Redo",
         "toggle-color-mode": "Toggle color mode",
         "toggle-lock": "Lock / unlock dashboard",
-        "toggle-fullscreen": "Full screen",
         "toggle-header-autohide": "Autohide the header",
         "toggle-workspace-autohide": "Autohide the workspace sidebar",
         "add-widget": "Add widget",
@@ -178,6 +177,7 @@
         "toggle-settings": "Settings"
       },
       "fixed": {
+        "toggle-fullscreen": "Full screen",
         "screen-1-9": "Go to screen 1–9",
         "submit-prompt": "Submit prompt"
       }

@@ -12,7 +12,6 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'redo', label: 'Redo', group: 'General', defaultCombo: 'meta_shift_z' },
   { id: 'toggle-color-mode', label: 'Toggle color mode', group: 'General', defaultCombo: 'meta_shift_d' },
   { id: 'toggle-lock', label: 'Lock / unlock dashboard', group: 'General', defaultCombo: 'shift_l' },
-  { id: 'toggle-fullscreen', label: 'Full screen', group: 'General', defaultCombo: 'f11' },
   { id: 'toggle-header-autohide', label: 'Autohide the header', group: 'General', defaultCombo: 'shift_h' },
   { id: 'toggle-workspace-autohide', label: 'Autohide the workspace sidebar', group: 'General', defaultCombo: 'shift_w' },
 
@@ -42,9 +41,13 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 // `key` is a stable i18n lookup id (settings.shortcuts.fixed.<key>); `label` is
 // the English fallback / inline doc. SettingsPanel renders the translated label.
 export const FIXED_SHORTCUTS = [
+  { key: 'toggle-fullscreen', label: 'Full screen', group: 'General', kbds: ['F11'] },
   { key: 'screen-1-9', label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
   { key: 'submit-prompt', label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
 ] as const
+
+/** Browser-native fullscreen hint for context menus (not app-recordable). */
+export const FULLSCREEN_KBDS = ['F11'] as const
 
 const KEY_DISPLAY: Record<string, string> = {
   arrowright: '→',
@@ -65,7 +68,15 @@ export function useShortcutConfig() {
     _initialized = true
     try {
       const saved = localStorage.getItem('nexow-shortcut-overrides')
-      if (saved) overrides.value = JSON.parse(saved)
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, string>
+        // Fullscreen is browser-native F11 — drop any legacy app binding (e.g. Ctrl+H).
+        if ('toggle-fullscreen' in parsed) {
+          delete parsed['toggle-fullscreen']
+          localStorage.setItem('nexow-shortcut-overrides', JSON.stringify(parsed))
+        }
+        overrides.value = parsed
+      }
     }
     catch {}
 

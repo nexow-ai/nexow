@@ -304,7 +304,7 @@ const railMenuItems = computed<ContextMenuItem[][]>(() => [
       icon: 'i-lucide-maximize',
       type: 'checkbox' as const,
       checked: fullscreen.value,
-      kbds: kbdsFor('toggle-fullscreen'),
+      kbds: [...FULLSCREEN_KBDS],
       onSelect: () => { void toggleFullscreen() }
     }
   ]
