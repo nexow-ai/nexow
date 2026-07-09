@@ -38,6 +38,8 @@ export interface WidgetChatMessage {
   pending?: boolean
   /** True when this turn ended in an error (shown in an error style). */
   error?: boolean
+  /** Platform mode without a session — show the sign-in / add-key gate instead of text. */
+  authRequired?: boolean
 }
 
 export interface WidgetGeneration {

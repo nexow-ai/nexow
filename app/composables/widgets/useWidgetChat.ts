@@ -14,6 +14,7 @@ import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useConnections } from '~/composables/connections/useConnections'
+import { AuthRequiredError } from '~/codegen/credits'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 
 let _uidCounter = 0
@@ -99,6 +100,10 @@ export function useWidgetChat(widgetId: () => string) {
       // turn so the thread doesn't strand a blank bubble.
       if (generating.value === false && ai.error.value == null) {
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
+        return null
+      }
+      if (e instanceof AuthRequiredError) {
+        patch(asstId, { content: '', pending: false, error: true, authRequired: true })
         return null
       }
       patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true })

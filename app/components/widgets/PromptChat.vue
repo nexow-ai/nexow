@@ -97,9 +97,12 @@ async function onRestore(versionId: string) {
 
         <!-- Assistant bubble -->
         <div v-else class="flex flex-col items-start gap-1.5">
+          <!-- Auth gate: platform mode without a session -->
+          <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" />
+
           <!-- Live activity while this reply is still streaming with no text yet -->
           <div
-            v-if="m.pending && !m.content"
+            v-else-if="m.pending && !m.content"
             class="w-full rounded-2xl rounded-bl-sm border border-default bg-default/40 p-2.5"
           >
             <WidgetsGenerationActivity :widget-id="widgetId" hide-code />

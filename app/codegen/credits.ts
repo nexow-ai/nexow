@@ -144,3 +144,12 @@ export class InsufficientCreditsError extends Error {
     this.balance = balance
   }
 }
+
+/** Thrown by the platform transport when the server returns 401 — the UI catches it to
+ *  surface the sign-in / add-your-own-key prompt instead of raw JSON. */
+export class AuthRequiredError extends Error {
+  constructor() {
+    super('auth_required')
+    this.name = 'AuthRequiredError'
+  }
+}

@@ -24,6 +24,7 @@ vi.mock('~/composables/codegen/useApiKey', () => ({
 }))
 
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
+import { AuthRequiredError } from '~/codegen/credits'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 
@@ -88,6 +89,16 @@ describe('streamCompletion — platform mode', () => {
   it('throws the server error text on a non-ok response', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'boom' })))
     await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow('boom')
+  })
+
+  it('throws AuthRequiredError on a 401 response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      body: null,
+      text: async () => '{"statusCode":401,"statusMessage":"Sign in to use platform AI"}'
+    })))
+    await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toBeInstanceOf(AuthRequiredError)
   })
 
   it('keeps only the final turn when the proxy emits a turn-reset marker (tool loop)', async () => {

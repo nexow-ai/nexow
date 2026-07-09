@@ -61,7 +61,8 @@ const stubs = {
     template: '<button class="chat-stub" @click="$emit(\'rename\', \'BTC Candles\')">chat</button>',
     emits: ['rename']
   },
-  WidgetsLogPanel: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' }
+  WidgetsLogPanel: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' },
+  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
 }
 
 beforeEach(() => {

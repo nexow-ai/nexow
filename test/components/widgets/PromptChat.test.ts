@@ -41,7 +41,8 @@ const stubs = {
   UButton: true,
   UKbd: true,
   WidgetsGenerationActivity: true,
-  WidgetsVersionHistory: true
+  WidgetsVersionHistory: true,
+  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
 }
 
 beforeEach(() => {
@@ -114,5 +115,14 @@ describe('WidgetsPromptChat', () => {
     const wrapper = await mount({ disabled: true })
     await submit(wrapper, 'a chart')
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('shows the AI gate banner for auth-required assistant turns', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'eur/usd' },
+      { id: 'a1', role: 'assistant', content: '', error: true, authRequired: true }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.find('.ai-gate-banner').exists()).toBe(true)
   })
 })

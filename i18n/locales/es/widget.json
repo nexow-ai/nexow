@@ -101,13 +101,18 @@
       "body": "Elige cómo quieres impulsar la generación de widgets.",
       "optionKeyTitle": "Añade tu clave de API de Anthropic",
       "optionKeyHint": "Se ejecuta en tu navegador con tu propia clave — no se envía nada a nuestros servidores.",
-      "cta": "Añadir clave en Ajustes",
+      "cta": "Añadir clave API",
       "optionAuthTitle": "Inicia sesión en Nexow",
       "optionAuthHint": "Usa créditos de IA gratuitos de la plataforma — sin clave de API.",
       "authCta": "Iniciar sesión / Registrarse",
       "optionPlatformTitle": "Usar IA de la plataforma",
       "optionPlatformHint": "Cambia a los créditos gratuitos de Nexow — sin clave de API.",
       "platformCta": "Usar claves de la plataforma"
+    },
+    "keyModal": {
+      "title": "Añade tu clave de Anthropic",
+      "description": "Se ejecuta de forma privada en tu navegador — tu clave nunca sale de este dispositivo.",
+      "save": "Guardar y generar"
     },
     "tabs": {
       "prompt": "Instrucción",

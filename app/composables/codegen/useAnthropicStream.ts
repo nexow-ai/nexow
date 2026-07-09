@@ -24,7 +24,7 @@ import {
 } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
-import { InsufficientCreditsError } from '~/codegen/credits'
+import { AuthRequiredError, InsufficientCreditsError } from '~/codegen/credits'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -160,6 +160,9 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       const balance = Number(data?.data?.balance ?? data?.balance ?? 0)
       useCredits().refresh()
       throw new InsufficientCreditsError(balance)
+    }
+    if (res.status === 401) {
+      throw new AuthRequiredError()
     }
     const text = await res.text().catch(() => '')
     throw new Error(text || `Generation failed (${res.status})`)

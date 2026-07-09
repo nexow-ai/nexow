@@ -1,0 +1,118 @@
+<script setup lang="ts">
+// Lightweight modal for adding a private Anthropic key from the widget chat gate.
+// Saves to IndexedDB, switches to private mode, and closes — no full Settings trip.
+const open = defineModel<boolean>('open', { default: false })
+
+const { apiKey, hasKey, setKey, setMode, validateKey } = useApiKey()
+
+const keyDraft = ref('')
+const busy = ref(false)
+const testState = ref<'idle' | 'ok' | 'fail'>('idle')
+const testError = ref('')
+
+watch(apiKey, (val) => { if (val && !keyDraft.value) keyDraft.value = val }, { immediate: true })
+watch(keyDraft, () => { testState.value = 'idle'; testError.value = '' })
+watch(open, (isOpen) => {
+  if (!isOpen) return
+  testState.value = 'idle'
+  testError.value = ''
+  if (apiKey.value && !keyDraft.value) keyDraft.value = apiKey.value
+})
+
+const canSave = computed(() => !!keyDraft.value.trim())
+
+async function save() {
+  const trimmed = keyDraft.value.trim()
+  if (!trimmed) return
+  busy.value = true
+  try {
+    await setKey(trimmed)
+    setMode('private')
+    keyDraft.value = trimmed
+    open.value = false
+  } finally {
+    busy.value = false
+  }
+}
+
+async function test() {
+  busy.value = true
+  testState.value = 'idle'
+  testError.value = ''
+  try {
+    await validateKey(keyDraft.value.trim() || undefined)
+    testState.value = 'ok'
+  } catch (e) {
+    testState.value = 'fail'
+    testError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <UiModal
+    v-model:open="open"
+    :title="$t('widget.keyModal.title')"
+    :description="$t('widget.keyModal.description')"
+  >
+    <template #body>
+      <div class="flex flex-col gap-2">
+        <label class="text-xs font-medium text-muted" for="widget-anthropic-key">
+          {{ $t('settings.general.ai.keyLabel') }}
+        </label>
+        <UInput
+          id="widget-anthropic-key"
+          v-model="keyDraft"
+          type="password"
+          autocomplete="off"
+          :placeholder="$t('settings.general.ai.keyPlaceholder')"
+          size="sm"
+          class="w-full font-mono"
+        />
+
+        <div class="flex flex-wrap items-center gap-1">
+          <UButton
+            :label="$t('widget.keyModal.save')"
+            icon="i-lucide-check"
+            size="xs"
+            color="primary"
+            :loading="busy"
+            :disabled="!canSave"
+            @click="save"
+          />
+          <UButton
+            :label="$t('settings.general.ai.test')"
+            icon="i-lucide-plug"
+            size="xs"
+            color="neutral"
+            variant="subtle"
+            :loading="busy"
+            :disabled="!keyDraft.trim() && !hasKey"
+            @click="test"
+          />
+        </div>
+
+        <p v-if="testState === 'ok'" class="flex items-center gap-1 text-xs text-success">
+          <UIcon name="i-lucide-circle-check" class="size-3.5" /> {{ $t('settings.general.ai.testOk') }}
+        </p>
+        <p v-else-if="testState === 'fail'" class="flex items-center gap-1 text-xs text-error">
+          <UIcon name="i-lucide-circle-x" class="size-3.5 shrink-0" />
+          <span>{{ $t('settings.general.ai.testFail') }}<template v-if="testError">: {{ testError }}</template></span>
+        </p>
+
+        <p class="text-xs text-dimmed">{{ $t('settings.general.ai.privacyNote') }}</p>
+        <a
+          href="https://console.anthropic.com/settings/keys"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex w-fit items-center gap-1 text-xs text-primary hover:underline"
+        >
+          {{ $t('settings.general.ai.getKey') }}
+          <UIcon name="i-lucide-external-link" class="size-3" />
+        </a>
+      </div>
+    </template>
+  </UiModal>
+</template>
