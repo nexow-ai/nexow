@@ -82,6 +82,9 @@ watch(overlayActive, (on) => {
 
     <!-- Release highlights — static toast, once per version (teleports to <body>). -->
     <UiReleaseBanner />
+
+    <!-- Post-Stripe-checkout return: celebrate the upgrade / top-up, refresh balance. -->
+    <AccountBillingReturn />
   </div>
 
   <!-- Host-side consent gate for broker actions requested by untrusted widget code

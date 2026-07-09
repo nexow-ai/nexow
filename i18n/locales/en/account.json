@@ -176,7 +176,14 @@
         "purchase": "Credit purchase",
         "refund": "Refund",
         "adjustment": "Adjustment"
-      }
+      },
+      "cancelledTitle": "Checkout cancelled",
+      "cancelledBody": "No charge was made.",
+      "upgradedTitle": "Welcome to {plan}!",
+      "upgradedBody": "Your plan is active and this month’s credits have been added.",
+      "creditsAddedTitle": "Credits added!",
+      "creditsAddedBody": "Your top-up is complete and ready to use.",
+      "done": "Done"
     },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",

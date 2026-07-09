@@ -176,7 +176,14 @@
         "purchase": "Compra de créditos",
         "refund": "Reembolso",
         "adjustment": "Ajuste"
-      }
+      },
+      "cancelledTitle": "Pago cancelado",
+      "cancelledBody": "No se realizó ningún cargo.",
+      "upgradedTitle": "¡Bienvenido a {plan}!",
+      "upgradedBody": "Tu plan está activo y los créditos de este mes se han añadido.",
+      "creditsAddedTitle": "¡Créditos añadidos!",
+      "creditsAddedBody": "Tu recarga se ha completado y está lista para usar.",
+      "done": "Listo"
     },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
