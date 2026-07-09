@@ -12,11 +12,12 @@
 // BroadcastChannel never self-delivers, so the posting tab needs this to react to
 // its own edits (the realtime cloud-push scheduler in useSync uses it).
 //
-// All of this is gated on the "Realtime sync" preference (default ON): with it off,
-// nothing is broadcast or delivered, so tabs/devices stop live-updating until an
-// explicit Save/refresh. A BroadcastChannel never delivers a message back to the
-// instance that posted it, so a single module-level channel is loop-free within one
-// tab: the posting tab's own cross-tab subscriber never re-fires.
+// Cross-tab delivery is gated on the "Realtime sync" preference (default ON): with it
+// off, peers stop live-updating until an explicit Save/refresh. Same-tab local fan-out
+// always runs so the Save button can reflect edits in real time even in manual mode.
+// A BroadcastChannel never delivers a message back to the instance that posted it, so a
+// single module-level channel is loop-free within one tab: the posting tab's own
+// cross-tab subscriber never re-fires.
 
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 
@@ -40,19 +41,17 @@ function fanOutLocal(): void {
 
 /** Tell other tabs that a store changed locally, and fan out to same-tab subscribers.
  *  Pass `id` for id-keyed stores (e.g. the `widgets` store) so a receiver can reload
- *  only the affected item — a whole-store reload leaves `id` undefined. No-op when
- *  Realtime sync is off, or where BroadcastChannel is unavailable (SSR / unsupported). */
+ *  only the affected item — a whole-store reload leaves `id` undefined. Cross-tab post
+ *  is skipped when Realtime sync is off; same-tab fan-out always runs. */
 export function broadcastStoreChange(store: CrossTabStore, id?: string): void {
-  if (!realtimeSyncEnabled()) return
-  channel()?.postMessage({ store, id })
+  if (realtimeSyncEnabled()) channel()?.postMessage({ store, id })
   fanOutLocal()
 }
 
 /** Signal a local syncable change NOT carried on this channel (e.g. the
- *  workspaces/layout blob, which reaches other tabs via a storage event). Fans out to
- *  same-tab subscribers only. No-op when Realtime sync is off. */
+ *  workspaces/layout blob, which reaches other tabs via a storage event). Always fans
+ *  out to same-tab subscribers. */
 export function notifyLocalChange(): void {
-  if (!realtimeSyncEnabled()) return
   fanOutLocal()
 }
 

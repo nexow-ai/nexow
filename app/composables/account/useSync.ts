@@ -163,6 +163,8 @@ let _realtimePushTimer: ReturnType<typeof setTimeout> | null = null
 // Collapses the burst of `nexow-sync-*` storage events one sibling-tab push emits into a
 // single status refresh.
 let _crossTabStatusTimer: ReturnType<typeof setTimeout> | null = null
+// Trailing-debounce for the local-only change list refresh (edit-driven, no network).
+let _localStatusTimer: ReturnType<typeof setTimeout> | null = null
 
 /** The signed-in user's id from the JWT claims (`sub`), or null. */
 function uid(): string | null {
@@ -233,6 +235,30 @@ function scheduleRealtimePush(): void {
     _realtimePushTimer = null
     void maybeAutoPush()
   }, REALTIME_PUSH_DEBOUNCE_MS)
+}
+
+/** Recompute the per-domain change list and dirty flag locally (no network). Cheap
+ *  enough to run on every edit so the Save button tracks changes in real time. */
+async function refreshLocalStatus() {
+  const id = uid()
+  if (!id) return
+  try {
+    const { bundle, checksum } = await buildSnapshot(secretsOn())
+    _changes.value = diffAgainstBaseline(bundle, baselineForAccount(id))
+    _dirty.value = checksum !== _lastChecksum.value && bundleHasSyncableState(bundle)
+  } catch {
+    /* advisory — leave the last-known state */
+  }
+}
+
+/** Trailing-debounce local status refresh so an edit burst collapses into one diff. */
+function scheduleLocalStatusRefresh(): void {
+  if (!import.meta.client) return
+  if (_localStatusTimer) clearTimeout(_localStatusTimer)
+  _localStatusTimer = setTimeout(() => {
+    _localStatusTimer = null
+    void refreshLocalStatus()
+  }, 300)
 }
 
 function setStatus(s: SyncStatus) {
@@ -361,7 +387,7 @@ async function pullOrConverge(meta: SyncMeta) {
  * No-ops when the user snoozed the prompt this tab session. Respects the local
  * secrets policy: a secrets-off device never adopts the cloud's connections.
  */
-async function openMerge(meta: SyncMeta | null) {
+async function openMerge(meta: SyncMeta | null, opts?: { forceSheet?: boolean }) {
   if (!meta || reconcileSnoozed()) {
     setStatus('idle')
     _busy = false
@@ -399,10 +425,9 @@ async function openMerge(meta: SyncMeta | null) {
     }
 
     // No domain (or per-item) BOTH sides changed → nothing to ask; converge
-    // automatically instead of popping an empty/pointless sheet. This is what keeps
-    // realtime auto-push seamless (redundant multi-tab pushes, disjoint cross-device
-    // edits) and also declutters the manual Save flow.
-    if (!hasGenuineConflict(states, itemStates)) {
+    // automatically instead of popping an empty/pointless sheet — unless the user
+    // explicitly asked to review (forceSheet), in which case always show the sheet.
+    if (!opts?.forceSheet && !hasGenuineConflict(states, itemStates)) {
       await autoConverge(meta, id, local, cloud, states, itemChoices)
       return
     }
@@ -780,7 +805,27 @@ async function reviewChanges() {
   const id = await liveUid()
   if (!_client || !id || _busy) return
   clearReconcileSnooze()
-  await openMerge(await pullMeta(_client, id))
+  await openMerge(await pullMeta(_client, id), { forceSheet: true })
+}
+
+/**
+ * Discard unsynced local edits and restore the last cloud snapshot. Saves a recovery
+ * snapshot first (like applyPull) so the revert is undoable from the account panel.
+ */
+async function revertLocalChanges() {
+  const id = await liveUid()
+  if (!_client || !id || _busy) return
+  clearReconcileSnooze()
+  try {
+    const meta = await pullMeta(_client, id)
+    if (!meta) {
+      setStatus('idle')
+      return
+    }
+    await applyPull(meta, { force: true })
+  } catch (e) {
+    fail(e)
+  }
 }
 
 /**
@@ -874,9 +919,12 @@ export function useSync() {
     // Toggling "sync credentials" changes what a snapshot contains → push it.
     watch(syncSecrets, () => void maybeAutoPush())
 
-    // Realtime cross-device push: any same-tab edit (widget/library/group/link via the
-    // change fan-out, layout via the persist nudge) schedules a debounced cloud push.
-    onLocalStoreChange(scheduleRealtimePush)
+    // Same-tab edit fan-out: refresh the change list immediately (both modes) and
+    // schedule a debounced cloud push when realtime sync is on.
+    onLocalStoreChange(() => {
+      scheduleLocalStatusRefresh()
+      scheduleRealtimePush()
+    })
 
     // Cross-tab baseline sync: when another tab on THIS device advances the sync
     // bookkeeping (revision/checksum/account) after a push, adopt it so we don't see
@@ -935,6 +983,7 @@ export function useSync() {
     onRemoteRevision,
     openMerge,
     reviewChanges,
+    revertLocalChanges,
     setMergeChoice,
     setItemChoice,
     applyMerge,

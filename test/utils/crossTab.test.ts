@@ -150,7 +150,7 @@ describe('crossTab', () => {
     expect(local).toHaveBeenCalledTimes(2) // unsubscribed
   })
 
-  it('goes silent — cross-tab, self-deliver, and local fan-out — when Realtime sync is off', async () => {
+  it('suppresses cross-tab delivery when Realtime sync is off, but still fans out locally', async () => {
     setRealtimeSyncEnabled(false)
     const peer = vi.fn()
     const local = vi.fn()
@@ -158,13 +158,11 @@ describe('crossTab', () => {
     const offLocal = onLocalStoreChange(local)
     const otherTab = new BroadcastChannel('nexow-crosstab')
 
-    // A local broadcast neither posts to peers nor fans out locally.
     broadcastStoreChange('library')
     notifyLocalChange()
-    await tick()
-    expect(local).not.toHaveBeenCalled()
+    expect(local).toHaveBeenCalledTimes(2)
 
-    // An incoming message from another tab is suppressed at the receiver too.
+    // An incoming message from another tab is suppressed at the receiver.
     otherTab.postMessage({ store: 'library' })
     await tick()
     expect(peer).not.toHaveBeenCalled()

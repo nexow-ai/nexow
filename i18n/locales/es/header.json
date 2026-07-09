@@ -60,6 +60,22 @@
       "divergedBody": "Este dispositivo y la nube cambiaron — revisa antes de guardar.",
       "never": "Nunca guardado",
       "savedAt": "Guardado {time}",
+      "saving": "Guardando…",
+      "unsavedChanges": "Cambios sin guardar",
+      "updatesAvailable": "Hay novedades",
+      "revert": "Descartar cambios",
+      "revertConfirm": {
+        "title": "¿Descartar cambios locales?",
+        "description": "Se descartan los cambios sin guardar en este dispositivo y se restaura la última copia en la nube. Puedes deshacerlo en Cuenta → Seguridad.",
+        "confirm": "Descartar cambios",
+        "cancel": "Seguir editando"
+      },
+      "mode": {
+        "realtime": "Sincronización en tiempo real",
+        "realtimeHint": "Los cambios se guardan automáticamente en todos los dispositivos.",
+        "manual": "Revisar y confirmar",
+        "manualHint": "Tú eliges cuándo guardar en la nube."
+      },
       "tip": {
         "clean": "Todos los cambios guardados",
         "unsaved": "{n} cambio sin guardar | {n} cambios sin guardar",
