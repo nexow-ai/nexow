@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
     </UTooltip>
 
     <!-- Sentinel for toolbar slack measurement (right edge of tab chrome). -->
-    <div ref="contentEndEl" class="h-0 w-0 shrink-0" aria-hidden="true" />
+    <div ref="contentEndEl" :aria-hidden="true" class="h-0 w-0 shrink-0" />
 
     <!-- Hidden mirror: every tab at natural width, measured to feed the fit. -->
     <div
