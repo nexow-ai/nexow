@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Account → Security. Signed out: a prompt to sign in. Signed in: account email,
-// change/set password, and the cloud-sync controls.
+// Account → Security. Signed out: the same sign-in benefits pitch as Profile.
+// Signed in: account email, change/set password, and the cloud-sync controls.
 const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -61,11 +61,7 @@ const lastSyncedLabel = computed(() => {
 
 <template>
   <!-- Signed out -->
-  <div v-if="!auth.isAuthenticated.value" class="flex flex-col items-center justify-center gap-3 p-6 text-center">
-    <UIcon name="i-lucide-shield" class="size-8 text-dimmed" />
-    <p class="text-sm text-muted">{{ $t('account.security.signInPrompt') }}</p>
-    <UButton :label="$t('account.signIn')" icon="i-lucide-log-in" color="primary" size="sm" @click="openAuth('email')" />
-  </div>
+  <AccountSignInBenefits v-if="!auth.isAuthenticated.value" compact class="p-1" />
 
   <!-- Signed in -->
   <div v-else class="flex flex-col gap-4">

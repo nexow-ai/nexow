@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Account → Usage: the AI accounting history, grouped by feature area. A sub-tab
-// bar splits the history into Widgets / Bots / Copilot / Community; each area
-// shows its own lifetime totals then one row per generation, newest first.
+// bar splits the history into Widgets / Bots / Agents / Copilot; each area shows
+// its own lifetime totals then one row per generation, newest first.
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
 import type { UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/codegen/usage'
@@ -23,25 +23,21 @@ function eventCredits(e: UsageEvent): number {
   return creditsFor(e.usage, e.model)
 }
 
-// Feature areas. Each rolls up one or more accounting `kind`s; Community has no
-// kinds recorded yet, so it renders as an empty scaffold until its AI paths start
-// calling recordUsage().
-type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot' | 'community'
+// Feature areas. Each rolls up one or more accounting `kind`s.
+type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot'
 
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
   bots: ['bot'],
   agents: ['agent'],
-  copilot: ['copilot'],
-  community: []
+  copilot: ['copilot']
 }
 
 const AREA_EMPTY: Record<UsageArea, string> = {
   widgets: 'account.usage.emptyWidgets',
   bots: 'account.usage.emptyBots',
   agents: 'account.usage.emptyAgents',
-  copilot: 'account.usage.emptyCopilot',
-  community: 'account.usage.emptyCommunity'
+  copilot: 'account.usage.emptyCopilot'
 }
 
 const area = ref<UsageArea>('widgets')
@@ -50,8 +46,7 @@ const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
   { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
   { value: 'agents', label: t('account.usage.areaAgents'), icon: AGENTS_ICON },
-  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON },
-  { value: 'community', label: t('account.usage.areaCommunity'), icon: 'i-lucide-users' }
+  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON }
 ])
 
 // The events + lifetime totals for the active area only.
@@ -131,6 +126,7 @@ function shortTime(ts: number): string {
 
     <!-- Sub-tabs: split the accounting history by feature area. -->
     <UiSegmentedControl
+      fill
       :model-value="area"
       :items="areaItems"
       @update:model-value="area = $event as UsageArea"
