@@ -67,9 +67,9 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
 
   let channel: ReturnType<typeof supabase.channel> | null = null
   let currentProfileId: string | null = null
-  let cursorTimer: ReturnType<typeof setTimeout> | null = null
+  let cursorTimer: number | null = null
   let pendingCursor: { x: number; y: number } | null = null
-  let cursorCleanupTimer: ReturnType<typeof setInterval> | null = null
+  let cursorCleanupTimer: number | null = null
 
   const viewerCount = computed(() => presenceUsers.value.length)
 
