@@ -159,8 +159,8 @@ async function pull() {
 }
 
 async function review() {
-  open.value = false
   await sync.reviewChanges()
+  open.value = false
 }
 
 function requestRevert() {

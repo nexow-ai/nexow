@@ -8,8 +8,8 @@ import { DOMAIN_ORDER, type SyncDomain } from '~/sync/domains'
 
 const { t } = useI18n()
 const sync = useSync()
+const mergeOpen = sync.mergeOpen
 
-const open = computed(() => !!sync.merge.value)
 const busy = ref(false)
 
 const DOMAIN_ICON: Record<SyncDomain, string> = {
@@ -106,10 +106,9 @@ async function allCloud() {
 
 <template>
   <UiModal
-    :open="open"
+    v-model:open="mergeOpen"
     :title="t('account.security.sync.merge.title')"
     :description="conflictCount ? t('account.security.sync.merge.descConflicts', { n: conflictCount }) : t('account.security.sync.merge.descClean')"
-    @update:open="(v: boolean) => { if (!v) sync.cancelMerge() }"
   >
     <template #body>
       <div class="flex flex-col gap-3">

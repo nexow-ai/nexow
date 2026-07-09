@@ -53,7 +53,7 @@ import {
   type WidgetItemChoices,
   type WidgetItemCollection
 } from '~/sync/merge'
-import { widgetHashes, libraryHashes, groupHashes, DOMAIN_ORDER, type SyncDomain } from '~/sync/domains'
+import { widgetHashes, libraryHashes, groupHashes, DOMAIN_ORDER, domainHashes, type SyncDomain } from '~/sync/domains'
 import { onLocalStoreChange } from '~/utils/persistence/crossTab'
 import { REALTIME_SYNC_KEY, realtimeSyncEnabled, setRealtimeSyncEnabled } from '~/sync/realtimePref'
 
@@ -410,16 +410,19 @@ async function openMerge(meta: SyncMeta | null, opts?: { forceSheet?: boolean })
     // classifyDomains marks lh===ch as 'unchanged' even when both sides moved since
     // the baseline — which leaves the review sheet empty while the popover still lists
     // edits. Re-derive those domains from per-side baseline diffs when force-reviewing.
-    if (opts?.forceSheet && base) {
+    if (opts?.forceSheet) {
+      const lh = domainHashes(local)
+      const ch = domainHashes(cloud)
       const localDeltas = diffAgainstBaseline(local, base)
       const cloudDeltas = diffAgainstBaseline(cloud, base)
       for (const d of DOMAIN_ORDER) {
         if (states[d] !== 'unchanged') continue
         const localCh = localDeltas.find((x) => x.domain === d)?.changed
         const cloudCh = cloudDeltas.find((x) => x.domain === d)?.changed
-        if (localCh && cloudCh) states[d] = 'conflict'
+        if (localCh && cloudCh) states[d] = lh[d] === ch[d] ? 'local-only' : 'conflict'
         else if (localCh) states[d] = 'local-only'
         else if (cloudCh) states[d] = 'cloud-only'
+        else if (lh[d] !== ch[d]) states[d] = 'conflict'
       }
     }
 
@@ -451,17 +454,15 @@ async function openMerge(meta: SyncMeta | null, opts?: { forceSheet?: boolean })
     _merge.value = { meta, local, cloud, states, choices: defaultChoices(states), itemStates, itemChoices }
     setStatus('reconcile')
     _busy = false
-    if (opts?.forceSheet && !DOMAIN_ORDER.some((d) => states[d] !== 'unchanged')) {
-      notify({ level: 'info', title: 'No differences', description: 'Local and cloud already match.' })
-      _merge.value = null
-      setStatus('idle')
-    }
   } catch (e) {
     // The metadata references a snapshot object that no longer exists (pruned by a race
     // or RLS-hidden). Mirror applyPull's missingObject branch: converge to idle quietly
     // rather than spamming a "Sync failed — Object not found" toast on every auto-push
     // tick. A later push re-creates the object and the next reconcile resolves it.
     if (isMissingStorageObject(e)) {
+      if (opts?.forceSheet) {
+        notify({ level: 'warning', title: 'Could not load cloud snapshot', description: 'Try saving again in a moment.' })
+      }
       setStatus('idle')
       _busy = false
       return
@@ -993,6 +994,7 @@ export function useSync() {
     status: _status,
     error: _error,
     merge: _merge,
+    mergeOpen: _mergeOpen,
     recovery: _recovery,
     localRevision: _localRevision,
     lastSyncedAt: _lastSyncedAt,
@@ -1070,6 +1072,12 @@ function cancelMerge() {
   snoozeReconcile()
   setStatus('idle')
 }
+
+/** Whether the merge review modal should be open (writable for v-model:open). */
+const _mergeOpen = computed({
+  get: () => _merge.value != null,
+  set: (v: boolean) => { if (!v) cancelMerge() }
+})
 
 /**
  * Assemble the merged snapshot for the given resolved choices, CAS-push it against the
