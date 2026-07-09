@@ -12,10 +12,12 @@ import { constellationLayout, constellationNodeScale, type ConstellationPoint } 
 // path-prefixed auto-import names by their short filename.
 import BotConstellationNode from './BotConstellationNode.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   bots: BotRow[]
   selectedId: string | null
-}>()
+  /** Bot ids that just ran — their organism ripples briefly. */
+  pinged?: Set<string>
+}>(), { pinged: () => new Set<string>() })
 defineEmits<{ select: [id: string] }>()
 
 // Oldest first: a stable order so appends land at the rim (ties broken by id so the
@@ -70,6 +72,7 @@ const scale = computed(() => constellationNodeScale(ordered.value.length))
       :point="pointById.get(b.id)!"
       :scale="scale"
       :selected="b.id === selectedId"
+      :pinged="props.pinged.has(b.id)"
       @select="$emit('select', b.id)"
     />
   </div>

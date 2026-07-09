@@ -16,6 +16,8 @@ import { deriveFleetStats } from '~/bots/fleetStats'
 // path-prefixed auto-import naming for deeply-nested components.
 import BotsStatBar from './BotsStatBar.vue'
 import BotConstellation from './BotConstellation.vue'
+import BotInspector from './BotInspector.vue'
+import BotExecutionTimeline from './BotExecutionTimeline.vue'
 
 const { mcOpen } = useBotsMissionControl()
 const auth = useAuth()
@@ -41,10 +43,43 @@ function stopTicker() {
 
 const stats = computed(() => deriveFleetStats(bots.value, counts.value, nowMs.value))
 
-// Selection wiring the later phases fill in (constellation → inspector, timeline
-// dot → run logs). Declared here so the cockpit owns the selection.
+// Selection: the cockpit owns which bot + run are focused. Handled explicitly (not
+// via a watch) so selecting a timeline dot can set BOTH the run and its bot in one
+// tick without a watcher racing to clear the run.
 const selectedBotId = ref<string | null>(null)
 const selectedRunId = ref<string | null>(null)
+const selectedBot = computed(() => bots.value.find((b) => b.id === selectedBotId.value) ?? null)
+
+function onSelectBot(id: string) { selectedBotId.value = id; selectedRunId.value = null }
+function onSelectRun(runId: string, botId: string) { selectedBotId.value = botId; selectedRunId.value = runId }
+function onBotDeleted(id: string) {
+  if (selectedBotId.value === id) { selectedBotId.value = null; selectedRunId.value = null }
+}
+
+// Live "just ran" ripple: when a fresh run lands (the head of the shared list
+// changes), flash that bot's node for a moment. The first observation is skipped so
+// opening the cockpit doesn't ripple the whole loaded history.
+const pinged = ref<Set<string>>(new Set())
+let lastTopRunId: string | null = null
+const pingTimers = new Set<ReturnType<typeof setTimeout>>()
+watch(() => runs.value[0]?.id, (id) => {
+  if (!id) return
+  const first = lastTopRunId === null
+  lastTopRunId = id
+  if (first) return
+  const top = runs.value[0]
+  if (top) ping(top.bot_id)
+})
+function ping(botId: string) {
+  pinged.value = new Set(pinged.value).add(botId)
+  const timer = setTimeout(() => {
+    const next = new Set(pinged.value)
+    next.delete(botId)
+    pinged.value = next
+    pingTimers.delete(timer)
+  }, 1500)
+  pingTimers.add(timer)
+}
 
 /** Refresh the fleet + run history and make sure the live bridge is running. */
 function refresh() {
@@ -66,6 +101,8 @@ watch(mcOpen, (open) => {
 onBeforeUnmount(() => {
   stopTicker()
   runsStore.stop()
+  pingTimers.forEach(clearTimeout)
+  pingTimers.clear()
 })
 
 function close() { mcOpen.value = false }
@@ -112,26 +149,29 @@ function close() { mcOpen.value = false }
               <BotConstellation
                 :bots="bots"
                 :selected-id="selectedBotId"
-                @select="selectedBotId = $event"
+                :pinged="pinged"
+                @select="onSelectBot"
               />
             </div>
           </section>
 
-          <aside class="inspector-area min-h-0 overflow-y-auto border-l border-default">
-            <!-- Phase 3 mounts <BotInspector> here. -->
-            <div class="flex h-full items-center justify-center p-6 text-center">
-              <p class="text-xs text-dimmed">{{ t('bots.mc.inspectorHint') }}</p>
-            </div>
+          <aside class="inspector-area min-h-0 border-l border-default">
+            <BotInspector
+              :bot="selectedBot"
+              v-model:selected-run-id="selectedRunId"
+              @deleted="onBotDeleted"
+            />
           </aside>
         </div>
 
         <!-- Execution timeline -->
-        <div class="h-28 shrink-0 border-t border-default px-4 py-2">
-          <!-- Phase 4 mounts <BotExecutionTimeline> here. -->
-          <div class="flex h-full items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('bots.mc.timeline') }}</span>
-            <span class="text-xs text-dimmed">{{ runs.length }} {{ t('bots.mc.runsLoaded') }}</span>
-          </div>
+        <div class="h-32 shrink-0 border-t border-default px-4 py-2">
+          <BotExecutionTimeline
+            :runs="runs"
+            :now-ms="nowMs"
+            :selected-run-id="selectedRunId"
+            @select="onSelectRun"
+          />
         </div>
       </div>
     </template>

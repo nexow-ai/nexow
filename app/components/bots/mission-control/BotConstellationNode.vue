@@ -19,6 +19,8 @@ const props = defineProps<{
   /** Fleet-size scale factor (1 = full); shrinks large fleets so nodes don't collide. */
   scale: number
   selected: boolean
+  /** True for a beat right after this bot runs — emits a one-shot ripple. */
+  pinged?: boolean
 }>()
 defineEmits<{ select: [] }>()
 
@@ -72,6 +74,7 @@ const pulseMs = computed(() => pulseDurationMs(scheduleToMs(props.bot.schedule))
       :class="[alive ? 'is-alive' : '', selected ? 'is-selected' : '']"
       :style="{ animationDuration: pulseMs + 'ms' }"
     >
+      <span v-if="pinged" class="ripple" aria-hidden="true" />
       <UIcon :name="icon" class="size-[52%]" />
     </span>
     <span
@@ -138,8 +141,22 @@ const pulseMs = computed(() => pulseDurationMs(scheduleToMs(props.bot.schedule))
     0 0 28px -2px color-mix(in oklch, var(--aura) 72%, transparent);
 }
 
+/* One-shot ripple the moment the bot runs — a visible "it just fired". */
+.ripple {
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--aura);
+  animation: ripple 1.1s ease-out forwards;
+}
+@keyframes ripple {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.4); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .node, .node-dot { animation: none !important; }
+  .node, .node-dot, .ripple { animation: none !important; }
   .node-dot { transition: none; }
+  .ripple { display: none; }
 }
 </style>
