@@ -117,7 +117,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <Transition name="screenshot-crop">
       <div
         v-if="open && cropSession"
-        class="fixed inset-0 z-[2147482000] flex flex-col bg-default/95 backdrop-blur-sm"
+        class="fixed inset-0 z-[2147482000] flex flex-col bg-default"
         role="dialog"
         aria-modal="true"
         :aria-label="$t('screenshot.crop.title')"
@@ -145,7 +145,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           @pointercancel="onPointerUp"
         >
           <img
-            :src="cropSession.dataUrl"
+            :src="cropSession.objectUrl"
             :width="cropSession.width"
             :height="cropSession.height"
             alt=""
@@ -155,7 +155,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
           <div
             v-if="selection && selection.width > 0 && selection.height > 0"
-            class="pointer-events-none absolute border-2 border-primary bg-primary/15 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+            class="pointer-events-none absolute border-2 border-primary ring-2 ring-primary/30"
             :style="selectionStyle"
           />
         </div>

@@ -16,6 +16,8 @@ describe('scaleCaptureDimensions', () => {
     const out = scaleCaptureDimensions(3840, 2160)
     expect(out.width * out.height).toBeLessThanOrEqual(SCREEN_CAPTURE_MAX_PIXELS)
     expect(Math.max(out.width, out.height)).toBeLessThanOrEqual(SCREEN_CAPTURE_MAX_EDGE)
+    expect(out.width).toBe(1280)
+    expect(out.height).toBe(720)
   })
 
   it('caps an ultrawide desktop pick', () => {

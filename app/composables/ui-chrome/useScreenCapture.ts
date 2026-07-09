@@ -6,8 +6,10 @@ export interface ScreenCaptureResult {
   height: number
 }
 
+/** Frozen frame for the crop overlay — blob URL, no base64 data URLs. */
 export interface ScreenCaptureFrame {
-  dataUrl: string
+  objectUrl: string
+  blob: Blob
   width: number
   height: number
 }
@@ -20,14 +22,14 @@ export interface CaptureCropRegion {
   height: number
 }
 
-/** Max output pixels — same budget as the widget sandbox capture guard. */
-export const SCREEN_CAPTURE_MAX_PIXELS = 4 * 1024 * 1024
-/** Max edge length of the saved screenshot. */
-export const SCREEN_CAPTURE_MAX_EDGE = 2048
+/** Keep screen captures small — full-screen 4K pipes through here on Linux. */
+export const SCREEN_CAPTURE_MAX_PIXELS = 1280 * 720
+export const SCREEN_CAPTURE_MAX_EDGE = 1280
+const CAPTURE_JPEG_QUALITY = 0.88
 
 function screenshotName(): string {
   const stamp = new Date().toISOString().replace(/\.\d{3}Z$/, '').replace(/[-:T]/g, '')
-  return `nexow-screenshot-${stamp}.png`
+  return `nexow-screenshot-${stamp}.jpg`
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -81,12 +83,12 @@ export function normalizeCropRegion(
   return { x, y, width, height }
 }
 
-function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
+function canvasToJpeg(canvas: HTMLCanvasElement, quality = CAPTURE_JPEG_QUALITY): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob)
       else reject(new Error('empty-capture'))
-    }, 'image/png')
+    }, 'image/jpeg', quality)
   })
 }
 
@@ -100,21 +102,40 @@ function stopStream(stream: MediaStream | null | undefined) {
   })
 }
 
-async function rasterizeVideoFrame(video: HTMLVideoElement): Promise<ScreenCaptureFrame> {
+/** Release a frame's blob URL. */
+export function revokeCaptureFrame(frame: ScreenCaptureFrame | null | undefined) {
+  if (frame?.objectUrl) URL.revokeObjectURL(frame.objectUrl)
+}
+
+async function grabBitmapFromVideo(video: HTMLVideoElement, outW: number, outH: number): Promise<ImageBitmap> {
+  return createImageBitmap(video, { resizeWidth: outW, resizeHeight: outH, resizeQuality: 'medium' })
+}
+
+async function bitmapToFrame(bitmap: ImageBitmap): Promise<ScreenCaptureFrame> {
+  const width = bitmap.width
+  const height = bitmap.height
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    bitmap.close()
+    throw new Error('canvas-unavailable')
+  }
+  ctx.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const blob = await canvasToJpeg(canvas)
+  return { objectUrl: URL.createObjectURL(blob), blob, width, height }
+}
+
+async function rasterizeVideoFrame(video: HTMLVideoElement, _stream: MediaStream): Promise<ScreenCaptureFrame> {
   const srcW = video.videoWidth
   const srcH = video.videoHeight
   if (!srcW || !srcH) throw new Error('empty-capture')
 
   const { width, height } = scaleCaptureDimensions(srcW, srcH)
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('canvas-unavailable')
-
-  ctx.drawImage(video, 0, 0, srcW, srcH, 0, 0, width, height)
-  const dataUrl = canvas.toDataURL('image/png')
-  return { dataUrl, width, height }
+  const bitmap = await grabBitmapFromVideo(video, width, height)
+  return bitmapToFrame(bitmap)
 }
 
 /** Crop a region out of a captured frame (image pixel coordinates). */
@@ -125,7 +146,7 @@ export async function cropCaptureFrame(
   const crop = normalizeCropRegion(frame.width, frame.height, region)
   if (!crop) throw new Error('invalid-crop')
 
-  const img = await loadImage(frame.dataUrl)
+  const img = await loadImage(frame.objectUrl)
   const canvas = document.createElement('canvas')
   canvas.width = crop.width
   canvas.height = crop.height
@@ -133,12 +154,12 @@ export async function cropCaptureFrame(
   if (!ctx) throw new Error('canvas-unavailable')
 
   ctx.drawImage(img, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height)
-  return { dataUrl: canvas.toDataURL('image/png'), width: crop.width, height: crop.height }
+  const blob = await canvasToJpeg(canvas)
+  return { objectUrl: URL.createObjectURL(blob), blob, width: crop.width, height: crop.height }
 }
 
 async function frameToResult(frame: ScreenCaptureFrame): Promise<ScreenCaptureResult> {
-  const blob = await fetch(frame.dataUrl).then((r) => r.blob())
-  const file = new File([blob], screenshotName(), { type: 'image/png' })
+  const file = new File([frame.blob], screenshotName(), { type: 'image/jpeg' })
   return { file, width: frame.width, height: frame.height }
 }
 
@@ -154,10 +175,12 @@ export async function captureScreenFrame(): Promise<ScreenCaptureFrame> {
   video.playsInline = true
 
   try {
-    // No preferCurrentTab — let the user pick Entire Screen, a window, or a tab.
-    // Downscale when rasterizing so even a 4K pick stays within memory bounds.
     stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { max: 5 } },
+      video: {
+        width: { max: SCREEN_CAPTURE_MAX_EDGE },
+        height: { max: SCREEN_CAPTURE_MAX_EDGE },
+        frameRate: { max: 1 }
+      },
       audio: false
     })
   } catch (error) {
@@ -176,12 +199,16 @@ export async function captureScreenFrame(): Promise<ScreenCaptureFrame> {
     })
     await video.play()
     await new Promise(requestAnimationFrame)
-    return await rasterizeVideoFrame(video)
+    // Yield so the compositor delivers one frame before we read it.
+    await new Promise((r) => setTimeout(r, 80))
+    const frame = await rasterizeVideoFrame(video, stream)
+    return frame
   } catch {
     throw new Error('failed' satisfies ScreenCaptureError)
   } finally {
     stopStream(stream)
     video.srcObject = null
+    video.remove()
   }
 }
 
@@ -195,6 +222,11 @@ export function useScreenCapture() {
   function clearPending() {
     pendingResolve = null
     pendingReject = null
+  }
+
+  function clearSession() {
+    revokeCaptureFrame(cropSession.value)
+    cropSession.value = null
   }
 
   /**
@@ -219,7 +251,7 @@ export function useScreenCapture() {
     } catch {
       pendingReject?.(new Error('failed' satisfies ScreenCaptureError))
     } finally {
-      cropSession.value = null
+      clearSession()
       clearPending()
     }
   }
@@ -230,23 +262,29 @@ export function useScreenCapture() {
     try {
       const cropped = await cropCaptureFrame(frame, region)
       pendingResolve(await frameToResult(cropped))
+      revokeCaptureFrame(cropped)
     } catch {
       pendingReject?.(new Error('failed' satisfies ScreenCaptureError))
     } finally {
-      cropSession.value = null
+      clearSession()
       clearPending()
     }
   }
 
   function cancelCapture() {
-    cropSession.value = null
+    clearSession()
     pendingReject?.(new Error('cancelled' satisfies ScreenCaptureError))
     clearPending()
   }
 
   /** Legacy one-shot capture (full frame, no crop step). */
   async function capture(): Promise<ScreenCaptureResult> {
-    return frameToResult(await captureScreenFrame())
+    const frame = await captureScreenFrame()
+    try {
+      return await frameToResult(frame)
+    } finally {
+      revokeCaptureFrame(frame)
+    }
   }
 
   function download(file: File) {
