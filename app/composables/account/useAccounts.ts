@@ -7,13 +7,11 @@
 //   1. snapshot the current account's local workspace (backup bundle + the
 //      account-scoped `nexow-sync-*` bookkeeping) into the registry
 //   2. re-activate the target account's session via client.auth.setSession()
-//   3. reload — behind a branded overlay — and, EARLY in the next boot (before
-//      cloud reconcile runs), restore the target account's workspace snapshot.
+//   3. restore the target's workspace snapshot and rehydrate in-memory state
+//      (no full page reload — see rehydrateWorkspace.ts)
 //
-// Doing the workspace restore post-reload (see restorePending, driven by the
-// 00.accounts-restore boot plugin) is what keeps this robust: the app is built
-// around "swap storage then reload so the useState singletons re-read it", and we
-// never mutate the live tab's storage out from under the running singletons.
+// Add-account / sign-out flows that need a pristine boot still use reload; only
+// switchTo swaps live in the tab.
 //
 // Singleton (module-level refs) mirroring useAuth/useSync so the switcher UI, the
 // account panel and the auth plugin all share one reactive source.
@@ -22,6 +20,7 @@ import { ref, computed } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
+import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
 import { sealSecret, openSecret } from '~/utils/security/deviceVault'
 import type { SessionTokens } from '~/composables/account/useAuth'
 import {
@@ -121,6 +120,25 @@ function readSwitchPending(): string | null {
 function clearSwitchNotice(): void {
   if (!import.meta.client) return
   sessionStorage.removeItem(ACCOUNT_SWITCH_NOTICE_KEY)
+}
+
+function showSwitchToast(label: string) {
+  if (!import.meta.client) return
+  const toast = useToast()
+  const { t } = useNuxtApp().$i18n as { t: (key: string, args?: Record<string, string>) => string }
+  toast.add({
+    id: ACCOUNT_SWITCH_TOAST_ID,
+    title: t('account.switcher.switchingTo', { account: label }),
+    color: 'info',
+    icon: 'i-lucide-circle-user',
+    duration: 0,
+    close: false
+  })
+}
+
+/** True while a switch/add flow is in flight — sync auto-push should pause. */
+export function isAccountSwitchInProgress(): boolean {
+  return _busy.value
 }
 
 // ---- sync-key capture / restore -------------------------------------------
@@ -259,9 +277,8 @@ async function snapshotCurrent(userId: string): Promise<void> {
 
 // ---- flows -----------------------------------------------------------------
 
-/** Silent switch to a stored account: snapshot the current one, re-activate the
- *  target's session, and reload (the boot plugin restores the target's workspace
- *  before reconcile runs). A toast shows progress until profile/theme are ready. */
+/** Silent switch to a stored account: snapshot the current one, swap workspace
+ *  storage, rehydrate live state, and re-activate the target's session. */
 async function switchTo(userId: string): Promise<void> {
   await ensureLoaded()
   if (_busy.value) return
@@ -278,25 +295,39 @@ async function switchTo(userId: string): Promise<void> {
   }
 
   _busy.value = true
-  markSwitchPending(labelFor(target))
+  const label = labelFor(target)
+  markSwitchPending(label)
+  showSwitchToast(label)
   try {
     if (active) {
       await settle()
       await snapshotCurrent(active)
     }
+
+    const snap = await getSnapshot(userId)
+    if (snap) {
+      await importBundle(snap.bundle)
+      restoreSyncKeys(snap.sync)
+    } else {
+      await importBundle(emptyBundle())
+      clearSyncKeys()
+    }
+    await rehydrateWorkspace()
+
     const { error } = await _client!.auth.setSession({
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token
     })
     if (error) throw error
     await setActiveUserId(userId)
-    setIntent({ type: 'switch', target: userId })
-    reloadNow()
+    await refresh()
   } catch (e) {
-    _busy.value = false
     clearSwitchNotice()
+    useToast().remove(ACCOUNT_SWITCH_TOAST_ID)
     notify({ level: 'error', title: 'Could not switch account', description: e instanceof Error ? e.message : String(e) })
     useAuthModal().openAuth('email')
+  } finally {
+    _busy.value = false
   }
 }
 
@@ -474,6 +505,7 @@ export function useAccounts() {
     ensureLoaded,
     clearSwitchNotice,
     hasPendingSwitchNotice,
+    busy: _busy,
     // user actions
     switchTo,
     beginAddAccount,
