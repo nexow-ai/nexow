@@ -4,6 +4,23 @@ import { reactive } from 'vue'
 import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, resolveSplashLoaderColors, resolveBootSplashColors } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
+describe('sameLook', () => {
+  it('ignores mode and activePreset — a theme is a look, not a mode or selection', () => {
+    const a = defaultAppearance()
+    const b = defaultAppearance()
+    b.mode = 'dark'
+    b.activePreset = 'user:whatever'
+    expect(sameLook(a, b)).toBe(true)
+  })
+
+  it('detects a divergent look (accent changed)', () => {
+    const a = defaultAppearance()
+    const b = defaultAppearance()
+    b.themes.light.accent = { type: 'palette', name: 'red' }
+    expect(sameLook(a, b)).toBe(false)
+  })
+})
+
 describe('defaultAppearance', () => {
   it('uses teal in light mode and green in dark mode as default accents', () => {
     const d = defaultAppearance()

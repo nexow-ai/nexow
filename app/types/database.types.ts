@@ -56,6 +56,7 @@ export interface Database {
           artifact: Json | null
           like_count: number
           comment_count: number
+          pinned_at: string | null
           created_at: string
           updated_at: string
         }
@@ -67,6 +68,7 @@ export interface Database {
           artifact?: Json | null
           like_count?: number
           comment_count?: number
+          pinned_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -78,6 +80,7 @@ export interface Database {
           artifact?: Json | null
           like_count?: number
           comment_count?: number
+          pinned_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -446,6 +449,237 @@ export interface Database {
         }
         Relationships: []
       }
+      credit_accounts: {
+        Row: {
+          user_id: string
+          balance: number
+          held: number
+          stripe_customer_id: string | null
+          plan_key: string
+          subscription_status: string | null
+          current_period_end: string | null
+          cancel_at_period_end: boolean
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          balance?: number
+          held?: number
+          stripe_customer_id?: string | null
+          plan_key?: string
+          subscription_status?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          balance?: number
+          held?: number
+          stripe_customer_id?: string | null
+          plan_key?: string
+          subscription_status?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      credit_lots: {
+        Row: {
+          id: string
+          user_id: string
+          source: string
+          amount: number
+          remaining: number
+          priority: number
+          granted_at: string
+          expires_at: string | null
+          stripe_ref: string | null
+          idempotency_key: string
+          meta: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          source: string
+          amount: number
+          remaining: number
+          priority?: number
+          granted_at?: string
+          expires_at?: string | null
+          stripe_ref?: string | null
+          idempotency_key: string
+          meta?: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          source?: string
+          amount?: number
+          remaining?: number
+          priority?: number
+          granted_at?: string
+          expires_at?: string | null
+          stripe_ref?: string | null
+          idempotency_key?: string
+          meta?: Json
+        }
+        Relationships: []
+      }
+      credit_holds: {
+        Row: {
+          id: string
+          user_id: string
+          amount: number
+          status: string
+          route: string
+          created_at: string
+          expires_at: string
+          pending_actual: number | null
+          pending_usage: Json | null
+          settled_amount: number | null
+          settled_at: string | null
+          idempotency_key: string
+          meta: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          amount: number
+          status?: string
+          route: string
+          created_at?: string
+          expires_at: string
+          pending_actual?: number | null
+          pending_usage?: Json | null
+          settled_amount?: number | null
+          settled_at?: string | null
+          idempotency_key: string
+          meta?: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          amount?: number
+          status?: string
+          route?: string
+          created_at?: string
+          expires_at?: string
+          pending_actual?: number | null
+          pending_usage?: Json | null
+          settled_amount?: number | null
+          settled_at?: string | null
+          idempotency_key?: string
+          meta?: Json
+        }
+        Relationships: []
+      }
+      credit_ledger: {
+        Row: {
+          id: string
+          user_id: string
+          type: string
+          amount: number
+          hold_id: string | null
+          lot_id: string | null
+          balance_after: number
+          usage: Json | null
+          idempotency_key: string | null
+          created_at: string
+          meta: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          type: string
+          amount: number
+          hold_id?: string | null
+          lot_id?: string | null
+          balance_after: number
+          usage?: Json | null
+          idempotency_key?: string | null
+          created_at?: string
+          meta?: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          type?: string
+          amount?: number
+          hold_id?: string | null
+          lot_id?: string | null
+          balance_after?: number
+          usage?: Json | null
+          idempotency_key?: string | null
+          created_at?: string
+          meta?: Json
+        }
+        Relationships: []
+      }
+      ai_usage_events: {
+        Row: {
+          id: string
+          user_id: string
+          kind: string
+          mode: string
+          model: string
+          label: string | null
+          usage: Json
+          credits: number
+          hold_id: string | null
+          ledger_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          kind: string
+          mode?: string
+          model: string
+          label?: string | null
+          usage: Json
+          credits: number
+          hold_id?: string | null
+          ledger_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          kind?: string
+          mode?: string
+          model?: string
+          label?: string | null
+          usage?: Json
+          credits?: number
+          hold_id?: string | null
+          ledger_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      stripe_events: {
+        Row: {
+          id: string
+          type: string
+          received_at: string
+          processed_at: string | null
+        }
+        Insert: {
+          id: string
+          type: string
+          received_at?: string
+          processed_at?: string | null
+        }
+        Update: {
+          id?: string
+          type?: string
+          received_at?: string
+          processed_at?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -458,6 +692,10 @@ export interface Database {
       username_available: {
         Args: { p_username: string }
         Returns: boolean
+      }
+      set_post_pinned: {
+        Args: { p_post_id: string; p_pinned: boolean }
+        Returns: undefined
       }
       sync_push: {
         Args: {
@@ -494,6 +732,67 @@ export interface Database {
           following_author: boolean
           media: Json
         }[]
+      }
+      reserve_credits: {
+        Args: {
+          p_user_id: string
+          p_estimate: number
+          p_min: number
+          p_idempotency_key: string
+          p_route: string
+          p_ttl_seconds?: number
+        }
+        Returns: { hold_id: string | null; granted: number }[]
+      }
+      record_pending: {
+        Args: {
+          p_hold_id: string
+          p_actual: number
+          p_usage: Json
+          p_model: string
+          p_kind: string
+          p_label: string
+        }
+        Returns: undefined
+      }
+      settle_credits: {
+        Args: { p_hold_id: string }
+        Returns: number
+      }
+      release_hold: {
+        Args: { p_hold_id: string }
+        Returns: number
+      }
+      grant_credits: {
+        Args: {
+          p_user_id: string
+          p_amount: number
+          p_source: string
+          p_priority: number
+          p_expires_at: string | null
+          p_idempotency_key: string
+          p_stripe_ref?: string | null
+          p_meta?: Json
+        }
+        Returns: string
+      }
+      reset_plan_credits: {
+        Args: {
+          p_user_id: string
+          p_amount: number
+          p_expires_at: string | null
+          p_idempotency_key: string
+          p_stripe_ref?: string | null
+        }
+        Returns: string
+      }
+      expire_lots: {
+        Args: { p_now?: string }
+        Returns: number
+      }
+      release_stale_holds: {
+        Args: { p_now?: string }
+        Returns: number
       }
     }
     Enums: {

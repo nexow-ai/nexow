@@ -22,6 +22,8 @@
     "downloadImageError": "Couldn't create the image",
     "sendImageToCopilot": "Send image to Copilot",
     "sendDataToCopilot": "Send data to Copilot",
+    "sendImageToPost": "Send image to new post",
+    "sendDataToPost": "Send data to new post",
     "showWidget": "Show widget",
     "showWidgets": "Show widgets",
     "showAllWidgets": "Show all widgets",

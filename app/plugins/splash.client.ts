@@ -5,16 +5,15 @@
 // root's contents — so the default behaviour rips the splash out abruptly, with no
 // fade, at mount time (which is also *before* the canvas has painted). Nuxt plugins
 // run before `app.mount()`, so we relocate the splash to <body> first (making it a
-// sibling of #__nuxt that survives the mount), then fade + remove it once the app
-// has actually rendered. The result: instant paint on first load, then a smooth
-// hand-off to the real UI.
+// sibling of #__nuxt that survives the mount), then hand off to the template script's
+// finish sequence once the app has actually rendered underneath.
 import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 
 export default defineNuxtPlugin((nuxtApp) => {
   const splash = document.getElementById('nexow-splash')
   if (!splash) return
 
-  const win = window as Window & { nexowSplashSetProgress?: (value: number) => void }
+  const win = window as Window & { nexowSplashFinish?: () => void }
 
   // Move it out of #__nuxt now (pre-mount) so the mount doesn't destroy it.
   document.body.appendChild(splash)
@@ -23,36 +22,27 @@ export default defineNuxtPlugin((nuxtApp) => {
   let consented = hasCookieConsent()
   let done = false
 
-  const remove = () => {
+  const finish = () => {
     if (done || !ready || !consented) return
     done = true
-    win.nexowSplashSetProgress?.(100)
-
-    setTimeout(() => {
-      splash.classList.add('nexow-splash--hide')
-      const drop = () => splash.remove()
-      splash.addEventListener('transitionend', drop, { once: true })
-      // Fallback: transitionend can be skipped (reduced-motion, interrupted, display
-      // changes) — make sure the node is always cleaned up shortly after the fade.
-      setTimeout(drop, 700)
-    }, 280)
+    win.nexowSplashFinish?.()
   }
 
   const markReady = () => {
     ready = true
-    remove()
+    finish()
   }
 
   const onConsent = () => {
     consented = true
-    remove()
+    finish()
   }
 
   if (!consented) {
     window.addEventListener(COOKIE_CONSENT_EVENT, onConsent, { once: true })
   }
 
-  // Fade once the initial render has resolved and the browser has had two frames
+  // Finish once the initial render has resolved and the browser has had two frames
   // to paint the real UI underneath, so the crossfade is seamless rather than a
   // fade-to-blank-then-content.
   nuxtApp.hook('app:suspense:resolve', () => {

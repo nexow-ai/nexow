@@ -22,6 +22,8 @@
     "downloadImageError": "No se pudo crear la imagen",
     "sendImageToCopilot": "Enviar imagen a Copilot",
     "sendDataToCopilot": "Enviar datos a Copilot",
+    "sendImageToPost": "Enviar imagen a nueva publicación",
+    "sendDataToPost": "Enviar datos a nueva publicación",
     "showWidget": "Mostrar widget",
     "showWidgets": "Mostrar widgets",
     "showAllWidgets": "Mostrar todos los widgets",

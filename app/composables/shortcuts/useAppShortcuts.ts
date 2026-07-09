@@ -3,6 +3,7 @@ const PANEL_TOGGLES = new Set([
   'toggle-connectors',
   'toggle-library',
   'toggle-bots',
+  'toggle-mission-control',
   'toggle-agents',
   'toggle-copilot',
   'toggle-account',
@@ -75,6 +76,7 @@ export function useAppShortcuts() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
+  const { mcOpen } = useBotsMissionControl()
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
@@ -112,6 +114,7 @@ export function useAppShortcuts() {
     'toggle-connectors': () => { connectionsOpen.value = !connectionsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
     'toggle-bots': () => { botsOpen.value = !botsOpen.value },
+    'toggle-mission-control': () => { mcOpen.value = !mcOpen.value },
     'toggle-agents': () => { agentsOpen.value = !agentsOpen.value },
     'toggle-copilot': () => { copilotOpen.value = !copilotOpen.value },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
