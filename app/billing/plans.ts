@@ -1,10 +1,8 @@
-// The billing source of truth: plan keys, their monthly credit allotments, and the
-// Stripe price env-var names. DOM-free and SDK-free so it's shared verbatim by the
-// Stripe webhook (which re-grants credits on invoice.paid), the checkout route (which
-// resolves plan+interval → price id), and the Plans UI (whose stat strings derive
-// from these numbers). Keep the credit amounts here in lockstep with the SQL:
-// SIGNUP_BONUS_CREDITS mirrors the 0018_credits.sql signup trigger, and each plan's
-// monthly amount is what invoice.paid passes to reset_plan_credits.
+// The billing source of truth: plan keys, credit allotments, subscription USD amounts,
+// credit-pack prices, and Stripe price env-var names. DOM-free and SDK-free so it's
+// shared by the webhook, checkout routes, Plans UI, and scripts/sync-stripe-products.ts.
+// Keep credit amounts in lockstep with SQL: SIGNUP_BONUS_CREDITS mirrors 0018_credits.sql,
+// and each plan's monthly amount is what invoice.paid passes to reset_plan_credits.
 
 export type PlanKey = 'free' | 'supporter' | 'sponsor' | 'partner'
 export type BillingInterval = 'monthly' | 'yearly'
@@ -24,11 +22,42 @@ export const CREDITS_BY_PLAN: Record<PlanKey, number> = {
 export const SIGNUP_BONUS_CREDITS = 10_000
 
 /** Plans purchasable through Stripe Checkout (Partner is contact-sales). */
-export const PAID_PLANS: readonly PlanKey[] = ['supporter', 'sponsor'] as const
+export const PAID_PLANS = ['supporter', 'sponsor'] as const
 
-export function isPaidPlan(key: string): key is 'supporter' | 'sponsor' {
+export type PaidPlanKey = (typeof PAID_PLANS)[number]
+
+export function isPaidPlan(key: string): key is PaidPlanKey {
   return (PAID_PLANS as readonly string[]).includes(key)
 }
+
+/** Months paid on a yearly plan (2 months free vs 12 × monthly). Used by the Plans UI
+ *  and by `scripts/sync-stripe-products.ts` when creating yearly Prices. */
+export const YEARLY_MONTHS_PAID = 10
+
+/** USD subscription amounts (cents). Single source of truth for Stripe sync + UI. */
+export const SUBSCRIPTION_PRICING: Record<PaidPlanKey, { name: string; monthlyCents: number }> = {
+  supporter: { name: 'Nexow Supporter', monthlyCents: 999 },
+  sponsor: { name: 'Nexow Sponsor', monthlyCents: 6999 }
+}
+
+/** Stripe unit_amount for a plan+interval. */
+export function subscriptionPriceCents(plan: PaidPlanKey, interval: BillingInterval): number {
+  const { monthlyCents } = SUBSCRIPTION_PRICING[plan]
+  return interval === 'monthly' ? monthlyCents : monthlyCents * YEARLY_MONTHS_PAID
+}
+
+/** Monthly USD price for display (Plans tab). */
+export function subscriptionMonthlyUsd(plan: PaidPlanKey): number {
+  return SUBSCRIPTION_PRICING[plan].monthlyCents / 100
+}
+
+/** Stable Stripe Price lookup_key — idempotent sync in scripts/sync-stripe-products.ts. */
+export function subscriptionLookupKey(plan: PaidPlanKey, interval: BillingInterval): string {
+  return `nexow_${plan}_${interval}`
+}
+
+/** Metadata stamped on subscription Products/Prices for dashboard search. */
+export const STRIPE_CATALOG_VERSION = '1'
 
 /** The env var holding the Stripe Price ID for a plan+interval, e.g.
  *  STRIPE_PRICE_SPONSOR_MONTHLY. Set via `wrangler secret put` (Workers) or .env. */
@@ -83,6 +112,16 @@ export const PURCHASE_CREDIT_TTL_DAYS = 365
 
 export function creditPack(id: string): CreditPack | undefined {
   return CREDIT_PACKS.find((p) => p.id === id)
+}
+
+/** Display name for a credit pack Product in Stripe. */
+export function creditPackProductName(pack: CreditPack): string {
+  return `${pack.credits.toLocaleString('en-US')} Nexow AI credits`
+}
+
+/** Stable Stripe Price lookup_key for a one-time credit pack. */
+export function creditPackLookupKey(packId: string): string {
+  return `nexow_pack_${packId}`
 }
 
 /** Volume discount vs the smallest (baseline) pack's per-credit price, 0–1. */

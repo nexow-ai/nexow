@@ -1,9 +1,16 @@
-// Visual + pricing metadata for the Account → Plans cards. Copy (names, taglines,
-// feature bullets, stat labels) lives in i18n under `account.plans.*`; this file
-// holds only the non-localised bits: the icon, an accent hue (drives the glowing
-// card — same trick as benefits.ts), the hard prices/quotas, and which plan each
-// one builds on. Keeping pricing here means one place to edit when it changes.
-export type PlanKey = 'free' | 'supporter' | 'sponsor' | 'partner'
+// Visual metadata for the Account → Plans cards. Copy (names, taglines, feature
+// bullets, stat labels) lives in i18n under `account.plans.*`; this file holds only
+// the non-localised bits: icon, accent hue, quotas, and which plan each builds on.
+// Dollar amounts come from ~/billing/plans (Stripe sync source of truth).
+import {
+  CREDITS_BY_PLAN,
+  SIGNUP_BONUS_CREDITS,
+  creditsLabel,
+  subscriptionMonthlyUsd,
+  type PlanKey
+} from '~/billing/plans'
+
+export type { PlanKey }
 export type PlanCta = 'signup' | 'upgrade' | 'contact'
 
 export interface PlanStat {
@@ -40,7 +47,7 @@ export const PLANS: PlanMeta[] = [
     monthly: null,
     cta: 'signup',
     stats: [
-      { icon: 'i-lucide-coins', labelKey: 'creditsSignup', value: '10K' },
+      { icon: 'i-lucide-coins', labelKey: 'creditsSignup', value: creditsLabel(SIGNUP_BONUS_CREDITS) },
       { icon: 'i-lucide-bot', labelKey: 'bots', value: '10' },
       { icon: 'i-lucide-orbit', labelKey: 'agents', value: '3' }
     ],
@@ -50,11 +57,11 @@ export const PLANS: PlanMeta[] = [
     key: 'supporter',
     icon: 'i-lucide-heart',
     accent: '#b072ff',
-    monthly: 9.99,
+    monthly: subscriptionMonthlyUsd('supporter'),
     cta: 'upgrade',
     inherits: 'free',
     stats: [
-      { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: '50K' },
+      { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(CREDITS_BY_PLAN.supporter) },
       { icon: 'i-lucide-bot', labelKey: 'bots', value: '30' },
       { icon: 'i-lucide-orbit', labelKey: 'agents', value: '10' }
     ],
@@ -64,12 +71,12 @@ export const PLANS: PlanMeta[] = [
     key: 'sponsor',
     icon: 'i-lucide-gem',
     accent: '#22c55e',
-    monthly: 69.99,
+    monthly: subscriptionMonthlyUsd('sponsor'),
     cta: 'upgrade',
     featured: true,
     inherits: 'supporter',
     stats: [
-      { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: '800K' },
+      { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(CREDITS_BY_PLAN.sponsor) },
       { icon: 'i-lucide-bot', labelKey: 'bots', value: '300' },
       { icon: 'i-lucide-orbit', labelKey: 'agents', value: '100' }
     ],

@@ -6,6 +6,7 @@
 // copy from i18n. Billing (monthly/yearly) toggles the headline price; yearly is
 // "2 months free" (pay for 10). Paid checkout isn't wired yet — the CTA nudges
 // sign-up when signed out and surfaces a "coming soon" notice when signed in.
+import { YEARLY_MONTHS_PAID } from '~/billing/plans'
 import { PLANS, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
 import { notify } from '~/utils/notify'
 import { useCredits } from '~/composables/account/useCredits'
@@ -43,7 +44,7 @@ function priceOf(p: PlanMeta): PriceView {
   if (p.key === 'free') return { big: t('account.plans.free'), sub: t('account.plans.freeForever') }
   if (p.monthly == null) return { big: t('account.plans.custom'), sub: t('account.plans.partnerPrice') }
   if (billing.value === 'yearly') {
-    const annual = p.monthly * 10
+    const annual = p.monthly * YEARLY_MONTHS_PAID
     const eff = Math.round((annual / 12) * 100) / 100
     return { big: fmt(eff), period: t('account.plans.perMonth'), sub: t('account.plans.billedYearly', { total: fmt(annual) }) }
   }
