@@ -93,6 +93,13 @@ function cancelEdit() {
   unlock()
 }
 
+/** Tab label while editing shows the draft; otherwise the saved name. */
+function tabLabel(d: Dashboard): string {
+  if (editingId.value !== d.id) return d.name
+  const draft = editName.value.trim()
+  return draft || d.name
+}
+
 // Closing a screen is destructive, so confirm first — unless it's already empty,
 // in which case there's nothing to lose.
 const pendingRemove = ref<Dashboard | null>(null)
@@ -200,6 +207,9 @@ onMounted(() => {
 
 // Re-measure when a screen is added/removed or renamed (deep watch catches names).
 watch(dashboards, () => nextTick(measureTabs), { deep: true })
+watch(editName, () => {
+  if (editingId.value) nextTick(measureTabs)
+})
 
 onBeforeUnmount(() => {
   if (overflowOpen.value) unlock()
@@ -226,7 +236,7 @@ onBeforeUnmount(() => {
           ]"
         >
           <div class="min-w-0 cursor-pointer" @click="setActive(d.id)">
-            <span class="block truncate text-xs font-medium text-highlighted">{{ d.name }}</span>
+            <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
           </div>
         </div>
 
@@ -280,7 +290,7 @@ onBeforeUnmount(() => {
           @click="setActive(d.id)"
           @dblclick.stop="!d.locked && openEditor(d)"
         >
-          <span class="block truncate text-xs font-medium text-highlighted">{{ d.name }}</span>
+          <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
         </div>
       </div>
     </template>
@@ -354,7 +364,7 @@ onBeforeUnmount(() => {
         class="flex shrink-0 items-center rounded-lg border px-2.5 text-sm"
       >
         <div class="py-0.5">
-          <span class="text-xs font-medium">{{ d.name }}</span>
+          <span class="text-xs font-medium">{{ tabLabel(d) }}</span>
         </div>
       </div>
     </div>

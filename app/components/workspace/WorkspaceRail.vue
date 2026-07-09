@@ -29,6 +29,18 @@ function letter(ws: Workspace): string {
   return ws.icon || initial(ws.name)
 }
 
+/** Rail letter / tooltip while editing reflect the in-progress draft. */
+function displayLetter(ws: Workspace): string {
+  if (editingId.value !== ws.id) return letter(ws)
+  return editIcon.value || initial(editName.value)
+}
+
+function displayName(ws: Workspace): string {
+  if (editingId.value !== ws.id) return ws.name
+  const draft = editName.value.trim()
+  return draft || ws.name
+}
+
 function widgetCount(ws: Workspace): number {
   return ws.dashboards.reduce((n, d) => n + d.widgets.length, 0)
 }
@@ -246,7 +258,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   if (!ws) return []
   return [
     [
-      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => openEditor(ws) },
+      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },
       {
         label: t('workspaces.remove'),
         icon: 'i-lucide-trash-2',
@@ -351,7 +363,7 @@ const railVisible = computed(
         @update:open="(v: boolean) => { if (!v) cancelEdit() }"
       >
         <template #anchor>
-          <UTooltip :text="ws.name" :content="{ side: 'right' }" :disabled="editingId === ws.id">
+          <UTooltip :text="displayName(ws)" :content="{ side: 'right' }" :disabled="editingId === ws.id">
             <button
               type="button"
               draggable="true"
@@ -362,15 +374,16 @@ const railVisible = computed(
                   : 'border-transparent text-muted hover:bg-elevated hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : ''
               ]"
-              :aria-label="ws.name"
+              :aria-label="displayName(ws)"
               @click="setActiveWorkspace(ws.id)"
+              @dblclick.stop="openEditor(ws)"
               @contextmenu.prevent.stop="onContextMenu($event, ws)"
               @dragstart="onDragStart(ws.id, $event)"
               @dragenter.prevent="onDragEnter(ws.id)"
               @dragover.prevent
               @dragend="onDragEnd"
             >
-              {{ letter(ws) }}
+              {{ displayLetter(ws) }}
             </button>
           </UTooltip>
         </template>
