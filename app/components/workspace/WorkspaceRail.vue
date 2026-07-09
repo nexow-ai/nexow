@@ -19,6 +19,8 @@ const {
 } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
+const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
 
 function initial(name: string): string {
@@ -288,13 +290,24 @@ const {
 } = useScopedOverlayContextMenu('workspace-rail')
 
 const railMenuItems = computed<ContextMenuItem[][]>(() => [
-  [{
-    label: t('header.autohideWorkspace'),
-    icon: 'i-lucide-panel-left-dashed',
-    type: 'checkbox' as const,
-    checked: railAutoHide.value,
-    onSelect: () => toggleAutoHide()
-  }]
+  [
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: kbdsFor('toggle-fullscreen'),
+      onSelect: () => { void toggleFullscreen() }
+    }
+  ]
 ])
 
 function onRailContextMenu(e: MouseEvent) {

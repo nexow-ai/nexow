@@ -12,6 +12,9 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'redo', label: 'Redo', group: 'General', defaultCombo: 'meta_shift_z' },
   { id: 'toggle-color-mode', label: 'Toggle color mode', group: 'General', defaultCombo: 'meta_shift_d' },
   { id: 'toggle-lock', label: 'Lock / unlock dashboard', group: 'General', defaultCombo: 'shift_l' },
+  { id: 'toggle-fullscreen', label: 'Full screen', group: 'General', defaultCombo: 'f11' },
+  { id: 'toggle-header-autohide', label: 'Autohide the header', group: 'General', defaultCombo: 'shift_h' },
+  { id: 'toggle-workspace-autohide', label: 'Autohide the workspace sidebar', group: 'General', defaultCombo: 'shift_w' },
 
   { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
   { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
@@ -49,6 +52,7 @@ const KEY_DISPLAY: Record<string, string> = {
   arrowup: '↑',
   arrowdown: '↓',
   backspace: '⌫',
+  f11: 'F11',
 }
 
 let _initialized = false

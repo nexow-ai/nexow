@@ -84,6 +84,9 @@ export function useAppShortcuts() {
   const { settingsOpen } = useSettings()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
   const { toggleMode } = useAppearance()
+  const { toggleAutoHide: toggleHeaderAutoHide } = useHeaderChrome()
+  const { toggleAutoHide: toggleWorkspaceAutoHide } = useWorkspaceRail()
+  const { toggle: toggleFullscreen } = useFullscreen()
   const { getCombo, recording, setCombo } = useShortcutConfig()
 
   watch(activeId, () => {
@@ -95,6 +98,9 @@ export function useAppShortcuts() {
     'redo': () => redo(),
     'toggle-color-mode': () => toggleMode(),
     'toggle-lock': () => toggleLock(),
+    'toggle-fullscreen': () => { void toggleFullscreen() },
+    'toggle-header-autohide': () => toggleHeaderAutoHide(),
+    'toggle-workspace-autohide': () => toggleWorkspaceAutoHide(),
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),

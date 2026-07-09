@@ -45,6 +45,7 @@ const linkPick = useLinkPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
 const { kbdsFor } = useShortcutConfig()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
 // INSIDE their GroupBox (so they're excluded from the flat loop below).
@@ -318,6 +319,16 @@ function onDrop(e: DragEvent) {
 
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
+  [
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: kbdsFor('toggle-fullscreen'),
+      onSelect: () => { void toggleFullscreen() }
+    }
+  ],
   [
     {
       label: t('widget.addWidget'),

@@ -42,6 +42,8 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // toggling the mode grows/shrinks the dashboard smoothly.
 const { autoHide, toggleAutoHide } = useHeaderChrome()
 const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
+const { kbdsFor } = useShortcutConfig()
 
 const {
   open: headerMenuOpen,
@@ -58,6 +60,7 @@ const headerMenuItems = computed<ContextMenuItem[][]>(() => [
       icon: 'i-lucide-panel-top-dashed',
       type: 'checkbox' as const,
       checked: autoHide.value,
+      kbds: kbdsFor('toggle-header-autohide'),
       onSelect: () => toggleAutoHide()
     },
     {
@@ -65,7 +68,16 @@ const headerMenuItems = computed<ContextMenuItem[][]>(() => [
       icon: 'i-lucide-panel-left-dashed',
       type: 'checkbox' as const,
       checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
       onSelect: () => toggleRailAutoHide()
+    },
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: kbdsFor('toggle-fullscreen'),
+      onSelect: () => { void toggleFullscreen() }
     }
   ]
 ])
