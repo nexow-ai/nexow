@@ -85,6 +85,15 @@
       "done": "Listo",
       "error": "Falló la generación"
     },
+    "chat": {
+      "emptyTitle": "Describe tu widget",
+      "emptyBody": "Cuéntame qué quieres ver. Conozco tus conexiones de datos conectadas y te preguntaré si algo no está claro, y luego lo construiré.",
+      "placeholder": "Describe el widget que quieres…",
+      "followUpPlaceholder": "Pide un cambio o responde arriba…",
+      "send": "Enviar",
+      "built": "Widget actualizado",
+      "versions": "Versiones ({count})"
+    },
     "needKey": {
       "title": "Configura la IA para generar",
       "body": "Elige cómo quieres impulsar la generación de widgets.",

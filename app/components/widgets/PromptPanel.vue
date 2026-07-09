@@ -40,16 +40,15 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 const needsKey = computed(() => mode.value === 'private' && !hasKey.value)
 
-// Version state + actions live in the composable; the panel keeps the UI refs
-// (active tab, code-mode, prompt text, editor draft) and does the emitting.
-// generating / streamedCode / error come from the SAME composable that runs the
-// generation, so the loader + live streaming preview stay wired to it.
+// The prompt tab is now the agentic chat (WidgetsPromptChat, which owns its own
+// turn loop + version writes). The panel keeps the Code/Links/Logs tabs and their
+// shared editor state; `versions` here backs the Code tab (save / update / draft)
+// and the tab-visibility gate.
 const versions = useWidgetVersions(() => props.widgetId)
-const { record, activeVersion, isFirstPrompt, history, generating, error } = versions
+const { activeVersion } = versions
 
 const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
 const codeMode = ref<'view' | 'edit'>('view')
-const promptText = ref('')
 const codeDraft = ref('')
 
 // Jump straight to the Links tab when the canvas requests a link to a target.
@@ -60,11 +59,6 @@ watch(
   },
   { immediate: true }
 )
-
-// True while we're deriving an automatic title (before code generation starts),
-// so the button keeps its loading state across both async steps.
-const naming = ref(false)
-const busy = computed(() => generating.value || naming.value)
 
 // A brand-new widget has no generated code yet — show only Prompt + Code and
 // hide Links/Logs until there's something to link to or log.
@@ -94,38 +88,6 @@ onMounted(() => {
   refresh()
   ensureLoaded()
 })
-
-async function onGenerate() {
-  if (busy.value) return
-  const text = promptText.value.trim()
-  if (!text) return
-
-  // On the widget's first prompt, if it still carries the default "Widget N"
-  // name, derive a short title from the prompt and apply it BEFORE codegen — so
-  // the rename is visible while the code streams in. The user can rename anytime;
-  // a custom name is left untouched, and later prompts never auto-rename.
-  if (isFirstPrompt.value && isDefaultWidgetTitle(props.widgetTitle)) {
-    naming.value = true
-    try {
-      const title = await versions.generateTitle(text)
-      if (title) emit('rename', title)
-    } finally {
-      naming.value = false
-    }
-  }
-
-  const result = await versions.generate(text)
-  if (!result) return
-  promptText.value = ''
-  codeDraft.value = activeVersion.value?.code ?? ''
-  emit('generated', { savedVersion: result.savedVersion })
-}
-
-async function onRestore(versionId: string) {
-  await versions.restore(versionId)
-  codeDraft.value = activeVersion.value?.code ?? ''
-  emit('generated')
-}
 
 async function onSaveCode() {
   const result = await versions.saveCode(codeDraft.value)
@@ -249,57 +211,15 @@ async function onUpdateCurrent() {
         </div>
       </div>
 
-      <textarea
-        v-model="promptText"
-        :disabled="busy"
-        :placeholder="$t('widget.promptPlaceholder')"
-        class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
-        @keydown.enter.meta.prevent="onGenerate"
-        @keydown.enter.ctrl.prevent="onGenerate"
-      />
-      <div class="flex shrink-0 items-center gap-2">
-        <UButton
-          size="xs"
-          color="primary"
-          :loading="busy"
-          :disabled="!promptText.trim()"
-          icon="i-lucide-wand-sparkles"
-          @click="onGenerate"
-        >
-          <span class="flex items-center gap-1.5">
-            {{ activeVersion ? $t('widget.regenerate') : $t('widget.generate') }}
-            <span v-if="!generating" class="flex items-center gap-0.5">
-              <UKbd value="meta" size="sm" />
-              <UKbd value="enter" size="sm" />
-            </span>
-          </span>
-        </UButton>
-        <UButton
-          v-if="generating"
-          size="xs"
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-square"
-          :label="$t('widget.stop')"
-          @click="versions.cancel()"
-        />
-      </div>
-
-      <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>
-
-      <!-- Live activity feed while generating: thinking, reading docs, writing. -->
-      <WidgetsGenerationActivity
-        v-if="generating"
+      <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
+           activity, builds the widget via write_widget (each build = a new version).
+           Disabled (thread stays visible) until the user has a key / credits. -->
+      <WidgetsPromptChat
         :widget-id="widgetId"
-        class="min-h-40 flex-1 overflow-hidden"
-      />
-
-      <!-- Version history -->
-      <WidgetsVersionHistory
-        v-else
-        :history="history"
-        :active-version-id="record?.activeVersionId ?? null"
-        @restore="onRestore"
+        :widget-title="widgetTitle"
+        :disabled="needsKey"
+        class="min-h-0 flex-1"
+        @rename="emit('rename', $event)"
       />
     </template>
 

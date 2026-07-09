@@ -85,6 +85,15 @@
       "done": "Ready",
       "error": "Generation failed"
     },
+    "chat": {
+      "emptyTitle": "Describe your widget",
+      "emptyBody": "Tell me what you want to see. I know your connected data connections and will ask if anything's unclear, then build it.",
+      "placeholder": "Describe the widget you want…",
+      "followUpPlaceholder": "Ask for a change, or answer above…",
+      "send": "Send",
+      "built": "Widget updated",
+      "versions": "Versions ({count})"
+    },
     "needKey": {
       "title": "Set up AI to generate",
       "body": "Choose how you want to power widget generation.",
