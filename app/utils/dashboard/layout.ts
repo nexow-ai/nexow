@@ -40,14 +40,21 @@ export interface Bounds {
 // the live canvas when a widget is created.
 export const DEFAULT_PX = { w: 280, h: 200 }
 export const MIN_PX = { w: 140, h: 100 }
-/** First widget on an empty screen — large, centered hero placement. */
-export const HERO_PX = { w: 520, h: 360 }
+
+/** Fraction of the live canvas every brand-new widget aims for (scales with screen). */
+export const NEW_WIDGET_FRAC = { w: 0.62, h: 0.65 }
+const NEW_WIDGET_MARGIN = 32
+
+/** Pixel size for a new widget — large enough for the empty-state hero on any canvas. */
+export function newWidgetPx(b: Bounds): { w: number; h: number } {
+  const w = Math.max(MIN_PX.w, Math.round(Math.min(b.w * NEW_WIDGET_FRAC.w, b.w - NEW_WIDGET_MARGIN * 2)))
+  const h = Math.max(MIN_PX.h, Math.round(Math.min(b.h * NEW_WIDGET_FRAC.h, b.h - NEW_WIDGET_MARGIN * 2)))
+  return { w, h }
+}
 
 /** Centered hero geometry for the lone widget on an empty canvas. */
 export function heroGeometry(b: Bounds): FracGeom {
-  const margin = 24
-  const w = Math.max(MIN_PX.w, Math.min(HERO_PX.w, b.w - margin * 2))
-  const h = Math.max(MIN_PX.h, Math.min(HERO_PX.h, b.h - margin * 2))
+  const { w, h } = newWidgetPx(b)
   const x = (b.w - w) / 2
   const y = (b.h - h) / 2
   return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }
@@ -92,8 +99,8 @@ export function findFreeSlot(rects: Rect[], size: { w: number; h: number }, boun
 }
 
 /**
- * Pick where a new widget should go among `widgets`: prefer an empty slot
- * (default then minimum size); if the board is full, make room by splitting the
+ * Pick where a new widget should go among `widgets`: prefer a large hero-sized
+ * slot, then default, then minimum; if the board is full, make room by splitting the
  * largest widget in half — so placement never fails. Returns the fractional
  * geometry and, in the split case, shrinks the largest widget in place.
  */
@@ -101,6 +108,17 @@ export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
   if (!widgets.length) return heroGeometry(b)
 
   const rects = toPxRects(widgets, b)
+  const ideal = newWidgetPx(b)
+  const scales = [1, 0.85, 0.7, 0.55]
+  for (const scale of scales) {
+    const size = {
+      w: Math.max(MIN_PX.w, Math.round(ideal.w * scale)),
+      h: Math.max(MIN_PX.h, Math.round(ideal.h * scale))
+    }
+    const slot = findFreeSlot(rects, size, b)
+    if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+  }
+
   let size = { ...DEFAULT_PX }
   let slot = findFreeSlot(rects, size, b)
   if (!slot) {

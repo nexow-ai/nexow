@@ -12,6 +12,8 @@ import {
   rectsOverlap,
   tileMembers,
   toPxRects,
+  newWidgetPx,
+  heroGeometry,
   DEFAULT_PX,
   MIN_PX,
   type FlowItem,
@@ -151,10 +153,23 @@ describe('nextSlotGeometry', () => {
 
   it('places a hero-sized centered widget on an empty board', () => {
     const g = nextSlotGeometry([], bounds)
-    expect(g.fw * bounds.w).toBeCloseTo(520)
-    expect(g.fh * bounds.h).toBeCloseTo(360)
+    const size = newWidgetPx(bounds)
+    expect(g.fw * bounds.w).toBeCloseTo(size.w)
+    expect(g.fh * bounds.h).toBeCloseTo(size.h)
     expect(g.fx * bounds.w + (g.fw * bounds.w) / 2).toBeCloseTo(bounds.w / 2)
     expect(g.fy * bounds.h + (g.fh * bounds.h) / 2).toBeCloseTo(bounds.h / 2)
+  })
+
+  it('places a second widget as large as possible when there is partial room', () => {
+    // Left portion occupied — mirrors a manually enlarged first widget with space on the right.
+    const first = { fx: 0, fy: 0, fw: 0.42, fh: 0.7 }
+    const g = nextSlotGeometry([first], bounds)
+    const ideal = newWidgetPx(bounds)
+    // Full hero width cannot fit beside a 42% neighbour on a 1000px canvas; expect a scaled slot.
+    expect(g.fw * bounds.w).toBeGreaterThan(DEFAULT_PX.w)
+    expect(g.fh * bounds.h).toBeGreaterThan(DEFAULT_PX.h)
+    expect(g.fw * bounds.w).toBeLessThanOrEqual(ideal.w)
+    expect(g.fh * bounds.h).toBeLessThanOrEqual(ideal.h)
   })
 
   it('splits the largest widget in half horizontally when the board is full', () => {
