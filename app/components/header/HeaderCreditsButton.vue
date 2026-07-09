@@ -2,9 +2,10 @@
 // Header credits button: shows the live platform-credit balance and opens a popover
 // to top up via Stripe Checkout. Mirrors HeaderSyncButton's layout (title row, body,
 // primary action). Hidden until billing is configured and the balance has loaded.
-import { CREDIT_PACKS, packDiscount, type CreditPack } from '~/billing/plans'
+import { CREDIT_PACKS, packCredits, packDiscount, type CreditPack } from '~/billing/plans'
 import { formatTokens } from '~/codegen/usage'
 import { useCredits } from '~/composables/account/useCredits'
+import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { notify } from '~/utils/notify'
 
 const { t, locale } = useI18n()
@@ -37,8 +38,10 @@ function usd(cents: number): string {
   return (cents / 100).toLocaleString(locale.value, { style: 'currency', currency: 'USD' })
 }
 
-function packCreditsLabel(n: number): string {
-  return n.toLocaleString(locale.value)
+const margin = useCreditMargin()
+
+function packCreditsLabel(pack: CreditPack): string {
+  return packCredits(pack, margin).toLocaleString(locale.value)
 }
 
 function discountPct(pack: CreditPack): number {
@@ -151,7 +154,7 @@ async function buy(pack: CreditPack): Promise<void> {
             </span>
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1">
-                <span class="text-xs font-bold text-highlighted">{{ packCreditsLabel(pack.credits) }}</span>
+                <span class="text-xs font-bold text-highlighted">{{ packCreditsLabel(pack) }}</span>
                 <span class="text-[10px] text-muted">{{ t('account.credits.credits') }}</span>
                 <span v-if="pack.featured" class="best-badge">{{ t('account.credits.bestValue') }}</span>
                 <span v-else-if="discountPct(pack) > 0" class="off-badge">

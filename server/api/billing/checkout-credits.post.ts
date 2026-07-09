@@ -8,7 +8,8 @@ import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe } from '../../utils/billing/stripe'
-import { creditPack } from '~/billing/plans'
+import { creditPack, packCredits, creditPackProductName } from '~/billing/plans'
+import { resolveMarginPct } from '~/billing/pricing'
 
 interface Body {
   packId?: string
@@ -45,7 +46,12 @@ export default defineEventHandler(async (event) => {
       .eq('user_id', userId)
   }
 
-  const meta = { user_id: userId, pack_id: pack.id, credits: String(pack.credits) }
+  // Derive the credit grant from the fixed price at the deployment's margin, and STAMP it
+  // into the session metadata — fulfillment (webhook/fulfill/reconcile) grants exactly this
+  // number, so the amount is locked to what the user was quoted even if the margin changes.
+  const margin = resolveMarginPct(useRuntimeConfig(event).public.creditMarginPct)
+  const credits = packCredits(pack, margin)
+  const meta = { user_id: userId, pack_id: pack.id, credits: String(credits) }
   const origin = getRequestURL(event).origin
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
@@ -57,7 +63,7 @@ export default defineEventHandler(async (event) => {
         price_data: {
           currency: 'usd',
           unit_amount: pack.priceCents,
-          product_data: { name: `${pack.credits.toLocaleString('en-US')} Nexow AI credits` }
+          product_data: { name: creditPackProductName(credits) }
         }
       }
     ],
@@ -65,7 +71,7 @@ export default defineEventHandler(async (event) => {
     // consumer (or a manual reconciliation) can also resolve the grant.
     payment_intent_data: { metadata: meta },
     metadata: meta,
-    success_url: `${origin}/?billing=credits`,
+    success_url: `${origin}/?billing=credits&pack=${pack.id}&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/?billing=cancelled`
   })
 

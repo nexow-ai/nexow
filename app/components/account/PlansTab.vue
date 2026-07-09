@@ -7,9 +7,10 @@
 // "2 months free" (pay for 10). Paid checkout isn't wired yet — the CTA nudges
 // sign-up when signed out and surfaces a "coming soon" notice when signed in.
 import { YEARLY_MONTHS_PAID } from '~/billing/plans'
-import { PLANS, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
+import { buildPlans, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
 import { notify } from '~/utils/notify'
 import { useCredits } from '~/composables/account/useCredits'
+import { useCreditMargin } from '~/composables/account/useCreditMargin'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
@@ -51,12 +52,16 @@ function priceOf(p: PlanMeta): PriceView {
   return { big: fmt(p.monthly), period: t('account.plans.perMonth'), sub: t('account.plans.billedMonthly') }
 }
 
+// Plan cards, with the monthly-credit stat derived at the deployment's margin (matches the
+// amount the invoice grants). buildPlans is pure; the margin is a build-time constant.
+const plans = computed(() => buildPlans(useCreditMargin()))
+
 // meta + resolved price in one pass; recomputes on billing/locale change.
-const cards = computed(() => PLANS.map(p => ({ meta: p, price: priceOf(p) })))
+const cards = computed(() => plans.value.map(p => ({ meta: p, price: priceOf(p) })))
 
 // The live plan from the credit account (defaults to 'free' when signed out / unloaded).
 const currentPlanKey = computed<PlanKey>(() => (credits.plan.value as PlanKey) || 'free')
-const currentPlanMeta = computed(() => PLANS.find(p => p.key === currentPlanKey.value) ?? PLANS[0]!)
+const currentPlanMeta = computed(() => plans.value.find(p => p.key === currentPlanKey.value) ?? plans.value[0]!)
 
 const isCurrent = (p: PlanMeta) => p.key === currentPlanKey.value && auth.isAuthenticated.value
 
@@ -148,7 +153,7 @@ async function onCta(p: PlanMeta): Promise<void> {
         <h3 class="plans-heading text-xl font-bold tracking-tight">{{ t('account.plans.heading') }}</h3>
         <div class="tier-icons flex items-center justify-center gap-1.5">
           <UTooltip
-            v-for="p in PLANS"
+            v-for="p in plans"
             :key="p.key"
             :text="t(`account.plans.items.${p.key}.name`)"
           >

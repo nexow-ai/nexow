@@ -183,6 +183,10 @@
       "upgradedBody": "Tu plan está activo y los créditos de este mes se han añadido.",
       "creditsAddedTitle": "¡Créditos añadidos!",
       "creditsAddedBody": "Tu recarga se ha completado y está lista para usar.",
+      "creditsAddedAmount": "+{n} créditos de IA",
+      "creditsNewBalance": "Nuevo saldo: {n}",
+      "creditsPendingTitle": "Pago recibido",
+      "creditsPendingBody": "Tus créditos se están procesando — actualiza en un momento o revisa Cuenta → Planes → Facturación.",
       "done": "Listo"
     },
     "usage": {

@@ -206,6 +206,13 @@ export default defineNuxtConfig({
       priceSponsorYearly: ''
     },
     public: {
+      // Profit margin (%) on AI credits over real provider cost. Override with
+      // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)
+      // on both the client (Plans/Buy-credits UI) and the server (grant routes), so the
+      // advertised credit amounts and the amounts actually granted always agree. Number
+      // type so the env override is coerced; inlined at build (ssr:false) → redeploy to
+      // change. Kept in lockstep with DEFAULT_CREDIT_MARGIN_PCT in pricing.ts.
+      creditMarginPct: 480,
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
       // in the UI always matches the released build — nothing to bump by hand.
@@ -278,6 +285,7 @@ export default defineNuxtConfig({
         '@anthropic-ai/sdk',
         '@codemirror/commands',
         '@codemirror/lang-javascript',
+        '@codemirror/language',
         '@codemirror/state',
         '@codemirror/theme-one-dark',
         '@codemirror/view',

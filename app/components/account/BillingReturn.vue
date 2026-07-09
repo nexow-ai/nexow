@@ -1,32 +1,84 @@
 <script setup lang="ts">
 // Post-checkout return handler + celebratory confirmation. Stripe redirects back to
 // /?billing=<result> (success = subscription, credits = one-time top-up, cancelled,
-// portal). This reads that once on the client, refreshes the balance, then either shows
-// an animated confirmation modal or a toast — and strips the query param so a page
-// reload doesn't replay the celebration. Mounted once, app-wide.
+// portal). For credit purchases we verify the Checkout session server-side (so credits
+// land even if the webhook is delayed) and show the pack amount added — not the user's
+// total balance, which was misleading when they already had credits. Mounted once, app-wide.
 import { useCredits } from '~/composables/account/useCredits'
-import { PLANS } from './plans'
+import { buildPlans } from './plans'
+import { creditPack, packCredits } from '~/billing/plans'
+import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { formatTokens } from '~/codegen/usage'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const credits = useCredits()
+const margin = useCreditMargin()
+const plans = computed(() => buildPlans(margin))
 
 const open = ref(false)
 const kind = ref<'plan' | 'credits'>('plan')
+const creditsAdded = ref(0)
+const fulfilling = ref(false)
 
-const planMeta = computed(() => PLANS.find((p) => p.key === credits.plan.value) ?? PLANS[0]!)
+const planMeta = computed(() => plans.value.find((p) => p.key === credits.plan.value) ?? plans.value[0]!)
+
+const creditsAddedLabel = computed(() =>
+  creditsAdded.value.toLocaleString(locale.value)
+)
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function fulfillCreditPurchase(sessionId: string): Promise<number> {
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
+    const res = await $fetch<{
+      status: 'pending' | 'fulfilled'
+      granted: number
+    }>('/api/billing/fulfill-credits', { method: 'POST', body: { sessionId } })
+    if (res.status === 'fulfilled' && res.granted > 0) return res.granted
+    if (res.status === 'pending') {
+      await sleep(1200)
+      continue
+    }
+    break
+  }
+  return 0
+}
+
+async function reconcileMissedPurchases(): Promise<number> {
+  try {
+    const res = await $fetch<{ fulfilled: { sessionId: string; granted: number }[] }>(
+      '/api/billing/reconcile-credits',
+      { method: 'POST' }
+    )
+    return res.fulfilled.reduce((sum, row) => sum + row.granted, 0)
+  } catch {
+    return 0
+  }
+}
 
 onMounted(async () => {
   const raw = route.query.billing
   const val = Array.isArray(raw) ? raw[0] : raw
   if (!val) return
 
-  // Strip the param first so a reload can't replay it.
+  const sessionRaw = route.query.session_id
+  const sessionId = (Array.isArray(sessionRaw) ? sessionRaw[0] : sessionRaw)?.trim() || ''
+  const packRaw = route.query.pack
+  const packId = (Array.isArray(packRaw) ? packRaw[0] : packRaw)?.trim() || ''
+  const pack = creditPack(packId)
+  const packAmount = pack ? packCredits(pack, margin) : 0
+
+  // Strip billing params first so a reload can't replay the celebration.
   const query = { ...route.query }
   delete query.billing
+  delete query.session_id
+  delete query.pack
   void router.replace({ query })
 
   if (val === 'cancelled') {
@@ -34,11 +86,46 @@ onMounted(async () => {
     return
   }
 
-  // success / credits / portal all reflect a balance change — refresh, then celebrate
-  // (portal edits are silent; there's nothing to celebrate).
+  if (val === 'credits') {
+    kind.value = 'credits'
+    fulfilling.value = true
+    try {
+      if (sessionId) {
+        creditsAdded.value = await fulfillCreditPurchase(sessionId)
+      }
+      if (!creditsAdded.value) {
+        creditsAdded.value = await reconcileMissedPurchases()
+      }
+      if (!creditsAdded.value && packAmount > 0) {
+        creditsAdded.value = packAmount
+      }
+      await credits.load()
+      if (!creditsAdded.value) {
+        notify({
+          level: 'info',
+          title: t('account.billing.creditsPendingTitle'),
+          description: t('account.billing.creditsPendingBody')
+        })
+        return
+      }
+      open.value = true
+    } catch {
+      await credits.load()
+      notify({
+        level: 'error',
+        title: t('account.billing.creditsAddedTitle'),
+        description: t('account.credits.checkoutError')
+      })
+    } finally {
+      fulfilling.value = false
+    }
+    return
+  }
+
+  // success / portal — subscription balance change; refresh, then celebrate portal is silent.
   await credits.load()
   if (val === 'portal') return
-  kind.value = val === 'credits' ? 'credits' : 'plan'
+  kind.value = 'plan'
   open.value = true
 })
 </script>
@@ -59,7 +146,15 @@ onMounted(async () => {
         <p class="max-w-[16rem] text-xs leading-relaxed text-muted">
           {{ kind === 'credits' ? t('account.billing.creditsAddedBody') : t('account.billing.upgradedBody') }}
         </p>
-        <div class="balance-pill rounded-full px-3 py-1 text-sm font-semibold">
+        <div v-if="kind === 'credits'" class="flex flex-col items-center gap-1">
+          <div class="balance-pill rounded-full px-3 py-1 text-sm font-semibold">
+            {{ t('account.billing.creditsAddedAmount', { n: creditsAddedLabel }) }}
+          </div>
+          <p class="text-[11px] text-dimmed">
+            {{ t('account.billing.creditsNewBalance', { n: formatTokens(credits.available.value) }) }}
+          </p>
+        </div>
+        <div v-else class="balance-pill rounded-full px-3 py-1 text-sm font-semibold">
           {{ formatTokens(credits.available.value) }} {{ t('account.usage.creditsTitle') }}
         </div>
         <UButton :label="t('account.billing.done')" color="primary" block class="mt-1" @click="open = false" />

@@ -22,12 +22,14 @@ import {
   STRIPE_CATALOG_VERSION,
   creditPackLookupKey,
   creditPackProductName,
+  packCredits,
   priceEnvKey,
   subscriptionLookupKey,
   subscriptionPriceCents,
   SUBSCRIPTION_PRICING,
   type BillingInterval
 } from '../app/billing/plans'
+import { resolveMarginPct } from '../app/billing/pricing'
 
 const API_VERSION = '2026-06-24.dahlia' as const
 const ROOT = resolve(import.meta.dirname, '..')
@@ -195,15 +197,19 @@ async function syncSubscriptions(stripe: Stripe): Promise<Record<string, string>
 }
 
 async function syncCreditPacks(stripe: Stripe): Promise<void> {
+  // Credit grants are derived at the deployment margin; the Stripe catalog only records
+  // them for reference (fulfillment stamps the exact amount into each Checkout session).
+  const margin = resolveMarginPct(process.env.NUXT_PUBLIC_CREDIT_MARGIN_PCT)
   for (const pack of CREDIT_PACKS) {
-    const name = creditPackProductName(pack)
+    const credits = packCredits(pack, margin)
+    const name = creditPackProductName(credits)
     const product = await ensureProduct(stripe, {
       name,
       description: 'One-time Nexow AI credit top-up. Credits expire after ~12 months.',
       metadata: {
         nexow_catalog: 'credit_pack',
         nexow_pack_id: pack.id,
-        nexow_credits: String(pack.credits),
+        nexow_credits: String(credits),
         nexow_catalog_version: STRIPE_CATALOG_VERSION
       }
     })
@@ -215,7 +221,7 @@ async function syncCreditPacks(stripe: Stripe): Promise<void> {
       metadata: {
         nexow_catalog: 'credit_pack',
         nexow_pack_id: pack.id,
-        nexow_credits: String(pack.credits),
+        nexow_credits: String(credits),
         nexow_catalog_version: STRIPE_CATALOG_VERSION
       }
     })

@@ -3,7 +3,7 @@
 // the non-localised bits: icon, accent hue, quotas, and which plan each builds on.
 // Dollar amounts come from ~/billing/plans (Stripe sync source of truth).
 import {
-  CREDITS_BY_PLAN,
+  planCredits,
   SIGNUP_BONUS_CREDITS,
   creditsLabel,
   subscriptionMonthlyUsd,
@@ -39,56 +39,61 @@ export interface PlanMeta {
 // Where the Partner "Contact us" button points. Placeholder — swap for the real inbox.
 export const PARTNER_CONTACT = 'mailto:partners@nexow.ai'
 
-export const PLANS: PlanMeta[] = [
-  {
-    key: 'free',
-    icon: 'i-lucide-rocket',
-    accent: '#22d3ee',
-    monthly: null,
-    cta: 'signup',
-    stats: [
-      { icon: 'i-lucide-coins', labelKey: 'creditsSignup', value: creditsLabel(SIGNUP_BONUS_CREDITS) },
-      { icon: 'i-lucide-bot', labelKey: 'bots', value: '10' },
-      { icon: 'i-lucide-orbit', labelKey: 'agents', value: '3' }
-    ],
-    features: ['unlimited', 'connections', 'sync', 'credits', 'copilot', 'security', 'community']
-  },
-  {
-    key: 'supporter',
-    icon: 'i-lucide-heart',
-    accent: '#b072ff',
-    monthly: subscriptionMonthlyUsd('supporter'),
-    cta: 'upgrade',
-    inherits: 'free',
-    stats: [
-      { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(CREDITS_BY_PLAN.supporter) },
-      { icon: 'i-lucide-bot', labelKey: 'bots', value: '30' },
-      { icon: 'i-lucide-orbit', labelKey: 'agents', value: '10' }
-    ],
-    features: ['credits', 'limits', 'copilot', 'gradient', 'ui']
-  },
-  {
-    key: 'sponsor',
-    icon: 'i-lucide-gem',
-    accent: '#22c55e',
-    monthly: subscriptionMonthlyUsd('sponsor'),
-    cta: 'upgrade',
-    featured: true,
-    inherits: 'supporter',
-    stats: [
-      { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(CREDITS_BY_PLAN.sponsor) },
-      { icon: 'i-lucide-bot', labelKey: 'bots', value: '300' },
-      { icon: 'i-lucide-orbit', labelKey: 'agents', value: '100' }
-    ],
-    features: ['credits', 'limits', 'builder', 'copilot', 'logo', 'ui']
-  },
-  {
-    key: 'partner',
-    icon: 'i-lucide-handshake',
-    accent: '#f6c25a',
-    monthly: null,
-    cta: 'contact',
-    stats: [],
-    features: ['infra', 'setup', 'dev', 'personalization', 'support']
-  }
-]
+/** Build the plan cards at a given credit margin (the coins stat shows the DERIVED monthly
+ *  grant, so it always matches what the invoice will grant). Callers pass useCreditMargin();
+ *  the non-credit stats (bots/agents quotas) are static. */
+export function buildPlans(marginPct: number): PlanMeta[] {
+  return [
+    {
+      key: 'free',
+      icon: 'i-lucide-rocket',
+      accent: '#22d3ee',
+      monthly: null,
+      cta: 'signup',
+      stats: [
+        { icon: 'i-lucide-coins', labelKey: 'creditsSignup', value: creditsLabel(SIGNUP_BONUS_CREDITS) },
+        { icon: 'i-lucide-bot', labelKey: 'bots', value: '10' },
+        { icon: 'i-lucide-orbit', labelKey: 'agents', value: '3' }
+      ],
+      features: ['unlimited', 'connections', 'sync', 'credits', 'copilot', 'security', 'community']
+    },
+    {
+      key: 'supporter',
+      icon: 'i-lucide-heart',
+      accent: '#b072ff',
+      monthly: subscriptionMonthlyUsd('supporter'),
+      cta: 'upgrade',
+      inherits: 'free',
+      stats: [
+        { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(planCredits('supporter', marginPct)) },
+        { icon: 'i-lucide-bot', labelKey: 'bots', value: '30' },
+        { icon: 'i-lucide-orbit', labelKey: 'agents', value: '10' }
+      ],
+      features: ['credits', 'limits', 'copilot', 'gradient', 'ui']
+    },
+    {
+      key: 'sponsor',
+      icon: 'i-lucide-gem',
+      accent: '#22c55e',
+      monthly: subscriptionMonthlyUsd('sponsor'),
+      cta: 'upgrade',
+      featured: true,
+      inherits: 'supporter',
+      stats: [
+        { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(planCredits('sponsor', marginPct)) },
+        { icon: 'i-lucide-bot', labelKey: 'bots', value: '300' },
+        { icon: 'i-lucide-orbit', labelKey: 'agents', value: '100' }
+      ],
+      features: ['credits', 'limits', 'builder', 'copilot', 'logo', 'ui']
+    },
+    {
+      key: 'partner',
+      icon: 'i-lucide-handshake',
+      accent: '#f6c25a',
+      monthly: null,
+      cta: 'contact',
+      stats: [],
+      features: ['infra', 'setup', 'dev', 'personalization', 'support']
+    }
+  ]
+}

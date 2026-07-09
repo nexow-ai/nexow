@@ -28,7 +28,9 @@ import {
   customerId,
   unixToIso
 } from '../../utils/billing/stripe'
-import { CREDITS_BY_PLAN, creditPack, PURCHASE_CREDIT_TTL_DAYS, type PlanKey } from '~/billing/plans'
+import { planCredits, type PlanKey } from '~/billing/plans'
+import { resolveMarginPct } from '~/billing/pricing'
+import { fulfillCreditPurchase, resolvePurchaseCredits } from '../../utils/billing/purchase'
 
 type Db = SupabaseClient<Database>
 
@@ -95,34 +97,16 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
       if (!userId) return
 
       if (s.mode === 'payment') {
-        const packId = s.metadata?.pack_id ?? ''
-        const pack = creditPack(packId)
-        const credits = pack?.credits ?? Number(s.metadata?.credits ?? 0)
-        if (!credits) {
-          console.warn('[stripe] credit purchase with no credits', s.id)
+        if (s.payment_status !== 'paid') {
+          console.warn('[stripe] credit purchase checkout not paid yet', s.id, s.payment_status)
           return
         }
-        const expiresAt = new Date(Date.now() + PURCHASE_CREDIT_TTL_DAYS * 86_400_000).toISOString()
-        const { error } = await db.rpc('grant_credits', {
-          p_user_id: userId,
-          p_amount: credits,
-          p_source: 'purchase',
-          p_priority: 100, // burns after expiring plan (20) + signup (30) credits
-          p_expires_at: expiresAt,
-          p_idempotency_key: `purchase:${s.id}`,
-          p_stripe_ref: s.id,
-          p_meta: { pack_id: packId }
-        })
-        if (error) throw new Error(`grant_credits: ${error.message}`)
-        await recordTransaction(db, {
-          id: s.id,
-          user_id: userId,
-          kind: 'purchase',
-          amount_cents: s.amount_total ?? pack?.priceCents ?? 0,
-          currency: s.currency ?? 'usd',
-          credits,
-          description: `${credits.toLocaleString('en-US')} credits`
-        })
+        const packId = s.metadata?.pack_id ?? ''
+        if (!resolvePurchaseCredits(packId, s.metadata?.credits)) {
+          console.warn('[stripe] credit purchase with no credits', s.id, { packId })
+          return
+        }
+        await fulfillCreditPurchase(db, s)
         // Store the customer id if this was the user's first-ever Stripe interaction.
         const cust = customerId(s)
         if (cust) await updateAccount(db, userId, { stripe_customer_id: cust })
@@ -168,9 +152,13 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
         return
       }
       const periodEnd = unixToIso(subscriptionPeriodEnd(sub))
+      // Credits are derived from the plan's fixed USD price at the deployment's margin, so
+      // a provider price rise (or a margin change) reprices the grant with no code change.
+      const margin = resolveMarginPct(useRuntimeConfig(event).public.creditMarginPct)
+      const planAmount = planCredits(plan, margin)
       const { error } = await db.rpc('reset_plan_credits', {
         p_user_id: userId,
-        p_amount: CREDITS_BY_PLAN[plan],
+        p_amount: planAmount,
         p_expires_at: periodEnd,
         p_idempotency_key: inv.id ?? sub.id,
         p_stripe_ref: inv.id ?? undefined
@@ -191,7 +179,7 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
           kind: 'subscription',
           amount_cents: paid,
           currency: inv.currency ?? 'usd',
-          credits: CREDITS_BY_PLAN[plan],
+          credits: planAmount,
           description: `${plan} plan`,
           plan_key: plan,
           invoice_url: invUrl,

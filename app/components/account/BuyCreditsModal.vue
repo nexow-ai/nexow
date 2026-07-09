@@ -4,23 +4,29 @@
 // Checkout (mode:'payment') and redirects to it. The credit grant + billing-history
 // row land on the webhook when payment completes; on return the app shows a success
 // toast and refreshes the balance (see useBillingReturn).
-import { CREDIT_PACKS, packDiscount, type CreditPack } from '~/billing/plans'
+import { CREDIT_PACKS, packCredits, packDiscount, type CreditPack } from '~/billing/plans'
+import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { notify } from '~/utils/notify'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
 const { t, locale } = useI18n()
+const margin = useCreditMargin()
 
 // Which pack's checkout is redirecting (disables the whole list).
 const busy = ref<string | null>(null)
 
+/** Credits this pack grants at the deployment's margin (matches what checkout charges). */
+function packCr(pack: CreditPack): number {
+  return packCredits(pack, margin)
+}
 function usd(cents: number): string {
   return (cents / 100).toLocaleString(locale.value, { style: 'currency', currency: 'USD' })
 }
 /** Effective price per 1,000 credits, for the tiny rate line. */
 function perK(pack: CreditPack): string {
-  const per1k = pack.priceCents / 100 / (pack.credits / 1000)
+  const per1k = pack.priceCents / 100 / (packCr(pack) / 1000)
   return per1k.toLocaleString(locale.value, { style: 'currency', currency: 'USD', maximumFractionDigits: 3 })
 }
 function creditsLabel(n: number): string {
@@ -80,7 +86,7 @@ async function buy(pack: CreditPack): Promise<void> {
           </span>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5">
-              <span class="text-sm font-bold text-highlighted">{{ creditsLabel(pack.credits) }}</span>
+              <span class="text-sm font-bold text-highlighted">{{ creditsLabel(packCr(pack)) }}</span>
               <span class="text-[11px] text-muted">{{ t('account.credits.credits') }}</span>
               <span v-if="pack.featured" class="best-badge">{{ t('account.credits.bestValue') }}</span>
               <span v-else-if="discountPct(pack) > 0" class="off-badge">

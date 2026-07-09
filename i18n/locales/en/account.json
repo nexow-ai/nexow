@@ -183,6 +183,10 @@
       "upgradedBody": "Your plan is active and this month’s credits have been added.",
       "creditsAddedTitle": "Credits added!",
       "creditsAddedBody": "Your top-up is complete and ready to use.",
+      "creditsAddedAmount": "+{n} AI credits",
+      "creditsNewBalance": "New balance: {n}",
+      "creditsPendingTitle": "Payment received",
+      "creditsPendingBody": "Your credits are still processing — refresh in a moment or check Account → Plans → Billing.",
       "done": "Done"
     },
     "usage": {

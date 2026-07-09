@@ -1,24 +1,22 @@
-// The billing source of truth: plan keys, credit allotments, subscription USD amounts,
-// credit-pack prices, and Stripe price env-var names. DOM-free and SDK-free so it's
-// shared by the webhook, checkout routes, Plans UI, and scripts/sync-stripe-products.ts.
-// Keep credit amounts in lockstep with SQL: SIGNUP_BONUS_CREDITS mirrors 0018_credits.sql,
-// and each plan's monthly amount is what invoice.paid passes to reset_plan_credits.
+// The billing source of truth: plan keys, subscription USD amounts, credit-pack prices,
+// and Stripe price env-var names. DOM-free and SDK-free so it's shared by the webhook,
+// checkout routes, Plans UI, and scripts/sync-stripe-products.ts.
+//
+// USD PRICES are the fixed anchors here; CREDIT GRANTS are DERIVED from price ÷ the
+// per-credit sale price (cost × margin) via app/billing/pricing.ts. So every plan and
+// pack carries the same profit margin, and grants auto-adjust when Anthropic's list price
+// (MODEL_RATES in app/codegen/credits.ts) or the margin (NUXT_PUBLIC_CREDIT_MARGIN_PCT)
+// changes — no hand-tuned amounts to keep in sync. Callers pass the resolved margin
+// (server: resolveMarginPct(runtimeConfig); client: useCreditMargin()).
+
+import { creditsForUsd, DEFAULT_CREDIT_MARGIN_PCT } from '~/billing/pricing'
 
 export type PlanKey = 'free' | 'supporter' | 'sponsor' | 'partner'
 export type BillingInterval = 'monthly' | 'yearly'
 
-/** Monthly credit allotment per plan — the amount re-granted (use-it-or-lose-it) on
- *  each paid invoice. `free`'s balance comes from the one-time signup grant, not here;
- *  `partner` is a custom contract, not self-serve Checkout. */
-export const CREDITS_BY_PLAN: Record<PlanKey, number> = {
-  free: 0,
-  supporter: 50_000,
-  sponsor: 800_000,
-  partner: 0
-}
-
 /** One-time signup bonus. MUST match the constant in the 0018_credits.sql signup
- *  trigger (grant_signup_credits → 10000). Surfaced here for the UI only. */
+ *  trigger (grant_signup_credits → 10000) — this one grant is a fixed promo, not
+ *  price-derived, so it stays a hand-set constant mirrored in SQL. */
 export const SIGNUP_BONUS_CREDITS = 10_000
 
 /** Plans purchasable through Stripe Checkout (Partner is contact-sales). */
@@ -44,6 +42,19 @@ export const SUBSCRIPTION_PRICING: Record<PaidPlanKey, { name: string; monthlyCe
 export function subscriptionPriceCents(plan: PaidPlanKey, interval: BillingInterval): number {
   const { monthlyCents } = SUBSCRIPTION_PRICING[plan]
   return interval === 'monthly' ? monthlyCents : monthlyCents * YEARLY_MONTHS_PAID
+}
+
+/**
+ * Monthly credit allotment for a plan — DERIVED from its monthly USD price at the given
+ * margin, so it carries the same margin as every other product and shrinks automatically
+ * if provider prices rise. Re-granted (use-it-or-lose-it) on each paid invoice; `free`'s
+ * balance comes from the one-time signup grant, and `partner` is a custom contract — both
+ * 0 here. The server passes the runtime margin (webhook invoice.paid); the UI passes
+ * useCreditMargin() so the advertised amount matches what's granted.
+ */
+export function planCredits(plan: PlanKey, marginPct: number = DEFAULT_CREDIT_MARGIN_PCT): number {
+  if (plan !== 'supporter' && plan !== 'sponsor') return 0
+  return creditsForUsd(SUBSCRIPTION_PRICING[plan].monthlyCents, marginPct)
 }
 
 /** Monthly USD price for display (Plans tab). */
@@ -85,26 +96,30 @@ export function creditsLabel(n: number): string {
 
 // ─────────────────────────── one-time credit top-ups ───────────────────────────
 // Buy-more packs: a single Stripe payment (mode:'payment', no subscription) that grants
-// credits which persist ~12 months. Priced just above the subscription per-credit rate
-// so subscribing stays the better deal, with a volume discount up the tiers. The price
-// is charged via inline price_data at checkout (no pre-created Stripe Price needed), and
-// the grant + a billing_transactions row are written by the webhook on
-// checkout.session.completed (mode:'payment'), idempotent on the session id.
+// credits which persist ~12 months. Each pack has a fixed USD PRICE; its credit grant is
+// DERIVED (price ÷ per-credit sale price) at the current margin, then boosted by an
+// explicit, deliberate VOLUME BONUS up the tiers (the "X% off" upsell). So the base margin
+// is identical across packs and the only variance is the transparent volume curve — no
+// accidental per-pack markup drift. The price is charged via inline price_data at checkout
+// (no pre-created Stripe Price needed); the grant + billing_transactions row are written
+// by the webhook on checkout.session.completed (mode:'payment'), idempotent on session id.
 
 export interface CreditPack {
   id: string
-  credits: number
-  /** One-time price in USD cents (Stripe unit_amount). */
+  /** One-time price in USD cents (Stripe unit_amount) — the fixed anchor. */
   priceCents: number
+  /** Deliberate extra credits over the base (price-derived) grant, 0–1 (e.g. 0.2 = +20%
+   *  = a ~17% volume discount). The only intended per-pack margin variance. */
+  volumeBonus: number
   /** Optional "Best value" style highlight on the card. */
   featured?: boolean
 }
 
 export const CREDIT_PACKS: CreditPack[] = [
-  { id: 'cr20k', credits: 20_000, priceCents: 499 },
-  { id: 'cr75k', credits: 75_000, priceCents: 1699 },
-  { id: 'cr250k', credits: 250_000, priceCents: 4999, featured: true },
-  { id: 'cr750k', credits: 750_000, priceCents: 12999 }
+  { id: 'cr20k', priceCents: 499, volumeBonus: 0 },
+  { id: 'cr75k', priceCents: 1699, volumeBonus: 0.05 },
+  { id: 'cr250k', priceCents: 4999, volumeBonus: 0.12, featured: true },
+  { id: 'cr750k', priceCents: 12999, volumeBonus: 0.2 }
 ]
 
 /** Purchased credits last ~12 months (vs plan credits, which reset each period). */
@@ -114,9 +129,19 @@ export function creditPack(id: string): CreditPack | undefined {
   return CREDIT_PACKS.find((p) => p.id === id)
 }
 
-/** Display name for a credit pack Product in Stripe. */
-export function creditPackProductName(pack: CreditPack): string {
-  return `${pack.credits.toLocaleString('en-US')} Nexow AI credits`
+/**
+ * Credits a pack grants: base (price ÷ sale-price at the margin) × the volume bonus, then
+ * rounded to a clean catalog number. The server passes the runtime margin (checkout stamps
+ * the result into Stripe metadata so the grant is locked at purchase time); the UI passes
+ * useCreditMargin() so the tile shows what will be granted.
+ */
+export function packCredits(pack: CreditPack, marginPct: number = DEFAULT_CREDIT_MARGIN_PCT): number {
+  return creditsForUsd(pack.priceCents * (1 + pack.volumeBonus), marginPct)
+}
+
+/** Display name for a credit pack Product in Stripe (credits computed by the caller). */
+export function creditPackProductName(credits: number): string {
+  return `${credits.toLocaleString('en-US')} Nexow AI credits`
 }
 
 /** Stable Stripe Price lookup_key for a one-time credit pack. */
@@ -124,11 +149,31 @@ export function creditPackLookupKey(packId: string): string {
   return `nexow_pack_${packId}`
 }
 
-/** Volume discount vs the smallest (baseline) pack's per-credit price, 0–1. */
+/** The pack's advertised volume discount vs the base per-credit rate, 0–1. Derived purely
+ *  from the volume bonus (bonus/(1+bonus)), so it's margin-independent and never drifts. */
 export function packDiscount(pack: CreditPack): number {
-  const base = CREDIT_PACKS[0]!
-  const baseRate = base.priceCents / base.credits
-  const rate = pack.priceCents / pack.credits
-  return Math.max(0, 1 - rate / baseRate)
+  return pack.volumeBonus / (1 + pack.volumeBonus)
+}
+
+/** Parse a credit amount from Stripe metadata or a numeric string (strips commas). */
+export function parseCreditAmount(raw: string | number | null | undefined): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return Math.trunc(raw)
+  if (typeof raw === 'string' && raw.trim()) {
+    const n = Number(raw.replace(/[,_\s]/g, ''))
+    if (Number.isFinite(n) && n > 0) return Math.trunc(n)
+  }
+  return 0
+}
+
+/** Resolve how many credits a paid Checkout session should grant. The STAMPED metadata
+ *  amount is authoritative — checkout wrote the exact credits quoted+charged at the margin
+ *  in force then, so the grant is locked to what the user bought even if the margin later
+ *  changes. Falls back to deriving from the pack (at the default margin) for a legacy
+ *  session that carried no credits metadata. */
+export function resolvePurchaseCredits(packId: string, metadataCredits?: string | null): number {
+  const fromMeta = parseCreditAmount(metadataCredits)
+  if (fromMeta > 0) return fromMeta
+  const pack = creditPack(packId)
+  return pack ? packCredits(pack) : 0
 }
 

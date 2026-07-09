@@ -40,10 +40,16 @@ const FALLBACK_RATE = MODEL_RATES['claude-opus-4-8']!
 
 // The peg: 1 credit == one Sonnet-4.6 output token (cents per MTok). The 1e6 in "per MTok"
 // cancels between numerator and peg, so credits = Σ(tokens × cents) / PEG_CENTS.
-const PEG_CENTS = MODEL_RATES['claude-sonnet-4-6']!.output // 1500
+// Exported as the single anchor for the USD value of a credit (see app/billing/pricing.ts,
+// which turns this at-cost peg into the sale price via the operator's profit margin).
+export const PEG_CENTS = MODEL_RATES['claude-sonnet-4-6']!.output // 1500
 
-// Optional cushion over raw at-cost (for thinking-token drift / price changes). 1.0 keeps
-// credits exactly cost-normalised; the plan pricing already supplies the gross margin.
+// Optional COST cushion over raw at-cost — NOT the profit margin. 1.0 keeps a burned
+// credit denominated in exactly one Sonnet-output-token of Anthropic cost (so the ledger
+// records true cost). The profit MARGIN is a buy-side concept and lives entirely in
+// app/billing/pricing.ts: we sell each credit at cost × (1 + margin) but still BURN it at
+// cost, so the ledger can never overspend a user's paid budget. Bump this only to pad the
+// recorded cost for thinking-token drift / provider price moves.
 export const CREDIT_MARGIN = 1.0
 
 /** Resolve the rate for a model id, tolerating dated suffixes (e.g. the title model

@@ -28,6 +28,7 @@ const _periodEnd = ref<string | null>(null)
 const _cancelAtPeriodEnd = ref(false)
 const _loaded = ref(false)
 let _inflight: Promise<void> | null = null
+let _reconcileQueued = false
 
 export function useCredits() {
   const balance = computed(() => _balance.value)
@@ -54,6 +55,7 @@ export function useCredits() {
         _periodEnd.value = data.current_period_end ?? null
         _cancelAtPeriodEnd.value = !!data.cancel_at_period_end
         _loaded.value = true
+        queueReconcile()
       } catch {
         // 401 (signed out) / 500 (billing off) — keep defaults, stay "unknown".
       } finally {
@@ -68,6 +70,17 @@ export function useCredits() {
     void load()
   }
 
+  /** One background pass per session — grant any paid credit packs the webhook missed. */
+  function queueReconcile(): void {
+    if (!import.meta.client || _reconcileQueued) return
+    _reconcileQueued = true
+    void $fetch<{ fulfilled: { granted: number }[] }>('/api/billing/reconcile-credits', { method: 'POST' })
+      .then((res) => {
+        if (res.fulfilled?.length) void load()
+      })
+      .catch(() => { /* billing off / signed out */ })
+  }
+
   /** Optimistically clear on sign-out so a stale balance never lingers. */
   function reset(): void {
     _balance.value = 0
@@ -77,6 +90,7 @@ export function useCredits() {
     _periodEnd.value = null
     _cancelAtPeriodEnd.value = false
     _loaded.value = false
+    _reconcileQueued = false
   }
 
   return {
