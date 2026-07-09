@@ -21,6 +21,25 @@ const THUMB_QUALITY = 0.82
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+// Never let a thumbnail capture rasterize above half of CSS resolution — a
+// full-DPR capture of a large widget builds a canvas big enough to freeze the
+// tab (html-to-image runs on the shared main thread). The lower bound keeps a
+// very large widget legible.
+const THUMB_MIN_PIXEL_RATIO = 0.2
+const THUMB_MAX_PIXEL_RATIO = 0.5
+
+/** Yield to the browser so the capture never runs during a busy frame. */
+function whenIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      ;(window as unknown as { requestIdleCallback: (cb: () => void, o?: { timeout: number }) => void })
+        .requestIdleCallback(() => resolve(), { timeout: 1000 })
+    } else {
+      setTimeout(resolve, 0)
+    }
+  })
+}
+
 /** Downscale a captured data URL so its longer edge is at most `maxEdge` px. */
 function downscale(dataUrl: string, maxEdge = THUMB_MAX_EDGE): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -107,12 +126,22 @@ export function useWidgetThumbnails() {
     }
     // Let the freshly-booted widget render its content (data fetches, chart paint).
     await delay(settleMs)
+    // Size the capture so the iframe rasterizes at most a THUMB_MAX_EDGE-ish image:
+    // a small pixelRatio keeps the in-iframe canvas tiny, which is what prevents
+    // the freeze on large/complex widgets.
+    const size = capture.widgetSize(widgetId)
+    const longestEdge = size ? Math.max(size.width, size.height) : 0
+    const pixelRatio = longestEdge
+      ? Math.min(THUMB_MAX_PIXEL_RATIO, Math.max(THUMB_MIN_PIXEL_RATIO, THUMB_MAX_EDGE / longestEdge))
+      : THUMB_MIN_PIXEL_RATIO
     // Retry once: right after a code change the iframe may still be re-booting, so
     // the first capture can hit a not-yet-ready contentWindow.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const shot = await capture.snapshotWidget({ id: widgetId })
+        await whenIdle()
+        const shot = await capture.snapshotWidget({ id: widgetId }, { pixelRatio })
         if (shot.dataUrl) {
+          // The raster is already thumbnail-sized; downscale is a cheap safety cap.
           const thumb = await downscale(shot.dataUrl)
           await setThumbnail(widgetId, thumb)
           return thumb

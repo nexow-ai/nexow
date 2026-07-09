@@ -119,9 +119,11 @@ if (import.meta.client) {
 // these for groups/mosaics using the members' live rects.
 const capture = useWidgetCapture()
 const captureEntry = {
-  capture: (opts?: { backgroundColor?: string }) =>
+  capture: (opts?: { backgroundColor?: string; pixelRatio?: number }) =>
     bridge.capture({
-      pixelRatio: (import.meta.client ? window.devicePixelRatio || 1 : 1) * (props.zoom ?? 1),
+      // A caller-supplied pixelRatio wins (thumbnails ask for a small raster);
+      // otherwise match the on-screen appearance (devicePixelRatio × zoom).
+      pixelRatio: opts?.pixelRatio ?? (import.meta.client ? window.devicePixelRatio || 1 : 1) * (props.zoom ?? 1),
       backgroundColor: opts?.backgroundColor
     }),
   iframe: () => iframeEl.value

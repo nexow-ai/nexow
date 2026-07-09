@@ -14,7 +14,10 @@ export interface WidgetCaptureResult {
 }
 
 interface CaptureEntry {
-  capture: (opts?: { backgroundColor?: string }) => Promise<WidgetCaptureResult>
+  // `pixelRatio` overrides the default (devicePixelRatio × zoom) — thumbnails ask
+  // for a small ratio so the iframe never rasterizes a huge canvas (which runs on
+  // the shared main thread and can freeze the tab).
+  capture: (opts?: { backgroundColor?: string; pixelRatio?: number }) => Promise<WidgetCaptureResult>
   iframe: () => HTMLIFrameElement | null
 }
 
@@ -76,7 +79,18 @@ export function useWidgetCapture() {
     return registry.has(widgetId)
   }
 
-  function captureWidget(widgetId: string, opts?: { backgroundColor?: string }): Promise<WidgetCaptureResult> {
+  /** The live on-screen size of a widget's iframe, or null if not running. */
+  function widgetSize(widgetId: string): { width: number; height: number } | null {
+    const el = registry.get(widgetId)?.iframe()
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return r.width && r.height ? { width: r.width, height: r.height } : null
+  }
+
+  function captureWidget(
+    widgetId: string,
+    opts?: { backgroundColor?: string; pixelRatio?: number }
+  ): Promise<WidgetCaptureResult> {
     const entry = registry.get(widgetId)
     if (!entry) return Promise.reject(new Error(`Widget ${widgetId} is not running`))
     return entry.capture(opts)
@@ -92,8 +106,10 @@ export function useWidgetCapture() {
   // Same rasterize as downloadWidget (opaque page background baked in), but returns
   // the PNG instead of saving it — for callers that forward the image elsewhere
   // (e.g. "Send image to Copilot" attaches it to the chat rather than downloading).
-  async function snapshotWidget(widget: { id: string }): Promise<WidgetCaptureResult> {
-    const shot = await captureWidget(widget.id, { backgroundColor: pageBackground() })
+  // `pixelRatio` lets low-stakes callers (thumbnails) request a small raster so the
+  // iframe never builds a full-DPR canvas.
+  async function snapshotWidget(widget: { id: string }, opts?: { pixelRatio?: number }): Promise<WidgetCaptureResult> {
+    const shot = await captureWidget(widget.id, { backgroundColor: pageBackground(), pixelRatio: opts?.pixelRatio })
     if (!shot.dataUrl) throw new Error('Empty capture')
     return shot
   }
@@ -189,6 +205,7 @@ export function useWidgetCapture() {
     register,
     unregister,
     isCapturable,
+    widgetSize,
     captureWidget,
     snapshotWidget,
     snapshotComposite,
