@@ -10,6 +10,6 @@ const toaster = { position: 'bottom-left' as const }
   <UApp :toaster="toaster">
     <NuxtPage />
     <CopilotTransferFly />
-    <AccountSwitchOverlay />
+    <HeaderScreenCaptureCropOverlay />
   </UApp>
 </template>

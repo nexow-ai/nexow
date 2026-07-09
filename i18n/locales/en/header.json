@@ -93,6 +93,13 @@
       "publish": "Publish",
       "cancel": "Cancel"
     },
+    "crop": {
+      "title": "Crop screenshot",
+      "hint": "Drag to select an area, or use the full capture.",
+      "full": "Use full screenshot",
+      "useSelection": "Use selection",
+      "cancel": "Cancel"
+    },
     "errors": {
       "unsupported": "Screen capture is not supported on this device or browser.",
       "failed": "Could not capture the screen."

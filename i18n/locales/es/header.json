@@ -93,6 +93,13 @@
       "publish": "Publicar",
       "cancel": "Cancelar"
     },
+    "crop": {
+      "title": "Recortar captura",
+      "hint": "Arrastra para seleccionar un área o usa la captura completa.",
+      "full": "Usar captura completa",
+      "useSelection": "Usar selección",
+      "cancel": "Cancelar"
+    },
     "errors": {
       "unsupported": "La captura de pantalla no es compatible con este dispositivo o navegador.",
       "failed": "No se pudo capturar la pantalla."

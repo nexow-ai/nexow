@@ -53,7 +53,7 @@ async function takeScreenshot() {
   if (capturingScreenshot.value) return
   capturingScreenshot.value = true
   try {
-    const { file } = await screenCapture.capture()
+    const { file } = await screenCapture.startCapture()
     if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
 
     const added = toast.add({
