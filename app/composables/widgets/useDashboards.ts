@@ -20,6 +20,7 @@ import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
+import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 
@@ -114,6 +115,8 @@ const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
 let persistenceBound = false
+// Same, for the per-window view (sessionStorage) watcher.
+let viewPersistBound = false
 // Trailing-debounce timer for the persist write: a drag/resize mutates the whole
 // workspace tree every frame, and re-serializing + writing localStorage on each
 // one was the main source of drag jank. Collapse a burst into one write.
@@ -285,6 +288,50 @@ export function createDefaultState(): PersistedState {
 }
 
 /**
+ * Per-WINDOW navigation: which workspace this window is on, and which screen within each
+ * workspace. Lives in sessionStorage (WINDOW_VIEW_KEY) so three windows on one browser
+ * profile — one per monitor — each keep their own active view while the workspace/screen
+ * CONTENT below still syncs. `null` / a missing entry means "not chosen in this window
+ * yet" → the getters fall back to the first workspace/screen.
+ */
+export interface WindowView {
+  activeWorkspaceId: string | null
+  /** workspaceId → active screen (dashboard) id, for this window. */
+  activeScreen: Record<string, string>
+}
+
+export function loadWindowView(): WindowView {
+  if (import.meta.client) {
+    try {
+      const raw = sessionStorage.getItem(WINDOW_VIEW_KEY)
+      if (raw) {
+        const p = JSON.parse(raw) as Partial<WindowView>
+        return {
+          activeWorkspaceId: typeof p.activeWorkspaceId === 'string' ? p.activeWorkspaceId : null,
+          activeScreen: p.activeScreen && typeof p.activeScreen === 'object' ? p.activeScreen : {}
+        }
+      }
+    } catch {
+      /* fall through to a fresh view */
+    }
+  }
+  return { activeWorkspaceId: null, activeScreen: {} }
+}
+
+/**
+ * The synced/persisted projection of the workspace tree: CONTENT only. The active
+ * workspace + per-workspace active screen are per-window view state (see WindowView) and
+ * are deliberately stripped here so they neither ride the cloud-sync bundle nor drag a
+ * sibling tab to the same screen via the cross-tab `storage` adoption below.
+ */
+function contentBlob(state: PersistedState): { schemaVersion?: number; workspaces: Omit<Workspace, 'activeDashboardId'>[] } {
+  return {
+    schemaVersion: state.schemaVersion,
+    workspaces: state.workspaces.map(({ activeDashboardId: _drop, ...ws }) => ws)
+  }
+}
+
+/**
  * Ordered, version-numbered migration chain. Each case upgrades vN -> vN+1; this
  * is where future structural changes (renamed/restructured Widget/Group fields)
  * live, instead of being smuggled into normalize() — which only repairs runtime
@@ -377,6 +424,21 @@ export function useDashboards() {
   // separate load() calls mint divergent default ids on a fresh install and
   // activeWorkspaceId points at a workspace that isn't in the list.
   const persisted = useState<PersistedState>('nexow-workspaces', () => load())
+
+  // Per-window active workspace/screen (sessionStorage), kept out of `persisted` so it
+  // never syncs and never cross-tab-adopts. Persisted once, deep, on this window only.
+  const view = useState<WindowView>(WINDOW_VIEW_KEY, loadWindowView)
+  if (import.meta.client && !viewPersistBound) {
+    viewPersistBound = true
+    watch(
+      view,
+      (v) => {
+        try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
+      },
+      { deep: true }
+    )
+  }
+
   const workspaces = computed<Workspace[]>({
     get: () => persisted.value.workspaces,
     set: (v) => {
@@ -384,9 +446,16 @@ export function useDashboards() {
     }
   })
   const activeWorkspaceId = computed<string>({
-    get: () => persisted.value.activeWorkspaceId,
+    // This window's chosen workspace, validated against the current list; a fresh window
+    // (or one whose workspace another window deleted) falls back to the first.
+    get: () => {
+      const list = persisted.value.workspaces
+      const wanted = view.value.activeWorkspaceId
+      if (wanted && list.some((w) => w.id === wanted)) return wanted
+      return list[0]!.id
+    },
     set: (v) => {
-      persisted.value.activeWorkspaceId = v
+      view.value = { ...view.value, activeWorkspaceId: v }
     }
   })
 
@@ -401,10 +470,21 @@ export function useDashboards() {
       activeWorkspace.value.dashboards = v
     }
   })
+
+  /** This window's active screen id for a given workspace, validated against its screens
+   *  (fresh/stale → first). Used by WorkspacePane to render the right screen per window. */
+  function activeScreenIdFor(workspaceId: string): string {
+    const ws = workspaces.value.find((w) => w.id === workspaceId)
+    if (!ws?.dashboards.length) return ''
+    const wanted = view.value.activeScreen[workspaceId]
+    return wanted && ws.dashboards.some((d) => d.id === wanted) ? wanted : ws.dashboards[0]!.id
+  }
+
   const activeId = computed<string>({
-    get: () => activeWorkspace.value.activeDashboardId,
+    get: () => activeScreenIdFor(activeWorkspace.value.id),
     set: (v) => {
-      activeWorkspace.value.activeDashboardId = v
+      const wsId = activeWorkspace.value.id
+      view.value = { ...view.value, activeScreen: { ...view.value.activeScreen, [wsId]: v } }
     }
   })
 
@@ -434,7 +514,9 @@ export function useDashboards() {
         clearTimeout(_persistTimer)
         _persistTimer = null
       }
-      safeLocalSet(STORAGE_KEY, JSON.stringify(persisted.value))
+      // Persist CONTENT only — the active workspace/screen pointers are per-window
+      // (sessionStorage), so they must not reach localStorage (shared + synced).
+      safeLocalSet(STORAGE_KEY, JSON.stringify(contentBlob(persisted.value)))
       // Other tabs adopt this via the `storage` event below; also nudge the realtime
       // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
       notifyLocalChange()
@@ -465,7 +547,11 @@ export function useDashboards() {
       if (!realtimeSyncEnabled()) return
       try {
         const incoming = normalize(JSON.parse(e.newValue))
-        if (JSON.stringify(incoming) === JSON.stringify(persisted.value)) return
+        // Compare CONTENT only: a difference in the (inert) active pointers must not force
+        // a needless adopt + undo reset. Adopting incoming content leaves this window's
+        // `view` untouched, so the sibling tab's edits arrive without yanking this window
+        // to another screen; the active-pointer getters re-validate against the new list.
+        if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
         persisted.value = incoming
         resetUndo()
       } catch {
@@ -518,6 +604,9 @@ export function useDashboards() {
   function reloadFromStorage() {
     cancelWorkspacesPersist()
     persisted.value = readWorkspacesFromStorage()
+    // A new account's workspace ids don't match this window's remembered view → reset it
+    // so the getters fall back to the fresh account's first workspace/screen.
+    view.value = { activeWorkspaceId: null, activeScreen: {} }
     resetUndo()
     canvasSize.value = { w: 0, h: 0 }
     highlightWidgetId.value = null
@@ -536,8 +625,11 @@ export function useDashboards() {
     const idx = workspaces.value.findIndex((w) => w.id === id)
     if (idx === -1) return
     snapshot()
+    // Capture "was this the active workspace" BEFORE the splice: activeWorkspaceId is a
+    // validated getter that stops returning `id` the moment it leaves the list.
+    const wasActive = activeWorkspaceId.value === id
     workspaces.value.splice(idx, 1)
-    if (activeWorkspaceId.value === id) {
+    if (wasActive) {
       const next = workspaces.value[Math.max(0, idx - 1)]
       if (next) activeWorkspaceId.value = next.id
     }
@@ -1124,6 +1216,7 @@ export function useDashboards() {
     moveWorkspace,
     dashboards,
     activeId,
+    activeScreenIdFor,
     activeIndex,
     activeDashboard,
     canvasSize,

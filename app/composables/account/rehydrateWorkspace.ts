@@ -6,6 +6,7 @@ import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
 import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarOffset } from '~/composables/ui-chrome/useToolbarPosition'
+import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -19,7 +20,7 @@ export function useWorkspaceSession() {
 function reloadJsonState(key: string, fallback: Record<string, boolean> = {}) {
   const state = useState<Record<string, boolean>>(key, () => fallback)
   try {
-    const saved = localStorage.getItem(key)
+    const saved = backingStore(key)?.getItem(key)
     state.value = saved ? (JSON.parse(saved) as Record<string, boolean>) : fallback
   } catch {
     state.value = fallback
@@ -29,7 +30,7 @@ function reloadJsonState(key: string, fallback: Record<string, boolean> = {}) {
 function reloadBooleanPref(key: string, fallback = false) {
   const state = useState<boolean>(key, () => fallback)
   try {
-    const saved = localStorage.getItem(key)
+    const saved = backingStore(key)?.getItem(key)
     state.value = saved != null ? saved === 'true' : fallback
   } catch {
     state.value = fallback
@@ -39,7 +40,7 @@ function reloadBooleanPref(key: string, fallback = false) {
 function reloadPanelWidths() {
   const state = useState<Record<string, number>>('nexow-panels-widths', () => ({}))
   try {
-    const saved = localStorage.getItem('nexow-panels-widths')
+    const saved = backingStore('nexow-panels-widths')?.getItem('nexow-panels-widths')
     state.value = saved ? (JSON.parse(saved) as Record<string, number>) : {}
   } catch {
     state.value = {}
@@ -82,6 +83,11 @@ export async function rehydrateWorkspace(): Promise<void> {
   if (!import.meta.client) return
 
   cancelWorkspacesPersist()
+
+  // Fresh account → fresh view: drop this window's open-panels / widths / active-view
+  // session state so the reloads below fall back to defaults instead of carrying the
+  // previous account's view. (reloadFromStorage resets the active workspace/screen.)
+  clearWindowScopedSession()
 
   useDashboards().reloadFromStorage()
   useAppearance().reloadPrefsFromStorage()
