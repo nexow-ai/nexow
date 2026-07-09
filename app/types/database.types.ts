@@ -485,6 +485,51 @@ export interface Database {
         }
         Relationships: []
       }
+      billing_transactions: {
+        Row: {
+          id: string
+          user_id: string
+          kind: string
+          status: string
+          amount_cents: number
+          currency: string
+          credits: number
+          description: string | null
+          plan_key: string | null
+          invoice_url: string | null
+          stripe_ref: string | null
+          created_at: string
+        }
+        Insert: {
+          id: string
+          user_id: string
+          kind: string
+          status?: string
+          amount_cents?: number
+          currency?: string
+          credits?: number
+          description?: string | null
+          plan_key?: string | null
+          invoice_url?: string | null
+          stripe_ref?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          kind?: string
+          status?: string
+          amount_cents?: number
+          currency?: string
+          credits?: number
+          description?: string | null
+          plan_key?: string | null
+          invoice_url?: string | null
+          stripe_ref?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       credit_accounts: {
         Row: {
           user_id: string

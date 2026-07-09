@@ -53,3 +53,43 @@ export function creditsLabel(n: number): string {
   if (n >= 1_000) return `${n / 1_000}K`
   return String(n)
 }
+
+// ─────────────────────────── one-time credit top-ups ───────────────────────────
+// Buy-more packs: a single Stripe payment (mode:'payment', no subscription) that grants
+// credits which persist ~12 months. Priced just above the subscription per-credit rate
+// so subscribing stays the better deal, with a volume discount up the tiers. The price
+// is charged via inline price_data at checkout (no pre-created Stripe Price needed), and
+// the grant + a billing_transactions row are written by the webhook on
+// checkout.session.completed (mode:'payment'), idempotent on the session id.
+
+export interface CreditPack {
+  id: string
+  credits: number
+  /** One-time price in USD cents (Stripe unit_amount). */
+  priceCents: number
+  /** Optional "Best value" style highlight on the card. */
+  featured?: boolean
+}
+
+export const CREDIT_PACKS: CreditPack[] = [
+  { id: 'cr20k', credits: 20_000, priceCents: 499 },
+  { id: 'cr75k', credits: 75_000, priceCents: 1699 },
+  { id: 'cr250k', credits: 250_000, priceCents: 4999, featured: true },
+  { id: 'cr750k', credits: 750_000, priceCents: 12999 }
+]
+
+/** Purchased credits last ~12 months (vs plan credits, which reset each period). */
+export const PURCHASE_CREDIT_TTL_DAYS = 365
+
+export function creditPack(id: string): CreditPack | undefined {
+  return CREDIT_PACKS.find((p) => p.id === id)
+}
+
+/** Volume discount vs the smallest (baseline) pack's per-credit price, 0–1. */
+export function packDiscount(pack: CreditPack): number {
+  const base = CREDIT_PACKS[0]!
+  const baseRate = base.priceCents / base.credits
+  const rate = pack.priceCents / pack.credits
+  return Math.max(0, 1 - rate / baseRate)
+}
+

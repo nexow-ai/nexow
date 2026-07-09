@@ -156,6 +156,16 @@
         }
       }
     },
+    "credits": {
+      "buyCredits": "Comprar créditos",
+      "buyTitle": "Comprar créditos de IA",
+      "buySubtitle": "Recarga puntual — los créditos duran unos doce meses. Suscribirse sigue siendo la mejor tarifa por crédito.",
+      "credits": "créditos",
+      "bestValue": "Mejor valor",
+      "off": "{pct}% dto.",
+      "buyFootnote": "Te redirigiremos a Stripe para pagar de forma segura. Los créditos aparecerán en tu saldo en cuanto se complete el pago.",
+      "checkoutError": "No se pudo iniciar el pago — inténtalo de nuevo en un momento."
+    },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
       "areaWidgets": "Widgets",
@@ -181,7 +191,9 @@
       "creditsTitle": "Créditos de IA",
       "creditsAvailable": "disponibles",
       "creditsReserved": "{n} reservados",
-      "creditsPlan": "Plan"
+      "creditsPlan": "Plan",
+      "creditsUsed": "{n} créditos usados",
+      "creditsShort": "{n} cr"
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",

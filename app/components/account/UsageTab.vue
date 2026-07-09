@@ -5,6 +5,7 @@
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
 import type { UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/codegen/usage'
+import { creditsFor } from '~/codegen/credits'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { useCredits } from '~/composables/account/useCredits'
 
@@ -12,6 +13,14 @@ const { t } = useI18n()
 const { events, loaded, load } = useUsage()
 const credits = useCredits()
 onMounted(() => { void load(); void credits.load() })
+
+// Buy-credits modal (one-time top-up).
+const buyOpen = ref(false)
+
+/** Credits a recorded generation cost (same peg the server charged with). */
+function eventCredits(e: UsageEvent): number {
+  return creditsFor(e.usage, e.model)
+}
 
 // Feature areas. Each rolls up one or more accounting `kind`s; Community has no
 // kinds recorded yet, so it renders as an empty scaffold until its AI paths start
@@ -47,6 +56,7 @@ const areaItems = computed(() => [
 // The events + lifetime totals for the active area only.
 const areaEvents = computed(() => events.value.filter(e => AREA_KINDS[area.value].includes(e.kind)))
 const areaTotals = computed(() => areaEvents.value.reduce((acc, e) => addUsage(acc, e.usage), zeroUsage()))
+const areaCredits = computed(() => areaEvents.value.reduce((sum, e) => sum + eventCredits(e), 0))
 
 const KIND_ICON: Record<UsageEvent['kind'], string> = {
   widget: 'i-lucide-box',
@@ -102,9 +112,19 @@ function shortTime(ts: number): string {
             </template>
           </div>
         </div>
-        <span class="credits-plan shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold">
-          {{ $t(`account.plans.items.${credits.plan.value}.name`) }}
-        </span>
+        <div class="flex shrink-0 flex-col items-end gap-1">
+          <span class="credits-plan rounded-full px-2 py-0.5 text-[10px] font-semibold">
+            {{ $t(`account.plans.items.${credits.plan.value}.name`) }}
+          </span>
+          <UButton
+            :label="$t('account.credits.buyCredits')"
+            icon="i-lucide-plus"
+            color="primary"
+            variant="soft"
+            size="xs"
+            @click="buyOpen = true"
+          />
+        </div>
       </div>
     </div>
 
@@ -117,9 +137,12 @@ function shortTime(ts: number): string {
 
     <!-- Lifetime totals across the active area's retained history. -->
     <div class="rounded-md border border-default p-2">
-      <div class="mb-1">
+      <div class="mb-1 flex items-center justify-between gap-2">
         <span class="text-xs font-medium text-muted">
           {{ $t('account.usage.generations', areaEvents.length) }}
+        </span>
+        <span v-if="areaCredits > 0" class="text-xs font-semibold text-highlighted">
+          {{ $t('account.usage.creditsUsed', { n: formatTokens(areaCredits) }) }}
         </span>
       </div>
       <div class="grid grid-cols-3 gap-2 text-center">
@@ -153,8 +176,8 @@ function shortTime(ts: number): string {
           <UTooltip :text="e.label" class="min-w-0 flex-1">
             <span class="block truncate text-xs text-highlighted">{{ e.label }}</span>
           </UTooltip>
-          <span class="shrink-0 text-[10px] font-medium text-muted">
-            {{ $t('account.usage.tokens', { tokens: formatTokens(totalTokens(e.usage)) }) }}
+          <span class="credit-pill shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+            {{ $t('account.usage.creditsShort', { n: formatTokens(eventCredits(e)) }) }}
           </span>
         </div>
         <div class="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-dimmed">
@@ -170,10 +193,17 @@ function shortTime(ts: number): string {
         </div>
       </div>
     </div>
+
+    <AccountBuyCreditsModal v-model:open="buyOpen" />
   </div>
 </template>
 
 <style scoped>
+.credit-pill {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 22%, transparent);
+}
 .credits-card {
   background:
     linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 6%, transparent), transparent 70%),

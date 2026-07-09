@@ -156,6 +156,16 @@
         }
       }
     },
+    "credits": {
+      "buyCredits": "Buy credits",
+      "buyTitle": "Buy AI credits",
+      "buySubtitle": "One-time top-up — credits last about a year. Subscribing is still the best per-credit rate.",
+      "credits": "credits",
+      "bestValue": "Best value",
+      "off": "{pct}% off",
+      "buyFootnote": "You'll be redirected to Stripe to pay securely. Credits appear in your balance as soon as payment completes.",
+      "checkoutError": "Could not start checkout — try again in a moment."
+    },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "areaWidgets": "Widgets",
@@ -181,7 +191,9 @@
       "creditsTitle": "AI credits",
       "creditsAvailable": "available",
       "creditsReserved": "{n} reserved",
-      "creditsPlan": "Plan"
+      "creditsPlan": "Plan",
+      "creditsUsed": "{n} credits used",
+      "creditsShort": "{n} cr"
     },
     "auth": {
       "emailTitle": "Sign in or create an account",

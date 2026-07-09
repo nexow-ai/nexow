@@ -28,7 +28,7 @@ import {
   customerId,
   unixToIso
 } from '../../utils/billing/stripe'
-import { CREDITS_BY_PLAN, type PlanKey } from '~/billing/plans'
+import { CREDITS_BY_PLAN, creditPack, PURCHASE_CREDIT_TTL_DAYS, type PlanKey } from '~/billing/plans'
 
 type Db = SupabaseClient<Database>
 
@@ -84,12 +84,51 @@ export default defineEventHandler(async (event) => {
 
 async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, stripe: Stripe, evt: Stripe.Event) {
   switch (evt.type) {
-    // Subscription created via Checkout — record customer + plan/status. Do NOT grant
-    // here; the first invoice.paid fires immediately and does the grant.
+    // Checkout completed. Two shapes share this event:
+    //   mode:'payment'      → a one-time credit-pack purchase → grant now (idempotent
+    //                         on the session id) + record the transaction.
+    //   mode:'subscription' → record customer + plan/status only; the first invoice.paid
+    //                         (fires immediately) does the credit grant.
     case 'checkout.session.completed': {
       const s = evt.data.object as Stripe.Checkout.Session
       const userId = s.client_reference_id
       if (!userId) return
+
+      if (s.mode === 'payment') {
+        const packId = s.metadata?.pack_id ?? ''
+        const pack = creditPack(packId)
+        const credits = pack?.credits ?? Number(s.metadata?.credits ?? 0)
+        if (!credits) {
+          console.warn('[stripe] credit purchase with no credits', s.id)
+          return
+        }
+        const expiresAt = new Date(Date.now() + PURCHASE_CREDIT_TTL_DAYS * 86_400_000).toISOString()
+        const { error } = await db.rpc('grant_credits', {
+          p_user_id: userId,
+          p_amount: credits,
+          p_source: 'purchase',
+          p_priority: 100, // burns after expiring plan (20) + signup (30) credits
+          p_expires_at: expiresAt,
+          p_idempotency_key: `purchase:${s.id}`,
+          p_stripe_ref: s.id,
+          p_meta: { pack_id: packId }
+        })
+        if (error) throw new Error(`grant_credits: ${error.message}`)
+        await recordTransaction(db, {
+          id: s.id,
+          user_id: userId,
+          kind: 'purchase',
+          amount_cents: s.amount_total ?? pack?.priceCents ?? 0,
+          currency: s.currency ?? 'usd',
+          credits,
+          description: `${credits.toLocaleString('en-US')} credits`
+        })
+        // Store the customer id if this was the user's first-ever Stripe interaction.
+        const cust = customerId(s)
+        if (cust) await updateAccount(db, userId, { stripe_customer_id: cust })
+        break
+      }
+
       let plan: PlanKey = 'free'
       let status: string | null = null
       let periodEnd: string | null = null
@@ -143,6 +182,22 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
         current_period_end: periodEnd,
         cancel_at_period_end: sub.cancel_at_period_end
       })
+      const invUrl = (inv as unknown as { hosted_invoice_url?: string | null }).hosted_invoice_url ?? null
+      const paid = (inv as unknown as { amount_paid?: number }).amount_paid ?? 0
+      if (inv.id) {
+        await recordTransaction(db, {
+          id: inv.id,
+          user_id: userId,
+          kind: 'subscription',
+          amount_cents: paid,
+          currency: inv.currency ?? 'usd',
+          credits: CREDITS_BY_PLAN[plan],
+          description: `${plan} plan`,
+          plan_key: plan,
+          invoice_url: invUrl,
+          stripe_ref: subId
+        })
+      }
       break
     }
 
@@ -187,6 +242,17 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
     default:
       break // ignore everything else
   }
+}
+
+/** Insert a billing-history row, idempotent on the Stripe object id (re-delivery →
+ *  no-op). Never blocks the money path — a history write is best-effort and logged. */
+type TxInsert = Database['public']['Tables']['billing_transactions']['Insert']
+
+async function recordTransaction(db: Db, row: Omit<TxInsert, 'status' | 'created_at'>) {
+  const { error } = await db
+    .from('billing_transactions')
+    .upsert({ ...row, status: 'paid' }, { onConflict: 'id', ignoreDuplicates: true })
+  if (error) console.warn('[stripe] billing_transactions insert failed', row.id, error.message)
 }
 
 /** Update billing STATE only (never balance/held — those move solely through the
