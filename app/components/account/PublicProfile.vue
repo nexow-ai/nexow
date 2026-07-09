@@ -45,9 +45,68 @@ const showAccentOnPosts = ref(true)
 const profileThemePreset = ref<string | null>(null)
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
+interface ProfileFormSnapshot {
+  displayName: string
+  description: string
+  username: string
+  countryCode: string | null
+  accentColor: string | null
+  showCountryOnPosts: boolean
+  showAccentOnPosts: boolean
+  profileThemePreset: string
+  pendingAvatar: boolean
+  pendingBanner: boolean
+}
+
+function snapshotFromProfile(p: PublicProfile | null | undefined): ProfileFormSnapshot {
+  return {
+    displayName: p?.display_name?.trim() ?? '',
+    description: p?.description?.trim() ?? '',
+    username: normalizeUsername(p?.username ?? ''),
+    countryCode: p?.country_code ?? null,
+    accentColor: p?.accent_color ?? null,
+    showCountryOnPosts: p?.show_country_on_posts ?? true,
+    showAccentOnPosts: p?.show_accent_on_posts ?? true,
+    profileThemePreset: resolveProfileThemePreset(p?.profile_theme_preset),
+    pendingAvatar: false,
+    pendingBanner: false
+  }
+}
+
+function snapshotFromForm(): ProfileFormSnapshot {
+  return {
+    displayName: name.value.trim(),
+    description: description.value.trim(),
+    username: normalizeUsername(username.value),
+    countryCode: countryCode.value,
+    accentColor: accentColor.value,
+    showCountryOnPosts: showCountryOnPosts.value,
+    showAccentOnPosts: showAccentOnPosts.value,
+    profileThemePreset: resolveProfileThemePreset(profileThemePreset.value),
+    pendingAvatar: !!pendingAvatarFile.value,
+    pendingBanner: !!pendingBannerFile.value
+  }
+}
+
+const editBaseline = ref<ProfileFormSnapshot | null>(null)
+
+const profileDirty = computed(() => {
+  if (!editingProfile.value || !editBaseline.value) return false
+  return JSON.stringify(snapshotFromForm()) !== JSON.stringify(editBaseline.value)
+})
+
+if (props.editable) {
+  useProfilePageTheme(
+    () => profileThemePreset.value,
+    () => editingProfile.value
+  )
+}
+
 const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
 const profileCountryEmoji = computed(() => countryFlagEmoji(profile.value?.country_code))
-const profileAccentStyle = computed(() => profileAccentRingStyle(profile.value?.accent_color))
+const profileAccentStyle = computed(() =>
+  profileAccentRingStyle(editingProfile.value ? accentColor.value : profile.value?.accent_color)
+)
 const postCountryCode = computed(() =>
   profile.value?.show_country_on_posts ? profile.value.country_code : null
 )
@@ -91,6 +150,7 @@ onMounted(() => {
 })
 
 watch(profile, (p) => {
+  if (editingProfile.value) return
   name.value = p?.display_name ?? ''
   description.value = p?.description ?? ''
   username.value = p?.username ?? ''
@@ -125,11 +185,17 @@ function resetProfileForm() {
 
 function startEditing() {
   editingProfile.value = true
+  editBaseline.value = snapshotFromForm()
 }
 
 function cancelEditing() {
   resetProfileForm()
   editingProfile.value = false
+  editBaseline.value = null
+}
+
+function onSaveShortcut() {
+  if (profileDirty.value && !savingProfile.value) void saveProfile()
 }
 
 onUnmounted(clearPendingImages)
@@ -187,6 +253,7 @@ async function saveProfile() {
   }
   if (auth.profile.value) await feed.loadProfile(auth.profile.value)
   clearPendingImages()
+  editBaseline.value = null
   editingProfile.value = false
   notify({ level: 'success', title: t('account.profile.saved') })
 }
@@ -264,7 +331,12 @@ async function copyProfileLink() {
     </div>
 
     <template v-else>
-      <section class="overflow-hidden rounded-xl border border-default bg-elevated/30">
+      <section
+        class="overflow-hidden rounded-xl border bg-elevated/30 transition-[border-color,box-shadow] duration-300"
+        :class="profileDirty
+          ? 'border-primary/45 shadow-[0_0_0_1px_color-mix(in_oklch,var(--ui-primary)_30%,transparent),0_0_28px_color-mix(in_oklch,var(--ui-primary)_16%,transparent)]'
+          : 'border-default'"
+      >
         <div
           class="relative h-36 bg-elevated bg-cover bg-center sm:h-44"
           :style="displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})` } : undefined"
@@ -339,7 +411,7 @@ async function copyProfileLink() {
 
           <div class="mt-3">
             <template v-if="editable && editingProfile">
-              <div class="flex flex-col gap-2">
+              <div class="flex flex-col gap-2" @keydown.ctrl.enter.prevent="onSaveShortcut">
                 <UFormField :label="$t('account.auth.username.label')" :hint="$t('account.profile.usernameHint')">
                   <AccountUsernameField
                     v-model="username"
@@ -392,10 +464,10 @@ async function copyProfileLink() {
                   </template>
                   <AccountProfileAccentPicker v-model="accentColor" />
                 </UFormField>
-                <UFormField :label="$t('account.profile.theme')" :hint="$t('account.profile.themeHint')">
+                <UFormField :label="$t('account.profile.theme')" :hint="$t('account.profile.themePreview')">
                   <AccountProfileThemePicker v-model="profileThemePreset" />
                 </UFormField>
-                <div class="flex justify-end gap-2">
+                <div class="flex min-h-8 items-center justify-end gap-2">
                   <UButton
                     :label="$t('account.profile.cancel')"
                     color="neutral"
@@ -404,14 +476,24 @@ async function copyProfileLink() {
                     :disabled="savingProfile"
                     @click="cancelEditing"
                   />
-                  <UButton
-                    :label="$t('account.profile.save')"
-                    icon="i-lucide-check"
-                    color="primary"
-                    size="xs"
-                    :loading="savingProfile"
-                    @click="saveProfile"
-                  />
+                  <Transition name="profile-save">
+                    <UButton
+                      v-if="profileDirty"
+                      icon="i-lucide-check"
+                      color="primary"
+                      size="xs"
+                      :loading="savingProfile"
+                      @click="saveProfile"
+                    >
+                      <span class="flex items-center gap-1.5">
+                        {{ $t('account.profile.save') }}
+                        <span class="inline-flex items-center gap-0.5 opacity-75">
+                          <UKbd value="ctrl" size="sm" />
+                          <UKbd value="enter" size="sm" />
+                        </span>
+                      </span>
+                    </UButton>
+                  </Transition>
                 </div>
               </div>
             </template>
@@ -553,3 +635,16 @@ async function copyProfileLink() {
     />
   </div>
 </template>
+
+<style scoped>
+.profile-save-enter-active,
+.profile-save-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.profile-save-enter-from,
+.profile-save-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+</style>

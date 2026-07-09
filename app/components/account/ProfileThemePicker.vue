@@ -22,10 +22,10 @@ function presetPrefs(id: string) {
       v-for="preset in PRESETS"
       :key="preset.id"
       type="button"
-      class="flex min-w-[7.5rem] items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition"
+      class="flex min-w-[7.5rem] items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-[border-color,background-color,box-shadow,transform] duration-200"
       :class="selectedId === preset.id
-        ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-        : 'border-default bg-elevated/20 hover:bg-elevated/45'"
+        ? 'border-primary bg-primary/5 shadow-[0_0_0_1px_color-mix(in_oklch,var(--ui-primary)_35%,transparent),0_0_16px_color-mix(in_oklch,var(--ui-primary)_12%,transparent)]'
+        : 'border-default bg-elevated/20 hover:scale-[1.02] hover:bg-elevated/45'"
       :aria-pressed="selectedId === preset.id"
       @click="selectedId = preset.id"
     >

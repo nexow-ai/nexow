@@ -3,10 +3,15 @@
 
 import { profilePageThemeOverride } from '~/utils/profile/theme'
 
-export function useProfilePageTheme(presetId: MaybeRefOrGetter<string | null | undefined>) {
+export function useProfilePageTheme(
+  presetId: MaybeRefOrGetter<string | null | undefined>,
+  active: MaybeRefOrGetter<boolean> = true
+) {
   watch(
-    () => toValue(presetId),
-    (id) => { profilePageThemeOverride.value = id ?? null },
+    () => [toValue(active), toValue(presetId)] as const,
+    ([isActive, id]) => {
+      profilePageThemeOverride.value = isActive ? (id ?? null) : undefined
+    },
     { immediate: true }
   )
 
