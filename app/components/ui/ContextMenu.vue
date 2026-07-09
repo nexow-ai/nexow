@@ -116,12 +116,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
     >
       <div
         ref="panel"
-        class="absolute min-w-44 overflow-hidden rounded-md bg-default shadow-lg ring ring-default flex flex-col"
+        class="absolute flex max-h-[calc(100vh-16px)] min-w-44 flex-col overflow-hidden rounded-md bg-default shadow-lg ring ring-default"
         :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
-        <div class="relative flex flex-col divide-y divide-default">
+        <div class="relative flex min-h-0 flex-1 flex-col divide-y divide-default overflow-y-auto overscroll-contain">
           <!-- Info header (hover-card style, non-interactive): icon + title + blurb. -->
           <div v-if="header" class="flex max-w-72 flex-col gap-1.5 p-2.5">
             <div class="flex items-center gap-1.5">
@@ -176,17 +176,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
               </button>
             </template>
           </div>
-          <div v-if="showReportBugFooter" class="border-t border-default p-1">
-            <button
-              type="button"
-              data-testid="context-menu-report-bug"
-              class="group relative flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-dimmed outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:text-muted hover:before:bg-elevated/50"
-              @click="onReportBug"
-            >
-              <UIcon name="i-lucide-bug" class="size-3.5 shrink-0" />
-              {{ t('common.reportBug') }}
-            </button>
-          </div>
+        </div>
+        <div v-if="showReportBugFooter" class="shrink-0 border-t border-default bg-default p-1">
+          <button
+            type="button"
+            data-testid="context-menu-report-bug"
+            class="group relative flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-dimmed outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:text-muted hover:before:bg-elevated/50"
+            @click="onReportBug"
+          >
+            <UIcon name="i-lucide-bug" class="size-3.5 shrink-0" />
+            {{ t('common.reportBug') }}
+          </button>
         </div>
       </div>
     </div>

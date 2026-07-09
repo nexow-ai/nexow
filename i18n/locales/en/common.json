@@ -1,4 +1,6 @@
 {
-  "close": "Close",
-  "reportBug": "Report a bug"
+  "common": {
+    "close": "Close",
+    "reportBug": "Report a bug"
+  }
 }
