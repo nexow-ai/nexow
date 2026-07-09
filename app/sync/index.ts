@@ -233,3 +233,23 @@ export async function pullSnapshot(
   await importBundle(toImport)
   return { ok: true }
 }
+
+/**
+ * Download + parse the cloud snapshot referenced by `meta` WITHOUT importing it —
+ * the read half of `pullSnapshot`, used by the merge flow which needs both sides in
+ * memory to diff before deciding what to write. `unseal` (openFromCloud) swaps a
+ * `credentialRef` back for the decrypted {connections, secrets} so the returned
+ * bundle is plaintext and directly comparable to a local export. Throws on a missing
+ * object / download / parse error; the caller surfaces it as a sync error.
+ */
+export async function fetchCloudBundle(
+  client: SupabaseClient,
+  meta: SyncMeta,
+  opts?: { unseal?: (bundle: BackupBundle) => Promise<BackupBundle> }
+): Promise<BackupBundle> {
+  if (!meta.storage_path) throw new Error('No snapshot to fetch')
+  const { data, error } = await client.storage.from(BUCKET).download(meta.storage_path)
+  if (error || !data) throw new Error(error?.message ?? 'Could not download snapshot')
+  const bundle = parseBundle(await data.text())
+  return opts?.unseal ? await opts.unseal(bundle) : bundle
+}

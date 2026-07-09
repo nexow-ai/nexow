@@ -264,6 +264,10 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </template>
     </UPopover>
 
+    <!-- Cloud-sync Save button — standalone (own state + popover), self-hides when
+         signed out. Sits at the toolbar's trailing edge in every collapse state. -->
+    <HeaderSyncButton />
+
     <!-- Toolbar show/hide menu -->
     <UiContextMenu
       :open="toolbarMenuOpen"

@@ -20,16 +20,27 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify } from '~/utils/notify'
 import {
   buildSnapshot,
+  bundleChecksum,
   bundleHasContent,
   bundleHasSyncableState,
   pullMeta,
   pushSnapshot,
   pullSnapshot,
+  fetchCloudBundle,
   type SyncMeta
 } from '~/sync'
 import { decideReconcile } from '~/sync/reconcile'
 import { sealForCloud, openFromCloud } from '~/sync/credentials'
-import { exportBundle, importBundle } from '~/backup'
+import { exportBundle, importBundle, type BackupBundle } from '~/backup'
+import {
+  fingerprint,
+  baselineForAccount,
+  saveBaseline,
+  diffAgainstBaseline,
+  type DomainDelta
+} from '~/sync/baseline'
+import { classifyDomains, buildMergedBundle, defaultChoices, type DomainState, type DomainChoice } from '~/sync/merge'
+import type { SyncDomain } from '~/sync/domains'
 import {
   saveRecoverySnapshot,
   getRecoverySnapshot,
@@ -39,6 +50,23 @@ import {
 } from '~/backup/recovery'
 
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'reconcile'
+
+/** High-level state the header Save button renders (git-like). */
+export type SyncState = 'signed-out' | 'clean' | 'unsaved' | 'updates' | 'diverged' | 'syncing' | 'error'
+
+/** Everything the merge sheet needs to let the user resolve a divergence per domain.
+ *  Built lazily by `openMerge` (downloads the cloud bundle + classifies the domains). */
+export interface MergeContext {
+  meta: SyncMeta
+  /** This device's current snapshot (plaintext). */
+  local: BackupBundle
+  /** The cloud snapshot, unsealed (credentials restored). */
+  cloud: BackupBundle
+  /** Per-domain 3-way classification vs the last-synced baseline. */
+  states: Record<SyncDomain, DomainState>
+  /** The side chosen for each domain (auto for non-conflicts; user-flippable conflicts). */
+  choices: Record<SyncDomain, DomainChoice>
+}
 
 const AUTO_KEY = 'nexow-sync-auto'
 const SECRETS_KEY = 'nexow-sync-secrets'
@@ -66,7 +94,16 @@ const PULL_RELOAD_KEY = 'nexow-sync-pull-reload'
 // Runtime state (not persisted).
 const _status = ref<SyncStatus>('idle')
 const _error = ref<string | null>(null)
-const _reconcile = ref<SyncMeta | null>(null)
+// A pending per-domain merge (both sides changed) awaiting the user's resolution.
+// Replaces the old binary "use this device / use the cloud" reconcile modal.
+const _merge = ref<MergeContext | null>(null)
+// The cloud holds a newer revision than our baseline (another device pushed). Drives
+// the "updates available" button state. Refreshed by the metadata-only status checks;
+// deliberately NOT set by the cheap local interval so it needs no per-tick network.
+const _behind = ref(false)
+// Per-domain unsynced changes vs the last-synced baseline (the popover's "what changed"
+// list). Recomputed locally (no network) on the status ticks.
+const _changes = ref<DomainDelta[]>([])
 // The pre-pull "undo" snapshot, if one exists (see app/backup/recovery.ts). Loaded on
 // init and refreshed whenever a pull replaces local content.
 const _recovery = ref<RecoverySnapshot | null>(null)
@@ -187,6 +224,17 @@ function touchSynced() {
   if (import.meta.client) localStorage.setItem(LAST_KEY, String(_lastSyncedAt.value))
 }
 
+/** Persist the last-synced BASELINE fingerprint (the 3-way-merge ancestor + the diff
+ *  source for the Save popover) and reset the derived "changed / behind" signals. Call
+ *  at every point that records a fresh baseline — push, adopt, pull, merge — passing the
+ *  UNSEALED bundle now agreed with the cloud. */
+function recordBaseline(bundle: BackupBundle, accountId: string, revision: number) {
+  const base = fingerprint(bundle, accountId, revision)
+  saveBaseline(base)
+  _changes.value = diffAgainstBaseline(bundle, base) // all-unchanged now
+  _behind.value = false
+}
+
 function fail(e: unknown) {
   _error.value = e instanceof Error ? e.message : String(e ?? 'Sync failed')
   _status.value = 'error'
@@ -227,11 +275,18 @@ function alreadyPulledReload(revision: number): boolean {
  * left is to record it as our baseline and settle into a stable no-op. The next boot's
  * reconcile then sees a matching (or fast-forwardable) baseline instead of re-pulling.
  */
-function convergeToRevision(meta: SyncMeta) {
+async function convergeToRevision(meta: SyncMeta) {
   console.warn('[nexow] sync: refusing a repeat pull-reload for revision', meta.revision, '— converging instead')
   setLocalState(meta.revision, meta.checksum ?? null)
   const id = uid()
-  if (id) setSyncAccount(id)
+  if (id) {
+    setSyncAccount(id)
+    try {
+      recordBaseline(await exportBundle({ includeSecrets: secretsOn() }), id, meta.revision)
+    } catch {
+      /* baseline is best-effort */
+    }
+  }
   touchSynced()
   setStatus('idle')
   _busy = false
@@ -241,22 +296,44 @@ function convergeToRevision(meta: SyncMeta) {
  *  session — in which case converge (no reload) so we can never loop. */
 async function pullOrConverge(meta: SyncMeta) {
   if (alreadyPulledReload(meta.revision)) {
-    convergeToRevision(meta)
+    await convergeToRevision(meta)
     return
   }
   await applyPull(meta)
 }
 
-/** Surface a reconcile choice unless the user dismissed it this session. */
-function offerReconcile(meta: SyncMeta | null) {
+/**
+ * Open the per-domain merge sheet for a genuine divergence (both sides changed).
+ * Downloads + unseals the cloud snapshot, classifies each domain against the
+ * last-synced baseline, and stages default choices (auto-resolve non-conflicts).
+ * No-ops when the user snoozed the prompt this tab session. Respects the local
+ * secrets policy: a secrets-off device never adopts the cloud's connections.
+ */
+async function openMerge(meta: SyncMeta | null) {
   if (!meta || reconcileSnoozed()) {
     setStatus('idle')
     _busy = false
     return
   }
-  _reconcile.value = meta
-  setStatus('reconcile')
-  _busy = false
+  const id = await liveUid()
+  if (!_client || !id) {
+    setStatus('idle')
+    _busy = false
+    return
+  }
+  setStatus('syncing')
+  try {
+    const cloud = await fetchCloudBundle(_client, meta, { unseal: openFromCloud })
+    const { bundle: local } = await buildSnapshot(secretsOn())
+    const base = baselineForAccount(id)
+    const states = classifyDomains(base, local, cloud)
+    if (!secretsOn()) states.connections = 'unchanged'
+    _merge.value = { meta, local, cloud, states, choices: defaultChoices(states) }
+    setStatus('reconcile')
+    _busy = false
+  } catch (e) {
+    fail(e)
+  }
 }
 
 // ---- core operations -------------------------------------------------------
@@ -286,13 +363,16 @@ async function doPush(expected: number, bundle: Awaited<ReturnType<typeof buildS
     if (res.ok) {
       setLocalState(res.revision, res.checksum)
       setSyncAccount(id)
+      // Record the baseline from the UNSEALED bundle we just pushed (not `upload`,
+      // whose credentials are vaulted) so later diffs/merges compare like-for-like.
+      recordBaseline(bundle, id, res.revision)
       touchSynced()
       setStatus('idle')
       // Best-effort GC of superseded ciphertext rows now that this snapshot is live.
       void pruneVaultExcept(upload.credentialRef)
     } else if (res.conflict) {
-      // Another device pushed since our revision → offer a reconcile choice.
-      offerReconcile(await pullMeta(_client, id))
+      // Another device pushed since our revision → both sides changed → open the merge.
+      await openMerge(await pullMeta(_client, id))
     } else {
       fail(res.error)
     }
@@ -344,10 +424,10 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
     const res = await pullSnapshot(_client, meta, { refuseEmpty, unseal: openFromCloud })
     if (!res.ok) {
       if (res.refusedEmpty) {
-        // Cloud is empty but we hold real data → don't wipe. Surface a reconcile
-        // choice: the user can push this device up, or explicitly accept the empty
-        // cloud (resolveUseCloud → a forced pull).
-        offerReconcile(meta)
+        // Cloud is empty but we hold real data → don't wipe. Open the merge: every
+        // populated domain classifies as local-only, so confirming pushes this device
+        // up; the user can still choose the empty cloud per domain if they mean to.
+        await openMerge(meta)
         return
       }
       if (res.missingObject) {
@@ -364,6 +444,14 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }) {
     // Adopt the pulled revision BEFORE reload so we boot already in sync.
     setLocalState(meta.revision, meta.checksum ?? null)
     setSyncAccount(id)
+    // Fingerprint the freshly-imported cloud content as the new baseline (exportBundle
+    // reads storage, which pullSnapshot just replaced). Best-effort: a post-reload adopt
+    // backfills it if this throws.
+    try {
+      recordBaseline(await exportBundle({ includeSecrets: secretsOn() }), id, meta.revision)
+    } catch {
+      /* baseline is best-effort */
+    }
     touchSynced()
     // Stamp this revision so the reconcile that runs right after the reload refuses to
     // pull-reload it a second time — the hard stop against an infinite reload loop.
@@ -404,6 +492,7 @@ async function reconcile() {
       case 'adopt':
         setLocalState(meta!.revision, checksum) // identical content — just record the revision
         setSyncAccount(id)
+        recordBaseline(bundle, id, meta!.revision)
         touchSynced()
         setStatus('idle')
         break
@@ -411,7 +500,7 @@ async function reconcile() {
         await pullOrConverge(meta!) // server newer → pull + reload (loop-guarded, empty-remote-guarded)
         break
       case 'prompt':
-        offerReconcile(meta) // true divergence (both sides changed) → let the user pick
+        await openMerge(meta) // true divergence (both sides changed) → per-domain merge sheet
         break
       case 'push':
         await doPush(baseline.revision, bundle, checksum) // local newer → push
@@ -431,7 +520,7 @@ async function reconcile() {
  *  affordance knows there's something to save. */
 async function maybeAutoPush() {
   const id = await liveUid()
-  if (!_client || !id || _busy || _reconcile.value || reconcileSnoozed()) return
+  if (!_client || !id || _busy || _merge.value || reconcileSnoozed()) return
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
     // A push is only meaningful when the snapshot changed AND holds something worth
@@ -444,6 +533,9 @@ async function maybeAutoPush() {
     // overwrite a populated snapshot (a cleared-out device can't wipe the cloud — it
     // gets a conflict and pulls its data back instead). A genuine "delete everything"
     // reaches the cloud only via an explicit action, never the 20s autosave.
+    // Refresh the popover's per-domain change list locally (no network) on every tick,
+    // so the Save button reflects meaningful edits even when auto-sync is off.
+    _changes.value = diffAgainstBaseline(bundle, baselineForAccount(id))
     const pending = checksum !== _lastChecksum.value && bundleHasSyncableState(bundle)
     _dirty.value = pending
     if (!pending) return
@@ -476,12 +568,36 @@ async function pushNow() {
   }
 }
 
-/** Cheap metadata check; pull/push only when decideReconcile says so. */
+/**
+ * Metadata-only status refresh for the Save button — recompute the local per-domain
+ * change list and whether the cloud moved ahead of our baseline. No writes, so it's
+ * safe in manual mode. Called on tab-focus, when the Save popover opens, and after a
+ * push. Skips quietly (no toast) when there's no live session.
+ */
+async function refreshStatus() {
+  const id = await liveUid()
+  if (!_client || !id || _busy || _merge.value) return
+  try {
+    const { bundle, checksum } = await buildSnapshot(secretsOn())
+    const baseline = baselineFor(id)
+    _changes.value = diffAgainstBaseline(bundle, baselineForAccount(id))
+    _dirty.value = checksum !== _lastChecksum.value && bundleHasSyncableState(bundle)
+    const meta = await pullMeta(_client, id)
+    _behind.value = !!meta && meta.revision > baseline.revision
+  } catch {
+    /* status is advisory — a failed refresh just leaves the last-known state */
+  }
+}
+
+/** On tab-focus: always refresh the button state; in AUTO mode also act on the cloud
+ *  (pull/push/adopt/merge) like before. Manual mode reflects state but never writes. */
 async function onFocusPull() {
   // Returning to a backgrounded tab is the classic expired-token moment; refresh so the
   // metadata read (and any resulting pull) is authenticated instead of silently no-op'ing.
   const id = await liveUid()
-  if (!_client || !id || !autoOn() || _busy || _reconcile.value || reconcileSnoozed()) return
+  if (!_client || !id || _busy || _merge.value || reconcileSnoozed()) return
+  await refreshStatus()
+  if (!autoOn()) return
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
     const meta = await pullMeta(_client, id)
@@ -507,15 +623,50 @@ async function onFocusPull() {
       case 'adopt':
         setLocalState(meta!.revision, checksum)
         setSyncAccount(id)
+        recordBaseline(bundle, id, meta!.revision)
         touchSynced()
         setStatus('idle')
         break
       case 'prompt':
-        offerReconcile(meta)
+        await openMerge(meta)
         break
       default:
         setStatus('idle')
     }
+  } catch (e) {
+    fail(e)
+  }
+}
+
+/**
+ * Explicit "Pull updates from cloud" (the button's cloud-ahead action). A clean
+ * fast-forward pulls + reloads; if local ALSO changed, it opens the merge instead so we
+ * never silently drop this device's edits.
+ */
+async function pullNow() {
+  const id = await liveUid()
+  if (!_client || !id || _busy) return
+  try {
+    const meta = await pullMeta(_client, id)
+    if (!meta) {
+      _behind.value = false
+      setStatus('idle')
+      return
+    }
+    const { bundle } = await buildSnapshot(secretsOn())
+    const base = baselineForAccount(id)
+    const baseline = baselineFor(id)
+    if (meta.revision <= baseline.revision) {
+      _behind.value = false
+      setStatus('idle')
+      return
+    }
+    // Cloud moved ahead. If we also have unsynced edits, that's a divergence → merge.
+    if (diffAgainstBaseline(bundle, base).some((d) => d.changed)) {
+      await openMerge(meta)
+      return
+    }
+    await pullOrConverge(meta)
   } catch (e) {
     fail(e)
   }
@@ -533,8 +684,32 @@ function bindListeners() {
   window.setInterval(() => void maybeAutoPush(), AUTO_PUSH_INTERVAL_MS)
 }
 
+/** Is a user signed in? (JWT claims carry the id as `sub`.) */
+const _signedIn = computed(() => {
+  const u = _user?.value
+  return !!(u?.sub ?? u?.id)
+})
+
+/** The git-like state the header Save button renders. */
+const _syncState = computed<SyncState>(() => {
+  if (!_signedIn.value) return 'signed-out'
+  if (_status.value === 'error') return 'error'
+  if (_status.value === 'syncing') return 'syncing'
+  if (_merge.value) return 'diverged'
+  const changed = _changes.value.some((c) => c.changed)
+  if (changed && _behind.value) return 'diverged'
+  if (changed) return 'unsaved'
+  if (_behind.value) return 'updates'
+  return 'clean'
+})
+
+/** Count of meaningful unsynced changes (for the button's "N unsaved" tooltip). */
+const _changeCount = computed(() => _changes.value.filter((c) => c.changed).length)
+
 export function useSync() {
-  const autoSync = usePersistedBooleanState(AUTO_KEY, true)
+  // Manual-first: auto-sync defaults OFF (opt-in for power users in Settings). The Save
+  // button drives pushes; auto-pull on sign-in still happens via reconcile().
+  const autoSync = usePersistedBooleanState(AUTO_KEY, false)
   const syncSecrets = usePersistedBooleanState(SECRETS_KEY, false)
 
   if (import.meta.client && !_initialized) {
@@ -562,6 +737,9 @@ export function useSync() {
     // Surface an "undo" if the last boot's pull replaced local content.
     void getRecoverySnapshot().then((s) => { _recovery.value = s })
 
+    // Seed the Save button's state once on load (populates only if signed in).
+    void refreshStatus()
+
     bindListeners()
   }
 
@@ -569,11 +747,16 @@ export function useSync() {
     // state
     status: _status,
     error: _error,
-    reconcile: _reconcile,
+    merge: _merge,
     recovery: _recovery,
     localRevision: _localRevision,
     lastSyncedAt: _lastSyncedAt,
-    hasPendingChanges: computed(() => _dirty.value),
+    signedIn: _signedIn,
+    syncState: _syncState,
+    behind: computed(() => _behind.value),
+    changes: computed(() => _changes.value),
+    changeCount: _changeCount,
+    hasPendingChanges: computed(() => _changes.value.some((c) => c.changed)),
     autoSync,
     syncSecrets,
     // lifecycle (called by the auth plugin)
@@ -581,10 +764,16 @@ export function useSync() {
     onSignOut,
     // user actions
     syncNow: reconcile,
+    refreshStatus,
     pushNow,
+    pullNow,
+    openMerge,
+    setMergeChoice,
+    applyMerge,
+    cancelMerge,
+    // merge-sheet master shortcuts
     resolveUseThisDevice,
     resolveUseCloud,
-    dismissReconcile,
     restoreRecovery,
     dismissRecovery
   }
@@ -592,29 +781,96 @@ export function useSync() {
 
 // ---- reconcile resolvers + sign-out ---------------------------------------
 
+/** Merge sheet master shortcut "take everything from the cloud" — force a pull past the
+ *  empty-remote guard (reversible via the recovery snapshot). */
 async function resolveUseCloud() {
-  const meta = _reconcile.value
-  _reconcile.value = null
+  const meta = _merge.value?.meta ?? null
+  _merge.value = null
   clearReconcileSnooze()
-  // The user explicitly chose the cloud copy — force the pull past the empty-remote
-  // guard (they may be intentionally adopting an empty/reset cloud).
   if (meta) await applyPull(meta, { force: true })
 }
 
+/** Merge sheet master shortcut "keep everything on this device" — overwrite the cloud,
+ *  CAS against the revision we merged from so it lands. */
 async function resolveUseThisDevice() {
-  const meta = _reconcile.value
-  _reconcile.value = null
+  const meta = _merge.value?.meta ?? null
+  _merge.value = null
   clearReconcileSnooze()
   if (!meta) return
   const { bundle, checksum } = await buildSnapshot(secretsOn())
-  // Overwrite the cloud: CAS against the CURRENT server revision so it lands.
   await doPush(meta.revision, bundle, checksum)
 }
 
-function dismissReconcile() {
-  _reconcile.value = null
+/** Flip one domain's side in the open merge sheet (only conflicts are user-flippable). */
+function setMergeChoice(domain: SyncDomain, choice: DomainChoice) {
+  if (!_merge.value) return
+  _merge.value = { ..._merge.value, choices: { ..._merge.value.choices, [domain]: choice } }
+}
+
+/** Dismiss the merge sheet without resolving — snooze re-prompts for this tab session. */
+function cancelMerge() {
+  _merge.value = null
   snoozeReconcile()
   setStatus('idle')
+}
+
+/**
+ * Apply the per-domain merge: assemble the merged snapshot, CAS-push it against the
+ * cloud revision we merged from, then import it locally and reload. Reversible — a
+ * recovery snapshot of this device is saved first. On a fresh CAS miss (a third device
+ * pushed meanwhile) it rebuilds the merge against the newer cloud instead of clobbering.
+ */
+async function applyMerge() {
+  const ctx = _merge.value
+  if (!ctx) return
+  const id = await liveUid()
+  if (!_client || !id) return
+  setStatus('syncing')
+  try {
+    // Force the connections domain to local when credential sync is off, so a
+    // secrets-off device never writes the cloud's credentials into its push.
+    const choices = secretsOn() ? ctx.choices : { ...ctx.choices, connections: 'local' as DomainChoice }
+    const merged = buildMergedBundle(ctx.local, ctx.cloud, choices)
+    const checksum = await bundleChecksum(merged)
+    // Reversible: stash this device before the destructive import (mirrors applyPull).
+    if (bundleHasContent(ctx.local)) {
+      const saved = await saveRecoverySnapshot(ctx.local)
+      if (saved) _recovery.value = saved
+    }
+    const upload = await sealForCloud(merged)
+    const res = await pushSnapshot({
+      client: _client,
+      userId: id,
+      expectedRevision: ctx.meta.revision,
+      includeSecrets: secretsOn(),
+      deviceId: _deviceId.value,
+      bundle: upload,
+      checksum
+    })
+    if (!res.ok) {
+      if (res.conflict) {
+        // A third device pushed between our fetch and now → re-merge against the newer
+        // cloud rather than overwrite it.
+        _merge.value = null
+        await openMerge(await pullMeta(_client, id))
+        return
+      }
+      fail(res.error)
+      return
+    }
+    // Cloud accepted the merge → make local match it, adopt, and reload.
+    await importBundle(merged)
+    setLocalState(res.revision, res.checksum)
+    setSyncAccount(id)
+    recordBaseline(merged, id, res.revision)
+    touchSynced()
+    _merge.value = null
+    void pruneVaultExcept(upload.credentialRef)
+    markPullReload(res.revision)
+    if (import.meta.client) window.location.reload()
+  } catch (e) {
+    fail(e)
+  }
 }
 
 /** Undo the last cloud adopt: restore the pre-pull snapshot over local state, then
@@ -649,7 +905,9 @@ function onSignOut() {
   // ignores the baseline whenever the signed-in id doesn't match `_accountId`, so a
   // DIFFERENT account is treated as an unlinked first link (→ reconcile prompt), never
   // a silent clobber. We only clear transient runtime state here.
-  _reconcile.value = null
+  _merge.value = null
+  _behind.value = false
+  _changes.value = []
   clearReconcileSnooze()
   _dirty.value = false
   setStatus('idle')

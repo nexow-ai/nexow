@@ -1,7 +1,8 @@
 // Local "undo" store for reversible cloud adopts.
 //
-// Adopting the cloud (SyncReconcileModal → "Use the cloud", or any pull) REPLACES the
-// single local store — destructive if the cloud copy turns out empty/wrong. Before
+// Adopting the cloud (the merge sheet → "Take everything from cloud", a merge apply, or
+// any pull) REPLACES the single local store — destructive if the cloud copy turns out
+// empty/wrong. Before
 // that import, useSync stashes the device's full pre-pull bundle HERE so the user can
 // restore it in one click. This lives in its OWN IndexedDB (`nexow-recovery`) so
 // importBundle's clear-all — which only touches the widgets/connectors/settings DBs

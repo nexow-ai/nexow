@@ -41,6 +41,47 @@
       "colorMode": "Color mode",
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions"
+    },
+    "sync": {
+      "title": "Cloud sync",
+      "save": "Save to cloud",
+      "pull": "Pull updates",
+      "review": "Review changes",
+      "allSaved": "Everything is saved.",
+      "updatesBody": "Another device saved newer changes.",
+      "divergedBody": "This device and the cloud both changed — review before saving.",
+      "never": "Never saved",
+      "savedAt": "Saved {time}",
+      "tip": {
+        "clean": "All changes saved",
+        "unsaved": "{n} unsaved change | {n} unsaved changes",
+        "updates": "Updates available from another device",
+        "diverged": "Changes on both sides — review",
+        "syncing": "Syncing…",
+        "error": "Sync failed — click for details"
+      },
+      "domains": {
+        "widgets": "Widgets",
+        "layout": "Layout",
+        "settings": "Settings",
+        "connections": "Connections"
+      },
+      "count": {
+        "added": "{n} added",
+        "modified": "{n} changed",
+        "removed": "{n} removed",
+        "updated": "updated"
+      },
+      "rel": {
+        "now": "just now",
+        "min": "{n}m ago",
+        "hour": "{n}h ago",
+        "day": "{n}d ago"
+      },
+      "toast": {
+        "savedTitle": "Saved to cloud",
+        "savedBody": "Your changes are synced."
+      }
     }
   }
 }

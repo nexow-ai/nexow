@@ -41,6 +41,47 @@
       "colorMode": "Modo de color",
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones"
+    },
+    "sync": {
+      "title": "Sincronización",
+      "save": "Guardar en la nube",
+      "pull": "Traer cambios",
+      "review": "Revisar cambios",
+      "allSaved": "Todo está guardado.",
+      "updatesBody": "Otro dispositivo guardó cambios más recientes.",
+      "divergedBody": "Este dispositivo y la nube cambiaron — revisa antes de guardar.",
+      "never": "Nunca guardado",
+      "savedAt": "Guardado {time}",
+      "tip": {
+        "clean": "Todos los cambios guardados",
+        "unsaved": "{n} cambio sin guardar | {n} cambios sin guardar",
+        "updates": "Hay novedades de otro dispositivo",
+        "diverged": "Cambios en ambos lados — revisa",
+        "syncing": "Sincronizando…",
+        "error": "Fallo al sincronizar — haz clic para ver detalles"
+      },
+      "domains": {
+        "widgets": "Widgets",
+        "layout": "Diseño",
+        "settings": "Ajustes",
+        "connections": "Conexiones"
+      },
+      "count": {
+        "added": "{n} añadido | {n} añadidos",
+        "modified": "{n} cambiado | {n} cambiados",
+        "removed": "{n} eliminado | {n} eliminados",
+        "updated": "actualizado"
+      },
+      "rel": {
+        "now": "ahora mismo",
+        "min": "hace {n} min",
+        "hour": "hace {n} h",
+        "day": "hace {n} d"
+      },
+      "toast": {
+        "savedTitle": "Guardado en la nube",
+        "savedBody": "Tus cambios están sincronizados."
+      }
     }
   }
 }
