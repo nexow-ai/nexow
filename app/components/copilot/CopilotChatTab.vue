@@ -1,27 +1,27 @@
 <script setup lang="ts">
-import type { CopilotPart } from '~/composables/copilot/useCopilot'
+// The Copilot chat surface: a GitHub-thread-style timeline of everything the
+// assistant does (reasoning, web searches, tool/connection calls, the answer) with a
+// futuristic/vintage terminal skin. User turns are bubbles; assistant turns are the
+// event timeline (CopilotEventItem). The CRT skin (scanlines/phosphor/type-in) is
+// toggled from the panel header; a calm theme-following look is the alternative.
+import type { CopilotPart } from '~/copilot/copilotTypes'
+import { COPILOT_MODELS } from '~/copilot/copilotContract'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
-import { notify } from '~/utils/notify'
 
 const copilot = useCopilot()
-const { messages, status, pending, isEmpty } = copilot
-const { promptLanding } = useCopilotTransfer()
+const { messages, status, pending, isEmpty, isStreaming, model } = copilot
+const { copilotCrt } = useCopilotPanel()
 const { t } = useI18n()
 
 const input = ref('')
 
 function onSubmit() {
-  copilot.send(input.value)
+  const text = input.value
   input.value = ''
+  void copilot.send(text)
 }
 
-// Decorative model picker — the chat is a mock, so this only dresses the UI.
-const models = [
-  { label: 'Claude Opus 4.8', value: 'claude-opus-4-8' },
-  { label: 'Claude Sonnet 5', value: 'claude-sonnet-5' },
-  { label: 'Claude Haiku 4.5', value: 'claude-haiku-4-5' }
-]
-const model = ref('claude-opus-4-8')
+const models = computed(() => COPILOT_MODELS.map((m) => ({ label: m.label, value: m.id })))
 
 // Manual attach: a hidden file input driven by the paperclip button.
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -34,82 +34,117 @@ async function onFilesPicked(e: Event) {
   el.value = ''
 }
 
-async function copyMessage(_e: MouseEvent, message: any) {
-  const text = ((message?.parts ?? []) as CopilotPart[])
-    .filter((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')
-    .map(p => p.text)
-    .join('\n\n')
-  if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
-    notify({ level: 'success', title: t('copilot.copied') })
-  }
-  catch {
-    notify({ level: 'error', title: t('copilot.copyError') })
-  }
-}
-
-const assistantOptions = computed(() => ({
-  avatar: { icon: COPILOT_ICON },
-  actions: [{ label: t('copilot.copy'), icon: 'i-lucide-copy', onClick: copyMessage }]
-}))
-
-const examples = computed(() => [
-  t('copilot.example1'),
-  t('copilot.example2'),
-  t('copilot.example3')
-])
+const examples = computed(() => [t('copilot.example1'), t('copilot.example2'), t('copilot.example3'), t('copilot.example4')])
 function useExample(text: string) {
   input.value = text
 }
+
+// The streaming tail's text event (gets the blinking caret).
+const activeEventId = computed(() => {
+  if (!isStreaming.value) return ''
+  const last = messages.value[messages.value.length - 1]
+  if (last?.role !== 'assistant') return ''
+  const evs = last.events ?? []
+  const lastEv = evs[evs.length - 1]
+  return lastEv && lastEv.type === 'text' ? lastEv.id : ''
+})
+
+function userText(part: CopilotPart): string {
+  return part.type === 'text' ? part.text : ''
+}
+
+// ── Auto-scroll: stick to the bottom unless the user has scrolled up ──
+const scrollEl = ref<HTMLElement | null>(null)
+let stick = true
+function onScroll() {
+  const el = scrollEl.value
+  if (!el) return
+  stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+}
+function scrollToBottom() {
+  const el = scrollEl.value
+  if (el) el.scrollTop = el.scrollHeight
+}
+// A cheap signal that changes on every new message/step/token.
+const scrollSignal = computed(() => {
+  const last = messages.value[messages.value.length - 1]
+  const evs = last?.events ?? []
+  const lastEv = evs[evs.length - 1]
+  const tail = lastEv && 'text' in lastEv ? lastEv.text.length : 0
+  return `${messages.value.length}:${evs.length}:${tail}`
+})
+watch(scrollSignal, () => {
+  if (stick) nextTick(scrollToBottom)
+})
 </script>
 
 <template>
-  <UChatPalette class="h-full">
-    <div v-if="isEmpty" class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-      <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
-        <UIcon :name="COPILOT_ICON" class="size-6 text-primary" />
+  <div class="copilot-chat flex h-full flex-col" :class="{ 'copilot-crt': copilotCrt }">
+    <div ref="scrollEl" class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto px-3 py-3" @scroll="onScroll">
+      <!-- Empty state -->
+      <div v-if="isEmpty" class="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
+        <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
+          <UIcon :name="COPILOT_ICON" class="copilot-glow size-6 text-primary" />
+        </div>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
+          <p class="text-xs text-muted">{{ $t('copilot.emptyBody') }}</p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-1.5">
+          <UButton
+            v-for="(ex, i) in examples"
+            :key="i"
+            :label="ex"
+            color="neutral"
+            variant="subtle"
+            size="xs"
+            @click="useExample(ex)"
+          />
+        </div>
       </div>
-      <div class="space-y-1">
-        <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
-        <p class="text-xs text-muted">{{ $t('copilot.emptyBody') }}</p>
-      </div>
-      <div class="flex flex-wrap justify-center gap-1.5">
-        <UButton
-          v-for="(ex, i) in examples"
-          :key="i"
-          :label="ex"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          @click="useExample(ex)"
-        />
+
+      <!-- Transcript -->
+      <div v-else class="space-y-3">
+        <p v-if="copilotCrt" class="copilot-boot font-mono text-[10px] text-dimmed">{{ $t('copilot.boot') }}</p>
+
+        <template v-for="m in messages" :key="m.id">
+          <!-- User turn -->
+          <div v-if="m.role === 'user'" class="flex justify-end">
+            <div class="max-w-[85%] space-y-1.5">
+              <div v-for="(part, i) in (m.parts ?? [])" :key="i">
+                <CopilotAttachment v-if="part.type === 'attachment'" :attachment="part.attachment" variant="card" />
+                <div v-else class="rounded-lg bg-primary/10 px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">{{ userText(part) }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Assistant turn: the timeline -->
+          <div v-else class="copilot-turn">
+            <div class="mb-1 flex items-center gap-1.5">
+              <UIcon :name="COPILOT_ICON" class="copilot-glow size-3.5 text-primary" />
+              <span class="font-mono text-[10px] uppercase tracking-wide text-dimmed">{{ $t('copilot.title') }}</span>
+            </div>
+            <div>
+              <CopilotEventItem
+                v-for="ev in (m.events ?? [])"
+                :key="ev.id"
+                :event="ev"
+                :active="ev.id === activeEventId"
+              />
+              <!-- Booting/working placeholder before the first event arrives -->
+              <div v-if="m.status === 'running' && !(m.events?.length)" class="flex items-center gap-2 pl-7 text-xs text-muted">
+                <UIcon name="i-lucide-loader-2" class="size-3.5 animate-spin text-primary" />
+                <span class="font-mono">{{ $t('copilot.working') }}<span class="copilot-caret">▋</span></span>
+              </div>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
 
-    <UChatMessages
-      v-else
-      :messages="(messages as any)"
-      :status="status"
-      :assistant="assistantOptions"
-      :user="{ variant: 'soft' }"
-      should-auto-scroll
-    >
-      <template #content="{ message }">
-        <template v-for="(part, i) in (message.parts as CopilotPart[])" :key="i">
-          <p v-if="part.type === 'text'" class="whitespace-pre-wrap">{{ part.text }}</p>
-          <CopilotAttachment v-else class="my-1" :attachment="part.attachment" variant="card" />
-        </template>
-      </template>
-    </UChatMessages>
-
-    <template #prompt>
-      <div
-        data-copilot-prompt
-        class="rounded-xl transition-shadow duration-300"
-        :class="promptLanding ? 'copilot-prompt-land' : ''"
-      >
-      <div v-if="pending.length" class="flex flex-wrap gap-1.5 px-1 pb-1.5">
+    <!-- Composer -->
+    <div class="shrink-0 border-t border-default px-3 pb-3 pt-2">
+      <div v-if="pending.length" class="flex flex-wrap gap-1.5 pb-1.5">
         <CopilotAttachment
           v-for="att in pending"
           :key="att.id"
@@ -126,7 +161,6 @@ function useExample(text: string) {
         :autofocus="false"
         :submit-on-enter="false"
         :placeholder="$t('copilot.placeholder')"
-        class="px-4"
         @submit="onSubmit"
       >
         <template #footer>
@@ -176,19 +210,83 @@ function useExample(text: string) {
         accept="image/*,.json,.csv,.txt,application/json,text/csv,text/plain"
         @change="onFilesPicked"
       >
-      </div>
-    </template>
-  </UChatPalette>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.copilot-prompt-land {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 55%, transparent);
+/* Blinking terminal caret (used on the streaming text tail + working line). */
+.copilot-caret {
+  display: inline-block;
+  margin-inline-start: 1px;
+  color: var(--ui-primary);
+  animation: copilot-blink 1s step-end infinite;
+}
+@keyframes copilot-blink {
+  50% { opacity: 0; }
+}
+
+/* Reasoning "…" shimmer while thinking streams. */
+:deep(.copilot-shimmer) {
+  animation: copilot-pulse 1.2s ease-in-out infinite;
+}
+@keyframes copilot-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* Node dots animate in as steps appear. */
+:deep(.copilot-dot) {
+  animation: copilot-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes copilot-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* ── CRT / vintage terminal skin (signature look) ── */
+.copilot-crt .copilot-scroll {
+  background-image:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in oklch, var(--ui-primary) 5%, transparent), transparent 60%);
+}
+/* Scanline overlay — very subtle, theme-aware, non-interactive. */
+.copilot-crt .copilot-scroll::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--ui-text) 5%, transparent) 0px,
+    color-mix(in oklch, var(--ui-text) 5%, transparent) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.35;
+  mix-blend-mode: overlay;
+}
+/* Phosphor glow on the accent icons. */
+.copilot-crt .copilot-glow {
+  filter: drop-shadow(0 0 4px color-mix(in oklch, var(--ui-primary) 55%, transparent));
+}
+.copilot-crt :deep(.copilot-answer) {
+  text-shadow: 0 0 6px color-mix(in oklch, var(--ui-primary) 12%, transparent);
+}
+.copilot-boot {
+  animation: copilot-type 0.5s steps(24) 1;
+}
+@keyframes copilot-type {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .copilot-prompt-land {
-    box-shadow: none;
+  .copilot-caret,
+  :deep(.copilot-shimmer),
+  :deep(.copilot-dot),
+  .copilot-boot {
+    animation: none;
   }
+  .copilot-caret { opacity: 1; }
 }
 </style>

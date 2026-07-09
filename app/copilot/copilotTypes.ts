@@ -1,0 +1,132 @@
+// The Copilot conversation data model — pure types shared by the composable, the
+// IndexedDB layer, and the timeline UI (kept in its own leaf module so none of them
+// import each other just for a type). Re-exported from useCopilot for back-compat.
+
+export type CopilotStatus = 'ready' | 'submitted' | 'streaming' | 'error'
+
+export interface CopilotAttachment {
+  id: string
+  kind: 'image' | 'data'
+  /** Display name / filename (e.g. "btc-chart.png"). */
+  name: string
+  mediaType: string
+  /** Data URL — the <img> src for images, or the downloadable blob for data. */
+  url: string
+  /** Raw text for data attachments (JSON/CSV), used for the inline preview. */
+  text?: string
+  /** Approximate byte size, for the "· 1.2 KB" hint. */
+  size?: number
+  /** Where it came from, e.g. the widget title. */
+  source?: string
+}
+
+/** A part of a USER turn: typed text or a staged attachment. */
+export type CopilotPart =
+  | { type: 'text', text: string }
+  | { type: 'attachment', attachment: CopilotAttachment }
+
+/** One web-search hit surfaced in the timeline. */
+export interface CopilotSearchResult {
+  title: string
+  url: string
+}
+
+export type CopilotStepStatus = 'running' | 'done' | 'error'
+
+/**
+ * One node in an assistant turn's timeline — the GitHub-thread of everything the
+ * Copilot did: its reasoning, each web search, each tool/connection/action, the
+ * answer prose, and any refusal/error.
+ */
+export type CopilotEvent =
+  | { id: string, type: 'thinking', text: string, done?: boolean }
+  | { id: string, type: 'text', text: string, done?: boolean }
+  | {
+      id: string
+      type: 'tool'
+      useId: string
+      name: string
+      /** UI category → icon (search/db/market/social/vector/account/widget/build/trade/…). */
+      kind: string
+      /** Human title for the step, e.g. `clickhouse.query`. */
+      title: string
+      input?: Record<string, unknown>
+      status: CopilotStepStatus
+      resultText?: string
+      meta?: unknown
+      startedAt: number
+      durationMs?: number
+    }
+  | {
+      id: string
+      type: 'search'
+      useId: string
+      query?: string
+      status: CopilotStepStatus
+      results?: CopilotSearchResult[]
+      error?: string
+      startedAt: number
+    }
+  | { id: string, type: 'refusal', text?: string }
+  | { id: string, type: 'error', message: string }
+
+export interface CopilotMessage {
+  id: string
+  role: 'user' | 'assistant'
+  /** User turns: typed text + attachments. */
+  parts?: CopilotPart[]
+  /** Assistant turns: the ordered timeline of steps. */
+  events?: CopilotEvent[]
+  status?: CopilotStepStatus
+  createdAt?: number
+}
+
+/** A persisted conversation (History tab). */
+export interface CopilotConversation {
+  id: string
+  title: string
+  createdAt: number
+  updatedAt: number
+  messages: CopilotMessage[]
+}
+
+export function copilotUid(): string {
+  return typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.floor(Math.random() * 1e9)}`
+}
+
+/** Lucide icon for a tool "kind" (the timeline node dot). */
+export function copilotKindIcon(kind: string): string {
+  switch (kind) {
+    case 'search': return 'i-lucide-globe'
+    case 'db': return 'i-lucide-database'
+    case 'market': return 'i-lucide-candlestick-chart'
+    case 'social': return 'i-lucide-megaphone'
+    case 'vector': return 'i-lucide-network'
+    case 'account': return 'i-lucide-wallet'
+    case 'widget': return 'i-lucide-layout-dashboard'
+    case 'build': return 'i-lucide-sparkles'
+    case 'trade': return 'i-lucide-arrow-left-right'
+    case 'plug': return 'i-lucide-plug'
+    default: return 'i-lucide-wrench'
+  }
+}
+
+/** Extract the host from a URL for a compact source label. */
+export function copilotUrlHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+
+/** Concatenate all text produced in an assistant turn (for history + auto-title). */
+export function assistantText(msg: CopilotMessage): string {
+  return (msg.events ?? [])
+    .filter((e): e is Extract<CopilotEvent, { type: 'text' }> => e.type === 'text')
+    .map((e) => e.text)
+    .join('')
+    .trim()
+}

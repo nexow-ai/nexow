@@ -387,6 +387,25 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
   }
 }
 
+/** A short mono "command" title for the timeline step. */
+export function copilotToolTitle(name: string): string {
+  switch (name) {
+    case 'web_search': return 'web.search'
+    case 'list_connections': return 'connections.list'
+    case 'query_database': return 'db.query'
+    case 'market_history': return 'market.history'
+    case 'social_feed': return 'social.feed'
+    case 'vector_search': return 'vector.search'
+    case 'account_snapshot': return 'broker.account'
+    case 'list_widgets': return 'widgets.list'
+    case 'read_widget': return 'widget.read'
+    case 'create_widget': return 'widget.create'
+    case 'place_order': return 'broker.order'
+    case 'close_position': return 'broker.close'
+    default: return name
+  }
+}
+
 /** Map a tool name → a UI "kind" (icon/category) for the timeline. */
 export function copilotToolKind(name: string): string {
   switch (name) {

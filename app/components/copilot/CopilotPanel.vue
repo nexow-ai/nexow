@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
-const { copilotOpen, copilotTab } = useCopilotPanel()
+const { copilotOpen, copilotTab, copilotCrt } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('copilot')
-const { isEmpty, clearConversation } = useCopilot()
+const { isEmpty, isStreaming, clearConversation } = useCopilot()
 const { t } = useI18n()
 
 const tabItems = computed(() => [

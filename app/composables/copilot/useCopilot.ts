@@ -1,55 +1,69 @@
-// Copilot chat state — a MOCK assistant that always replies "Coming soon". The UI
-// is the real deliverable (built from Nuxt UI's Chat components in CopilotPanel);
-// there is no server round-trip, which also keeps the local-first invariant intact
-// (nothing leaves the browser). State is module-shared via useState so the header
-// button, the widget context menu ("Send image / data to Copilot") and the panel
-// all talk to one conversation. Messages live in memory only (a mock — no reason to
-// persist a transcript), while the panel open flag is persisted in useCopilotPanel.
+// Copilot — a real, agentic AI assistant that runs entirely in the browser with the
+// user's own Anthropic key (private/BYOK, like the Agents test chat). It streams its
+// reasoning, searches the web (Anthropic's native web_search server tool), and calls
+// the app's REAL capabilities — connections, widgets, trading — via a tool loop.
+//
+// Every step it takes is recorded on the assistant turn as an ordered timeline of
+// CopilotEvents (reasoning, each search, each tool/connection/action, the answer),
+// which the UI renders as a GitHub-thread-style terminal. Conversations persist to
+// IndexedDB so the History tab can reopen them.
+//
+// This is the conversation store; the transport is the pure runCopilotAgentLoop and
+// the tool surface is copilotTools — both DOM-free and unit-tested. State is shared
+// module-wide via useState so the header button, the widget context menu
+// ("Send image/data to Copilot") and the panel all drive one conversation.
+
 import { getWidgetState } from '~/widgets/db'
+import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useConnections } from '~/composables/connections/useConnections'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { cachedSystem } from '~/codegen/config'
+import { addUsage, zeroUsage } from '~/codegen/usage'
+import { recordUsage } from '~/composables/account/useUsage'
 import { notify } from '~/utils/notify'
+import {
+  buildCopilotSystemPrompt,
+  COPILOT_MAX_ROUNDS,
+  COPILOT_MAX_TOKENS,
+  COPILOT_EFFORT,
+  COPILOT_THINKING,
+  DEFAULT_COPILOT_MODEL,
+  isCopilotModel
+} from '~/copilot/copilotContract'
+import { runCopilotAgentLoop, type LoopEvent } from '~/copilot/copilotAgentLoop'
+import {
+  COPILOT_SERVER_TOOLS,
+  copilotClientTools,
+  copilotToolKind,
+  copilotToolTitle,
+  makeCopilotExecutor,
+  type CopilotToolDeps
+} from '~/copilot/copilotTools'
+import {
+  assistantText,
+  copilotUid,
+  type CopilotAttachment,
+  type CopilotConversation,
+  type CopilotEvent,
+  type CopilotMessage,
+  type CopilotPart,
+  type CopilotStatus
+} from '~/copilot/copilotTypes'
+import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
 
-export type CopilotStatus = 'ready' | 'submitted' | 'streaming' | 'error'
+// Re-export the shared types so existing imports (`~/composables/copilot/useCopilot`)
+// keep working.
+export type { CopilotAttachment, CopilotPart, CopilotMessage, CopilotEvent, CopilotStatus }
 
-export interface CopilotAttachment {
-  id: string
-  kind: 'image' | 'data'
-  /** Display name / filename (e.g. "btc-chart.png"). */
-  name: string
-  mediaType: string
-  /** Data URL — the <img> src for images, or the downloadable blob for data. */
-  url: string
-  /** Raw text for data attachments (JSON/CSV), used for the inline preview. */
-  text?: string
-  /** Approximate byte size, for the "· 1.2 KB" hint. */
-  size?: number
-  /** Where it came from, e.g. the widget title. */
-  source?: string
-}
-
-export type CopilotPart =
-  | { type: 'text', text: string }
-  | { type: 'attachment', attachment: CopilotAttachment }
-
-export interface CopilotMessage {
-  id: string
-  role: 'user' | 'assistant'
-  parts: CopilotPart[]
-}
-
-// How long the mock "thinks" before replying — long enough to show the typing
-// indicator, short enough not to feel broken.
-const REPLY_DELAY_MS = 700
-
-// Module-level so stop()/regenerate() from any component instance cancel the same
-// in-flight reply (the state itself is shared via useState below).
-let replyTimer: ReturnType<typeof setTimeout> | null = null
-
-function uid(): string {
-  return typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.floor(Math.random() * 1e9)}`
-}
+// Module-level so stop() from any component instance aborts the same in-flight run.
+let controller: AbortController | null = null
+// Debounced-persist timer + hydration guard, kept out of reactive state.
+let persistTimer: ReturnType<typeof setTimeout> | null = null
+let hydrated = false
 
 /** Turn a widget/group title into a safe file base name. */
 function slug(title: string | undefined, fallback: string): string {
@@ -57,29 +71,93 @@ function slug(title: string | undefined, fallback: string): string {
   return base || fallback
 }
 
+// Cap an inlined data attachment so a huge JSON/CSV never blows the request.
+const MAX_DATA_INLINE = 20000
+
 export function useCopilot() {
   const { t } = useI18n()
-  const { copilotOpen } = useCopilotPanel()
+  const { copilotOpen, copilotTab } = useCopilotPanel()
+  const { apiKey, hasKey, whenHydrated } = useApiKey()
   const capture = useWidgetCapture()
+  const dashboards = useDashboards()
+  const orderConfirm = useOrderConfirm()
+  const conns = useConnections()
 
-  // Shared conversation state (in-memory, session-scoped).
+  // The Copilot's own model preference (independent of the codegen model).
+  const model = usePersistedStringState('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
+
+  // A ref-driven widget-versions instance so create_widget can generate into a
+  // freshly-added widget without calling a composable outside setup.
+  const createWidgetId = ref('')
+  const widgetVersions = useWidgetVersions(() => createWidgetId.value)
+
+  // Shared conversation state.
   const messages = useState<CopilotMessage[]>('nexow-copilot-messages', () => [])
   const status = useState<CopilotStatus>('nexow-copilot-status', () => 'ready')
-  // Draft attachments staged in the composer, waiting to be sent with the next prompt.
   const pending = useState<CopilotAttachment[]>('nexow-copilot-pending', () => [])
+  // History: the saved conversation list + the active thread id.
+  const conversations = useState<CopilotConversation[]>('nexow-copilot-conversations', () => [])
+  const activeId = usePersistedNullableStringState('nexow-copilot-active')
+
+  const isEmpty = computed(() => messages.value.length === 0)
+  const isStreaming = computed(() => status.value === 'streaming' || status.value === 'submitted')
+
+  // ── Hydration + persistence ──────────────────────────────────────────────
+
+  async function hydrate() {
+    if (!import.meta.client || hydrated) return
+    hydrated = true
+    try {
+      conversations.value = await listConversations()
+      if (activeId.value && messages.value.length === 0) {
+        const c = await getConversation(activeId.value)
+        if (c) messages.value = c.messages
+      }
+    } catch (err) {
+      console.warn('[nexow] could not load Copilot history', err)
+    }
+  }
+  void hydrate()
+
+  function schedulePersist() {
+    if (!import.meta.client) return
+    if (persistTimer) clearTimeout(persistTimer)
+    persistTimer = setTimeout(() => {
+      persistTimer = null
+      void persistNow()
+    }, 600)
+  }
+
+  async function persistNow() {
+    if (!import.meta.client || messages.value.length === 0) return
+    if (!activeId.value) activeId.value = copilotUid()
+    const firstUser = messages.value.find((m) => m.role === 'user')
+    const titleSrc = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text
+    const title = (titleSrc?.trim() || t('copilot.untitled')).slice(0, 60)
+    const now = Date.now()
+    const existing = conversations.value.find((c) => c.id === activeId.value)
+    const conv: CopilotConversation = {
+      id: activeId.value,
+      title,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      messages: messages.value
+    }
+    await saveConversation(conv)
+    conversations.value = [conv, ...conversations.value.filter((c) => c.id !== conv.id)]
+  }
+
+  // ── Attachments (unchanged behaviour) ────────────────────────────────────
 
   function open() {
     copilotOpen.value = true
   }
-
   function addAttachment(att: CopilotAttachment) {
     pending.value = [...pending.value, att]
   }
-
   function removeAttachment(id: string) {
-    pending.value = pending.value.filter(a => a.id !== id)
+    pending.value = pending.value.filter((a) => a.id !== id)
   }
-
   function clearPending() {
     pending.value = []
   }
@@ -94,201 +172,370 @@ export function useCopilot() {
     })
   }
 
-  /** Stage files chosen from the composer's attach button (images + JSON/CSV/text). */
   async function attachFiles(files: FileList | File[]) {
     for (const file of Array.from(files)) {
       try {
         const isImage = file.type.startsWith('image/')
         const url = await readFile(file, 'dataURL')
         if (isImage) {
-          addAttachment({
-            id: uid(),
-            kind: 'image',
-            name: file.name,
-            mediaType: file.type || 'image/png',
-            url,
-            size: file.size,
-            source: t('copilot.upload')
-          })
-        }
-        else {
+          addAttachment({ id: copilotUid(), kind: 'image', name: file.name, mediaType: file.type || 'image/png', url, size: file.size, source: t('copilot.upload') })
+        } else {
           const text = await readFile(file, 'text')
-          addAttachment({
-            id: uid(),
-            kind: 'data',
-            name: file.name,
-            mediaType: file.type || 'text/plain',
-            url,
-            text,
-            size: file.size,
-            source: t('copilot.upload')
-          })
+          addAttachment({ id: copilotUid(), kind: 'data', name: file.name, mediaType: file.type || 'text/plain', url, text, size: file.size, source: t('copilot.upload') })
         }
-      }
-      catch {
+      } catch {
         notify({ level: 'error', title: t('copilot.attachError', { name: file.name }) })
       }
     }
   }
 
-  function scheduleReply() {
-    if (replyTimer) clearTimeout(replyTimer)
-    status.value = 'submitted'
-    replyTimer = setTimeout(() => {
-      replyTimer = null
-      messages.value = [
-        ...messages.value,
-        { id: uid(), role: 'assistant', parts: [{ type: 'text', text: t('copilot.comingSoon') }] }
-      ]
-      status.value = 'ready'
-    }, REPLY_DELAY_MS)
+  // ── Building the Anthropic request ───────────────────────────────────────
+
+  /** Map the transcript to Anthropic message params. User turns carry multimodal
+   *  content (text + images + inlined data); assistant turns carry their answer text. */
+  function buildHistory(upto: CopilotMessage[]): Array<{ role: 'user' | 'assistant', content: unknown }> {
+    const out: Array<{ role: 'user' | 'assistant', content: unknown }> = []
+    for (const m of upto) {
+      if (m.role === 'user') {
+        const blocks: unknown[] = []
+        for (const part of m.parts ?? []) {
+          if (part.type === 'text') {
+            if (part.text.trim()) blocks.push({ type: 'text', text: part.text })
+          } else {
+            const att = part.attachment
+            if (att.kind === 'image') {
+              const comma = att.url.indexOf(',')
+              const data = comma >= 0 ? att.url.slice(comma + 1) : att.url
+              blocks.push({ type: 'image', source: { type: 'base64', media_type: att.mediaType || 'image/png', data } })
+            } else {
+              const bodyText = (att.text ?? '').slice(0, MAX_DATA_INLINE)
+              blocks.push({ type: 'text', text: `Attached file ${att.name} (${att.mediaType}):\n${bodyText}` })
+            }
+          }
+        }
+        if (blocks.length) out.push({ role: 'user', content: blocks })
+      } else {
+        const text = assistantText(m)
+        if (text && m.status !== 'error') out.push({ role: 'assistant', content: text })
+      }
+    }
+    return out
   }
 
-  /** Submit the composer: text + any staged attachments, then the mock reply. */
-  function send(text: string) {
+  function connectionsSummary(): string {
+    const cards = conns.providerInfo().filter((c) => c.connected)
+    if (!cards.length) return ''
+    return cards.map((c) => `- ${c.id} (${c.name}): ${Object.entries(c.capabilities).filter(([, v]) => v).map(([k]) => k).join(', ')}`).join('\n')
+  }
+  function widgetsSummary(): string {
+    const widgets = dashboards.activeDashboard.value?.widgets ?? []
+    if (!widgets.length) return ''
+    return widgets.map((w) => `- ${w.id}: ${w.title}`).join('\n')
+  }
+
+  function buildDeps(): CopilotToolDeps {
+    return {
+      providerInfo: () => conns.providerInfo(),
+      runtimeConnFor: (venueId, opts) => conns.runtimeConnFor(venueId, opts),
+      providers: PROVIDERS,
+      connectedVenueIds: () => Array.from(new Set(Object.values(conns.connections.value).map((c) => c.venueId))),
+      defaultProviderFor,
+      listWidgets: () => (dashboards.activeDashboard.value?.widgets ?? []).map((w) => ({ id: w.id, title: w.title })),
+      getWidgetState,
+      createWidget: async (prompt, title) => {
+        const d = dashboards.activeDashboard.value
+        if (!d) throw new Error('No active dashboard to add a widget to')
+        dashboards.addWidget(d.id)
+        const created = d.widgets[d.widgets.length - 1]
+        if (!created) throw new Error('Could not create the widget')
+        createWidgetId.value = created.id
+        if (title) dashboards.updateWidget(d.id, created.id, { title })
+        else {
+          const auto = await widgetVersions.generateTitle(prompt).catch(() => '')
+          if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
+        }
+        await widgetVersions.generate(prompt)
+        return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
+      },
+      requestOrderConfirm: (req) => orderConfirm.requestOrderConfirm(req)
+    }
+  }
+
+  // ── The send / stream / tool loop ────────────────────────────────────────
+
+  /** Live mutation helpers over the last assistant message's timeline. Mutating the
+   *  reactive event objects in place (Vue deep reactivity) keeps delta painting
+   *  cheap — no whole-array reassignment per token. */
+  function makeEventSink(assistantMsgId: string) {
+    const liveEvents = () => messages.value.find((m) => m.id === assistantMsgId)?.events
+    const byKey = new Map<string, string>() // blockKey/toolUseId → event id
+
+    function push(ev: CopilotEvent) {
+      liveEvents()?.push(ev)
+    }
+    function find(eventId: string): CopilotEvent | undefined {
+      return liveEvents()?.find((e) => e.id === eventId)
+    }
+    function ensureStep(mapKey: string, make: () => CopilotEvent): CopilotEvent | undefined {
+      let e = find(byKey.get(mapKey) ?? '')
+      if (!e) {
+        e = make()
+        byKey.set(mapKey, e.id)
+        push(e)
+      }
+      return e
+    }
+
+    return function onEvent(ev: LoopEvent) {
+      switch (ev.kind) {
+        case 'thinking-start': {
+          const id = copilotUid()
+          byKey.set(ev.blockKey, id)
+          push({ id, type: 'thinking', text: '', done: false })
+          break
+        }
+        case 'thinking-delta': {
+          const e = find(byKey.get(ev.blockKey) ?? '')
+          if (e?.type === 'thinking') e.text += ev.delta
+          break
+        }
+        case 'thinking-stop': {
+          const e = find(byKey.get(ev.blockKey) ?? '')
+          if (e?.type === 'thinking') e.done = true
+          break
+        }
+        case 'text-start': {
+          const id = copilotUid()
+          byKey.set(ev.blockKey, id)
+          push({ id, type: 'text', text: '', done: false })
+          break
+        }
+        case 'text-delta': {
+          const e = find(byKey.get(ev.blockKey) ?? '')
+          if (e?.type === 'text') e.text += ev.delta
+          break
+        }
+        case 'text-stop': {
+          const e = find(byKey.get(ev.blockKey) ?? '')
+          if (e?.type === 'text') e.done = true
+          break
+        }
+        case 'search-start': {
+          const id = copilotUid()
+          byKey.set(ev.toolUseId, id)
+          push({ id, type: 'search', useId: ev.toolUseId, query: ev.query, status: 'running', startedAt: Date.now() })
+          break
+        }
+        case 'search-result': {
+          const e = ensureStep(ev.toolUseId, () => ({ id: copilotUid(), type: 'search', useId: ev.toolUseId, query: ev.query, status: 'running', startedAt: Date.now() }))
+          if (e?.type === 'search') {
+            e.results = ev.results
+            e.error = ev.error
+            e.status = ev.error ? 'error' : 'done'
+          }
+          break
+        }
+        case 'tool-start': {
+          ensureStep(ev.toolUseId, () => ({ id: copilotUid(), type: 'tool', useId: ev.toolUseId, name: ev.name, kind: copilotToolKind(ev.name), title: copilotToolTitle(ev.name), status: 'running', startedAt: Date.now() }))
+          break
+        }
+        case 'tool-run': {
+          const e = ensureStep(ev.toolUseId, () => ({ id: copilotUid(), type: 'tool', useId: ev.toolUseId, name: ev.name, kind: copilotToolKind(ev.name), title: copilotToolTitle(ev.name), status: 'running', startedAt: Date.now() }))
+          if (e?.type === 'tool') e.input = ev.input
+          break
+        }
+        case 'tool-result': {
+          const e = find(byKey.get(ev.toolUseId) ?? '')
+          if (e?.type === 'tool') {
+            e.resultText = ev.result.content
+            e.meta = ev.result.meta
+            e.status = ev.result.isError ? 'error' : 'done'
+            e.durationMs = Date.now() - e.startedAt
+          }
+          break
+        }
+        case 'refusal': {
+          push({ id: copilotUid(), type: 'refusal', text: ev.explanation })
+          break
+        }
+      }
+    }
+  }
+
+  function setAssistantStatus(id: string, s: CopilotMessage['status']) {
+    const m = messages.value.find((mm) => mm.id === id)
+    if (m) m.status = s
+  }
+
+  /** Submit the composer: text + any staged attachments, then run the agent loop. */
+  async function send(text: string) {
     const body = text.trim()
-    if (!body && pending.value.length === 0) return
+    if ((!body && pending.value.length === 0) || isStreaming.value) return
+
+    await whenHydrated()
 
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
       ...(body ? [{ type: 'text', text: body } as CopilotPart] : [])
     ]
-    messages.value = [...messages.value, { id: uid(), role: 'user', parts }]
+    const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now() }
+
+    if (!hasKey.value) {
+      const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [{ id: copilotUid(), type: 'error', message: t('copilot.needKeyInline') }], status: 'error', createdAt: Date.now() }
+      messages.value = [...messages.value, userMsg, assistantMsg]
+      status.value = 'error'
+      clearPending()
+      return
+    }
+
+    const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [], status: 'running', createdAt: Date.now() }
+    messages.value = [...messages.value, userMsg, assistantMsg]
     clearPending()
-    scheduleReply()
+    status.value = 'streaming'
+
+    const history = buildHistory(messages.value.filter((m) => m.id !== assistantMsg.id))
+    const onEvent = makeEventSink(assistantMsg.id)
+
+    controller = new AbortController()
+    let usage = zeroUsage()
+    await conns.ensureLoaded().catch(() => {})
+
+    try {
+      const client = await createBrowserAnthropic(apiKey.value)
+      const system = cachedSystem(buildCopilotSystemPrompt({
+        connectionsSummary: connectionsSummary(),
+        widgetsSummary: widgetsSummary(),
+        tradingEnabled: true
+      }))
+      await runCopilotAgentLoop({
+        client,
+        model: model.value,
+        maxTokens: COPILOT_MAX_TOKENS,
+        thinking: COPILOT_THINKING,
+        outputConfig: { effort: COPILOT_EFFORT },
+        system,
+        messages: history,
+        serverTools: COPILOT_SERVER_TOOLS,
+        clientTools: copilotClientTools({ trading: true }),
+        executeTool: makeCopilotExecutor(buildDeps()),
+        onEvent,
+        onUsage: (u) => { usage = addUsage(usage, u) },
+        maxRounds: COPILOT_MAX_ROUNDS,
+        signal: controller.signal
+      })
+      setAssistantStatus(assistantMsg.id, 'done')
+      status.value = 'ready'
+    } catch (err) {
+      if (controller?.signal.aborted) {
+        setAssistantStatus(assistantMsg.id, 'done')
+        status.value = 'ready'
+      } else {
+        const msg = err instanceof Error ? err.message : String(err)
+        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
+        setAssistantStatus(assistantMsg.id, 'error')
+        status.value = 'error'
+      }
+    } finally {
+      controller = null
+      if (usage.inputTokens + usage.outputTokens > 0) {
+        void recordUsage({ kind: 'copilot', mode: 'private', model: model.value, label: body || t('copilot.untitled'), usage })
+      }
+      schedulePersist()
+    }
   }
 
-  /** Cancel an in-flight mock reply (wired to ChatPromptSubmit's stop). */
+  /** Cancel the in-flight run. */
   function stop() {
-    if (replyTimer) {
-      clearTimeout(replyTimer)
-      replyTimer = null
-    }
-    status.value = 'ready'
+    controller?.abort()
   }
 
-  /** Re-run the last reply (wired to ChatPromptSubmit's reload). */
-  function regenerate() {
-    if (!messages.value.length) return
-    // Drop a trailing assistant message so the reply isn't duplicated.
+  /** Re-run the last user turn (drops a trailing assistant turn first). */
+  async function regenerate() {
+    if (isStreaming.value) return
     const last = messages.value[messages.value.length - 1]
-    if (last?.role === 'assistant') messages.value = messages.value.slice(0, -1)
-    scheduleReply()
+    let prompt = ''
+    if (last?.role === 'assistant') {
+      const prevUser = messages.value[messages.value.length - 2]
+      prompt = prevUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text ?? ''
+      messages.value = messages.value.slice(0, -1)
+    }
+    if (prompt) await send(prompt)
   }
 
-  /** Wipe the conversation and any staged attachments. */
-  function clearConversation() {
-    if (replyTimer) {
-      clearTimeout(replyTimer)
-      replyTimer = null
-    }
+  // ── Conversations (History) ──────────────────────────────────────────────
+
+  /** Start a fresh thread (the current one is already saved in History). */
+  function newChat() {
+    stop()
     messages.value = []
     pending.value = []
     status.value = 'ready'
+    activeId.value = null
+  }
+  // Header "clear chat" button starts a new thread (history is preserved).
+  const clearConversation = newChat
+
+  async function loadConversations() {
+    if (!import.meta.client) return
+    conversations.value = await listConversations()
   }
 
-  // ---- Widget context-menu entry points ----
+  async function openConversation(id: string) {
+    stop()
+    const c = await getConversation(id)
+    if (!c) return
+    messages.value = c.messages
+    activeId.value = id
+    status.value = 'ready'
+    copilotTab.value = 'chat'
+  }
 
-  function commitImage(opts: { dataUrl: string, title?: string, fallback?: string }) {
-    addAttachment({
-      id: uid(),
-      kind: 'image',
-      name: `${slug(opts.title, opts.fallback ?? 'widget')}.png`,
-      mediaType: 'image/png',
-      url: opts.dataUrl,
-      size: Math.round((opts.dataUrl.length * 3) / 4),
-      source: opts.title
-    })
+  async function deleteConversationById(id: string) {
+    await deleteConversation(id)
+    conversations.value = conversations.value.filter((c) => c.id !== id)
+    if (activeId.value === id) newChat()
+  }
+
+  // ── Widget context-menu entry points (unchanged) ─────────────────────────
+
+  function stageImage(opts: { dataUrl: string, title?: string, fallback?: string }) {
+    open()
+    addAttachment({ id: copilotUid(), kind: 'image', name: `${slug(opts.title, opts.fallback ?? 'widget')}.png`, mediaType: 'image/png', url: opts.dataUrl, size: Math.round((opts.dataUrl.length * 3) / 4), source: opts.title })
     notify({ level: 'success', title: t('copilot.attachedImage', { name: opts.title || t('copilot.widget') }) })
   }
 
-  function commitData(widget: { id: string, title?: string }, json: string) {
-    addAttachment({
-      id: uid(),
-      kind: 'data',
-      name: `${slug(widget.title, 'widget')}.json`,
-      mediaType: 'application/json',
-      url: `data:application/json;charset=utf-8,${encodeURIComponent(json)}`,
-      text: json,
-      size: json.length,
-      source: widget.title
-    })
-    notify({ level: 'success', title: t('copilot.attachedData', { name: widget.title || t('copilot.widget') }) })
-  }
-
-  /** Stage an already-rasterized PNG (opens the panel + toasts). Shared by the
-   *  widget and group image sends. Pass `sourceSelector` to fly from the element. */
-  function stageImage(opts: {
-    dataUrl: string
-    title?: string
-    fallback?: string
-    sourceSelector?: string
-  }) {
-    const transfer = useCopilotTransfer()
-    const finish = () => {
-      open()
-      commitImage(opts)
-    }
-    if (opts.sourceSelector) {
-      void transfer.flyFromSource({
-        selector: opts.sourceSelector,
-        kind: 'image',
-        dataUrl: opts.dataUrl,
-        onComplete: finish
-      })
-      return
-    }
-    finish()
-  }
-
-  /** "Send image to Copilot": rasterize the widget and stage it as an attachment. */
   async function sendWidgetImage(widget: { id: string, title?: string }) {
+    open()
     try {
       const { dataUrl } = await capture.snapshotWidget({ id: widget.id })
-      const transfer = useCopilotTransfer()
-      await transfer.flyFromWidget({
-        widgetId: widget.id,
-        kind: 'image',
-        dataUrl,
-        onComplete: () => {
-          open()
-          commitImage({ dataUrl, title: widget.title })
-        }
-      })
-    }
-    catch {
+      stageImage({ dataUrl, title: widget.title })
+    } catch {
       notify({ level: 'error', title: t('copilot.sendError') })
     }
   }
 
-  /** "Send data to Copilot": read the widget's host-visible state and stage it as JSON. */
   async function sendWidgetData(widget: { id: string, title?: string }) {
+    open()
     try {
       const state = await getWidgetState(widget.id).catch(() => ({}))
       const payload = { widget: { id: widget.id, title: widget.title ?? '' }, state }
       const json = JSON.stringify(payload, null, 2)
-      const transfer = useCopilotTransfer()
-      await transfer.flyFromWidget({
-        widgetId: widget.id,
-        kind: 'data',
-        onComplete: () => {
-          open()
-          commitData(widget, json)
-        }
-      })
-    }
-    catch {
+      addAttachment({ id: copilotUid(), kind: 'data', name: `${slug(widget.title, 'widget')}.json`, mediaType: 'application/json', url: `data:application/json;charset=utf-8,${encodeURIComponent(json)}`, text: json, size: json.length, source: widget.title })
+      notify({ level: 'success', title: t('copilot.attachedData', { name: widget.title || t('copilot.widget') }) })
+    } catch {
       notify({ level: 'error', title: t('copilot.sendError') })
     }
   }
-
-  const isEmpty = computed(() => messages.value.length === 0)
 
   return {
     messages,
     status,
     pending,
     isEmpty,
+    isStreaming,
+    model,
+    conversations,
+    activeId,
     open,
     addAttachment,
     removeAttachment,
@@ -298,8 +545,13 @@ export function useCopilot() {
     stop,
     regenerate,
     clearConversation,
+    newChat,
+    loadConversations,
+    openConversation,
+    deleteConversationById,
     stageImage,
     sendWidgetImage,
-    sendWidgetData
+    sendWidgetData,
+    hasKey
   }
 }
