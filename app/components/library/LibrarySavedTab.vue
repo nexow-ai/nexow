@@ -35,6 +35,7 @@ function createWidget() {
       :key="entry.id"
       :title="entry.title"
       :subtitle="$t('library.versionCount', { count: entry.versions.length }, entry.versions.length)"
+      preview
       :thumbnail="thumbnailFor(entry.id)"
       @rename="renameLibrary(entry.id, $event)"
       @dragstart="startDrag($event, 'library', entry.id, entry.title)"

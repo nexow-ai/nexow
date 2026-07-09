@@ -5,8 +5,15 @@
 // rename), an optional subtitle, and a slot for the row-specific trailing
 // actions (locate; or delete + add a copy).
 const props = withDefaults(
-  defineProps<{ title: string; subtitle?: string; draggable?: boolean; thumbnail?: string }>(),
-  { draggable: true }
+  defineProps<{
+    title: string
+    subtitle?: string
+    draggable?: boolean
+    /** Show a rendered-preview thumbnail slot (widget rows only, not groups/links). */
+    preview?: boolean
+    thumbnail?: string
+  }>(),
+  { draggable: true, preview: false }
 )
 
 const emit = defineEmits<{ rename: [value: string]; dragstart: [DragEvent]; dragend: [] }>()
@@ -26,6 +33,7 @@ const canDrag = computed(() => props.draggable && !label.value?.editing)
     <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
     <!-- Rendered preview from the widget's latest codegen (falls back to an icon). -->
     <div
+      v-if="preview"
       class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-default bg-elevated"
     >
       <img

@@ -95,6 +95,7 @@ function createWidget() {
       :key="g.title"
       :title="g.title"
       :subtitle="groupScreens(g)"
+      preview
       :thumbnail="groupThumbnail(g)"
       @rename="renameGroup(g, $event)"
       @dragstart="startDrag($event, 'open', g.instances[0]!.widgetId, g.title)"
