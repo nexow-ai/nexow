@@ -262,10 +262,17 @@ async function onUpdateCurrent() {
           color="primary"
           :loading="busy"
           :disabled="!promptText.trim()"
-          :label="activeVersion ? $t('widget.regenerate') : $t('widget.generate')"
           icon="i-lucide-wand-sparkles"
           @click="onGenerate"
-        />
+        >
+          <span class="flex items-center gap-1.5">
+            {{ activeVersion ? $t('widget.regenerate') : $t('widget.generate') }}
+            <span v-if="!generating" class="flex items-center gap-0.5">
+              <UKbd value="meta" size="sm" />
+              <UKbd value="enter" size="sm" />
+            </span>
+          </span>
+        </UButton>
         <UButton
           v-if="generating"
           size="xs"
@@ -275,10 +282,6 @@ async function onUpdateCurrent() {
           :label="$t('widget.stop')"
           @click="versions.cancel()"
         />
-        <span v-else class="flex items-center gap-0.5">
-          <UKbd value="meta" size="sm" />
-          <UKbd value="enter" size="sm" />
-        </span>
       </div>
 
       <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>

@@ -49,6 +49,18 @@ describe('WidgetView', () => {
     expect(useWidgetView().get('empty1')).toBe('prompt')
   })
 
+  it('restores the empty hero after clicking outside when there is no code', async () => {
+    const wrapper = await mount({ widget: { ...widget, id: 'empty2' } })
+    await wrapper.find('button').trigger('click')
+    expect(useWidgetView().get('empty2')).toBe('prompt')
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(useWidgetView().get('empty2')).toBe('ui')
+    expect(wrapper.text()).toContain('Build anything you imagine!')
+  })
+
   it('renders the runtime when active code exists', async () => {
     activeCode.value = 'export function render(){}'
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })

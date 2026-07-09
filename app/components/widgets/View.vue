@@ -7,6 +7,7 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
+import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
@@ -72,6 +73,7 @@ watch(
 // The host's context menu calls linkPick.start(widget.id); we watch for this
 // widget becoming the source with a chosen target, then open its Links tab.
 const linkPick = useLinkPick()
+const selection = useWidgetSelection()
 const isPickSource = computed(() => linkPick.sourceId.value === props.widget.id)
 const linkTargetId = ref<string | undefined>(undefined)
 
@@ -133,6 +135,31 @@ watch(() => props.widget.id, loadCode)
 // can't reload the running code. `revision` bumps once the new version is
 // persisted — react to it here (the stable host) so the result always lands.
 const generation = useWidgetGeneration(props.widget.id)
+
+function maybeRestoreWelcome() {
+  if (viewMode.value !== 'prompt') return
+  if (activeCode.value) return
+  if (generation.generating.value) return
+  view.set(props.widget.id, 'ui')
+}
+
+function onDocumentPointerDown(e: PointerEvent) {
+  if (linkPick.sourceId.value || selection.selecting.value) return
+  const target = e.target
+  if (!(target instanceof Node)) return
+  const root = document.querySelector(`[data-widget-body="${props.widget.id}"]`)
+  if (root?.contains(target)) return
+  maybeRestoreWelcome()
+}
+
+function openPromptFromWelcome() {
+  view.set(props.widget.id, 'prompt')
+  emit('focus')
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointerDown)
+})
 watch(
   () => generation.revision.value,
   async () => {
@@ -156,6 +183,8 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  maybeRestoreWelcome()
   unbindCrossTab?.()
   unbindCrossTab = null
 })
@@ -196,7 +225,7 @@ watch(
 
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
-  <div class="relative min-h-0 flex-1">
+  <div class="relative min-h-0 flex-1" :data-widget-body="widget.id">
     <WidgetsPromptPanel
       v-if="viewMode === 'prompt' && !isLocked"
       class="widget-body-panel"
@@ -237,7 +266,7 @@ watch(
       :disabled="isLocked"
       class="group/empty widget-body-panel flex h-full w-full flex-col items-stretch justify-center overflow-hidden border-0 bg-transparent p-0 text-left transition-colors enabled:cursor-pointer disabled:cursor-default"
       :aria-label="isLocked ? $t('widget.locked') : $t('widget.emptyHeroCta')"
-      @click="view.set(widget.id, 'prompt')"
+      @click="openPromptFromWelcome"
     >
       <WidgetsEmptyHero :disabled="isLocked" />
     </button>
