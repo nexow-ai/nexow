@@ -19,16 +19,20 @@ const props = withDefaults(
 )
 const { t } = useI18n()
 
-const { phase, thinking, docReads, streamedCode } = useWidgetGeneration(props.widgetId)
+const { phase, thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
 
 const latestVenue = computed(() => {
   const active = [...docReads.value].reverse().find((d) => !d.done) ?? docReads.value.at(-1)
   return active ? venueFromDocPath(active.path) : ''
 })
 
+// A web search is running (or was the last activity) but no venue doc read is active.
+const searching = computed(() => searches.value.some((s) => !s.done))
+
 const statusLabel = computed(() => {
   switch (phase.value) {
     case 'reading-docs':
+      if (searching.value) return t('widget.activity.searching')
       return latestVenue.value
         ? t('widget.activity.reading', { venue: latestVenue.value.toUpperCase() })
         : t('widget.activity.readingGeneric')
@@ -81,11 +85,11 @@ watch(thinking, async () => {
       <p class="whitespace-pre-wrap">{{ thinking }}</p>
     </div>
 
-    <!-- Venue reference reads -->
-    <div v-if="docReads.length" class="flex shrink-0 flex-wrap gap-1">
+    <!-- Venue reference reads + web searches -->
+    <div v-if="docReads.length || searches.length" class="flex shrink-0 flex-wrap gap-1">
       <span
         v-for="(d, i) in docReads"
-        :key="`${d.path}-${i}`"
+        :key="`doc-${d.path}-${i}`"
         class="inline-flex items-center gap-1 rounded-md border border-default bg-default/40 px-1.5 py-0.5 text-[10px] text-muted"
       >
         <UIcon
@@ -93,6 +97,18 @@ watch(thinking, async () => {
           :class="['size-2.5', d.done ? 'text-success' : 'animate-spin text-primary']"
         />
         {{ venueFromDocPath(d.path).toUpperCase() || d.path }}
+      </span>
+      <span
+        v-for="(s, i) in searches"
+        :key="`search-${i}`"
+        class="inline-flex items-center gap-1 rounded-md border border-default bg-default/40 px-1.5 py-0.5 text-[10px] text-muted"
+      >
+        <UIcon
+          :name="s.done ? 'i-lucide-check' : 'i-lucide-loader-circle'"
+          :class="['size-2.5', s.done ? 'text-success' : 'animate-spin text-primary']"
+        />
+        <UIcon name="i-lucide-globe" class="size-2.5" />
+        <span class="max-w-[10rem] truncate">{{ s.query || $t('widget.activity.searching') }}</span>
       </span>
     </div>
 

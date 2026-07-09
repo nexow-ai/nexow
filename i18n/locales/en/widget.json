@@ -81,6 +81,7 @@
       "thinking": "Thinking…",
       "reading": "Reading {venue} reference…",
       "readingGeneric": "Reading reference docs…",
+      "searching": "Searching the web…",
       "writing": "Writing the widget…",
       "repairing": "Fixing up the code…",
       "reasoning": "Reasoning",
