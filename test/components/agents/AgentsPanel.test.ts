@@ -106,4 +106,14 @@ describe('useAgents store (local persistence)', () => {
     expect(row?.spec.harness.triggers).toEqual({ enabled: true, cadence: '1h' })
     expect(row?.spec.harness.memory.enabled).toBe(false)
   })
+
+  it('persists agent-level instructions through to IndexedDB', async () => {
+    const store = useAgents()
+    await store.load()
+    const a = await store.create('Test')
+    await store.setInstructions(a.id, 'Be terse.')
+
+    const row = (await listAgents()).find((r) => r.id === a.id)
+    expect(row?.spec.instructions).toBe('Be terse.')
+  })
 })

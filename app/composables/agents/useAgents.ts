@@ -54,10 +54,20 @@ export function useAgents() {
     await update(id, { spec })
   }
 
+  /** Set the agent-level instructions (its system prompt / persona) and persist.
+   *  Separate from the harness — it's the free-form brief the run composes into the
+   *  system prompt (see runContract.composeSystemPrompt). */
+  async function setInstructions(id: string, instructions: string): Promise<void> {
+    const cur = agents.value.find((a) => a.id === id)
+    if (!cur) return
+    const spec: AgentSpec = { ...cur.spec, instructions }
+    await update(id, { spec })
+  }
+
   async function remove(id: string): Promise<void> {
     await deleteAgent(id)
     agents.value = agents.value.filter((a) => a.id !== id)
   }
 
-  return { agents, loaded, load, create, update, setHarness, remove, configuredCount }
+  return { agents, loaded, load, create, update, setHarness, setInstructions, remove, configuredCount }
 }
