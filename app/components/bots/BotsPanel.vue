@@ -209,16 +209,24 @@ async function remove(c: BotRow) {
 
 // --- cloud brokers (Tier 2) ---
 const cloudError = ref('')
+const pendingCloud = ref<Connection | null>(null)
+const cloudConsentOpen = ref(false)
 
 // Local broker connections not yet enabled for cloud (matched by venue + label).
 const eligibleLocal = computed(() =>
   localConns.value.filter((l) => !cloud.connections.value.some((c) => c.providerId === l.venueId && c.label === l.label))
 )
 
-async function enableForCloud(c: Connection) {
+const cloudConsentVenue = computed(() => pendingCloud.value?.label || pendingCloud.value?.venueId || '')
+
+function enableForCloud(c: Connection) {
   cloudError.value = ''
-  const ok = window.confirm(t('bots.cloudConsent', { venue: c.label || c.venueId }))
-  if (!ok) return
+  pendingCloud.value = c
+  cloudConsentOpen.value = true
+}
+async function confirmEnableCloud() {
+  const c = pendingCloud.value
+  if (!c) return
   try {
     await cloud.store({
       providerId: c.venueId,
@@ -229,6 +237,8 @@ async function enableForCloud(c: Connection) {
     })
   } catch (e) {
     cloudError.value = e instanceof Error ? e.message : 'Could not enable this broker'
+  } finally {
+    pendingCloud.value = null
   }
 }
 async function disconnectCloud(id: string) {
@@ -536,6 +546,18 @@ function fmtPayload(payload: Record<string, unknown>): string {
              teleports to <body> via its modal, so nesting in this narrow aside is
              fine. -->
         <BotsMissionControl />
+
+        <UiConfirmModal
+          v-model:open="cloudConsentOpen"
+          :title="$t('bots.cloudConsentTitle', { venue: cloudConsentVenue })"
+          :description="$t('bots.cloudConsent', { venue: cloudConsentVenue })"
+          :confirm-label="$t('bots.enableCloud')"
+          confirm-color="primary"
+          confirm-icon="i-lucide-cloud-upload"
+          :cancel-label="$t('bots.cloudConsentCancel')"
+          @confirm="confirmEnableCloud"
+          @update:open="(v) => { if (!v) pendingCloud = null }"
+        />
       </template>
     </div>
   </aside>
