@@ -141,14 +141,19 @@ const statusLabel = computed(() => {
 
 const statusClass = computed(() => {
   if (syncing.value) return 'text-muted'
+  if (state.value === 'clean') return 'text-success'
   if (hasLocalChanges.value) return 'text-warning'
   if (state.value === 'updates') return 'text-info'
   return 'text-dimmed'
 })
 
 async function save() {
-  await sync.pushNow()
-  if (sync.status.value === 'error' || sync.merge.value) return
+  const outcome = await sync.pushNow()
+  if (outcome === 'failed' || outcome === 'merge') return
+  if (sync.syncState.value !== 'clean') {
+    await sync.settleSyncStatus()
+  }
+  if (sync.syncState.value !== 'clean') return
   open.value = false
   notify({ level: 'success', title: t('header.sync.toast.savedTitle'), description: t('header.sync.toast.savedBody') })
 }

@@ -39,6 +39,7 @@ import {
   baselineForAccount,
   saveBaseline,
   diffAgainstBaseline,
+  hasMeaningfulChanges,
   type DomainDelta
 } from '~/sync/baseline'
 import {
@@ -68,6 +69,9 @@ import {
 } from '~/backup/recovery'
 
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'reconcile'
+
+/** Result of an explicit pushNow() — drives the header Save affordance feedback. */
+export type PushOutcome = 'saved' | 'merge' | 'noop' | 'failed'
 
 /** High-level state the header Save button renders (git-like). */
 export type SyncState = 'signed-out' | 'clean' | 'unsaved' | 'updates' | 'diverged' | 'syncing' | 'error'
@@ -688,22 +692,78 @@ async function maybeAutoPush() {
   }
 }
 
+/** Recompute changes / behind / dirty from live storage vs the persisted baseline. */
+async function settleSyncStatus() {
+  const id = uid()
+  if (!id) return
+  try {
+    const { bundle, checksum } = await buildSnapshot(secretsOn())
+    const base = baselineForAccount(id)
+    _changes.value = diffAgainstBaseline(bundle, base)
+    _dirty.value = checksum !== _lastChecksum.value && bundleHasSyncableState(bundle)
+    if (_client) {
+      const live = await liveUid()
+      if (live) {
+        const meta = await pullMeta(_client, live)
+        _behind.value = !!meta && meta.revision > baselineFor(live).revision
+      }
+    }
+  } catch {
+    /* advisory */
+  }
+}
+
 /** Explicit "Save to cloud now": push local changes regardless of the auto-sync
  *  setting. A concurrent cloud edit turns this into a CAS miss → the reconcile prompt,
  *  which is correct (both sides changed = a genuine conflict). */
-async function pushNow() {
+async function pushNow(): Promise<PushOutcome> {
   const id = await liveUid()
-  if (!_client || !id || _busy) return
+  if (!_client || !id || _busy) return 'failed'
   try {
     const { bundle, checksum } = await buildSnapshot(secretsOn())
-    if (checksum === _lastChecksum.value || !bundleHasSyncableState(bundle)) {
+    const base = baselineForAccount(id)
+    const pending = checksum !== _lastChecksum.value && bundleHasSyncableState(bundle)
+    const staleBaseline = hasMeaningfulChanges(bundle, base)
+
+    // Truly clean — nothing to upload and baseline fingerprint matches.
+    if (!pending && !staleBaseline) {
       _dirty.value = false
+      _behind.value = false
+      _changes.value = diffAgainstBaseline(bundle, base)
       setStatus('idle')
-      return
+      return 'noop'
     }
+
+    // Bookkeeping checksum already matches but the baseline fingerprint drifted — realign.
+    if (!pending && staleBaseline) {
+      recordBaseline(bundle, id, _localRevision.value)
+      touchSynced()
+      setStatus('idle')
+      return 'saved'
+    }
+
     await doPush(baselineFor(id).revision, bundle, checksum)
+
+    if (_status.value === 'error') return 'failed'
+    if (_merge.value) return 'merge'
+
+    // Re-read live storage; if domain hashes still drift, force baseline to current export.
+    await settleSyncStatus()
+    if (_changes.value.some((c) => c.changed) || _behind.value) {
+      const { bundle: fresh } = await buildSnapshot(secretsOn())
+      recordBaseline(fresh, id, _localRevision.value)
+      _behind.value = false
+    }
+    if (_changes.value.some((c) => c.changed) || _behind.value) {
+      setStatus('idle')
+      return 'failed'
+    }
+    touchSynced()
+    setStatus('idle')
+    return 'saved'
   } catch (e) {
     fail(e)
+    return 'failed'
   }
 }
 
@@ -1013,6 +1073,7 @@ export function useSync() {
     // user actions
     syncNow: reconcile,
     refreshStatus,
+    settleSyncStatus,
     pushNow,
     pullNow,
     onRemoteRevision,
