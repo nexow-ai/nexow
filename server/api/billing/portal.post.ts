@@ -4,18 +4,20 @@
 // phase-2 concern — this is the minimum needed to let a subscriber self-serve.
 
 import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe } from '../../utils/billing/stripe'
 
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to manage billing' })
+  const userId = authUserId(user)
 
   const db = serviceRoleClient()
   const { data: acct } = await db
     .from('credit_accounts')
     .select('stripe_customer_id')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .maybeSingle()
   const customer = acct?.stripe_customer_id
   if (!customer) {

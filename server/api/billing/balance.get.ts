@@ -6,17 +6,19 @@
 // in-flight reservations), so we surface it pre-computed.
 
 import { serverSupabaseUser, serverSupabaseClient } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import type { Database } from '~/types/database.types'
 
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Not signed in' })
+  const userId = authUserId(user)
 
   const client = await serverSupabaseClient<Database>(event)
   const { data, error } = await client
     .from('credit_accounts')
     .select('balance, held, plan_key, subscription_status, current_period_end, cancel_at_period_end')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .maybeSingle()
   if (error) throw createError({ statusCode: 500, statusMessage: 'Failed to read balance' })
 

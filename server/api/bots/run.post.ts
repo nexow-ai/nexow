@@ -11,6 +11,7 @@
 // platform-codegen off-switch. Real orders/secrets are out of scope for Tier 1.
 
 import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { runAndPersistBot, makeAccountFetcher } from '../../utils/botRunner'
 import { executeBot } from '../../utils/botRuntime'
@@ -23,6 +24,7 @@ interface RunBody {
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to run bots' })
+  const userId = authUserId(user)
 
   const body = await readBody<RunBody>(event)
 
@@ -32,7 +34,7 @@ export default defineEventHandler(async (event) => {
     const supabase = serviceRoleClient()
     const outcome = await executeBot(
       { spec: body.spec, state: {}, schedule: '15m' },
-      { now: Date.now(), fetchAccount: makeAccountFetcher(supabase, user.id) }
+      { now: Date.now(), fetchAccount: makeAccountFetcher(supabase, userId) }
     )
     return { mode: 'dry-run', status: outcome.status, signals: outcome.signals, logs: outcome.logs, error: outcome.error ?? null }
   }
@@ -45,7 +47,7 @@ export default defineEventHandler(async (event) => {
     .from('bots')
     .select('*')
     .eq('id', id)
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .single()
   if (error || !row) throw createError({ statusCode: 404, statusMessage: 'Bot not found' })
 

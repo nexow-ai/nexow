@@ -4,6 +4,7 @@
 // redirect to. The actual credit grant happens later, on the invoice.paid webhook.
 
 import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe, priceIdFor } from '../../utils/billing/stripe'
 import { isPaidPlan, type BillingInterval } from '~/billing/plans'
@@ -16,6 +17,7 @@ interface CheckoutBody {
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to subscribe' })
+  const userId = authUserId(user)
 
   const body = await readBody<CheckoutBody>(event)
   const plan = body?.plan ?? ''
@@ -36,19 +38,19 @@ export default defineEventHandler(async (event) => {
   const { data: acct } = await db
     .from('credit_accounts')
     .select('stripe_customer_id')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .maybeSingle()
   let customer = acct?.stripe_customer_id ?? null
   if (!customer) {
     const created = await stripe.customers.create({
       email: user.email ?? undefined,
-      metadata: { user_id: user.id }
+      metadata: { user_id: userId }
     })
     customer = created.id
     await db
       .from('credit_accounts')
       .update({ stripe_customer_id: customer, updated_at: new Date().toISOString() })
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
   }
 
   const origin = getRequestURL(event).origin
@@ -56,8 +58,8 @@ export default defineEventHandler(async (event) => {
     mode: 'subscription',
     customer,
     line_items: [{ price, quantity: 1 }],
-    client_reference_id: user.id,
-    subscription_data: { metadata: { user_id: user.id } },
+    client_reference_id: userId,
+    subscription_data: { metadata: { user_id: userId } },
     allow_promotion_codes: true,
     success_url: `${origin}/?billing=success`,
     cancel_url: `${origin}/?billing=cancelled`

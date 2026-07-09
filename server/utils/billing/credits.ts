@@ -21,6 +21,7 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../authUserId'
 import { serviceRoleClient } from '../supabaseService'
 import type { Database, Json } from '~/types/database.types'
 import type { TokenUsage } from '~/codegen/usage'
@@ -86,6 +87,7 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
   if (!user) {
     throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
   }
+  const userId = authUserId(user)
 
   const rounds = opts.rounds ?? 1
   const strict = opts.strict ?? readBoolEnv(event, 'NEXOW_STRICT_RESERVE')
@@ -95,7 +97,7 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
   const db = serviceRoleClient()
   const idem = crypto.randomUUID()
   const { data, error } = await db.rpc('reserve_credits', {
-    p_user_id: user.id,
+    p_user_id: userId,
     p_estimate: estimate,
     p_min: min,
     p_idempotency_key: idem,
@@ -111,7 +113,7 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
   const granted = Number(row?.granted ?? 0)
   const holdId = row?.hold_id ?? null
   if (!holdId || granted <= 0) {
-    const balance = await currentBalance(db, user.id)
+    const balance = await currentBalance(db, userId)
     throw createError({
       statusCode: 402,
       statusMessage: 'insufficient_credits',
@@ -166,7 +168,7 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
     }
   }
 
-  return { userId: user.id, holdId, granted, cappedMaxTokens, finish }
+  return { userId, holdId, granted, cappedMaxTokens, finish }
 }
 
 async function currentBalance(db: SupabaseClient<Database>, userId: string): Promise<number> {
