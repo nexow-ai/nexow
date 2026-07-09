@@ -78,6 +78,21 @@ export const AGENT_ACCENTS = [
 /** Default center glyph for a new agent. */
 export const DEFAULT_AGENT_ICON = 'i-lucide-brain-circuit'
 
+/** Center-glyph choices offered in the builder's identity picker (first = default). */
+export const AGENT_ICONS = [
+  'i-lucide-brain-circuit',
+  'i-lucide-bot',
+  'i-lucide-sparkles',
+  'i-lucide-orbit',
+  'i-lucide-atom',
+  'i-lucide-radar',
+  'i-lucide-compass',
+  'i-lucide-rocket',
+  'i-lucide-shield',
+  'i-lucide-gem'
+] as const
+export type AgentIcon = (typeof AGENT_ICONS)[number]
+
 /** A fresh spec: every harness present but disabled. */
 export function emptyAgentSpec(): AgentSpec {
   const harness = {} as HarnessMap
