@@ -201,8 +201,10 @@ describe('buildAppearanceCss', () => {
     p.themes.light.accent = { type: 'gradient', name: 'aurora' }
     const css = buildAppearanceCss(p, 'light')
     expect(css).toContain('--ui-color-primary-500:oklch(')
-    expect(css).toContain('--nexow-accent-gradient:linear-gradient(100deg, #22d3ee, #5b8cff 46%, #b072ff);')
+    expect(css).toContain('--nexow-accent-gradient:linear-gradient(135deg, #22d3ee 0%, #5b8cff 38%, #b072ff 100%);')
+    expect(css).toContain('--nexow-accent-from:#22d3ee;')
     expect(css).toContain('--nexow-accent-secondary:#b072ff;')
+    expect(css).toContain('html.nexow-gradient-accent .text-inverted.bg-primary')
   })
 
   it('writes only the surface overrides that are set, in a high-specificity block', () => {
@@ -352,5 +354,9 @@ describe('importAppearance sanitization', () => {
       themes: { light: { accent: { type: 'gradient', name: 'aurora' } } }
     }))!
     expect(p.themes.light.accent).toEqual({ type: 'gradient', name: 'aurora' })
+    const p2 = importAppearance(JSON.stringify({
+      themes: { dark: { accent: { type: 'gradient', name: 'prism' } } }
+    }))!
+    expect(p2.themes.dark.accent).toEqual({ type: 'gradient', name: 'prism' })
   })
 })

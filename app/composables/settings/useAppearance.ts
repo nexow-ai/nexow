@@ -74,7 +74,9 @@ export const PALETTE_HEX: Record<Palette, string> = {
  *  CSS gradient string is exposed as `--nexow-accent-gradient` for chrome that
  *  wants a literal gradient (buttons, glows, borders). */
 export const GRADIENT_ACCENTS = [
-  'aurora', 'ocean', 'sunset', 'forest', 'fire', 'lavender', 'mint', 'candy', 'nexow'
+  'aurora', 'ocean', 'sunset', 'forest', 'fire', 'lavender', 'mint', 'candy', 'nexow',
+  'peach', 'glacier', 'ember', 'neon', 'dusk', 'sage', 'berry', 'honey', 'coral', 'electric',
+  'moss', 'rosegold', 'midnight', 'tropical', 'wine', 'skyflare', 'copper', 'prism', 'horizon', 'citrus'
 ] as const
 export type GradientAccent = (typeof GRADIENT_ACCENTS)[number]
 
@@ -87,20 +89,43 @@ export interface GradientAccentDef {
 
 export const GRADIENT_ACCENT_DEFS: Record<GradientAccent, GradientAccentDef> = {
   aurora: { from: '#22d3ee', mid: '#5b8cff', to: '#b072ff' },
-  ocean: { from: '#06b6d4', to: '#3b82f6' },
+  ocean: { from: '#06b6d4', to: '#1d4ed8' },
   sunset: { from: '#f97316', to: '#ec4899' },
-  forest: { from: '#84cc16', to: '#10b981' },
+  forest: { from: '#65a30d', to: '#047857' },
   fire: { from: '#ef4444', to: '#f59e0b' },
   lavender: { from: '#8b5cf6', to: '#ec4899' },
-  mint: { from: '#34d399', to: '#22d3ee' },
+  mint: { from: '#10b981', to: '#0284c7' },
   candy: { from: '#d946ef', to: '#f43f5e' },
-  nexow: { from: '#14b8a6', to: '#22c55e' }
+  nexow: { from: '#0f766e', to: '#15803d' },
+  peach: { from: '#fb923c', to: '#f472b6' },
+  glacier: { from: '#22d3ee', to: '#4f46e5' },
+  ember: { from: '#dc2626', to: '#ea580c' },
+  neon: { from: '#a3e635', to: '#22d3ee' },
+  dusk: { from: '#6366f1', to: '#f43f5e' },
+  sage: { from: '#22c55e', to: '#0e7490' },
+  berry: { from: '#be185d', to: '#7c3aed' },
+  honey: { from: '#fbbf24', to: '#f97316' },
+  coral: { from: '#f43f5e', to: '#fb923c' },
+  electric: { from: '#0ea5e9', to: '#d946ef' },
+  moss: { from: '#16a34a', to: '#4d7c0f' },
+  rosegold: { from: '#f43f5e', to: '#eab308' },
+  midnight: { from: '#312e81', to: '#06b6d4' },
+  tropical: { from: '#2dd4bf', to: '#facc15' },
+  wine: { from: '#881337', to: '#6d28d9' },
+  skyflare: { from: '#38bdf8', to: '#f472b6' },
+  copper: { from: '#b45309', to: '#ef4444' },
+  prism: { from: '#22d3ee', mid: '#8b5cf6', to: '#ec4899' },
+  horizon: { from: '#f97316', mid: '#ec4899', to: '#8b5cf6' },
+  citrus: { from: '#facc15', mid: '#84cc16', to: '#22c55e' }
 }
 
 export function gradientAccentCss(def: GradientAccentDef): string {
-  const angle = def.angle ?? 100
-  if (def.mid) return `linear-gradient(${angle}deg, ${def.from}, ${def.mid} 46%, ${def.to})`
-  return `linear-gradient(${angle}deg, ${def.from}, ${def.to})`
+  const angle = def.angle ?? 135
+  if (def.mid) {
+    return `linear-gradient(${angle}deg, ${def.from} 0%, ${def.mid} 38%, ${def.to} 100%)`
+  }
+  // Pin saturated endpoints so the sweep reads on small buttons and tabs.
+  return `linear-gradient(${angle}deg, ${def.from} 0%, ${def.from} 10%, ${def.to} 90%, ${def.to} 100%)`
 }
 // Per-mode swatch hue: a light shade (300) in light mode, a dark shade (700) in
 // dark mode, so the dot previews how that neutral reads in the mode being edited.
@@ -451,7 +476,11 @@ export function __resetAppearanceApplyLayer() {
     clearTimeout(_persistTimer)
     _persistTimer = null
   }
-  if (import.meta.client) document.getElementById(STYLE_ID)?.remove()
+  if (import.meta.client) {
+    document.getElementById(STYLE_ID)?.remove()
+    document.documentElement.classList.remove('nexow-gradient-accent')
+    delete document.documentElement.dataset.nexowGradient
+  }
   _initialized = false
 }
 
@@ -476,6 +505,7 @@ function emitThemed(t: ThemeDef): string[] {
     const ramp = rampFromGradient(def.from, def.to)
     for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
     out.push(`--nexow-accent-gradient:${gradientAccentCss(def)};`)
+    out.push(`--nexow-accent-from:${def.from};`)
     out.push(`--nexow-accent-secondary:${def.to};`)
   }
   if (t.neutralCustom) {
@@ -505,6 +535,32 @@ function emitGlobals(p: AppearancePrefs): string[] {
   return out
 }
 
+/** Paint primary UI surfaces with the literal gradient when a gradient accent is
+ *  active. Solid buttons/tabs use the gradient fill; soft/subtle variants get a
+ *  stronger gradient wash and ring. */
+function emitGradientAccentRules(): string {
+  return `html.nexow-gradient-accent .text-inverted.bg-primary:not(:disabled):not([aria-disabled=true]){background-color:transparent!important;background-image:var(--nexow-accent-gradient)!important;background-size:120% 100%;background-position:center;}
+html.nexow-gradient-accent .text-inverted.bg-primary:hover:not(:disabled):not([aria-disabled=true]){filter:brightness(1.1) saturate(1.08);}
+html.nexow-gradient-accent .text-primary[class*=bg-primary\\/]{position:relative;isolation:isolate;background-color:transparent!important;background-image:none!important;}
+html.nexow-gradient-accent .text-primary[class*=bg-primary\\/]::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--nexow-accent-gradient);opacity:.34;z-index:-1;pointer-events:none;}
+html.nexow-gradient-accent .text-primary[class*=ring-primary]{--tw-ring-color:color-mix(in oklch,var(--nexow-accent-from) 72%,var(--nexow-accent-secondary) 28%)!important;}
+html.nexow-gradient-accent [class*=border-primary]{border-color:color-mix(in oklch,var(--nexow-accent-from) 68%,var(--nexow-accent-secondary) 32%)!important;}
+html.nexow-gradient-accent .text-primary:not(.text-inverted){color:color-mix(in oklch,var(--nexow-accent-from) 58%,var(--nexow-accent-secondary) 42%)!important;}
+html.nexow-gradient-accent .bg-primary:not(.text-inverted){background-color:color-mix(in oklch,var(--nexow-accent-from) 28%,transparent)!important;background-image:var(--nexow-accent-gradient)!important;background-blend-mode:multiply;background-size:140% 100%;}`
+}
+
+function syncGradientAccentClass(accent: Accent) {
+  if (!import.meta.client) return
+  const el = document.documentElement
+  if (accent.type === 'gradient') {
+    el.classList.add('nexow-gradient-accent')
+    el.dataset.nexowGradient = accent.name
+  } else {
+    el.classList.remove('nexow-gradient-accent')
+    delete el.dataset.nexowGradient
+  }
+}
+
 /** CSS for the *currently active* theme. We only ever render the active mode's
  *  overrides; `html:root` / `html.dark` carry specificity (0,1,1) so they beat
  *  Nuxt UI's own `:root{}` / `.dark{}` regardless of injection order. */
@@ -525,6 +581,7 @@ export function buildAppearanceCss(p: AppearancePrefs, activeKey: 'light' | 'dar
   const rootDecls = activeKey === 'light' ? [...globals, ...themed] : globals
   if (rootDecls.length) blocks.push(`html:root{${rootDecls.join('')}}`)
   if (activeKey === 'dark' && themed.length) blocks.push(`html.dark{${themed.join('')}}`)
+  if (t.accent.type === 'gradient') blocks.push(emitGradientAccentRules())
   return blocks.join('\n')
 }
 
@@ -537,6 +594,7 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
     document.head.appendChild(el)
   }
   el.textContent = buildAppearanceCss(p, activeKey)
+  syncGradientAccentClass(p.themes[activeKey].accent)
 }
 
 // ---- composable ------------------------------------------------------------

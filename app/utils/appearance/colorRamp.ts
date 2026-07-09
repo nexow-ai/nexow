@@ -108,6 +108,11 @@ function lerpHue(from: number, to: number, t: number): number {
   return (from + delta * t + 360) % 360
 }
 
+/** Bias interpolation toward endpoints so the ramp keeps each hue longer. */
+function contrastEase(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
+}
+
 /** Synthesise an 11-stop ramp that shifts hue/chroma from `from` → `to` across
  *  the lightness ladder — used for gradient accent presets in Appearance. */
 export function rampFromGradient(from: string, to: string): Ramp {
@@ -117,8 +122,9 @@ export function rampFromGradient(from: string, to: string): Ramp {
   const shades = SHADES as readonly Shade[]
   for (let i = 0; i < shades.length; i++) {
     const shade = shades[i]!
-    const t = i / (shades.length - 1)
-    const chroma = +(lerp(a.c, b.c, t) * C_SCALE[shade]).toFixed(4)
+    const t = contrastEase(i / (shades.length - 1))
+    const chromaBoost = 1 + 0.18 * Math.sin(t * Math.PI)
+    const chroma = +(lerp(a.c, b.c, t) * C_SCALE[shade] * chromaBoost).toFixed(4)
     const hue = lerpHue(a.h, b.h, t)
     out[shade] = `oklch(${L_LADDER[shade]} ${chroma} ${hue.toFixed(2)})`
   }
