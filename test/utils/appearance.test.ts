@@ -205,6 +205,8 @@ describe('buildAppearanceCss', () => {
     expect(css).toContain('--nexow-accent-from:#22d3ee;')
     expect(css).toContain('--nexow-accent-secondary:#b072ff;')
     expect(css).toContain('html.nexow-gradient-accent .text-inverted.bg-primary')
+    expect(css).toContain('[class^="border-primary"]')
+    expect(css).not.toContain('[class*=border-primary]')
   })
 
   it('writes only the surface overrides that are set, in a high-specificity block', () => {
