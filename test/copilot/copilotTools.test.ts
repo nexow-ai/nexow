@@ -47,6 +47,16 @@ describe('copilotClientTools', () => {
     expect(full).toContain('place_order')
     expect(full).toContain('close_position')
   })
+
+  it('can disable connector and widget groups independently', () => {
+    const widgetsOnly = copilotClientTools({ connectors: false, widgets: true }).map((t) => t.name)
+    expect(widgetsOnly).toContain('list_widgets')
+    expect(widgetsOnly).not.toContain('query_database')
+
+    const connectorsOnly = copilotClientTools({ connectors: true, widgets: false }).map((t) => t.name)
+    expect(connectorsOnly).toContain('query_database')
+    expect(connectorsOnly).not.toContain('create_widget')
+  })
 })
 
 describe('makeCopilotExecutor dispatch', () => {

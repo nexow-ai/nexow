@@ -115,7 +115,8 @@ function onComposerResizeStart(e: PointerEvent) {
 onBeforeUnmount(stopComposerResize)
 
 const toolToggles = computed(() => [
-  { key: 'toolsEnabled' as const, icon: 'i-lucide-wrench', on: copilotPrefs.value.toolsEnabled, label: t('copilot.controls.tools'), hint: t('copilot.controls.toolsHint') },
+  { key: 'connectorsEnabled' as const, icon: 'i-lucide-plug', on: copilotPrefs.value.connectorsEnabled, label: t('copilot.controls.connectors'), hint: t('copilot.controls.connectorsHint') },
+  { key: 'widgetsEnabled' as const, icon: 'i-lucide-layout-dashboard', on: copilotPrefs.value.widgetsEnabled, label: t('copilot.controls.widgets'), hint: t('copilot.controls.widgetsHint') },
   { key: 'webSearch' as const, icon: 'i-lucide-globe', on: copilotPrefs.value.webSearch, label: t('copilot.controls.web'), hint: t('copilot.controls.webHint') },
   { key: 'tradingEnabled' as const, icon: 'i-lucide-trending-up', on: copilotPrefs.value.tradingEnabled, label: t('copilot.controls.trading'), hint: t('copilot.controls.tradingHint') }
 ])
@@ -125,8 +126,6 @@ const reasoningLevels = computed(() => [
   { value: 'balanced' as CopilotReasoningLevel, label: t('copilot.controls.reasoningBalanced'), hint: t('copilot.controls.reasoningBalancedHint') },
   { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint') }
 ])
-
-const temperatureLabel = computed(() => t('copilot.controls.temperatureValue', { value: Math.round(copilotPrefs.value.temperature * 100) }))
 </script>
 
 <template>
@@ -297,7 +296,7 @@ const temperatureLabel = computed(() => t('copilot.controls.temperatureValue', {
             type="button"
             class="composer-toggle"
             :class="{ 'composer-toggle-on': b.on }"
-            :disabled="b.key === 'tradingEnabled' && !copilotPrefs.toolsEnabled"
+            :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
             :aria-pressed="b.on"
             :aria-label="b.label"
             :title="`${b.label} — ${b.hint}`"
@@ -324,21 +323,11 @@ const temperatureLabel = computed(() => t('copilot.controls.temperatureValue', {
             {{ level.label }}
           </button>
 
-          <div class="ml-auto flex min-w-[9rem] flex-1 items-center gap-2 sm:flex-none">
-            <span class="shrink-0 text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.temperature') }}</span>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.1"
-              class="copilot-temp-slider min-w-0 flex-1"
-              :value="copilotPrefs.temperature"
-              :aria-label="$t('copilot.controls.temperature')"
-              :aria-valuetext="temperatureLabel"
-              @input="setTemperature(Number(($event.target as HTMLInputElement).value))"
-            >
-            <span class="w-8 shrink-0 text-right font-mono text-[10px] text-muted">{{ Math.round(copilotPrefs.temperature * 100) }}</span>
-          </div>
+          <CopilotTemperaturePopover
+            class="ml-auto"
+            :model-value="copilotPrefs.temperature"
+            @update:model-value="setTemperature"
+          />
         </div>
       </div>
 
@@ -455,11 +444,5 @@ const temperatureLabel = computed(() => t('copilot.controls.temperatureValue', {
 .composer-toggle:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.copilot-temp-slider {
-  accent-color: var(--ui-primary);
-  height: 0.25rem;
-  cursor: pointer;
 }
 </style>

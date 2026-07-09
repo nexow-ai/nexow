@@ -2,11 +2,12 @@
 // localStorage (mirrors useWidgetChatPrefs): authoring/runtime preferences that stick
 // across sessions.
 //
-//   - toolsEnabled:   client tools (connections, widgets, …).
-//   - webSearch:      Anthropic web_search server tool.
-//   - tradingEnabled: place_order / close_position (still confirm-gated).
-//   - reasoningLevel: fast / balanced / deep → thinking + output effort.
-//   - temperature:    response randomness (0–1).
+//   - connectorsEnabled: query connections, market data, SQL, social, vector, accounts.
+//   - widgetsEnabled:    list/read/create dashboard widgets.
+//   - webSearch:         Anthropic web_search server tool.
+//   - tradingEnabled:    place_order / close_position (still confirm-gated).
+//   - reasoningLevel:    fast / balanced / deep → thinking + output effort.
+//   - temperature:       response randomness (0–1).
 
 import { watch } from 'vue'
 import {
@@ -18,7 +19,8 @@ import {
 export type { CopilotReasoningLevel }
 
 export interface CopilotPrefs {
-  toolsEnabled: boolean
+  connectorsEnabled: boolean
+  widgetsEnabled: boolean
   webSearch: boolean
   tradingEnabled: boolean
   reasoningLevel: CopilotReasoningLevel
@@ -27,7 +29,8 @@ export interface CopilotPrefs {
 
 const STORAGE_KEY = 'nexow-copilot-prefs'
 const DEFAULTS: CopilotPrefs = {
-  toolsEnabled: true,
+  connectorsEnabled: true,
+  widgetsEnabled: true,
   webSearch: true,
   tradingEnabled: true,
   reasoningLevel: 'balanced',
@@ -42,6 +45,19 @@ function clampTemperature(v: unknown): number {
   return Math.min(1, Math.max(0, Math.round(n * 10) / 10))
 }
 
+/** Map legacy `toolsEnabled: false` to both groups off. */
+function hydratePrefs(raw: Partial<CopilotPrefs> & { toolsEnabled?: boolean }): CopilotPrefs {
+  const legacyOff = raw.toolsEnabled === false
+  return {
+    ...DEFAULTS,
+    ...raw,
+    connectorsEnabled: raw.connectorsEnabled ?? (legacyOff ? false : DEFAULTS.connectorsEnabled),
+    widgetsEnabled: raw.widgetsEnabled ?? (legacyOff ? false : DEFAULTS.widgetsEnabled),
+    reasoningLevel: isCopilotReasoningLevel(raw.reasoningLevel) ? raw.reasoningLevel : DEFAULTS.reasoningLevel,
+    temperature: clampTemperature(raw.temperature)
+  }
+}
+
 export function useCopilotPrefs() {
   const prefs = useState<CopilotPrefs>(STORAGE_KEY, () => ({ ...DEFAULTS }))
 
@@ -49,15 +65,7 @@ export function useCopilotPrefs() {
     _initialized = true
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<CopilotPrefs>
-        prefs.value = {
-          ...DEFAULTS,
-          ...parsed,
-          reasoningLevel: isCopilotReasoningLevel(parsed.reasoningLevel) ? parsed.reasoningLevel : DEFAULTS.reasoningLevel,
-          temperature: clampTemperature(parsed.temperature)
-        }
-      }
+      if (saved) prefs.value = hydratePrefs(JSON.parse(saved) as Partial<CopilotPrefs>)
     } catch {}
 
     watch(prefs, (v) => {
@@ -65,7 +73,7 @@ export function useCopilotPrefs() {
     }, { deep: true })
   }
 
-  function toggle(key: 'toolsEnabled' | 'webSearch' | 'tradingEnabled'): void {
+  function toggle(key: 'connectorsEnabled' | 'widgetsEnabled' | 'webSearch' | 'tradingEnabled'): void {
     prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
   }
 

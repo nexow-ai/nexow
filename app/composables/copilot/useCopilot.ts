@@ -442,14 +442,16 @@ export function useCopilot() {
       const system = cachedSystem(buildCopilotSystemPrompt({
         connectionsSummary: connectionsSummary(),
         widgetsSummary: widgetsSummary(),
-        tradingEnabled: copilotPrefs.value.toolsEnabled && copilotPrefs.value.tradingEnabled
+        tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
       }))
       const thinking = copilotThinkingForLevel(copilotPrefs.value.reasoningLevel)
       const effort = copilotEffortForLevel(copilotPrefs.value.reasoningLevel)
       const serverTools = copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : []
-      const clientTools = copilotPrefs.value.toolsEnabled
-        ? copilotClientTools({ trading: copilotPrefs.value.tradingEnabled })
-        : []
+      const clientTools = copilotClientTools({
+        connectors: copilotPrefs.value.connectorsEnabled,
+        widgets: copilotPrefs.value.widgetsEnabled,
+        trading: copilotPrefs.value.tradingEnabled
+      })
       await runCopilotAgentLoop({
         client: client as unknown as AnthropicLike,
         model: model.value,

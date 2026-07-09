@@ -77,117 +77,134 @@ export interface CopilotToolDeps {
   requestOrderConfirm: (req: OrderConfirmRequest) => Promise<boolean>
 }
 
-/** Whether trading tools are wired for this session. */
+/** Whether client tool groups are wired for this session (each defaults on). */
 export interface CopilotToolScope {
+  /** Connection/data tools (SQL, market history, social, vector, account read). */
+  connectors?: boolean
+  /** Dashboard widget tools (list, read, create). */
+  widgets?: boolean
+  /** place_order / close_position — requires connectors. */
   trading?: boolean
 }
 
-/** The client tool defs offered to the model. Trading tools are included only when
- *  `scope.trading` (Full-agent). */
+/** The client tool defs offered to the model. Groups can be toggled off in prefs. */
 export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
-  const tools: ToolDef[] = [
-    {
-      name: 'list_connections',
-      description: 'List the venues the user has connected and what each can do (market data, SQL, social feeds, vector search, broker account, trading). Call this when you are unsure which venue can serve a request.',
-      input_schema: { type: 'object', properties: {} }
-    },
-    {
-      name: 'query_database',
-      description: 'Run a READ-ONLY SQL query (SELECT/WITH/SHOW/DESCRIBE) against a connected SQL database such as ClickHouse or Postgres. Use for aggregates, lookups, and schema questions.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          sql: { type: 'string', description: 'The read-only SQL to run.' },
-          venueId: { type: 'string', description: 'Which connected DB venue (e.g. "clickhouse"). Omit to use the only connected database.' },
-          limit: { type: 'number', description: 'Max rows to return (host clamps to a safe maximum).' }
-        },
-        required: ['sql']
-      }
-    },
-    {
-      name: 'market_history',
-      description: 'Fetch historical OHLC candles for a symbol from a connected market venue. Use for price history, ranges, and computing returns.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          symbol: { type: 'string', description: "Instrument in the venue's format (e.g. 'EUR_USD', 'BTCUSDT')." },
-          interval: { type: 'string', description: "Candle interval, e.g. '1m','5m','1h','4h','1d'." },
-          limit: { type: 'number', description: 'Number of candles (most recent).' },
-          venueId: { type: 'string', description: 'Which market venue. Omit to pick by symbol shape.' }
-        },
-        required: ['symbol']
-      }
-    },
-    {
-      name: 'social_feed',
-      description: 'Read or search a social feed from a connected social venue (X/Twitter, YouTube, Telegram, Discord). Pass `channel` for a channel/handle feed or `query` for a keyword search (venues that support search).',
-      input_schema: {
-        type: 'object',
-        properties: {
-          venueId: { type: 'string', description: 'Which social venue (e.g. "twitter", "youtube", "telegram").' },
-          channel: { type: 'string', description: 'Channel / handle / chat to read from.' },
-          query: { type: 'string', description: 'Keyword search (X / YouTube).' },
-          limit: { type: 'number', description: 'Max items.' }
-        },
-        required: []
-      }
-    },
-    {
-      name: 'vector_search',
-      description: 'Search or browse a connected vector database (e.g. Qdrant). With no `vector`/`id`, lists collections or scrolls the given collection. Semantic text search needs a precomputed embedding vector.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          venueId: { type: 'string', description: 'Which vector venue (e.g. "qdrant").' },
-          collection: { type: 'string', description: 'Collection name. Omit to list collections.' },
-          vector: { type: 'array', items: { type: 'number' }, description: 'Query embedding vector.' },
-          id: { type: 'string', description: 'Search by an existing point id.' },
-          limit: { type: 'number', description: 'Max results.' }
-        },
-        required: []
-      }
-    },
-    {
-      name: 'account_snapshot',
-      description: "Read a connected broker's balance/NAV and open positions (READ-ONLY). Use to answer questions about the user's account.",
-      input_schema: {
-        type: 'object',
-        properties: {
-          venueId: { type: 'string', description: 'Which broker venue (e.g. "oanda"). Omit to use the only connected broker.' },
-          account: { type: 'string', description: 'A specific sub-account.' }
-        },
-        required: []
-      }
-    },
-    {
-      name: 'list_widgets',
-      description: 'List the widgets currently on the dashboard (id, title). Use to see what the user is looking at.',
-      input_schema: { type: 'object', properties: {} }
-    },
-    {
-      name: 'read_widget',
-      description: "Read one widget's current runtime state (its saved selections/data). Use to answer questions about a specific widget.",
-      input_schema: {
-        type: 'object',
-        properties: { widgetId: { type: 'string', description: 'The widget id (from list_widgets).' } },
-        required: ['widgetId']
-      }
-    },
-    {
-      name: 'create_widget',
-      description: 'Generate a new widget from a natural-language description and add it to the dashboard. Use when the user asks to build, chart, or visualize something.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          prompt: { type: 'string', description: 'What the widget should show/do — be specific about data, venue, and layout.' },
-          title: { type: 'string', description: 'Optional widget title.' }
-        },
-        required: ['prompt']
-      }
-    }
-  ]
+  const connectors = scope.connectors !== false
+  const widgets = scope.widgets !== false
+  const trading = scope.trading === true && connectors
 
-  if (scope.trading) {
+  const tools: ToolDef[] = []
+
+  if (connectors) {
+    tools.push(
+      {
+        name: 'list_connections',
+        description: 'List the venues the user has connected and what each can do (market data, SQL, social feeds, vector search, broker account, trading). Call this when you are unsure which venue can serve a request.',
+        input_schema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'query_database',
+        description: 'Run a READ-ONLY SQL query (SELECT/WITH/SHOW/DESCRIBE) against a connected SQL database such as ClickHouse or Postgres. Use for aggregates, lookups, and schema questions.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            sql: { type: 'string', description: 'The read-only SQL to run.' },
+            venueId: { type: 'string', description: 'Which connected DB venue (e.g. "clickhouse"). Omit to use the only connected database.' },
+            limit: { type: 'number', description: 'Max rows to return (host clamps to a safe maximum).' }
+          },
+          required: ['sql']
+        }
+      },
+      {
+        name: 'market_history',
+        description: 'Fetch historical OHLC candles for a symbol from a connected market venue. Use for price history, ranges, and computing returns.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            symbol: { type: 'string', description: "Instrument in the venue's format (e.g. 'EUR_USD', 'BTCUSDT')." },
+            interval: { type: 'string', description: "Candle interval, e.g. '1m','5m','1h','4h','1d'." },
+            limit: { type: 'number', description: 'Number of candles (most recent).' },
+            venueId: { type: 'string', description: 'Which market venue. Omit to pick by symbol shape.' }
+          },
+          required: ['symbol']
+        }
+      },
+      {
+        name: 'social_feed',
+        description: 'Read or search a social feed from a connected social venue (X/Twitter, YouTube, Telegram, Discord). Pass `channel` for a channel/handle feed or `query` for a keyword search (venues that support search).',
+        input_schema: {
+          type: 'object',
+          properties: {
+            venueId: { type: 'string', description: 'Which social venue (e.g. "twitter", "youtube", "telegram").' },
+            channel: { type: 'string', description: 'Channel / handle / chat to read from.' },
+            query: { type: 'string', description: 'Keyword search (X / YouTube).' },
+            limit: { type: 'number', description: 'Max items.' }
+          },
+          required: []
+        }
+      },
+      {
+        name: 'vector_search',
+        description: 'Search or browse a connected vector database (e.g. Qdrant). With no `vector`/`id`, lists collections or scrolls the given collection. Semantic text search needs a precomputed embedding vector.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            venueId: { type: 'string', description: 'Which vector venue (e.g. "qdrant").' },
+            collection: { type: 'string', description: 'Collection name. Omit to list collections.' },
+            vector: { type: 'array', items: { type: 'number' }, description: 'Query embedding vector.' },
+            id: { type: 'string', description: 'Search by an existing point id.' },
+            limit: { type: 'number', description: 'Max results.' }
+          },
+          required: []
+        }
+      },
+      {
+        name: 'account_snapshot',
+        description: "Read a connected broker's balance/NAV and open positions (READ-ONLY). Use to answer questions about the user's account.",
+        input_schema: {
+          type: 'object',
+          properties: {
+            venueId: { type: 'string', description: 'Which broker venue (e.g. "oanda"). Omit to use the only connected broker.' },
+            account: { type: 'string', description: 'A specific sub-account.' }
+          },
+          required: []
+        }
+      }
+    )
+  }
+
+  if (widgets) {
+    tools.push(
+      {
+        name: 'list_widgets',
+        description: 'List the widgets currently on the dashboard (id, title). Use to see what the user is looking at.',
+        input_schema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'read_widget',
+        description: "Read one widget's current runtime state (its saved selections/data). Use to answer questions about a specific widget.",
+        input_schema: {
+          type: 'object',
+          properties: { widgetId: { type: 'string', description: 'The widget id (from list_widgets).' } },
+          required: ['widgetId']
+        }
+      },
+      {
+        name: 'create_widget',
+        description: 'Generate a new widget from a natural-language description and add it to the dashboard. Use when the user asks to build, chart, or visualize something.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            prompt: { type: 'string', description: 'What the widget should show/do — be specific about data, venue, and layout.' },
+            title: { type: 'string', description: 'Optional widget title.' }
+          },
+          required: ['prompt']
+        }
+      }
+    )
+  }
+
+  if (trading) {
     tools.push(
       {
         name: 'place_order',
