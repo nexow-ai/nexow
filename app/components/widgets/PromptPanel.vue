@@ -77,7 +77,7 @@ const tabItems = computed(() => {
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' },
     { value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' }
   ]
-  if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links') })
+  if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
   return items
 })
 
@@ -156,6 +156,7 @@ async function onUpdateCurrent() {
           size="xs"
           :variant="tab === 'logs' ? 'soft' : 'ghost'"
           :color="tab === 'logs' ? 'primary' : 'neutral'"
+          icon="i-lucide-terminal"
           :label="$t('widget.tabs.logs')"
           @click="tab = 'logs'"
         />

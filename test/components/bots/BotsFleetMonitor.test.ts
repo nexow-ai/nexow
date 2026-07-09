@@ -6,8 +6,8 @@ import type { BotRow } from '~/composables/bots/useBots'
 
 // The monitor is a smart host: it reads the fleet from useBots, the run history from
 // useBotRuns and the cockpit flag from useBotsMissionControl. Mock those imports with
-// controllable refs (the HeaderBar test pattern) so we can drive both states — the
-// empty invitation and the live KPI strip — without any Supabase I/O.
+// controllable refs (the HeaderBar test pattern) so both states — the empty
+// invitation and the live KPI strip — can be driven without any Supabase I/O.
 const mcOpen = ref(false)
 const user = ref<{ id: string } | null>({ id: 'u1' })
 const botsState = ref<BotRow[]>([])
@@ -22,6 +22,8 @@ mockNuxtImport('useSupabaseUser', () => () => user)
 mockNuxtImport('useBots', () => () => ({ bots: botsState, loaded: loadedState }))
 mockNuxtImport('useBotRuns', () => () => ({ runs: runsState, counts: countsState, load: loadSpy, start: startSpy }))
 
+// A minimal BotRow — the monitor only folds enabled / next_run_at / last_status
+// through deriveFleetStats.
 function bot(partial: Partial<BotRow> & { id: string }): BotRow {
   return {
     id: partial.id,
@@ -30,22 +32,6 @@ function bot(partial: Partial<BotRow> & { id: string }): BotRow {
     next_run_at: partial.next_run_at ?? null
   } as unknown as BotRow
 }
-
-// UButton/UIcon render through reka-ui's Primitive/Slot, which crashes on teardown
-// under happy-dom in this repo's setup (the same failure that breaks the other
-// UButton-based bot component tests). Stub the chrome so we exercise THIS component's
-// own behaviour — states, emits, the mcOpen wiring — not Nuxt UI's internals. The
-// stub forwards aria-label, label text and clicks so the assertions stay real.
-const UButton = {
-  name: 'UButton',
-  props: {
-    label: String, ariaLabel: String, icon: String, block: Boolean, color: String,
-    variant: String, size: String, square: Boolean, loading: Boolean, disabled: Boolean
-  },
-  emits: ['click'],
-  template: '<button :aria-label="ariaLabel" @click="$emit(\'click\')"><span>{{ label }}</span></button>'
-}
-const stubs = { UButton, UIcon: true }
 
 function findByText(wrapper: Awaited<ReturnType<typeof mountSuspended>>, text: string) {
   return wrapper.findAll('button').find((b) => b.text().includes(text))
@@ -64,7 +50,7 @@ beforeEach(() => {
 
 describe('BotsFleetMonitor', () => {
   it('invites deploying the first bot when the fleet is empty, and emits create', async () => {
-    const wrapper = await mountSuspended(BotsFleetMonitor, { props: { active: true }, global: { stubs } })
+    const wrapper = await mountSuspended(BotsFleetMonitor, { props: { active: true } })
 
     expect(wrapper.text()).toContain('No bots deployed yet')
     // No maximize affordance when there is nothing to monitor.
@@ -77,7 +63,7 @@ describe('BotsFleetMonitor', () => {
   })
 
   it('hydrates the run bridge when active', async () => {
-    await mountSuspended(BotsFleetMonitor, { props: { active: true }, global: { stubs } })
+    await mountSuspended(BotsFleetMonitor, { props: { active: true } })
     expect(loadSpy).toHaveBeenCalled()
     expect(startSpy).toHaveBeenCalledWith('u1')
   })
@@ -91,7 +77,7 @@ describe('BotsFleetMonitor', () => {
     countsState.value = { runs24h: 7, errorRuns24h: 0, signals24h: 3 }
     runsState.value = [{ id: 'r1', status: 'ok', duration_ms: 120 }]
 
-    const wrapper = await mountSuspended(BotsFleetMonitor, { props: { active: true }, global: { stubs } })
+    const wrapper = await mountSuspended(BotsFleetMonitor, { props: { active: true } })
 
     // Two enabled bots -> Active = 2; 7 runs / 3 signals over 24h.
     expect(wrapper.text()).toContain('2')

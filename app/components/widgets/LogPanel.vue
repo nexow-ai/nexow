@@ -46,9 +46,9 @@ function shortTime(ts: number): string {
         size="xs"
         :model-value="filter"
         :items="[
-          { value: null, label: $t('widget.logs.all', { count: entries.length }) },
-          { value: 'error', label: $t('widget.logs.errors', { count: errorCount }), color: 'error' },
-          { value: 'warn', label: $t('widget.logs.warnings', { count: warnCount }), color: 'warning' },
+          { value: null, label: $t('widget.logs.all', { count: entries.length }), icon: 'i-lucide-list' },
+          { value: 'error', label: $t('widget.logs.errors', { count: errorCount }), icon: 'i-lucide-circle-x', color: 'error' },
+          { value: 'warn', label: $t('widget.logs.warnings', { count: warnCount }), icon: 'i-lucide-triangle-alert', color: 'warning' },
         ]"
         @update:model-value="filter = $event as 'error' | 'warn' | null"
       />

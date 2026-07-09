@@ -53,7 +53,7 @@ const glowBalls = Array.from({ length: ballCount }, (_, index) => {
     top: randomBetween(2, 78),
     size: glowSize(index),
     blur: glowBlur(index),
-    duration: randomBetween(6, 11),
+    duration: randomBetween(4, 8),
     delay: randomBetween(0, 2),
     d1,
     d2,
