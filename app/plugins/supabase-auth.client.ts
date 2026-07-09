@@ -45,7 +45,7 @@ export default defineNuxtPlugin(() => {
       if (signedIn) {
         void loadProfile().then(async () => {
           const reloading = await accounts.onSignedIn(u, profile.value)
-          accounts.clearOverlay()
+          accounts.clearSwitchNotice()
 
           if (!wantsReset && profile.value && !profile.value.username) {
             openAuth('claim-username')

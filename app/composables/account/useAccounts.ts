@@ -56,7 +56,9 @@ interface ProfileMeta {
 // the intent + overlay must survive it, but must NOT leak across tab sessions.
 const INTENT_KEY = 'nexow-accounts-intent'
 const ADDING_KEY = 'nexow-accounts-adding'
-const OVERLAY_KEY = 'nexow-accounts-switching'
+/** Survives reload so post-boot code can show a switching toast. */
+export const ACCOUNT_SWITCH_NOTICE_KEY = 'nexow-accounts-switching'
+export const ACCOUNT_SWITCH_TOAST_ID = 'nexow-account-switch'
 
 // `nexow-sync-*` bookkeeping is account-scoped and travels WITH each snapshot so a
 // returning account fast-forwards instead of re-prompting a merge. The device id
@@ -69,7 +71,6 @@ type Intent = { type: 'switch'; target: string } | { type: 'fresh' }
 
 const _accounts = ref<StoredAccount[]>([])
 const _activeId = ref<string | null>(null)
-const _switching = ref<string | null>(null)
 const _busy = ref(false)
 let _loaded = false
 let _client: SupabaseClient | null = null
@@ -106,11 +107,23 @@ function clearAdding() {
   if (import.meta.client) localStorage.removeItem(ADDING_KEY)
 }
 
-function setOverlay(label: string | null) {
-  _switching.value = label
+function markSwitchPending(label: string) {
   if (!import.meta.client) return
-  if (label) sessionStorage.setItem(OVERLAY_KEY, label)
-  else sessionStorage.removeItem(OVERLAY_KEY)
+  sessionStorage.setItem(ACCOUNT_SWITCH_NOTICE_KEY, label)
+}
+
+function readSwitchPending(): string | null {
+  if (!import.meta.client) return null
+  return sessionStorage.getItem(ACCOUNT_SWITCH_NOTICE_KEY)
+}
+
+/** Dismiss the switching toast once profile/theme are ready. */
+function clearSwitchNotice(): void {
+  if (!import.meta.client) return
+  sessionStorage.removeItem(ACCOUNT_SWITCH_NOTICE_KEY)
+  try {
+    useToast().remove(ACCOUNT_SWITCH_TOAST_ID)
+  } catch { /* pre-toaster boot */ }
 }
 
 // ---- sync-key capture / restore -------------------------------------------
@@ -213,9 +226,6 @@ async function refresh(): Promise<void> {
 async function ensureLoaded(): Promise<void> {
   if (_loaded || !import.meta.client) return
   _loaded = true
-  // Restore the overlay label if we're mid-switch across a reload.
-  const label = sessionStorage.getItem(OVERLAY_KEY)
-  if (label) _switching.value = label
   await refresh()
 }
 
@@ -253,9 +263,8 @@ async function snapshotCurrent(userId: string): Promise<void> {
 // ---- flows -----------------------------------------------------------------
 
 /** Silent switch to a stored account: snapshot the current one, re-activate the
- *  target's session, and reload behind the overlay (the boot plugin restores the
- *  target's workspace before reconcile runs). Falls back to the sign-in modal if
- *  the target's stored session is missing/undecryptable. */
+ *  target's session, and reload (the boot plugin restores the target's workspace
+ *  before reconcile runs). A toast shows progress until profile/theme are ready. */
 async function switchTo(userId: string): Promise<void> {
   await ensureLoaded()
   if (_busy.value) return
@@ -272,7 +281,7 @@ async function switchTo(userId: string): Promise<void> {
   }
 
   _busy.value = true
-  setOverlay(labelFor(target))
+  markSwitchPending(labelFor(target))
   try {
     if (active) {
       await settle()
@@ -288,7 +297,7 @@ async function switchTo(userId: string): Promise<void> {
     reloadNow()
   } catch (e) {
     _busy.value = false
-    setOverlay(null)
+    clearSwitchNotice()
     notify({ level: 'error', title: 'Could not switch account', description: e instanceof Error ? e.message : String(e) })
     useAuthModal().openAuth('email')
   }
@@ -332,7 +341,7 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
     lastActiveAt: Date.now()
   })
   await setActiveUserId(id)
-  setOverlay(labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null))
+  markSwitchPending(labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null))
   setIntent({ type: 'fresh' })
   reloadNow()
 }
@@ -353,7 +362,7 @@ async function removeAccount(userId: string): Promise<void> {
     await switchTo(next.userId)
   } else {
     // No accounts left: fully sign out and reset to a clean device.
-    setOverlay(null)
+    clearSwitchNotice()
     await setActiveUserId(null)
     try {
       await _client?.auth.signOut()
@@ -437,15 +446,15 @@ async function restorePending(): Promise<void> {
   }
 }
 
-/** Clear the transition overlay once the switched-in app is ready. */
-function clearOverlay(): void {
-  setOverlay(null)
-}
-
 /** Boot entry point (see plugins/00.accounts-restore.client.ts). Standalone so it
  *  runs BEFORE the Supabase auth plugin without needing the client to be ready. */
 export async function restoreAccountsOnBoot(): Promise<void> {
   await restorePending()
+}
+
+/** Whether a reload was triggered by an account switch/add (toast pending). */
+export function hasPendingSwitchNotice(): boolean {
+  return !!readSwitchPending()
 }
 
 export function useAccounts() {
@@ -456,7 +465,6 @@ export function useAccounts() {
   return {
     accounts: _accounts,
     activeId: _activeId,
-    switching: computed(() => _switching.value),
     hasOtherAccounts: computed(() => _accounts.value.some((a) => a.userId !== _activeId.value)),
     // lifecycle (auth plugin + boot plugin)
     registerActive,
@@ -467,7 +475,8 @@ export function useAccounts() {
     cancelAddIfAborted,
     restorePending,
     ensureLoaded,
-    clearOverlay,
+    clearSwitchNotice,
+    hasPendingSwitchNotice,
     // user actions
     switchTo,
     beginAddAccount,
