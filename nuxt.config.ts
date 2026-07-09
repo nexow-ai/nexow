@@ -120,7 +120,10 @@ export default defineNuxtConfig({
       tasks: true
     },
     scheduledTasks: {
-      '* * * * *': ['bots:tick']
+      '* * * * *': ['bots:tick'],
+      // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
+      // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
+      '*/5 * * * *': ['billing:sweep']
     },
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
     // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
