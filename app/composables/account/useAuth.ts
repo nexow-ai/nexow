@@ -40,6 +40,12 @@ export interface UsernameLookup {
   valid: boolean
 }
 
+export interface SessionTokens {
+  access_token: string
+  refresh_token: string
+  expires_at?: number
+}
+
 const _profile = ref<Profile | null>(null)
 const _profileLoading = ref(false)
 
@@ -151,6 +157,17 @@ export function useAuth() {
     _profile.value = null
   }
 
+  /** The current session's tokens, or null when signed out. Used by the
+   *  multi-account registry to remember a session so it can be re-activated
+   *  (via setSession) when the user switches back to this account — no password
+   *  re-entry. Tokens are sealed at rest by the registry, never held in the URL. */
+  async function currentSessionTokens(): Promise<SessionTokens | null> {
+    const { data } = await client.auth.getSession()
+    const s = data.session
+    if (!s?.access_token || !s?.refresh_token) return null
+    return { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at }
+  }
+
   // ---- profile -------------------------------------------------------------
 
   async function loadProfile(): Promise<void> {
@@ -228,6 +245,7 @@ export function useAuth() {
     resetPassword,
     updatePassword,
     signOut,
+    currentSessionTokens,
     // profile
     loadProfile,
     updateProfile,

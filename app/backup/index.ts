@@ -75,6 +75,26 @@ function dumpLocal(): Record<string, string> {
   return out
 }
 
+/**
+ * A pristine, secrets-inclusive empty bundle. Importing it drives importBundle's
+ * clean-replace to wipe every widget store, connections, secrets and owned
+ * localStorage key — i.e. reset the device to a fresh-install workspace. Used when
+ * adding a NEW account on this device so it starts clean (and then pulls its own
+ * data from the cloud) instead of inheriting the previous account's workspace.
+ */
+export function emptyBundle(): BackupBundle {
+  return {
+    format: BUNDLE_FORMAT,
+    bundleVersion: BUNDLE_VERSION,
+    exportedAt: 0,
+    includesSecrets: true,
+    local: {},
+    widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+    connections: [],
+    secrets: []
+  }
+}
+
 /** Snapshot all local state into a bundle. */
 export async function exportBundle(opts: { includeSecrets: boolean }): Promise<BackupBundle> {
   const [widgets, connections, secrets] = await Promise.all([
