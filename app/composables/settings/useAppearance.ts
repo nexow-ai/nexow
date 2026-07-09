@@ -19,7 +19,7 @@
 // localStorage load on the client + a deep watch that writes back.
 
 import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } from '#imports'
-import { rampFromHex, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
+import { rampFromHex, rampFromGradient, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
 import { profilePageThemeOverride, resolveProfileThemePrefs } from '~/utils/profile/theme'
 
 export const PALETTES = [
@@ -68,6 +68,39 @@ export const PALETTE_HEX: Record<Palette, string> = {
   green: '#22c55e', emerald: '#10b981', teal: '#14b8a6', cyan: '#06b6d4', sky: '#0ea5e9',
   blue: '#3b82f6', indigo: '#6366f1', violet: '#8b5cf6', purple: '#a855f7', fuchsia: '#d946ef',
   pink: '#ec4899', rose: '#f43f5e'
+}
+
+/** Named two- and three-stop gradient accents. The ramp is blended from→to; the
+ *  CSS gradient string is exposed as `--nexow-accent-gradient` for chrome that
+ *  wants a literal gradient (buttons, glows, borders). */
+export const GRADIENT_ACCENTS = [
+  'aurora', 'ocean', 'sunset', 'forest', 'fire', 'lavender', 'mint', 'candy', 'nexow'
+] as const
+export type GradientAccent = (typeof GRADIENT_ACCENTS)[number]
+
+export interface GradientAccentDef {
+  from: string
+  to: string
+  mid?: string
+  angle?: number
+}
+
+export const GRADIENT_ACCENT_DEFS: Record<GradientAccent, GradientAccentDef> = {
+  aurora: { from: '#22d3ee', mid: '#5b8cff', to: '#b072ff' },
+  ocean: { from: '#06b6d4', to: '#3b82f6' },
+  sunset: { from: '#f97316', to: '#ec4899' },
+  forest: { from: '#84cc16', to: '#10b981' },
+  fire: { from: '#ef4444', to: '#f59e0b' },
+  lavender: { from: '#8b5cf6', to: '#ec4899' },
+  mint: { from: '#34d399', to: '#22d3ee' },
+  candy: { from: '#d946ef', to: '#f43f5e' },
+  nexow: { from: '#14b8a6', to: '#22c55e' }
+}
+
+export function gradientAccentCss(def: GradientAccentDef): string {
+  const angle = def.angle ?? 100
+  if (def.mid) return `linear-gradient(${angle}deg, ${def.from}, ${def.mid} 46%, ${def.to})`
+  return `linear-gradient(${angle}deg, ${def.from}, ${def.to})`
 }
 // Per-mode swatch hue: a light shade (300) in light mode, a dark shade (700) in
 // dark mode, so the dot previews how that neutral reads in the mode being edited.
@@ -133,11 +166,12 @@ export function resolveBootSplashColors(
   if (picked?.fill) return { fill: picked.fill, bg }
 
   const accent = prefs.themes?.[mode]?.accent
-  if (accent?.type === 'custom' && isHex(accent.hex)) {
-    return { fill: accent.hex.trim(), bg }
-  }
-  if (accent?.type === 'palette' && PALETTE_HEX[accent.name]) {
-    return { fill: PALETTE_HEX[accent.name], bg }
+  if (accent) {
+    if (accent.type === 'custom' && isHex(accent.hex)) return { fill: accent.hex.trim(), bg }
+    if (accent.type === 'palette' && PALETTE_HEX[accent.name]) return { fill: PALETTE_HEX[accent.name], bg }
+    if (accent.type === 'gradient' && GRADIENT_ACCENT_DEFS[accent.name]) {
+      return { fill: GRADIENT_ACCENT_DEFS[accent.name].from, bg }
+    }
   }
 
   return { fill: fallback.fill, bg }
@@ -167,7 +201,22 @@ export const MONO_FONTS: Record<string, { label: string; stack: string }> = {
   'roboto-mono': { label: 'Roboto Mono', stack: 'var(--font-roboto-mono)' }
 }
 
-export type Accent = { type: 'palette', name: Palette } | { type: 'custom', hex: string }
+export type Accent =
+  | { type: 'palette', name: Palette }
+  | { type: 'custom', hex: string }
+  | { type: 'gradient', name: GradientAccent }
+
+/** Representative hex for swatches / boot splash (first gradient stop). */
+export function resolveAccentHex(accent: Accent): string {
+  if (accent.type === 'palette') return PALETTE_HEX[accent.name]
+  if (accent.type === 'custom') return accent.hex
+  return GRADIENT_ACCENT_DEFS[accent.name].from
+}
+
+export function accentSwatchBackground(accent: Accent): string {
+  if (accent.type === 'gradient') return gradientAccentCss(GRADIENT_ACCENT_DEFS[accent.name])
+  return resolveAccentHex(accent)
+}
 
 export interface Surfaces { bg: string | null, elevated: string | null, border: string | null }
 /** Text colors by role, mapped onto Nuxt UI's text scale: heading →
@@ -286,6 +335,9 @@ function sanitizeAccent(a: unknown, mode: 'light' | 'dark'): Accent {
       return { type: 'palette', name: a.name as Palette }
     }
     if (a.type === 'custom' && isHex(a.hex)) return { type: 'custom', hex: a.hex.trim() }
+    if (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name as string)) {
+      return { type: 'gradient', name: a.name as GradientAccent }
+    }
   }
   return defaultTheme(mode).accent
 }
@@ -418,6 +470,13 @@ function emitThemed(t: ThemeDef): string[] {
   if (t.accent.type === 'custom') {
     const ramp = rampFromHex(t.accent.hex)
     for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
+  }
+  if (t.accent.type === 'gradient') {
+    const def = GRADIENT_ACCENT_DEFS[t.accent.name]
+    const ramp = rampFromGradient(def.from, def.to)
+    for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
+    out.push(`--nexow-accent-gradient:${gradientAccentCss(def)};`)
+    out.push(`--nexow-accent-secondary:${def.to};`)
   }
   if (t.neutralCustom) {
     const ramp = neutralRampFromHex(t.neutralCustom)

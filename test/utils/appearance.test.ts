@@ -104,6 +104,15 @@ describe('resolveBootSplashColors', () => {
     })
   })
 
+  it('uses the first gradient stop for boot splash when a gradient accent is set', () => {
+    const prefs = defaultAppearance()
+    prefs.themes.light.accent = { type: 'gradient', name: 'aurora' }
+    expect(resolveBootSplashColors(prefs, 'light')).toEqual({
+      fill: '#22d3ee',
+      bg: '#ffffff'
+    })
+  })
+
   it('prefers explicit splash loader overrides over accent', () => {
     const prefs = defaultAppearance()
     prefs.splashLoaderColors.light.fill = '#ff00aa'
@@ -185,6 +194,15 @@ describe('buildAppearanceCss', () => {
     expect(css).toContain('--ui-color-primary-500:oklch(')
     // ...but only when that theme is the active one.
     expect(buildAppearanceCss(p, 'light')).toBe('')
+  })
+
+  it('synthesises a blended ramp + gradient CSS vars for a gradient accent', () => {
+    const p = defaultAppearance()
+    p.themes.light.accent = { type: 'gradient', name: 'aurora' }
+    const css = buildAppearanceCss(p, 'light')
+    expect(css).toContain('--ui-color-primary-500:oklch(')
+    expect(css).toContain('--nexow-accent-gradient:linear-gradient(100deg, #22d3ee, #5b8cff 46%, #b072ff);')
+    expect(css).toContain('--nexow-accent-secondary:#b072ff;')
   })
 
   it('writes only the surface overrides that are set, in a high-specificity block', () => {
@@ -305,6 +323,11 @@ describe('importAppearance sanitization', () => {
     expect(p.themes.light.text.body).toBe('#111111')
     // A non-hex custom accent can't reach the ramp → default accent instead.
     expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
+    // Unknown gradient name falls back to the default palette accent.
+    const withBadGradient = importAppearance(JSON.stringify({
+      themes: { light: { accent: { type: 'gradient', name: 'rainbow' } } }
+    }))!
+    expect(withBadGradient.themes.light.accent).toEqual({ type: 'palette', name: 'teal' })
     // Valid widget color kept; empty string normalised to null (Auto).
     expect(p.themes.dark.widgets.up).toBe('#00ff00')
     expect(p.themes.dark.widgets.down).toBeNull()
@@ -322,5 +345,12 @@ describe('importAppearance sanitization', () => {
     expect(p.themes.light.neutral).toBe('stone')
     expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
     expect(p.themes.dark.neutral).toBe('slate')
+  })
+
+  it('preserves a valid gradient accent', () => {
+    const p = importAppearance(JSON.stringify({
+      themes: { light: { accent: { type: 'gradient', name: 'aurora' } } }
+    }))!
+    expect(p.themes.light.accent).toEqual({ type: 'gradient', name: 'aurora' })
   })
 })

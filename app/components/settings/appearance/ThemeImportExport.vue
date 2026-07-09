@@ -4,7 +4,7 @@
 // upload one to apply (and optionally save it as a named theme). Extracted from
 // SettingsAppearance so that file can stay focused on the live editing sections.
 import {
-  useAppearance, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, SANS_FONTS, MONO_FONTS
+  useAppearance, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS
 } from '~/composables/settings/useAppearance'
 import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
 import { isHex } from '~/utils/appearance/colorRamp'
@@ -94,7 +94,8 @@ async function importFile(e: Event) {
 function isValidAccent(a: any): boolean {
   return !!a && typeof a === 'object'
     && ((a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name))
-      || (a.type === 'custom' && isHex(a.hex)))
+      || (a.type === 'custom' && isHex(a.hex))
+      || (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name)))
 }
 // Count fields present in the file but not a legal value (what the importer had
 // to drop), so the note above is honest about what changed.

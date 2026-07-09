@@ -97,3 +97,30 @@ export function paletteRamp(name: string): Ramp {
   for (const shade of SHADES) out[shade] = `var(--color-${name}-${shade})`
   return out
 }
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t
+}
+
+/** Shortest-path hue blend on the 0–360° circle. */
+function lerpHue(from: number, to: number, t: number): number {
+  const delta = ((to - from + 540) % 360) - 180
+  return (from + delta * t + 360) % 360
+}
+
+/** Synthesise an 11-stop ramp that shifts hue/chroma from `from` → `to` across
+ *  the lightness ladder — used for gradient accent presets in Appearance. */
+export function rampFromGradient(from: string, to: string): Ramp {
+  const a = hexToChromaHue(isHex(from) ? from : FALLBACK_HEX)
+  const b = hexToChromaHue(isHex(to) ? to : FALLBACK_HEX)
+  const out = {} as Ramp
+  const shades = SHADES as readonly Shade[]
+  for (let i = 0; i < shades.length; i++) {
+    const shade = shades[i]!
+    const t = i / (shades.length - 1)
+    const chroma = +(lerp(a.c, b.c, t) * C_SCALE[shade]).toFixed(4)
+    const hue = lerpHue(a.h, b.h, t)
+    out[shade] = `oklch(${L_LADDER[shade]} ${chroma} ${hue.toFixed(2)})`
+  }
+  return out
+}

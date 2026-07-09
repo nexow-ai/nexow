@@ -62,6 +62,7 @@
       "deleteThemeBody": "Se eliminará «{name}». Esta acción no se puede deshacer.",
       "themeActions": "Acciones para {name}",
       "accent": "Acento",
+      "gradientAccents": "Degradados",
       "customColor": "Color personalizado",
       "customAccentColor": "Color de acento personalizado",
       "neutral": "Neutro",

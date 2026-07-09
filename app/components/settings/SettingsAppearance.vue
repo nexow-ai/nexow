@@ -3,7 +3,8 @@
 // changes preview live; flip the Mode control to edit the other theme. All state
 // + the apply layer live in useAppearance; this file is pure presentation.
 import {
-  useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
+  useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
+  gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, SPLASH_LOADER_COLOR_DEFAULTS,
   type Surfaces, type TextColors, type WidgetColors, type SplashLoaderThemeColors, type ResettableSection
 } from '~/composables/settings/useAppearance'
@@ -81,6 +82,14 @@ const customHex = computed({
   set: (hex: string) => { activeTheme.value.accent = { type: 'custom', hex }; touched() }
 })
 const isCustomAccent = computed(() => activeTheme.value.accent.type === 'custom')
+
+function pickGradient(name: typeof GRADIENT_ACCENTS[number]) {
+  activeTheme.value.accent = { type: 'gradient', name }
+  touched()
+}
+function isGradient(name: string) {
+  return activeTheme.value.accent.type === 'gradient' && activeTheme.value.accent.name === name
+}
 
 function pickNeutral(name: typeof NEUTRALS[number]) {
   activeTheme.value.neutral = name
@@ -183,6 +192,20 @@ function customized(section: ResettableSection): boolean {
             </div>
           </template>
         </UPopover>
+      </div>
+      <p class="px-1 pt-2 text-xs text-dimmed">{{ $t('settings.appearance.gradientAccents') }}</p>
+      <div class="flex flex-wrap gap-1.5 px-1 pt-1">
+        <UTooltip v-for="name in GRADIENT_ACCENTS" :key="name" :text="name">
+          <button
+            type="button"
+            class="h-5 w-8 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            :class="isGradient(name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
+            :style="{ background: gradientAccentCss(GRADIENT_ACCENT_DEFS[name]) }"
+            :aria-label="name"
+            :aria-pressed="isGradient(name)"
+            @click="pickGradient(name)"
+          />
+        </UTooltip>
       </div>
     </SettingsAppearanceSection>
 

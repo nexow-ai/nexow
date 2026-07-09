@@ -3,12 +3,12 @@
 // left half is the light page background with the light accent dot, the right
 // half the dark background with the dark accent dot. Purely decorative — an
 // at-a-glance identifier next to each theme name in the Themes list.
-import { PALETTE_HEX, type ThemeDef } from '~/composables/settings/useAppearance'
+import { accentSwatchBackground, type ThemeDef } from '~/composables/settings/useAppearance'
 
 const props = defineProps<{ light: ThemeDef, dark: ThemeDef }>()
 
-function accentHex(t: ThemeDef): string {
-  return t.accent.type === 'palette' ? PALETTE_HEX[t.accent.name] : t.accent.hex
+function accentStyle(t: ThemeDef): Record<string, string> {
+  return { background: accentSwatchBackground(t.accent) }
 }
 // The page background as previewed: an explicit surface override wins, then a
 // custom neutral tint, else the default per-mode page color.
@@ -17,8 +17,8 @@ function bgHex(t: ThemeDef, fallback: string): string {
 }
 const lightBg = computed(() => bgHex(props.light, '#ffffff'))
 const darkBg = computed(() => bgHex(props.dark, '#0a0a0a'))
-const lightAccent = computed(() => accentHex(props.light))
-const darkAccent = computed(() => accentHex(props.dark))
+const lightAccent = computed(() => accentStyle(props.light))
+const darkAccent = computed(() => accentStyle(props.dark))
 </script>
 
 <template>
@@ -27,10 +27,10 @@ const darkAccent = computed(() => accentHex(props.dark))
     aria-hidden="true"
   >
     <span class="grid flex-1 place-items-center" :style="{ backgroundColor: lightBg }">
-      <span class="size-1.5 rounded-full" :style="{ backgroundColor: lightAccent }" />
+      <span class="size-1.5 rounded-full" :style="lightAccent" />
     </span>
     <span class="grid flex-1 place-items-center" :style="{ backgroundColor: darkBg }">
-      <span class="size-1.5 rounded-full" :style="{ backgroundColor: darkAccent }" />
+      <span class="size-1.5 rounded-full" :style="darkAccent" />
     </span>
   </span>
 </template>

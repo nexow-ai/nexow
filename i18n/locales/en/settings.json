@@ -62,6 +62,7 @@
       "deleteThemeBody": "“{name}” will be removed. This can’t be undone.",
       "themeActions": "Actions for {name}",
       "accent": "Accent",
+      "gradientAccents": "Gradients",
       "customColor": "Custom color",
       "customAccentColor": "Custom accent color",
       "neutral": "Neutral",
