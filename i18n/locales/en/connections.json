@@ -2,7 +2,7 @@
   "connections": {
     "title": "Connectors",
     "close": "Close connectors",
-    "tabFinance": "Finance",
+    "tabMarkets": "Markets",
     "tabSocials": "Socials",
     "tabData": "Data",
     "tabServices": "Services",

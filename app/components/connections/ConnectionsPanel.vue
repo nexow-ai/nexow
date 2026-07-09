@@ -8,7 +8,7 @@ const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n()
 
 const tabItems = computed(() => [
-  { value: 'finance', label: t('connections.tabFinance'), icon: 'i-lucide-landmark' },
+  { value: 'finance', label: t('connections.tabMarkets'), icon: 'i-lucide-landmark' },
   { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
   { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' },
   { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' }
