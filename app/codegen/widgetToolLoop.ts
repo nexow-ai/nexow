@@ -168,15 +168,20 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
 
     // Tool turn: echo the assistant content (thinking + tool_use) back, then the
     // tool results, and continue.
+    opts.onPhase?.('reading-docs')
     messages.push({ role: 'assistant', content })
     const results = []
     for (const tu of toolUses) {
+      const name = tu.name ?? ''
+      const input = (tu.input ?? {}) as Record<string, unknown>
+      opts.onToolStart?.({ name, input })
       let out: string
       try {
-        out = await opts.executeTool(tu.name ?? '', (tu.input ?? {}) as Record<string, unknown>)
+        out = await opts.executeTool(name, input)
       } catch (e) {
         out = `Error reading doc: ${e instanceof Error ? e.message : String(e)}`
       }
+      opts.onToolEnd?.({ name, input })
       results.push({ type: 'tool_result' as const, tool_use_id: tu.id, content: out })
     }
     messages.push({ role: 'user', content: results })
