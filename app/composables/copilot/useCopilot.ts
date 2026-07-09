@@ -32,8 +32,8 @@ import {
   buildCopilotSystemPrompt,
   COPILOT_MAX_ROUNDS,
   COPILOT_MAX_TOKENS,
-  COPILOT_EFFORT,
-  COPILOT_THINKING,
+  copilotEffortForLevel,
+  copilotThinkingForLevel,
   DEFAULT_COPILOT_MODEL,
   isCopilotModel,
   type CopilotModelId

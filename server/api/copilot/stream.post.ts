@@ -35,6 +35,7 @@ interface StreamBody {
   thinking?: Record<string, unknown>
   output_config?: Record<string, unknown>
   max_tokens?: number
+  temperature?: number
 }
 
 /** Short ledger label from the last user turn's text (for the credit history row). */
@@ -108,6 +109,7 @@ export default defineEventHandler(async (event) => {
         const streamArgs = {
           model,
           max_tokens: gate.cappedMaxTokens,
+          ...(body?.temperature != null ? { temperature: body.temperature } : {}),
           ...(body?.thinking ? { thinking: body.thinking } : {}),
           ...(body?.output_config ? { output_config: body.output_config } : {}),
           ...(body?.system != null ? { system: body.system } : {}),

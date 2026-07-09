@@ -5,11 +5,13 @@
 // event timeline (CopilotEventItem). The CRT skin (scanlines/phosphor/type-in) is
 // toggled from the panel header; a calm theme-following look is the alternative.
 import type { CopilotPart } from '~/copilot/copilotTypes'
+import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS } from '~/copilot/copilotContract'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const copilot = useCopilot()
-const { messages, status, pending, isEmpty, isStreaming, model } = copilot
+const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs } = copilot
+const { toggle, setReasoning, setTemperature } = useCopilotPrefs()
 const { copilotCrt } = useCopilotPanel()
 const { t } = useI18n()
 
@@ -111,6 +113,20 @@ function onComposerResizeStart(e: PointerEvent) {
 }
 
 onBeforeUnmount(stopComposerResize)
+
+const toolToggles = computed(() => [
+  { key: 'toolsEnabled' as const, icon: 'i-lucide-wrench', on: copilotPrefs.value.toolsEnabled, label: t('copilot.controls.tools'), hint: t('copilot.controls.toolsHint') },
+  { key: 'webSearch' as const, icon: 'i-lucide-globe', on: copilotPrefs.value.webSearch, label: t('copilot.controls.web'), hint: t('copilot.controls.webHint') },
+  { key: 'tradingEnabled' as const, icon: 'i-lucide-trending-up', on: copilotPrefs.value.tradingEnabled, label: t('copilot.controls.trading'), hint: t('copilot.controls.tradingHint') }
+])
+
+const reasoningLevels = computed(() => [
+  { value: 'fast' as CopilotReasoningLevel, label: t('copilot.controls.reasoningFast'), hint: t('copilot.controls.reasoningFastHint') },
+  { value: 'balanced' as CopilotReasoningLevel, label: t('copilot.controls.reasoningBalanced'), hint: t('copilot.controls.reasoningBalancedHint') },
+  { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint') }
+])
+
+const temperatureLabel = computed(() => t('copilot.controls.temperatureValue', { value: Math.round(copilotPrefs.value.temperature * 100) }))
 </script>
 
 <template>
@@ -272,6 +288,60 @@ onBeforeUnmount(stopComposerResize)
         @change="onFilesPicked"
       >
 
+      <!-- Tool / reasoning / temperature controls -->
+      <div class="mt-2 flex flex-col gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="b in toolToggles"
+            :key="b.key"
+            type="button"
+            class="composer-toggle"
+            :class="{ 'composer-toggle-on': b.on }"
+            :disabled="b.key === 'tradingEnabled' && !copilotPrefs.toolsEnabled"
+            :aria-pressed="b.on"
+            :aria-label="b.label"
+            :title="`${b.label} — ${b.hint}`"
+            @click="toggle(b.key)"
+          >
+            <UIcon :name="b.icon" class="size-3.5" />
+            <span class="composer-toggle-label">{{ b.label }}</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.reasoning') }}</span>
+          <button
+            v-for="level in reasoningLevels"
+            :key="level.value"
+            type="button"
+            class="composer-toggle"
+            :class="{ 'composer-toggle-on': copilotPrefs.reasoningLevel === level.value }"
+            :aria-pressed="copilotPrefs.reasoningLevel === level.value"
+            :aria-label="level.label"
+            :title="`${level.label} — ${level.hint}`"
+            @click="setReasoning(level.value)"
+          >
+            {{ level.label }}
+          </button>
+
+          <div class="ml-auto flex min-w-[9rem] flex-1 items-center gap-2 sm:flex-none">
+            <span class="shrink-0 text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.temperature') }}</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.1"
+              class="copilot-temp-slider min-w-0 flex-1"
+              :value="copilotPrefs.temperature"
+              :aria-label="$t('copilot.controls.temperature')"
+              :aria-valuetext="temperatureLabel"
+              @input="setTemperature(Number(($event.target as HTMLInputElement).value))"
+            >
+            <span class="w-8 shrink-0 text-right font-mono text-[10px] text-muted">{{ Math.round(copilotPrefs.temperature * 100) }}</span>
+          </div>
+        </div>
+      </div>
+
       <Teleport to="body">
         <div v-if="composerResizing" class="fixed inset-0 z-[100] cursor-row-resize" />
       </Teleport>
@@ -353,5 +423,43 @@ onBeforeUnmount(stopComposerResize)
     animation: none;
   }
   .copilot-caret { opacity: 1; }
+}
+
+/* Composer quick-toggle pills (mirrors widget PromptChat) */
+.composer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  background: transparent;
+  padding: 0.15rem 0.5rem;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.composer-toggle:hover {
+  color: var(--ui-text-muted);
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+}
+
+.composer-toggle-on {
+  border-color: color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+}
+
+.composer-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.copilot-temp-slider {
+  accent-color: var(--ui-primary);
+  height: 0.25rem;
+  cursor: pointer;
 }
 </style>
