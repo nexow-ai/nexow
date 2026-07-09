@@ -10,6 +10,7 @@
 import type { Ref } from 'vue'
 import { MIN_PX } from '~/utils/dashboard/layout'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import { SCROLL_AXIS_MAX } from '~/utils/dashboard/layout'
 
 const MAGNET_SNAP_PX = 3
 const BORDER_MERGE_PX = 1
@@ -36,6 +37,9 @@ export function useWidgetDrag(opts: {
   canvasH: () => number
   siblings: () => Widget[]
   blocked: () => boolean // = isLocked || maximized
+  // When true, widgets can be placed beyond the viewport on that axis.
+  allowXScroll?: () => boolean
+  allowYScroll?: () => boolean
   // When true, a grow-right / grow-down resize is routed through the cascade
   // engine (onResize) so neighbours are pushed; otherwise every resize clamps
   // at neighbours. Defaults to on when omitted.
@@ -96,8 +100,10 @@ export function useWidgetDrag(opts: {
     const cur = opts.px()
     const w = cur.w
     const h = cur.h
-    const rawX = Math.min(Math.max(0, pending.x), Math.max(0, cw - w))
-    const rawY = Math.min(Math.max(0, pending.y), Math.max(0, ch - h))
+    const maxX = opts.allowXScroll?.() ? SCROLL_AXIS_MAX - w : Math.max(0, cw - w)
+    const maxY = opts.allowYScroll?.() ? SCROLL_AXIS_MAX - h : Math.max(0, ch - h)
+    const rawX = Math.min(Math.max(0, pending.x), maxX)
+    const rawY = Math.min(Math.max(0, pending.y), maxY)
     const next = resolveDragRect({ x: cur.x, y: cur.y, w, h }, rawX, rawY, others)
 
     const patch: Partial<Widget> = {}
@@ -322,10 +328,13 @@ export function useWidgetDrag(opts: {
     const movesTop = edge === 'top' || edge === 'top-left' || edge === 'top-right'
     const movesBottom = edge === 'bottom' || edge === 'bottom-left' || edge === 'bottom-right'
 
+    const maxW = opts.allowXScroll?.() ? SCROLL_AXIS_MAX : cw
+    const maxH = opts.allowYScroll?.() ? SCROLL_AXIS_MAX : ch
+
     if (movesLeft) left = Math.min(Math.max(0, origX + dx), right - MIN_PX.w)
-    if (movesRight) right = Math.max(Math.min(cw, right + dx), left + MIN_PX.w)
+    if (movesRight) right = Math.max(Math.min(maxW, right + dx), left + MIN_PX.w)
     if (movesTop) top = Math.min(Math.max(0, origY + dy), bottom - MIN_PX.h)
-    if (movesBottom) bottom = Math.max(Math.min(ch, bottom + dy), top + MIN_PX.h)
+    if (movesBottom) bottom = Math.max(Math.min(maxH, bottom + dy), top + MIN_PX.h)
 
     for (const o of others) {
       if ((movesLeft || movesRight) && rangesOverlap(top, bottom, o.y, o.y + o.h)) {

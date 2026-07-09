@@ -43,6 +43,8 @@
     "switchToMosaicLayout": "Cambiar a diseño en mosaico",
     "addWidget": "Añadir widget",
     "addAWidget": "Añadir un widget",
+    "allowXScroll": "Permitir desplazamiento horizontal",
+    "allowYScroll": "Permitir desplazamiento vertical",
     "lockDashboard": "Bloquear panel",
     "unlockDashboard": "Desbloquear panel",
     "cleanDashboard": "Limpiar panel",

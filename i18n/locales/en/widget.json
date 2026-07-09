@@ -43,6 +43,8 @@
     "switchToMosaicLayout": "Switch to mosaic layout",
     "addWidget": "Add widget",
     "addAWidget": "Add a widget",
+    "allowXScroll": "Allow horizontal scroll",
+    "allowYScroll": "Allow vertical scroll",
     "lockDashboard": "Lock dashboard",
     "unlockDashboard": "Unlock dashboard",
     "cleanDashboard": "Clean dashboard",

@@ -7,9 +7,11 @@ import {
 import {
   BORDER_MERGE_PX,
   cascadeResizeEdge,
+  contentExtents,
   dropGeometry,
   fillGaps,
   nextSlotGeometry,
+  resizeScreenBounds,
   tileMembers,
   type FracGeom,
   type PxRect
@@ -89,6 +91,10 @@ export interface Dashboard {
   groups?: Group[]
   // When locked, the dashboard is read-only: no drag, resize, add or remove.
   locked?: boolean
+  // When set, the canvas can grow (and scroll) past the viewport on that axis so
+  // widgets can be placed beyond the initial screen bounds. Stored per screen.
+  allowXScroll?: boolean
+  allowYScroll?: boolean
 }
 
 /**
@@ -825,6 +831,20 @@ export function useDashboards() {
     if (d.groups) for (const g of d.groups) g.locked = d.locked
   }
 
+  function toggleAllowXScroll(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    snapshot()
+    d.allowXScroll = !d.allowXScroll
+  }
+
+  function toggleAllowYScroll(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    snapshot()
+    d.allowYScroll = !d.allowYScroll
+  }
+
   /**
    * Toggle the per-widget lock. No-op while the dashboard is locked: the
    * dashboard lock owns every widget, so per-widget locking only applies once
@@ -894,6 +914,7 @@ export function useDashboards() {
     if (!d || d.locked) return
     const b = bounds()
     if (!b.w || !b.h) return
+    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
     // Compute against the gesture's starting layout so the cascade is stable
     // across frames (the "fixed" far edges don't drift as items move).
     const base = resizeSnapshot && resizeSnapshot.itemId === itemId ? resizeSnapshot.items : topLevelGeom(d)
@@ -907,7 +928,7 @@ export function useDashboards() {
     // Push neighbours from whichever edge is dragged (fromLeft/fromTop pick the
     // fixed corner), overlapping them by 1px so borders merge into a single seam
     // (matching the drag magnet) instead of a doubled 2px divider.
-    const result = cascadeResizeEdge(rects, itemId, desiredW, desiredH, b, {
+    const result = cascadeResizeEdge(rects, itemId, desiredW, desiredH, screen, {
       fromLeft,
       fromTop,
       merge: BORDER_MERGE_PX
@@ -1230,6 +1251,8 @@ export function useDashboards() {
     addWidget,
     removeWidget,
     toggleLock,
+    toggleAllowXScroll,
+    toggleAllowYScroll,
     toggleWidgetLock,
     toggleWidgetHeader,
     clearWidgets,

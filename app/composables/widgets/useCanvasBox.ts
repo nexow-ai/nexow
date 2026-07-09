@@ -43,6 +43,8 @@ export function useCanvasBox(opts: {
   locked: () => boolean
   /** When true, resizing pushes adjacent widgets (cascade) instead of clamping. */
   pushNeighbors?: () => boolean
+  allowXScroll?: () => boolean
+  allowYScroll?: () => boolean
   /** True while the canvas is in flex-wrap reflow (positions come from the flow
    *  layout, so free-canvas drag/resize is suspended). */
   reflow?: () => boolean
@@ -119,6 +121,8 @@ export function useCanvasBox(opts: {
     // Free-canvas geometry gestures are meaningless while reflowing (positions are
     // derived from the flow layout, not the stored fractions), so suspend them.
     blocked: () => opts.locked() || maximized.value || !!opts.reflow?.(),
+    allowXScroll: opts.allowXScroll,
+    allowYScroll: opts.allowYScroll,
     pushNeighbors: opts.pushNeighbors,
     px: () => px.value,
     onUpdate: opts.onUpdate,

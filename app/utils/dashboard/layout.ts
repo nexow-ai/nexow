@@ -27,6 +27,39 @@ export interface FracGeom {
   fh: number
 }
 
+/** Upper bound for drag/resize/cascade on a scroll-enabled axis (fractions still
+ *  use the live viewport as their unit, so this is a generous pixel ceiling). */
+export const SCROLL_AXIS_MAX = 1_000_000
+
+/** Pixel size of the scrollable content layer: at least the viewport, growing on
+ *  enabled axes when widgets extend past the initial bounds. */
+export function contentExtents(
+  items: FracGeom[],
+  viewport: Bounds,
+  opts: { allowX?: boolean; allowY?: boolean }
+): Bounds {
+  let w = viewport.w
+  let h = viewport.h
+  if (opts.allowX || opts.allowY) {
+    for (const it of items) {
+      if (opts.allowX) w = Math.max(w, (it.fx + it.fw) * viewport.w)
+      if (opts.allowY) h = Math.max(h, (it.fy + it.fh) * viewport.h)
+    }
+  }
+  return { w, h }
+}
+
+/** Screen bounds passed to the cascade resize engine for a dashboard. */
+export function resizeScreenBounds(
+  viewport: Bounds,
+  opts: { allowX?: boolean; allowY?: boolean }
+): Bounds {
+  return {
+    w: opts.allowX ? SCROLL_AXIS_MAX : viewport.w,
+    h: opts.allowY ? SCROLL_AXIS_MAX : viewport.h
+  }
+}
+
 /** Minimal mutable widget shape the placement helpers need. */
 export interface LayoutItem extends FracGeom {}
 
