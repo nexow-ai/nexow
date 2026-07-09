@@ -118,6 +118,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
             </div>
             <p v-if="header.description" class="text-[11px] leading-snug text-muted">{{ header.description }}</p>
           </div>
+          <!-- Optional custom block above the action rows (e.g. the profile
+               reaction/sticker palette). A direct divide-y child so it's ruled off
+               from the groups below; renders nothing when unused. -->
+          <slot name="top" />
           <div v-for="(group, groupIndex) in groups" :key="groupIndex" class="isolate p-1">
             <template v-for="(item, index) in group" :key="`${groupIndex}-${index}`">
               <div

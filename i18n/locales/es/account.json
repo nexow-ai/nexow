@@ -328,6 +328,10 @@
       "comment": "Comentar",
       "sendSticker": "Enviar sticker {name}",
       "viewersOnline": "{count} en línea | {count} en línea",
+      "contextMenu": {
+        "title": "Deja tu huella",
+        "copyLink": "Copiar enlace del perfil"
+      },
       "notFound": "Perfil no encontrado",
       "notFoundHint": "Ese nombre de usuario de Nexow aún no existe.",
       "feed": {

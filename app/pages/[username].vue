@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicProfileSnapshot } from '~/types/profileFeed'
+import { notify } from '~/utils/notify'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -51,6 +52,49 @@ function onLiveSticker(stickerId: string) {
   sendSticker(stickerId, Math.random() * 0.8 + 0.1, Math.random() * 0.5 + 0.2)
 }
 
+// Right-click context menu: react / drop a sticker exactly where the visitor
+// clicked (unlike the bottom bar, which scatters them randomly). Drop coords are
+// normalized against the page rect — the same space the floating overlay renders
+// in — so the mark lands under the cursor for everyone in the room.
+const menuOpen = ref(false)
+const menuX = ref(0)
+const menuY = ref(0)
+const dropX = ref(0.5)
+const dropY = ref(0.5)
+
+function onPageContextMenu(event: MouseEvent) {
+  if (!profile.value?.id) return
+  const target = event.currentTarget as HTMLElement
+  const rect = target.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  event.preventDefault()
+  dropX.value = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+  dropY.value = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
+  menuX.value = event.clientX
+  menuY.value = event.clientY
+  menuOpen.value = true
+}
+
+function onMenuReaction(emoji: string) {
+  sendReaction(emoji, dropX.value, dropY.value)
+}
+
+function onMenuSticker(stickerId: string) {
+  sendSticker(stickerId, dropX.value, dropY.value)
+}
+
+const publicUrl = computed(() => {
+  const handle = profile.value?.username
+  if (!handle) return ''
+  return import.meta.client ? `${window.location.origin}/${handle}` : `/${handle}`
+})
+
+async function copyProfileLink() {
+  if (!publicUrl.value || !navigator?.clipboard) return
+  await navigator.clipboard.writeText(publicUrl.value)
+  notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
+}
+
 // Mobile: a single column at a time, toggled by the tab bar. On lg+ both halves
 // show side by side and this is ignored.
 type ProfileTab = 'profile' | 'community'
@@ -81,7 +125,12 @@ useHead(() => ({
 </script>
 
 <template>
-  <main id="public-profile-page" class="relative flex h-dvh flex-col bg-default text-default" @pointermove="onPagePointerMove">
+  <main
+    id="public-profile-page"
+    class="relative flex h-dvh flex-col bg-default text-default"
+    @pointermove="onPagePointerMove"
+    @contextmenu="onPageContextMenu"
+  >
     <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
       <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
         <UiNexowMarkIcon size="sm" />
@@ -107,7 +156,7 @@ useHead(() => ({
           size="xs"
           @click="openAuth('email')"
         >
-          {{ $t('account.profile.signUp') }}
+          {{ t('account.profile.signUp') }}
         </UButton>
       </div>
     </header>
@@ -138,6 +187,16 @@ useHead(() => ({
       :viewer-count="viewerCount"
       @reaction="onLiveReaction"
       @sticker="onLiveSticker"
+    />
+    <AccountProfileContextMenu
+      :open="menuOpen"
+      :x="menuX"
+      :y="menuY"
+      :viewer-count="viewerCount"
+      @close="menuOpen = false"
+      @reaction="onMenuReaction"
+      @sticker="onMenuSticker"
+      @copy-link="copyProfileLink"
     />
 
     <AccountAuthModal />
