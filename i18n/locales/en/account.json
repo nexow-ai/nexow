@@ -386,6 +386,8 @@
       "sync": {
         "title": "Cloud sync",
         "description": "Keep your workspaces, widgets and settings in sync across your devices.",
+        "realtime": "Realtime sync",
+        "realtimeHint": "Update every open tab and device live as you edit — screens, widgets and layout. On by default.",
         "auto": "Auto-sync",
         "autoHint": "Sync automatically as you work.",
         "secrets": "Sync credentials",

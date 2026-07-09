@@ -125,7 +125,15 @@ const lastSyncedLabel = computed(() => {
       </div>
       <p class="text-xs text-dimmed">{{ $t('account.security.sync.description') }}</p>
 
-      <div class="flex items-center justify-between gap-2 pt-1">
+      <div class="flex items-start justify-between gap-2 pt-1">
+        <div class="min-w-0">
+          <span class="text-xs text-highlighted">{{ $t('account.security.sync.realtime') }}</span>
+          <p class="text-[11px] text-dimmed">{{ $t('account.security.sync.realtimeHint') }}</p>
+        </div>
+        <USwitch v-model="sync.realtime.value" size="sm" class="mt-0.5 shrink-0" />
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
         <span class="text-xs text-highlighted">{{ $t('account.security.sync.auto') }}</span>
         <USwitch v-model="sync.autoSync.value" size="sm" />
       </div>

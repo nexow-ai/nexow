@@ -386,6 +386,8 @@
       "sync": {
         "title": "Sincronización en la nube",
         "description": "Mantén tus espacios, widgets y ajustes sincronizados entre tus dispositivos.",
+        "realtime": "Sincronización en tiempo real",
+        "realtimeHint": "Actualiza cada pestaña y dispositivo abierto al instante mientras editas: pantallas, widgets y diseño. Activada por defecto.",
         "auto": "Sincronización automática",
         "autoHint": "Sincroniza automáticamente mientras trabajas.",
         "secrets": "Sincronizar credenciales",
