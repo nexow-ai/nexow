@@ -9,8 +9,13 @@
 //   - temperature:    response randomness (0–1).
 
 import { watch } from 'vue'
+import {
+  DEFAULT_COPILOT_TEMPERATURE,
+  isCopilotReasoningLevel,
+  type CopilotReasoningLevel
+} from '~/copilot/copilotContract'
 
-export type CopilotReasoningLevel = 'fast' | 'balanced' | 'deep'
+export type { CopilotReasoningLevel }
 
 export interface CopilotPrefs {
   toolsEnabled: boolean
@@ -26,22 +31,16 @@ const DEFAULTS: CopilotPrefs = {
   webSearch: true,
   tradingEnabled: true,
   reasoningLevel: 'balanced',
-  temperature: 0.7
+  temperature: DEFAULT_COPILOT_TEMPERATURE
 }
 
-const REASONING_LEVELS: CopilotReasoningLevel[] = ['fast', 'balanced', 'deep']
-
-function isReasoningLevel(v: unknown): v is CopilotReasoningLevel {
-  return typeof v === 'string' && REASONING_LEVELS.includes(v as CopilotReasoningLevel)
-}
+let _initialized = false
 
 function clampTemperature(v: unknown): number {
   const n = typeof v === 'number' ? v : Number(v)
   if (!Number.isFinite(n)) return DEFAULTS.temperature
   return Math.min(1, Math.max(0, Math.round(n * 10) / 10))
 }
-
-let _initialized = false
 
 export function useCopilotPrefs() {
   const prefs = useState<CopilotPrefs>(STORAGE_KEY, () => ({ ...DEFAULTS }))
@@ -55,7 +54,7 @@ export function useCopilotPrefs() {
         prefs.value = {
           ...DEFAULTS,
           ...parsed,
-          reasoningLevel: isReasoningLevel(parsed.reasoningLevel) ? parsed.reasoningLevel : DEFAULTS.reasoningLevel,
+          reasoningLevel: isCopilotReasoningLevel(parsed.reasoningLevel) ? parsed.reasoningLevel : DEFAULTS.reasoningLevel,
           temperature: clampTemperature(parsed.temperature)
         }
       }

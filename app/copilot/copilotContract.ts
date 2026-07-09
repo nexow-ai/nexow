@@ -60,6 +60,12 @@ export const DEFAULT_COPILOT_TEMPERATURE = 0.7
 
 export type CopilotReasoningLevel = 'fast' | 'balanced' | 'deep'
 
+const REASONING_LEVELS: CopilotReasoningLevel[] = ['fast', 'balanced', 'deep']
+
+export function isCopilotReasoningLevel(v: unknown): v is CopilotReasoningLevel {
+  return typeof v === 'string' && REASONING_LEVELS.includes(v as CopilotReasoningLevel)
+}
+
 /** Map the user's reasoning dial to Anthropic `thinking` config. Fast skips it. */
 export function copilotThinkingForLevel(level: CopilotReasoningLevel): Record<string, unknown> | undefined {
   if (level === 'fast') return undefined
