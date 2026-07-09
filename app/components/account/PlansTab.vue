@@ -21,6 +21,13 @@ onMounted(() => { void credits.load() })
 // Which plan's checkout is redirecting right now (disables that card's CTA).
 const busy = ref<PlanKey | null>(null)
 
+// Sub-view: the plan cards vs the billing/invoice history.
+const view = ref<'plans' | 'billing'>('plans')
+const viewItems = computed(() => [
+  { value: 'plans', label: t('account.plans.tabPlans'), icon: 'i-lucide-sparkles' },
+  { value: 'billing', label: t('account.plans.tabBilling'), icon: 'i-lucide-receipt' }
+])
+
 const billing = ref<'monthly' | 'yearly'>('yearly')
 const billingItems = computed(() => [
   { value: 'monthly', label: t('account.plans.billing.monthly') },
@@ -114,6 +121,15 @@ async function onCta(p: PlanMeta): Promise<void> {
 
 <template>
   <div class="plans-tab flex flex-col gap-3 p-2.5">
+    <UiSegmentedControl
+      :model-value="view"
+      :items="viewItems"
+      size="sm"
+      class="mx-auto"
+      @update:model-value="view = ($event as typeof view)"
+    />
+
+    <template v-if="view === 'plans'">
     <!-- Hero + billing toggle -->
     <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3 pt-6">
       <span class="hero-glow hero-glow--cyan" />
@@ -257,6 +273,9 @@ async function onCta(p: PlanMeta): Promise<void> {
         </div>
       </div>
     </div>
+    </template>
+
+    <AccountBillingHistory v-else />
   </div>
 </template>
 

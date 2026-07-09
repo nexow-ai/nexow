@@ -78,6 +78,8 @@
       "heading": "Elige tu plan",
       "subheading": "Empieza gratis. Mejora a medida que creces.",
       "subheading2": "Cancela cuando quieras.",
+      "tabPlans": "Planes",
+      "tabBilling": "Facturación",
       "billing": {
         "monthly": "Mensual",
         "yearly": "Anual"
@@ -165,6 +167,16 @@
       "off": "{pct}% dto.",
       "buyFootnote": "Te redirigiremos a Stripe para pagar de forma segura. Los créditos aparecerán en tu saldo en cuanto se complete el pago.",
       "checkoutError": "No se pudo iniciar el pago — inténtalo de nuevo en un momento."
+    },
+    "billing": {
+      "empty": "Aún no hay pagos — las renovaciones y compras de créditos aparecerán aquí.",
+      "invoice": "Factura",
+      "kind": {
+        "subscription": "Suscripción",
+        "purchase": "Compra de créditos",
+        "refund": "Reembolso",
+        "adjustment": "Ajuste"
+      }
     },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",

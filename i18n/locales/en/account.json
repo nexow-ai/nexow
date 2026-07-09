@@ -78,6 +78,8 @@
       "heading": "Choose your plan",
       "subheading": "Start free. Upgrade as you grow.",
       "subheading2": "Cancel anytime.",
+      "tabPlans": "Plans",
+      "tabBilling": "Billing",
       "billing": {
         "monthly": "Monthly",
         "yearly": "Yearly"
@@ -165,6 +167,16 @@
       "off": "{pct}% off",
       "buyFootnote": "You'll be redirected to Stripe to pay securely. Credits appear in your balance as soon as payment completes.",
       "checkoutError": "Could not start checkout — try again in a moment."
+    },
+    "billing": {
+      "empty": "No payments yet — subscription renewals and credit purchases will appear here.",
+      "invoice": "Invoice",
+      "kind": {
+        "subscription": "Subscription",
+        "purchase": "Credit purchase",
+        "refund": "Refund",
+        "adjustment": "Adjustment"
+      }
     },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
