@@ -87,4 +87,44 @@ describe('crossTab', () => {
     expect(cb).not.toHaveBeenCalled()
     off()
   })
+
+  it('passes the item id through so per-item receivers can filter', async () => {
+    const cb = vi.fn()
+    const off = onStoreChange('widgets', cb)
+    const otherTab = new BroadcastChannel('nexow-crosstab')
+
+    otherTab.postMessage({ store: 'widgets', id: 'w-1' })
+    await tick()
+    expect(cb).toHaveBeenCalledWith('w-1')
+
+    // A whole-store ping (no id) still fires, with id undefined.
+    otherTab.postMessage({ store: 'widgets' })
+    await tick()
+    expect(cb).toHaveBeenLastCalledWith(undefined)
+
+    off()
+    otherTab.close()
+  })
+
+  it('routes each library store independently (library vs groups)', async () => {
+    const onLibrary = vi.fn()
+    const onGroups = vi.fn()
+    const offL = onStoreChange('library', onLibrary)
+    const offG = onStoreChange('groups', onGroups)
+    const otherTab = new BroadcastChannel('nexow-crosstab')
+
+    otherTab.postMessage({ store: 'groups' })
+    await tick()
+    expect(onGroups).toHaveBeenCalledTimes(1)
+    expect(onLibrary).not.toHaveBeenCalled()
+
+    otherTab.postMessage({ store: 'library' })
+    await tick()
+    expect(onLibrary).toHaveBeenCalledTimes(1)
+    expect(onGroups).toHaveBeenCalledTimes(1)
+
+    offL()
+    offG()
+    otherTab.close()
+  })
 })
