@@ -50,6 +50,7 @@ const { kbdsFor } = useShortcutConfig()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { autoHide, toggleAutoHide } = useHeaderChrome()
 const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { show: showReportBugModal } = useReportBugModal()
 
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
 // INSIDE their GroupBox (so they're excluded from the flat loop below).
@@ -424,6 +425,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
   ],
   [
     {
+      label: t('common.reportBug'),
+      icon: 'i-lucide-bug',
+      onSelect: () => showReportBugModal()
+    },
+    {
       label: t('widget.cleanDashboard'),
       icon: 'i-lucide-trash-2',
       color: 'error',
@@ -574,6 +580,7 @@ function confirmClear() {
     :x="canvasMenuX"
     :y="canvasMenuY"
     :items="menuItems"
+    :show-report-bug="false"
     @close="closeCanvasMenu"
   />
 
