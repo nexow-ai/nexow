@@ -844,6 +844,34 @@ export interface Database {
         }
         Returns: Json
       }
+      profile_activity: {
+        Args: {
+          p_profile_id: string
+          p_before?: string | null
+          p_limit?: number
+          p_type?: string | null
+        }
+        Returns: {
+          activity_type: string
+          activity_at: string
+          activity_id: string
+          comment_body: string | null
+          post_id: string
+          post_body: string | null
+          post_kind: string
+          post_created_at: string
+          like_count: number
+          comment_count: number
+          is_own_post: boolean
+          author_id: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_country_code: string | null
+          author_accent_color: string | null
+          media: Json
+        }[]
+      }
       reserve_credits: {
         Args: {
           p_user_id: string
