@@ -365,28 +365,17 @@ function onDrop(e: DragEvent) {
 const menuItems = computed<ContextMenuItem[][]>(() => [
   [
     {
-      label: t('header.autohideHeader'),
-      icon: 'i-lucide-panel-top-dashed',
-      type: 'checkbox' as const,
-      checked: autoHide.value,
-      kbds: kbdsFor('toggle-header-autohide'),
-      onSelect: () => toggleAutoHide()
+      label: t('widget.addWidget'),
+      icon: 'i-lucide-plus',
+      kbds: kbdsFor('add-widget'),
+      disabled: locked.value,
+      onSelect: () => addWidget(props.dashboard.id)
     },
     {
-      label: t('header.autohideWorkspace'),
-      icon: 'i-lucide-panel-left-dashed',
-      type: 'checkbox' as const,
-      checked: railAutoHide.value,
-      kbds: kbdsFor('toggle-workspace-autohide'),
-      onSelect: () => toggleRailAutoHide()
-    },
-    {
-      label: t('header.fullscreen'),
-      icon: 'i-lucide-maximize',
-      type: 'checkbox' as const,
-      checked: fullscreen.value,
-      kbds: [...FULLSCREEN_KBDS],
-      onSelect: () => { void toggleFullscreen() }
+      label: locked.value ? t('widget.unlockDashboard') : t('widget.lockDashboard'),
+      icon: locked.value ? 'i-lucide-lock-open' : 'i-lucide-lock',
+      kbds: kbdsFor('toggle-lock'),
+      onSelect: () => toggleLock(props.dashboard.id)
     }
   ],
   [
@@ -409,17 +398,28 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
   ],
   [
     {
-      label: t('widget.addWidget'),
-      icon: 'i-lucide-plus',
-      kbds: kbdsFor('add-widget'),
-      disabled: locked.value,
-      onSelect: () => addWidget(props.dashboard.id)
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: [...FULLSCREEN_KBDS],
+      onSelect: () => { void toggleFullscreen() }
     },
     {
-      label: locked.value ? t('widget.unlockDashboard') : t('widget.lockDashboard'),
-      icon: locked.value ? 'i-lucide-lock-open' : 'i-lucide-lock',
-      kbds: kbdsFor('toggle-lock'),
-      onSelect: () => toggleLock(props.dashboard.id)
+      label: t('header.autohideHeader'),
+      icon: 'i-lucide-panel-top-dashed',
+      type: 'checkbox' as const,
+      checked: autoHide.value,
+      kbds: kbdsFor('toggle-header-autohide'),
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
+      onSelect: () => toggleRailAutoHide()
     }
   ],
   [
