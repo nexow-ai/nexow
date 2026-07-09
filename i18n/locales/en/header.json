@@ -63,8 +63,9 @@
       "saving": "Saving…",
       "unsavedChanges": "Unsaved changes",
       "realtimePending": "Syncing automatically…",
-      "reviewNeeded": "Review to sync",
-      "divergedRealtime": "Both sides changed — review to finish syncing.",
+      "chip": {
+        "live": "LIVE"
+      },
       "updatesAvailable": "Updates available",
       "revert": "Revert changes",
       "revertConfirm": {

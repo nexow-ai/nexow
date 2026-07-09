@@ -60,6 +60,7 @@ const syncing = computed(() => sync.status.value === 'syncing')
 const changed = computed(() => sync.changes.value.filter((c) => c.changed))
 const realtimeOn = computed(() => realtimeSync.value)
 const hasLocalChanges = computed(() => state.value === 'unsaved' || state.value === 'diverged')
+const needsReview = computed(() => state.value === 'diverged')
 const showManualActions = computed(() => !realtimeOn.value && hasLocalChanges.value)
 
 // Green when saved (or realtime on); yellow when manual mode has local edits.
@@ -131,7 +132,6 @@ const statusLabel = computed(() => {
   if (syncing.value) return t('header.sync.saving')
   // Never show a stale "Saved X ago" while local edits are still pending.
   if (hasLocalChanges.value) {
-    if (realtimeOn.value && state.value === 'diverged') return t('header.sync.reviewNeeded')
     return realtimeOn.value ? t('header.sync.realtimePending') : t('header.sync.unsavedChanges')
   }
   if (state.value === 'updates') return t('header.sync.updatesAvailable')
@@ -140,8 +140,7 @@ const statusLabel = computed(() => {
 })
 
 const statusClass = computed(() => {
-  if (syncing.value) return realtimeOn.value ? 'text-success' : 'text-muted'
-  if (realtimeOn.value) return 'text-success'
+  if (syncing.value) return 'text-muted'
   if (hasLocalChanges.value) return 'text-warning'
   if (state.value === 'updates') return 'text-info'
   return 'text-dimmed'
@@ -203,7 +202,20 @@ async function confirmRevert() {
             <UIcon name="i-lucide-cloud" class="size-3.5" :class="realtimeOn ? 'text-success' : ''" />
             {{ t('header.sync.title') }}
           </span>
-          <span class="text-[11px]" :class="statusClass">{{ statusLabel }}</span>
+          <span
+            v-if="realtimeOn"
+            class="sync-live-chip shrink-0"
+            :class="{ 'sync-live-chip--syncing': syncing }"
+          >
+            <span class="sync-live-chip__orbit" aria-hidden="true" />
+            <span class="sync-live-chip__core">
+              <span class="sync-live-chip__ring" aria-hidden="true" />
+              <span class="sync-live-chip__ring sync-live-chip__ring--delay" aria-hidden="true" />
+              <span class="sync-live-chip__dot" aria-hidden="true" />
+              <span class="sync-live-chip__label">{{ t('header.sync.chip.live') }}</span>
+            </span>
+          </span>
+          <span v-else class="text-[11px]" :class="statusClass">{{ statusLabel }}</span>
         </div>
 
         <div class="flex items-center justify-between gap-2 rounded-md border border-default px-2 py-1.5">
@@ -230,13 +242,11 @@ async function confirmRevert() {
 
         <template v-else>
           <p
-            v-if="state === 'diverged'"
-            class="text-[11px]"
-            :class="realtimeOn ? 'text-dimmed' : 'text-warning'"
+            v-if="state === 'diverged' && !realtimeOn"
+            class="text-[11px] text-warning"
           >
-            {{ realtimeOn ? t('header.sync.divergedRealtime') : t('header.sync.divergedBody') }}
+            {{ t('header.sync.divergedBody') }}
           </p>
-          <p v-else-if="realtimeOn" class="text-[11px] text-success">{{ t('header.sync.realtimePending') }}</p>
           <ul class="flex flex-col gap-1">
             <li
               v-for="d in changed"
@@ -250,21 +260,10 @@ async function confirmRevert() {
           </ul>
         </template>
 
-        <!-- Realtime mode: review when diverged -->
-        <div v-if="realtimeOn && state === 'diverged'" class="flex justify-end pt-1">
-          <UButton
-            :label="t('header.sync.review')"
-            icon="i-lucide-git-merge"
-            color="primary"
-            size="xs"
-            :loading="syncing"
-            @click="review"
-          />
-        </div>
-
-        <!-- Manual mode: review, save, revert -->
+        <!-- Manual mode: review only when both sides changed; save + revert always -->
         <div v-if="showManualActions" class="flex flex-wrap justify-end gap-1.5 pt-1">
           <UButton
+            v-if="needsReview"
             :label="t('header.sync.review')"
             icon="i-lucide-git-merge"
             color="warning"
@@ -318,3 +317,132 @@ async function confirmRevert() {
     @confirm="confirmRevert"
   />
 </template>
+
+<style scoped>
+.sync-live-chip {
+  --sync-live-angle: 0deg;
+  position: relative;
+  display: inline-flex;
+  border-radius: 9999px;
+  isolation: isolate;
+}
+
+.sync-live-chip__orbit {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--sync-live-angle),
+    transparent 0deg,
+    color-mix(in oklch, var(--ui-success) 8%, transparent) 70deg,
+    color-mix(in oklch, var(--ui-success) 55%, white) 120deg,
+    color-mix(in oklch, var(--ui-success) 8%, transparent) 200deg,
+    transparent 360deg
+  );
+  opacity: 0.55;
+  animation: sync-live-orbit 3.6s linear infinite;
+  pointer-events: none;
+}
+
+.sync-live-chip__core {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.45rem 0.1rem 0.35rem;
+  border-radius: inherit;
+  background: color-mix(in oklch, var(--ui-success) 14%, var(--ui-bg));
+  border: 1px solid color-mix(in oklch, var(--ui-success) 28%, transparent);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--ui-success);
+  line-height: 1.2;
+}
+
+.sync-live-chip__dot {
+  position: relative;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ui-success);
+  box-shadow: 0 0 8px color-mix(in oklch, var(--ui-success) 75%, transparent);
+  animation: sync-live-dot-breathe 2.2s ease-in-out infinite;
+}
+
+.sync-live-chip__label {
+  position: relative;
+  z-index: 1;
+}
+
+.sync-live-chip__ring {
+  position: absolute;
+  left: 0.42rem;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklch, var(--ui-success) 55%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: sync-live-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sync-live-chip__ring--delay {
+  animation-delay: 1.3s;
+}
+
+.sync-live-chip--syncing .sync-live-chip__orbit {
+  animation-duration: 1.6s;
+  opacity: 0.85;
+}
+
+.sync-live-chip--syncing .sync-live-chip__ring {
+  animation-duration: 1.5s;
+}
+
+@keyframes sync-live-orbit {
+  to { --sync-live-angle: 360deg; }
+}
+
+@keyframes sync-live-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  75% {
+    opacity: 0.12;
+  }
+  100% {
+    transform: scale(4.2);
+    opacity: 0;
+  }
+}
+
+@keyframes sync-live-dot-breathe {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(0.9);
+  }
+}
+
+@property --sync-live-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-live-chip__orbit,
+  .sync-live-chip__ring,
+  .sync-live-chip__dot {
+    animation: none !important;
+  }
+}
+</style>

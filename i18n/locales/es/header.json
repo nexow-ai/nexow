@@ -63,8 +63,9 @@
       "saving": "Guardando…",
       "unsavedChanges": "Cambios sin guardar",
       "realtimePending": "Sincronizando automáticamente…",
-      "reviewNeeded": "Revisar para sincronizar",
-      "divergedRealtime": "Ambos lados cambiaron — revisa para terminar la sincronización.",
+      "chip": {
+        "live": "LIVE"
+      },
       "updatesAvailable": "Hay novedades",
       "revert": "Descartar cambios",
       "revertConfirm": {
