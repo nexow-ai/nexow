@@ -45,7 +45,12 @@ export function useWidgetChat(widgetId: () => string) {
   function persist(): void {
     const durable = chatMessages.value
       .filter((m) => !m.pending)
-      .map(({ pending: _p, retryable: _r, ...rest }) => rest)
+      .map((m) => {
+        const copy = { ...m }
+        delete copy.pending
+        delete copy.retryable
+        return copy
+      })
     void setWidgetChat(widgetId(), durable)
   }
 

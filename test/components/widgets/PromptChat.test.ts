@@ -19,11 +19,15 @@ const refresh = vi.fn(async () => '')
 const restore = vi.fn(async () => {})
 const generateTitle = vi.fn(async () => 'BTC Candles')
 const stop = vi.fn()
+const retry = vi.fn(async () => ({ builtVersion: false }))
+const hydrate = vi.fn(async () => {})
 
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
   useWidgetChat: vi.fn(() => ({
     messages,
     send,
+    retry,
+    hydrate,
     sending,
     stop,
     error,

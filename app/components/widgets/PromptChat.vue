@@ -384,21 +384,23 @@ onBeforeUnmount(stopComposerResize)
         />
       </div>
 
-      <!-- Quick-toggle actions (fast response / deep thinking / web search) -->
+      <!-- Quick-toggle actions (fast response / deep thinking / web search). Native
+           title (not UTooltip) keeps the hint without a TooltipProvider dependency. -->
       <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <UTooltip v-for="b in toggleButtons" :key="b.key" :text="`${b.label} — ${b.hint}`">
-          <button
-            type="button"
-            class="composer-toggle"
-            :class="{ 'composer-toggle-on': b.on }"
-            :aria-pressed="b.on"
-            :aria-label="b.label"
-            @click="toggle(b.key)"
-          >
-            <UIcon :name="b.icon" class="size-3.5" />
-            <span class="composer-toggle-label">{{ b.label }}</span>
-          </button>
-        </UTooltip>
+        <button
+          v-for="b in toggleButtons"
+          :key="b.key"
+          type="button"
+          class="composer-toggle"
+          :class="{ 'composer-toggle-on': b.on }"
+          :aria-pressed="b.on"
+          :aria-label="b.label"
+          :title="`${b.label} — ${b.hint}`"
+          @click="toggle(b.key)"
+        >
+          <UIcon :name="b.icon" class="size-3.5" />
+          <span class="composer-toggle-label">{{ b.label }}</span>
+        </button>
       </div>
     </div>
 

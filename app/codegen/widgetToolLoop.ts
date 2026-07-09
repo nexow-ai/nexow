@@ -232,10 +232,11 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
-  // Server tools (web_search) merged in front of the client tools; web_search
-  // results already emitted, so a belt-and-suspenders end-of-turn scan doesn't
-  // double-report a search surfaced mid-turn.
-  const tools = [...(opts.serverTools ?? []), ...opts.tools]
+  // Server tools (web_search) merged in front of the client tools. Only allocate a
+  // new array when there ARE server tools, so the common (docs/chat) path keeps the
+  // caller's exact tools reference. `searchesEmitted` de-dups web_search results so a
+  // belt-and-suspenders end-of-turn scan can't double-report a mid-turn search.
+  const tools = opts.serverTools?.length ? [...opts.serverTools, ...opts.tools] : opts.tools
   const searchesEmitted = new Set<string>()
 
   for (let round = 0; round < maxRounds; round++) {
