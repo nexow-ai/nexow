@@ -179,6 +179,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
           <div v-if="showReportBugFooter" class="border-t border-default p-1">
             <button
               type="button"
+              data-testid="context-menu-report-bug"
               class="group relative flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-dimmed outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:text-muted hover:before:bg-elevated/50"
               @click="onReportBug"
             >

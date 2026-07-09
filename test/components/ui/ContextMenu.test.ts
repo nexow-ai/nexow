@@ -83,11 +83,10 @@ describe('WidgetContextMenu', () => {
     open.value = false
 
     const wrapper = await mountMenu({ open: true, x: 0, y: 0, items: makeItems() })
-    const buttons = [...document.body.querySelectorAll('button')]
-    const reportButton = buttons.find((b) => b.textContent?.includes('Report a bug'))
+    const reportButton = document.body.querySelector('[data-testid="context-menu-report-bug"]')
     expect(reportButton).toBeTruthy()
 
-    reportButton!.click()
+    ;(reportButton as HTMLButtonElement).click()
     await wrapper.vm.$nextTick()
 
     expect(open.value).toBe(true)
