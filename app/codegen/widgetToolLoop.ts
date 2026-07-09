@@ -10,6 +10,7 @@
 
 import { cachedSystem, normalizeThinking } from './config'
 import { usageFromMessage, type TokenUsage } from './usage'
+import type { ActivityLoopPhase } from './activity'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -55,6 +56,7 @@ interface ContentBlock {
 }
 interface MessageStreamLike {
   on(event: 'text', cb: (delta: string) => void): unknown
+  on(event: 'thinking', cb: (delta: string, snapshot: string) => void): unknown
   finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown }>
 }
 interface MessageParam {
@@ -81,6 +83,15 @@ export interface WidgetToolLoopOptions {
   executeTool: (name: string, input: Record<string, unknown>) => Promise<string>
   /** Each text delta of the CURRENT assistant turn, streamed live. */
   onDelta: (delta: string) => void
+  /** Each summarized-thinking delta, so the UI can show live reasoning instead of a
+   *  blank pause. Only fires when thinking is enabled (adaptive + summarized). */
+  onThinking?: (delta: string) => void
+  /** A coarse phase transition (thinking / reading-docs / writing / repairing). */
+  onPhase?: (phase: ActivityLoopPhase) => void
+  /** A get_venue_doc call is about to run (before executeTool). */
+  onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
+  /** A get_venue_doc call finished (after executeTool resolves/throws). */
+  onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
   /** Fired when a new assistant turn begins (after the first), so the consumer can
    *  reset its display — the final, code-bearing turn replaces the previous one. */
   onTurnBoundary?: () => void
@@ -135,7 +146,14 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     )
 
     let turnText = ''
+    let sawText = false
+    let sawThinking = false
+    stream.on('thinking', (delta) => {
+      if (!sawThinking) { sawThinking = true; opts.onPhase?.('thinking') }
+      opts.onThinking?.(delta)
+    })
     stream.on('text', (delta) => {
+      if (!sawText) { sawText = true; opts.onPhase?.('writing') }
       turnText += delta
       opts.onDelta(delta)
     })

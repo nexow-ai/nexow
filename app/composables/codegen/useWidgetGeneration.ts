@@ -15,6 +15,13 @@
 //     ends — a beat before the new version is written.
 
 import type { Ref } from 'vue'
+import type { ActivityPhase } from '~/codegen/activity'
+
+/** One venue-reference read the model performed via get_venue_doc, for the chips. */
+export interface WidgetDocRead {
+  path: string
+  done: boolean
+}
 
 export interface WidgetGeneration {
   /** True while a generation request is streaming. */
@@ -25,6 +32,12 @@ export interface WidgetGeneration {
   error: Ref<string | null>
   /** Bumped once a new active version is persisted; a completion signal. */
   revision: Ref<number>
+  /** Coarse "what it's doing now" status, driving the activity feed. */
+  phase: Ref<ActivityPhase>
+  /** Accumulated summarized reasoning for the current run (live "thinking" text). */
+  thinking: Ref<string>
+  /** Venue reference docs the model pulled this run (get_venue_doc), for chips. */
+  docReads: Ref<WidgetDocRead[]>
 }
 
 // In-flight generation controllers, keyed by widget id, so a run can be cancelled
@@ -61,7 +74,10 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
     generating: useState<boolean>(`nexow-widget-generating-${widgetId}`, () => false),
     streamedCode: useState<string>(`nexow-widget-streamed-${widgetId}`, () => ''),
     error: useState<string | null>(`nexow-widget-generror-${widgetId}`, () => null),
-    revision: useState<number>(`nexow-widget-revision-${widgetId}`, () => 0)
+    revision: useState<number>(`nexow-widget-revision-${widgetId}`, () => 0),
+    phase: useState<ActivityPhase>(`nexow-widget-phase-${widgetId}`, () => 'idle'),
+    thinking: useState<string>(`nexow-widget-thinking-${widgetId}`, () => ''),
+    docReads: useState<WidgetDocRead[]>(`nexow-widget-docreads-${widgetId}`, () => [])
   }
 }
 
@@ -79,4 +95,7 @@ export function clearWidgetGeneration(widgetId: string): void {
   g.streamedCode.value = ''
   g.error.value = null
   g.revision.value = 0
+  g.phase.value = 'idle'
+  g.thinking.value = ''
+  g.docReads.value = []
 }
