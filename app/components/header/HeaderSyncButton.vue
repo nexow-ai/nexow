@@ -76,7 +76,10 @@ const view = computed(() => {
     }
   }
   if (realtimeOn.value) {
-    return { icon: 'i-lucide-cloud-check', iconClass: 'text-success', dot: '', tip: t('header.sync.tip.clean') }
+    const tip = hasLocalChanges.value
+      ? t('header.sync.tip.realtimePending')
+      : t('header.sync.tip.clean')
+    return { icon: 'i-lucide-cloud-check', iconClass: 'text-success', dot: '', tip }
   }
   if (state.value === 'diverged') {
     return { icon: 'i-lucide-cloud-alert', iconClass: 'text-warning', dot: 'bg-warning', tip: t('header.sync.tip.diverged') }
@@ -126,15 +129,20 @@ function relTime(ts: number): string {
 const statusLabel = computed(() => {
   relTick.value
   if (syncing.value) return t('header.sync.saving')
-  if (!realtimeOn.value && hasLocalChanges.value) return t('header.sync.unsavedChanges')
+  // Never show a stale "Saved X ago" while local edits are still pending.
+  if (hasLocalChanges.value) {
+    if (realtimeOn.value && state.value === 'diverged') return t('header.sync.reviewNeeded')
+    return realtimeOn.value ? t('header.sync.realtimePending') : t('header.sync.unsavedChanges')
+  }
   if (state.value === 'updates') return t('header.sync.updatesAvailable')
   if (!sync.lastSyncedAt.value) return t('header.sync.never')
   return t('header.sync.savedAt', { time: relTime(sync.lastSyncedAt.value) })
 })
 
 const statusClass = computed(() => {
-  if (syncing.value) return 'text-muted'
-  if (!realtimeOn.value && hasLocalChanges.value) return 'text-warning'
+  if (syncing.value) return realtimeOn.value ? 'text-success' : 'text-muted'
+  if (realtimeOn.value) return 'text-success'
+  if (hasLocalChanges.value) return 'text-warning'
   if (state.value === 'updates') return 'text-info'
   return 'text-dimmed'
 })
@@ -192,7 +200,7 @@ async function confirmRevert() {
       <div class="flex w-80 flex-col gap-2 p-3">
         <div class="flex items-center justify-between gap-2">
           <span class="flex items-center gap-1.5 text-xs font-semibold text-highlighted">
-            <UIcon name="i-lucide-cloud" class="size-3.5" />
+            <UIcon name="i-lucide-cloud" class="size-3.5" :class="realtimeOn ? 'text-success' : ''" />
             {{ t('header.sync.title') }}
           </span>
           <span class="text-[11px]" :class="statusClass">{{ statusLabel }}</span>
@@ -221,7 +229,14 @@ async function confirmRevert() {
         </div>
 
         <template v-else>
-          <p v-if="state === 'diverged'" class="text-[11px] text-warning">{{ t('header.sync.divergedBody') }}</p>
+          <p
+            v-if="state === 'diverged'"
+            class="text-[11px]"
+            :class="realtimeOn ? 'text-dimmed' : 'text-warning'"
+          >
+            {{ realtimeOn ? t('header.sync.divergedRealtime') : t('header.sync.divergedBody') }}
+          </p>
+          <p v-else-if="realtimeOn" class="text-[11px] text-success">{{ t('header.sync.realtimePending') }}</p>
           <ul class="flex flex-col gap-1">
             <li
               v-for="d in changed"
@@ -234,6 +249,18 @@ async function confirmRevert() {
             </li>
           </ul>
         </template>
+
+        <!-- Realtime mode: review when diverged -->
+        <div v-if="realtimeOn && state === 'diverged'" class="flex justify-end pt-1">
+          <UButton
+            :label="t('header.sync.review')"
+            icon="i-lucide-git-merge"
+            color="primary"
+            size="xs"
+            :loading="syncing"
+            @click="review"
+          />
+        </div>
 
         <!-- Manual mode: review, save, revert -->
         <div v-if="showManualActions" class="flex flex-wrap justify-end gap-1.5 pt-1">

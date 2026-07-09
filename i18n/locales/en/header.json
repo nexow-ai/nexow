@@ -62,6 +62,9 @@
       "savedAt": "Saved {time}",
       "saving": "Saving…",
       "unsavedChanges": "Unsaved changes",
+      "realtimePending": "Syncing automatically…",
+      "reviewNeeded": "Review to sync",
+      "divergedRealtime": "Both sides changed — review to finish syncing.",
       "updatesAvailable": "Updates available",
       "revert": "Revert changes",
       "revertConfirm": {
@@ -78,6 +81,7 @@
       },
       "tip": {
         "clean": "All changes saved",
+        "realtimePending": "Syncing automatically",
         "unsaved": "{n} unsaved change | {n} unsaved changes",
         "updates": "Updates available from another device",
         "diverged": "Changes on both sides — review",

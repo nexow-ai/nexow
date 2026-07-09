@@ -914,7 +914,11 @@ export function useSync() {
 
     // Mirror the reactive realtime pref into the Nuxt-free flag that crossTab.ts and the
     // workspaces storage listener read (they run outside a setup context).
-    watch(realtime, (v) => setRealtimeSyncEnabled(v), { immediate: true })
+    watch(realtime, (v) => {
+      setRealtimeSyncEnabled(v)
+      // Turning realtime on with pending local edits should kick off an auto-push.
+      if (v) void maybeAutoPush()
+    }, { immediate: true })
 
     // Toggling "sync credentials" changes what a snapshot contains → push it.
     watch(syncSecrets, () => void maybeAutoPush())

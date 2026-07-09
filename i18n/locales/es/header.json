@@ -62,6 +62,9 @@
       "savedAt": "Guardado {time}",
       "saving": "Guardando…",
       "unsavedChanges": "Cambios sin guardar",
+      "realtimePending": "Sincronizando automáticamente…",
+      "reviewNeeded": "Revisar para sincronizar",
+      "divergedRealtime": "Ambos lados cambiaron — revisa para terminar la sincronización.",
       "updatesAvailable": "Hay novedades",
       "revert": "Descartar cambios",
       "revertConfirm": {
@@ -78,6 +81,7 @@
       },
       "tip": {
         "clean": "Todos los cambios guardados",
+        "realtimePending": "Sincronizando automáticamente",
         "unsaved": "{n} cambio sin guardar | {n} cambios sin guardar",
         "updates": "Hay novedades de otro dispositivo",
         "diverged": "Cambios en ambos lados — revisa",
