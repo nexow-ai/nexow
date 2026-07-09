@@ -22,7 +22,7 @@ export interface CaptureCropRegion {
   height: number
 }
 
-/** Keep screen captures small — full-screen 4K pipes through here on Linux. */
+/** Max output pixels for a dashboard screenshot composite. */
 export const SCREEN_CAPTURE_MAX_PIXELS = 1280 * 720
 export const SCREEN_CAPTURE_MAX_EDGE = 1280
 const CAPTURE_JPEG_QUALITY = 0.88
@@ -41,7 +41,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** Downscale native capture dimensions so canvas allocation stays bounded. */
+/** Downscale dimensions so canvas allocation stays bounded. */
 export function scaleCaptureDimensions(
   width: number,
   height: number,
@@ -92,50 +92,39 @@ function canvasToJpeg(canvas: HTMLCanvasElement, quality = CAPTURE_JPEG_QUALITY)
   })
 }
 
-function stopStream(stream: MediaStream | null | undefined) {
-  stream?.getTracks().forEach((track) => {
-    try {
-      track.stop()
-    } catch {
-      // ignore
-    }
-  })
-}
-
 /** Release a frame's blob URL. */
 export function revokeCaptureFrame(frame: ScreenCaptureFrame | null | undefined) {
   if (frame?.objectUrl) URL.revokeObjectURL(frame.objectUrl)
 }
 
-async function grabBitmapFromVideo(video: HTMLVideoElement, outW: number, outH: number): Promise<ImageBitmap> {
-  return createImageBitmap(video, { resizeWidth: outW, resizeHeight: outH, resizeQuality: 'medium' })
+function findDashboardCanvas(dashboardId: string): HTMLElement | null {
+  return document.querySelector(
+    `[data-nexow-dashboard-canvas][data-dashboard-id="${CSS.escape(dashboardId)}"]`
+  )
 }
 
-async function bitmapToFrame(bitmap: ImageBitmap): Promise<ScreenCaptureFrame> {
-  const width = bitmap.width
-  const height = bitmap.height
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    bitmap.close()
-    throw new Error('canvas-unavailable')
-  }
-  ctx.drawImage(bitmap, 0, 0)
-  bitmap.close()
+/**
+ * Capture the active dashboard by compositing each live widget's sandbox PNG —
+ * the same safe path as Download image. Does NOT use getDisplayMedia (which can
+ * OOM-kill Chrome on Ubuntu when Entire Screen is picked at native resolution).
+ */
+export async function captureDashboardFrame(dashboardId: string): Promise<ScreenCaptureFrame> {
+  if (!import.meta.client) throw new Error('unsupported' satisfies ScreenCaptureError)
+
+  const container = findDashboardCanvas(dashboardId)
+  if (!container) throw new Error('failed' satisfies ScreenCaptureError)
+  const rect = container.getBoundingClientRect()
+  if (!rect.width || !rect.height) throw new Error('failed' satisfies ScreenCaptureError)
+
+  const { renderDashboardShot } = useWidgetCapture()
+  const canvas = await renderDashboardShot(container, SCREEN_CAPTURE_MAX_EDGE)
   const blob = await canvasToJpeg(canvas)
-  return { objectUrl: URL.createObjectURL(blob), blob, width, height }
-}
-
-async function rasterizeVideoFrame(video: HTMLVideoElement, _stream: MediaStream): Promise<ScreenCaptureFrame> {
-  const srcW = video.videoWidth
-  const srcH = video.videoHeight
-  if (!srcW || !srcH) throw new Error('empty-capture')
-
-  const { width, height } = scaleCaptureDimensions(srcW, srcH)
-  const bitmap = await grabBitmapFromVideo(video, width, height)
-  return bitmapToFrame(bitmap)
+  return {
+    objectUrl: URL.createObjectURL(blob),
+    blob,
+    width: canvas.width,
+    height: canvas.height
+  }
 }
 
 /** Crop a region out of a captured frame (image pixel coordinates). */
@@ -163,55 +152,6 @@ async function frameToResult(frame: ScreenCaptureFrame): Promise<ScreenCaptureRe
   return { file, width: frame.width, height: frame.height }
 }
 
-/** Grab one frame via the browser's native screen/window/tab picker. */
-export async function captureScreenFrame(): Promise<ScreenCaptureFrame> {
-  if (!import.meta.client || !navigator.mediaDevices?.getDisplayMedia) {
-    throw new Error('unsupported' satisfies ScreenCaptureError)
-  }
-
-  let stream: MediaStream | null = null
-  const video = document.createElement('video')
-  video.muted = true
-  video.playsInline = true
-
-  try {
-    stream = await navigator.mediaDevices.getDisplayMedia({
-      video: {
-        width: { max: SCREEN_CAPTURE_MAX_EDGE },
-        height: { max: SCREEN_CAPTURE_MAX_EDGE },
-        frameRate: { max: 1 }
-      },
-      audio: false
-    })
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'NotAllowedError') {
-      throw new Error('cancelled' satisfies ScreenCaptureError)
-    }
-    throw new Error('failed' satisfies ScreenCaptureError)
-  }
-
-  video.srcObject = stream
-
-  try {
-    await new Promise<void>((resolve, reject) => {
-      video.onloadedmetadata = () => resolve()
-      video.onerror = () => reject(new Error('video-load-failed'))
-    })
-    await video.play()
-    await new Promise(requestAnimationFrame)
-    // Yield so the compositor delivers one frame before we read it.
-    await new Promise((r) => setTimeout(r, 80))
-    const frame = await rasterizeVideoFrame(video, stream)
-    return frame
-  } catch {
-    throw new Error('failed' satisfies ScreenCaptureError)
-  } finally {
-    stopStream(stream)
-    video.srcObject = null
-    video.remove()
-  }
-}
-
 export function useScreenCapture() {
   /** Frame waiting for the crop overlay (full image or a region). */
   const cropSession = useState<ScreenCaptureFrame | null>('nexow-screenshot-crop', () => null)
@@ -230,12 +170,16 @@ export function useScreenCapture() {
   }
 
   /**
-   * Open the native picker, freeze one safe frame, then resolve once the user
-   * confirms the full image or a crop region in the overlay.
+   * Capture the active dashboard, then resolve once the user confirms the full
+   * image or a crop region in the overlay.
    */
   async function startCapture(): Promise<ScreenCaptureResult> {
     if (cropSession.value) throw new Error('failed' satisfies ScreenCaptureError)
-    const frame = await captureScreenFrame()
+    const { activeDashboard } = useDashboards()
+    const dashboardId = activeDashboard.value?.id
+    if (!dashboardId) throw new Error('failed' satisfies ScreenCaptureError)
+
+    const frame = await captureDashboardFrame(dashboardId)
     cropSession.value = frame
     return new Promise<ScreenCaptureResult>((resolve, reject) => {
       pendingResolve = resolve
@@ -277,9 +221,12 @@ export function useScreenCapture() {
     clearPending()
   }
 
-  /** Legacy one-shot capture (full frame, no crop step). */
+  /** One-shot capture (full dashboard, no crop step). */
   async function capture(): Promise<ScreenCaptureResult> {
-    const frame = await captureScreenFrame()
+    const { activeDashboard } = useDashboards()
+    const dashboardId = activeDashboard.value?.id
+    if (!dashboardId) throw new Error('failed' satisfies ScreenCaptureError)
+    const frame = await captureDashboardFrame(dashboardId)
     try {
       return await frameToResult(frame)
     } finally {

@@ -201,6 +201,67 @@ export function useWidgetCapture() {
     return { dataUrl: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height }
   }
 
+  /**
+   * Composite every live widget on a dashboard canvas into one bounded JPEG-sized
+   * raster. Uses the same per-widget sandbox capture as Download image, placed
+   * by each iframe's on-screen rect — no getDisplayMedia (which OOMs Chrome on
+   * Linux when picking Entire Screen at high resolution).
+   */
+  async function renderDashboardShot(container: HTMLElement, maxEdge = 1280): Promise<HTMLCanvasElement> {
+    const rect0 = container.getBoundingClientRect()
+    const longest = Math.max(rect0.width, rect0.height, 1)
+    const scale = Math.min(1, maxEdge / longest)
+    const outW = Math.max(1, Math.round(rect0.width * scale))
+    const outH = Math.max(1, Math.round(rect0.height * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = outW
+    canvas.height = outH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas unavailable')
+
+    ctx.fillStyle = pageBackground()
+    ctx.fillRect(0, 0, outW, outH)
+    const tint = getComputedStyle(container).backgroundColor
+    if (!isTransparent(tint)) {
+      ctx.fillStyle = tint
+      ctx.fillRect(0, 0, outW, outH)
+    }
+
+    const pixelRatio = Math.max(0.35, Math.min(1, scale * (window.devicePixelRatio || 1)))
+
+    const jobs: { entry: CaptureEntry; r: DOMRect }[] = []
+    for (const entry of registry.values()) {
+      const iframe = entry.iframe()
+      if (!iframe) continue
+      const r = iframe.getBoundingClientRect()
+      if (r.width < 1 || r.height < 1) continue
+      if (r.bottom < rect0.top || r.top > rect0.bottom || r.right < rect0.left || r.left > rect0.right) continue
+      jobs.push({ entry, r })
+    }
+
+    // One widget at a time — parallel sandbox captures spike memory on large dashboards.
+    for (const job of jobs) {
+      try {
+        const shot = await job.entry.capture({ backgroundColor: pageBackground(), pixelRatio })
+        if (!shot.dataUrl) continue
+        const img = await loadImage(shot.dataUrl)
+        ctx.drawImage(
+          img,
+          (job.r.left - rect0.left) * scale,
+          (job.r.top - rect0.top) * scale,
+          job.r.width * scale,
+          job.r.height * scale
+        )
+      } catch {
+        // skip widgets that fail to rasterize
+      }
+      await new Promise((r) => setTimeout(r, 0))
+    }
+
+    return canvas
+  }
+
   return {
     register,
     unregister,
@@ -210,6 +271,7 @@ export function useWidgetCapture() {
     snapshotWidget,
     snapshotComposite,
     downloadWidget,
-    downloadComposite
+    downloadComposite,
+    renderDashboardShot
   }
 }

@@ -369,6 +369,8 @@ function confirmClear() {
 <template>
   <div
     ref="canvasEl"
+    data-nexow-dashboard-canvas
+    :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
     :class="reflow ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'"
     @pointerdown.self="onCanvasPointerDown"

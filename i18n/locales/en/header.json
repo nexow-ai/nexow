@@ -34,7 +34,7 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
-      "screenshot": "Take screenshot",
+      "screenshot": "Screenshot dashboard",
       "undo": "Undo",
       "redo": "Redo",
       "lock": "Lock dashboard",
@@ -95,7 +95,7 @@
     },
     "crop": {
       "title": "Crop screenshot",
-      "hint": "Drag to select an area, or use the full capture.",
+      "hint": "Drag to select an area of the dashboard, or use the full capture.",
       "full": "Use full screenshot",
       "useSelection": "Use selection",
       "cancel": "Cancel"

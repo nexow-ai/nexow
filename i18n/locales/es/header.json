@@ -34,7 +34,7 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
-      "screenshot": "Hacer captura",
+      "screenshot": "Capturar panel",
       "undo": "Deshacer",
       "redo": "Rehacer",
       "lock": "Bloquear panel",
@@ -95,7 +95,7 @@
     },
     "crop": {
       "title": "Recortar captura",
-      "hint": "Arrastra para seleccionar un área o usa la captura completa.",
+      "hint": "Arrastra para seleccionar un área del panel, o usa la captura completa.",
       "full": "Usar captura completa",
       "useSelection": "Usar selección",
       "cancel": "Cancelar"
