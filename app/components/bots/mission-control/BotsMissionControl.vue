@@ -11,6 +11,7 @@
 // timers. Rendered inside a fullscreen UiModal via the #content slot so the cockpit
 // owns its whole layout; Escape still dismisses (UiModal's default).
 import { deriveFleetStats } from '~/bots/fleetStats'
+import { normalizeDeliveries } from '~/bots/contract'
 // Explicit imports for the cockpit's own children so they resolve reliably in every
 // environment (dev, prod, and mountSuspended tests), independent of Nuxt's
 // path-prefixed auto-import naming for deeply-nested components.
@@ -18,6 +19,19 @@ import BotsStatBar from './BotsStatBar.vue'
 import BotConstellation from './BotConstellation.vue'
 import BotInspector from './BotInspector.vue'
 import BotExecutionTimeline from './BotExecutionTimeline.vue'
+import BotOutputNode from './BotOutputNode.vue'
+
+// The output roadmap: Inbox + Widgets run today (they light up when a bot routes a
+// signal there); Telegram / Webhook / Database are shown as coming-soon so the UI
+// conveys the full "a bot can output anywhere" vision without over-claiming. The
+// live keys match Delivery ('notify' | 'bus') so a bot's deliveries pulse them.
+const OUTPUTS = [
+  { key: 'notify', icon: 'i-lucide-bell', labelKey: 'bots.mc.outputs.inbox', live: true },
+  { key: 'bus', icon: 'i-lucide-layout-dashboard', labelKey: 'bots.mc.outputs.widgets', live: true },
+  { key: 'telegram', icon: 'i-lucide-send', labelKey: 'bots.mc.outputs.telegram', live: false },
+  { key: 'webhook', icon: 'i-lucide-webhook', labelKey: 'bots.mc.outputs.webhook', live: false },
+  { key: 'database', icon: 'i-lucide-database', labelKey: 'bots.mc.outputs.database', live: false }
+]
 
 const { mcOpen } = useBotsMissionControl()
 const auth = useAuth()
@@ -57,11 +71,26 @@ function onBotDeleted(id: string) {
 }
 
 // Live "just ran" ripple: when a fresh run lands (the head of the shared list
-// changes), flash that bot's node for a moment. The first observation is skipped so
-// opening the cockpit doesn't ripple the whole loaded history.
+// changes), flash that bot's node — and pulse the live outputs it delivers to — for a
+// moment. The first observation is skipped so opening the cockpit doesn't ripple the
+// whole loaded history.
 const pinged = ref<Set<string>>(new Set())
+const pulsedOutputs = ref<Set<string>>(new Set())
 let lastTopRunId: string | null = null
 const pingTimers = new Set<ReturnType<typeof setTimeout>>()
+
+/** Add `key` to a transient set, removing it after `ms` (a one-shot flash). */
+function flash(set: Ref<Set<string>>, key: string, ms: number) {
+  set.value = new Set(set.value).add(key)
+  const timer = setTimeout(() => {
+    const next = new Set(set.value)
+    next.delete(key)
+    set.value = next
+    pingTimers.delete(timer)
+  }, ms)
+  pingTimers.add(timer)
+}
+
 watch(() => runs.value[0]?.id, (id) => {
   if (!id) return
   const first = lastTopRunId === null
@@ -70,15 +99,14 @@ watch(() => runs.value[0]?.id, (id) => {
   const top = runs.value[0]
   if (top) ping(top.bot_id)
 })
+
 function ping(botId: string) {
-  pinged.value = new Set(pinged.value).add(botId)
-  const timer = setTimeout(() => {
-    const next = new Set(pinged.value)
-    next.delete(botId)
-    pinged.value = next
-    pingTimers.delete(timer)
-  }, 1500)
-  pingTimers.add(timer)
+  flash(pinged, botId, 1500)
+  // Pulse the live outputs this bot delivers to (notify → Inbox, bus → Widgets).
+  const bot = bots.value.find((b) => b.id === botId)
+  if (bot) {
+    for (const d of normalizeDeliveries(bot.delivery)) flash(pulsedOutputs, d, 1300)
+  }
 }
 
 /** Refresh the fleet + run history and make sure the live bridge is running. */
@@ -142,17 +170,34 @@ function close() { mcOpen.value = false }
         <!-- Main: constellation (hero) + inspector -->
         <div class="grid min-h-0 flex-1" style="grid-template-columns: minmax(0, 1fr) 320px">
           <section class="constellation-area relative min-h-0 overflow-hidden">
-            <div v-if="loaded && !bots.length" class="flex h-full items-center justify-center p-6 text-center">
+            <div v-if="loaded && !bots.length" class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+              <UIcon name="i-lucide-bot" class="size-10 text-dimmed" />
               <p class="max-w-xs text-sm text-muted">{{ t('bots.mc.empty.noBots') }}</p>
+              <UButton :label="t('bots.mc.empty.cta')" icon="i-lucide-plus" color="primary" variant="subtle" size="sm" @click="close" />
             </div>
-            <div v-else class="flex h-full items-center justify-center p-6">
-              <BotConstellation
-                :bots="bots"
-                :selected-id="selectedBotId"
-                :pinged="pinged"
-                @select="onSelectBot"
-              />
-            </div>
+            <template v-else>
+              <div class="flex h-full items-center justify-center p-6">
+                <BotConstellation
+                  :bots="bots"
+                  :selected-id="selectedBotId"
+                  :pinged="pinged"
+                  @select="onSelectBot"
+                />
+              </div>
+
+              <!-- Output roadmap rail — where bots send their signals. -->
+              <div class="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 flex-col gap-2.5 lg:flex">
+                <span class="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">{{ t('bots.mc.inspector.outputs') }}</span>
+                <BotOutputNode
+                  v-for="o in OUTPUTS"
+                  :key="o.key"
+                  :icon="o.icon"
+                  :label="t(o.labelKey)"
+                  :live="o.live"
+                  :pulsing="pulsedOutputs.has(o.key)"
+                />
+              </div>
+            </template>
           </section>
 
           <aside class="inspector-area min-h-0 border-l border-default">

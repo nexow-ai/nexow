@@ -80,7 +80,7 @@ export function hash(s: string): string {
 
 // Bump when the static sandbox document changes in a way that should rebuild
 // already-mounted iframes during HMR or long-lived sessions.
-export const SANDBOX_VERSION = 'sandbox-v2'
+export const SANDBOX_VERSION = 'sandbox-v3'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -221,13 +221,24 @@ async function capture(reqId, opts){
     const mod = await import('https://esm.sh/html-to-image@1');
     const toPng = mod.toPng || (mod.default && mod.default.toPng);
     if (typeof toPng !== 'function') throw new Error('html-to-image unavailable');
+    var w = root.offsetWidth || 1, h = root.offsetHeight || 1;
+    var reqPr = (opts && opts.pixelRatio) || 1;
+    // HARD memory guard: cap the output raster so a large widget or high-DPR
+    // capture can never allocate a canvas big enough to OOM (and crash / close)
+    // the renderer. Both the requested ratio AND the source area are bounded.
+    var MAX_PIXELS = 4194304; // 2048*2048
+    var prByArea = Math.sqrt(MAX_PIXELS / (w * h));
+    var pr = Math.max(0.1, Math.min(reqPr, prByArea, 3));
     const dataUrl = await toPng(root, {
-      pixelRatio: (opts && opts.pixelRatio) || 1,
+      pixelRatio: pr,
       backgroundColor: (opts && opts.backgroundColor) || undefined,
       skipFonts: true,
-      cacheBust: false
+      cacheBust: false,
+      // Skip nodes html-to-image can't safely rasterize: nested iframes/videos
+      // can't be read and trying to inline them risks huge memory / recursion.
+      filter: function(node){ var t = node && node.tagName; return t !== 'IFRAME' && t !== 'VIDEO'; }
     });
-    parent.postMessage({ __nexow:true, type:'capture:result', reqId, dataUrl, width: root.offsetWidth, height: root.offsetHeight }, '*');
+    parent.postMessage({ __nexow:true, type:'capture:result', reqId, dataUrl, width: w, height: h }, '*');
   } catch(err){
     parent.postMessage({ __nexow:true, type:'capture:result', reqId, error: String(err && err.message || err) }, '*');
   }
