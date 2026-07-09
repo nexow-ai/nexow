@@ -15,6 +15,18 @@ vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => cfgState.runtimeConfig
 }))
 
+// Billing gate pulls in #supabase/server; stub it so node tests stay offline.
+vi.mock('~~/server/utils/billing/credits', () => ({
+  estimateTokens: (chars: number) => Math.ceil(Math.max(0, chars) / 3.5),
+  openCreditGate: vi.fn(async (_event: unknown, opts: { maxTokens: number }) => ({
+    userId: 'test-user',
+    holdId: 'test-hold',
+    granted: 999_999,
+    cappedMaxTokens: opts.maxTokens,
+    finish: vi.fn(async () => {})
+  }))
+}))
+
 // ---- Anthropic SDK mock -----------------------------------------------------
 const sdkState = vi.hoisted(() => ({
   ctorArgs: undefined as unknown,
