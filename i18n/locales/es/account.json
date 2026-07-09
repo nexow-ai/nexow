@@ -166,7 +166,7 @@
       "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
       "emptyBots": "Aún no hay uso de bots: el gasto de tokens de tus bots en la nube aparecerá aquí.",
       "emptyAgents": "Aún no hay uso de agentes: el gasto de tokens de probar tus agentes aparecerá aquí.",
-      "emptyCopilot": "El seguimiento de uso de Copilot llegará pronto.",
+      "emptyCopilot": "Aún no hay uso de Copilot — el gasto de tokens de tus chats con Copilot aparecerá aquí.",
       "emptyCommunity": "El seguimiento de uso de la comunidad llegará pronto.",
       "generations": "{count} generación | {count} generaciones",
       "input": "Entrada",

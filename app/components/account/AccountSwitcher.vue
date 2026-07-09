@@ -121,7 +121,7 @@ const removeLabel = computed(() => {
           icon="i-lucide-x"
           color="neutral"
           variant="ghost"
-          size="2xs"
+          size="xs"
           square
           class="opacity-0 transition-opacity group-hover:opacity-100"
           :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"

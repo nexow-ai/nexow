@@ -13,16 +13,16 @@ const { events, loaded, load } = useUsage()
 const credits = useCredits()
 onMounted(() => { void load(); void credits.load() })
 
-// Feature areas. Each rolls up one or more accounting `kind`s; Copilot and
-// Community have no kinds recorded yet, so they render as empty scaffolds until
-// their AI paths start calling recordUsage().
+// Feature areas. Each rolls up one or more accounting `kind`s; Community has no
+// kinds recorded yet, so it renders as an empty scaffold until its AI paths start
+// calling recordUsage().
 type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot' | 'community'
 
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
   bots: ['bot'],
   agents: ['agent'],
-  copilot: [],
+  copilot: ['copilot'],
   community: []
 }
 
