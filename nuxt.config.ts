@@ -293,8 +293,7 @@ export default defineNuxtConfig({
         '@vue/devtools-kit',
         'codemirror',
         'idb',
-        'marked',
-        'shiki'
+        'marked'
       ]
     }
   }
