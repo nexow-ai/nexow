@@ -57,7 +57,8 @@ function pick(value: number) {
           <p class="text-xs font-semibold text-highlighted">{{ $t('copilot.controls.temperature') }}</p>
           <span class="font-mono text-[10px] text-muted">{{ Math.round(modelValue * 100) }}%</span>
         </div>
-        <p class="text-[10px] text-dimmed">{{ levelName }}</p>
+        <p class="text-[10px] leading-relaxed text-dimmed">{{ $t('copilot.controls.temperatureAbout') }}</p>
+        <p class="text-[10px] font-medium text-muted">{{ levelName }}</p>
 
         <div class="temp-track-wrap">
           <div class="temp-track" role="slider" :aria-valuenow="modelValue" aria-valuemin="0" aria-valuemax="1">
