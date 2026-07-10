@@ -148,7 +148,8 @@
         "General": "General",
         "Widgets": "Widgets",
         "Screens": "Screens",
-        "Panels": "Panels"
+        "Panels": "Panels",
+        "Copilot": "Copilot"
       },
       "defs": {
         "undo": "Undo",
@@ -174,7 +175,18 @@
         "toggle-copilot": "Copilot",
         "toggle-account": "Account",
         "toggle-community": "Community",
-        "toggle-settings": "Settings"
+        "toggle-settings": "Settings",
+        "copilot-new-chat": "New Copilot chat",
+        "copilot-toggle-controls": "Toggle chat settings",
+        "copilot-toggle-connectors": "Toggle connectors",
+        "copilot-toggle-widgets": "Toggle widgets",
+        "copilot-toggle-web": "Toggle web search",
+        "copilot-toggle-trading": "Toggle trading",
+        "copilot-toggle-crt": "Toggle CRT mode",
+        "copilot-reasoning-fast": "Reasoning: fast",
+        "copilot-reasoning-balanced": "Reasoning: balanced",
+        "copilot-reasoning-deep": "Reasoning: deep",
+        "copilot-cycle-temperature": "Cycle temperature"
       },
       "fixed": {
         "toggle-fullscreen": "Full screen",

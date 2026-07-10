@@ -5,7 +5,7 @@ export interface ShortcutDef {
   defaultCombo: string
 }
 
-export const SHORTCUT_GROUPS = ['General', 'Widgets', 'Screens', 'Panels'] as const
+export const SHORTCUT_GROUPS = ['General', 'Widgets', 'Screens', 'Panels', 'Copilot'] as const
 
 export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'undo', label: 'Undo', group: 'General', defaultCombo: 'meta_z' },
@@ -36,6 +36,18 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
   { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
+
+  { id: 'copilot-new-chat', label: 'New Copilot chat', group: 'Copilot', defaultCombo: 'meta_shift_n' },
+  { id: 'copilot-toggle-controls', label: 'Toggle chat settings', group: 'Copilot', defaultCombo: 'meta_alt_s' },
+  { id: 'copilot-toggle-connectors', label: 'Toggle connectors', group: 'Copilot', defaultCombo: 'meta_alt_1' },
+  { id: 'copilot-toggle-widgets', label: 'Toggle widgets', group: 'Copilot', defaultCombo: 'meta_alt_2' },
+  { id: 'copilot-toggle-web', label: 'Toggle web search', group: 'Copilot', defaultCombo: 'meta_alt_3' },
+  { id: 'copilot-toggle-trading', label: 'Toggle trading', group: 'Copilot', defaultCombo: 'meta_alt_4' },
+  { id: 'copilot-toggle-crt', label: 'Toggle CRT mode', group: 'Copilot', defaultCombo: 'meta_alt_5' },
+  { id: 'copilot-reasoning-fast', label: 'Reasoning: fast', group: 'Copilot', defaultCombo: 'meta_alt_f' },
+  { id: 'copilot-reasoning-balanced', label: 'Reasoning: balanced', group: 'Copilot', defaultCombo: 'meta_alt_b' },
+  { id: 'copilot-reasoning-deep', label: 'Reasoning: deep', group: 'Copilot', defaultCombo: 'meta_alt_d' },
+  { id: 'copilot-cycle-temperature', label: 'Cycle temperature', group: 'Copilot', defaultCombo: 'meta_alt_t' },
 ]
 
 // `key` is a stable i18n lookup id (settings.shortcuts.fixed.<key>); `label` is
