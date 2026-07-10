@@ -65,6 +65,31 @@ const stubs = {
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
 }
 
+function panelTab(wrapper: Awaited<ReturnType<typeof mount>>, label: string) {
+  const byLabel = wrapper.findAll(`button[aria-label="${label}"]`).filter(
+    b => !b.element.closest('[aria-hidden="true"]')
+  )
+  if (byLabel.length > 0) return byLabel[0]!
+
+  const byText = wrapper.findAll('button').filter(
+    b => !b.element.closest('[aria-hidden="true"]') && new RegExp(`^\\s*${label}\\s*$`, 'i').test(b.text())
+  )
+  if (byText.length > 0) return byText[0]!
+
+  throw new Error(`tab button "${label}" not found`)
+}
+
+async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'prompt' | 'code' | 'logs' | 'links') {
+  const tabs = wrapper.findComponent({ name: 'UiSegmentedControl' })
+  if (tabs.exists()) {
+    await tabs.vm.$emit('update:modelValue', value)
+    await wrapper.vm.$nextTick()
+    return
+  }
+  const label = value.charAt(0).toUpperCase() + value.slice(1)
+  await panelTab(wrapper, label).trigger('click')
+}
+
 beforeEach(() => {
   record.value = null
   activeVersion.value = null
@@ -100,9 +125,7 @@ describe('WidgetPromptPanel', () => {
   it('switching to the Code tab swaps the chat body for the Code tab', async () => {
     const wrapper = await mount()
     expect(wrapper.find('.chat-stub').exists()).toBe(true)
-    const codeBtn = wrapper.findAll('button').find((b) => /^\s*code\s*$/i.test(b.text()))
-    expect(codeBtn).toBeTruthy()
-    await codeBtn!.trigger('click')
+    await selectTab(wrapper, 'code')
     // Chat is gone once the Code tab is active.
     expect(wrapper.find('.chat-stub').exists()).toBe(false)
   })
@@ -111,9 +134,7 @@ describe('WidgetPromptPanel', () => {
     // Logs (like Links) only appears once the widget has generated code.
     activeVersion.value = { id: 'v1', prompt: 'p', code: 'export function render(){}', createdAt: 0 }
     const wrapper = await mount()
-    const logsBtn = wrapper.findAll('button').find((b) => /^\s*logs\s*$/i.test(b.text()))
-    expect(logsBtn).toBeTruthy()
-    await logsBtn!.trigger('click')
+    await selectTab(wrapper, 'logs')
 
     const clear = wrapper.find('.log-clear')
     expect(clear.exists()).toBe(true)

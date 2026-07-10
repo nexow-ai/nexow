@@ -27,10 +27,35 @@ const tooltipStub = defineComponent({
   }
 })
 
+const slotPassthrough = defineComponent({
+  name: 'SlotPassthrough',
+  inheritAttrs: false,
+  setup(_props, { slots, attrs }) {
+    return () => h('span', attrs, slots.default?.())
+  }
+})
+
+const linkStub = defineComponent({
+  name: 'ULink',
+  inheritAttrs: false,
+  props: {
+    to: { type: [String, Object], default: undefined },
+    href: { type: String, default: undefined },
+    custom: { type: Boolean, default: false }
+  },
+  setup(_props, { slots, attrs }) {
+    return () => h('a', attrs, slots.default?.())
+  }
+})
+
 config.global.stubs = {
   ...(config.global.stubs as Record<string, unknown>),
   UTooltip: tooltipStub,
-  Tooltip: tooltipStub
+  Tooltip: tooltipStub,
+  UIcon: slotPassthrough,
+  UKbd: slotPassthrough,
+  ULink: linkStub,
+  Link: linkStub
 }
 
 // Give each test a clean IndexedDB so persisted widgets/library/connectors from

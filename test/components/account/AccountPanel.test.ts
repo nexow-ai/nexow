@@ -42,7 +42,7 @@ describe('AccountPanel', () => {
     const wrapper = await openPanel()
     expect(tabButton(wrapper, 'Security').exists()).toBe(true)
     await tabButton(wrapper, 'Security').trigger('click')
-    expect(wrapper.text()).toContain('Sign in to manage your account.')
+    expect(wrapper.text()).toContain('Unlock the full Nexow')
   })
 
   it('the close button collapses the panel', async () => {
