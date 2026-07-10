@@ -24,7 +24,7 @@ import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiK
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, zeroUsage } from '~/codegen/usage'
-import { InsufficientCreditsError } from '~/codegen/credits'
+import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
@@ -89,6 +89,7 @@ export function useCopilot() {
   const { t } = useI18n()
   const { copilotOpen, copilotTab } = useCopilotPanel()
   const { apiKey, hasKey, mode, whenHydrated } = useApiKey()
+  const auth = useAuth()
   const credits = useCredits()
   const capture = useWidgetCapture()
   const dashboards = useDashboards()
@@ -398,6 +399,16 @@ export function useCopilot() {
     if (m) m.status = s
   }
 
+  function authGateMessage(): CopilotMessage {
+    return {
+      id: copilotUid(),
+      role: 'assistant',
+      events: [{ id: copilotUid(), type: 'auth_gate' }],
+      status: 'error',
+      createdAt: Date.now()
+    }
+  }
+
   /** Submit the composer: text + any staged attachments, then run the agent loop. */
   async function send(text: string) {
     const body = text.trim()
@@ -411,11 +422,12 @@ export function useCopilot() {
     ]
     const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now() }
 
-    // Private/BYOK mode needs the user's own key; platform mode spends credits and
-    // needs no key (the operator's key lives server-side).
-    if (mode.value === 'private' && !hasKey.value) {
-      const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [{ id: copilotUid(), type: 'error', message: t('copilot.needKeyInline') }], status: 'error', createdAt: Date.now() }
-      messages.value = [...messages.value, userMsg, assistantMsg]
+    // Platform mode needs a session; private/BYOK mode needs the user's key.
+    const needsAuthGate =
+      (mode.value === 'platform' && !auth.isAuthenticated.value)
+      || (mode.value === 'private' && !hasKey.value)
+    if (needsAuthGate) {
+      messages.value = [...messages.value, userMsg, authGateMessage()]
       status.value = 'error'
       clearPending()
       return
@@ -478,6 +490,10 @@ export function useCopilot() {
       } else if (err instanceof InsufficientCreditsError) {
         // Platform mode, out of credits: point to the top-up / upgrade path.
         messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.needCreditsInline') })
+        setAssistantStatus(assistantMsg.id, 'error')
+        status.value = 'error'
+      } else if (err instanceof AuthRequiredError) {
+        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'auth_gate' })
         setAssistantStatus(assistantMsg.id, 'error')
         status.value = 'error'
       } else {

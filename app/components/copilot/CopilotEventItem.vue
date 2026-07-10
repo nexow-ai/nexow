@@ -20,12 +20,14 @@ const nodeIcon = computed(() => {
     case 'tool': return copilotKindIcon(props.event.kind)
     case 'search': return 'i-lucide-globe'
     case 'refusal': return 'i-lucide-shield-alert'
+    case 'auth_gate': return 'i-lucide-key-round'
     case 'error': return 'i-lucide-triangle-alert'
     default: return 'i-lucide-dot'
   }
 })
 
 const nodeColor = computed(() => {
+  if (props.event.type === 'auth_gate') return 'text-muted'
   if (props.event.type === 'error') return 'text-error'
   if (props.event.type === 'refusal') return 'text-warning'
   if (props.event.type === 'thinking') return 'text-muted'
@@ -114,6 +116,9 @@ const reasoningOpen = ref(true)
       <div v-else-if="event.type === 'refusal'" class="rounded-md border border-warning/40 bg-warning/5 px-2 py-1.5 text-xs text-warning">
         {{ event.text || t('copilot.refused') }}
       </div>
+
+      <!-- Sign in / add API key -->
+      <WidgetsAiGateBanner v-else-if="event.type === 'auth_gate'" class="w-full" />
 
       <!-- Error -->
       <div v-else-if="event.type === 'error'" class="rounded-md border border-error/40 bg-error/5 px-2 py-1.5 text-xs text-error">

@@ -9,10 +9,10 @@
 // carries the authoritative final message that `finalMessage()` resolves.
 //
 // DOM-free apart from fetch/ReadableStream (both standard), so it stays unit-testable
-// with a fake fetch. A 402 becomes the typed InsufficientCreditsError the UI catches to
-// surface the top-up prompt (same contract the codegen platform transport uses).
+// with a fake fetch. A 402 → InsufficientCreditsError; a 401 → AuthRequiredError
+// (same contracts as the codegen platform transport).
 
-import { InsufficientCreditsError } from '~/codegen/credits'
+import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
 import type { AnthropicLike } from './copilotAgentLoop'
 
 const ENDPOINT = '/api/copilot/stream'
@@ -41,6 +41,9 @@ export function createPlatformAnthropic(): AnthropicLike {
             const payload = await res.json().catch(() => ({}) as Record<string, unknown>)
             const data = payload as { data?: { balance?: number }; balance?: number }
             throw new InsufficientCreditsError(Number(data?.data?.balance ?? data?.balance ?? 0))
+          }
+          if (res.status === 401) {
+            throw new AuthRequiredError()
           }
           if (!res.ok || !res.body) {
             const text = await res.text().catch(() => '')

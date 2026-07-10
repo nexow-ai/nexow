@@ -68,6 +68,7 @@ export type CopilotEvent =
       startedAt: number
     }
   | { id: string, type: 'refusal', text?: string }
+  | { id: string, type: 'auth_gate' }
   | { id: string, type: 'error', message: string }
 
 export interface CopilotMessage {

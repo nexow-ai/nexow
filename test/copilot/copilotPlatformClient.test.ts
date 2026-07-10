@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
-import { InsufficientCreditsError } from '~/codegen/credits'
+import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
 
 /** Serialize a list of frames as the NDJSON the server route emits. */
 function ndjson(frames: unknown[]): string {
@@ -51,6 +51,12 @@ describe('createPlatformAnthropic', () => {
     try { await drain(stream) } catch (e) { caught = e }
     expect(caught).toBeInstanceOf(InsufficientCreditsError)
     expect((caught as InsufficientCreditsError).balance).toBe(7)
+  })
+
+  it('throws AuthRequiredError on a 401', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"statusCode":401}', { status: 401 })))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    await expect(drain(stream)).rejects.toBeInstanceOf(AuthRequiredError)
   })
 
   it('surfaces the server error body on a non-ok response', async () => {
