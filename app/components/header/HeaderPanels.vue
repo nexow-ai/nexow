@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
           size="sm"
           square
           :aria-label="$t('header.panels')"
-          :class="popoverOpen || anyOpen ? 'bg-elevated' : ''"
+          :class="popoverOpen || anyOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
         />
         <span
           v-if="anyOpen"
@@ -217,8 +217,8 @@ onBeforeUnmount(() => {
             type="button"
             class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="p.isOpen()
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated'"
+              ? 'border border-primary/50 bg-elevated text-highlighted'
+              : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
             <div class="relative shrink-0">
@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
               size="sm"
               square
               :aria-label="p.label"
-              :class="p.isOpen() || accountSwitchOpen ? 'bg-elevated' : ''"
+              :class="p.isOpen() || accountSwitchOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
               @click="p.toggle()"
             />
             <span
@@ -285,7 +285,7 @@ onBeforeUnmount(() => {
               size="sm"
               square
               :aria-label="p.label"
-              :class="p.isOpen() ? 'bg-elevated' : ''"
+              :class="p.isOpen() ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
               @click="p.toggle()"
             />
             <span
@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
         square
         class="opacity-40"
         :aria-label="$t('header.panelButtons.empty')"
-        :class="popoverOpen ? 'bg-elevated' : ''"
+        :class="popoverOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
       />
 
       <template #content>
@@ -320,8 +320,8 @@ onBeforeUnmount(() => {
             type="button"
             class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="p.isOpen()
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated'"
+              ? 'border border-primary/50 bg-elevated text-highlighted'
+              : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
             <div class="relative shrink-0">

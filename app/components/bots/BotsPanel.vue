@@ -279,7 +279,6 @@ function fmtPayload(payload: Record<string, unknown>): string {
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      botsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: botsOpen ? widthFor('bots') + 'px' : '0px' }"

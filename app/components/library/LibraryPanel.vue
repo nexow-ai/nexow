@@ -35,7 +35,6 @@ watch(libraryOpen, (v) => {
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      libraryOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: libraryOpen ? widthFor('library') + 'px' : '0px' }"

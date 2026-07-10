@@ -63,7 +63,6 @@ const tabItems = computed(() => [
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      accountOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: accountOpen ? widthFor('account') + 'px' : '0px' }"

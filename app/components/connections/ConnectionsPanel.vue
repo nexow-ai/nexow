@@ -25,7 +25,6 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      connectionsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
