@@ -19,6 +19,8 @@ const {
 } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
+const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
 
 function initial(name: string): string {
@@ -27,6 +29,18 @@ function initial(name: string): string {
 
 function letter(ws: Workspace): string {
   return ws.icon || initial(ws.name)
+}
+
+/** Rail letter / tooltip while editing reflect the in-progress draft. */
+function displayLetter(ws: Workspace): string {
+  if (editingId.value !== ws.id) return letter(ws)
+  return editIcon.value || initial(editName.value)
+}
+
+function displayName(ws: Workspace): string {
+  if (editingId.value !== ws.id) return ws.name
+  const draft = editName.value.trim()
+  return draft || ws.name
 }
 
 function widgetCount(ws: Workspace): number {
@@ -246,7 +260,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   if (!ws) return []
   return [
     [
-      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => openEditor(ws) },
+      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },
       {
         label: t('workspaces.remove'),
         icon: 'i-lucide-trash-2',
@@ -276,13 +290,24 @@ const {
 } = useScopedOverlayContextMenu('workspace-rail')
 
 const railMenuItems = computed<ContextMenuItem[][]>(() => [
-  [{
-    label: t('header.autohideWorkspace'),
-    icon: 'i-lucide-panel-left-dashed',
-    type: 'checkbox' as const,
-    checked: railAutoHide.value,
-    onSelect: () => toggleAutoHide()
-  }]
+  [
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: [...FULLSCREEN_KBDS],
+      onSelect: () => { void toggleFullscreen() }
+    }
+  ]
 ])
 
 function onRailContextMenu(e: MouseEvent) {
@@ -351,7 +376,7 @@ const railVisible = computed(
         @update:open="(v: boolean) => { if (!v) cancelEdit() }"
       >
         <template #anchor>
-          <UTooltip :text="ws.name" :content="{ side: 'right' }" :disabled="editingId === ws.id">
+          <UTooltip :text="displayName(ws)" :content="{ side: 'right' }" :disabled="editingId === ws.id">
             <button
               type="button"
               draggable="true"
@@ -362,15 +387,16 @@ const railVisible = computed(
                   : 'border-transparent text-muted hover:bg-elevated hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : ''
               ]"
-              :aria-label="ws.name"
+              :aria-label="displayName(ws)"
               @click="setActiveWorkspace(ws.id)"
+              @dblclick.stop="openEditor(ws)"
               @contextmenu.prevent.stop="onContextMenu($event, ws)"
               @dragstart="onDragStart(ws.id, $event)"
               @dragenter.prevent="onDragEnter(ws.id)"
               @dragover.prevent
               @dragend="onDragEnd"
             >
-              {{ letter(ws) }}
+              {{ displayLetter(ws) }}
             </button>
           </UTooltip>
         </template>

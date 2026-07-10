@@ -19,7 +19,7 @@ import type { AuthStep } from '~/composables/account/useAuthModal'
 const { t } = useI18n()
 const { open, step, presetEmail, closeAuth } = useAuthModal()
 const auth = useAuth()
-const { markUsed: markLastOAuth } = useLastOAuthProvider()
+const { lastUsed: lastUsedAuth, markUsed: markLastAuth } = useLastOAuthProvider()
 
 const email = ref('')
 const username = ref('')
@@ -105,6 +105,7 @@ async function onContinue() {
     error.value = t('account.auth.emailInvalid')
     return
   }
+  markLastAuth('email')
   busy.value = true
   error.value = null
   try {
@@ -222,7 +223,7 @@ async function onOAuth(provider: OAuthProviderId) {
   busy.value = true
   oauthBusy.value = provider
   error.value = null
-  markLastOAuth(provider)
+  markLastAuth(provider)
   const { error: err } = await auth.signInWithOAuth(provider)
   // On success the browser navigates away; only reachable on error.
   busy.value = false
@@ -375,7 +376,13 @@ onBeforeUnmount(() => {
               <!-- Email step -->
               <template v-if="step === 'email'">
                 <UFormField :label="$t('account.auth.emailLabel')" name="email">
-                  <div class="flex items-center gap-2">
+                  <div class="relative flex items-center gap-2">
+                    <span
+                      v-if="lastUsedAuth === 'email'"
+                      class="pointer-events-none absolute -top-2.5 left-2 z-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium leading-none text-primary"
+                    >
+                      {{ $t('account.auth.lastUsed') }}
+                    </span>
                     <UInput
                       v-model="email"
                       type="email"

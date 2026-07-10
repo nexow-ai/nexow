@@ -33,6 +33,8 @@ function resetPanelOpenState() {
 describe('usePanelBehavior overlay auto-force', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
+    sessionStorage.clear()
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,
       writable: true,
@@ -43,9 +45,9 @@ describe('usePanelBehavior overlay auto-force', () => {
   it('forces overlay when several panels open would cramp the header in push mode', async () => {
     localStorage.setItem('nexow-panels-switcher', 'false')
     localStorage.setItem('nexow-panels-overlay', 'false')
-    localStorage.setItem('nexow-connectors-open', 'true')
-    localStorage.setItem('nexow-library-open', 'true')
-    localStorage.setItem('nexow-bots-open', 'true')
+    sessionStorage.setItem('nexow-connectors-open', 'true')
+    sessionStorage.setItem('nexow-library-open', 'true')
+    sessionStorage.setItem('nexow-bots-open', 'true')
 
     const Probe = defineComponent({
       setup() {
@@ -64,9 +66,9 @@ describe('usePanelBehavior overlay auto-force', () => {
   it('releases forced overlay once enough panels close', async () => {
     localStorage.setItem('nexow-panels-switcher', 'false')
     localStorage.setItem('nexow-panels-overlay', 'false')
-    localStorage.setItem('nexow-connectors-open', 'true')
-    localStorage.setItem('nexow-library-open', 'true')
-    localStorage.setItem('nexow-bots-open', 'true')
+    sessionStorage.setItem('nexow-connectors-open', 'true')
+    sessionStorage.setItem('nexow-library-open', 'true')
+    sessionStorage.setItem('nexow-bots-open', 'true')
 
     const Probe = defineComponent({
       setup() {
@@ -96,9 +98,9 @@ describe('usePanelBehavior overlay auto-force', () => {
   it('does not lock overlay when the user already enabled it', async () => {
     localStorage.setItem('nexow-panels-switcher', 'false')
     localStorage.setItem('nexow-panels-overlay', 'true')
-    localStorage.setItem('nexow-connectors-open', 'true')
-    localStorage.setItem('nexow-library-open', 'true')
-    localStorage.setItem('nexow-bots-open', 'true')
+    sessionStorage.setItem('nexow-connectors-open', 'true')
+    sessionStorage.setItem('nexow-library-open', 'true')
+    sessionStorage.setItem('nexow-bots-open', 'true')
 
     const Probe = defineComponent({
       setup() {
@@ -119,6 +121,8 @@ describe('usePanelBehavior overlay auto-force', () => {
 describe('usePanelBehavior panel overflow', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
+    sessionStorage.clear()
     resetPanelOpenState()
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,

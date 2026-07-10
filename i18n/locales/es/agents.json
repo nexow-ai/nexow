@@ -55,6 +55,38 @@
     },
     "trigger": {
       "manual": "Manual"
+    },
+    "tabs": {
+      "build": "Construir",
+      "test": "Probar"
+    },
+    "appearance": {
+      "label": "Apariencia",
+      "accent": "Color de acento",
+      "icon": "Icono"
+    },
+    "instructions": {
+      "label": "Instrucciones",
+      "placeholder": "Describe qué hace este agente, cómo debe comportarse y sus objetivos…"
+    },
+    "run": {
+      "clear": "Limpiar",
+      "send": "Enviar",
+      "stop": "Detener",
+      "placeholder": "Mensaje para {name}…",
+      "emptyBody": "Chatea con {name} para probar cómo se comporta con su arnés actual. Se ejecuta con tu propia clave, en tu navegador.",
+      "example1": "Preséntate y di qué puedes hacer.",
+      "example2": "Explícame cómo abordarías una tarea.",
+      "example3": "¿Cuáles son tus limitaciones actuales?",
+      "needKeyTitle": "Añade tu clave de Anthropic para ejecutar",
+      "needKeyBody": "Probar un agente se ejecuta directamente en tu navegador con tu propia clave: nunca pasa por un servidor.",
+      "needKeyCta": "Añadir clave API",
+      "needKeyInline": "No hay clave de API de Anthropic configurada. Añade tu propia clave en Ajustes → General para ejecutar agentes: se queda en tu navegador.",
+      "needCreditsInline": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir ejecutando agentes, o cambia a tu propia clave de Anthropic en Ajustes → General.",
+      "stopped": "Detenido.",
+      "empty": "(sin respuesta)",
+      "refused": "El sistema de seguridad del modelo rechazó esta petición. Prueba a reformularla.",
+      "error": "La ejecución falló: {msg}"
     }
   }
 }

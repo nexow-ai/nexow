@@ -2,7 +2,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
-import { DEFAULT_PX, computeFlowLayout, type FlowItem } from '~/utils/dashboard/layout'
+import { DEFAULT_PX, computeFlowLayout, contentExtents, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
@@ -29,6 +29,8 @@ const {
   endResize,
   setCanvasSize,
   toggleLock,
+  toggleAllowXScroll,
+  toggleAllowYScroll,
   toggleWidgetLock,
   toggleWidgetHeader,
   clearWidgets,
@@ -45,6 +47,10 @@ const linkPick = useLinkPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
 const { kbdsFor } = useShortcutConfig()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
+const { autoHide, toggleAutoHide } = useHeaderChrome()
+const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { show: showReportBugModal } = useReportBugModal()
 
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
 // INSIDE their GroupBox (so they're excluded from the flat loop below).
@@ -95,11 +101,20 @@ const picking = computed(() => linkPicking.value || selection.selecting.value)
 const linkDragging = computed(() => linkPick.dragging.value)
 
 // The canvas point as fractions (0..1), or null when unmeasured / off-canvas.
-function pointFrac(clientX: number, clientY: number): { fx: number; fy: number } | null {
+function canvasPoint(clientX: number, clientY: number): { x: number; y: number } | null {
   const el = canvasEl.value
-  if (!el || !size.value.w || !size.value.h) return null
+  if (!el) return null
   const rect = el.getBoundingClientRect()
-  return { fx: (clientX - rect.left) / size.value.w, fy: (clientY - rect.top) / size.value.h }
+  return {
+    x: clientX - rect.left + el.scrollLeft,
+    y: clientY - rect.top + el.scrollTop
+  }
+}
+
+function pointFrac(clientX: number, clientY: number): { fx: number; fy: number } | null {
+  const pt = canvasPoint(clientX, clientY)
+  if (!pt || !size.value.w || !size.value.h) return null
+  return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
 }
 
 // Free widget under the pointer (members live inside groups, not on the canvas,
@@ -223,9 +238,38 @@ const flow = computed(() => {
 })
 const reflowRects = computed(() => flow.value.rects)
 
+const allowXScroll = computed(() => !!props.dashboard.allowXScroll)
+const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
+
+const contentSize = computed(() =>
+  contentExtents(topLevelItems.value, size.value, {
+    allowX: allowXScroll.value,
+    allowY: allowYScroll.value
+  })
+)
+
+const canvasOverflowClass = computed(() => {
+  if (reflow.value) return 'overflow-y-auto overflow-x-hidden'
+  if (allowXScroll.value && allowYScroll.value) return 'overflow-auto'
+  if (allowXScroll.value) return 'overflow-x-auto overflow-y-hidden'
+  if (allowYScroll.value) return 'overflow-y-auto overflow-x-hidden'
+  return 'overflow-hidden'
+})
+
+const scrollContentStyle = computed(() => {
+  if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
+  const cs = contentSize.value
+  return {
+    width: allowXScroll.value ? `${cs.w}px` : undefined,
+    height: allowYScroll.value ? `${cs.h}px` : undefined,
+    minWidth: '100%',
+    minHeight: '100%'
+  }
+})
+
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
 // instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
-provideCanvasContext({ size, topLevelItems, reflow, reflowRects })
+provideCanvasContext({ size, contentSize, allowXScroll, allowYScroll, topLevelItems, reflow, reflowRects })
 
 function measure() {
   const el = canvasEl.value
@@ -271,9 +315,10 @@ function paintDropPreview() {
   const host = canvasEl.value
   const at = pendingDrop
   if (!el || !host || !at) return
-  const rect = host.getBoundingClientRect()
-  const x = Math.max(0, Math.min(at.x - rect.left - DEFAULT_PX.w / 2, rect.width - DEFAULT_PX.w))
-  const y = Math.max(0, Math.min(at.y - rect.top - DEFAULT_PX.h / 2, rect.height - DEFAULT_PX.h))
+  const pt = canvasPoint(at.x, at.y)
+  if (!pt) return
+  const x = Math.max(0, Math.min(pt.x - DEFAULT_PX.w / 2, contentSize.value.w - DEFAULT_PX.w))
+  const y = Math.max(0, Math.min(pt.y - DEFAULT_PX.h / 2, contentSize.value.h - DEFAULT_PX.h))
   el.style.transform = `translate(${x}px, ${y}px)`
 }
 
@@ -306,8 +351,9 @@ function onDrop(e: DragEvent) {
   const payload = readDrop(e)
   const el = canvasEl.value
   if (!payload || !el) return
-  const rect = el.getBoundingClientRect()
-  const at = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  const pt = canvasPoint(e.clientX, e.clientY)
+  if (!pt) return
+  const at = { x: pt.x, y: pt.y }
   if (payload.kind === 'library') {
     const entry = library.value.find((x) => x.id === payload.id)
     if (entry) void deployFromLibrary(entry, at)
@@ -334,6 +380,55 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     }
   ],
   [
+    {
+      label: t('widget.allowXScroll'),
+      icon: 'i-lucide-unfold-horizontal',
+      type: 'checkbox' as const,
+      checked: allowXScroll.value,
+      disabled: reflow.value,
+      onSelect: () => toggleAllowXScroll(props.dashboard.id)
+    },
+    {
+      label: t('widget.allowYScroll'),
+      icon: 'i-lucide-unfold-vertical',
+      type: 'checkbox' as const,
+      checked: allowYScroll.value,
+      disabled: reflow.value,
+      onSelect: () => toggleAllowYScroll(props.dashboard.id)
+    }
+  ],
+  [
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: [...FULLSCREEN_KBDS],
+      onSelect: () => { void toggleFullscreen() }
+    },
+    {
+      label: t('header.autohideHeader'),
+      icon: 'i-lucide-panel-top-dashed',
+      type: 'checkbox' as const,
+      checked: autoHide.value,
+      kbds: kbdsFor('toggle-header-autohide'),
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
+      onSelect: () => toggleRailAutoHide()
+    }
+  ],
+  [
+    {
+      label: t('common.reportBug'),
+      icon: 'i-lucide-bug',
+      onSelect: () => showReportBugModal()
+    },
     {
       label: t('widget.cleanDashboard'),
       icon: 'i-lucide-trash-2',
@@ -369,14 +464,20 @@ function confirmClear() {
 <template>
   <div
     ref="canvasEl"
+    data-nexow-dashboard-canvas
+    :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
-    :class="reflow ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'"
-    @pointerdown.self="onCanvasPointerDown"
-    @contextmenu.self.prevent="onCanvasContextMenu"
+    :class="canvasOverflowClass"
     @dragenter.prevent
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
+    <div
+      class="relative"
+      :style="scrollContentStyle"
+      @pointerdown.self="onCanvasPointerDown"
+      @contextmenu.self.prevent="onCanvasContextMenu"
+    >
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content. -->
       <div
@@ -472,12 +573,14 @@ function confirmClear() {
         />
       </div>
     </div>
+  </div>
 
   <UiContextMenu
     :open="canvasMenuOpen"
     :x="canvasMenuX"
     :y="canvasMenuY"
     :items="menuItems"
+    :show-report-bug="false"
     @close="closeCanvasMenu"
   />
 

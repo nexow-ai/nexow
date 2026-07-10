@@ -12,7 +12,7 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community')
     // The four social tabs (icon-only buttons carry their label as aria-label).
-    for (const label of ['Discover', 'Following', 'People', 'Marketplace']) {
+    for (const label of ['Discover', 'Contacts', 'People', 'Marketplace']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
   })

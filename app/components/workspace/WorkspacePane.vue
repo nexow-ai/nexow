@@ -10,9 +10,14 @@ const props = withDefaults(defineProps<{ workspace: Workspace; active?: boolean 
 // panes render placeholders instead of live iframes (SCALABILITY_FINDINGS #13).
 provideWidgetsActive(computed(() => props.active))
 
+// Active screen is per-WINDOW (sessionStorage), not a field on the shared workspace —
+// so each monitor's window shows its own screen within the same workspace content.
+const { activeScreenIdFor } = useDashboards()
+const activeScreenId = computed(() => activeScreenIdFor(props.workspace.id))
+
 const count = computed(() => props.workspace.dashboards.length)
 const activeIndex = computed(() =>
-  Math.max(0, props.workspace.dashboards.findIndex((d) => d.id === props.workspace.activeDashboardId))
+  Math.max(0, props.workspace.dashboards.findIndex((d) => d.id === activeScreenId.value))
 )
 </script>
 
@@ -32,7 +37,7 @@ const activeIndex = computed(() =>
     >
       <!-- `active` marks the visible screen; the canvas ANDs it with the pane's
            provided workspace-active flag to gate its widgets' live runtimes. -->
-      <DashboardCanvas :dashboard="d" :active="d.id === workspace.activeDashboardId" />
+      <DashboardCanvas :dashboard="d" :active="d.id === activeScreenId" />
     </section>
   </div>
 </template>

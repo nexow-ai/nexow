@@ -1,8 +1,8 @@
--- Marketplace tab: the Community feed can now be filtered to a post kind, so the
--- Marketplace shows only widget/artifact posts. Adds an optional p_kind arg to
--- community_feed (null = all kinds, unchanged behaviour for Discover/Following).
+-- Community widget posts: feed consumers get a sanitized artifact (active version
+-- code only, no prompts or version history) for live preview; full history is
+-- fetched on demand when a user imports the widget to their library.
 
-drop function if exists public.community_feed(text, timestamptz, integer);
+drop function if exists public.community_feed(text, timestamptz, integer, text);
 
 create function public.community_feed(
   p_mode   text default 'discover',
@@ -35,7 +35,33 @@ as $$
     p.profile_id,
     p.body,
     p.kind,
-    p.artifact,
+    case
+      when p.kind = 'widget' and p.artifact is not null then (
+        select jsonb_build_object(
+          'kind', 'widget',
+          'title', p.artifact->>'title',
+          'activeVersionId', p.artifact->>'activeVersionId',
+          'versionCount', jsonb_array_length(coalesce(p.artifact->'versions', '[]'::jsonb)),
+          'versions', coalesce(
+            (
+              select jsonb_build_array(
+                jsonb_build_object(
+                  'id', av->>'id',
+                  'code', av->>'code',
+                  'createdAt', (av->>'createdAt')::bigint,
+                  'prompt', ''
+                )
+              )
+              from jsonb_array_elements(p.artifact->'versions') av
+              where av->>'id' = p.artifact->>'activeVersionId'
+              limit 1
+            ),
+            '[]'::jsonb
+          )
+        )
+      )
+      else p.artifact
+    end as artifact,
     p.created_at,
     p.updated_at,
     p.like_count,
@@ -75,3 +101,18 @@ as $$
 $$;
 
 grant execute on function public.community_feed(text, timestamptz, integer, text) to anon, authenticated;
+
+-- Full artifact for "Add to library" — includes version history and prompts.
+create or replace function public.community_widget_import(p_post_id uuid)
+returns jsonb
+language sql
+stable
+as $$
+  select p.artifact
+  from public.profile_posts p
+  where p.id = p_post_id
+    and p.kind = 'widget'
+    and p.artifact is not null;
+$$;
+
+grant execute on function public.community_widget_import(uuid) to anon, authenticated;

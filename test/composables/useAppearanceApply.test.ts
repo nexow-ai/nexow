@@ -54,4 +54,18 @@ describe('useAppearance apply layer lifecycle', () => {
     await nextTick()
     expect(styleEl()).toBeNull()
   })
+
+  it('toggles nexow-gradient-accent on <html> when a gradient accent is selected', async () => {
+    await mountSuspended(Harness)
+    api.prefs.value.themes.light.accent = { type: 'gradient', name: 'aurora' }
+    await nextTick()
+    expect(document.documentElement.classList.contains('nexow-gradient-accent')).toBe(true)
+    expect(document.documentElement.dataset.nexowGradient).toBe('aurora')
+    expect(styleEl()!.textContent).toContain('--nexow-accent-gradient')
+
+    api.prefs.value.themes.light.accent = { type: 'palette', name: 'blue' }
+    await nextTick()
+    expect(document.documentElement.classList.contains('nexow-gradient-accent')).toBe(false)
+    expect(document.documentElement.dataset.nexowGradient).toBeUndefined()
+  })
 })

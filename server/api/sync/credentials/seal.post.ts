@@ -13,6 +13,7 @@
 // the superseded rows after its snapshot push commits (RLS-scoped delete).
 
 import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../../utils/authUserId'
 import { serviceRoleClient } from '../../../utils/supabaseService'
 import { cloudSecretsConfigured, encryptSecret } from '../../../utils/secretBox'
 
@@ -23,6 +24,7 @@ interface SealBody {
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to sync credentials' })
+  const userId = authUserId(user)
 
   if (!cloudSecretsConfigured()) {
     throw createError({ statusCode: 503, statusMessage: 'Credential sync is not available on this deployment' })
@@ -38,7 +40,7 @@ export default defineEventHandler(async (event) => {
   const supabase = serviceRoleClient()
   const { data, error } = await supabase
     .from('sync_credentials')
-    .insert({ user_id: user.id, ciphertext, iv })
+    .insert({ user_id: userId, ciphertext, iv })
     .select('id')
     .single()
   if (error || !data) throw createError({ statusCode: 500, statusMessage: 'Could not store synced credentials' })

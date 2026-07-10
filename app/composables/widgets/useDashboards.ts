@@ -7,9 +7,11 @@ import {
 import {
   BORDER_MERGE_PX,
   cascadeResizeEdge,
+  contentExtents,
   dropGeometry,
   fillGaps,
   nextSlotGeometry,
+  resizeScreenBounds,
   tileMembers,
   type FracGeom,
   type PxRect
@@ -18,6 +20,9 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
+import { notifyLocalChange } from '~/utils/persistence/crossTab'
+import { realtimeSyncEnabled } from '~/sync/realtimePref'
+import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 
@@ -86,6 +91,10 @@ export interface Dashboard {
   groups?: Group[]
   // When locked, the dashboard is read-only: no drag, resize, add or remove.
   locked?: boolean
+  // When set, the canvas can grow (and scroll) past the viewport on that axis so
+  // widgets can be placed beyond the initial screen bounds. Stored per screen.
+  allowXScroll?: boolean
+  allowYScroll?: boolean
 }
 
 /**
@@ -112,6 +121,8 @@ const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
 let persistenceBound = false
+// Same, for the per-window view (sessionStorage) watcher.
+let viewPersistBound = false
 // Trailing-debounce timer for the persist write: a drag/resize mutates the whole
 // workspace tree every frame, and re-serializing + writing localStorage on each
 // one was the main source of drag jank. Collapse a burst into one write.
@@ -283,6 +294,50 @@ export function createDefaultState(): PersistedState {
 }
 
 /**
+ * Per-WINDOW navigation: which workspace this window is on, and which screen within each
+ * workspace. Lives in sessionStorage (WINDOW_VIEW_KEY) so three windows on one browser
+ * profile — one per monitor — each keep their own active view while the workspace/screen
+ * CONTENT below still syncs. `null` / a missing entry means "not chosen in this window
+ * yet" → the getters fall back to the first workspace/screen.
+ */
+export interface WindowView {
+  activeWorkspaceId: string | null
+  /** workspaceId → active screen (dashboard) id, for this window. */
+  activeScreen: Record<string, string>
+}
+
+export function loadWindowView(): WindowView {
+  if (import.meta.client) {
+    try {
+      const raw = sessionStorage.getItem(WINDOW_VIEW_KEY)
+      if (raw) {
+        const p = JSON.parse(raw) as Partial<WindowView>
+        return {
+          activeWorkspaceId: typeof p.activeWorkspaceId === 'string' ? p.activeWorkspaceId : null,
+          activeScreen: p.activeScreen && typeof p.activeScreen === 'object' ? p.activeScreen : {}
+        }
+      }
+    } catch {
+      /* fall through to a fresh view */
+    }
+  }
+  return { activeWorkspaceId: null, activeScreen: {} }
+}
+
+/**
+ * The synced/persisted projection of the workspace tree: CONTENT only. The active
+ * workspace + per-workspace active screen are per-window view state (see WindowView) and
+ * are deliberately stripped here so they neither ride the cloud-sync bundle nor drag a
+ * sibling tab to the same screen via the cross-tab `storage` adoption below.
+ */
+function contentBlob(state: PersistedState): { schemaVersion?: number; workspaces: Omit<Workspace, 'activeDashboardId'>[] } {
+  return {
+    schemaVersion: state.schemaVersion,
+    workspaces: state.workspaces.map(({ activeDashboardId: _drop, ...ws }) => ws)
+  }
+}
+
+/**
  * Ordered, version-numbered migration chain. Each case upgrades vN -> vN+1; this
  * is where future structural changes (renamed/restructured Widget/Group fields)
  * live, instead of being smuggled into normalize() — which only repairs runtime
@@ -313,6 +368,19 @@ export function normalize(state: PersistedState): PersistedState {
     state.activeWorkspaceId = state.workspaces[0]!.id
   }
   return state
+}
+
+/** Read the workspace blob from localStorage (used after importBundle on account switch). */
+export function readWorkspacesFromStorage(): PersistedState {
+  return load()
+}
+
+/** Cancel a pending debounced persist so a storage swap isn't overwritten. */
+export function cancelWorkspacesPersist(): void {
+  if (_persistTimer) {
+    clearTimeout(_persistTimer)
+    _persistTimer = null
+  }
 }
 
 function load(): PersistedState {
@@ -362,6 +430,21 @@ export function useDashboards() {
   // separate load() calls mint divergent default ids on a fresh install and
   // activeWorkspaceId points at a workspace that isn't in the list.
   const persisted = useState<PersistedState>('nexow-workspaces', () => load())
+
+  // Per-window active workspace/screen (sessionStorage), kept out of `persisted` so it
+  // never syncs and never cross-tab-adopts. Persisted once, deep, on this window only.
+  const view = useState<WindowView>(WINDOW_VIEW_KEY, loadWindowView)
+  if (import.meta.client && !viewPersistBound) {
+    viewPersistBound = true
+    watch(
+      view,
+      (v) => {
+        try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
+      },
+      { deep: true }
+    )
+  }
+
   const workspaces = computed<Workspace[]>({
     get: () => persisted.value.workspaces,
     set: (v) => {
@@ -369,9 +452,16 @@ export function useDashboards() {
     }
   })
   const activeWorkspaceId = computed<string>({
-    get: () => persisted.value.activeWorkspaceId,
+    // This window's chosen workspace, validated against the current list; a fresh window
+    // (or one whose workspace another window deleted) falls back to the first.
+    get: () => {
+      const list = persisted.value.workspaces
+      const wanted = view.value.activeWorkspaceId
+      if (wanted && list.some((w) => w.id === wanted)) return wanted
+      return list[0]!.id
+    },
     set: (v) => {
-      persisted.value.activeWorkspaceId = v
+      view.value = { ...view.value, activeWorkspaceId: v }
     }
   })
 
@@ -386,10 +476,21 @@ export function useDashboards() {
       activeWorkspace.value.dashboards = v
     }
   })
+
+  /** This window's active screen id for a given workspace, validated against its screens
+   *  (fresh/stale → first). Used by WorkspacePane to render the right screen per window. */
+  function activeScreenIdFor(workspaceId: string): string {
+    const ws = workspaces.value.find((w) => w.id === workspaceId)
+    if (!ws?.dashboards.length) return ''
+    const wanted = view.value.activeScreen[workspaceId]
+    return wanted && ws.dashboards.some((d) => d.id === wanted) ? wanted : ws.dashboards[0]!.id
+  }
+
   const activeId = computed<string>({
-    get: () => activeWorkspace.value.activeDashboardId,
+    get: () => activeScreenIdFor(activeWorkspace.value.id),
     set: (v) => {
-      activeWorkspace.value.activeDashboardId = v
+      const wsId = activeWorkspace.value.id
+      view.value = { ...view.value, activeScreen: { ...view.value.activeScreen, [wsId]: v } }
     }
   })
 
@@ -402,6 +503,9 @@ export function useDashboards() {
   // consume restoreMissingRecords to recreate records a restored layout brings back.
   // `resetUndo`/`isGesturing` are used by setActiveWorkspace + the cross-tab listener.
   const { recycleAndArchive, restoreMissingRecords } = useRecycleBin()
+  // Carry a widget's rendered preview onto its fresh copies (deploy/drag) so the
+  // new on-canvas row shows the same image without waiting for a re-capture.
+  const { copyThumbnailTo } = useWidgetThumbnails()
   const { snapshot, beginGesture, endGesture, undo, redo, canUndo, canRedo, resetUndo, isGesturing } =
     useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
 
@@ -416,7 +520,12 @@ export function useDashboards() {
         clearTimeout(_persistTimer)
         _persistTimer = null
       }
-      safeLocalSet(STORAGE_KEY, JSON.stringify(persisted.value))
+      // Persist CONTENT only — the active workspace/screen pointers are per-window
+      // (sessionStorage), so they must not reach localStorage (shared + synced).
+      safeLocalSet(STORAGE_KEY, JSON.stringify(contentBlob(persisted.value)))
+      // Other tabs adopt this via the `storage` event below; also nudge the realtime
+      // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
+      notifyLocalChange()
     }
     watch(
       persisted,
@@ -439,9 +548,16 @@ export function useDashboards() {
     // clobbered; the adopted state invalidates the local undo history.
     window.addEventListener('storage', (e) => {
       if (e.key !== STORAGE_KEY || e.newValue == null || isGesturing()) return
+      // Live cross-tab layout adoption is a Realtime-sync feature; skip while it's off
+      // (the tab still keeps its own edits, just doesn't auto-adopt another tab's).
+      if (!realtimeSyncEnabled()) return
       try {
         const incoming = normalize(JSON.parse(e.newValue))
-        if (JSON.stringify(incoming) === JSON.stringify(persisted.value)) return
+        // Compare CONTENT only: a difference in the (inert) active pointers must not force
+        // a needless adopt + undo reset. Adopting incoming content leaves this window's
+        // `view` untouched, so the sibling tab's edits arrive without yanking this window
+        // to another screen; the active-pointer getters re-validate against the new list.
+        if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
         persisted.value = incoming
         resetUndo()
       } catch {
@@ -490,6 +606,18 @@ export function useDashboards() {
     }
   }
 
+  /** Re-read layout state from storage after an account switch (no page reload). */
+  function reloadFromStorage() {
+    cancelWorkspacesPersist()
+    persisted.value = readWorkspacesFromStorage()
+    // A new account's workspace ids don't match this window's remembered view → reset it
+    // so the getters fall back to the fresh account's first workspace/screen.
+    view.value = { activeWorkspaceId: null, activeScreen: {} }
+    resetUndo()
+    canvasSize.value = { w: 0, h: 0 }
+    highlightWidgetId.value = null
+  }
+
   function addWorkspace() {
     snapshot()
     const ws = createWorkspace(`Workspace ${workspaces.value.length + 1}`)
@@ -503,8 +631,11 @@ export function useDashboards() {
     const idx = workspaces.value.findIndex((w) => w.id === id)
     if (idx === -1) return
     snapshot()
+    // Capture "was this the active workspace" BEFORE the splice: activeWorkspaceId is a
+    // validated getter that stops returning `id` the moment it leaves the list.
+    const wasActive = activeWorkspaceId.value === id
     workspaces.value.splice(idx, 1)
-    if (activeWorkspaceId.value === id) {
+    if (wasActive) {
       const next = workspaces.value[Math.max(0, idx - 1)]
       if (next) activeWorkspaceId.value = next.id
     }
@@ -625,12 +756,21 @@ export function useDashboards() {
    * Place a fresh copy on the active screen. Writes the cloned record FIRST
    * (WidgetBox reads its code on mount), then drops it at `at` or the next slot.
    */
-  async function placeCopy(title: string, versions: WidgetVersion[], activeVersionId: string | null, at?: { x: number; y: number }) {
+  async function placeCopy(
+    title: string,
+    versions: WidgetVersion[],
+    activeVersionId: string | null,
+    at?: { x: number; y: number },
+    fromThumbId?: string
+  ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
     if (versions.length) await createWidgetRecord(newId, versions, activeVersionId)
+    // Clone the source's rendered preview onto the copy so its panel row shows an
+    // image right away (until its own next codegen re-captures one).
+    if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
     const b = bounds()
     const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
     d.widgets.push({ id: newId, title, ...geom })
@@ -638,7 +778,19 @@ export function useDashboards() {
 
   /** Deploy a saved library widget as a fresh, independent copy. */
   async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
-    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at)
+    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id)
+  }
+
+  /**
+   * Deploy a shared community-marketplace widget artifact straight onto the canvas
+   * as a fresh copy. No thumbnail source (the code came from another user, not the
+   * local library), so its panel row re-captures a preview on first codegen.
+   */
+  async function deployWidgetArtifact(
+    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null },
+    at?: { x: number; y: number }
+  ) {
+    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at)
   }
 
   /** Deploy a copy of an already-open widget (dragged from the panel). */
@@ -646,7 +798,7 @@ export function useDashboards() {
     const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
     if (!src) return
     const rec = await getWidgetRecord(widgetId)
-    await placeCopy(src.title, rec?.versions ?? [], rec?.activeVersionId ?? null, at)
+    await placeCopy(src.title, rec?.versions ?? [], rec?.activeVersionId ?? null, at, widgetId)
   }
 
   // Widget id currently highlighted from the side panel (hover, or a "locate"
@@ -677,6 +829,20 @@ export function useDashboards() {
     d.locked = !d.locked
     for (const w of d.widgets) w.locked = d.locked
     if (d.groups) for (const g of d.groups) g.locked = d.locked
+  }
+
+  function toggleAllowXScroll(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    snapshot()
+    d.allowXScroll = !d.allowXScroll
+  }
+
+  function toggleAllowYScroll(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    snapshot()
+    d.allowYScroll = !d.allowYScroll
   }
 
   /**
@@ -748,6 +914,7 @@ export function useDashboards() {
     if (!d || d.locked) return
     const b = bounds()
     if (!b.w || !b.h) return
+    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
     // Compute against the gesture's starting layout so the cascade is stable
     // across frames (the "fixed" far edges don't drift as items move).
     const base = resizeSnapshot && resizeSnapshot.itemId === itemId ? resizeSnapshot.items : topLevelGeom(d)
@@ -761,7 +928,7 @@ export function useDashboards() {
     // Push neighbours from whichever edge is dragged (fromLeft/fromTop pick the
     // fixed corner), overlapping them by 1px so borders merge into a single seam
     // (matching the drag magnet) instead of a doubled 2px divider.
-    const result = cascadeResizeEdge(rects, itemId, desiredW, desiredH, b, {
+    const result = cascadeResizeEdge(rects, itemId, desiredW, desiredH, screen, {
       fromLeft,
       fromTop,
       merge: BORDER_MERGE_PX
@@ -1070,6 +1237,7 @@ export function useDashboards() {
     moveWorkspace,
     dashboards,
     activeId,
+    activeScreenIdFor,
     activeIndex,
     activeDashboard,
     canvasSize,
@@ -1083,6 +1251,8 @@ export function useDashboards() {
     addWidget,
     removeWidget,
     toggleLock,
+    toggleAllowXScroll,
+    toggleAllowYScroll,
     toggleWidgetLock,
     toggleWidgetHeader,
     clearWidgets,
@@ -1105,8 +1275,10 @@ export function useDashboards() {
     removeGroup,
     deployGroup,
     deployFromLibrary,
+    deployWidgetArtifact,
     deployFromWidget,
     highlightWidgetId,
+    reloadFromStorage,
     focusWidget,
     snapshot,
     beginGesture,

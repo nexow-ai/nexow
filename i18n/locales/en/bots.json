@@ -6,16 +6,40 @@
     "tabInbox": "Inbox",
     "tabBuild": "Build",
     "inboxEmpty": "No alerts yet. Create a bot and enable it to start receiving them.",
+    "inboxWelcome": {
+      "title": "Your alert inbox",
+      "subtitle": "When a bot's condition fires, its alert lands here. Build a bot to start receiving them.",
+      "cta": "Build a bot"
+    },
+    "buildWelcome": {
+      "title": "Your bots live here",
+      "subtitle": "Build one with the graph above, or describe it with AI — it fills the graph for you."
+    },
+    "monitor": {
+      "title": "Fleet monitor",
+      "expand": "Open Mission Control",
+      "emptyTitle": "No bots deployed yet",
+      "emptySubtitle": "Deploy your first bot and watch it come alive here.",
+      "emptyCta": "Create your first bot",
+      "active": "Active",
+      "runs": "Runs",
+      "signals": "Signals",
+      "errors": "Errors",
+      "nextHeartbeat": "Next heartbeat"
+    },
     "delivery": "Delivery",
     "deliveryNotify": "Notify me",
     "deliveryBus": "Send to widgets",
     "cloudBrokers": "Cloud brokers",
     "cloudExplainer": "Store a broker's credentials (encrypted) so a bot can watch your real account with no tab open.",
     "enableCloud": "Enable",
-    "cloudConsent": "Store your {venue} credentials on Nexow's servers, encrypted, so bots can watch this account with no tab open?",
+    "cloudConsentTitle": "Enable {venue} for cloud?",
+    "cloudConsent": "Store your {venue} credentials on Nexow's servers, encrypted, so bots can watch this account with no tab open.",
+    "cloudConsentCancel": "Cancel",
     "disconnect": "Disconnect",
     "noEligible": "Connect a broker (e.g. OANDA) in Connections first, then enable it here for cloud use.",
     "promptPlaceholder": "Describe an alert, e.g. \"tell me when BTC drops 5% in an hour\"",
+    "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep building bots — or add your own Anthropic key in Settings → General.",
     "generate": "Generate",
     "generating": "Generating…",
     "titlePlaceholder": "Bot name",
@@ -92,6 +116,68 @@
       "direction": "Direction",
       "fast": "Fast period",
       "slow": "Slow period"
+    },
+    "mc": {
+      "launch": "Mission Control",
+      "fleetSummary": "{active} of {total} active",
+      "title": "Mission Control",
+      "subtitle": "Your fleet, live",
+      "close": "Close",
+      "due": "due",
+      "timeline": "Execution timeline",
+      "runsLoaded": "runs",
+      "timelineEmpty": "No runs yet — enable a bot or run one now to watch it here.",
+      "inspectorHint": "Select a bot to inspect it.",
+      "constellationSoon": "Loading the fleet…",
+      "kpi": {
+        "activeBots": "Active",
+        "runs24h": "Runs · 24h",
+        "signals24h": "Signals · 24h",
+        "errorRate": "Error rate",
+        "nextRun": "Next heartbeat"
+      },
+      "empty": {
+        "noBots": "No bots yet. Build one to see it come alive here.",
+        "cta": "Build your first bot",
+        "noRuns": "No runs yet.",
+        "noSelection": "Select a bot from the constellation to see its config, logs and controls."
+      },
+      "status": {
+        "ok": "Healthy",
+        "error": "Error",
+        "skipped": "Skipped",
+        "paused": "Paused",
+        "idle": "Idle"
+      },
+      "controls": {
+        "run": "Run now",
+        "pause": "Pause",
+        "resume": "Resume",
+        "edit": "Edit",
+        "delete": "Delete"
+      },
+      "inspector": {
+        "source": "Source",
+        "schedule": "Heartbeat",
+        "outputs": "Outputs",
+        "recentRuns": "Recent runs",
+        "lastRun": "Last run",
+        "neverRun": "Never run",
+        "running": "Running…",
+        "selectRun": "Select a run to see its logs."
+      },
+      "logs": {
+        "title": "Logs",
+        "empty": "No log lines for this run.",
+        "noRun": "Run this bot to see live logs."
+      },
+      "outputs": {
+        "inbox": "Inbox",
+        "widgets": "Widgets",
+        "telegram": "Telegram",
+        "webhook": "Webhook",
+        "database": "Database"
+      }
     }
   }
 }

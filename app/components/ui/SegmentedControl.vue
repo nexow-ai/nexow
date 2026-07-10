@@ -2,8 +2,8 @@
 import type { ButtonProps } from '@nuxt/ui'
 // SegmentedControl: a generic single-select row of toggle buttons.
 //
-// Replaces the repeated "row of UButtons where the selected one gets
-// variant='soft' + a color and the rest get variant='ghost' color='neutral'"
+// Replaces the repeated "row of UButtons where the selected one gets a gray
+// background + accent ring and the rest get variant='ghost' color='neutral'"
 // pattern found in WidgetPromptPanel.vue (Prompt/Code/Logs tabs and the
 // View/Edit code toggle) and WidgetLogPanel.vue (All/Errors/Warnings filter).
 //
@@ -17,6 +17,8 @@ interface SegmentedItem {
   label?: string
   icon?: string
   color?: ButtonProps['color']
+  /** Optional inset chip (e.g. error badge on the Logs tab). */
+  chip?: { show?: boolean, color?: ButtonProps['color'] }
 }
 
 const props = withDefaults(
@@ -35,6 +37,22 @@ const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 // Strict equality so that `null` is treated as a real selected value, not "none".
 function isSelected(item: SegmentedItem): boolean {
   return item.value === props.modelValue
+}
+
+const SELECTED_RING: Partial<Record<NonNullable<ButtonProps['color']>, string>> = {
+  primary: 'ring-primary/50',
+  secondary: 'ring-secondary/50',
+  success: 'ring-success/50',
+  info: 'ring-info/50',
+  warning: 'ring-warning/50',
+  error: 'ring-error/50',
+  neutral: 'ring-accented'
+}
+
+function selectedClass(item: SegmentedItem): string {
+  if (!isSelected(item)) return ''
+  const ring = SELECTED_RING[item.color ?? 'primary'] ?? 'ring-primary/50'
+  return `bg-elevated ring-1 ring-inset ${ring}`
 }
 
 // Fill + icon tabs: show labels when each tab's equal share fits the natural
@@ -106,26 +124,71 @@ onBeforeUnmount(() => {
           :text="item.label"
           class="min-w-0 flex-1 basis-0"
         >
+          <UChip
+            v-if="item.chip"
+            :show="!!item.chip.show"
+            :color="item.chip.color ?? 'error'"
+            size="sm"
+            :inset="true"
+            class="w-full"
+          >
+            <UButton
+              :size="size"
+              variant="ghost"
+              color="neutral"
+              :icon="item.icon"
+              square
+              block
+              class="w-full justify-center"
+              :class="selectedClass(item)"
+              :aria-label="item.label"
+              @click="emit('update:modelValue', item.value)"
+            />
+          </UChip>
           <UButton
+            v-else
             :size="size"
-            :variant="isSelected(item) ? 'soft' : 'ghost'"
-            :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+            variant="ghost"
+            color="neutral"
             :icon="item.icon"
             square
             block
             class="w-full justify-center"
+            :class="selectedClass(item)"
             :aria-label="item.label"
             @click="emit('update:modelValue', item.value)"
           />
         </UTooltip>
+        <UChip
+          v-else-if="item.chip"
+          :show="!!item.chip.show"
+          :color="item.chip.color ?? 'error'"
+          size="sm"
+          :inset="true"
+          class="min-w-0 flex-1 basis-0"
+        >
+          <UButton
+            :size="size"
+            variant="ghost"
+            color="neutral"
+            :icon="item.icon"
+            :label="item.label"
+            class="w-full justify-center overflow-hidden"
+            :class="selectedClass(item)"
+            :ui="{ label: 'truncate' }"
+            :aria-label="item.label"
+            @click="emit('update:modelValue', item.value)"
+          />
+        </UChip>
         <UButton
           v-else
           :size="size"
-          :variant="isSelected(item) ? 'soft' : 'ghost'"
-          :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+          variant="ghost"
+          color="neutral"
           :icon="item.icon"
           :label="item.label"
           class="min-w-0 flex-1 basis-0 justify-center overflow-hidden"
+          :class="selectedClass(item)"
           :ui="{ label: 'truncate' }"
           :aria-label="item.label"
           @click="emit('update:modelValue', item.value)"
@@ -134,11 +197,11 @@ onBeforeUnmount(() => {
       <UButton
         v-else
         :size="size"
-        :variant="isSelected(item) ? 'soft' : 'ghost'"
-        :color="isSelected(item) ? (item.color ?? 'primary') : 'neutral'"
+        variant="ghost"
+        color="neutral"
         :icon="item.icon"
         :label="item.label"
-        :class="fill ? 'min-w-0 flex-1 basis-0 justify-center overflow-hidden' : ''"
+        :class="[fill ? 'min-w-0 flex-1 basis-0 justify-center overflow-hidden' : '', selectedClass(item)]"
         :ui="fill ? { label: 'truncate' } : undefined"
         @click="emit('update:modelValue', item.value)"
       />

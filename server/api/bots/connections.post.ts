@@ -8,6 +8,7 @@
 // this enables watching an account, not trading from the cloud.
 
 import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { cloudSecretsConfigured, encryptSecret } from '../../utils/secretBox'
 import { isCloudAccountProvider } from '../../../app/bots/accountProviders'
@@ -23,6 +24,7 @@ interface StoreBody {
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to connect a cloud broker' })
+  const userId = authUserId(user)
 
   if (!cloudSecretsConfigured()) {
     throw createError({ statusCode: 503, statusMessage: 'Cloud brokers are not available on this deployment' })
@@ -45,7 +47,7 @@ export default defineEventHandler(async (event) => {
   const { data, error } = await supabase
     .from('bot_connections')
     .insert({
-      user_id: user.id,
+      user_id: userId,
       provider_id: providerId,
       label: (body?.label ?? '').slice(0, 120),
       environment,

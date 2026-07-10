@@ -12,6 +12,19 @@ const { t } = useI18n()
 // downgrades the wordmark to the square icon (view only), and the ResizeObserver
 // is attached to the <header> root.
 const { compact, brandMode, registerHeaderEl, reportChromeEls } = useHeaderResponsive()
+const {
+  offset: toolbarOffset,
+  canMove: canMoveToolbar,
+  dragging: draggingToolbar,
+  onPointerDown: onToolbarSlotPointerDown,
+  onPointerMove: onToolbarSlotPointerMove,
+  onPointerUp: onToolbarSlotPointerUp
+} = useToolbarPosition()
+
+const toolbarSlotStyle = computed(() => ({
+  ...(toolbarOffset.value > 0 ? { marginLeft: `-${toolbarOffset.value}px` } : {}),
+  transition: draggingToolbar.value ? 'none' : undefined
+}))
 
 const headerEl = ref<HTMLElement | null>(null)
 const brandEl = ref<HTMLElement | null>(null)
@@ -29,6 +42,8 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // toggling the mode grows/shrinks the dashboard smoothly.
 const { autoHide, toggleAutoHide } = useHeaderChrome()
 const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
+const { kbdsFor } = useShortcutConfig()
 
 const {
   open: headerMenuOpen,
@@ -45,6 +60,7 @@ const headerMenuItems = computed<ContextMenuItem[][]>(() => [
       icon: 'i-lucide-panel-top-dashed',
       type: 'checkbox' as const,
       checked: autoHide.value,
+      kbds: kbdsFor('toggle-header-autohide'),
       onSelect: () => toggleAutoHide()
     },
     {
@@ -52,7 +68,16 @@ const headerMenuItems = computed<ContextMenuItem[][]>(() => [
       icon: 'i-lucide-panel-left-dashed',
       type: 'checkbox' as const,
       checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
       onSelect: () => toggleRailAutoHide()
+    },
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: [...FULLSCREEN_KBDS],
+      onSelect: () => { void toggleFullscreen() }
     }
   ]
 ])
@@ -138,18 +163,28 @@ function confirmClear() {
       </div>
     </template>
 
-    <!-- 2. Screen tabs -->
-    <HeaderScreenTabs />
+    <!-- 2. Screen tabs + toolbar — the toolbar slides left into tab slack when there
+         is room; panel toggles stay pinned at the trailing edge. -->
+    <div class="flex min-w-0 flex-1 items-stretch">
+      <HeaderScreenTabs />
 
-    <!-- 3. Toolbar + panel button zones — one flex child so there's no header gap
-         between the strips; dividers frame each side of the toolbar and separate it
-         from the panel toggles. -->
-    <div class="flex h-full shrink-0 items-stretch transition-[gap,opacity] duration-200 ease-out">
-      <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />
-      <HeaderToolbar />
-      <div class="w-px shrink-0 bg-border mx-1" aria-hidden="true" />
-      <HeaderPanels />
+      <div
+        class="flex h-full shrink-0 touch-none select-none items-stretch transition-[margin-left] duration-200 ease-out"
+        :class="canMoveToolbar ? (draggingToolbar ? 'cursor-grabbing' : 'cursor-grab') : ''"
+        :style="toolbarSlotStyle"
+        @pointerdown="onToolbarSlotPointerDown"
+        @pointermove="onToolbarSlotPointerMove"
+        @pointerup="onToolbarSlotPointerUp"
+        @pointercancel="onToolbarSlotPointerUp"
+      >
+        <div class="mx-1 w-px shrink-0 self-stretch bg-border" aria-hidden="true" />
+        <HeaderToolbar />
+        <div class="mx-1 w-px shrink-0 self-stretch bg-border" aria-hidden="true" />
+      </div>
     </div>
+
+    <!-- 3. Sidebar panel toggles -->
+    <HeaderPanels />
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->
     <UiContextMenu
@@ -178,8 +213,9 @@ function confirmClear() {
        (which would otherwise swallow pointer moves) but below the header. -->
   <div
     v-if="autoHide"
-    class="absolute inset-x-0 top-0 z-40 h-1.5"
+    class="absolute inset-x-0 top-0 z-40 h-3"
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
+    @pointerenter="revealHeader"
   />
 </template>

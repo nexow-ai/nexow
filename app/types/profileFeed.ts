@@ -11,6 +11,8 @@ export interface WidgetArtifact {
   title: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  /** Sanitized community feed payloads carry the count without full history. */
+  versionCount?: number
 }
 
 export type PostArtifact = WidgetArtifact
@@ -44,6 +46,18 @@ export type CommentAuthor = Pick<PublicProfile, 'username' | 'display_name' | 'a
 
 export interface CommunityComment extends ProfileFeedComment {
   author: CommentAuthor | null
+}
+
+// One entry in a profile's public "Community" activity timeline (from the
+// profile_activity RPC): the profile published a post, wrote a comment, or liked
+// a post. Each row carries a snapshot of the target post so a mosaic tile renders
+// standalone. `media` arrives as jsonb and is parsed to ProfileFeedMedia[].
+export type ProfileActivityKind = 'post' | 'comment' | 'like'
+export type ProfileActivityRow = Database['public']['Functions']['profile_activity']['Returns'][number]
+
+export interface ProfileActivityItem extends Omit<ProfileActivityRow, 'activity_type' | 'media'> {
+  activity_type: ProfileActivityKind
+  media: ProfileFeedMedia[]
 }
 
 export type ProfileNotification = Database['public']['Tables']['profile_notifications']['Row']

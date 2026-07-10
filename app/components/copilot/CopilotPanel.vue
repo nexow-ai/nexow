@@ -4,8 +4,11 @@ import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('copilot')
-const { isEmpty, clearConversation } = useCopilot()
+const { isStreaming, newChat } = useCopilot()
+const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
+
+const newChatKbds = computed(() => kbdsFor('copilot-new-chat'))
 
 const tabItems = computed(() => [
   { value: 'chat', label: t('copilot.tabChat'), icon: 'i-lucide-message-circle' },
@@ -20,7 +23,6 @@ const tabItems = computed(() => [
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      copilotOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
@@ -33,19 +35,24 @@ const tabItems = computed(() => [
         <div class="flex items-center gap-2">
           <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
-          <UBadge :label="$t('copilot.soon')" color="primary" variant="subtle" size="sm" />
+          <!-- Live "AI active" pulse while a run is streaming. -->
+          <span v-if="isStreaming" class="relative flex size-2" :aria-label="$t('copilot.active')">
+            <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
+            <span class="relative inline-flex size-2 rounded-full bg-primary" />
+          </span>
         </div>
         <div class="flex items-center gap-0.5">
-          <UButton
-            v-if="copilotTab === 'chat' && !isEmpty"
-            icon="i-lucide-eraser"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="$t('copilot.clearChat')"
-            @click="clearConversation()"
-          />
+          <UTooltip v-if="copilotTab === 'chat'" :text="$t('copilot.newChat')" :kbds="newChatKbds">
+            <UButton
+              icon="i-lucide-plus"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="$t('copilot.newChat')"
+              @click="newChat()"
+            />
+          </UTooltip>
           <UButton
             icon="i-lucide-x"
             color="neutral"
@@ -72,12 +79,7 @@ const tabItems = computed(() => [
         <Transition name="copilot-tab" mode="out-in">
           <div :key="copilotTab" class="h-full overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />
-            <CopilotPlaceholderTab
-              v-else-if="copilotTab === 'history'"
-              icon="i-lucide-history"
-              title-key="copilot.tabHistoryComingSoon"
-              body-key="copilot.tabHistoryComingSoonDesc"
-            />
+            <CopilotHistoryTab v-else-if="copilotTab === 'history'" />
             <CopilotPlaceholderTab
               v-else
               icon="i-lucide-scroll-text"

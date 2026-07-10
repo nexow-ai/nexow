@@ -7,15 +7,20 @@
 // it and closes the popover (a panel toggle resizes the app column, header included,
 // unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
+// Pulses the Library toggle when a widget's thumbnail lands in it (ghost fly / a
+// re-generated preview while the panel is closed).
+const { landing: libraryLanding } = useWidgetFly()
 const { botsOpen } = useBotsPanel()
 const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const auth = useAuth()
+const accounts = useAccounts()
 const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
@@ -66,7 +71,7 @@ function panelButton(id: string): PanelDesc | null {
     case 'agents':
       return {
         id,
-        icon: 'i-lucide-orbit',
+        icon: AGENTS_ICON,
         label: t('header.agents'),
         kbds: kbdsFor('toggle-agents'),
         isOpen: () => agentsOpen.value,
@@ -160,7 +165,9 @@ function onPanelsContextMenu(e: MouseEvent) {
 // Popover open state drives the interaction lock so a resize can't un-merge the
 // anchor while its popover is open.
 const popoverOpen = ref(false)
+const accountSwitchOpen = ref(false)
 watch(popoverOpen, (open) => { open ? lock() : unlock() })
+watch(accountSwitchOpen, (open) => { open ? lock() : unlock() })
 
 function selectPanel(p: PanelDesc) {
   p.toggle()
@@ -171,7 +178,10 @@ function selectPanel(p: PanelDesc) {
 // for the staged collapse decision.
 const rootEl = ref<HTMLElement | null>(null)
 onMounted(() => reportChromeEls({ sidebar: rootEl.value }))
-onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
+onBeforeUnmount(() => {
+  if (popoverOpen.value) unlock()
+  if (accountSwitchOpen.value) unlock()
+})
 </script>
 
 <template>
@@ -183,7 +193,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
   >
     <!-- Merged: one trigger (active dot when any panel is open) + popover. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
-      <div class="relative">
+      <div class="relative" data-panel-toggle="panels" :class="libraryLanding ? 'panel-toggle-pulse' : ''">
         <UButton
           icon="i-lucide-panel-right"
           color="neutral"
@@ -191,7 +201,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
           size="sm"
           square
           :aria-label="$t('header.panels')"
-          :class="popoverOpen || anyOpen ? 'bg-elevated' : ''"
+          :class="popoverOpen || anyOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
         />
         <span
           v-if="anyOpen"
@@ -207,8 +217,8 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
             type="button"
             class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="p.isOpen()
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated'"
+              ? 'border border-primary/50 bg-elevated text-highlighted'
+              : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
             <div class="relative shrink-0">
@@ -230,25 +240,62 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 
     <!-- Inline: the visible panel toggles. -->
     <template v-else-if="panels.length">
-      <UTooltip v-for="p in panels" :key="p.id" :text="p.label" :kbds="p.kbds">
-        <div class="relative">
-          <UButton
-            :icon="p.icon"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            square
-            :aria-label="p.label"
-            :class="p.isOpen() ? 'bg-elevated' : ''"
-            @click="p.toggle()"
-          />
-          <span
-            v-if="p.id === 'account'"
-            class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
-            :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-          />
-        </div>
-      </UTooltip>
+      <template v-for="p in panels" :key="p.id">
+        <UPopover
+          v-if="p.id === 'account' && auth.isAuthenticated.value && accounts.hasOtherAccounts.value"
+          v-model:open="accountSwitchOpen"
+          mode="hover"
+          enable-touch
+          :open-delay="200"
+          :close-delay="200"
+          :content="{ side: 'bottom', align: 'end' }"
+        >
+          <div class="relative">
+            <UButton
+              :icon="p.icon"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              :aria-label="p.label"
+              :class="p.isOpen() || accountSwitchOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
+              @click="p.toggle()"
+            />
+            <span
+              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+            />
+          </div>
+          <template #content>
+            <div class="w-56 p-2">
+              <AccountSwitcher />
+            </div>
+          </template>
+        </UPopover>
+
+        <UTooltip v-else :text="p.label" :kbds="p.kbds">
+          <div
+            class="relative"
+            :data-panel-toggle="p.id"
+            :class="p.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''"
+          >
+            <UButton
+              :icon="p.icon"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              :aria-label="p.label"
+              :class="p.isOpen() ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
+              @click="p.toggle()"
+            />
+            <span
+              v-if="p.id === 'account'"
+              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
+              :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+            />
+          </div>
+        </UTooltip>
+      </template>
     </template>
 
     <!-- Every button hidden: popover lists all panels (click), right-click toggles
@@ -262,7 +309,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         square
         class="opacity-40"
         :aria-label="$t('header.panelButtons.empty')"
-        :class="popoverOpen ? 'bg-elevated' : ''"
+        :class="popoverOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
       />
 
       <template #content>
@@ -273,8 +320,8 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
             type="button"
             class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="p.isOpen()
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated'"
+              ? 'border border-primary/50 bg-elevated text-highlighted'
+              : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
             <div class="relative shrink-0">
@@ -304,3 +351,30 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
     />
   </div>
 </template>
+
+<style scoped>
+/* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a
+   re-generated preview while the panel is closed), so the update is noticeable. */
+.panel-toggle-pulse {
+  border-radius: 0.5rem;
+  animation: panel-toggle-pulse 1.3s ease-out 2;
+}
+
+@keyframes panel-toggle-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 60%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-toggle-pulse {
+    animation: none;
+  }
+}
+</style>

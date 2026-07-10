@@ -11,6 +11,7 @@ const {
   dashboards
 } = useDashboards()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
+const { thumbnailFor, isFresh } = useWidgetThumbnails()
 
 interface WidgetInstance {
   dashboardId: string
@@ -44,6 +45,20 @@ const openGroups = computed<WidgetGroup[]>(() => {
 /** Distinct screen names a widget group spans, for the row subtitle. */
 function groupScreens(g: WidgetGroup): string {
   return [...new Set(g.instances.map((i) => i.dashboardName))].join(', ')
+}
+
+/** The rendered preview for a grouped widget: the first instance that has one. */
+function groupThumbnail(g: WidgetGroup): string | undefined {
+  for (const i of g.instances) {
+    const t = thumbnailFor(i.widgetId)
+    if (t) return t
+  }
+  return undefined
+}
+
+/** True while any instance of the group just had its preview (re)captured. */
+function groupFresh(g: WidgetGroup): boolean {
+  return g.instances.some((i) => isFresh(i.widgetId))
 }
 
 /** Cycle the locate target to the next screen the widget is on. */
@@ -85,6 +100,9 @@ function createWidget() {
       :key="g.title"
       :title="g.title"
       :subtitle="groupScreens(g)"
+      preview
+      :thumbnail="groupThumbnail(g)"
+      :fresh="groupFresh(g)"
       @rename="renameGroup(g, $event)"
       @dragstart="startDrag($event, 'open', g.instances[0]!.widgetId, g.title)"
       @dragend="endLibraryDrag"

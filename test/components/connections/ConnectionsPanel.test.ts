@@ -31,13 +31,13 @@ describe('ConnectionsPanel', () => {
     expect(wrapper.find('aside').attributes('style')).toContain('width: 384px')
   })
 
-  it('renders the Finance, Socials and Data tabs with Finance active by default', async () => {
+  it('renders the Markets, Socials and Data tabs with Markets active by default', async () => {
     const { connectionsOpen, connectionsTab } = useConnectionsPanel()
     connectionsOpen.value = true
     connectionsTab.value = 'finance'
 
     const wrapper = await mountSuspended(ConnectionsPanel, { global: { stubs } })
-    expect(tabButton(wrapper, 'Finance').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Markets').exists()).toBe(true)
     expect(tabButton(wrapper, 'Socials').exists()).toBe(true)
     expect(tabButton(wrapper, 'Data').exists()).toBe(true)
     expect(wrapper.find('[data-testid="catalog"]').attributes('data-tab')).toBe('finance')

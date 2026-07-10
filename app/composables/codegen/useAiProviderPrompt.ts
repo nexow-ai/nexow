@@ -39,7 +39,7 @@ async function tryOpen() {
 
   const authModal = useAuthModal()
   const sync = useSync()
-  if (authModal.open.value || sync.reconcile.value) return
+  if (authModal.open.value || sync.merge.value) return
 
   if (!shouldResolve()) {
     _pending.value = false
@@ -87,7 +87,7 @@ export function initAiProviderPrompt() {
   const sync = useSync()
 
   watch(
-    () => [auth.isAuthenticated.value, authModal.open.value, sync.reconcile.value, _pending.value] as const,
+    () => [auth.isAuthenticated.value, authModal.open.value, sync.merge.value, _pending.value] as const,
     () => { void tryOpen() }
   )
 }

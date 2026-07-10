@@ -1,0 +1,94 @@
+// Structured "activity" events surfaced DURING widget codegen so the UI can show
+// what the model is doing — thinking (summarized), reading a venue reference doc,
+// writing the module, repairing — instead of a blank "// Generating…" pause. This
+// is why the creator used to feel frozen: thinking + get_venue_doc turns are silent
+// on the text channel, so nothing rendered until the code arrived.
+//
+// DOM-free and SDK-free so the client transport, the shared tool loop AND the Nitro
+// proxy route share one vocabulary (mirrors usage.ts).
+//
+// Wire format (platform proxy → browser): the proxy interleaves activity records
+// into the SAME text stream that carries the code. Each record is ACTIVITY_MARKER
+// (ASCII "record separator", which can never appear in generated source) + compact
+// JSON + '\n'. JSON.stringify escapes every control char (U+0000–U+001F) as \uXXXX,
+// so a record body can never contain a raw marker, TURN_RESET ('\f'), USAGE_MARKER
+// ('\x1f') or a literal newline — the client splits records out unambiguously BEFORE
+// the code text reaches sanitizeCode / the turn-reset / usage-trailer logic. A server
+// that emits no records parses identically to plain text (backward compatible).
+
+export type ActivityPhase =
+  | 'idle'
+  | 'thinking'
+  | 'reading-docs'
+  | 'writing'
+  | 'repairing'
+  | 'done'
+  | 'error'
+
+/** A single phase transition the loop can announce (subset of ActivityPhase). */
+export type ActivityLoopPhase = 'thinking' | 'reading-docs' | 'writing' | 'repairing'
+
+export type ActivityEvent =
+  | { t: 'phase'; phase: ActivityPhase }
+  | { t: 'thinking'; d: string }
+  | { t: 'tool'; name: string; input?: string; done?: boolean }
+  // A web_search server-tool call: the `start` record carries the query; the `done`
+  // record carries the results (or an error). Emitted by the platform proxy so the
+  // browser records the same web searches BYOK mode observes from the SDK directly.
+  | { t: 'search'; query?: string; results?: { title: string; url: string }[]; error?: string; done?: boolean }
+  // The chat's write_widget tool produced a complete module. The full source rides
+  // in the record body; JSON.stringify escapes its newlines/braces so it can never
+  // be mistaken for the surrounding code text or another marker.
+  | { t: 'widget'; code: string }
+
+/** ASCII record separator — distinct from USAGE_MARKER ('\x1f') and TURN_RESET ('\f'). */
+export const ACTIVITY_MARKER = '\x1e'
+
+export function encodeActivity(ev: ActivityEvent): string {
+  return ACTIVITY_MARKER + JSON.stringify(ev) + '\n'
+}
+
+export interface DrainedActivity {
+  /** Parsed activity records found, in order. */
+  events: ActivityEvent[]
+  /** Non-activity bytes safe to treat as code now (records stripped; still carries
+   *  TURN_RESET / USAGE_MARKER, handled downstream). */
+  text: string
+  /** Trailing bytes to carry into the next chunk — an incomplete activity record
+   *  (marker seen, terminating newline not yet). */
+  rest: string
+}
+
+/** Pull complete activity records out of a raw stream buffer. Bytes that are NOT
+ *  part of a record pass through untouched as `text`. A marker with no terminating
+ *  newline yet is held back in `rest` so a half-arrived record is never shown as
+ *  code. Malformed records are dropped, never thrown. */
+export function drainActivity(buffer: string): DrainedActivity {
+  const events: ActivityEvent[] = []
+  let text = ''
+  let i = 0
+  while (i < buffer.length) {
+    const m = buffer.indexOf(ACTIVITY_MARKER, i)
+    if (m < 0) {
+      text += buffer.slice(i)
+      break
+    }
+    text += buffer.slice(i, m)
+    const nl = buffer.indexOf('\n', m + 1)
+    if (nl < 0) return { events, text, rest: buffer.slice(m) }
+    try {
+      events.push(JSON.parse(buffer.slice(m + 1, nl)) as ActivityEvent)
+    } catch {
+      // truncated / malformed record — drop it
+    }
+    i = nl + 1
+  }
+  return { events, text, rest: '' }
+}
+
+/** First path segment of a venue doc path, e.g. 'oanda/v20/…' → 'oanda'. Used to
+ *  label "Reading OANDA reference…" from a get_venue_doc call. */
+export function venueFromDocPath(path: string): string {
+  const seg = String(path || '').split('/')[0] ?? ''
+  return seg.trim()
+}

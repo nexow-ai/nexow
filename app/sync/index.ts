@@ -139,12 +139,20 @@ export async function pushSnapshot(opts: {
   checksum: string
 }): Promise<PushResult> {
   const nextRevision = opts.expectedRevision + 1
-  const path = `${opts.userId}/${nextRevision}.json`
+  // Unique per-push object key. Two devices racing at the same `expectedRevision` used to
+  // compute the IDENTICAL `<uid>/<rev>.json`, so the CAS loser would upsert-overwrite — or,
+  // in the conflict cleanup, DELETE — the winner's live snapshot, which is what produced the
+  // recurring "Object not found". A random suffix makes every upload its own object: the
+  // loser only ever touches its own key and the winner's stays intact. The revision stays in
+  // the name so `pruneSupersededSnapshots` can bound its GC by it.
+  const path = `${opts.userId}/${nextRevision}-${crypto.randomUUID()}.json`
   const blob = new Blob([JSON.stringify(opts.bundle)], { type: 'application/json' })
 
+  // upsert:false — with a unique key there is nothing to overwrite, and it guarantees a
+  // concurrent push can never clobber another's blob.
   const { error: upErr } = await opts.client.storage
     .from(BUCKET)
-    .upload(path, blob, { upsert: true, contentType: 'application/json' })
+    .upload(path, blob, { upsert: false, contentType: 'application/json' })
   if (upErr) return { ok: false, conflict: false, error: upErr.message }
 
   const { data, error } = await opts.client.rpc('sync_push', {
@@ -163,16 +171,42 @@ export async function pushSnapshot(opts: {
   // sync_push returns the new revision, or NULL on a CAS miss (conflict).
   const revision = typeof data === 'number' ? data : Array.isArray(data) ? Number(data[0]) : null
   if (error || revision == null || Number.isNaN(revision)) {
-    // Best-effort: drop the object we optimistically uploaded.
+    // CAS miss (or the server's empty-over-populated content guard). Our upload is a unique
+    // key nobody else shares, so dropping it is unconditionally safe — no chance of deleting
+    // a peer's live object the way the old shared `<rev>.json` scheme did.
     void opts.client.storage.from(BUCKET).remove([path])
     return { ok: false, conflict: !error, error: error?.message }
   }
 
-  // Best-effort: prune the previous revision's object.
-  if (opts.expectedRevision > 0) {
-    void opts.client.storage.from(BUCKET).remove([`${opts.userId}/${opts.expectedRevision}.json`])
-  }
+  // Prune superseded objects (revision strictly below the one we just committed). Bounded by
+  // `revision`, so it can never touch the live object or a newer one a peer committed after us.
+  void pruneSupersededSnapshots(opts.client, opts.userId, revision)
   return { ok: true, revision, checksum: opts.checksum, path }
+}
+
+/**
+ * Best-effort GC of superseded snapshot objects after a successful push. Lists the user's
+ * folder and removes every object whose leading revision number is STRICTLY LESS than the
+ * revision we just committed. That bound is what makes it race-safe: the live object
+ * (== committedRevision) and any newer object a peer committed after us (> committedRevision)
+ * are always kept, while stale revisions — including legacy deterministic `<rev>.json` files
+ * and CAS-loser leftovers — get cleaned up, holding the bucket at ~one object per user in the
+ * steady state. Never throws.
+ */
+async function pruneSupersededSnapshots(client: SupabaseClient, userId: string, committedRevision: number): Promise<void> {
+  try {
+    const { data, error } = await client.storage.from(BUCKET).list(userId)
+    if (error || !data) return
+    const stale = (data as { name: string }[])
+      .filter((o) => {
+        const rev = parseInt(o.name, 10) // `<rev>-<uuid>.json` and legacy `<rev>.json` both parse
+        return Number.isFinite(rev) && rev < committedRevision
+      })
+      .map((o) => `${userId}/${o.name}`)
+    if (stale.length) await client.storage.from(BUCKET).remove(stale)
+  } catch {
+    /* best-effort */
+  }
 }
 
 export type PullResult =
@@ -232,4 +266,24 @@ export async function pullSnapshot(
   const toImport = opts?.unseal ? await opts.unseal(bundle) : bundle
   await importBundle(toImport)
   return { ok: true }
+}
+
+/**
+ * Download + parse the cloud snapshot referenced by `meta` WITHOUT importing it —
+ * the read half of `pullSnapshot`, used by the merge flow which needs both sides in
+ * memory to diff before deciding what to write. `unseal` (openFromCloud) swaps a
+ * `credentialRef` back for the decrypted {connections, secrets} so the returned
+ * bundle is plaintext and directly comparable to a local export. Throws on a missing
+ * object / download / parse error; the caller surfaces it as a sync error.
+ */
+export async function fetchCloudBundle(
+  client: SupabaseClient,
+  meta: SyncMeta,
+  opts?: { unseal?: (bundle: BackupBundle) => Promise<BackupBundle> }
+): Promise<BackupBundle> {
+  if (!meta.storage_path) throw new Error('No snapshot to fetch')
+  const { data, error } = await client.storage.from(BUCKET).download(meta.storage_path)
+  if (error || !data) throw new Error(error?.message ?? 'Could not download snapshot')
+  const bundle = parseBundle(await data.text())
+  return opts?.unseal ? await opts.unseal(bundle) : bundle
 }

@@ -12,6 +12,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 const props = defineProps<{ panelId: string }>()
 
 const { t } = useI18n()
+const { show: showReportBugModal } = useReportBugModal()
 const { open, x, y, close } = usePanelInfoMenu(() => props.panelId)
 const { setPanelOpen } = usePanelBehavior()
 const { toggle } = usePanels()
@@ -53,6 +54,13 @@ const items = computed<ContextMenuItem[][]>(() => {
         icon: 'i-lucide-settings-2',
         onSelect: () => openSettings('appearance')
       }
+    ],
+    [
+      {
+        label: t('common.reportBug'),
+        icon: 'i-lucide-bug',
+        onSelect: () => showReportBugModal()
+      }
     ]
   ]
 })
@@ -65,6 +73,7 @@ const items = computed<ContextMenuItem[][]>(() => {
     :y="y"
     :header="header"
     :items="items"
+    :show-report-bug="false"
     @close="close"
   />
 </template>

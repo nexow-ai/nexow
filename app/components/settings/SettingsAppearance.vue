@@ -3,15 +3,14 @@
 // changes preview live; flip the Mode control to edit the other theme. All state
 // + the apply layer live in useAppearance; this file is pure presentation.
 import {
-  useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
+  useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
+  gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, SPLASH_LOADER_COLOR_DEFAULTS,
   type Surfaces, type TextColors, type WidgetColors, type SplashLoaderThemeColors, type ResettableSection
 } from '~/composables/settings/useAppearance'
-import { PRESETS, applyPreset } from '~/utils/appearance/appearancePresets'
 import { widgetTheme } from '~/widgets/theme'
 
-const { prefs, activeKey, activeTheme, setMode, resetSection, touched,
-  userThemes, applyUserTheme, deleteUserTheme } = useAppearance()
+const { prefs, activeKey, activeTheme, setMode, resetSection, touched } = useAppearance()
 const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
 const { t } = useI18n()
@@ -36,15 +35,6 @@ const splashLoaderItems = computed(() => (Object.keys(SPLASH_LOADERS) as (keyof 
 // `font` carries the family stack so each option can render in its own typeface.
 const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
 const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
-// Reka UI's Select reserves the empty string for "no selection", so the
-// unsaved/edited state needs a real sentinel value.
-const CUSTOM = '__custom__'
-const presetItems = computed(() => [
-  { value: CUSTOM, label: t('settings.appearance.custom') },
-  ...PRESETS.map(p => ({ value: p.id, label: p.label })),
-  ...userThemes.value.map(ut => ({ value: ut.id, label: ut.name }))
-])
-
 // "Auto" seeds the picker from the value actually on screen for the theme being
 // edited, so starting an override doesn't jump to an unrelated color. Surfaces
 // carry per-mode Nuxt UI defaults; widget colors reuse widgetTheme()'s built-in
@@ -93,6 +83,14 @@ const customHex = computed({
 })
 const isCustomAccent = computed(() => activeTheme.value.accent.type === 'custom')
 
+function pickGradient(name: typeof GRADIENT_ACCENTS[number]) {
+  activeTheme.value.accent = { type: 'gradient', name }
+  touched()
+}
+function isGradient(name: string) {
+  return activeTheme.value.accent.type === 'gradient' && activeTheme.value.accent.name === name
+}
+
 function pickNeutral(name: typeof NEUTRALS[number]) {
   activeTheme.value.neutral = name
   activeTheme.value.neutralCustom = null // selecting a palette clears any custom gray
@@ -113,17 +111,6 @@ function setSplashLoaderColor(key: keyof SplashLoaderThemeColors, val: string | 
   prefs.value.splashLoaderColors[activeKey.value][key] = val
   touched()
 }
-
-// --- presets / import-export ---
-const presetModel = computed({
-  get: () => prefs.value.activePreset ?? CUSTOM,
-  set: (id: string) => {
-    if (!id || id === CUSTOM) return
-    if (PRESETS.some(p => p.id === id)) prefs.value = applyPreset(prefs.value, id)
-    else applyUserTheme(id)
-  }
-})
-const activeUserTheme = computed(() => userThemes.value.find(t => t.id === prefs.value.activePreset) ?? null)
 
 // --- per-section "customized" flags drive the reset icons ---
 function customized(section: ResettableSection): boolean {
@@ -168,23 +155,8 @@ function customized(section: ResettableSection): boolean {
       </p>
     </SettingsAppearanceSection>
 
-    <!-- Theme preset -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.theme')" icon="i-lucide-sparkles">
-      <div class="flex items-center gap-1.5 px-1">
-        <USelect v-model="presetModel" :items="presetItems" size="xs" class="flex-1" />
-        <UButton
-          v-if="activeUserTheme"
-          icon="i-lucide-trash-2"
-          size="xs"
-          color="neutral"
-          variant="subtle"
-          square
-          :aria-label="$t('settings.appearance.deleteSavedTheme', { name: activeUserTheme.name })"
-          @click="deleteUserTheme(activeUserTheme.id)"
-        />
-        <SettingsAppearanceThemeImportExport />
-      </div>
-    </SettingsAppearanceSection>
+    <!-- Themes (create / apply / manage multiple named themes) -->
+    <SettingsAppearanceThemes />
 
     <!-- Accent -->
     <SettingsAppearanceSection :title="$t('settings.appearance.accent')" icon="i-lucide-droplet" :customized="customized('accent')" @reset="resetSection('accent')">
@@ -220,6 +192,20 @@ function customized(section: ResettableSection): boolean {
             </div>
           </template>
         </UPopover>
+      </div>
+      <p class="px-1 pt-2 text-xs text-dimmed">{{ $t('settings.appearance.gradientAccents') }}</p>
+      <div class="flex flex-wrap gap-1.5 px-1 pt-1">
+        <UTooltip v-for="name in GRADIENT_ACCENTS" :key="name" :text="name">
+          <button
+            type="button"
+            class="h-5 w-8 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            :class="isGradient(name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
+            :style="{ background: gradientAccentCss(GRADIENT_ACCENT_DEFS[name]) }"
+            :aria-label="name"
+            :aria-pressed="isGradient(name)"
+            @click="pickGradient(name)"
+          />
+        </UTooltip>
       </div>
     </SettingsAppearanceSection>
 

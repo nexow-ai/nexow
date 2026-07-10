@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useWorkspaceSession } from '~/composables/account/rehydrateWorkspace'
+
 const { workspaces, activeWorkspaceIndex } = useDashboards()
+const { revision: workspaceSession } = useWorkspaceSession()
 
 const wsCount = computed(() => workspaces.value.length)
 // Only the visible workspace mounts its widgets' live iframes; off-screen panes
@@ -50,8 +53,10 @@ watch(overlayActive, (on) => {
 
         <main class="relative min-w-0 flex-1 overflow-hidden">
           <!-- Vertical track of workspaces; slides between them. Each workspace
-               pane is itself a horizontal track of its screens. -->
+               pane is itself a horizontal track of its screens. Keyed by session
+               revision so account switches remount widget runtimes without reload. -->
           <div
+            :key="workspaceSession"
             class="flex h-full w-full flex-col transition-transform duration-500 ease-out"
             :style="{
               height: `${wsCount * 100}%`,
@@ -82,6 +87,9 @@ watch(overlayActive, (on) => {
 
     <!-- Release highlights — static toast, once per version (teleports to <body>). -->
     <UiReleaseBanner />
+
+    <!-- Post-Stripe-checkout return: celebrate the upgrade / top-up, refresh balance. -->
+    <AccountBillingReturn />
   </div>
 
   <!-- Host-side consent gate for broker actions requested by untrusted widget code

@@ -10,6 +10,7 @@
 
 import { cachedSystem, normalizeThinking } from './config'
 import { usageFromMessage, type TokenUsage } from './usage'
+import type { ActivityLoopPhase } from './activity'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -43,6 +44,50 @@ export const WIDGET_DOC_TOOLS: ToolDef[] = [
   }
 ]
 
+/** The tool the CHAT loop calls to create or replace the widget's code. Separating
+ *  the module source from the assistant's prose (which stays natural language) is
+ *  what lets the creator be a conversation: the model asks/answers in text and emits
+ *  code ONLY through this tool, so the two channels never bleed into each other. */
+export const WRITE_WIDGET_TOOL: ToolDef = {
+  name: 'write_widget',
+  description:
+    'Create or replace the widget. Pass the COMPLETE ES module source — the full ' +
+    '`export async function render(ctx) { … }` module, never a diff or a fragment. ' +
+    'Call this whenever you are ready to build or change the widget; it re-renders ' +
+    'immediately and a new version is saved. Put NO widget code in your chat text — ' +
+    'only here. After it runs, tell the user in one or two sentences what you built.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      code: { type: 'string', description: 'The full widget module source (the entire render() module).' }
+    },
+    required: ['code']
+  }
+}
+
+/** Chat-mode toolset: read references on demand AND write the widget via a tool so
+ *  prose and code stay on separate channels. */
+export const WIDGET_CHAT_TOOLS: ToolDef[] = [...WIDGET_DOC_TOOLS, WRITE_WIDGET_TOOL]
+
+/** An Anthropic server tool spec (executed by Anthropic, not by our executor). */
+export interface ServerToolSpec {
+  type: string
+  name: string
+  [k: string]: unknown
+}
+
+/** Anthropic's native web search — lets the creator look up current API details,
+ *  symbol formats or examples while building. Runs server-side and bills to whoever
+ *  holds the key (the user's own in BYOK, the deployment's in platform mode). Gated
+ *  behind the composer's web-search toggle. */
+export const WEB_SEARCH_TOOL: ServerToolSpec = { type: 'web_search_20260209', name: 'web_search', max_uses: 5 }
+
+/** One web-search result surfaced in the recorded action list. */
+export interface WidgetSearchResult {
+  title: string
+  url: string
+}
+
 // Minimal structural views of the Anthropic SDK surface the loop touches, so the
 // same code runs against the browser client and the server client with no SDK
 // import or version coupling.
@@ -51,11 +96,16 @@ interface ContentBlock {
   id?: string
   name?: string
   input?: Record<string, unknown>
+  /** web_search_tool_result: the id of the server_tool_use it answers. */
+  tool_use_id?: string
+  /** web_search_tool_result content (array of results, or an error object). */
+  content?: unknown
   [k: string]: unknown
 }
 interface MessageStreamLike {
   on(event: 'text', cb: (delta: string) => void): unknown
-  finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown }>
+  on(event: 'thinking', cb: (delta: string, snapshot: string) => void): unknown
+  finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown; stop_reason?: string | null }>
 }
 interface MessageParam {
   role: 'user' | 'assistant'
@@ -72,15 +122,39 @@ export interface WidgetToolLoopOptions {
   model: string
   maxTokens: number
   thinking?: boolean
+  /** Anthropic output effort (output_config.effort) — 'high' for the deep-think
+   *  toggle; omit for the model default. */
+  effort?: string
+  /** Anthropic server tools (web_search) merged into the request alongside the
+   *  client tools. Executed by Anthropic; results ride back in the message content. */
+  serverTools?: ServerToolSpec[]
   system: string
-  /** The fully-built user message (capability cards, briefs, doc index, request). */
+  /** The fully-built user message (capability cards, briefs, doc index, request).
+   *  Ignored when `history` is supplied. */
   userContent: string
+  /** Full prior conversation to seed the loop with (chat mode). When present it
+   *  REPLACES the single `userContent` user message — the last entry is the current
+   *  user turn (already built with its context). Each turn's text is a plain string. */
+  history?: { role: 'user' | 'assistant'; content: string }[]
   /** Tools to expose; pass [] to run a plain single-turn generation. */
   tools: ToolDef[]
   /** Resolve a tool call to a string result fed back to the model. */
   executeTool: (name: string, input: Record<string, unknown>) => Promise<string>
   /** Each text delta of the CURRENT assistant turn, streamed live. */
   onDelta: (delta: string) => void
+  /** Each summarized-thinking delta, so the UI can show live reasoning instead of a
+   *  blank pause. Only fires when thinking is enabled (adaptive + summarized). */
+  onThinking?: (delta: string) => void
+  /** A coarse phase transition (thinking / reading-docs / writing / repairing). */
+  onPhase?: (phase: ActivityLoopPhase) => void
+  /** A get_venue_doc call is about to run (before executeTool). */
+  onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
+  /** A get_venue_doc call finished (after executeTool resolves/throws). */
+  onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
+  /** The model kicked off a web_search server-tool call (query known). */
+  onSearchStart?: (info: { toolUseId: string; query?: string }) => void
+  /** A web_search returned (or errored) — results for the recorded action list. */
+  onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
   /** Fired when a new assistant turn begins (after the first), so the consumer can
    *  reset its display — the final, code-bearing turn replaces the previous one. */
   onTurnBoundary?: () => void
@@ -94,6 +168,46 @@ export interface WidgetToolLoopOptions {
    *  disconnect (ReadableStream.cancel) or an overall timeout, so an abandoned or
    *  stalled run stops spending tokens. */
   signal?: AbortSignal
+}
+
+/** Parse a web_search_tool_result block's content into a flat result list (mirrors
+ *  the Copilot loop's parser — the wire shape is identical). */
+function parseSearchResults(block: ContentBlock): { results: WidgetSearchResult[]; error?: string } {
+  const content = block.content
+  if (content && !Array.isArray(content) && typeof content === 'object') {
+    const err = (content as Record<string, unknown>).error_code
+    if (err) return { results: [], error: String(err) }
+  }
+  const items = Array.isArray(content) ? content : []
+  const results: WidgetSearchResult[] = []
+  for (const it of items) {
+    if (it && typeof it === 'object') {
+      const r = it as Record<string, unknown>
+      if (r.type === 'web_search_result' && typeof r.url === 'string') {
+        results.push({ title: typeof r.title === 'string' ? r.title : r.url, url: r.url })
+      }
+    }
+  }
+  return { results }
+}
+
+/** Surface any web searches performed this turn (server_tool_use start + result
+ *  blocks) via the callbacks, de-duping results already emitted. */
+function emitSearches(
+  content: ContentBlock[],
+  emitted: Set<string>,
+  opts: Pick<WidgetToolLoopOptions, 'onSearchStart' | 'onSearchResult'>
+): void {
+  for (const b of content) {
+    if (b.type === 'server_tool_use' && b.name === 'web_search' && b.id) {
+      const q = (b.input as Record<string, unknown> | undefined)?.query
+      opts.onSearchStart?.({ toolUseId: b.id, query: typeof q === 'string' ? q : undefined })
+    } else if (b.type === 'web_search_tool_result' && b.tool_use_id && !emitted.has(b.tool_use_id)) {
+      emitted.add(b.tool_use_id)
+      const parsed = parseSearchResults(b)
+      opts.onSearchResult?.({ toolUseId: b.tool_use_id, results: parsed.results, error: parsed.error })
+    }
+  }
 }
 
 /**
@@ -111,9 +225,19 @@ export interface WidgetToolLoopOptions {
  * tool use are combined.
  */
 export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<string> {
-  const messages: MessageParam[] = [{ role: 'user', content: opts.userContent }]
+  // Chat mode seeds the loop with the full conversation; one-shot mode with a single
+  // built user message. Either way the loop appends assistant/tool turns from here.
+  const messages: MessageParam[] = opts.history?.length
+    ? opts.history.map((m) => ({ role: m.role, content: m.content }))
+    : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
+  // Server tools (web_search) merged in front of the client tools. Only allocate a
+  // new array when there ARE server tools, so the common (docs/chat) path keeps the
+  // caller's exact tools reference. `searchesEmitted` de-dups web_search results so a
+  // belt-and-suspenders end-of-turn scan can't double-report a mid-turn search.
+  const tools = opts.serverTools?.length ? [...opts.serverTools, ...opts.tools] : opts.tools
+  const searchesEmitted = new Set<string>()
 
   for (let round = 0; round < maxRounds; round++) {
     // Stop before opening another turn if the consumer went away or we timed out.
@@ -126,16 +250,24 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
         model: opts.model,
         max_tokens: opts.maxTokens,
         ...(thinking ? { thinking } : {}),
+        ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),
         // Cache the static contract prefix so rounds 2..N of the loop reuse it.
         system: cachedSystem(opts.system),
         messages,
-        ...(opts.tools.length ? { tools: opts.tools } : {})
+        ...(tools.length ? { tools } : {})
       },
       opts.signal ? { signal: opts.signal } : undefined
     )
 
     let turnText = ''
+    let sawText = false
+    let sawThinking = false
+    stream.on('thinking', (delta) => {
+      if (!sawThinking) { sawThinking = true; opts.onPhase?.('thinking') }
+      opts.onThinking?.(delta)
+    })
     stream.on('text', (delta) => {
+      if (!sawText) { sawText = true; opts.onPhase?.('writing') }
       turnText += delta
       opts.onDelta(delta)
     })
@@ -145,20 +277,36 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     lastTurnText = turnText
 
     const content = Array.isArray(msg.content) ? msg.content : []
-    const toolUses = content.filter((b) => b.type === 'tool_use')
-    if (!toolUses.length) return turnText // final turn — pure code
+    // Surface any web searches this turn ran (server tool — resolves in-turn).
+    emitSearches(content, searchesEmitted, opts)
 
-    // Tool turn: echo the assistant content (thinking + tool_use) back, then the
-    // tool results, and continue.
+    const toolUses = content.filter((b) => b.type === 'tool_use')
+    if (!toolUses.length) {
+      // The server-tool loop hit its per-turn cap mid-turn: resend the assistant
+      // content to resume (no user turn — the API detects the trailing server tool).
+      if (msg.stop_reason === 'pause_turn') {
+        messages.push({ role: 'assistant', content })
+        continue
+      }
+      return turnText // final turn — pure code / answer
+    }
+
+    // Tool turn: echo the assistant content (thinking + server results + tool_use)
+    // back, then the tool results, and continue.
+    opts.onPhase?.('reading-docs')
     messages.push({ role: 'assistant', content })
     const results = []
     for (const tu of toolUses) {
+      const name = tu.name ?? ''
+      const input = (tu.input ?? {}) as Record<string, unknown>
+      opts.onToolStart?.({ name, input })
       let out: string
       try {
-        out = await opts.executeTool(tu.name ?? '', (tu.input ?? {}) as Record<string, unknown>)
+        out = await opts.executeTool(name, input)
       } catch (e) {
         out = `Error reading doc: ${e instanceof Error ? e.message : String(e)}`
       }
+      opts.onToolEnd?.({ name, input })
       results.push({ type: 'tool_result' as const, tool_use_id: tu.id, content: out })
     }
     messages.push({ role: 'user', content: results })

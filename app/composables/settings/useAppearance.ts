@@ -19,7 +19,8 @@
 // localStorage load on the client + a deep watch that writes back.
 
 import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } from '#imports'
-import { rampFromHex, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
+import { rampFromHex, rampFromGradient, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
+import { profilePageThemeOverride, resolveProfileThemePrefs } from '~/utils/profile/theme'
 
 export const PALETTES = [
   'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal',
@@ -67,6 +68,64 @@ export const PALETTE_HEX: Record<Palette, string> = {
   green: '#22c55e', emerald: '#10b981', teal: '#14b8a6', cyan: '#06b6d4', sky: '#0ea5e9',
   blue: '#3b82f6', indigo: '#6366f1', violet: '#8b5cf6', purple: '#a855f7', fuchsia: '#d946ef',
   pink: '#ec4899', rose: '#f43f5e'
+}
+
+/** Named two- and three-stop gradient accents. The ramp is blended from→to; the
+ *  CSS gradient string is exposed as `--nexow-accent-gradient` for chrome that
+ *  wants a literal gradient (buttons, glows, borders). */
+export const GRADIENT_ACCENTS = [
+  'aurora', 'ocean', 'sunset', 'forest', 'fire', 'lavender', 'mint', 'candy', 'nexow',
+  'peach', 'glacier', 'ember', 'neon', 'dusk', 'sage', 'berry', 'honey', 'coral', 'electric',
+  'moss', 'rosegold', 'midnight', 'tropical', 'wine', 'skyflare', 'copper', 'prism', 'horizon', 'citrus'
+] as const
+export type GradientAccent = (typeof GRADIENT_ACCENTS)[number]
+
+export interface GradientAccentDef {
+  from: string
+  to: string
+  mid?: string
+  angle?: number
+}
+
+export const GRADIENT_ACCENT_DEFS: Record<GradientAccent, GradientAccentDef> = {
+  aurora: { from: '#22d3ee', mid: '#5b8cff', to: '#b072ff' },
+  ocean: { from: '#06b6d4', to: '#1d4ed8' },
+  sunset: { from: '#f97316', to: '#ec4899' },
+  forest: { from: '#65a30d', to: '#047857' },
+  fire: { from: '#ef4444', to: '#f59e0b' },
+  lavender: { from: '#8b5cf6', to: '#ec4899' },
+  mint: { from: '#10b981', to: '#0284c7' },
+  candy: { from: '#d946ef', to: '#f43f5e' },
+  nexow: { from: '#0f766e', to: '#15803d' },
+  peach: { from: '#fb923c', to: '#f472b6' },
+  glacier: { from: '#22d3ee', to: '#4f46e5' },
+  ember: { from: '#dc2626', to: '#ea580c' },
+  neon: { from: '#a3e635', to: '#22d3ee' },
+  dusk: { from: '#6366f1', to: '#f43f5e' },
+  sage: { from: '#22c55e', to: '#0e7490' },
+  berry: { from: '#be185d', to: '#7c3aed' },
+  honey: { from: '#fbbf24', to: '#f97316' },
+  coral: { from: '#f43f5e', to: '#fb923c' },
+  electric: { from: '#0ea5e9', to: '#d946ef' },
+  moss: { from: '#16a34a', to: '#4d7c0f' },
+  rosegold: { from: '#f43f5e', to: '#eab308' },
+  midnight: { from: '#312e81', to: '#06b6d4' },
+  tropical: { from: '#2dd4bf', to: '#facc15' },
+  wine: { from: '#881337', to: '#6d28d9' },
+  skyflare: { from: '#38bdf8', to: '#f472b6' },
+  copper: { from: '#b45309', to: '#ef4444' },
+  prism: { from: '#22d3ee', mid: '#8b5cf6', to: '#ec4899' },
+  horizon: { from: '#f97316', mid: '#ec4899', to: '#8b5cf6' },
+  citrus: { from: '#facc15', mid: '#84cc16', to: '#22c55e' }
+}
+
+export function gradientAccentCss(def: GradientAccentDef): string {
+  const angle = def.angle ?? 135
+  if (def.mid) {
+    return `linear-gradient(${angle}deg, ${def.from} 0%, ${def.mid} 38%, ${def.to} 100%)`
+  }
+  // Pin saturated endpoints so the sweep reads on small buttons and tabs.
+  return `linear-gradient(${angle}deg, ${def.from} 0%, ${def.from} 10%, ${def.to} 90%, ${def.to} 100%)`
 }
 // Per-mode swatch hue: a light shade (300) in light mode, a dark shade (700) in
 // dark mode, so the dot previews how that neutral reads in the mode being edited.
@@ -117,6 +176,32 @@ export function resolveSplashLoaderColors(
   }
 }
 
+/** Boot splash colors read before Vue loads (spa-loading-template.html).
+ *  First visit (no saved prefs) stays neutral black/white; returning users get
+ *  the active theme accent for the progress ring unless explicitly overridden. */
+export function resolveBootSplashColors(
+  prefs: AppearancePrefs | null,
+  mode: 'light' | 'dark'
+): { fill: string, bg: string } {
+  const fallback = SPLASH_LOADER_COLOR_DEFAULTS[mode]
+  if (!prefs) return { fill: fallback.fill, bg: fallback.bg }
+
+  const picked = prefs.splashLoaderColors?.[mode]
+  const bg = picked?.bg ?? fallback.bg
+  if (picked?.fill) return { fill: picked.fill, bg }
+
+  const accent = prefs.themes?.[mode]?.accent
+  if (accent) {
+    if (accent.type === 'custom' && isHex(accent.hex)) return { fill: accent.hex.trim(), bg }
+    if (accent.type === 'palette' && PALETTE_HEX[accent.name]) return { fill: PALETTE_HEX[accent.name], bg }
+    if (accent.type === 'gradient' && GRADIENT_ACCENT_DEFS[accent.name]) {
+      return { fill: GRADIENT_ACCENT_DEFS[accent.name].from, bg }
+    }
+  }
+
+  return { fill: fallback.fill, bg }
+}
+
 // Font families are declared as `--font-*` theme tokens in main.css so @nuxt/fonts
 // detects and loads them; here we map a key to the var (with a system fallback).
 export const SANS_FONTS: Record<string, { label: string; stack: string }> = {
@@ -141,7 +226,22 @@ export const MONO_FONTS: Record<string, { label: string; stack: string }> = {
   'roboto-mono': { label: 'Roboto Mono', stack: 'var(--font-roboto-mono)' }
 }
 
-export type Accent = { type: 'palette', name: Palette } | { type: 'custom', hex: string }
+export type Accent =
+  | { type: 'palette', name: Palette }
+  | { type: 'custom', hex: string }
+  | { type: 'gradient', name: GradientAccent }
+
+/** Representative hex for swatches / boot splash (first gradient stop). */
+export function resolveAccentHex(accent: Accent): string {
+  if (accent.type === 'palette') return PALETTE_HEX[accent.name]
+  if (accent.type === 'custom') return accent.hex
+  return GRADIENT_ACCENT_DEFS[accent.name].from
+}
+
+export function accentSwatchBackground(accent: Accent): string {
+  if (accent.type === 'gradient') return gradientAccentCss(GRADIENT_ACCENT_DEFS[accent.name])
+  return resolveAccentHex(accent)
+}
 
 export interface Surfaces { bg: string | null, elevated: string | null, border: string | null }
 /** Text colors by role, mapped onto Nuxt UI's text scale: heading →
@@ -260,6 +360,9 @@ function sanitizeAccent(a: unknown, mode: 'light' | 'dark'): Accent {
       return { type: 'palette', name: a.name as Palette }
     }
     if (a.type === 'custom' && isHex(a.hex)) return { type: 'custom', hex: a.hex.trim() }
+    if (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name as string)) {
+      return { type: 'gradient', name: a.name as GradientAccent }
+    }
   }
   return defaultTheme(mode).accent
 }
@@ -338,7 +441,18 @@ function migratePrefs(input: unknown): unknown {
 
 const STORAGE_KEY = 'nexow-appearance'
 const THEMES_KEY = 'nexow-appearance-themes'
+// The saved theme currently being edited. Ephemeral (not persisted): it's
+// re-seeded from `activePreset` on load, so we don't add a stored key/migration.
+const EDITING_KEY = 'nexow-appearance-editing'
 const STYLE_ID = 'nexow-appearance'
+
+/** Compare two prefs by *look* only. A theme is a look, not a mode or a
+ *  selection, so `mode` and `activePreset` are normalised out before comparing.
+ *  Mirrors the JSON-compare idiom used by `isDefault`. */
+export function sameLook(a: AppearancePrefs, b: AppearancePrefs): boolean {
+  const strip = (p: AppearancePrefs) => JSON.stringify({ ...p, mode: 'system', activePreset: null })
+  return strip(a) === strip(b)
+}
 
 // The apply layer is intentionally a once-per-app-lifetime singleton, gated by the
 // same `import.meta.client && !_initialized` convention used across the composable
@@ -362,7 +476,11 @@ export function __resetAppearanceApplyLayer() {
     clearTimeout(_persistTimer)
     _persistTimer = null
   }
-  if (import.meta.client) document.getElementById(STYLE_ID)?.remove()
+  if (import.meta.client) {
+    document.getElementById(STYLE_ID)?.remove()
+    document.documentElement.classList.remove('nexow-gradient-accent')
+    delete document.documentElement.dataset.nexowGradient
+  }
   _initialized = false
 }
 
@@ -381,6 +499,14 @@ function emitThemed(t: ThemeDef): string[] {
   if (t.accent.type === 'custom') {
     const ramp = rampFromHex(t.accent.hex)
     for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
+  }
+  if (t.accent.type === 'gradient') {
+    const def = GRADIENT_ACCENT_DEFS[t.accent.name]
+    const ramp = rampFromGradient(def.from, def.to)
+    for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
+    out.push(`--nexow-accent-gradient:${gradientAccentCss(def)};`)
+    out.push(`--nexow-accent-from:${def.from};`)
+    out.push(`--nexow-accent-secondary:${def.to};`)
   }
   if (t.neutralCustom) {
     const ramp = neutralRampFromHex(t.neutralCustom)
@@ -409,6 +535,32 @@ function emitGlobals(p: AppearancePrefs): string[] {
   return out
 }
 
+/** Paint primary UI surfaces with the literal gradient when a gradient accent is
+ *  active. Solid buttons/tabs use the gradient fill; soft/subtle variants get a
+ *  stronger gradient wash and ring. */
+function emitGradientAccentRules(): string {
+  return `html.nexow-gradient-accent .text-inverted.bg-primary:not(:disabled):not([aria-disabled=true]){background-color:transparent!important;background-image:var(--nexow-accent-gradient)!important;background-size:120% 100%;background-position:center;}
+html.nexow-gradient-accent .text-inverted.bg-primary:hover:not(:disabled):not([aria-disabled=true]){filter:brightness(1.1) saturate(1.08);}
+html.nexow-gradient-accent .text-primary[class*=bg-primary\\/]{position:relative;isolation:isolate;background-color:transparent!important;background-image:none!important;}
+html.nexow-gradient-accent .text-primary[class*=bg-primary\\/]::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--nexow-accent-gradient);opacity:.34;z-index:-1;pointer-events:none;}
+html.nexow-gradient-accent .text-primary[class*=ring-primary]{--tw-ring-color:color-mix(in oklch,var(--nexow-accent-from) 72%,var(--nexow-accent-secondary) 28%)!important;}
+html.nexow-gradient-accent [class^="border-primary"],html.nexow-gradient-accent [class*=" border-primary"]{border-color:color-mix(in oklch,var(--nexow-accent-from) 68%,var(--nexow-accent-secondary) 32%)!important;}
+html.nexow-gradient-accent .text-primary:not(.text-inverted){color:color-mix(in oklch,var(--nexow-accent-from) 58%,var(--nexow-accent-secondary) 42%)!important;}
+html.nexow-gradient-accent .bg-primary:not(.text-inverted){background-color:color-mix(in oklch,var(--nexow-accent-from) 28%,transparent)!important;background-image:var(--nexow-accent-gradient)!important;background-blend-mode:multiply;background-size:140% 100%;}`
+}
+
+function syncGradientAccentClass(accent: Accent) {
+  if (!import.meta.client) return
+  const el = document.documentElement
+  if (accent.type === 'gradient') {
+    el.classList.add('nexow-gradient-accent')
+    el.dataset.nexowGradient = accent.name
+  } else {
+    el.classList.remove('nexow-gradient-accent')
+    delete el.dataset.nexowGradient
+  }
+}
+
 /** CSS for the *currently active* theme. We only ever render the active mode's
  *  overrides; `html:root` / `html.dark` carry specificity (0,1,1) so they beat
  *  Nuxt UI's own `:root{}` / `.dark{}` regardless of injection order. */
@@ -429,6 +581,7 @@ export function buildAppearanceCss(p: AppearancePrefs, activeKey: 'light' | 'dar
   const rootDecls = activeKey === 'light' ? [...globals, ...themed] : globals
   if (rootDecls.length) blocks.push(`html:root{${rootDecls.join('')}}`)
   if (activeKey === 'dark' && themed.length) blocks.push(`html.dark{${themed.join('')}}`)
+  if (t.accent.type === 'gradient') blocks.push(emitGradientAccentRules())
   return blocks.join('\n')
 }
 
@@ -441,6 +594,7 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
     document.head.appendChild(el)
   }
   el.textContent = buildAppearanceCss(p, activeKey)
+  syncGradientAccentClass(p.themes[activeKey].accent)
 }
 
 // ---- composable ------------------------------------------------------------
@@ -448,6 +602,10 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
 export function useAppearance() {
   const prefs = useState<AppearancePrefs>(STORAGE_KEY, defaultAppearance)
   const userThemes = useState<SavedTheme[]>(THEMES_KEY, () => [])
+  // Which saved theme is being edited (drives the "unsaved changes" affordance).
+  // Unlike `activePreset` it survives `touched()`, so we never lose track of the
+  // theme mid-edit.
+  const editingThemeId = useState<string | null>(EDITING_KEY, () => null)
   const colorMode = useColorMode()
   const appConfig = useAppConfig()
 
@@ -468,11 +626,21 @@ export function useAppearance() {
     }
     catch {}
 
+    // Re-associate the edited theme after a reload: if a saved theme is applied
+    // cleanly (activePreset points at it), resume editing it. Unsaved edits (where
+    // activePreset was nulled) resurface as "Custom" — the look is preserved.
+    if (prefs.value.activePreset && userThemes.value.some(t => t.id === prefs.value.activePreset)) {
+      editingThemeId.value = prefs.value.activePreset
+    }
+
     // Apply the theme immediately (during setup, before paint) and on every
     // change. Color-mode is handled separately below — not here — so that
     // simply *reading* saved prefs never writes colorMode.preference at boot.
     _stops.push(watchEffect(() => {
-      const p = prefs.value
+      const override = profilePageThemeOverride.value
+      const p = override !== undefined
+        ? resolveProfileThemePrefs(override)
+        : prefs.value
       const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
       const t = p.themes[key]
       // Named accent + neutral → Nuxt UI runtime config (regenerates --ui-color-*
@@ -510,6 +678,11 @@ export function useAppearance() {
   // mode is `system` we resolve via the live color-mode value.
   const activeKey = computed<'light' | 'dark'>(() => (colorMode.value === 'dark' ? 'dark' : 'light'))
   const activeTheme = computed(() => prefs.value.themes[activeKey.value])
+
+  // The saved theme being edited, and whether the current look has diverged from
+  // its stored snapshot (i.e. there are unsaved changes to "Save" or "Revert").
+  const editingTheme = computed(() => userThemes.value.find(t => t.id === editingThemeId.value) ?? null)
+  const isEditingDirty = computed(() => !!editingTheme.value && !sameLook(prefs.value, editingTheme.value.prefs))
 
   function setMode(mode: AppearancePrefs['mode']) {
     prefs.value.mode = mode
@@ -553,6 +726,7 @@ export function useAppearance() {
 
   function resetAll() {
     prefs.value = defaultAppearance()
+    editingThemeId.value = null
   }
 
   const isDefault = computed(() => JSON.stringify(prefs.value) === JSON.stringify(defaultAppearance()))
@@ -560,7 +734,8 @@ export function useAppearance() {
   // ---- saved (named) themes --------------------------------------------------
 
   /** Apply a saved theme's look while keeping the current light/dark mode — a
-   *  theme defines appearance, not which mode is shown. */
+   *  theme defines appearance, not which mode is shown. Marks it as the theme
+   *  under edit so subsequent tweaks surface a "Save changes" affordance. */
   function applyUserTheme(id: string) {
     const t = userThemes.value.find(x => x.id === id)
     if (!t) return
@@ -568,6 +743,7 @@ export function useAppearance() {
     next.mode = prefs.value.mode
     next.activePreset = t.id
     prefs.value = next
+    editingThemeId.value = t.id
   }
   /** Save `source` under `name` as a new theme and return it. */
   function addUserTheme(name: string, source: AppearancePrefs): SavedTheme {
@@ -575,15 +751,71 @@ export function useAppearance() {
     userThemes.value = [...userThemes.value, t]
     return t
   }
+  /** Overwrite a saved theme's snapshot with `source` (keeps id + name), then
+   *  mark it clean again — the "Save changes" action for the theme under edit. */
+  function updateUserTheme(id: string, source: AppearancePrefs) {
+    const snap = sanitizePrefs(source)
+    userThemes.value = userThemes.value.map(t => (t.id === id ? { ...t, prefs: snap } : t))
+    prefs.value.activePreset = id
+    editingThemeId.value = id
+  }
+  function renameUserTheme(id: string, name: string) {
+    userThemes.value = userThemes.value.map(t => (t.id === id ? { ...t, name } : t))
+  }
+  /** Copy an existing saved theme under a new name (preset forking is handled by
+   *  the caller, which resolves the preset to prefs and calls addUserTheme). */
+  function duplicateUserTheme(id: string, name: string): SavedTheme | null {
+    const t = userThemes.value.find(x => x.id === id)
+    if (!t) return null
+    return addUserTheme(name, t.prefs)
+  }
+  /** Discard unsaved edits to the theme under edit, restoring its snapshot. */
+  function revertActiveTheme() {
+    if (editingTheme.value) applyUserTheme(editingTheme.value.id)
+  }
   function deleteUserTheme(id: string) {
     userThemes.value = userThemes.value.filter(t => t.id !== id)
     if (prefs.value.activePreset === id) prefs.value.activePreset = null
+    if (editingThemeId.value === id) editingThemeId.value = null
+  }
+
+  /** Re-read appearance prefs from localStorage after an account switch. */
+  function reloadPrefsFromStorage() {
+    if (!import.meta.client) return
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) prefs.value = sanitizePrefs(migratePrefs(JSON.parse(saved)))
+      else prefs.value = defaultAppearance()
+    } catch (err) {
+      console.warn('[nexow] saved appearance was unreadable; using defaults', err)
+      prefs.value = defaultAppearance()
+    }
+    try {
+      const arr = JSON.parse(localStorage.getItem(THEMES_KEY) ?? 'null')
+      if (Array.isArray(arr)) {
+        userThemes.value = arr
+          .filter(t => t && typeof t.id === 'string' && typeof t.name === 'string')
+          .map(t => ({ id: t.id, name: t.name, prefs: sanitizePrefs(t.prefs) }))
+      } else {
+        userThemes.value = []
+      }
+    } catch {
+      userThemes.value = []
+    }
+    if (prefs.value.activePreset && userThemes.value.some(t => t.id === prefs.value.activePreset)) {
+      editingThemeId.value = prefs.value.activePreset
+    } else {
+      editingThemeId.value = null
+    }
   }
 
   return {
     prefs, activeKey, activeTheme,
     setMode, toggleMode, touched,
     resetSection, resetAll, isDefault,
-    userThemes, applyUserTheme, addUserTheme, deleteUserTheme
+    userThemes, editingThemeId, editingTheme, isEditingDirty,
+    applyUserTheme, addUserTheme, updateUserTheme, renameUserTheme,
+    duplicateUserTheme, revertActiveTheme, deleteUserTheme,
+    reloadPrefsFromStorage
   }
 }

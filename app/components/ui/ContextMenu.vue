@@ -1,20 +1,28 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 
-const props = defineProps<{
-  open: MaybeRefOrGetter<boolean>
-  x: MaybeRefOrGetter<number>
-  y: MaybeRefOrGetter<number>
-  items: ContextMenuItem[][]
-  // Optional non-interactive info block rendered above the items (icon + title +
-  // description), used by the panel "what is this?" right-click card. Omitted for
-  // plain action menus (canvas, tabs, …).
-  header?: { icon?: string, title: string, description?: string }
-}>()
+const props = withDefaults(
+  defineProps<{
+    open: MaybeRefOrGetter<boolean>
+    x: MaybeRefOrGetter<number>
+    y: MaybeRefOrGetter<number>
+    items: ContextMenuItem[][]
+    // Optional non-interactive info block rendered above the items (icon + title +
+    // description), used by the panel "what is this?" right-click card. Omitted for
+    // plain action menus (canvas, tabs, …).
+    header?: { icon?: string, title: string, description?: string }
+    // Set false to hide the shared "Report a bug" footer (rare — most menus show it).
+    showReportBug?: boolean
+  }>(),
+  { showReportBug: true }
+)
 
 const emit = defineEmits<{
   close: []
 }>()
+
+const { t } = useI18n()
+const { show: showReportBugModal } = useReportBugModal()
 
 // Unwrap in case a parent passes refs nested inside a plain object (Vue only
 // auto-unwraps refs at the template root, not e.g. menu.open on a composable).
@@ -76,6 +84,13 @@ function runItem(item: ContextMenuItem) {
   if (item.type !== 'checkbox' && !(item as { keepOpen?: boolean }).keepOpen) emit('close')
 }
 
+function onReportBug() {
+  showReportBugModal()
+  emit('close')
+}
+
+const showReportBugFooter = computed(() => props.showReportBug)
+
 function onMenuKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
 }
@@ -104,12 +119,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
     >
       <div
         ref="panel"
-        class="absolute min-w-44 overflow-hidden rounded-md bg-default shadow-lg ring ring-default flex flex-col"
+        class="absolute flex max-h-[calc(100vh-16px)] min-w-44 flex-col overflow-hidden rounded-md bg-default shadow-lg ring ring-default"
         :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
-        <div class="relative flex flex-col divide-y divide-default">
+        <div class="relative flex min-h-0 flex-1 flex-col divide-y divide-default overflow-y-auto overscroll-contain">
           <!-- Info header (hover-card style, non-interactive): icon + title + blurb. -->
           <div v-if="header" class="flex max-w-72 flex-col gap-1.5 p-2.5">
             <div class="flex items-center gap-1.5">
@@ -117,6 +132,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
               <span class="text-xs font-semibold text-highlighted">{{ header.title }}</span>
             </div>
             <p v-if="header.description" class="text-[11px] leading-snug text-muted">{{ header.description }}</p>
+          </div>
+          <!-- Optional custom block above the action rows (e.g. the profile
+               reaction/sticker palette). A direct divide-y child so it's ruled off
+               from the groups below; renders nothing when unused. -->
+          <div v-if="$slots.top">
+            <slot name="top" />
           </div>
           <div v-for="(group, groupIndex) in groups" :key="groupIndex" class="isolate p-1">
             <template v-for="(item, index) in group" :key="`${groupIndex}-${index}`">
@@ -143,20 +164,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
                   :class="item.color === 'error' ? 'text-error' : 'text-dimmed'"
                 />
                 {{ item.label }}
-                <span v-if="(item as any).kbds?.length" class="ml-auto flex items-center gap-0.5 pl-3">
-                  <UKbd v-for="(key, ki) in (item as any).kbds" :key="ki" :value="key" size="sm" />
+                <span
+                  v-if="(item as any).kbds?.length || item.type === 'checkbox'"
+                  class="ml-auto flex items-center gap-1.5 pl-3"
+                >
+                  <span v-if="(item as any).kbds?.length" class="flex items-center gap-0.5">
+                    <UKbd v-for="(key, ki) in (item as any).kbds" :key="ki" :value="key" size="sm" />
+                  </span>
+                  <UIcon
+                    v-if="item.type === 'checkbox'"
+                    name="i-lucide-check"
+                    class="size-4 shrink-0 transition-opacity"
+                    :class="item.checked ? 'text-primary opacity-100' : 'opacity-0'"
+                  />
                 </span>
-                <!-- Checkbox items show a trailing tick; the reserved space keeps
-                     checked and unchecked rows aligned. -->
-                <UIcon
-                  v-if="item.type === 'checkbox'"
-                  name="i-lucide-check"
-                  class="ml-auto size-4 shrink-0 transition-opacity"
-                  :class="item.checked ? 'text-primary opacity-100' : 'opacity-0'"
-                />
               </button>
             </template>
           </div>
+        </div>
+        <div v-if="showReportBugFooter" class="shrink-0 border-t border-default bg-default p-1">
+          <button
+            type="button"
+            data-testid="context-menu-report-bug"
+            class="group relative flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-dimmed outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:text-muted hover:before:bg-elevated/50"
+            @click="onReportBug"
+          >
+            <UIcon name="i-lucide-bug" class="size-3.5 shrink-0" />
+            {{ t('common.reportBug') }}
+          </button>
         </div>
       </div>
     </div>

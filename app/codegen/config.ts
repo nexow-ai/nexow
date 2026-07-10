@@ -14,9 +14,16 @@ export const CODEGEN_MAX_TOKENS = 64000
  * mapping lives here only — it was duplicated in widgetToolLoop and
  * useAnthropicStream and could drift (one passed `thinking: true`, another
  * `{ type: 'adaptive' }`).
+ *
+ * `display: 'summarized'` is deliberate: on these models the default is 'omitted',
+ * which streams EMPTY thinking blocks — so the model can reason for many seconds
+ * with nothing to show, and the widget creator looks frozen. Summarized reasoning
+ * lets the UI surface a live "what it's thinking" feed (see codegen/activity.ts).
  */
-export function normalizeThinking(flag?: boolean): { type: 'adaptive' } | undefined {
-  return flag ? { type: 'adaptive' } : undefined
+export function normalizeThinking(
+  flag?: boolean
+): { type: 'adaptive'; display: 'summarized' } | undefined {
+  return flag ? { type: 'adaptive', display: 'summarized' } : undefined
 }
 
 /**

@@ -9,6 +9,19 @@
     "tabSecurity": "Security",
     "signIn": "Sign in",
     "signedInAs": "Signed in as",
+    "switcher": {
+      "title": "Accounts on this device",
+      "addAccount": "Add account",
+      "unnamed": "Account",
+      "switchingTo": "Switching to {account}…",
+      "removeFromDevice": "Remove {account} from this device",
+      "removeTitle": "Remove from this device?",
+      "removeDescription": "Remove {account} from this device. Your cloud data stays safe — sign in again to restore it.",
+      "removeConfirm": "Remove",
+      "removeCancel": "Cancel",
+      "removed": "Account removed from this device",
+      "removeFailed": "Could not remove account"
+    },
     "benefits": {
       "title": "Unlock the full Nexow",
       "subtitle": "Create a free account and get:",
@@ -65,6 +78,8 @@
       "heading": "Choose your plan",
       "subheading": "Start free. Upgrade as you grow.",
       "subheading2": "Cancel anytime.",
+      "tabPlans": "Plans",
+      "tabBilling": "Billing",
       "billing": {
         "monthly": "Monthly",
         "yearly": "Yearly"
@@ -143,15 +158,48 @@
         }
       }
     },
+    "credits": {
+      "buyCredits": "Buy credits",
+      "buyTitle": "Buy AI credits",
+      "buySubtitle": "One-time top-up — credits last about a year. Subscribing is still the best per-credit rate.",
+      "credits": "credits",
+      "bestValue": "Best value",
+      "off": "{pct}% off",
+      "buyFootnote": "You'll be redirected to Stripe to pay securely. Credits appear in your balance as soon as payment completes.",
+      "checkoutError": "Could not start checkout — try again in a moment."
+    },
+    "billing": {
+      "empty": "No payments yet — subscription renewals and credit purchases will appear here.",
+      "invoice": "Invoice",
+      "kind": {
+        "subscription": "Subscription",
+        "purchase": "Credit purchase",
+        "refund": "Refund",
+        "adjustment": "Adjustment"
+      },
+      "cancelledTitle": "Checkout cancelled",
+      "cancelledBody": "No charge was made.",
+      "upgradedTitle": "Welcome to {plan}!",
+      "upgradedBody": "Your plan is active and this month’s credits have been added.",
+      "creditsAddedTitle": "Credits added!",
+      "creditsAddedBody": "Your top-up is complete and ready to use.",
+      "creditsAddedAmount": "+{n} AI credits",
+      "creditsNewBalance": "New balance: {n}",
+      "creditsPendingTitle": "Payment received",
+      "creditsPendingBody": "Your credits are still processing — refresh in a moment or check Account → Plans → Billing.",
+      "done": "Done"
+    },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
+      "areaAgents": "Agents",
       "areaCopilot": "Copilot",
       "areaCommunity": "Community",
       "emptyWidgets": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "emptyBots": "No bot usage yet — token spend from your cloud bots will appear here.",
-      "emptyCopilot": "Copilot usage tracking is coming soon.",
+      "emptyAgents": "No agent usage yet — token spend from testing your agents will appear here.",
+      "emptyCopilot": "No Copilot usage yet — token spend from your Copilot chats will appear here.",
       "emptyCommunity": "Community usage tracking is coming soon.",
       "generations": "{count} generation | {count} generations",
       "input": "Input",
@@ -161,7 +209,14 @@
       "kindWidget": "Widget",
       "kindLink": "Link",
       "kindTitle": "Title",
-      "kindBot": "Bot"
+      "kindBot": "Bot",
+      "kindAgent": "Agent",
+      "creditsTitle": "AI credits",
+      "creditsAvailable": "available",
+      "creditsReserved": "{n} reserved",
+      "creditsPlan": "Plan",
+      "creditsUsed": "{n} credits used",
+      "creditsShort": "{n} cr"
     },
     "auth": {
       "emailTitle": "Sign in or create an account",
@@ -244,6 +299,15 @@
       "displayNamePlaceholder": "Your name",
       "description": "Description",
       "descriptionPlaceholder": "A short bio",
+      "country": "Country",
+      "countryOnPosts": "Show country on posts",
+      "countryWorld": "World",
+      "countrySearchPlaceholder": "Search countries…",
+      "color": "Color",
+      "colorOnPosts": "Show color on posts",
+      "theme": "Profile theme",
+      "themeHint": "Applied on your public profile page",
+      "themePreview": "Live preview",
       "avatar": "Profile picture",
       "banner": "Banner",
       "change": "Change",
@@ -260,6 +324,18 @@
       "copyPublicLink": "Copy public profile link",
       "publicLinkCopied": "Profile link copied.",
       "openApp": "Open app",
+      "signUp": "Sign up",
+      "myProfile": "My profile",
+      "react": "React",
+      "reactWith": "React with {emoji}",
+      "reactFailed": "Could not update reaction",
+      "comment": "Comment",
+      "sendSticker": "Send {name} sticker",
+      "viewersOnline": "{count} online | {count} online",
+      "contextMenu": {
+        "title": "Leave your mark",
+        "copyLink": "Copy profile link"
+      },
       "notFound": "Profile not found",
       "notFoundHint": "That Nexow username does not exist yet.",
       "feed": {
@@ -273,7 +349,41 @@
         "emptyPublic": "No public posts yet.",
         "postFailed": "Could not publish post",
         "delete": "Delete post",
-        "deleteFailed": "Could not delete post"
+        "deleteConfirmTitle": "Delete post?",
+        "deleteConfirmDesc": "This permanently removes the post from your public feed. This can't be undone.",
+        "deleteFailed": "Could not delete post",
+        "pinnedTitle": "Pinned",
+        "pinned": "Pinned",
+        "pin": "Pin post",
+        "unpin": "Unpin post",
+        "pinFailed": "Could not update pin"
+      },
+      "community": {
+        "title": "Community",
+        "subtitle": "{name}'s activity across Nexow",
+        "tabProfile": "Profile",
+        "tabCommunity": "Community",
+        "empty": "No community activity yet",
+        "emptyHint": "Posts, comments and likes will show up here.",
+        "error": "Could not load activity.",
+        "end": "You're all caught up.",
+        "widget": "Widget",
+        "someone": "someone",
+        "filters": {
+          "all": "All",
+          "posts": "Posts",
+          "comments": "Comments",
+          "likes": "Likes"
+        },
+        "action": {
+          "post": "shared a post",
+          "commentOwn": "commented on their own post",
+          "commentOn": "commented on {name}'s post",
+          "commentPrefix": "commented on",
+          "likeOwn": "liked their own post",
+          "like": "liked {name}'s post",
+          "likePrefix": "liked"
+        }
       }
     },
     "security": {
@@ -284,6 +394,8 @@
       "sync": {
         "title": "Cloud sync",
         "description": "Keep your workspaces, widgets and settings in sync across your devices.",
+        "realtime": "Realtime sync",
+        "realtimeHint": "Update every open tab and device live as you edit — screens, widgets and layout. On by default.",
         "auto": "Auto-sync",
         "autoHint": "Sync automatically as you work.",
         "secrets": "Sync credentials",
@@ -306,6 +418,20 @@
         "useCloud": "Use the cloud",
         "useCloudHint": "Replace this device with the cloud version (reloads the app). Your current data is saved first, so you can undo it.",
         "dismiss": "Not now",
+        "headerHint": "Save & pull from the header",
+        "merge": {
+          "title": "Merge changes",
+          "descConflicts": "{n} area changed on both sides — pick which to keep. | {n} areas changed on both sides — pick which to keep.",
+          "descClean": "Review what will sync between this device and the cloud.",
+          "keptLocal": "kept from this device",
+          "tookCloud": "updated from cloud",
+          "thisDevice": "This device",
+          "cloud": "Cloud",
+          "apply": "Apply merge",
+          "allLocal": "Keep everything on this device",
+          "allCloud": "Take everything from cloud",
+          "autoMerged": "{n} more merged automatically"
+        },
         "secretsConfirm": {
           "onTitle": "Sync your credentials?",
           "onBody": "This encrypts your API keys and connector credentials and stores them in the cloud so they sync to every device where you sign in. They're encrypted at rest, but the operator can technically decrypt them. Only turn this on for devices and an account you trust.",

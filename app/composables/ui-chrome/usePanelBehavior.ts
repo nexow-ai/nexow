@@ -15,7 +15,10 @@
 // watch is wired once (module guard) the first time the composable mounts — call
 // it from app.vue so it's always live.
 import { PANEL_ACTIONS } from './usePanels'
+import { backingStore } from '~/utils/persistence/windowScope'
 
+// Panel column widths are per-window layout (see windowScope.ts) → backingStore routes
+// WIDTH_KEY to sessionStorage so each monitor keeps its own panel sizes.
 const WIDTH_KEY = 'nexow-panels-width'
 const MIN_WIDTH = 240
 const MAX_WIDTH = 640
@@ -83,18 +86,18 @@ export function usePanelBehavior() {
   if (import.meta.client && !_widthInitialized) {
     _widthInitialized = true
     try {
-      const saved = localStorage.getItem(WIDTH_KEY)
+      const saved = backingStore(WIDTH_KEY)?.getItem(WIDTH_KEY)
       if (saved) widths.value = JSON.parse(saved)
     }
     catch {}
 
     // Debounce the write: a drag mutates the width on every pointermove, and a
-    // synchronous localStorage.setItem per frame is what made resizing lag.
+    // synchronous storage.setItem per frame is what made resizing lag.
     let writeTimer: ReturnType<typeof setTimeout> | null = null
     watch(widths, (v) => {
       if (writeTimer) clearTimeout(writeTimer)
       writeTimer = setTimeout(() => {
-        try { localStorage.setItem(WIDTH_KEY, JSON.stringify(v)) }
+        try { backingStore(WIDTH_KEY)?.setItem(WIDTH_KEY, JSON.stringify(v)) }
         catch {}
       }, 150)
     }, { deep: true })

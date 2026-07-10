@@ -55,6 +55,38 @@
     },
     "trigger": {
       "manual": "Manual"
+    },
+    "tabs": {
+      "build": "Build",
+      "test": "Test"
+    },
+    "appearance": {
+      "label": "Appearance",
+      "accent": "Accent color",
+      "icon": "Icon"
+    },
+    "instructions": {
+      "label": "Instructions",
+      "placeholder": "Describe what this agent does, how it should behave, and its goals…"
+    },
+    "run": {
+      "clear": "Clear",
+      "send": "Send",
+      "stop": "Stop",
+      "placeholder": "Message {name}…",
+      "emptyBody": "Chat with {name} to test how it behaves with its current harness. Runs on your own key, right in your browser.",
+      "example1": "Introduce yourself and what you can do.",
+      "example2": "Walk me through how you'd approach a task.",
+      "example3": "What are your current limitations?",
+      "needKeyTitle": "Add your Anthropic key to run",
+      "needKeyBody": "Testing an agent runs directly in your browser with your own key — it never touches a server.",
+      "needKeyCta": "Add API key",
+      "needKeyInline": "No Anthropic API key set. Add your own key in Settings → General to run agents — it stays in your browser.",
+      "needCreditsInline": "You're out of AI credits. Top up or upgrade your plan to keep running agents — or switch to your own Anthropic key in Settings → General.",
+      "stopped": "Stopped.",
+      "empty": "(no response)",
+      "refused": "This request was declined by the model's safety system. Try rephrasing.",
+      "error": "Run failed: {msg}"
     }
   }
 }

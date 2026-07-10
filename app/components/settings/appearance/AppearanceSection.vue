@@ -24,16 +24,19 @@ defineEmits<{ reset: [] }>()
           {{ title }}
         </h3>
       </div>
-      <UButton
-        v-if="customized"
-        icon="i-lucide-rotate-ccw"
-        size="3xs"
-        color="neutral"
-        variant="ghost"
-        square
-        :aria-label="$t('settings.appearance.resetToDefault')"
-        @click="$emit('reset')"
-      />
+      <div class="flex shrink-0 items-center gap-1">
+        <slot name="actions" />
+        <UButton
+          v-if="customized"
+          icon="i-lucide-rotate-ccw"
+          size="3xs"
+          color="neutral"
+          variant="ghost"
+          square
+          :aria-label="$t('settings.appearance.resetToDefault')"
+          @click="$emit('reset')"
+        />
+      </div>
     </div>
     <div class="flex flex-col gap-1">
       <slot />

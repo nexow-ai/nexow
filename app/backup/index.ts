@@ -18,6 +18,7 @@ import { exportConnections, importConnections } from '~/connections/connectionDb
 import { exportSecrets, importSecrets } from '~/utils/persistence/settingsDb'
 import type { Connection } from '~/connections/connectionTypes'
 import type { EncryptedSecrets } from '~/backup/passphrase'
+import { isWindowScopedKey } from '~/utils/persistence/windowScope'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -68,11 +69,34 @@ function dumpLocal(): Record<string, string> {
   if (typeof localStorage === 'undefined') return out
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)
-    if (!k || !isOwnedKey(k)) continue
+    // Skip per-window view state (open panels / panel widths). It lives in sessionStorage
+    // now, but a stale localStorage copy from an older build must never enter the bundle —
+    // otherwise one window's panels would sync to every device. See windowScope.ts.
+    if (!k || !isOwnedKey(k) || isWindowScopedKey(k)) continue
     const v = localStorage.getItem(k)
     if (v != null) out[k] = v
   }
   return out
+}
+
+/**
+ * A pristine, secrets-inclusive empty bundle. Importing it drives importBundle's
+ * clean-replace to wipe every widget store, connections, secrets and owned
+ * localStorage key — i.e. reset the device to a fresh-install workspace. Used when
+ * adding a NEW account on this device so it starts clean (and then pulls its own
+ * data from the cloud) instead of inheriting the previous account's workspace.
+ */
+export function emptyBundle(): BackupBundle {
+  return {
+    format: BUNDLE_FORMAT,
+    bundleVersion: BUNDLE_VERSION,
+    exportedAt: 0,
+    includesSecrets: true,
+    local: {},
+    widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+    connections: [],
+    secrets: []
+  }
 }
 
 /** Snapshot all local state into a bundle. */

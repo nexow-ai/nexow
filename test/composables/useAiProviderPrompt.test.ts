@@ -6,7 +6,8 @@ import { ref } from 'vue'
 
 const isAuthenticated = ref(false)
 const authModalOpen = ref(false)
-const reconcile = ref<unknown>(null)
+// The sync gate is the per-domain merge sheet (was the old reconcile modal).
+const merge = ref<unknown>(null)
 const hasKey = ref(false)
 const mode = ref<'private' | 'platform'>('private')
 const setMode = vi.fn((m: 'private' | 'platform') => { mode.value = m })
@@ -26,7 +27,7 @@ vi.mock('~/composables/account/useAuthModal', () => ({
 }))
 
 vi.mock('~/composables/account/useSync', () => ({
-  useSync: () => ({ reconcile })
+  useSync: () => ({ merge })
 }))
 
 vi.mock('~/composables/codegen/useApiKey', () => ({
@@ -47,7 +48,7 @@ beforeEach(() => {
   localStorage.clear()
   isAuthenticated.value = false
   authModalOpen.value = false
-  reconcile.value = null
+  merge.value = null
   hasKey.value = false
   mode.value = 'private'
   setMode.mockClear()

@@ -80,6 +80,17 @@ describe('useWidgetDrag', () => {
     expect(api().interacting.value).toBe(false)
   })
 
+  it('allows dragging past the viewport when X scroll is enabled', async () => {
+    const { api, spies } = await mountDrag({ allowXScroll: () => true })
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+
+    fireMove(1200, 0)
+    await flushFrame()
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 1.2 })
+
+    fireUp()
+  })
+
   it('start(resize) fires onResizeStart and reports bottom-right geometry on move', async () => {
     const { api, spies } = await mountDrag()
     const e = pointerDown({ clientX: 0, clientY: 0 })

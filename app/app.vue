@@ -9,5 +9,12 @@ const toaster = { position: 'bottom-left' as const }
   <NuxtPwaManifest />
   <UApp :toaster="toaster">
     <NuxtPage />
+    <CopilotTransferFly />
+    <WidgetsGhostFly />
+    <HeaderScreenCaptureCropOverlay />
+    <UiReportBugModal />
+    <ClientOnly>
+      <AccountSyncMergeSheet />
+    </ClientOnly>
   </UApp>
 </template>

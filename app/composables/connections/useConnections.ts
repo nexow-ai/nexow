@@ -162,6 +162,12 @@ export function useConnections() {
     connections.value = next
   }
 
+  /** Re-read connections from IndexedDB after an account switch. */
+  async function reloadFromStorage(): Promise<void> {
+    loaded.value = false
+    await ensureLoaded()
+  }
+
   /**
    * Provider capability cards with live connection status, for the codegen prompt
    * + UI. Every field is derived from the registry adapter (capabilities from which
@@ -257,6 +263,7 @@ export function useConnections() {
     removeConnection,
     providerInfo,
     connectedVenueBriefs,
-    connectedVenueDocs
+    connectedVenueDocs,
+    reloadFromStorage
   }
 }

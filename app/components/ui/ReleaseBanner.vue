@@ -3,9 +3,11 @@
 // Highlights are parsed from CHANGELOG.md at build time; dismiss is per-version.
 const { visible, highlights, dismiss, appVersion } = useReleaseBanner()
 
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+
 const SCOPE_ICONS: Record<string, string> = {
   account: 'i-lucide-user-circle',
-  agents: 'i-lucide-brain-circuit',
+  agents: AGENTS_ICON,
   app: 'i-lucide-layout-dashboard',
   appearance: 'i-lucide-palette',
   backup: 'i-lucide-archive',

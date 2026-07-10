@@ -4,6 +4,7 @@
 
 import {
   WIDGET_CONTRACT_PROMPT,
+  WIDGET_CHAT_SYSTEM,
   buildSimpleWebEmbedCode,
   buildGenerationPrompt,
   buildRepairPrompt,
@@ -11,9 +12,11 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { WIDGET_DOC_TOOLS } from '~/codegen/widgetToolLoop'
+import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL } from '~/codegen/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
+import { venueFromDocPath } from '~/codegen/activity'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
+import type { WidgetChatAction } from '~/widgets/db'
 import { loadDoc } from '~/connections/connectionDocs'
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/codegen/useApiKey'
@@ -106,10 +109,11 @@ export function useWidgetAI(widgetId: string) {
   const { model } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
-  const { generating, streamedCode, error } = useWidgetGeneration(widgetId)
+  const { generating, streamedCode, error, phase, thinking, docReads, searches } = useWidgetGeneration(widgetId)
 
   // One generation turn over the shared transport (same path for the initial pass
-  // and the repair pass; works in both platform and private/BYOK mode).
+  // and the repair pass; works in both platform and private/BYOK mode). The activity
+  // callbacks feed the live "what it's doing" feed (thinking / reading docs / writing).
   function streamOnce(
     input: GenerateInput,
     signal: AbortSignal | undefined,
@@ -131,6 +135,21 @@ export function useWidgetAI(widgetId: string) {
       executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
       signal,
       onText: (full) => { streamedCode.value = full },
+      onThinking: (delta) => { thinking.value += delta },
+      onPhase: (p) => { phase.value = p },
+      onToolStart: ({ input: toolInput }) => {
+        phase.value = 'reading-docs'
+        const path = String((toolInput as { path?: unknown })?.path ?? '')
+        docReads.value = [...docReads.value, { path, done: false }]
+      },
+      onToolEnd: () => {
+        // Mark the most recent unfinished read done (get_venue_doc runs sequentially).
+        const arr = docReads.value.slice()
+        for (let i = arr.length - 1; i >= 0; i--) {
+          if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+        }
+        docReads.value = arr
+      },
       onUsage
     })
   }
@@ -148,6 +167,7 @@ export function useWidgetAI(widgetId: string) {
       generating.value = false
       streamedCode.value = code
       error.value = null
+      phase.value = 'done'
       return { code, usage: null }
     }
 
@@ -155,6 +175,10 @@ export function useWidgetAI(widgetId: string) {
     generating.value = true
     streamedCode.value = ''
     error.value = null
+    // Reset the activity feed for this run so stale thinking/doc chips don't linger.
+    phase.value = 'thinking'
+    thinking.value = ''
+    docReads.value = []
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
     try {
@@ -163,6 +187,7 @@ export function useWidgetAI(widgetId: string) {
 
       const issues = lintWidgetCode(code, input.providers)
       if (issues.length) {
+        phase.value = 'repairing'
         try {
           const repaired = sanitizeCode(
             await streamOnce(
@@ -181,12 +206,140 @@ export function useWidgetAI(widgetId: string) {
         }
         streamedCode.value = code
       }
+      phase.value = 'done'
       return { code, usage }
     } catch (e) {
       // A user/removal cancel isn't an error: leave error null so the caller
       // (useWidgetVersions) just no-ops and no version is written.
       if (controller.signal.aborted) throw e
       error.value = e instanceof Error ? e.message : String(e)
+      phase.value = 'error'
+      throw e
+    } finally {
+      generating.value = false
+      endWidgetAbort(widgetId, controller)
+    }
+  }
+
+  /** One conversational turn of the widget creator. Streams the assistant's prose
+   *  reply (onText) and, if the model called write_widget, returns the captured
+   *  module source. Reuses the shared activity feed (thinking / reading docs) so the
+   *  chat bubble shows what the model is doing. Works in both modes: private runs the
+   *  tool loop in-browser (executeTool captures the code); platform runs it on the
+   *  server and streams the code back as a `widget` activity record (onWidgetCode).
+   *  A build turn returns `code`; a pure question/answer turn returns code: null. */
+  async function chat(input: {
+    /** Prior turns as plain text + the current user turn already built with context. */
+    apiMessages: { role: 'user' | 'assistant'; content: string }[]
+    docIndex?: GenerateInput['docIndex']
+    onText?: (full: string) => void
+    /** Composer toggles (see useWidgetChatPrefs). */
+    fast?: boolean
+    deepThink?: boolean
+    webSearch?: boolean
+  }): Promise<{ text: string; code: string | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[] }> {
+    const controller = beginWidgetAbort(widgetId)
+    generating.value = true
+    error.value = null
+    // Fresh activity feed for this turn (stale thinking/doc/search chips must not linger).
+    phase.value = 'thinking'
+    thinking.value = ''
+    docReads.value = []
+    searches.value = []
+
+    // The durable record of what the agent DID this turn — persisted on the chat
+    // message so the transcript survives reloads + cloud sync (not just the live feed).
+    const actions: WidgetChatAction[] = []
+    /** Mark the most recent still-open action of a kind as done (+ merge patch). */
+    const finishAction = (kind: WidgetChatAction['kind'], patch?: Partial<WidgetChatAction>) => {
+      for (let i = actions.length - 1; i >= 0; i--) {
+        if (actions[i]!.kind === kind && !actions[i]!.done) { actions[i] = { ...actions[i]!, done: true, ...patch }; break }
+      }
+    }
+    const recordWrite = () => {
+      // One 'writing' action per build turn (idempotent across private/platform paths).
+      if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
+    }
+
+    let capturedCode: string | null = null
+    const docExec = makeDocExecutor(input.docIndex)
+    // Private-mode executor: reads docs in-browser and captures write_widget's code.
+    const executeTool = async (name: string, toolInput: Record<string, unknown>): Promise<string> => {
+      if (name === 'write_widget') {
+        const code = String((toolInput as { code?: unknown })?.code ?? '')
+        if (code.trim()) { capturedCode = code; recordWrite() }
+        phase.value = 'writing'
+        return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+      }
+      return docExec(name, toolInput)
+    }
+
+    let usage: TokenUsage | null = null
+    const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
+
+    try {
+      const text = await streamCompletion({
+        model: model.value,
+        maxTokens: CODEGEN_MAX_TOKENS,
+        // Fast toggle skips extended thinking; deep toggle raises output effort.
+        thinking: !input.fast,
+        effort: input.deepThink ? 'high' : undefined,
+        serverTools: input.webSearch ? [WEB_SEARCH_TOOL] : undefined,
+        system: WIDGET_CHAT_SYSTEM,
+        userContent: '',
+        history: input.apiMessages,
+        endpoint: '/api/widgets/generate',
+        body: { messages: input.apiMessages, docIndex: input.docIndex, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch },
+        tools: WIDGET_CHAT_TOOLS,
+        executeTool,
+        signal: controller.signal,
+        onText: (full) => { input.onText?.(full) },
+        onThinking: (delta) => { thinking.value += delta },
+        onPhase: (p) => { phase.value = p },
+        onToolStart: ({ name, input: toolInput }) => {
+          if (name === 'get_venue_doc') {
+            phase.value = 'reading-docs'
+            const path = String((toolInput as { path?: unknown })?.path ?? '')
+            docReads.value = [...docReads.value, { path, done: false }]
+            // "Recognized a connector": record which venue reference the agent pulled.
+            actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
+          } else if (name === 'write_widget') {
+            phase.value = 'writing'
+          }
+        },
+        onToolEnd: ({ name }) => {
+          if (name !== 'get_venue_doc') return
+          const arr = docReads.value.slice()
+          for (let i = arr.length - 1; i >= 0; i--) {
+            if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+          }
+          docReads.value = arr
+          finishAction('connector')
+        },
+        onSearchStart: ({ query }) => {
+          phase.value = 'reading-docs'
+          searches.value = [...searches.value, { query: query ?? '', done: false }]
+          actions.push({ kind: 'web-search', detail: query, done: false })
+        },
+        onSearchResult: ({ results, error: searchError }) => {
+          const arr = searches.value.slice()
+          for (let i = arr.length - 1; i >= 0; i--) {
+            if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+          }
+          searches.value = arr
+          // Keep the query as `detail`; attach the results (empty on a search error).
+          finishAction('web-search', { results: searchError ? [] : results })
+        },
+        // Platform mode: the server ran write_widget and streamed the code back.
+        onWidgetCode: (code) => { if (code.trim()) { capturedCode = code; recordWrite(); phase.value = 'writing' } },
+        onUsage: trackUsage
+      })
+      phase.value = 'done'
+      return { text, code: capturedCode, usage, thinking: thinking.value, actions }
+    } catch (e) {
+      if (controller.signal.aborted) throw e
+      error.value = e instanceof Error ? e.message : String(e)
+      phase.value = 'error'
       throw e
     } finally {
       generating.value = false
@@ -199,5 +352,5 @@ export function useWidgetAI(widgetId: string) {
     abortWidgetGeneration(widgetId)
   }
 
-  return { generating, streamedCode, error, generate, generateTitle, abort }
+  return { generating, streamedCode, error, generate, chat, generateTitle, abort }
 }

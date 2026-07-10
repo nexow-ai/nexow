@@ -120,7 +120,10 @@ export default defineNuxtConfig({
       tasks: true
     },
     scheduledTasks: {
-      '* * * * *': ['bots:tick']
+      '* * * * *': ['bots:tick'],
+      // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
+      // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
+      '*/5 * * * *': ['billing:sweep']
     },
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
     // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
@@ -189,7 +192,27 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
+    // Stripe (prepaid credits / plan subscriptions). Server-only. On Workers set these
+    // via `wrangler secret put STRIPE_SECRET_KEY` etc. (raw names, read by
+    // server/utils/billing/stripe.ts); these NUXT_STRIPE_* runtimeConfig keys are the
+    // fallback. Price IDs come from the Stripe Dashboard (Products → Prices). When the
+    // secret/webhook secret are empty, the billing routes fail closed (503).
+    stripe: {
+      secretKey: '',
+      webhookSecret: '',
+      priceSupporterMonthly: '',
+      priceSupporterYearly: '',
+      priceSponsorMonthly: '',
+      priceSponsorYearly: ''
+    },
     public: {
+      // Profit margin (%) on AI credits over real provider cost. Override with
+      // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)
+      // on both the client (Plans/Buy-credits UI) and the server (grant routes), so the
+      // advertised credit amounts and the amounts actually granted always agree. Number
+      // type so the env override is coerced; inlined at build (ssr:false) → redeploy to
+      // change. Kept in lockstep with DEFAULT_CREDIT_MARGIN_PCT in pricing.ts.
+      creditMarginPct: 480,
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
       // in the UI always matches the released build — nothing to bump by hand.
@@ -262,6 +285,7 @@ export default defineNuxtConfig({
         '@anthropic-ai/sdk',
         '@codemirror/commands',
         '@codemirror/lang-javascript',
+        '@codemirror/language',
         '@codemirror/state',
         '@codemirror/theme-one-dark',
         '@codemirror/view',

@@ -88,9 +88,7 @@ const traitIcons = computed(() => {
     class="venue-card flex w-full items-center gap-2.5 rounded-lg border p-2 text-left transition"
     :class="[
       venue.available ? '' : 'opacity-70',
-      isConnected
-        ? 'venue-card--connected'
-        : 'border-default hover:border-primary/50 hover:bg-elevated/50'
+      isConnected ? 'venue-card--connected' : ''
     ]"
     @click="$emit('select')"
   >
@@ -166,6 +164,15 @@ const traitIcons = computed(() => {
 </template>
 
 <style scoped>
+.venue-card {
+  border-color: var(--ui-border);
+}
+
+.venue-card:not(.venue-card--connected):hover {
+  border-color: color-mix(in oklch, var(--ui-primary) 50%, transparent);
+  background-color: color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 50%, transparent);
+}
+
 @property --venue-connected-border-angle {
   syntax: '<angle>';
   inherits: false;
@@ -189,17 +196,15 @@ const traitIcons = computed(() => {
     transparent 360deg
   );
 
-  border-color: transparent;
-  background:
-    linear-gradient(var(--venue-connected-card-bg), var(--venue-connected-card-bg)) padding-box,
-    var(--venue-connected-border) border-box;
-  animation: venue-connected-border-spin 2.8s linear infinite;
+  background-color: var(--venue-connected-card-bg);
 }
 
 .venue-card--connected:hover {
+  border-color: transparent;
   background:
     linear-gradient(var(--venue-connected-card-bg-hover), var(--venue-connected-card-bg-hover)) padding-box,
     var(--venue-connected-border) border-box;
+  animation: venue-connected-border-spin 2.8s linear infinite;
 }
 
 @keyframes venue-connected-border-spin {
@@ -209,7 +214,7 @@ const traitIcons = computed(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .venue-card--connected {
+  .venue-card--connected:hover {
     animation: none;
   }
 }

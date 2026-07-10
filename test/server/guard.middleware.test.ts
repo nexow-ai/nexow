@@ -67,9 +67,9 @@ beforeEach(() => {
   delete process.env.NEXOW_TITLE_RPM
   delete process.env.NEXOW_CONNECTION_RPM
   delete process.env.NEXOW_TRUST_PROXY
-  // Most tests below exercise the rate-limit / secret / size behavior, which only
-  // runs once platform codegen is enabled. The dedicated off-switch tests delete
-  // this to assert the default-off 503.
+  // Platform codegen is ON by default; set it explicitly so the rate-limit / secret /
+  // size tests below run past step 0. The kill-switch test sets it to '0' to assert
+  // the explicit-disable 503.
   process.env.NEXOW_PLATFORM_CODEGEN = '1'
 })
 
@@ -85,15 +85,26 @@ describe('server guard middleware', () => {
     expect(Number(responseHeaders['x-ratelimit-remaining'])).toBe(19)
   })
 
-  it('hard-offs the key-spending routes with 503 unless NEXOW_PLATFORM_CODEGEN is set', () => {
+  it('serves the key-spending routes by default (platform codegen on)', () => {
+    // Unset flag → platform codegen ON. The routes pass the guard; auth + credits are
+    // enforced downstream by openCreditGate (401 anonymous, 402 no credits).
     delete process.env.NEXOW_PLATFORM_CODEGEN
-    // Both routes that spend the operator's Anthropic key are unavailable…
+    expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'def1' })))).toBeUndefined()
+    expect(statusOf(() => guard(event('/api/widgets/title', { ip: 'def2' })))).toBeUndefined()
+    // The Copilot platform stream shares the codegen scope, so it's on by default too.
+    expect(statusOf(() => guard(event('/api/copilot/stream', { ip: 'def3' })))).toBeUndefined()
+  })
+
+  it('503s the key-spending routes when explicitly disabled (NEXOW_PLATFORM_CODEGEN=0)', () => {
+    process.env.NEXOW_PLATFORM_CODEGEN = '0'
+    // Every route that spends the operator's Anthropic key is unavailable…
     expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'off1' })))).toBe(503)
     expect(statusOf(() => guard(event('/api/links/generate', { ip: 'off2' })))).toBe(503)
     expect(statusOf(() => guard(event('/api/widgets/title', { ip: 'off3' })))).toBe(503)
+    expect(statusOf(() => guard(event('/api/copilot/stream', { ip: 'off6' })))).toBe(503)
     // …refused before any rate-limit work (no headers set).
     expect(responseHeaders['x-ratelimit-limit']).toBeUndefined()
-    // The 503 fires even with a valid shared secret — the off-switch wins.
+    // The 503 fires even with a valid shared secret — the kill-switch wins.
     process.env.NUXT_CODEGEN_SECRET = 's3cret'
     expect(
       statusOf(() =>

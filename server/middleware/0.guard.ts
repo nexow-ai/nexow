@@ -5,12 +5,13 @@
 // connector proxies relay traffic to external venues from the deployment's shared
 // egress IP. This middleware is the thin, auth-independent first line of defence:
 //
-//   0. a hard off-switch for platform-mode codegen (codegen + title — the routes
-//      that spend the OPERATOR'S key). While real auth is deferred, the client
-//      defaults to private/BYOK mode and these routes must never spend the
-//      operator's budget for an anonymous caller. They return 503 unless explicitly
-//      enabled with NEXOW_PLATFORM_CODEGEN — so the no-auth, fully-local promise
-//      holds even if a stale client or a direct POST lands in platform mode.
+//   0. an operator kill-switch for platform-mode codegen (codegen + title — the
+//      routes that spend the OPERATOR'S key). It is ON by default: those routes are
+//      now credit-gated (openCreditGate authenticates the Supabase user and reserves
+//      credits BEFORE any Anthropic call), so an anonymous caller gets 401 and a
+//      broke user 402 — never an un-metered drain. An operator can still hard-disable
+//      platform codegen (BYOK-only deployment) with NEXOW_PLATFORM_CODEGEN=0, which
+//      makes these routes 503.
 //   1. an optional shared-secret gate on the key-spending routes (codegen + title,
 //      opt-in via NUXT_CODEGEN_SECRET) so they can be fenced off when enabled;
 //   2. a coarse per-IP rate limit (XFF honored only behind a trusted proxy, via
@@ -31,7 +32,7 @@
 import type { H3Event } from 'h3'
 import { guardScope, MAX_BODY_BYTES, RATE_RULES, type GuardScope } from '../utils/requestGuards'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../utils/rateLimit'
-import { readBoolEnv, readIntEnv, readEventEnv } from '../utils/runtimeEnv'
+import { readBoolEnv, readBoolEnvDefault, readIntEnv, readEventEnv } from '../utils/runtimeEnv'
 
 // In-memory, per-process store keyed by `${scope}:${ip}`. Coarse by design and
 // adequate for a single-instance deployment; swap for a shared store when running
@@ -57,7 +58,8 @@ const RPM_ENV: Record<GuardScope, string> = {
   community: 'NEXOW_COMMUNITY_RPM',
   auth: 'NEXOW_AUTH_RPM',
   bot: 'NEXOW_BOT_RPM',
-  embed: 'NEXOW_EMBED_RPM'
+  embed: 'NEXOW_EMBED_RPM',
+  billing: 'NEXOW_BILLING_RPM'
 }
 
 function ruleFor(event: H3Event, scope: GuardScope) {
@@ -77,14 +79,14 @@ export default defineEventHandler((event) => {
   // 0 + 1. Gates for the key-spending routes (codegen + title — both spend the
   //    operator's Anthropic key).
   if (scope === 'codegen' || scope === 'title') {
-    // 0. Hard off-switch. With auth deferred the client runs in private/BYOK mode;
-    //    platform-mode codegen is unavailable until an operator opts in, so an
-    //    anonymous caller can never drain the operator's budget. 503 = the
-    //    capability isn't offered (client should use private mode).
-    if (!readBoolEnv(event, 'NEXOW_PLATFORM_CODEGEN')) {
+    // 0. Operator kill-switch. Platform codegen is ON by default — these routes are
+    //    credit-gated downstream (openCreditGate: 401 anonymous, 402 no credits), so
+    //    the operator's budget can't be drained un-metered. An operator can still opt
+    //    OUT (BYOK-only deployment) with NEXOW_PLATFORM_CODEGEN=0 → 503.
+    if (!readBoolEnvDefault(event, 'NEXOW_PLATFORM_CODEGEN', true)) {
       throw createError({
         statusCode: 503,
-        statusMessage: 'Platform mode is unavailable — use private mode (add your own Anthropic key)'
+        statusMessage: 'Platform mode is disabled — use private mode (add your own Anthropic key)'
       })
     }
     // 1. Shared-secret gate. Opt-in: once platform codegen is enabled this lets an

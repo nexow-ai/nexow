@@ -1,13 +1,22 @@
 // Panel-toggle actions that should still fire while a panel is open.
+import { COPILOT_CONTROL_SHORTCUTS } from '~/copilot/copilotControlShortcuts'
+
 const PANEL_TOGGLES = new Set([
   'toggle-connectors',
   'toggle-library',
   'toggle-bots',
+  'toggle-mission-control',
   'toggle-agents',
   'toggle-copilot',
   'toggle-account',
   'toggle-community',
   'toggle-settings'
+])
+
+// Chrome visibility shortcuts — always available, even when a panel is open.
+const CHROME_TOGGLES = new Set([
+  'toggle-header-autohide',
+  'toggle-workspace-autohide'
 ])
 
 // Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
@@ -75,13 +84,18 @@ export function useAppShortcuts() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { botsOpen } = useBotsPanel()
+  const { mcOpen } = useBotsMissionControl()
   const { agentsOpen } = useAgentsPanel()
-  const { copilotOpen } = useCopilotPanel()
+  const { copilotOpen, copilotCrt } = useCopilotPanel()
+  const { newChat } = useCopilot()
+  const { prefs: copilotPrefs, toggle: toggleCopilotPref, setReasoning, cycleTemperature, toggleControlsOpen } = useCopilotPrefs()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
   const { toggleMode } = useAppearance()
+  const { toggleAutoHide: toggleHeaderAutoHide } = useHeaderChrome()
+  const { toggleAutoHide: toggleWorkspaceAutoHide } = useWorkspaceRail()
   const { getCombo, recording, setCombo } = useShortcutConfig()
 
   watch(activeId, () => {
@@ -93,6 +107,8 @@ export function useAppShortcuts() {
     'redo': () => redo(),
     'toggle-color-mode': () => toggleMode(),
     'toggle-lock': () => toggleLock(),
+    'toggle-header-autohide': () => toggleHeaderAutoHide(),
+    'toggle-workspace-autohide': () => toggleWorkspaceAutoHide(),
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),
@@ -112,8 +128,22 @@ export function useAppShortcuts() {
     'toggle-connectors': () => { connectionsOpen.value = !connectionsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
     'toggle-bots': () => { botsOpen.value = !botsOpen.value },
+    'toggle-mission-control': () => { mcOpen.value = !mcOpen.value },
     'toggle-agents': () => { agentsOpen.value = !agentsOpen.value },
     'toggle-copilot': () => { copilotOpen.value = !copilotOpen.value },
+    'copilot-new-chat': () => { if (copilotOpen.value) newChat() },
+    'copilot-toggle-controls': () => { if (copilotOpen.value) toggleControlsOpen() },
+    'copilot-toggle-connectors': () => { if (copilotOpen.value) toggleCopilotPref('connectorsEnabled') },
+    'copilot-toggle-widgets': () => { if (copilotOpen.value) toggleCopilotPref('widgetsEnabled') },
+    'copilot-toggle-web': () => { if (copilotOpen.value) toggleCopilotPref('webSearch') },
+    'copilot-toggle-trading': () => {
+      if (copilotOpen.value && copilotPrefs.value.connectorsEnabled) toggleCopilotPref('tradingEnabled')
+    },
+    'copilot-toggle-crt': () => { if (copilotOpen.value) copilotCrt.value = !copilotCrt.value },
+    'copilot-reasoning-fast': () => { if (copilotOpen.value) setReasoning('fast') },
+    'copilot-reasoning-balanced': () => { if (copilotOpen.value) setReasoning('balanced') },
+    'copilot-reasoning-deep': () => { if (copilotOpen.value) setReasoning('deep') },
+    'copilot-cycle-temperature': () => { if (copilotOpen.value) cycleTemperature() },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
@@ -145,6 +175,19 @@ export function useAppShortcuts() {
       return
     }
 
+    // Copilot chat shortcuts work even while the composer is focused.
+    if (copilotOpen.value) {
+      for (const def of SHORTCUT_DEFS) {
+        if (!COPILOT_CONTROL_SHORTCUTS.has(def.id)) continue
+        const combo = getCombo(def.id)
+        if (combo && matchesEvent(combo, e)) {
+          e.preventDefault()
+          actions[def.id]?.()
+          return
+        }
+      }
+    }
+
     if (isInputFocused()) return
 
     // When any overlay panel is open, suppress app shortcuts so keys don't act on
@@ -157,7 +200,7 @@ export function useAppShortcuts() {
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)
       if (combo && matchesEvent(combo, e)) {
-        if (panelOpen && !PANEL_TOGGLES.has(def.id)) return
+        if (panelOpen && !PANEL_TOGGLES.has(def.id) && !CHROME_TOGGLES.has(def.id) && !(copilotOpen.value && COPILOT_CONTROL_SHORTCUTS.has(def.id))) return
         e.preventDefault()
         actions[def.id]?.()
         return

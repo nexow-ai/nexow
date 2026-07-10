@@ -18,7 +18,7 @@ export function useWidgetView() {
   }
 
   function set(widgetId: string, mode: ViewMode) {
-    views.value[widgetId] = mode
+    views.value = { ...views.value, [widgetId]: mode }
   }
 
   function toggle(widgetId: string) {
@@ -28,7 +28,9 @@ export function useWidgetView() {
   /** Forget a widget's view mode (on unmount/removal) so the map can't grow
    *  unbounded across a long session. */
   function clear(widgetId: string) {
-    delete views.value[widgetId]
+    const next = { ...views.value }
+    delete next[widgetId]
+    views.value = next
   }
 
   return { views, get, set, toggle, clear }

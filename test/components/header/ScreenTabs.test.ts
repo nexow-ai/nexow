@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
@@ -9,7 +9,7 @@ import { useDashboards } from '~/composables/widgets/useDashboards'
 describe('ScreenTabs', () => {
   it('renders a tab per dashboard and shows its name', async () => {
     const wrapper = await mountSuspended(ScreenTabs)
-    // Each tab embeds an EditableLabel; the default store has three screens.
+    // Each tab shows its screen name; the default store has three screens.
     expect(wrapper.text()).toContain('Screen 1')
     expect(wrapper.text()).toContain('Screen 2')
     expect(wrapper.text()).toContain('Screen 3')
@@ -28,20 +28,54 @@ describe('ScreenTabs', () => {
     expect(dashboards.value.length).toBe(before + 1)
   })
 
-  it('renames the active dashboard via its inline label', async () => {
+  it('renames a dashboard via the rename popover', async () => {
     const { dashboards } = useDashboards()
     const wrapper = await mountSuspended(ScreenTabs)
 
     const firstId = dashboards.value[0]!.id
-    await wrapper.find('span').trigger('dblclick')
+    const tabLabel = wrapper.find('span.block.truncate')
+    await tabLabel.trigger('dblclick')
+    await nextTick()
 
-    const input = wrapper.find('input')
-    expect(input.exists()).toBe(true)
-    await input.setValue('Renamed')
-    await input.trigger('keydown.enter')
+    const input = await vi.waitFor(() => {
+      const el = document.body.querySelector('input[type="text"]') as HTMLInputElement | null
+      if (!el) throw new Error('rename input not open')
+      return el
+    })
+    input.value = 'Renamed'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await nextTick()
 
     const renamed = dashboards.value.find((d) => d.id === firstId)
     expect(renamed?.name).toBe('Renamed')
+  })
+
+  it('opens rename from the tab context menu', async () => {
+    const { dashboards } = useDashboards()
+    const wrapper = await mountSuspended(ScreenTabs)
+
+    const target = dashboards.value[0]!
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    await tabs[0]!.trigger('contextmenu')
+
+    const renameBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Rename')
+    )
+    expect(renameBtn).toBeTruthy()
+    renameBtn!.click()
+    await nextTick()
+
+    const input = document.body.querySelector('input[type="text"]') as HTMLInputElement
+    expect(input).toBeTruthy()
+    input.value = 'From menu'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await nextTick()
+
+    expect(dashboards.value.find((d) => d.id === target.id)?.name).toBe('From menu')
   })
 
   it('opens the confirm modal when removing (via the tab menu) a screen that holds widgets', async () => {

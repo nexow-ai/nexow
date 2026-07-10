@@ -61,6 +61,8 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   siblings: () => canvas.topLevelItems.value,
   locked: () => isLocked.value,
   pushNeighbors: () => resizeNeighbors.value,
+  allowXScroll: () => canvas.allowXScroll.value,
+  allowYScroll: () => canvas.allowYScroll.value,
   reflow: () => canvas.reflow.value,
   reflowRect: () => canvas.reflowRects.value.get(props.group.id) ?? null,
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
@@ -151,14 +153,22 @@ async function sendImageToCopilot() {
       const m = activeMember.value
       if (!m) throw new Error('No active tab')
       const shot = await capture.snapshotWidget({ id: m.id })
-      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title || m.title, fallback: 'group' })
+      copilot.stageImage({
+        dataUrl: shot.dataUrl,
+        title: props.group.title || m.title,
+        fallback: 'group'
+      })
     } else {
       if (!bodyEl.value) throw new Error('Group body not mounted')
       const shot = await capture.snapshotComposite({
         container: bodyEl.value,
         memberIds: props.members.map((m) => m.id)
       })
-      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title, fallback: 'group' })
+      copilot.stageImage({
+        dataUrl: shot.dataUrl,
+        title: props.group.title,
+        fallback: 'group'
+      })
     }
   } catch {
     notify({ level: 'error', title: t('copilot.sendError') })

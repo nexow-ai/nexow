@@ -10,8 +10,13 @@ import type { Widget } from '~/composables/widgets/useDashboards'
 import type { Rect } from '~/utils/dashboard/layout'
 
 export interface CanvasContext {
-  /** Live canvas pixel size; boxes derive their pixel geometry from these + fractions. */
+  /** Live viewport pixel size; fractions are always relative to this. */
   size: Ref<{ w: number; h: number }>
+  /** Scrollable content layer size (≥ viewport on enabled axes). */
+  contentSize: Ref<{ w: number; h: number }>
+  /** Per-screen scroll toggles — forwarded to drag/resize clamping. */
+  allowXScroll: Ref<boolean>
+  allowYScroll: Ref<boolean>
   /** Canvas-level items (free widgets + groups) for drag collision + link eligibility. */
   topLevelItems: Ref<Widget[]>
   /** True when the canvas is too narrow to keep widgets above the minimum width,
@@ -34,7 +39,15 @@ export function provideCanvasContext(ctx: CanvasContext): void {
 export function useCanvasContext(): CanvasContext {
   return inject(
     CANVAS_CONTEXT_KEY,
-    () => ({ size: ref({ w: 0, h: 0 }), topLevelItems: ref([]), reflow: ref(false), reflowRects: ref(new Map()) }),
+    () => ({
+      size: ref({ w: 0, h: 0 }),
+      contentSize: ref({ w: 0, h: 0 }),
+      allowXScroll: ref(false),
+      allowYScroll: ref(false),
+      topLevelItems: ref([]),
+      reflow: ref(false),
+      reflowRects: ref(new Map())
+    }),
     true
   )
 }

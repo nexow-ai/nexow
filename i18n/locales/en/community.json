@@ -6,6 +6,7 @@
     "tabs": {
       "discover": "Discover",
       "following": "Following",
+      "contacts": "Contacts",
       "people": "People",
       "marketplace": "Marketplace"
     },
@@ -13,7 +14,16 @@
       "emptyDiscover": "No posts yet. Be the first to share something.",
       "emptyFollowing": "Posts from people you follow will show up here.",
       "emptyMarketplace": "No shared widgets yet. Attach a widget to a post to share one.",
+      "emptyImages": "No image posts yet.",
+      "emptyVideos": "No video posts yet.",
+      "emptyWidgets": "No widget posts yet.",
       "end": "You're all caught up."
+    },
+    "filters": {
+      "all": "All",
+      "images": "Images",
+      "videos": "Videos",
+      "widgets": "Widgets"
     },
     "time": {
       "now": "now"
@@ -21,7 +31,15 @@
     "post": {
       "unnamed": "Nexow user",
       "likes": "Likes",
-      "comments": "Comments"
+      "comments": "Comments",
+      "edit": "Edit post",
+      "editTooltip": "Editable for {time}",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editErrors": {
+        "expired": "Posts can only be edited within 1 hour of publishing.",
+        "failed": "Could not update post."
+      }
     },
     "compose": {
       "placeholder": "Share something with the community…",
@@ -30,6 +48,10 @@
       "removeWidget": "Remove widget",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",
+      "stagedImage": "Added a screenshot of {name} to your post",
+      "stagedData": "Added data from {name} to your post",
+      "sendError": "Couldn't send to post",
+      "widget": "widget",
       "errors": {
         "empty": "Write something, add media, or attach a widget first.",
         "unsupported": "Only image and video files are supported.",
@@ -40,21 +62,32 @@
     "artifact": {
       "widget": "Widget",
       "versions": "{n} versions",
+      "installs": "{n} installs",
       "add": "Add",
       "addedShort": "Added",
       "added": "Widget saved to your library.",
-      "addFailed": "Could not add the widget."
+      "addFailed": "Could not add the widget.",
+      "addToCanvas": "Add to canvas",
+      "deployed": "Widget added to your canvas.",
+      "deployFailed": "Could not add the widget to your canvas.",
+      "previewUnavailable": "This widget preview is unavailable."
     },
     "actions": {
       "like": "Like",
       "unlike": "Unlike",
       "follow": "Follow",
       "following": "Following",
+      "unfollow": "Unfollow",
       "likeFailed": "Could not update like.",
       "followFailed": "Could not update follow."
     },
     "comments": {
-      "placeholder": "Write a comment…",
+      "placeholder": "Write a comment with {'@'}friends and #hashtags…",
+      "replyPlaceholder": "Write a reply…",
+      "reply": "Reply",
+      "replyingTo": "Replying to {name}",
+      "cancelReply": "Cancel reply",
+      "syntaxHint": "Use {'@'}username to mention friends and #hashtags to tag ideas.",
       "add": "Add comment",
       "delete": "Delete comment",
       "empty": "No comments yet.",
@@ -68,6 +101,34 @@
       "hint": "Search for people to follow.",
       "empty": "No people found.",
       "followFailed": "Could not update follow."
+    },
+    "contacts": {
+      "tabs": {
+        "contacts": "Contacts",
+        "followers": "Followers",
+        "following": "Following"
+      },
+      "emptyContacts": "No contacts yet. When you and someone follow each other, they become a contact you can chat with.",
+      "emptyFollowers": "No followers yet.",
+      "emptyFollowing": "You're not following anyone yet.",
+      "emptyBlocked": "You haven't blocked anyone.",
+      "remove": "Remove contact",
+      "block": "Block",
+      "unblock": "Unblock",
+      "blocked": "Blocked",
+      "moreActions": "More actions for {name}",
+      "actionFailed": "Something went wrong. Please try again."
+    },
+    "messages": {
+      "placeholder": "Write a message…",
+      "send": "Send",
+      "open": "Open chat",
+      "back": "Back to contacts",
+      "empty": "No messages yet. Say hello!",
+      "sendFailed": "Could not send your message.",
+      "unavailable": "Direct messages unavailable",
+      "needsMutual": "You can message {name} once they follow you back.",
+      "needsMutualShort": "They need to follow you back to chat."
     },
     "notifications": {
       "title": "Notifications",

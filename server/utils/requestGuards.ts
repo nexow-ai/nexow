@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing'
 
 export interface RateRule {
   limit: number
@@ -36,7 +36,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   bot: { limit: 60, windowMs: 60_000 },
   // Web embed checks/previews perform server-side egress to arbitrary public HTTPS
   // pages. Keep them separate from connector BYOK budgets.
-  embed: { limit: 60, windowMs: 60_000 }
+  embed: { limit: 60, windowMs: 60_000 },
+  // Billing (checkout/portal) — auth-gated, each creates a Stripe object, so a modest
+  // per-IP budget. The webhook is exempt (returns null from guardScope): it's inbound
+  // from Stripe's egress IPs and is protected by signature verification instead.
+  billing: { limit: 30, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -52,7 +56,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A run body is an id + optional inline spec — small.
   bot: 32 * 1024,
   // A web embed body carries only the target URL.
-  embed: 8 * 1024
+  embed: 8 * 1024,
+  // A checkout/portal body is a tiny { plan, interval }.
+  billing: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -89,7 +95,19 @@ export function guardScope(path: string): GuardScope | null {
   // specific generate prefix first, like title-before-widgets above.
   if (p.startsWith('/api/bots/generate')) return 'codegen'
   if (p.startsWith('/api/bots/')) return 'bot'
+  // The Copilot stream spends the operator key (platform mode), so it shares the
+  // codegen scope — inheriting the platform-mode off-switch, per-IP budget and body
+  // cap. Its loop runs client-side; each round is one operator-keyed Anthropic turn.
+  if (p.startsWith('/api/copilot/')) return 'codegen'
+  // The Agents run stream also spends the operator key in platform mode (one turn per
+  // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
+  if (p.startsWith('/api/agents/')) return 'codegen'
   if (p.startsWith('/api/embeds/')) return 'embed'
+  // The Stripe webhook must NOT be per-IP rate limited (it arrives from Stripe's
+  // egress IPs and is authenticated by signature) — leave it unguarded. Checkout /
+  // portal (auth-gated, user-initiated) get the modest `billing` budget.
+  if (p.startsWith('/api/billing/webhook')) return null
+  if (p.startsWith('/api/billing/')) return 'billing'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'
@@ -130,6 +148,26 @@ export function validateWidgetGenerateBody(body: unknown): Violation | null {
   ]
   if (Array.isArray(b.history)) {
     for (const h of b.history) checks.push(capString('history.prompt', asRecord(h).prompt, FIELD_CAPS.historyPrompt))
+  }
+  if (Array.isArray(b.docIndex)) {
+    for (const d of b.docIndex) checks.push(capArray('docIndex.paths', asRecord(d).paths, FIELD_CAPS.docPaths))
+  }
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/** Validate a POST /api/widgets/generate body in CHAT mode (carries `messages`).
+ *  Bounds the conversation size — turn count and each turn's length — plus the same
+ *  docIndex caps as one-shot generation, so a chat request can't inflate the
+ *  (operator-key-spending) call any more than one-shot can. */
+export function validateWidgetChatBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const checks: (Violation | null)[] = [
+    capArray('messages', b.messages, FIELD_CAPS.historyItems),
+    capArray('docIndex', b.docIndex, FIELD_CAPS.docIndex),
+    capString('label', b.label, FIELD_CAPS.reportTitle)
+  ]
+  if (Array.isArray(b.messages)) {
+    for (const m of b.messages) checks.push(capString('messages.content', asRecord(m).content, FIELD_CAPS.code))
   }
   if (Array.isArray(b.docIndex)) {
     for (const d of b.docIndex) checks.push(capArray('docIndex.paths', asRecord(d).paths, FIELD_CAPS.docPaths))

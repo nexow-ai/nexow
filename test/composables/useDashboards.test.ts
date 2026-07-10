@@ -102,6 +102,23 @@ describe('useDashboards', () => {
     expect(d.locked).toBe(false)
   })
 
+  it('toggleAllowXScroll and toggleAllowYScroll flip per-screen scroll flags', () => {
+    const { addDashboard, toggleAllowXScroll, toggleAllowYScroll } = useDashboards()
+    const d = addDashboard()
+    expect(d.allowXScroll).toBeUndefined()
+    expect(d.allowYScroll).toBeUndefined()
+
+    toggleAllowXScroll(d.id)
+    expect(d.allowXScroll).toBe(true)
+    toggleAllowXScroll(d.id)
+    expect(d.allowXScroll).toBe(false)
+
+    toggleAllowYScroll(d.id)
+    expect(d.allowYScroll).toBe(true)
+    toggleAllowYScroll(d.id)
+    expect(d.allowYScroll).toBe(false)
+  })
+
   it('clearWidgets empties an unlocked screen', () => {
     const { addDashboard, addWidget, setCanvasSize, clearWidgets } = useDashboards()
     setCanvasSize(1000, 800)

@@ -66,8 +66,65 @@ vi.mock('@codemirror/lang-javascript', () => ({
   javascript: vi.fn(() => ({ kind: 'javascript' }))
 }))
 
+vi.mock('@codemirror/language', () => ({
+  HighlightStyle: { define: vi.fn(() => ({ kind: 'lightHighlightStyle' })) },
+  syntaxHighlighting: vi.fn((style: unknown) => ({ kind: 'syntaxHighlighting', style }))
+}))
+
+vi.mock('@lezer/highlight', () => {
+  const tag = (name: string) => name
+  tag.is = () => false
+  const callable = (name: string) => () => tag(name)
+  return {
+    tags: {
+      keyword: tag('keyword'),
+      name: tag('name'),
+      deleted: tag('deleted'),
+      character: tag('character'),
+      propertyName: tag('propertyName'),
+      macroName: tag('macroName'),
+      function: callable('function'),
+      variableName: tag('variableName'),
+      labelName: tag('labelName'),
+      color: tag('color'),
+      constant: callable('constant'),
+      standard: callable('standard'),
+      definition: callable('definition'),
+      separator: tag('separator'),
+      typeName: tag('typeName'),
+      className: tag('className'),
+      number: tag('number'),
+      changed: tag('changed'),
+      annotation: tag('annotation'),
+      modifier: tag('modifier'),
+      self: tag('self'),
+      namespace: tag('namespace'),
+      operator: tag('operator'),
+      operatorKeyword: tag('operatorKeyword'),
+      url: tag('url'),
+      escape: tag('escape'),
+      regexp: tag('regexp'),
+      link: tag('link'),
+      special: callable('special'),
+      string: tag('string'),
+      meta: tag('meta'),
+      comment: tag('comment'),
+      strong: tag('strong'),
+      emphasis: tag('emphasis'),
+      strikethrough: tag('strikethrough'),
+      heading: tag('heading'),
+      atom: tag('atom'),
+      bool: tag('bool'),
+      processingInstruction: tag('processingInstruction'),
+      inserted: tag('inserted'),
+      invalid: tag('invalid')
+    }
+  }
+})
+
 vi.mock('@codemirror/theme-one-dark', () => ({
-  oneDark: { kind: 'oneDark' }
+  oneDarkTheme: { kind: 'oneDarkTheme' },
+  oneDarkHighlightStyle: { kind: 'oneDarkHighlightStyle' }
 }))
 
 // Import AFTER the mocks are registered.

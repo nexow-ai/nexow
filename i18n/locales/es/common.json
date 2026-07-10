@@ -1,3 +1,6 @@
 {
-  "close": "Cerrar"
+  "common": {
+    "close": "Cerrar",
+    "reportBug": "Reportar un error"
+  }
 }

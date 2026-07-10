@@ -1,0 +1,197 @@
+// Widget thumbnails: rendered previews captured automatically after each codegen
+// so the library + on-canvas panel rows can show what a widget actually looks
+// like. The sandboxed iframe is the only context that can rasterize the widget's
+// DOM (see useWidgetCapture / sandbox.ts capture()), so we ask it for a PNG, then
+// downscale to a lean data URL before persisting it (IndexedDB, keyed by widget
+// id or library-entry id).
+//
+// The reactive map mirrors the persisted store so a preview captured while the
+// panel is open shows up immediately; `loadThumbnails()` hydrates it on open.
+
+import { getAllThumbnails, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail } from '~/widgets/db'
+import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+
+// The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
+// enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
+// the encoded data URL stays a few KB per widget.
+const THUMB_MAX_EDGE = 480
+// JPEG keeps previews small; the capture bakes an opaque page background in, so
+// there's no transparency to preserve.
+const THUMB_QUALITY = 0.82
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Never let a thumbnail capture rasterize above half of CSS resolution — a
+// full-DPR capture of a large widget builds a canvas big enough to freeze the
+// tab (html-to-image runs on the shared main thread). The lower bound keeps a
+// very large widget legible.
+const THUMB_MIN_PIXEL_RATIO = 0.2
+const THUMB_MAX_PIXEL_RATIO = 0.5
+
+/** Yield to the browser so the capture never runs during a busy frame. */
+function whenIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      ;(window as unknown as { requestIdleCallback: (cb: () => void, o?: { timeout: number }) => void })
+        .requestIdleCallback(() => resolve(), { timeout: 1000 })
+    } else {
+      setTimeout(resolve, 0)
+    }
+  })
+}
+
+/** Downscale a captured data URL so its longer edge is at most `maxEdge` px. */
+function downscale(dataUrl: string, maxEdge = THUMB_MAX_EDGE): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      const { width, height } = img
+      if (!width || !height) return reject(new Error('Empty capture'))
+      const scale = Math.min(1, maxEdge / Math.max(width, height))
+      const w = Math.max(1, Math.round(width * scale))
+      const h = Math.max(1, Math.round(height * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return reject(new Error('Canvas unavailable'))
+      ctx.drawImage(img, 0, 0, w, h)
+      resolve(canvas.toDataURL('image/jpeg', THUMB_QUALITY))
+    }
+    img.onerror = () => reject(new Error('Failed to decode capture'))
+    img.src = dataUrl
+  })
+}
+
+// How long a just-updated preview stays "fresh" (pulses in the panel rows).
+const FRESH_MS = 2600
+
+export function useWidgetThumbnails() {
+  // Reactive mirror of the persisted previews, keyed by id (widget or entry).
+  const thumbnails = useState<Record<string, string>>('nexow-widget-thumbnails', () => ({}))
+  // Ids whose preview was (re)captured very recently, so the library / on-canvas
+  // rows can pulse — making a new version's thumbnail update perceptible. Keyed by
+  // the same id space as `thumbnails` (widget id or library-entry id).
+  const freshThumbnails = useState<Record<string, number>>('nexow-fresh-thumbnails', () => ({}))
+  const capture = useWidgetCapture()
+
+  /** Flag an id as freshly-updated for FRESH_MS, then auto-clear it (unless it was
+   *  re-marked in the meantime). Drives the row pulse. */
+  function markFresh(id: string) {
+    if (!import.meta.client) return
+    const stamp = Date.now()
+    freshThumbnails.value = { ...freshThumbnails.value, [id]: stamp }
+    window.setTimeout(() => {
+      if (freshThumbnails.value[id] !== stamp) return
+      const next = { ...freshThumbnails.value }
+      delete next[id]
+      freshThumbnails.value = next
+    }, FRESH_MS)
+  }
+
+  /** True while an id's preview counts as freshly-updated (for the pulse). */
+  function isFresh(id: string): boolean {
+    return !!freshThumbnails.value[id]
+  }
+
+  async function loadThumbnails() {
+    if (!import.meta.client) return
+    const all = await getAllThumbnails()
+    thumbnails.value = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
+  }
+
+  /** The reactive preview data URL for an id, or undefined. */
+  function thumbnailFor(id: string): string | undefined {
+    return thumbnails.value[id]
+  }
+
+  /** Persist a preview and update the reactive map. */
+  async function setThumbnail(id: string, dataUrl: string) {
+    if (!import.meta.client) return
+    await saveThumbnail(id, dataUrl)
+    thumbnails.value = { ...thumbnails.value, [id]: dataUrl }
+    markFresh(id)
+  }
+
+  /** Copy a preview from one id to another (deploy / archive), updating state. */
+  async function copyThumbnailTo(fromId: string, toId: string) {
+    if (!import.meta.client) return
+    await copyThumbnail(fromId, toId)
+    const src = await getThumbnail(toId)
+    if (src) {
+      thumbnails.value = { ...thumbnails.value, [toId]: src.dataUrl }
+      markFresh(toId)
+    }
+  }
+
+  async function removeThumbnail(id: string) {
+    if (!import.meta.client) return
+    await deleteThumbnail(id)
+    if (id in thumbnails.value) {
+      const next = { ...thumbnails.value }
+      delete next[id]
+      thumbnails.value = next
+    }
+  }
+
+  /**
+   * Capture a fresh preview for a live widget once its runtime has rendered.
+   * Waits for the widget's capturable runtime to register (the iframe rebuilds on
+   * a code change), lets it settle so data/charts paint, then rasterizes and
+   * downscales. Returns the stored data URL, or null if the widget never became
+   * capturable / the capture failed (a missing preview is non-fatal).
+   */
+  async function captureThumbnailFor(
+    widgetId: string,
+    opts?: { settleMs?: number; maxWaitMs?: number }
+  ): Promise<string | null> {
+    if (!import.meta.client) return null
+    const settleMs = opts?.settleMs ?? 1200
+    const maxWaitMs = opts?.maxWaitMs ?? 6000
+    const start = Date.now()
+    // Wait for the (possibly rebuilding) runtime to be capturable again.
+    while (!capture.isCapturable(widgetId)) {
+      if (Date.now() - start > maxWaitMs) return null
+      await delay(150)
+    }
+    // Let the freshly-booted widget render its content (data fetches, chart paint).
+    await delay(settleMs)
+    // Size the capture so the iframe rasterizes at most a THUMB_MAX_EDGE-ish image:
+    // a small pixelRatio keeps the in-iframe canvas tiny, which is what prevents
+    // the freeze on large/complex widgets.
+    const size = capture.widgetSize(widgetId)
+    const longestEdge = size ? Math.max(size.width, size.height) : 0
+    const pixelRatio = longestEdge
+      ? Math.min(THUMB_MAX_PIXEL_RATIO, Math.max(THUMB_MIN_PIXEL_RATIO, THUMB_MAX_EDGE / longestEdge))
+      : THUMB_MIN_PIXEL_RATIO
+    // Retry once: right after a code change the iframe may still be re-booting, so
+    // the first capture can hit a not-yet-ready contentWindow.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await whenIdle()
+        const shot = await capture.snapshotWidget({ id: widgetId }, { pixelRatio })
+        if (shot.dataUrl) {
+          // The raster is already thumbnail-sized; downscale is a cheap safety cap.
+          const thumb = await downscale(shot.dataUrl)
+          await setThumbnail(widgetId, thumb)
+          return thumb
+        }
+      } catch {
+        // fall through to the retry / null
+      }
+      if (attempt === 0) await delay(600)
+    }
+    return null
+  }
+
+  return {
+    thumbnails,
+    loadThumbnails,
+    thumbnailFor,
+    isFresh,
+    setThumbnail,
+    copyThumbnailTo,
+    removeThumbnail,
+    captureThumbnailFor
+  }
+}

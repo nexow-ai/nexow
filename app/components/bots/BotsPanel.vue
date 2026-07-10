@@ -10,6 +10,7 @@
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
 // widgets. Condition processors default to notify; digests to bus.
 import { generateBot } from '~/composables/codegen/useBotAI'
+import { InsufficientCreditsError } from '~/codegen/credits'
 import { defaultDeliveriesFor, normalizeDeliveries, validateSpec, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 import type { RunResult, BotRow } from '~/composables/bots/useBots'
@@ -26,6 +27,8 @@ import {
   type BotNodeId
 } from '~/bots/builder'
 import type { ProcessorKind } from '~/bots/contract'
+import BotsMissionControl from './mission-control/BotsMissionControl.vue'
+import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 
 const auth = useAuth()
 const { t } = useI18n()
@@ -36,6 +39,11 @@ const store = useBots()
 const { bots, loaded } = store
 const inbox = useBotInbox()
 const cloud = useBotConnections()
+const { mcOpen } = useBotsMissionControl()
+
+// Decorative bot graph for the empty-inbox welcome hero (both outputs lit so the
+// little pipeline reads full + alive) — the Bots analog of the Agents preview radial.
+const demoBuilder = { ...emptyBuilder(), delivery: ['notify', 'bus'] as Delivery[] }
 
 // Local connections eligible to be enabled for cloud (Tier-2 broker venues).
 const localConns = ref<Connection[]>([])
@@ -99,6 +107,11 @@ function editBot(c: BotRow) {
   saveError.value = ''
   view.value = 'build'
 }
+// From the fleet monitor's empty state: jump straight into building the first bot.
+function startFirstBot() {
+  newBot()
+  view.value = 'build'
+}
 
 // --- hub / drawer interactions ---
 function onSelectNode(id: BotNodeId) {
@@ -140,7 +153,10 @@ async function generate() {
     selectedNode.value = 'processor'
     prompt.value = ''
   } catch (e) {
-    genError.value = e instanceof Error ? e.message : 'Generation failed'
+    // Platform mode out of credits: point to the top-up / upgrade path like the other
+    // AI surfaces, instead of surfacing the raw "insufficient_credits" string.
+    if (e instanceof InsufficientCreditsError) genError.value = t('bots.needCredits')
+    else genError.value = e instanceof Error ? e.message : 'Generation failed'
   } finally {
     generating.value = false
   }
@@ -193,16 +209,24 @@ async function remove(c: BotRow) {
 
 // --- cloud brokers (Tier 2) ---
 const cloudError = ref('')
+const pendingCloud = ref<Connection | null>(null)
+const cloudConsentOpen = ref(false)
 
 // Local broker connections not yet enabled for cloud (matched by venue + label).
 const eligibleLocal = computed(() =>
   localConns.value.filter((l) => !cloud.connections.value.some((c) => c.providerId === l.venueId && c.label === l.label))
 )
 
-async function enableForCloud(c: Connection) {
+const cloudConsentVenue = computed(() => pendingCloud.value?.label || pendingCloud.value?.venueId || '')
+
+function enableForCloud(c: Connection) {
   cloudError.value = ''
-  const ok = window.confirm(t('bots.cloudConsent', { venue: c.label || c.venueId }))
-  if (!ok) return
+  pendingCloud.value = c
+  cloudConsentOpen.value = true
+}
+async function confirmEnableCloud() {
+  const c = pendingCloud.value
+  if (!c) return
   try {
     await cloud.store({
       providerId: c.venueId,
@@ -213,6 +237,8 @@ async function enableForCloud(c: Connection) {
     })
   } catch (e) {
     cloudError.value = e instanceof Error ? e.message : 'Could not enable this broker'
+  } finally {
+    pendingCloud.value = null
   }
 }
 async function disconnectCloud(id: string) {
@@ -253,7 +279,6 @@ function fmtPayload(payload: Record<string, unknown>): string {
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      botsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: botsOpen ? widthFor('bots') + 'px' : '0px' }"
@@ -283,6 +308,13 @@ function fmtPayload(payload: Record<string, unknown>): string {
       </div>
 
       <template v-else>
+        <!-- Live fleet monitor, docked at the top: a compact glance at the fleet
+             (or an invitation to deploy the first bot), with a maximize button that
+             opens the full-screen Mission Control cockpit. -->
+        <div class="shrink-0 border-b border-default px-3 py-2">
+          <BotsFleetMonitor :active="botsOpen" @create="startFirstBot" />
+        </div>
+
         <!-- Sub-view toggle -->
         <div class="shrink-0 border-b border-default px-3 py-1.5">
           <div class="flex items-center gap-2">
@@ -295,8 +327,21 @@ function fmtPayload(payload: Record<string, unknown>): string {
           <div class="flex flex-col gap-3">
             <!-- ============ INBOX ============ -->
             <template v-if="view === 'inbox'">
-              <div v-if="inbox.loaded.value && inbox.signals.value.length === 0" class="px-3 py-8 text-center text-sm text-muted">
-                {{ $t('bots.inboxEmpty') }}
+              <!-- Welcome hero when there's nothing in the inbox yet (mirrors the
+                   Agents panel's empty state): a decorative bot pipeline + a nudge to
+                   build one or open Mission Control. -->
+              <div v-if="inbox.loaded.value && inbox.signals.value.length === 0" class="flex flex-col items-center gap-4 px-3 py-6 text-center">
+                <div class="pointer-events-none w-full max-w-[240px] opacity-90">
+                  <BotHub :builder="demoBuilder" />
+                </div>
+                <div class="flex flex-col gap-1">
+                  <h3 class="text-base font-semibold text-highlighted">{{ $t('bots.inboxWelcome.title') }}</h3>
+                  <p class="text-[13px] leading-snug text-muted">{{ $t('bots.inboxWelcome.subtitle') }}</p>
+                </div>
+                <div class="flex w-full max-w-[280px] flex-col gap-2">
+                  <UButton block icon="i-lucide-plus" :label="$t('bots.inboxWelcome.cta')" color="primary" variant="subtle" size="sm" @click="view = 'build'" />
+                  <UButton block icon="i-lucide-radar" :label="$t('bots.mc.launch')" color="neutral" variant="ghost" size="sm" @click="mcOpen = true" />
+                </div>
               </div>
               <div
                 v-for="s in inbox.signals.value"
@@ -399,9 +444,17 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
               <div class="h-px bg-default" />
 
-              <!-- List -->
-              <div v-if="loaded && bots.length === 0" class="px-3 py-6 text-center text-sm text-muted">
-                {{ $t('bots.empty') }}
+              <!-- List — a welcome card while no bots are saved yet (the graph above
+                   is already the creation surface, so this reinforces where saved
+                   bots will live rather than repeating the visual). -->
+              <div v-if="loaded && bots.length === 0" class="flex flex-col items-center gap-2.5 px-3 py-6 text-center">
+                <span class="flex size-12 items-center justify-center rounded-2xl border border-dashed border-default text-dimmed">
+                  <UIcon name="i-lucide-bot" class="size-6" />
+                </span>
+                <div class="flex flex-col gap-1">
+                  <h3 class="text-sm font-semibold text-highlighted">{{ $t('bots.buildWelcome.title') }}</h3>
+                  <p class="text-[12px] leading-snug text-muted">{{ $t('bots.buildWelcome.subtitle') }}</p>
+                </div>
               </div>
 
               <div
@@ -486,7 +539,26 @@ function fmtPayload(payload: Record<string, unknown>): string {
             />
           </template>
         </UiModal>
+
+        <!-- The full-screen fleet cockpit. Mounted inside the authenticated branch
+             so it tears down (and stops its Realtime channel) on sign-out; it
+             teleports to <body> via its modal, so nesting in this narrow aside is
+             fine. -->
+        <BotsMissionControl />
+
+        <UiConfirmModal
+          v-model:open="cloudConsentOpen"
+          :title="$t('bots.cloudConsentTitle', { venue: cloudConsentVenue })"
+          :description="$t('bots.cloudConsent', { venue: cloudConsentVenue })"
+          :confirm-label="$t('bots.enableCloud')"
+          confirm-color="primary"
+          confirm-icon="i-lucide-cloud-upload"
+          :cancel-label="$t('bots.cloudConsentCancel')"
+          @confirm="confirmEnableCloud"
+          @update:open="(v) => { if (!v) pendingCloud = null }"
+        />
       </template>
     </div>
   </aside>
 </template>
+

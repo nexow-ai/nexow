@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
 // turns. Each turn = { text: string[], content: ContentBlock[] }; text deltas are
@@ -156,6 +156,41 @@ describe('runWidgetToolLoop', () => {
     })
     expect(streamArgs).toHaveLength(3) // capped
     expect(out).toBe('…') // last turn's text, not empty
+  })
+})
+
+describe('runWidgetToolLoop chat mode', () => {
+  const chatBase = { model: 'm', maxTokens: 100, system: 'sys', userContent: '', tools: WIDGET_CHAT_TOOLS }
+
+  it('seeds the loop from history instead of userContent', async () => {
+    const { client, streamArgs } = fakeClient([{ text: ['Sure — which venue?'], content: [] }])
+    const history = [
+      { role: 'user' as const, content: 'a forex chart' },
+      { role: 'assistant' as const, content: 'OANDA or Binance?' },
+      { role: 'user' as const, content: 'OANDA' }
+    ]
+    const out = await runWidgetToolLoop({ ...chatBase, client, history, executeTool: async () => '', onDelta: () => {} })
+    expect(out).toBe('Sure — which venue?')
+    // The conversation the client sent is the loop's starting messages, verbatim.
+    expect(streamArgs[0]!.messages).toEqual(history)
+  })
+
+  it('captures write_widget code via the executor and returns the confirmation turn', async () => {
+    const code = 'export async function render(ctx){ ctx.mount.textContent = "hi" }'
+    const { client } = fakeClient([
+      // Turn 1: the model calls write_widget (no prose on a tool turn).
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }] },
+      // Turn 2: it confirms in natural language.
+      { text: ['Built a live price widget.'], content: [] }
+    ])
+    let captured = ''
+    const executeTool = async (name: string, input: Record<string, unknown>) => {
+      if (name === 'write_widget') { captured = String(input.code); return 'saved' }
+      return 'doc'
+    }
+    const out = await runWidgetToolLoop({ ...chatBase, client, executeTool, onDelta: () => {} })
+    expect(captured).toBe(code)
+    expect(out).toBe('Built a live price widget.')
   })
 })
 

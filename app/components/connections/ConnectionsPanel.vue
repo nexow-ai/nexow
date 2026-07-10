@@ -8,7 +8,7 @@ const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n()
 
 const tabItems = computed(() => [
-  { value: 'finance', label: t('connections.tabFinance'), icon: 'i-lucide-landmark' },
+  { value: 'finance', label: t('connections.tabMarkets'), icon: 'i-lucide-landmark' },
   { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
   { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' },
   { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' }
@@ -25,7 +25,6 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      connectionsOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"

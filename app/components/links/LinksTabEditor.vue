@@ -168,12 +168,19 @@ async function onUpdateCurrent() {
       <UButton
         size="xs"
         color="primary"
+        icon="i-lucide-wand-sparkles"
         :loading="busy"
         :disabled="!promptText.trim()"
-        :label="activeVersion ? $t('links.regenerate') : $t('links.generate')"
-        icon="i-lucide-wand-sparkles"
         @click="onGenerate"
-      />
+      >
+        <span class="flex items-center gap-1.5">
+          {{ activeVersion ? $t('links.regenerate') : $t('links.generate') }}
+          <span v-if="!generating" class="flex items-center gap-0.5 opacity-75">
+            <UKbd value="meta" size="sm" />
+            <UKbd value="enter" size="sm" />
+          </span>
+        </span>
+      </UButton>
       <UButton
         v-if="generating"
         size="xs"

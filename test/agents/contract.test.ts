@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest'
 import {
   HARNESSES,
   AGENT_ACCENTS,
+  AGENT_ICONS,
   DEFAULT_AGENT_ICON,
   emptyAgentSpec,
   isHarnessConfigured,
@@ -24,6 +25,15 @@ describe('HARNESSES catalog', () => {
     expect(new Set(keys).size).toBe(6)
     expect(keys).toEqual(['model', 'memory', 'skills', 'tools', 'knowledge', 'triggers'])
     for (const h of HARNESSES) expect(h.icon).toMatch(/^i-lucide-/)
+  })
+})
+
+describe('AGENT_ICONS catalog', () => {
+  it('is a non-empty set of unique lucide icons led by the default', () => {
+    expect(AGENT_ICONS.length).toBeGreaterThan(1)
+    expect(new Set(AGENT_ICONS).size).toBe(AGENT_ICONS.length)
+    for (const ic of AGENT_ICONS) expect(ic).toMatch(/^i-lucide-/)
+    expect(AGENT_ICONS[0]).toBe(DEFAULT_AGENT_ICON)
   })
 })
 

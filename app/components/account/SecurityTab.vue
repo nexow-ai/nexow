@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Account → Security. Signed out: a prompt to sign in. Signed in: account email,
-// change/set password, and the cloud-sync controls.
+// Account → Security. Signed out: the same sign-in benefits pitch as Profile.
+// Signed in: account email, change/set password, and the cloud-sync controls.
 const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -57,24 +57,11 @@ const lastSyncedLabel = computed(() => {
   if (!sync.lastSyncedAt.value) return t('account.security.sync.neverSynced')
   return t('account.security.sync.lastSynced', { time: new Date(sync.lastSyncedAt.value).toLocaleString() })
 })
-
-// Explicit "Save to cloud" with a small confirm popover before pushing. Shown whenever
-// this device has un-synced local changes — the primary way to push when auto-sync is
-// off, and a one-click "save now" shortcut when it's on.
-const saveOpen = ref(false)
-async function confirmSave() {
-  saveOpen.value = false
-  await sync.pushNow()
-}
 </script>
 
 <template>
   <!-- Signed out -->
-  <div v-if="!auth.isAuthenticated.value" class="flex flex-col items-center justify-center gap-3 p-6 text-center">
-    <UIcon name="i-lucide-shield" class="size-8 text-dimmed" />
-    <p class="text-sm text-muted">{{ $t('account.security.signInPrompt') }}</p>
-    <UButton :label="$t('account.signIn')" icon="i-lucide-log-in" color="primary" size="sm" @click="openAuth('email')" />
-  </div>
+  <AccountSignInBenefits v-if="!auth.isAuthenticated.value" compact class="p-1" />
 
   <!-- Signed in -->
   <div v-else class="flex flex-col gap-4">
@@ -134,7 +121,15 @@ async function confirmSave() {
       </div>
       <p class="text-xs text-dimmed">{{ $t('account.security.sync.description') }}</p>
 
-      <div class="flex items-center justify-between gap-2 pt-1">
+      <div class="flex items-start justify-between gap-2 pt-1">
+        <div class="min-w-0">
+          <span class="text-xs text-highlighted">{{ $t('account.security.sync.realtime') }}</span>
+          <p class="text-[11px] text-dimmed">{{ $t('account.security.sync.realtimeHint') }}</p>
+        </div>
+        <USwitch v-model="sync.realtime.value" size="sm" class="mt-0.5 shrink-0" />
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
         <span class="text-xs text-highlighted">{{ $t('account.security.sync.auto') }}</span>
         <USwitch v-model="sync.autoSync.value" size="sm" />
       </div>
@@ -164,51 +159,12 @@ async function confirmSave() {
           />
           {{ lastSyncedLabel }}
         </span>
-        <div class="flex items-center gap-1.5">
-          <!-- Save to cloud: a small confirmation popover before pushing this device's
-               changes. Only offered when there's actually something un-synced to save. -->
-          <UPopover v-if="sync.hasPendingChanges.value" v-model:open="saveOpen" :content="{ side: 'top', align: 'end' }">
-            <UButton
-              :label="$t('account.security.sync.save')"
-              icon="i-lucide-cloud-upload"
-              color="primary"
-              variant="subtle"
-              size="3xs"
-              :loading="sync.status.value === 'syncing'"
-            />
-            <template #content>
-              <div class="flex w-60 flex-col gap-2 p-3">
-                <p class="text-xs font-medium text-highlighted">{{ $t('account.security.sync.saveConfirmTitle') }}</p>
-                <p class="text-[11px] text-dimmed">{{ $t('account.security.sync.saveConfirmBody') }}</p>
-                <div class="flex items-center justify-end gap-2 pt-0.5">
-                  <UButton
-                    :label="$t('account.security.sync.saveCancel')"
-                    color="neutral"
-                    variant="ghost"
-                    size="3xs"
-                    @click="saveOpen = false"
-                  />
-                  <UButton
-                    :label="$t('account.security.sync.saveConfirm')"
-                    icon="i-lucide-cloud-upload"
-                    color="primary"
-                    size="3xs"
-                    @click="confirmSave"
-                  />
-                </div>
-              </div>
-            </template>
-          </UPopover>
-          <UButton
-            :label="$t('account.security.sync.now')"
-            icon="i-lucide-refresh-cw"
-            color="neutral"
-            variant="subtle"
-            size="3xs"
-            :loading="sync.status.value === 'syncing'"
-            @click="sync.syncNow()"
-          />
-        </div>
+        <!-- Saving/pulling now lives on the header's cloud button (always in reach); the
+             Security tab only shows status + the sync preferences. -->
+        <span class="flex items-center gap-1 text-[11px] text-dimmed">
+          <UIcon name="i-lucide-cloud" class="size-3" />
+          {{ $t('account.security.sync.headerHint') }}
+        </span>
       </div>
     </section>
 

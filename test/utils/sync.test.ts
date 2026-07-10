@@ -30,6 +30,8 @@ function mockClient(opts: {
   uploadError?: string
   rpc?: (fn: string, args: unknown) => { data: unknown; error: unknown }
   download?: (path: string) => { data: { text: () => Promise<string> } | null; error: unknown }
+  /** Objects the folder GC (pruneSupersededSnapshots) sees when it lists `<uid>/`. */
+  listing?: { name: string }[]
 }) {
   const removed: string[] = []
   const uploaded: string[] = []
@@ -45,7 +47,8 @@ function mockClient(opts: {
           return { data: null, error: null }
         },
         download: async (path: string) =>
-          opts.download ? opts.download(path) : { data: null, error: { message: 'not found' } }
+          opts.download ? opts.download(path) : { data: null, error: { message: 'not found' } },
+        list: async () => ({ data: opts.listing ?? [], error: null })
       })
     },
     rpc: async (fn: string, args: unknown) => (opts.rpc ? opts.rpc(fn, args) : { data: null, error: null })
@@ -101,20 +104,33 @@ describe('bundleHasSyncableState', () => {
 describe('pushSnapshot', () => {
   const base = { userId: 'u', includeSecrets: false, deviceId: 'dev', bundle: emptyBundle(), checksum: 'sum' }
 
-  it('uploads to the next revision path and returns the new revision on success', async () => {
-    const { client, removed } = mockClient({ rpc: () => ({ data: 5, error: null }) })
+  it('uploads to a UNIQUE next-revision path and returns the new revision on success', async () => {
+    const { client, uploaded } = mockClient({ rpc: () => ({ data: 5, error: null }) })
     const res = await pushSnapshot({ client, expectedRevision: 4, ...base })
-    expect(res).toMatchObject({ ok: true, revision: 5, path: 'u/5.json' })
-    // The prior revision's object is pruned.
-    expect(removed).toContain('u/4.json')
+    // Path carries the revision but a random suffix, so two racing pushes never collide.
+    expect(res).toMatchObject({ ok: true, revision: 5, path: expect.stringMatching(/^u\/5-[0-9a-f-]+\.json$/) })
+    expect(uploaded).toEqual([expect.stringMatching(/^u\/5-[0-9a-f-]+\.json$/)])
   })
 
-  it('treats a NULL rpc result as a conflict and cleans up the uploaded object', async () => {
+  it('on success prunes only revisions STRICTLY BELOW the committed one (keeps live + newer)', async () => {
+    const { client, removed } = mockClient({
+      rpc: () => ({ data: 5, error: null }),
+      // Older revisions, a legacy deterministic file, the freshly-committed rev, and a peer's
+      // newer rev the GC must NOT touch.
+      listing: [{ name: '3-a.json' }, { name: '4.json' }, { name: '5-live.json' }, { name: '6-peer.json' }]
+    })
+    await pushSnapshot({ client, expectedRevision: 4, ...base })
+    // rev 5 (live) and rev 6 (peer, newer) are preserved; everything below 5 is pruned.
+    expect(removed).toEqual(['u/3-a.json', 'u/4.json'])
+  })
+
+  it('treats a NULL rpc result as a conflict and removes ONLY its own unique upload', async () => {
     const { client, removed, uploaded } = mockClient({ rpc: () => ({ data: null, error: null }) })
     const res = await pushSnapshot({ client, expectedRevision: 0, ...base })
     expect(res).toEqual({ ok: false, conflict: true })
-    expect(uploaded).toContain('u/1.json')
-    expect(removed).toContain('u/1.json')
+    // Uploaded exactly one object and removed exactly that one — never a peer's.
+    expect(uploaded).toHaveLength(1)
+    expect(removed).toEqual([uploaded[0]])
   })
 
   it('fails without calling the CAS when the upload errors', async () => {

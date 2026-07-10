@@ -12,6 +12,7 @@
 // restores everything else rather than aborting the whole pull.
 
 import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../../utils/authUserId'
 import { serviceRoleClient } from '../../../utils/supabaseService'
 import { cloudSecretsConfigured, decryptSecret } from '../../../utils/secretBox'
 
@@ -22,6 +23,7 @@ interface OpenBody {
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to restore credentials' })
+  const userId = authUserId(user)
 
   if (!cloudSecretsConfigured()) {
     throw createError({ statusCode: 503, statusMessage: 'Credential sync is not available on this deployment' })
@@ -36,7 +38,7 @@ export default defineEventHandler(async (event) => {
     .from('sync_credentials')
     .select('ciphertext, iv')
     .eq('id', ref)
-    .eq('user_id', user.id) // ownership: never decrypt another user's row
+    .eq('user_id', userId) // ownership: never decrypt another user's row
     .maybeSingle()
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not read synced credentials' })
   if (!data) throw createError({ statusCode: 404, statusMessage: 'Synced credentials not found' })

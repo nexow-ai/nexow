@@ -33,6 +33,23 @@ export default defineAppConfig({
         }
       }
     },
+    // Glassy toasts — translucent panel matching modal-glass (see main.css).
+    toast: {
+      slots: {
+        root: 'toast-glass relative group overflow-hidden bg-transparent shadow-none ring-0 rounded-xl p-4 flex gap-2.5'
+      },
+      variants: {
+        color: {
+          primary: { icon: 'text-primary' },
+          secondary: { icon: 'text-secondary' },
+          success: { icon: 'text-success' },
+          info: { icon: 'text-info' },
+          warning: { icon: 'text-warning' },
+          error: { icon: 'text-error' },
+          neutral: { icon: 'text-highlighted' }
+        }
+      }
+    },
     // Glassy modals — translucent panel + soft blurred backdrop, matching AuthModal.
     modal: {
       slots: {

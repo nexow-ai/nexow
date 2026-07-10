@@ -6,6 +6,7 @@ const { libraryOpen, loadLibrary } = useWidgetLibrary()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
+const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n()
 
@@ -22,6 +23,7 @@ watch(libraryOpen, (v) => {
   if (v) {
     void loadLibrary()
     void loadGroupLibrary()
+    void loadThumbnails()
     void loadLinks()
   }
 })
@@ -33,7 +35,6 @@ watch(libraryOpen, (v) => {
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      libraryOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: libraryOpen ? widthFor('library') + 'px' : '0px' }"

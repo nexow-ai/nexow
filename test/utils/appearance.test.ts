@@ -1,8 +1,25 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, resolveSplashLoaderColors } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, resolveSplashLoaderColors, resolveBootSplashColors } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
+
+describe('sameLook', () => {
+  it('ignores mode and activePreset — a theme is a look, not a mode or selection', () => {
+    const a = defaultAppearance()
+    const b = defaultAppearance()
+    b.mode = 'dark'
+    b.activePreset = 'user:whatever'
+    expect(sameLook(a, b)).toBe(true)
+  })
+
+  it('detects a divergent look (accent changed)', () => {
+    const a = defaultAppearance()
+    const b = defaultAppearance()
+    b.themes.light.accent = { type: 'palette', name: 'red' }
+    expect(sameLook(a, b)).toBe(false)
+  })
+})
 
 describe('defaultAppearance', () => {
   it('uses teal in light mode and green in dark mode as default accents', () => {
@@ -60,6 +77,49 @@ describe('splashLoader sanitize', () => {
     })
     expect(p.splashLoaderColors.light).toEqual({ fill: '#112233', bg: null })
     expect(p.splashLoaderColors.dark).toEqual({ fill: null, bg: '#0a0a0a' })
+  })
+})
+
+describe('resolveBootSplashColors', () => {
+  it('uses neutral defaults on first visit (no saved prefs)', () => {
+    expect(resolveBootSplashColors(null, 'light')).toEqual({
+      fill: '#000000',
+      bg: '#ffffff'
+    })
+    expect(resolveBootSplashColors(null, 'dark')).toEqual({
+      fill: '#ffffff',
+      bg: '#18181b'
+    })
+  })
+
+  it('uses the theme accent for returning users when loader fill is unset', () => {
+    const prefs = defaultAppearance()
+    expect(resolveBootSplashColors(prefs, 'light')).toEqual({
+      fill: '#14b8a6',
+      bg: '#ffffff'
+    })
+    expect(resolveBootSplashColors(prefs, 'dark')).toEqual({
+      fill: '#22c55e',
+      bg: '#18181b'
+    })
+  })
+
+  it('uses the first gradient stop for boot splash when a gradient accent is set', () => {
+    const prefs = defaultAppearance()
+    prefs.themes.light.accent = { type: 'gradient', name: 'aurora' }
+    expect(resolveBootSplashColors(prefs, 'light')).toEqual({
+      fill: '#22d3ee',
+      bg: '#ffffff'
+    })
+  })
+
+  it('prefers explicit splash loader overrides over accent', () => {
+    const prefs = defaultAppearance()
+    prefs.splashLoaderColors.light.fill = '#ff00aa'
+    expect(resolveBootSplashColors(prefs, 'light')).toEqual({
+      fill: '#ff00aa',
+      bg: '#ffffff'
+    })
   })
 })
 
@@ -134,6 +194,19 @@ describe('buildAppearanceCss', () => {
     expect(css).toContain('--ui-color-primary-500:oklch(')
     // ...but only when that theme is the active one.
     expect(buildAppearanceCss(p, 'light')).toBe('')
+  })
+
+  it('synthesises a blended ramp + gradient CSS vars for a gradient accent', () => {
+    const p = defaultAppearance()
+    p.themes.light.accent = { type: 'gradient', name: 'aurora' }
+    const css = buildAppearanceCss(p, 'light')
+    expect(css).toContain('--ui-color-primary-500:oklch(')
+    expect(css).toContain('--nexow-accent-gradient:linear-gradient(135deg, #22d3ee 0%, #5b8cff 38%, #b072ff 100%);')
+    expect(css).toContain('--nexow-accent-from:#22d3ee;')
+    expect(css).toContain('--nexow-accent-secondary:#b072ff;')
+    expect(css).toContain('html.nexow-gradient-accent .text-inverted.bg-primary')
+    expect(css).toContain('[class^="border-primary"]')
+    expect(css).not.toContain('[class*=border-primary]')
   })
 
   it('writes only the surface overrides that are set, in a high-specificity block', () => {
@@ -254,6 +327,11 @@ describe('importAppearance sanitization', () => {
     expect(p.themes.light.text.body).toBe('#111111')
     // A non-hex custom accent can't reach the ramp → default accent instead.
     expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
+    // Unknown gradient name falls back to the default palette accent.
+    const withBadGradient = importAppearance(JSON.stringify({
+      themes: { light: { accent: { type: 'gradient', name: 'rainbow' } } }
+    }))!
+    expect(withBadGradient.themes.light.accent).toEqual({ type: 'palette', name: 'teal' })
     // Valid widget color kept; empty string normalised to null (Auto).
     expect(p.themes.dark.widgets.up).toBe('#00ff00')
     expect(p.themes.dark.widgets.down).toBeNull()
@@ -271,5 +349,16 @@ describe('importAppearance sanitization', () => {
     expect(p.themes.light.neutral).toBe('stone')
     expect(p.themes.dark.accent).toEqual({ type: 'palette', name: 'green' })
     expect(p.themes.dark.neutral).toBe('slate')
+  })
+
+  it('preserves a valid gradient accent', () => {
+    const p = importAppearance(JSON.stringify({
+      themes: { light: { accent: { type: 'gradient', name: 'aurora' } } }
+    }))!
+    expect(p.themes.light.accent).toEqual({ type: 'gradient', name: 'aurora' })
+    const p2 = importAppearance(JSON.stringify({
+      themes: { dark: { accent: { type: 'gradient', name: 'prism' } } }
+    }))!
+    expect(p2.themes.dark.accent).toEqual({ type: 'gradient', name: 'prism' })
   })
 })

@@ -9,6 +9,19 @@
     "tabSecurity": "Seguridad",
     "signIn": "Iniciar sesión",
     "signedInAs": "Sesión iniciada como",
+    "switcher": {
+      "title": "Cuentas en este dispositivo",
+      "addAccount": "Añadir cuenta",
+      "unnamed": "Cuenta",
+      "switchingTo": "Cambiando a {account}…",
+      "removeFromDevice": "Quitar {account} de este dispositivo",
+      "removeTitle": "¿Quitar de este dispositivo?",
+      "removeDescription": "Quitar {account} de este dispositivo. Tus datos en la nube siguen seguros — inicia sesión de nuevo para restaurarlos.",
+      "removeConfirm": "Quitar",
+      "removeCancel": "Cancelar",
+      "removed": "Cuenta quitada de este dispositivo",
+      "removeFailed": "No se pudo quitar la cuenta"
+    },
     "benefits": {
       "title": "Desbloquea todo Nexow",
       "subtitle": "Crea una cuenta gratis y obtén:",
@@ -65,6 +78,8 @@
       "heading": "Elige tu plan",
       "subheading": "Empieza gratis. Mejora a medida que creces.",
       "subheading2": "Cancela cuando quieras.",
+      "tabPlans": "Planes",
+      "tabBilling": "Facturación",
       "billing": {
         "monthly": "Mensual",
         "yearly": "Anual"
@@ -143,15 +158,48 @@
         }
       }
     },
+    "credits": {
+      "buyCredits": "Comprar créditos",
+      "buyTitle": "Comprar créditos de IA",
+      "buySubtitle": "Recarga puntual — los créditos duran unos doce meses. Suscribirse sigue siendo la mejor tarifa por crédito.",
+      "credits": "créditos",
+      "bestValue": "Mejor valor",
+      "off": "{pct}% dto.",
+      "buyFootnote": "Te redirigiremos a Stripe para pagar de forma segura. Los créditos aparecerán en tu saldo en cuanto se complete el pago.",
+      "checkoutError": "No se pudo iniciar el pago — inténtalo de nuevo en un momento."
+    },
+    "billing": {
+      "empty": "Aún no hay pagos — las renovaciones y compras de créditos aparecerán aquí.",
+      "invoice": "Factura",
+      "kind": {
+        "subscription": "Suscripción",
+        "purchase": "Compra de créditos",
+        "refund": "Reembolso",
+        "adjustment": "Ajuste"
+      },
+      "cancelledTitle": "Pago cancelado",
+      "cancelledBody": "No se realizó ningún cargo.",
+      "upgradedTitle": "¡Bienvenido a {plan}!",
+      "upgradedBody": "Tu plan está activo y los créditos de este mes se han añadido.",
+      "creditsAddedTitle": "¡Créditos añadidos!",
+      "creditsAddedBody": "Tu recarga se ha completado y está lista para usar.",
+      "creditsAddedAmount": "+{n} créditos de IA",
+      "creditsNewBalance": "Nuevo saldo: {n}",
+      "creditsPendingTitle": "Pago recibido",
+      "creditsPendingBody": "Tus créditos se están procesando — actualiza en un momento o revisa Cuenta → Planes → Facturación.",
+      "done": "Listo"
+    },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
+      "areaAgents": "Agentes",
       "areaCopilot": "Copilot",
       "areaCommunity": "Comunidad",
       "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
       "emptyBots": "Aún no hay uso de bots: el gasto de tokens de tus bots en la nube aparecerá aquí.",
-      "emptyCopilot": "El seguimiento de uso de Copilot llegará pronto.",
+      "emptyAgents": "Aún no hay uso de agentes: el gasto de tokens de probar tus agentes aparecerá aquí.",
+      "emptyCopilot": "Aún no hay uso de Copilot — el gasto de tokens de tus chats con Copilot aparecerá aquí.",
       "emptyCommunity": "El seguimiento de uso de la comunidad llegará pronto.",
       "generations": "{count} generación | {count} generaciones",
       "input": "Entrada",
@@ -161,7 +209,14 @@
       "kindWidget": "Widget",
       "kindLink": "Link",
       "kindTitle": "Título",
-      "kindBot": "Bot"
+      "kindBot": "Bot",
+      "kindAgent": "Agente",
+      "creditsTitle": "Créditos de IA",
+      "creditsAvailable": "disponibles",
+      "creditsReserved": "{n} reservados",
+      "creditsPlan": "Plan",
+      "creditsUsed": "{n} créditos usados",
+      "creditsShort": "{n} cr"
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",
@@ -244,6 +299,15 @@
       "displayNamePlaceholder": "Tu nombre",
       "description": "Descripción",
       "descriptionPlaceholder": "Una breve biografía",
+      "country": "País",
+      "countryOnPosts": "Mostrar país en publicaciones",
+      "countryWorld": "Mundo",
+      "countrySearchPlaceholder": "Buscar países…",
+      "color": "Color",
+      "colorOnPosts": "Mostrar color en publicaciones",
+      "theme": "Tema del perfil",
+      "themeHint": "Se aplica en tu página pública de perfil",
+      "themePreview": "Vista previa en vivo",
       "avatar": "Foto de perfil",
       "banner": "Portada",
       "change": "Cambiar",
@@ -260,6 +324,18 @@
       "copyPublicLink": "Copiar enlace del perfil público",
       "publicLinkCopied": "Enlace del perfil copiado.",
       "openApp": "Abrir app",
+      "signUp": "Registrarse",
+      "myProfile": "Mi perfil",
+      "react": "Reaccionar",
+      "reactWith": "Reaccionar con {emoji}",
+      "reactFailed": "No se pudo actualizar la reacción",
+      "comment": "Comentar",
+      "sendSticker": "Enviar sticker {name}",
+      "viewersOnline": "{count} en línea | {count} en línea",
+      "contextMenu": {
+        "title": "Deja tu huella",
+        "copyLink": "Copiar enlace del perfil"
+      },
       "notFound": "Perfil no encontrado",
       "notFoundHint": "Ese nombre de usuario de Nexow aún no existe.",
       "feed": {
@@ -273,7 +349,41 @@
         "emptyPublic": "Aún no hay publicaciones públicas.",
         "postFailed": "No se pudo publicar",
         "delete": "Eliminar publicación",
-        "deleteFailed": "No se pudo eliminar la publicación"
+        "deleteConfirmTitle": "¿Eliminar publicación?",
+        "deleteConfirmDesc": "Esto eliminará permanentemente la publicación de tu feed público. No se puede deshacer.",
+        "deleteFailed": "No se pudo eliminar la publicación",
+        "pinnedTitle": "Fijadas",
+        "pinned": "Fijada",
+        "pin": "Fijar publicación",
+        "unpin": "Desfijar publicación",
+        "pinFailed": "No se pudo actualizar la fijación"
+      },
+      "community": {
+        "title": "Comunidad",
+        "subtitle": "Actividad de {name} en Nexow",
+        "tabProfile": "Perfil",
+        "tabCommunity": "Comunidad",
+        "empty": "Aún no hay actividad en la comunidad",
+        "emptyHint": "Las publicaciones, comentarios y me gusta aparecerán aquí.",
+        "error": "No se pudo cargar la actividad.",
+        "end": "Estás al día.",
+        "widget": "Widget",
+        "someone": "alguien",
+        "filters": {
+          "all": "Todo",
+          "posts": "Publicaciones",
+          "comments": "Comentarios",
+          "likes": "Me gusta"
+        },
+        "action": {
+          "post": "compartió una publicación",
+          "commentOwn": "comentó en su propia publicación",
+          "commentOn": "comentó en la publicación de {name}",
+          "commentPrefix": "comentó en",
+          "likeOwn": "dio me gusta a su propia publicación",
+          "like": "dio me gusta a la publicación de {name}",
+          "likePrefix": "dio me gusta a"
+        }
       }
     },
     "security": {
@@ -284,6 +394,8 @@
       "sync": {
         "title": "Sincronización en la nube",
         "description": "Mantén tus espacios, widgets y ajustes sincronizados entre tus dispositivos.",
+        "realtime": "Sincronización en tiempo real",
+        "realtimeHint": "Actualiza cada pestaña y dispositivo abierto al instante mientras editas: pantallas, widgets y diseño. Activada por defecto.",
         "auto": "Sincronización automática",
         "autoHint": "Sincroniza automáticamente mientras trabajas.",
         "secrets": "Sincronizar credenciales",
@@ -306,6 +418,20 @@
         "useCloud": "Usar la nube",
         "useCloudHint": "Reemplaza este dispositivo con la versión de la nube (recarga la app). Tus datos actuales se guardan primero, así puedes deshacerlo.",
         "dismiss": "Ahora no",
+        "headerHint": "Guarda y trae desde la cabecera",
+        "merge": {
+          "title": "Fusionar cambios",
+          "descConflicts": "{n} área cambió en ambos lados — elige cuál conservar. | {n} áreas cambiaron en ambos lados — elige cuáles conservar.",
+          "descClean": "Revisa qué se sincronizará entre este dispositivo y la nube.",
+          "keptLocal": "de este dispositivo",
+          "tookCloud": "de la nube",
+          "thisDevice": "Este dispositivo",
+          "cloud": "Nube",
+          "apply": "Aplicar fusión",
+          "allLocal": "Conservar todo en este dispositivo",
+          "allCloud": "Traer todo de la nube",
+          "autoMerged": "{n} más fusionados automáticamente"
+        },
         "secretsConfirm": {
           "onTitle": "¿Sincronizar tus credenciales?",
           "onBody": "Esto cifra tus claves de API y credenciales de conectores y las guarda en la nube para que se sincronicen en todos los dispositivos donde inicies sesión. Se cifran en reposo, pero el operador puede técnicamente descifrarlas. Actívalo solo en dispositivos y una cuenta en los que confíes.",
