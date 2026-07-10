@@ -44,9 +44,9 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'copilot-toggle-web', label: 'Toggle web search', group: 'Copilot', defaultCombo: 'meta_alt_3' },
   { id: 'copilot-toggle-trading', label: 'Toggle trading', group: 'Copilot', defaultCombo: 'meta_alt_4' },
   { id: 'copilot-toggle-crt', label: 'Toggle CRT mode', group: 'Copilot', defaultCombo: 'meta_alt_5' },
-  { id: 'copilot-reasoning-fast', label: 'Reasoning: fast', group: 'Copilot', defaultCombo: 'meta_alt_f' },
-  { id: 'copilot-reasoning-balanced', label: 'Reasoning: balanced', group: 'Copilot', defaultCombo: 'meta_alt_b' },
-  { id: 'copilot-reasoning-deep', label: 'Reasoning: deep', group: 'Copilot', defaultCombo: 'meta_alt_d' },
+  { id: 'copilot-reasoning-fast', label: 'Reasoning: fast', group: 'Copilot', defaultCombo: 'shift_1' },
+  { id: 'copilot-reasoning-balanced', label: 'Reasoning: balanced', group: 'Copilot', defaultCombo: 'shift_2' },
+  { id: 'copilot-reasoning-deep', label: 'Reasoning: deep', group: 'Copilot', defaultCombo: 'shift_3' },
   { id: 'copilot-cycle-temperature', label: 'Cycle temperature', group: 'Copilot', defaultCombo: 'meta_alt_t' },
 ]
 
