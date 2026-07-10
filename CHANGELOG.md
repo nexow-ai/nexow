@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.5.0-dev.3](https://github.com/nexow-ai/nexow/compare/v0.5.0-dev.2...v0.5.0-dev.3) (2026-07-10)
+
+
+### Bug Fixes
+
+* **build:** keep Shiki out of Cloudflare Worker bundle ([46f5850](https://github.com/nexow-ai/nexow/commit/46f58500a6ee841a67e8c8facfa27f123fe13710))
+
 # [0.5.0-dev.2](https://github.com/nexow-ai/nexow/compare/v0.5.0-dev.1...v0.5.0-dev.2) (2026-07-10)
 
 
