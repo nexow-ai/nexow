@@ -37,7 +37,7 @@ const DEFAULTS: CopilotPrefs = {
   tradingEnabled: true,
   reasoningLevel: 'balanced',
   temperature: DEFAULT_COPILOT_TEMPERATURE,
-  controlsOpen: true
+  controlsOpen: false
 }
 
 let _initialized = false
@@ -92,5 +92,10 @@ export function useCopilotPrefs() {
     prefs.value = { ...prefs.value, controlsOpen: !prefs.value.controlsOpen }
   }
 
-  return { prefs, toggle, setReasoning, setTemperature, toggleControlsOpen }
+  function cycleTemperature(): void {
+    const next = Math.round((prefs.value.temperature + 0.1) * 10) / 10
+    setTemperature(next > 1 ? 0 : next)
+  }
+
+  return { prefs, toggle, setReasoning, setTemperature, toggleControlsOpen, cycleTemperature }
 }

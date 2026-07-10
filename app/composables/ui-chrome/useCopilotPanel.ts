@@ -4,7 +4,11 @@ export function isCopilotTab(s: string): s is CopilotTab {
   return s === 'chat' || s === 'history' || s === 'prompts'
 }
 
+/** Sparkles — panel chrome, header toggle, widget context menus. */
 export const COPILOT_ICON = 'i-lucide-sparkles'
+
+/** Terminal prompt (>_) — in-chat assistant avatar / turn label. */
+export const COPILOT_CHAT_ICON = 'i-lucide-terminal'
 
 export function useCopilotPanel() {
   const copilotOpen = usePersistedBooleanState('nexow-copilot-open')

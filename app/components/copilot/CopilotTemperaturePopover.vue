@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Temperature picker — a popover with a cool→hot gradient level bar (not an inline
-// range slider). Each segment snaps to a decile; the active notch glows on the track.
+// Temperature picker — accent gradient level bar. Each segment snaps to a decile;
+// the active notch glows on the track.
 const props = defineProps<{
   modelValue: number
 }>()
@@ -113,12 +113,12 @@ function pick(value: number) {
   border-radius: 9999px;
   background: linear-gradient(
     90deg,
-    oklch(0.72 0.14 220),
-    oklch(0.68 0.12 280),
-    oklch(0.72 0.16 340),
-    oklch(0.7 0.18 45)
+    color-mix(in oklch, var(--ui-primary) 12%, var(--ui-bg-elevated)),
+    color-mix(in oklch, var(--ui-primary) 42%, var(--ui-bg-elevated)),
+    color-mix(in oklch, var(--ui-primary) 78%, transparent),
+    var(--ui-primary)
   );
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-border) 60%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 25%, var(--ui-border));
 }
 
 .temp-glow {
@@ -127,9 +127,9 @@ function pick(value: number) {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 9999px;
-  background: white;
+  background: var(--ui-text-highlighted);
   box-shadow:
-    0 0 0 2px color-mix(in oklch, var(--ui-primary) 70%, white),
+    0 0 0 2px color-mix(in oklch, var(--ui-primary) 75%, var(--ui-bg)),
     0 0 10px color-mix(in oklch, var(--ui-primary) 55%, transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -157,20 +157,20 @@ function pick(value: number) {
   height: 0.35rem;
   margin: 0 auto;
   border-radius: 9999px;
-  background: color-mix(in oklch, white 55%, transparent);
+  background: color-mix(in oklch, var(--ui-bg) 50%, transparent);
   transition: transform 0.15s, background 0.15s;
 }
 
 .temp-notch:hover::after {
   transform: scale(1.35);
-  background: white;
+  background: color-mix(in oklch, var(--ui-bg) 85%, transparent);
 }
 
 .temp-notch-active::after {
   width: 0.45rem;
   height: 0.45rem;
-  background: white;
-  box-shadow: 0 0 6px color-mix(in oklch, white 80%, var(--ui-primary));
+  background: var(--ui-text-highlighted);
+  box-shadow: 0 0 6px color-mix(in oklch, var(--ui-primary) 65%, transparent);
 }
 
 /* Shared pill styles (mirrors CopilotChatTab composer toggles). */

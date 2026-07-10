@@ -8,13 +8,14 @@ import type { CopilotPart } from '~/copilot/copilotTypes'
 import { mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS } from '~/copilot/copilotContract'
-import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const copilot = useCopilot()
 const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs } = copilot
 const { toggle, setReasoning, setTemperature, toggleControlsOpen } = useCopilotPrefs()
+const { kbdsFor } = useShortcutConfig()
 const { copilotCrt } = useCopilotPanel()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const input = ref('')
 
@@ -119,8 +120,6 @@ function onComposerResizeStart(e: PointerEvent) {
   window.addEventListener('pointercancel', stopComposerResize)
 }
 
-onBeforeUnmount(stopComposerResize)
-
 const toolToggles = computed(() => [
   { key: 'connectorsEnabled' as const, icon: 'i-lucide-plug', on: copilotPrefs.value.connectorsEnabled, label: t('copilot.controls.connectors'), hint: t('copilot.controls.connectorsHint') },
   { key: 'widgetsEnabled' as const, icon: 'i-lucide-layout-dashboard', on: copilotPrefs.value.widgetsEnabled, label: t('copilot.controls.widgets'), hint: t('copilot.controls.widgetsHint') },
@@ -129,10 +128,67 @@ const toolToggles = computed(() => [
 ])
 
 const reasoningLevels = computed(() => [
-  { value: 'fast' as CopilotReasoningLevel, label: t('copilot.controls.reasoningFast'), hint: t('copilot.controls.reasoningFastHint') },
-  { value: 'balanced' as CopilotReasoningLevel, label: t('copilot.controls.reasoningBalanced'), hint: t('copilot.controls.reasoningBalancedHint') },
-  { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint') }
+  { value: 'fast' as CopilotReasoningLevel, label: t('copilot.controls.reasoningFast'), hint: t('copilot.controls.reasoningFastHint'), kbds: kbdsFor('copilot-reasoning-fast') },
+  { value: 'balanced' as CopilotReasoningLevel, label: t('copilot.controls.reasoningBalanced'), hint: t('copilot.controls.reasoningBalancedHint'), kbds: kbdsFor('copilot-reasoning-balanced') },
+  { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint'), kbds: kbdsFor('copilot-reasoning-deep') }
 ])
+
+const controlsBarKbds = computed(() => kbdsFor('copilot-toggle-controls'))
+
+function beforeControlsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = '0'
+  node.style.opacity = '0'
+}
+
+function controlsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = `${node.scrollHeight}px`
+  node.style.opacity = '1'
+}
+
+function afterControlsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = 'auto'
+}
+
+function beforeControlsLeave(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = `${node.scrollHeight}px`
+  node.style.opacity = '1'
+}
+
+function controlsLeave(el: Element) {
+  const node = el as HTMLElement
+  requestAnimationFrame(() => {
+    node.style.height = '0'
+    node.style.opacity = '0'
+  })
+}
+
+const now = ref(Date.now())
+let clockTimer: ReturnType<typeof setInterval> | undefined
+
+onMounted(() => {
+  clockTimer = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  if (clockTimer) clearInterval(clockTimer)
+  stopComposerResize()
+})
+
+const localClock = computed(() =>
+  new Intl.DateTimeFormat(locale.value, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  }).format(now.value)
+)
+
+const localClockIso = computed(() => new Date(now.value).toISOString())
 </script>
 
 <template>
@@ -141,7 +197,7 @@ const reasoningLevels = computed(() => [
       <!-- Empty state -->
       <div v-if="isEmpty" class="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
         <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
-          <UIcon :name="COPILOT_ICON" class="copilot-glow size-6 text-primary" />
+          <UIcon :name="COPILOT_CHAT_ICON" class="copilot-glow size-6 text-primary" />
         </div>
         <div class="space-y-1">
           <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
@@ -178,7 +234,7 @@ const reasoningLevels = computed(() => [
           <!-- Assistant turn: the timeline -->
           <div v-else class="copilot-turn">
             <div class="mb-1 flex items-center gap-1.5">
-              <UIcon :name="COPILOT_ICON" class="copilot-glow size-3.5 text-primary" />
+              <UIcon :name="COPILOT_CHAT_ICON" class="copilot-glow size-3.5 text-primary" />
               <span class="font-mono text-[10px] uppercase tracking-wide text-dimmed">{{ $t('copilot.title') }}</span>
             </div>
             <div>
@@ -296,64 +352,104 @@ const reasoningLevels = computed(() => [
 
       <!-- Tool / reasoning / temperature controls -->
       <div class="mt-2">
-        <button
-          type="button"
-          class="controls-bar"
-          :aria-expanded="copilotPrefs.controlsOpen"
-          @click="toggleControlsOpen()"
+        <UTooltip class="block w-full" :text="$t('copilot.controls.label')" :kbds="controlsBarKbds">
+          <button
+            type="button"
+            class="controls-bar w-full"
+            :aria-expanded="copilotPrefs.controlsOpen"
+            @click="toggleControlsOpen()"
+          >
+            <span class="controls-bar-start">
+              <UIcon
+                name="i-lucide-chevron-down"
+                class="controls-chevron size-3.5 shrink-0 text-dimmed"
+                :class="{ 'controls-chevron-open': copilotPrefs.controlsOpen }"
+              />
+              <span>{{ $t('copilot.controls.label') }}</span>
+              <span v-if="controlsBarKbds.length" class="composer-toggle-kbds">
+                <UKbd v-for="(k, i) in controlsBarKbds" :key="i" :value="k" size="sm" />
+              </span>
+            </span>
+            <time
+              class="controls-bar-clock font-mono tabular-nums"
+              :datetime="localClockIso"
+            >{{ localClock }}</time>
+            <span class="controls-bar-end text-[10px] text-dimmed">
+              {{ copilotPrefs.controlsOpen ? $t('copilot.controls.hide') : $t('copilot.controls.show') }}
+            </span>
+          </button>
+        </UTooltip>
+
+        <Transition
+          name="controls-panel"
+          @before-enter="beforeControlsEnter"
+          @enter="controlsEnter"
+          @after-enter="afterControlsEnter"
+          @before-leave="beforeControlsLeave"
+          @leave="controlsLeave"
         >
-          <UIcon
-            :name="copilotPrefs.controlsOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'"
-            class="size-3.5 shrink-0 text-dimmed"
-          />
-          <span>{{ $t('copilot.controls.label') }}</span>
-          <span class="ml-auto text-[10px] text-dimmed">
-            {{ copilotPrefs.controlsOpen ? $t('copilot.controls.hide') : $t('copilot.controls.show') }}
-          </span>
-        </button>
+          <div v-if="copilotPrefs.controlsOpen" class="controls-panel flex flex-col gap-2 pt-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                v-for="b in toolToggles"
+                :key="b.key"
+                type="button"
+                class="composer-toggle"
+                :class="{ 'composer-toggle-on': b.on }"
+                :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
+                :aria-pressed="b.on"
+                :aria-label="b.label"
+                :title="`${b.label} — ${b.hint}`"
+                @click="toggle(b.key)"
+              >
+                <UIcon :name="b.icon" class="size-3.5" />
+                <span class="composer-toggle-label">{{ b.label }}</span>
+              </button>
+              <button
+                type="button"
+                class="composer-toggle"
+                :class="{ 'composer-toggle-on': copilotCrt }"
+                :aria-pressed="copilotCrt"
+                :aria-label="$t('copilot.crtMode')"
+                :title="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')"
+                @click="copilotCrt = !copilotCrt"
+              >
+                <UIcon name="i-lucide-scan-line" class="size-3.5" />
+                <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
+              </button>
+            </div>
 
-        <div v-show="copilotPrefs.controlsOpen" class="flex flex-col gap-2 pt-1.5">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              v-for="b in toolToggles"
-              :key="b.key"
-              type="button"
-              class="composer-toggle"
-              :class="{ 'composer-toggle-on': b.on }"
-              :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
-              :aria-pressed="b.on"
-              :aria-label="b.label"
-              :title="`${b.label} — ${b.hint}`"
-              @click="toggle(b.key)"
-            >
-              <UIcon :name="b.icon" class="size-3.5" />
-              <span class="composer-toggle-label">{{ b.label }}</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+              <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.reasoning') }}</span>
+              <UTooltip
+                v-for="level in reasoningLevels"
+                :key="level.value"
+                :text="level.hint"
+                :kbds="level.kbds"
+              >
+                <button
+                  type="button"
+                  class="composer-toggle"
+                  :class="{ 'composer-toggle-on': copilotPrefs.reasoningLevel === level.value }"
+                  :aria-pressed="copilotPrefs.reasoningLevel === level.value"
+                  :aria-label="level.label"
+                  @click="setReasoning(level.value)"
+                >
+                  {{ level.label }}
+                  <span v-if="level.kbds.length" class="composer-toggle-kbds">
+                    <UKbd v-for="(k, i) in level.kbds" :key="i" :value="k" size="sm" />
+                  </span>
+                </button>
+              </UTooltip>
+
+              <CopilotTemperaturePopover
+                class="ml-auto"
+                :model-value="copilotPrefs.temperature"
+                @update:model-value="setTemperature"
+              />
+            </div>
           </div>
-
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.reasoning') }}</span>
-            <button
-              v-for="level in reasoningLevels"
-              :key="level.value"
-              type="button"
-              class="composer-toggle"
-              :class="{ 'composer-toggle-on': copilotPrefs.reasoningLevel === level.value }"
-              :aria-pressed="copilotPrefs.reasoningLevel === level.value"
-              :aria-label="level.label"
-              :title="`${level.label} — ${level.hint}`"
-              @click="setReasoning(level.value)"
-            >
-              {{ level.label }}
-            </button>
-
-            <CopilotTemperaturePopover
-              class="ml-auto"
-              :model-value="copilotPrefs.temperature"
-              @update:model-value="setTemperature"
-            />
-          </div>
-        </div>
+        </Transition>
       </div>
 
       <Teleport to="body">
@@ -437,6 +533,12 @@ const reasoningLevels = computed(() => [
     animation: none;
   }
   .copilot-caret { opacity: 1; }
+
+  .controls-chevron,
+  .controls-panel-enter-active,
+  .controls-panel-leave-active {
+    transition: none;
+  }
 }
 
 /* Composer quick-toggle pills (mirrors widget PromptChat) */
@@ -472,7 +574,8 @@ const reasoningLevels = computed(() => [
 }
 
 .controls-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   width: 100%;
   align-items: center;
   gap: 0.35rem;
@@ -487,13 +590,69 @@ const reasoningLevels = computed(() => [
   transition: color 0.15s, background 0.15s;
 }
 
+.controls-bar-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  min-width: 0;
+}
+
+.controls-bar-clock {
+  justify-self: center;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--ui-text-muted);
+  pointer-events: none;
+  user-select: none;
+}
+
+.controls-bar-end {
+  justify-self: end;
+  text-align: end;
+}
+
 .controls-bar:hover {
   color: var(--ui-text-muted);
   background: color-mix(in oklch, var(--ui-bg-elevated) 65%, transparent);
 }
 
+.controls-chevron {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.controls-chevron-open {
+  transform: rotate(180deg);
+}
+
+.controls-panel {
+  overflow: hidden;
+}
+
+.controls-panel-enter-active,
+.controls-panel-leave-active {
+  transition:
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
 .composer-toggle:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.composer-toggle-kbds {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin-inline-start: 0.1rem;
+  opacity: 0.6;
+}
+
+.composer-toggle-kbds :deep(kbd) {
+  min-width: 0;
+  padding-inline: 0.2rem;
+  font-size: 8px;
+  line-height: 1.15;
 }
 </style>

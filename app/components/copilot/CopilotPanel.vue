@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
-const { copilotOpen, copilotTab, copilotCrt } = useCopilotPanel()
+const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('copilot')
-const { isEmpty, isStreaming, clearConversation } = useCopilot()
+const { isStreaming, newChat } = useCopilot()
+const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n()
+
+const newChatKbds = computed(() => kbdsFor('copilot-new-chat'))
 
 const tabItems = computed(() => [
   { value: 'chat', label: t('copilot.tabChat'), icon: 'i-lucide-message-circle' },
@@ -20,7 +23,6 @@ const tabItems = computed(() => [
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      copilotOpen ? 'border-l border-default' : '',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
@@ -40,27 +42,17 @@ const tabItems = computed(() => [
           </span>
         </div>
         <div class="flex items-center gap-0.5">
-          <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')">
+          <UTooltip v-if="copilotTab === 'chat'" :text="$t('copilot.newChat')" :kbds="newChatKbds">
             <UButton
-              icon="i-lucide-scan-line"
-              :color="copilotCrt ? 'primary' : 'neutral'"
-              :variant="copilotCrt ? 'soft' : 'ghost'"
+              icon="i-lucide-plus"
+              color="neutral"
+              variant="ghost"
               size="xs"
               square
-              :aria-label="$t('copilot.crtMode')"
-              @click="copilotCrt = !copilotCrt"
+              :aria-label="$t('copilot.newChat')"
+              @click="newChat()"
             />
           </UTooltip>
-          <UButton
-            v-if="copilotTab === 'chat' && !isEmpty"
-            icon="i-lucide-eraser"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="$t('copilot.clearChat')"
-            @click="clearConversation()"
-          />
           <UButton
             icon="i-lucide-x"
             color="neutral"
