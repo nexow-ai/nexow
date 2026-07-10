@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 
-const props = defineProps<{
-  open: MaybeRefOrGetter<boolean>
-  x: MaybeRefOrGetter<number>
-  y: MaybeRefOrGetter<number>
-  items: ContextMenuItem[][]
-  // Optional non-interactive info block rendered above the items (icon + title +
-  // description), used by the panel "what is this?" right-click card. Omitted for
-  // plain action menus (canvas, tabs, …).
-  header?: { icon?: string, title: string, description?: string }
-  // Set false to hide the shared "Report a bug" footer (rare — most menus show it).
-  showReportBug?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    open: MaybeRefOrGetter<boolean>
+    x: MaybeRefOrGetter<number>
+    y: MaybeRefOrGetter<number>
+    items: ContextMenuItem[][]
+    // Optional non-interactive info block rendered above the items (icon + title +
+    // description), used by the panel "what is this?" right-click card. Omitted for
+    // plain action menus (canvas, tabs, …).
+    header?: { icon?: string, title: string, description?: string }
+    // Set false to hide the shared "Report a bug" footer (rare — most menus show it).
+    showReportBug?: boolean
+  }>(),
+  { showReportBug: true }
+)
 
 const emit = defineEmits<{
   close: []
@@ -86,7 +89,7 @@ function onReportBug() {
   emit('close')
 }
 
-const showReportBugFooter = computed(() => props.showReportBug !== false)
+const showReportBugFooter = computed(() => props.showReportBug)
 
 function onMenuKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
@@ -133,7 +136,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
           <!-- Optional custom block above the action rows (e.g. the profile
                reaction/sticker palette). A direct divide-y child so it's ruled off
                from the groups below; renders nothing when unused. -->
-          <slot name="top" />
+          <div v-if="$slots.top">
+            <slot name="top" />
+          </div>
           <div v-for="(group, groupIndex) in groups" :key="groupIndex" class="isolate p-1">
             <template v-for="(item, index) in group" :key="`${groupIndex}-${index}`">
               <div
