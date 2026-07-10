@@ -4,7 +4,7 @@ import CodeBlock from '~/components/code/CodeBlock.vue'
 
 // Shiki is heavy and async; stub the highlighter so the mount test stays fast
 // and deterministic. We only assert CodeBlock wires the result into the DOM.
-vi.mock('~/components/code/highlight', () => ({
+vi.mock('~/components/code/highlight.client', () => ({
   highlightCode: vi.fn(async (code: string) => `<span class="line">${code}</span>`)
 }))
 
