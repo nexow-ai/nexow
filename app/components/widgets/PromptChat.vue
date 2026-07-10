@@ -345,7 +345,7 @@ onBeforeUnmount(stopComposerResize)
         />
       </div>
       <div
-        class="flex items-end gap-2 rounded-xl border border-default bg-default/40 p-1.5 focus-within:border-primary/60"
+        class="composer-box flex h-full min-h-0 flex-col gap-1 rounded-xl border border-default bg-default/40 p-1.5 focus-within:border-primary/60"
         :style="{ height: `${composerHeight}px` }"
       >
         <textarea
@@ -353,54 +353,54 @@ onBeforeUnmount(stopComposerResize)
           :disabled="disabled || busy"
           rows="1"
           :placeholder="messages.length ? $t('widget.chat.followUpPlaceholder') : $t('widget.chat.placeholder')"
-          class="min-h-0 flex-1 resize-none overflow-y-auto bg-transparent px-1.5 py-1 text-sm outline-none placeholder:text-dimmed disabled:opacity-50"
+          class="min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent px-0.5 pt-0.5 text-sm leading-relaxed outline-none placeholder:text-dimmed disabled:opacity-50"
           @keydown.enter.meta.prevent="onSend()"
           @keydown.enter.ctrl.prevent="onSend()"
         />
-        <UButton
-          v-if="!sending"
-          size="xs"
-          color="primary"
-          class="shrink-0 gap-1"
-          :loading="naming"
-          :disabled="!draft.trim() || disabled"
-          :aria-label="$t('widget.chat.send')"
-          @click="onSend()"
-        >
-          <UIcon name="i-lucide-arrow-up" class="size-3.5" />
-          <span class="flex items-center gap-0.5">
-            <UKbd value="meta" size="sm" />
-            <UKbd value="enter" size="sm" />
-          </span>
-        </UButton>
-        <UButton
-          v-else
-          size="xs"
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-square"
-          :aria-label="$t('widget.stop')"
-          @click="chat.stop()"
-        />
-      </div>
-
-      <!-- Quick-toggle actions (fast response / deep thinking / web search). Native
-           title (not UTooltip) keeps the hint without a TooltipProvider dependency. -->
-      <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <button
-          v-for="b in toggleButtons"
-          :key="b.key"
-          type="button"
-          class="composer-toggle"
-          :class="{ 'composer-toggle-on': b.on }"
-          :aria-pressed="b.on"
-          :aria-label="b.label"
-          :title="`${b.label} — ${b.hint}`"
-          @click="toggle(b.key)"
-        >
-          <UIcon :name="b.icon" class="size-3.5" />
-          <span class="composer-toggle-label">{{ b.label }}</span>
-        </button>
+        <div class="flex shrink-0 items-center justify-between gap-2">
+          <div class="composer-toggles flex flex-wrap items-center gap-1">
+            <button
+              v-for="b in toggleButtons"
+              :key="b.key"
+              type="button"
+              class="composer-toggle"
+              :class="{ 'composer-toggle-on': b.on }"
+              :aria-pressed="b.on"
+              :aria-label="b.label"
+              :title="`${b.label} — ${b.hint}`"
+              @click="toggle(b.key)"
+            >
+              <UIcon :name="b.icon" class="size-3.5" />
+              <span class="composer-toggle-label">{{ b.label }}</span>
+            </button>
+          </div>
+          <UButton
+            v-if="!sending"
+            size="xs"
+            color="primary"
+            class="shrink-0 gap-1"
+            :loading="naming"
+            :disabled="!draft.trim() || disabled"
+            :aria-label="$t('widget.chat.send')"
+            @click="onSend()"
+          >
+            <UIcon name="i-lucide-arrow-up" class="size-3.5" />
+            <span class="flex items-center gap-0.5">
+              <UKbd value="meta" size="sm" />
+              <UKbd value="enter" size="sm" />
+            </span>
+          </UButton>
+          <UButton
+            v-else
+            size="xs"
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-square"
+            class="shrink-0"
+            :aria-label="$t('widget.stop')"
+            @click="chat.stop()"
+          />
+        </div>
       </div>
     </div>
 
