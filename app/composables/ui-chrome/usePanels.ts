@@ -25,11 +25,14 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // Bots sits right after Library. Signed-out users see the sign-in pitch inside
   // the panel (same as Account → Profile).
   { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },
+  // Themes: user-created appearance themes (colors, fonts, radius, density, etc.)
+  // that can be published to and installed from the community marketplace.
+  { id: 'themes', labelKey: 'themes', icon: 'i-lucide-swatch-book' },
+  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
+  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   // Agents: richer AI entities carrying a harness (memory/skills/model/…), shown as
   // a radial. Local-first config for now; the Cloudflare Worker runtime is deferred.
   { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON },
-  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
-  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
   { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }

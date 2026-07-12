@@ -1,0 +1,33 @@
+{
+  "title": "Themes",
+  "close": "Close Themes panel",
+  "tabs": {
+    "myThemes": "My Themes",
+    "discover": "Discover"
+  },
+  "empty": {
+    "title": "Create Your First Theme",
+    "subtitle": "Save appearance presets with colors, fonts, radius, and more for quick switching between experiences.",
+    "cta": "Create"
+  },
+  "namePlaceholder": "Theme name",
+  "descriptionPlaceholder": "Describe this theme (optional)",
+  "name": "Theme Name",
+  "description": "Description",
+  "preview": "Preview",
+  "shared": "Published to community",
+  "apply": "Apply",
+  "duplicate": "Duplicate",
+  "delete": "Delete",
+  "addTheme": "Create new theme",
+  "publish": "Publish to Community",
+  "publishHint": "Share this theme with other users so they can install and use it.",
+  "published": "Theme Published",
+  "publishedDescription": "'{name}' has been published to the community marketplace.",
+  "discoverComingSoon": "Theme discovery coming soon",
+  "install": "Install",
+  "uninstall": "Remove",
+  "installing": "Installing...",
+  "deleteConfirm": "Delete '{name}'?",
+  "deleteConfirmDescription": "This theme will be permanently deleted. This action cannot be undone."
+}
