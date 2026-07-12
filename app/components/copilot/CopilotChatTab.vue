@@ -18,6 +18,12 @@ const { copilotCrt } = useCopilotPanel()
 const { t, locale } = useI18n()
 
 const input = ref('')
+const copilotPlaceholders = computed(() => [
+  t('copilot.placeholder.q1'),
+  t('copilot.placeholder.q2'),
+  t('copilot.placeholder.q3'),
+  t('copilot.placeholder.q4')
+].filter(p => p && !p.startsWith('copilot')))
 
 function onSubmit() {
   const text = input.value
