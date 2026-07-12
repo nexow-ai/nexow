@@ -9,6 +9,7 @@ import type { BotBuilder, BotNodeId } from '~/bots/builder'
 import { HUB_LAYOUT } from '~/bots/builder'
 import type { ProcessorKind, Delivery } from '~/bots/contract'
 import type { CloudConnection } from '~/composables/bots/useBotConnections'
+import BotCreationSequence from './BotCreationSequence.vue'
 
 const props = withDefaults(defineProps<{
   builder: BotBuilder
@@ -82,6 +83,7 @@ const pickerNodes = HUB_LAYOUT.filter((n) => !n.comingSoon)
         class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition"
         :class="selected === n.id ? 'border-primary/60 bg-primary/10 text-highlighted' : 'border-default text-muted hover:text-highlighted'"
         :aria-pressed="selected === n.id"
+        :aria-label="nodeLabel[n.id]()"
         @click="emit('select', n.id)"
       >
         <UIcon :name="n.icon" class="size-3" />
