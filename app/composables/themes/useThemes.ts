@@ -4,10 +4,42 @@
 
 import { makeTheme, isValidThemeName, type Theme, type SharedTheme } from '~/themes/contract'
 import { listThemes, putTheme, deleteTheme } from '~/themes/themeDb'
-import { useAppearance } from '~/composables/settings/useAppearance'
+import { useAppearance, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import type { Json } from '~/types/database.types'
+
+type SharedThemeFeedRow = {
+  id: string
+  profile_id: string
+  name: string
+  description: string | null
+  prefs: Json
+  install_count: number
+  created_at: string
+  author_username: string | null
+  author_display_name: string | null
+  author_avatar_url: string | null
+  is_installed: boolean
+}
+
+function mapFeedRow(row: SharedThemeFeedRow): SharedTheme {
+  return {
+    id: row.id,
+    profileId: row.profile_id,
+    name: row.name,
+    description: row.description,
+    prefs: row.prefs as unknown as AppearancePrefs,
+    installCount: row.install_count,
+    createdAt: row.created_at,
+    authorUsername: row.author_username ?? '',
+    authorDisplayName: row.author_display_name ?? '',
+    authorAvatarUrl: row.author_avatar_url,
+    isInstalled: row.is_installed
+  }
+}
 
 export function useThemes() {
   const client = useSupabaseClient()
+  const auth = useAuth()
   const themes = useState<Theme[]>('themes', () => [])
   const sharedThemes = useState<SharedTheme[]>('shared-themes', () => [])
   const loaded = useState<boolean>('themes-loaded', () => false)
@@ -22,12 +54,13 @@ export function useThemes() {
 
   async function loadSharedThemes() {
     try {
-      const { data, error } = await client
-        .from('shared_themes')
-        .rpc('shared_themes_feed', { p_before: null, p_limit: 50 })
+      const { data, error } = await client.rpc('shared_themes_feed', {
+        p_before: null,
+        p_limit: 50
+      })
 
       if (error) throw error
-      sharedThemes.value = (data || []) as SharedTheme[]
+      sharedThemes.value = (data ?? []).map((row) => mapFeedRow(row))
     } catch (err) {
       console.error('Failed to load shared themes:', err)
     } finally {
@@ -52,7 +85,7 @@ export function useThemes() {
 
   async function update(
     id: string,
-    patch: Partial<Pick<Theme, 'name' | 'description' | 'prefs'>>
+    patch: Partial<Pick<Theme, 'name' | 'description' | 'prefs' | 'isShared'>>
   ): Promise<void> {
     const cur = themes.value.find((t) => t.id === id)
     if (!cur) return
@@ -104,22 +137,31 @@ export function useThemes() {
   // After publishing, the theme is visible to other users and can be installed.
   async function publishTheme(id: string, description?: string): Promise<SharedTheme | null> {
     const cur = themes.value.find((t) => t.id === id)
-    if (!cur) return null
+    const profileId = auth.userId.value
+    if (!cur || !profileId) return null
 
     try {
       const { data, error } = await client
         .from('shared_themes')
         .insert({
+          profile_id: profileId,
           name: cur.name,
           description: description || cur.description || null,
-          prefs: cur.prefs
+          prefs: cur.prefs as unknown as Json
         })
         .select()
         .single()
 
       if (error) throw error
 
-      const published = data as SharedTheme
+      const published = mapFeedRow({
+        ...data,
+        author_username: null,
+        author_display_name: null,
+        author_avatar_url: null,
+        is_installed: false,
+        prefs: data.prefs
+      })
       // Mark local theme as shared
       await update(id, { isShared: true })
       return published
@@ -138,10 +180,11 @@ export function useThemes() {
       if (error) throw error
 
       // Create a local copy of the installed theme
+      const payload = data as { prefs?: AppearancePrefs } | null
       const installed = makeTheme(
         crypto.randomUUID(),
         `Installed - ${sharedThemeId}`, // will be renamed by user
-        (data as any).prefs,
+        payload?.prefs ?? currentAppearance.value,
         Date.now()
       )
 

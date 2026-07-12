@@ -64,12 +64,13 @@ export async function executeEstablish(
       cbs.onSuccess({ revision: res.revision, checksum: res.checksum } as SyncMeta)
     } else if (res.conflict) {
       // Another device pushed → open merge
-      await cbs.openMergeSheet(await pullMeta(ctx.client, ctx.userId))
+      const meta = await pullMeta(ctx.client, ctx.userId)
+      if (meta) await cbs.openMergeSheet(meta)
     } else {
       cbs.onError(res.error || 'Failed to establish cloud sync')
     }
   } catch (e) {
-    cbs.onError(e)
+    cbs.onError(e instanceof Error ? e : String(e))
   }
 }
 
@@ -134,7 +135,7 @@ export async function executePull(
     cbs.touchSynced()
     cbs.reload()
   } catch (e) {
-    cbs.onError(e)
+    cbs.onError(e instanceof Error ? e : String(e))
   }
 }
 
@@ -177,7 +178,7 @@ export async function executePush(
       cbs.onError(res.error || 'Failed to push snapshot')
     }
   } catch (e) {
-    cbs.onError(e)
+    cbs.onError(e instanceof Error ? e : String(e))
   }
 }
 
@@ -196,7 +197,7 @@ export async function executePrompt(
     cbs.setMergeOpen(true)
     await cbs.openMergeSheet(meta)
   } catch (e) {
-    cbs.onError(e)
+    cbs.onError(e instanceof Error ? e : String(e))
     cbs.onStatusChange('idle')
   }
 }

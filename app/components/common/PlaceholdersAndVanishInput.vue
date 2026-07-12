@@ -13,8 +13,10 @@ const props = withDefaults(
     placeholders: string[]
     modelValue: string
     disabled?: boolean
+    multiline?: boolean
+    rows?: number
   }>(),
-  { disabled: false }
+  { disabled: false, multiline: false, rows: 1 }
 )
 
 const emit = defineEmits<{
@@ -25,7 +27,7 @@ const emit = defineEmits<{
 
 const currentPlaceholder = ref(0)
 const animating = ref(false)
-const inputRef = ref<HTMLInputElement | null>(null)
+const inputRef = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const newDataRef = ref<ParticleData[]>([])
 
@@ -118,6 +120,7 @@ const animate = (start: number) => {
       const newArr: ParticleData[] = []
       for (let i = 0; i < newDataRef.value.length; i++) {
         const current = newDataRef.value[i]
+        if (!current) continue
         if (current.x < pos) {
           newArr.push(current)
         } else {
@@ -174,7 +177,10 @@ const vanishAndSubmit = () => {
 }
 
 const handleKeyDown = (e: KeyboardEvent) => {
-  if (e.key === 'Enter' && !e.shiftKey && !animating.value) {
+  if (e.key === 'Enter' && !e.shiftKey && !animating.value && !props.multiline) {
+    e.preventDefault()
+    vanishAndSubmit()
+  } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !animating.value && props.multiline) {
     e.preventDefault()
     vanishAndSubmit()
   }
@@ -182,13 +188,12 @@ const handleKeyDown = (e: KeyboardEvent) => {
 
 const handleInput = (e: Event) => {
   if (!animating.value) {
-    const target = e.target as HTMLInputElement
+    const target = e.target as HTMLInputElement | HTMLTextAreaElement
     emit('update:modelValue', target.value)
     emit('change', e)
   }
 }
 
-// Expose methods for parent components
 defineExpose({
   vanishAndSubmit,
   focus: () => inputRef.value?.focus(),
@@ -199,40 +204,77 @@ defineExpose({
 
 <template>
   <div class="w-full relative">
-    <div class="relative bg-white dark:bg-zinc-800 h-12 rounded-full overflow-hidden shadow-[0px_2px_3px_-1px_rgba(0,0,0,0.1),_0px_1px_0px_0px_rgba(25,28,33,0.02),_0px_0px_0px_1px_rgba(25,28,33,0.08)] transition duration-200" :class="modelValue && 'bg-gray-50 dark:bg-zinc-700'">
-      <canvas
-        ref="canvasRef"
-        :class="[
-          'absolute pointer-events-none text-base transform scale-50 top-[20%] left-2 sm:left-8 origin-top-left filter invert dark:invert-0 pr-20',
-          animating ? 'opacity-100' : 'opacity-0'
-        ]"
-      />
-      <input
-        ref="inputRef"
-        type="text"
-        :value="modelValue"
-        :disabled="disabled"
-        :class="[
-          'w-full relative text-sm sm:text-base z-50 border-none dark:text-white bg-transparent text-black h-full rounded-full focus:outline-none focus:ring-0 pl-4 sm:pl-10 pr-4',
-          animating && 'text-transparent dark:text-transparent'
-        ]"
-        @input="handleInput"
-        @keydown="handleKeyDown"
-      />
+    <!-- Single-line mode -->
+    <template v-if="!multiline">
+      <div class="relative bg-white dark:bg-zinc-800 h-12 rounded-full overflow-hidden shadow-[0px_2px_3px_-1px_rgba(0,0,0,0.1),_0px_1px_0px_0px_rgba(25,28,33,0.02),_0px_0px_0px_1px_rgba(25,28,33,0.08)] transition duration-200" :class="modelValue && 'bg-gray-50 dark:bg-zinc-700'">
+        <canvas
+          ref="canvasRef"
+          :class="[
+            'absolute pointer-events-none text-base transform scale-50 top-[20%] left-2 sm:left-8 origin-top-left filter invert dark:invert-0 pr-20',
+            animating ? 'opacity-100' : 'opacity-0'
+          ]"
+        />
+        <input
+          ref="inputRef"
+          type="text"
+          :value="modelValue"
+          :disabled="disabled"
+          :class="[
+            'w-full relative text-sm sm:text-base z-50 border-none dark:text-white bg-transparent text-black h-full rounded-full focus:outline-none focus:ring-0 pl-4 sm:pl-10 pr-4',
+            animating && 'text-transparent dark:text-transparent'
+          ]"
+          @input="handleInput"
+          @keydown="handleKeyDown"
+        />
 
-
-      <div class="absolute inset-0 flex items-center rounded-full pointer-events-none">
-        <Transition name="placeholder" mode="out-in">
-          <p
-            v-if="!modelValue"
-            :key="`placeholder-${currentPlaceholder}`"
-            class="dark:text-zinc-500 text-sm sm:text-base font-normal text-neutral-500 pl-4 sm:pl-12 text-left w-[calc(100%-2rem)] truncate"
-          >
-            {{ placeholders[currentPlaceholder] }}
-          </p>
-        </Transition>
+        <div class="absolute inset-0 flex items-center rounded-full pointer-events-none">
+          <Transition name="placeholder" mode="out-in">
+            <p
+              v-if="!modelValue"
+              :key="`placeholder-${currentPlaceholder}`"
+              class="dark:text-zinc-500 text-sm sm:text-base font-normal text-neutral-500 pl-4 sm:pl-12 text-left w-[calc(100%-2rem)] truncate"
+            >
+              {{ placeholders[currentPlaceholder] }}
+            </p>
+          </Transition>
+        </div>
       </div>
-    </div>
+    </template>
+
+    <!-- Multiline mode -->
+    <template v-else>
+      <div class="relative rounded-lg border border-default bg-white dark:bg-zinc-800 overflow-hidden focus-within:ring-1 focus-within:ring-primary/50">
+        <canvas
+          ref="canvasRef"
+          :class="[
+            'absolute inset-0 pointer-events-none transform scale-50 origin-top-left filter invert dark:invert-0',
+            animating ? 'opacity-100' : 'opacity-0'
+          ]"
+        />
+        <textarea
+          ref="inputRef"
+          :value="modelValue"
+          :disabled="disabled"
+          :rows="rows"
+          :class="[
+            'w-full resize-none bg-transparent text-sm dark:text-white text-black border-none focus:outline-none focus:ring-0 p-3 relative z-10',
+            animating && 'text-transparent dark:text-transparent'
+          ]"
+          @input="handleInput"
+          @keydown="handleKeyDown"
+        />
+        <div v-if="!modelValue" class="absolute inset-3 flex items-start pt-3 pointer-events-none">
+          <Transition name="placeholder" mode="out-in">
+            <p
+              :key="`placeholder-${currentPlaceholder}`"
+              class="dark:text-zinc-500 text-sm font-normal text-neutral-500 max-w-full whitespace-pre-wrap"
+            >
+              {{ placeholders[currentPlaceholder] }}
+            </p>
+          </Transition>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 

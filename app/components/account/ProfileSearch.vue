@@ -97,8 +97,9 @@ function onKeydown(event: KeyboardEvent) {
   }
   if (event.key === 'Enter') {
     event.preventDefault()
-    if (activeIndex.value >= 0 && results.value[activeIndex.value]) {
-      goToProfile(results.value[activeIndex.value])
+    const person = activeIndex.value >= 0 ? results.value[activeIndex.value] : undefined
+    if (person) {
+      goToProfile(person)
     } else {
       void search()
     }
@@ -134,7 +135,7 @@ async function onFollow(person: CommunityPerson, event: Event) {
           icon="i-lucide-x"
           color="neutral"
           variant="ghost"
-          size="2xs"
+          size="3xs"
           square
           :aria-label="$t('account.profile.search.clear')"
           @click="clear"

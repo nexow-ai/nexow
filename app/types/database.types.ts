@@ -857,6 +857,60 @@ export interface Database {
         }
         Relationships: []
       }
+      shared_themes: {
+        Row: {
+          id: string
+          profile_id: string
+          name: string
+          description: string | null
+          prefs: Json
+          install_count: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          name: string
+          description?: string | null
+          prefs: Json
+          install_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          name?: string
+          description?: string | null
+          prefs?: Json
+          install_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_theme_installs: {
+        Row: {
+          id: string
+          user_id: string
+          theme_id: string
+          installed_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          theme_id: string
+          installed_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          theme_id?: string
+          installed_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -960,6 +1014,48 @@ export interface Database {
           avatar_url: string | null
           following: boolean
           relation: string | null
+        }[]
+      }
+      shared_themes_feed: {
+        Args: {
+          p_before?: string | null
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          profile_id: string
+          name: string
+          description: string | null
+          prefs: Json
+          install_count: number
+          created_at: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          is_installed: boolean
+        }[]
+      }
+      install_shared_theme: {
+        Args: { p_theme_id: string }
+        Returns: Json
+      }
+      uninstall_shared_theme: {
+        Args: { p_theme_id: string }
+        Returns: boolean
+      }
+      get_user_installed_themes: {
+        Args: Record<string, never>
+        Returns: {
+          id: string
+          profile_id: string
+          name: string
+          description: string | null
+          prefs: Json
+          install_count: number
+          created_at: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
         }[]
       }
       reserve_credits: {
