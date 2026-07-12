@@ -52,7 +52,7 @@ const parsed = computed(() =>
         v-if="visible && parsed.length"
         role="status"
         aria-live="polite"
-        class="release-banner pointer-events-auto fixed bottom-5 left-16 z-[60] w-[min(calc(100vw-3rem),26rem)]"
+        class="release-banner pointer-events-auto fixed bottom-5 left-5 sm:left-16 z-[60] w-[min(calc(100vw-2.5rem),26rem)] sm:w-[min(calc(100vw-3rem),26rem)]"
       >
         <div class="release-aurora" aria-hidden="true">
           <i class="orb orb-a" />

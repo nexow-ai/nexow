@@ -121,6 +121,19 @@ body {
   border-color: rgb(255 255 255 / 0.1);
 }
 
+/* Small screens — less transparency so modal content stays readable over busy UIs. */
+@media (max-width: 639px) {
+  .modal-glass {
+    background: color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+  }
+
+  .dark .modal-glass {
+    background: color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+  }
+}
+
 /* Glass surface for toasts — same translucent treatment as .modal-glass, sized for
    compact notifications. Pair with `bg-transparent` on the toast root slot so Nuxt UI's
    merged `bg-default` doesn't paint an opaque layer on top. */
