@@ -135,7 +135,7 @@ function confirmClear() {
 
   <header
     ref="headerEl"
-    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-default bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
+    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-primary bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
       compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5'

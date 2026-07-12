@@ -28,7 +28,7 @@ export default defineAppConfig({
       variants: {
         position: {
           'bottom-left': {
-            viewport: 'left-15'
+            viewport: 'left-5 sm:left-15'
           }
         }
       }
@@ -80,7 +80,7 @@ export default defineAppConfig({
         },
         overlay: {
           true: {
-            overlay: 'bg-black/25 backdrop-blur-[2px]'
+            overlay: 'bg-black/80 sm:bg-black/25 backdrop-blur-[2px]'
           }
         },
         scrollable: {

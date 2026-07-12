@@ -16,8 +16,9 @@ defineProps<{
     <ConnectionsPanel />
     <LibraryPanel />
     <BotsPanel />
-    <AgentsPanel />
+    <ThemesPanel />
     <CopilotPanel />
+    <AgentsPanel />
     <AccountPanel />
     <CommunityPanel />
     <SettingsPanel />

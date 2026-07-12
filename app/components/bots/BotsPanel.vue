@@ -27,6 +27,7 @@ import {
   type BotNodeId
 } from '~/bots/builder'
 import type { ProcessorKind } from '~/bots/contract'
+import type { CreationPhase } from '~/bots/creationSequence'
 import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 
@@ -90,6 +91,10 @@ const saving = ref(false)
 const builder = reactive<BotBuilder>(emptyBuilder())
 const selectedNode = ref<BotNodeId | null>(null)
 const editing = computed(() => builder.id !== null)
+// Nodes the user has opened in the config drawer — drives the sequence diagram.
+const visitedNodes = ref<BotNodeId[]>([])
+const creationPhase = ref<CreationPhase>('idle')
+const aiPhase = ref<'thinking' | 'writing' | null>(null)
 // The full-canvas overlay: same shared draft, just more room to wire it up.
 const expanded = ref(false)
 
@@ -100,11 +105,16 @@ function newBot() {
   loadBuilder(emptyBuilder())
   selectedNode.value = null
   saveError.value = ''
+  visitedNodes.value = []
+  creationPhase.value = 'idle'
+  aiPhase.value = null
 }
 function editBot(c: BotRow) {
   loadBuilder(rowToBuilder(c))
   selectedNode.value = 'processor'
   saveError.value = ''
+  visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus']
+  creationPhase.value = 'configuring'
   view.value = 'build'
 }
 // From the fleet monitor's empty state: jump straight into building the first bot.
@@ -118,6 +128,8 @@ function onSelectNode(id: BotNodeId) {
   // Clicking a node opens its config drawer; outputs are wired/unwired from there
   // (a bot can fan to several at once, so a single click can't mean both).
   selectedNode.value = selectedNode.value === id ? null : id
+  if (!visitedNodes.value.includes(id)) visitedNodes.value = [...visitedNodes.value, id]
+  if (creationPhase.value === 'idle') creationPhase.value = 'configuring'
 }
 function onPatch(patch: Partial<BotBuilder>) {
   Object.assign(builder, patch)
@@ -134,11 +146,20 @@ async function generate() {
   if (!p || generating.value) return
   generating.value = true
   genError.value = ''
+  creationPhase.value = 'generating'
+  aiPhase.value = 'thinking'
   try {
     const res = await generateBot(p, {
-      connections: cloud.connections.value.map((c) => ({ id: c.id, provider: c.providerId, accountId: c.accountId }))
+      connections: cloud.connections.value.map((c) => ({ id: c.id, provider: c.providerId, accountId: c.accountId })),
+      onPhase: (phase) => { aiPhase.value = phase },
+      onText: () => { aiPhase.value = 'writing' }
     })
-    if (!res.spec) { genError.value = res.error ?? 'Generation failed'; return }
+    creationPhase.value = 'validating'
+    if (!res.spec) {
+      genError.value = res.error ?? 'Generation failed'
+      creationPhase.value = 'error'
+      return
+    }
     const spec = res.spec
     loadBuilder({
       id: null,
@@ -150,15 +171,20 @@ async function generate() {
       schedule: '15m',
       delivery: defaultDeliveriesFor(spec.processor)
     })
+    visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify']
     selectedNode.value = 'processor'
     prompt.value = ''
+    creationPhase.value = 'done'
+    setTimeout(() => { if (creationPhase.value === 'done') creationPhase.value = 'configuring' }, 1200)
   } catch (e) {
     // Platform mode out of credits: point to the top-up / upgrade path like the other
     // AI surfaces, instead of surfacing the raw "insufficient_credits" string.
     if (e instanceof InsufficientCreditsError) genError.value = t('bots.needCredits')
     else genError.value = e instanceof Error ? e.message : 'Generation failed'
+    creationPhase.value = 'error'
   } finally {
     generating.value = false
+    aiPhase.value = null
   }
 }
 
@@ -168,6 +194,7 @@ async function saveBot() {
   if (!check.ok) { saveError.value = check.error; return }
   saving.value = true
   saveError.value = ''
+  creationPhase.value = 'saving'
   const payload = {
     title: builder.title || 'Untitled bot',
     spec: check.spec,
@@ -177,9 +204,12 @@ async function saveBot() {
   try {
     if (builder.id) await store.update(builder.id, payload)
     else await store.create(payload)
+    creationPhase.value = 'done'
+    setTimeout(() => { if (creationPhase.value === 'done') creationPhase.value = 'configuring' }, 1000)
     newBot()
   } catch (e) {
     saveError.value = e instanceof Error ? e.message : 'Could not save'
+    creationPhase.value = 'error'
   } finally {
     saving.value = false
   }
@@ -377,6 +407,11 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 :saving="saving"
                 :save-error="saveError"
                 :editing="editing"
+                :visited-nodes="visitedNodes"
+                :creation-phase="creationPhase"
+                :generating="generating"
+                :ai-phase="aiPhase"
+                :gen-error="genError"
                 @select="onSelectNode"
                 @patch="onPatch"
                 @pick-processor="onPickProcessor"
@@ -529,6 +564,11 @@ function fmtPayload(payload: Record<string, unknown>): string {
               :saving="saving"
               :save-error="saveError"
               :editing="editing"
+              :visited-nodes="visitedNodes"
+              :creation-phase="creationPhase"
+              :generating="generating"
+              :ai-phase="aiPhase"
+              :gen-error="genError"
               @select="onSelectNode"
               @patch="onPatch"
               @pick-processor="onPickProcessor"

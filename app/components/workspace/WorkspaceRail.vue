@@ -359,7 +359,7 @@ const railVisible = computed(
   />
 
   <aside
-    class="absolute inset-y-0 left-0 z-40 w-9 overflow-hidden border-r border-default bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="absolute inset-y-0 left-0 z-40 w-9 overflow-hidden border-r border-primary bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
     @contextmenu.prevent.stop="onRailContextMenu"
     @mouseenter="revealRail"
@@ -367,7 +367,7 @@ const railVisible = computed(
   >
     <div class="flex h-full w-9 flex-col">
       <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit). -->
-      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-hidden py-1.5">
+      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden px-1 py-1.5">
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
@@ -380,11 +380,11 @@ const railVisible = computed(
             <button
               type="button"
               draggable="true"
-              class="flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md border text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
+              class="flex h-8 w-full shrink-0 cursor-grab items-center justify-center border text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
               :class="[
                 ws.id === activeWorkspaceId
-                  ? 'border-primary/50 bg-primary/10 text-highlighted'
-                  : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+                  ? 'relative z-10 -mr-px rounded-l-md rounded-r-none border border-primary border-r border-default bg-default text-highlighted'
+                  : 'rounded-l-md border-transparent text-muted hover:bg-elevated/60 hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : ''
               ]"
               :aria-label="displayName(ws)"
@@ -436,7 +436,7 @@ const railVisible = computed(
         <button
           ref="addBtnEl"
           type="button"
-          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
           :aria-label="$t('workspaces.add')"
           @click="onAdd"
         >
@@ -446,7 +446,7 @@ const railVisible = computed(
       </div>
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
-      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-center gap-1.5 pb-1.5">
+      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 px-1 pb-1.5">
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
           v-model:open="overflowOpen"
@@ -458,7 +458,7 @@ const railVisible = computed(
           >
             <button
               type="button"
-              class="flex size-8 shrink-0 items-center justify-center rounded-md border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-default"
+              class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-md border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
               :class="overflowOpen ? 'bg-elevated text-highlighted' : ''"
               :aria-label="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
             >

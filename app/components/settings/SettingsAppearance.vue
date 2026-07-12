@@ -155,8 +155,8 @@ function customized(section: ResettableSection): boolean {
       </p>
     </SettingsAppearanceSection>
 
-    <!-- Themes (create / apply / manage multiple named themes) -->
-    <SettingsAppearanceThemes />
+    <!-- Note: Theme management moved to the independent Themes panel (top-level, like Agents/Bots).
+         The Appearance tab now focuses on editing the active theme's settings only. -->
 
     <!-- Accent -->
     <SettingsAppearanceSection :title="$t('settings.appearance.accent')" icon="i-lucide-droplet" :customized="customized('accent')" @reset="resetSection('accent')">

@@ -14,7 +14,7 @@
 // the page afterwards (same contract as the manual restore).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { exportBundle, importBundle, parseBundle, type BackupBundle } from '~/backup'
+import { exportBundle, importBundle, parseBundle, type BackupBundle } from '../backup'
 
 const BUCKET = 'sync'
 

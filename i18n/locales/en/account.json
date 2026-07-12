@@ -326,6 +326,19 @@
       "openApp": "Open app",
       "signUp": "Sign up",
       "myProfile": "My profile",
+      "search": {
+        "placeholder": "Search profiles by name or {'@'}handle",
+        "hint": "Find people you know or discover new profiles.",
+        "empty": "No profiles found.",
+        "clear": "Clear search",
+        "searching": "Searching…",
+        "followFailed": "Could not update follow.",
+        "relation": {
+          "contact": "Contact",
+          "follower": "Follower",
+          "following": "Following"
+        }
+      },
       "react": "React",
       "reactWith": "React with {emoji}",
       "reactFailed": "Could not update reaction",

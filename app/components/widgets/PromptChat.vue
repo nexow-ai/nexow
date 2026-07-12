@@ -139,6 +139,14 @@ function toggleThinking(id: string) {
   openThinking.value = next
 }
 
+// Widget chat prompt placeholders
+const widgetChatPlaceholders = computed(() => [
+  'Create a real-time price ticker for AAPL',
+  'Build a portfolio tracker with multiple assets',
+  'Design a trend analysis dashboard',
+  'Make a candlestick chart widget'
+])
+
 // Composer height — drag the top edge up/down to give the prompt more room.
 const COMPOSER_MIN = 56
 const COMPOSER_MAX = 280
@@ -348,14 +356,11 @@ onBeforeUnmount(stopComposerResize)
         class="composer-box flex h-full min-h-0 flex-col gap-1 rounded-xl border border-default bg-default/40 p-1.5 focus-within:border-primary/60"
         :style="{ height: `${composerHeight}px` }"
       >
-        <textarea
+        <CommonPlaceholdersAndVanishInput
           v-model="draft"
+          :placeholders="widgetChatPlaceholders"
           :disabled="disabled || busy"
-          rows="1"
-          :placeholder="messages.length ? $t('widget.chat.followUpPlaceholder') : $t('widget.chat.placeholder')"
-          class="min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent px-0.5 pt-0.5 text-sm leading-relaxed outline-none placeholder:text-dimmed disabled:opacity-50"
-          @keydown.enter.meta.prevent="onSend()"
-          @keydown.enter.ctrl.prevent="onSend()"
+          @vanish="(text: string) => onSend(text)"
         />
         <div class="flex shrink-0 items-center justify-between gap-2">
           <div class="composer-toggles flex flex-wrap items-center gap-1">

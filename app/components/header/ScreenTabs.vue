@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <nav ref="navEl" class="relative flex min-w-0 flex-1 items-center gap-1 overflow-hidden transition-[opacity] duration-200 ease-out">
+  <nav ref="navEl" class="relative flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-hidden transition-[opacity] duration-200 ease-out">
     <template v-for="d in visibleDashboards" :key="d.id">
       <UPopover
         v-if="editingId === d.id"
@@ -230,11 +230,11 @@ onBeforeUnmount(() => {
         @update:open="(v: boolean) => { if (!v) cancelEdit() }"
       >
         <div
-          class="flex h-7 min-w-0 shrink cursor-default items-center rounded-lg border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
+          class="flex h-7 min-w-0 shrink cursor-default items-center border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
           :class="[
             d.id === activeId
-              ? 'border-primary/50 bg-primary/10 text-highlighted'
-              : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+              ? 'relative z-10 -mb-px rounded-t-md border border-primary border-b border-default bg-default text-highlighted'
+              : 'rounded-t-md border-transparent text-muted hover:bg-elevated/60 hover:text-default',
             draggingId === d.id ? 'opacity-50' : ''
           ]"
         >
@@ -274,11 +274,11 @@ onBeforeUnmount(() => {
       <div
         v-else
         draggable="true"
-        class="flex h-7 min-w-0 shrink items-center rounded-lg border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
+        class="flex h-7 min-w-0 shrink items-center border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
         :class="[
           d.id === activeId
-            ? 'border-primary/50 bg-primary/10 text-highlighted'
-            : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+            ? 'relative z-10 -mb-px rounded-t-md border border-primary border-b border-default bg-default text-highlighted'
+            : 'rounded-t-md border-transparent text-muted hover:bg-elevated/60 hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
           'cursor-grab active:cursor-grabbing'
         ]"
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
         v-for="d in dashboards"
         :key="d.id"
         :data-id="d.id"
-        class="flex shrink-0 items-center rounded-lg border px-2.5 text-sm"
+        class="flex shrink-0 items-center rounded-t-md border px-2.5 text-sm"
       >
         <div class="py-0.5">
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>

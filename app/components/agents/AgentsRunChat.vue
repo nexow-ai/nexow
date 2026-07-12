@@ -18,6 +18,13 @@ const { openSettings } = useSettings()
 const input = ref('')
 const scroller = ref<HTMLElement | null>(null)
 
+const agentChatPlaceholders = computed(() => [
+  'Analyze the current market trends',
+  'What are the top gainers today?',
+  'Show me portfolio insights',
+  'Help me optimize my positions'
+])
+
 const messages = computed(() => run.messagesFor(props.agent.id))
 const status = computed(() => run.statusFor(props.agent.id))
 const streaming = computed(() => status.value === 'streaming')
@@ -156,20 +163,14 @@ const examples = computed(() => [
     </div>
 
     <!-- Composer. -->
-    <div class="shrink-0 border-t border-default p-2">
-      <div class="flex items-end gap-1.5 rounded-xl border border-default bg-default px-2 py-1.5 focus-within:border-[var(--a)]">
-        <UTextarea
-          v-model="input"
-          :rows="1"
-          :maxrows="5"
-          autoresize
-          variant="none"
-          size="sm"
-          :placeholder="$t('agents.run.placeholder', { name: agent.name })"
-          :ui="{ base: 'p-0 resize-none' }"
-          class="flex-1"
-          @keydown="onKeydown"
-        />
+    <div class="shrink-0 border-t border-default p-2 flex flex-col gap-1.5">
+      <CommonPlaceholdersAndVanishInput
+        v-model="input"
+        :placeholders="agentChatPlaceholders"
+        :disabled="streaming"
+        @vanish="(text: string) => submit()"
+      />
+      <div class="flex items-end gap-1.5 justify-end">
         <UButton
           v-if="streaming"
           icon="i-lucide-square"

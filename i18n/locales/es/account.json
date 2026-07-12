@@ -326,6 +326,19 @@
       "openApp": "Abrir app",
       "signUp": "Registrarse",
       "myProfile": "Mi perfil",
+      "search": {
+        "placeholder": "Buscar perfiles por nombre o {'@'}usuario",
+        "hint": "Encuentra personas que conoces o descubre perfiles nuevos.",
+        "empty": "No se encontraron perfiles.",
+        "clear": "Borrar búsqueda",
+        "searching": "Buscando…",
+        "followFailed": "No se pudo actualizar el seguimiento.",
+        "relation": {
+          "contact": "Contacto",
+          "follower": "Seguidor",
+          "following": "Siguiendo"
+        }
+      },
       "react": "Reaccionar",
       "reactWith": "Reaccionar con {emoji}",
       "reactFailed": "No se pudo actualizar la reacción",

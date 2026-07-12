@@ -16,6 +16,7 @@ const { libraryOpen } = useWidgetLibrary()
 // re-generated preview while the panel is closed).
 const { landing: libraryLanding } = useWidgetFly()
 const { botsOpen } = useBotsPanel()
+const { themesOpen } = useThemesPanel()
 const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
@@ -67,6 +68,15 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-bots'),
         isOpen: () => botsOpen.value,
         toggle: () => { botsOpen.value = !botsOpen.value }
+      }
+    case 'themes':
+      return {
+        id,
+        icon: 'i-lucide-swatch-book',
+        label: t('header.themes'),
+        kbds: kbdsFor('toggle-themes'),
+        isOpen: () => themesOpen.value,
+        toggle: () => { themesOpen.value = !themesOpen.value }
       }
     case 'agents':
       return {
