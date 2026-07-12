@@ -16,12 +16,13 @@ const base = {
 }
 
 describe('BotBuilderStage', () => {
-  it('shows the select-a-node hint when nothing is selected', async () => {
+  it('shows the sequence hint and node picker when nothing is selected', async () => {
     const wrapper = await mountSuspended(BotBuilderStage, { props: base })
-    expect(wrapper.text()).toContain('Tap a node to configure it')
+    expect(wrapper.text()).toContain('Tap a node below to configure each step')
+    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(5)
   })
 
-  it('hides the hint once a node is selected', async () => {
+  it('hides the old select-node hint once a node is selected', async () => {
     const wrapper = await mountSuspended(BotBuilderStage, { props: { ...base, selected: 'processor' } })
     expect(wrapper.text()).not.toContain('Tap a node to configure it')
   })

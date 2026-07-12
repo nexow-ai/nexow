@@ -6,10 +6,11 @@
 // It owns no state: everything comes in via props and every edit goes back out as
 // an event the panel applies to the working BotBuilder.
 import type { BotBuilder, BotNodeId } from '~/bots/builder'
+import { HUB_LAYOUT } from '~/bots/builder'
 import type { ProcessorKind, Delivery } from '~/bots/contract'
 import type { CloudConnection } from '~/composables/bots/useBotConnections'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   builder: BotBuilder
   selected: BotNodeId | null
   connections: CloudConnection[]
@@ -17,7 +18,19 @@ withDefaults(defineProps<{
   saveError: string
   editing: boolean
   expanded?: boolean
-}>(), { expanded: false })
+  visitedNodes?: readonly BotNodeId[]
+  creationPhase?: import('~/bots/creationSequence').CreationPhase
+  generating?: boolean
+  aiPhase?: 'thinking' | 'writing' | null
+  genError?: string
+}>(), {
+  expanded: false,
+  visitedNodes: () => [],
+  creationPhase: 'configuring',
+  generating: false,
+  aiPhase: null,
+  genError: ''
+})
 
 const emit = defineEmits<{
   select: [id: BotNodeId]
@@ -30,15 +43,51 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+const nodeLabel: Record<BotNodeId, () => string> = {
+  source: () => t('bots.node.source'),
+  trigger: () => t('bots.node.trigger'),
+  processor: () => t('bots.proc.' + props.builder.processor),
+  'out-notify': () => t('bots.node.outNotify'),
+  'out-bus': () => t('bots.node.outBus'),
+  'out-db': () => t('bots.node.outDb')
+}
+
+const pickerNodes = HUB_LAYOUT.filter((n) => !n.comingSoon)
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
-    <!-- The visual workflow: the bot glowing at the center of its orbit. -->
-    <div class="overflow-hidden rounded-xl border border-default bg-elevated/30" :class="expanded ? 'p-5' : 'p-3'">
-      <BotHub :builder="builder" :selected="selected" :expanded="expanded" @select="emit('select', $event)" />
+    <!-- Dynamic sequence diagram: the creation pipeline wired step by step. -->
+    <BotCreationSequence
+      :builder="builder"
+      :visited-nodes="visitedNodes"
+      :phase="creationPhase"
+      :generating="generating"
+      :ai-phase="aiPhase"
+      :saving="saving"
+      :save-error="saveError"
+      :gen-error="genError"
+      :editing="editing"
+      :expanded="expanded"
+    />
+    <p class="-mt-1 text-center text-[11px] text-dimmed">{{ t('bots.seq.hint') }}</p>
+
+    <!-- Node picker — tap to open the config drawer for each pipeline step. -->
+    <div class="flex flex-wrap justify-center gap-1">
+      <button
+        v-for="n in pickerNodes"
+        :key="n.id"
+        type="button"
+        class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition"
+        :class="selected === n.id ? 'border-primary/60 bg-primary/10 text-highlighted' : 'border-default text-muted hover:text-highlighted'"
+        :aria-pressed="selected === n.id"
+        @click="emit('select', n.id)"
+      >
+        <UIcon :name="n.icon" class="size-3" />
+        {{ nodeLabel[n.id]() }}
+      </button>
     </div>
-    <p v-if="!selected" class="-mt-1.5 text-center text-[11px] text-dimmed">{{ t('bots.selectNode') }}</p>
 
     <!-- Config for the selected node. -->
     <BotNodeDrawer

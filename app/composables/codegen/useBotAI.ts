@@ -43,12 +43,18 @@ export interface GenConnection {
  *  `connections` lets account (Tier-2) specs resolve to a stored cloud broker. */
 export async function generateBot(
   prompt: string,
-  opts?: { signal?: AbortSignal; connections?: GenConnection[] }
+  opts?: {
+    signal?: AbortSignal
+    connections?: GenConnection[]
+    onPhase?: (phase: 'thinking' | 'writing') => void
+    onText?: (full: string) => void
+  }
 ): Promise<BotGenResult> {
   const { mode } = useApiKey()
   const model = DEFAULT_CODEGEN_MODEL
   let usage = zeroUsage()
 
+  let sawText = false
   const raw = await streamCompletion({
     model,
     system: BOT_SYSTEM_PROMPT,
@@ -57,7 +63,11 @@ export async function generateBot(
     thinking: false,
     endpoint: '/api/bots/generate',
     body: { prompt },
-    onText: () => {},
+    onText: (full) => {
+      if (!sawText) { sawText = true; opts?.onPhase?.('writing') }
+      opts?.onText?.(full)
+    },
+    onPhase: (p) => { if (p === 'thinking' || p === 'writing') opts?.onPhase?.(p) },
     onUsage: (u) => { usage = addUsage(usage, u) },
     signal: opts?.signal
   })
