@@ -2,7 +2,7 @@
 // People tab: search public profiles and follow them. Search is public; the
 // follow button opens the auth modal when signed out.
 import { notify } from '~/utils/notify'
-import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
+import type { CommunityPerson, ProfileRelation } from '~/composables/community/useCommunityPeople'
 
 const { t } = useI18n()
 const auth = useAuth()
@@ -19,6 +19,11 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 
 function personName(person: CommunityPerson): string {
   return person.display_name || person.username || t('community.post.unnamed')
+}
+
+function relationLabel(relation: ProfileRelation): string | null {
+  if (!relation) return null
+  return t(`account.profile.search.relation.${relation}`)
 }
 
 async function onFollow(person: CommunityPerson) {
@@ -62,13 +67,23 @@ async function onFollow(person: CommunityPerson) {
             <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" />
           </NuxtLink>
           <div class="min-w-0 flex-1">
-            <component
-              :is="person.username ? 'NuxtLink' : 'span'"
-              :to="person.username ? `/${person.username}` : undefined"
-              class="block truncate text-sm font-medium text-highlighted hover:underline"
-            >
-              {{ personName(person) }}
-            </component>
+            <div class="flex min-w-0 items-center gap-1.5">
+              <component
+                :is="person.username ? 'NuxtLink' : 'span'"
+                :to="person.username ? `/${person.username}` : undefined"
+                class="block truncate text-sm font-medium text-highlighted hover:underline"
+              >
+                {{ personName(person) }}
+              </component>
+              <UBadge
+                v-if="relationLabel(person.relation)"
+                :label="relationLabel(person.relation)!"
+                color="primary"
+                variant="subtle"
+                size="xs"
+                class="shrink-0"
+              />
+            </div>
             <p v-if="person.username" class="truncate text-[11px] text-dimmed">@{{ person.username }}</p>
           </div>
           <UButton

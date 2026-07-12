@@ -1,8 +1,13 @@
 // People discovery: search public profiles by handle / display name and follow
-// them. Reading profiles is public; following is auth-gated by the caller. Follow
-// state is resolved per result so the button reflects the viewer's graph.
+// them. Uses the search_profiles RPC (one DB round trip, trigram-indexed ILIKE)
+// with contacts → followers → following → public ranking done server-side.
+// While the RPC is in flight, already-loaded graph lists are searched locally
+// for instant feedback.
 
 import type { Database } from '~/types/database.types'
+import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+
+export type ProfileRelation = 'contact' | 'follower' | 'following' | null
 
 export interface CommunityPerson {
   id: string
@@ -10,59 +15,173 @@ export interface CommunityPerson {
   display_name: string | null
   avatar_url: string | null
   following: boolean
+  relation: ProfileRelation
 }
 
 const MIN_CHARS = 2
+const RPC_LIMIT = 20
+
+const RELATION_RANK: Record<NonNullable<ProfileRelation>, number> = {
+  contact: 0,
+  follower: 1,
+  following: 2
+}
+
+function sanitizeQuery(raw: string): string {
+  return raw.trim().replace(/[,()%_*\\]/g, ' ').trim()
+}
+
+function relationRank(relation: ProfileRelation): number {
+  return relation ? RELATION_RANK[relation] : 3
+}
+
+function matchRank(
+  row: Pick<CommunityPerson, 'username' | 'display_name'>,
+  clean: string
+): number {
+  const q = clean.toLowerCase()
+  const username = (row.username ?? '').toLowerCase()
+  const displayName = (row.display_name ?? '').toLowerCase()
+  if (username === q || displayName === q) return 0
+  if (username.startsWith(q) || displayName.startsWith(q)) return 1
+  return 2
+}
+
+function displayLabel(row: Pick<CommunityPerson, 'username' | 'display_name'>): string {
+  return row.display_name || row.username || ''
+}
+
+function matchesQuery(
+  row: Pick<CommunityPerson, 'username' | 'display_name'>,
+  clean: string
+): boolean {
+  const q = clean.toLowerCase()
+  const username = (row.username ?? '').toLowerCase()
+  const displayName = (row.display_name ?? '').toLowerCase()
+  return username.includes(q) || displayName.includes(q)
+}
+
+function sortPeople(rows: CommunityPerson[], clean: string): CommunityPerson[] {
+  return [...rows].sort((a, b) => {
+    const byRelation = relationRank(a.relation) - relationRank(b.relation)
+    if (byRelation !== 0) return byRelation
+    const byMatch = matchRank(a, clean) - matchRank(b, clean)
+    if (byMatch !== 0) return byMatch
+    return displayLabel(a).localeCompare(displayLabel(b), undefined, { sensitivity: 'base' })
+  })
+}
+
+function toCommunityPerson(
+  row: RelationPerson,
+  relation: ProfileRelation
+): CommunityPerson {
+  return {
+    id: row.id,
+    username: row.username,
+    display_name: row.display_name,
+    avatar_url: row.avatar_url,
+    following: row.followedByViewer,
+    relation
+  }
+}
+
+function localGraphMatches(clean: string): CommunityPerson[] {
+  const { contacts, followers, following } = useCommunityContacts()
+  const seen = new Set<string>()
+  const out: CommunityPerson[] = []
+
+  const tiers: Array<{ list: RelationPerson[]; relation: ProfileRelation }> = [
+    { list: contacts.value, relation: 'contact' },
+    { list: followers.value, relation: 'follower' },
+    { list: following.value, relation: 'following' }
+  ]
+
+  for (const { list, relation } of tiers) {
+    for (const person of list) {
+      if (seen.has(person.id) || !matchesQuery(person, clean)) continue
+      seen.add(person.id)
+      out.push(toCommunityPerson(person, relation))
+    }
+  }
+
+  return sortPeople(out, clean)
+}
+
+function mergeResults(local: CommunityPerson[], remote: CommunityPerson[], clean: string): CommunityPerson[] {
+  const byId = new Map<string, CommunityPerson>()
+  for (const person of remote) byId.set(person.id, person)
+  for (const person of local) {
+    if (!byId.has(person.id)) byId.set(person.id, person)
+  }
+  return sortPeople([...byId.values()], clean).slice(0, RPC_LIMIT)
+}
+
+function mapRpcRow(
+  row: Database['public']['Functions']['search_profiles']['Returns'][number]
+): CommunityPerson {
+  const relation = row.relation as ProfileRelation
+  return {
+    id: row.id,
+    username: row.username,
+    display_name: row.display_name,
+    avatar_url: row.avatar_url,
+    following: row.following,
+    relation: relation === 'contact' || relation === 'follower' || relation === 'following'
+      ? relation
+      : null
+  }
+}
 
 export function useCommunityPeople() {
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
+  const { loadAll, contacts, followers, following } = useCommunityContacts()
 
   const query = ref('')
   const results = ref<CommunityPerson[]>([])
   const loading = ref(false)
   const searched = ref(false)
 
+  let searchSeq = 0
+  let graphPrefetchStarted = false
+
+  function prefetchGraph(): void {
+    if (!import.meta.client || graphPrefetchStarted || !auth.userId.value) return
+    graphPrefetchStarted = true
+    if (contacts.value.length || followers.value.length || following.value.length) return
+    void loadAll()
+  }
+
   async function search(): Promise<void> {
-    // Strip characters that would break the PostgREST or() filter DSL or act as
-    // ilike wildcards, so raw input can't inject either.
-    const clean = query.value.trim().replace(/[,()%_*\\]/g, ' ').trim()
+    const clean = sanitizeQuery(query.value)
     if (clean.length < MIN_CHARS) {
-      // Short/empty query: fall back to the hint state, don't show "no results".
       results.value = []
       searched.value = false
       return
     }
+
+    const seq = ++searchSeq
     searched.value = true
     loading.value = true
+    prefetchGraph()
+
+    const local = auth.userId.value ? localGraphMatches(clean) : []
+    if (local.length && seq === searchSeq) results.value = local
+
     try {
-      const like = `%${clean}%`
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, username, display_name, avatar_url')
-        .not('username', 'is', null)
-        .or(`username.ilike.${like},display_name.ilike.${like}`)
-        .limit(20)
+      const { data, error } = await supabase.rpc('search_profiles', {
+        p_query: clean,
+        p_limit: RPC_LIMIT
+      })
+      if (seq !== searchSeq) return
       if (error) {
-        results.value = []
+        if (!local.length) results.value = []
         return
       }
-      const uid = auth.userId.value
-      const rows = (data ?? []).filter((row) => row.id !== uid)
-
-      const followingSet = new Set<string>()
-      if (uid && rows.length) {
-        const { data: follows } = await supabase
-          .from('profile_follows')
-          .select('following_id')
-          .eq('follower_id', uid)
-          .in('following_id', rows.map((row) => row.id))
-        for (const row of follows ?? []) followingSet.add(row.following_id)
-      }
-
-      results.value = rows.map((row) => ({ ...row, following: followingSet.has(row.id) }))
+      const remote = (data ?? []).map(mapRpcRow)
+      results.value = mergeResults(local, remote, clean)
     } finally {
-      loading.value = false
+      if (seq === searchSeq) loading.value = false
     }
   }
 

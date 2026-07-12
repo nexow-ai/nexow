@@ -948,6 +948,20 @@ export interface Database {
           media: Json
         }[]
       }
+      search_profiles: {
+        Args: {
+          p_query: string
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          following: boolean
+          relation: string | null
+        }[]
+      }
       reserve_credits: {
         Args: {
           p_user_id: string
