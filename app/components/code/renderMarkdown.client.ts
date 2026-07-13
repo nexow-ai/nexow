@@ -2,14 +2,14 @@
 // (Shiki is kept out of the Worker bundle — see highlight.client.ts).
 
 import { marked, type Token, type Tokens } from 'marked'
-import { highlightCode } from '~/components/code/highlight.client'
-
-const CODE_PRE_CLASS =
-  'shiki m-0 rounded-lg border border-default bg-default/40 p-2 font-mono text-[11px] leading-relaxed [&_.line]:block overflow-x-auto my-2'
+import { highlightCodeHtml } from '~/components/code/highlight.client'
 
 async function renderCodeBlock(code: string, lang?: string): Promise<string> {
-  const inner = await highlightCode(code, lang || 'javascript')
-  return `<pre class="${CODE_PRE_CLASS}"><code>${inner}</code></pre>`
+  const html = await highlightCodeHtml(code, lang || 'javascript')
+  return html.replace(
+    '<pre',
+    '<pre class="my-2 overflow-x-auto"'
+  )
 }
 
 /** Parse markdown and syntax-highlight every fenced code block. */

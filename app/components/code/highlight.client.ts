@@ -1,16 +1,6 @@
 // Runtime syntax highlighting for the widget editor. Shiki turns source into
-// theme-coloured `<span>`s; we feed those into Nuxt UI's <ProsePre> so the box
-// chrome (copy button, filename header, theme tokens) comes from the design
-// system while the colours come from Shiki.
-//
-// We mirror Nuxt UI's own defaults — `material-theme-lighter` for light mode and
-// `material-theme-palenight` for dark — and emit dual-theme CSS variables
-// (`defaultColor: false`) so a single render works in both colour modes; the
-// `.dark` swap lives in main.css.
-//
-// Client-only (.client.ts): importing `shiki` main pulls bundle-full (~300 langs)
-// into the Cloudflare Worker and blows the 3 MiB deploy limit. createHighlighterCore
-// with explicit lang/theme imports keeps only what CodeBlock needs.
+// theme-coloured `<span>`s matching Nuxt UI ProsePre (material-theme-lighter /
+// material-theme-palenight). Client-only — see highlight.client.ts header.
 
 import { createHighlighterCore, type HighlighterCore } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
@@ -67,25 +57,42 @@ function getHighlighter(): Promise<HighlighterCore> {
   return highlighterPromise
 }
 
+function normalizeLang(lang: string): string {
+  const normalized = LANG_ALIASES[lang] ?? lang
+  return LOADED_LANGS.has(normalized) ? normalized : 'javascript'
+}
+
+function shikiOptions(lang: string) {
+  return {
+    lang: normalizeLang(lang),
+    themes: THEMES,
+    defaultColor: false
+  } as const
+}
+
 /**
- * Highlight `code` and return only the inner `<code>` markup (the line spans),
- * ready to drop inside <ProsePre>'s own `<pre>`. Falls back to plain text on any
- * failure so the editor never breaks on an unknown language or load error.
+ * Full Shiki `<pre class="shiki shiki-themes …">` HTML — same output Nuxt UI
+ * ProsePre expects. Use with v-html.
+ */
+export async function highlightCodeHtml(code: string, lang = 'js'): Promise<string> {
+  try {
+    const hl = await getHighlighter()
+    return hl.codeToHtml(code ?? '', shikiOptions(lang))
+  } catch {
+    return `<pre class="shiki shiki-themes material-theme-lighter material-theme material-theme-palenight"><code>${escapeHtml(code ?? '')}</code></pre>`
+  }
+}
+
+/**
+ * Inner `<code>` markup only (line spans), for callers that supply their own `<pre>`.
  */
 export async function highlightCode(code: string, lang = 'js'): Promise<string> {
   try {
-    const hl = await getHighlighter()
-    const normalized = LANG_ALIASES[lang] ?? lang
-    const safeLang = LOADED_LANGS.has(normalized) ? normalized : 'javascript'
-    const html = hl.codeToHtml(code, {
-      lang: safeLang,
-      themes: THEMES,
-      defaultColor: false
-    })
+    const html = await highlightCodeHtml(code, lang)
     const inner = html.match(/<code[^>]*>([\s\S]*?)<\/code>/)
-    return inner?.[1] ?? escapeHtml(code)
+    return inner?.[1] ?? escapeHtml(code ?? '')
   } catch {
-    return escapeHtml(code)
+    return escapeHtml(code ?? '')
   }
 }
 

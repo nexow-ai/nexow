@@ -78,15 +78,23 @@ body {
   transform: scale(0) rotate(-90deg);
 }
 
-/* Shiki dual-theme colours: highlight.ts emits per-span `--shiki-light` /
-   `--shiki-dark` CSS variables (defaultColor: false) so one render serves both
-   modes. Pick the right one based on Nuxt UI's `.dark` color-mode class. */
+/* Shiki dual-theme colours (Nuxt UI ProsePre): per-span CSS variables with
+   material-theme-lighter / material-theme-palenight. */
 .shiki span {
   color: var(--shiki-light);
+  background-color: var(--shiki-light-bg);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+  text-decoration: var(--shiki-light-text-decoration);
 }
 
+html.dark .shiki span,
 .dark .shiki span {
-  color: var(--shiki-dark);
+  color: var(--shiki-dark) !important;
+  background-color: var(--shiki-dark-bg) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
 }
 
 /* Glass surface for modals — translucent, blurred panel. Requires `bg-transparent`
@@ -308,6 +316,34 @@ body {
 .chrome-tab-screen--active {
   background: var(--ui-bg);
   color: var(--ui-text-highlighted);
+}
+
+/* An open panel's toggle, at the header's trailing edge. Same tab as a screen's:
+   it stands on the rule, the rule breaks around it, and it opens downward.
+   The toggles are spaced by this padding rather than by a gap on the strip, so two
+   open side by side are one contiguous fill under one fused dodge — a gap would
+   leave a stripe of header colour inside the tab. */
+.chrome-tab-panel {
+  position: relative;
+  display: flex;
+  height: 1.75rem;
+  align-items: center;
+  padding-inline: 2px;
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+  transition: background-color 150ms ease;
+}
+
+.chrome-tab-panel:hover:not(.chrome-tab-panel--active) {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* Tab wrapper carries hover/active fill; inner ghost button stays transparent. */
+.chrome-tab-panel button:hover {
+  background-color: transparent;
+}
+
+.chrome-tab-panel--active {
+  background: var(--ui-bg);
 }
 
 .chrome-tab-rail {

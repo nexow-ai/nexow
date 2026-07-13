@@ -3,7 +3,9 @@ import { describe, it, expect, vi } from 'vitest'
 import { renderMarkdownHtml } from '~/components/code/renderMarkdown.client'
 
 vi.mock('~/components/code/highlight.client', () => ({
-  highlightCode: vi.fn(async (code: string) => `<span class="line">${code}</span>`)
+  highlightCodeHtml: vi.fn(async (code: string) =>
+    `<pre class="shiki"><code><span class="line">${code}</span></code></pre>`
+  )
 }))
 
 describe('renderMarkdownHtml', () => {
