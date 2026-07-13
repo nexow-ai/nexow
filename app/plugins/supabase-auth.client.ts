@@ -75,15 +75,21 @@ export default defineNuxtPlugin(() => {
   // Belt-and-suspenders for the implicit/hash flow, which does emit
   // PASSWORD_RECOVERY. Do NOT await a supabase call synchronously in this
   // callback — it holds an internal navigator lock and will deadlock; defer.
-  const { data: sub } = client.auth.onAuthStateChange((event) => {
+  const { data: sub } = client.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       queueMicrotask(() => openAuth('set-password'))
-    } else if (event === 'TOKEN_REFRESHED') {
-      // The live session just rotated its single-use refresh token. Re-seal the
-      // active account so the multi-account switcher never restores a consumed
-      // token (which reuse detection would revoke). Defer — see the lock caveat.
+    } else if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
+      // The session just rotated its single-use refresh token (TOKEN_REFRESHED), or a new
+      // one was established (SIGNED_IN — which setSession also emits during a switch).
+      // Re-seal it from the session THE EVENT CARRIED so the switcher never restores a
+      // consumed token: replaying one trips Supabase's reuse detection, which revokes the
+      // session family and forces a full re-login.
+      //
+      // Deliberately NOT keyed off useSupabaseUser() — on boot Supabase refreshes the
+      // restored session before that ref populates, so a re-seal reading the ref would bail
+      // and leave a stale token sealed. Defer — see the navigator-lock caveat above.
       queueMicrotask(() => {
-        void accounts.syncActiveSession()
+        void accounts.persistSession(session)
       })
     }
   })

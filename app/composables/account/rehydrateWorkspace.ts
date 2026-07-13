@@ -7,6 +7,7 @@ import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarOffset } from '~/composables/ui-chrome/useToolbarPosition'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
+import { rehydrateBookkeeping, resetRuntimeState } from '~/sync/state'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -130,6 +131,16 @@ export async function rehydrateWorkspace(): Promise<void> {
 
   clearTransientUiState()
   resetCloudPanels()
+
+  // Cloud-sync bookkeeping. The switch just replaced the `nexow-sync-*` keys in
+  // localStorage with the INCOMING account's baseline, but useSync's module-level refs
+  // (accountId / localRevision / lastChecksum) still mirror the OUTGOING one. Left stale,
+  // `baselineFor(incoming)` sees accountId !== incoming, discards the baseline as
+  // cross-account, and reconcile treats a perfectly in-sync account as an unlinked first
+  // link → the merge sheet, on every single switch. Re-read the mirrors from the keys we
+  // just restored, and drop the outgoing account's merge/establish/changes state.
+  resetRuntimeState()
+  rehydrateBookkeeping()
 
   useCredits().reset()
   void useCredits().load()

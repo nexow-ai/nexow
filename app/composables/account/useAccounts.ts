@@ -43,6 +43,15 @@ interface AuthClaims {
   email?: string
 }
 
+/** The shape of a Supabase session as far as the registry cares (what an auth event
+ *  hands us, and what we seal for a later silent switch). */
+interface SessionLike {
+  user?: { id?: string } | null
+  access_token?: string
+  refresh_token?: string
+  expires_at?: number
+}
+
 /** Optional profile fields used to enrich a registry row for the switcher. */
 interface ProfileMeta {
   id?: string
@@ -267,11 +276,33 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   await refresh()
 }
 
-/** Re-seal the ACTIVE account's session after a silent background token refresh
- *  (Supabase autoRefreshToken). The live session rotates its single-use refresh
- *  token over time; if the sealed copy lags behind, a later switch would replay a
- *  consumed token and trip reuse detection. Keeping the stored copy current means
- *  every switch always has a live, un-consumed token to restore. */
+/**
+ * Re-seal an account's session straight from an auth EVENT (SIGNED_IN / TOKEN_REFRESHED).
+ *
+ * Supabase refresh tokens are SINGLE-USE with reuse detection: every refresh rotates the
+ * token, and presenting a consumed one revokes the whole session family — which is a full,
+ * unavoidable re-login. So the sealed copy on disk must never lag the live one.
+ *
+ * We take the id and the tokens from the session the event carried, NOT from
+ * `useSupabaseUser()` / `getSession()`. Those lag the event: on boot Supabase restores and
+ * refreshes a session before the reactive user ref is populated, so a re-seal keyed off the
+ * ref would read `null`, bail, and leave a STALE refresh token sealed. The next switch to
+ * that account then replays a token the server already consumed → reuse detection → the
+ * account is signed out and the user is asked to log in again. That was the bug.
+ */
+async function persistSession(session: SessionLike | null): Promise<void> {
+  if (!import.meta.client) return
+  const id = session?.user?.id
+  if (!id || !session?.access_token || !session?.refresh_token) return
+  await sealSession(id, {
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    expires_at: session.expires_at
+  })
+}
+
+/** Re-seal the ACTIVE account's session by re-reading the client. Kept for callers that
+ *  have no event session in hand; prefer persistSession(session) where one exists. */
 async function syncActiveSession(): Promise<void> {
   if (!import.meta.client) return
   const id = currentUserId()
@@ -290,8 +321,43 @@ async function snapshotCurrent(userId: string): Promise<void> {
 
 // ---- flows -----------------------------------------------------------------
 
-/** Silent switch to a stored account: snapshot the current one, swap workspace
- *  storage, rehydrate live state, and re-activate the target's session. */
+/**
+ * Activate a stored account's session. Returns the LIVE session on success.
+ *
+ * Refresh tokens are single-use: if the stored access token had expired, setSession
+ * CONSUMES this refresh token and rotates to a new one. We persist the resulting session
+ * immediately, so the next switch uses the fresh token — replaying the consumed one trips
+ * Supabase's reuse detection, which revokes the whole session family and forces a full
+ * re-login. (The SIGNED_IN / TOKEN_REFRESHED handler seals it too; doing it here as well
+ * means the sealed copy is correct even if the event is missed.)
+ */
+async function activateSession(userId: string, tokens: SessionTokens): Promise<void> {
+  const { data, error } = await _client!.auth.setSession({
+    access_token: tokens.access_token,
+    refresh_token: tokens.refresh_token
+  })
+  if (error) throw error
+  const live = data.session
+  if (!live?.access_token || !live?.refresh_token) throw new Error('Session could not be restored')
+  // Seal against the id we're switching TO, not `live.user.id` — we already know it, and a
+  // switch must never write one account's tokens under another's key.
+  await sealSession(userId, {
+    access_token: live.access_token,
+    refresh_token: live.refresh_token,
+    expires_at: live.expires_at
+  })
+}
+
+/**
+ * Silent switch to a stored account: snapshot the outgoing one, re-activate the target's
+ * session, swap the workspace, rehydrate live state. No page reload.
+ *
+ * ORDER MATTERS. The session is activated BEFORE any local data is touched, so a failed
+ * sign-in leaves the device exactly as it was. The previous order (swap first, authenticate
+ * second) left a failed switch with the TARGET's widgets sitting under the OUTGOING
+ * account's session — and the next reconcile, seeing no baseline for that pairing, would
+ * offer to merge one account's widgets into the other's cloud.
+ */
 async function switchTo(userId: string): Promise<void> {
   await ensureLoaded()
   if (_busy.value) return
@@ -301,7 +367,7 @@ async function switchTo(userId: string): Promise<void> {
   const target = _accounts.value.find((a) => a.userId === userId) ?? null
   const tokens = await openSession(userId)
   if (!tokens) {
-    // No usable session on this device — re-authenticate instead of silent switch.
+    // No usable session sealed on this device — re-authenticate instead of a silent switch.
     notify({ level: 'info', title: labelFor(target), description: 'Please sign in again to switch to this account.' })
     useAuthModal().openAuth('email')
     return
@@ -312,50 +378,54 @@ async function switchTo(userId: string): Promise<void> {
   markSwitchPending(label)
   showSwitchToast(label)
   try {
+    // 1. Bank the outgoing account: workspace bundle, its `nexow-sync-*` baseline, and its
+    //    live tokens — everything needed to switch BACK silently.
     if (active) {
       await settle()
       await snapshotCurrent(active)
     }
 
+    // 2. Authenticate FIRST. If this throws, nothing local has been touched yet.
+    await activateSession(userId, tokens)
+
+    // 3. Now swap the workspace. Reconcile can't race this: the auth watcher's onSignIn is
+    //    suppressed while _busy is true, and we run one explicitly at the end.
     const snap = await getSnapshot(userId)
     if (snap) {
       await importBundle(snap.bundle)
       restoreSyncKeys(snap.sync)
     } else {
+      // First switch to an account with a session but no snapshot yet (freshly added) —
+      // start clean and let the reconcile below pull its data from the cloud.
       await importBundle(emptyBundle())
       clearSyncKeys()
     }
     await rehydrateWorkspace()
 
-    const { data, error } = await _client!.auth.setSession({
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token
-    })
-    if (error) throw error
-    // Refresh tokens are single-use: if the stored access token had expired,
-    // setSession just CONSUMED this refresh token and rotated to a new one.
-    // Persist the resulting session now so the next switch uses the fresh token —
-    // replaying the consumed one trips Supabase reuse detection, which revokes the
-    // whole session and forces a full re-login. Don't rely on the async user-watcher
-    // re-seal (registerActive), which can miss the rotation.
-    const rotated = data.session
-    if (rotated?.access_token && rotated.refresh_token) {
-      await sealSession(userId, {
-        access_token: rotated.access_token,
-        refresh_token: rotated.refresh_token,
-        expires_at: rotated.expires_at
-      })
-    }
     await setActiveUserId(userId)
     await refresh()
   } catch (e) {
     clearSwitchNotice()
     useToast().remove(ACCOUNT_SWITCH_TOAST_ID)
-    notify({ level: 'error', title: 'Could not switch account', description: e instanceof Error ? e.message : String(e) })
+    notify({
+      level: 'error',
+      title: 'Could not switch account',
+      description: e instanceof Error ? e.message : String(e)
+    })
+    // The session is the only thing that can have failed above, and it failed BEFORE we
+    // touched local data — so the device is still coherently signed into `active`. Ask the
+    // user to re-authenticate the TARGET; don't tear anything down.
     useAuthModal().openAuth('email')
+    return
   } finally {
     _busy.value = false
   }
+
+  // 4. One deterministic reconcile, now that the session AND the workspace are both the
+  //    target's. The auth watcher's own onSignIn was suppressed by _busy above (that guard
+  //    is what stops it reconciling the wrong pairing mid-swap), so without this the
+  //    incoming account would not pull its cloud updates until the next boot or tab focus.
+  void useSync().syncNow()
 }
 
 /** Start adding another account: preserve the current one (so it stays
@@ -523,6 +593,7 @@ export function useAccounts() {
     hasOtherAccounts: computed(() => _accounts.value.some((a) => a.userId !== _activeId.value)),
     // lifecycle (auth plugin + boot plugin)
     registerActive,
+    persistSession,
     syncActiveSession,
     finishAdd,
     onSignedIn,

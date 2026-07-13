@@ -20,6 +20,7 @@ import {
   setSealedSession
 } from '~/accounts/db'
 import { sealSecret, openSecret } from '~/utils/security/deviceVault'
+import { importBundle } from '~/backup'
 import type { SessionTokens } from '~/composables/account/useAuth'
 
 // A stateful fake Supabase auth client. Tokens are encoded as `<uid>|a|<gen>` /
@@ -177,5 +178,62 @@ describe('useAccounts switch session handling', () => {
     expect(h.openAuthCalls.length).toBeGreaterThan(0)
     // The switch did not take effect.
     expect(await getActiveUserId()).toBeNull()
+  })
+
+  it('a FAILED switch leaves the outgoing account whole — no half-swapped workspace', async () => {
+    // The dangerous case. If we swap local data before authenticating, a rejected session
+    // strands the TARGET's widgets under the OUTGOING account's login — and the next
+    // reconcile, finding no baseline for that pairing, offers to merge one account's
+    // widgets into the other's cloud. Authenticate first; touch nothing on failure.
+    const a = 'stay-active'
+    const b = 'revoked-target'
+    await putAccount({ userId: a, email: 'a@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 1 })
+    await putAccount({ userId: b, email: 'b@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 2 })
+
+    // b's sealed refresh token has ALREADY been consumed → setSession reports reuse
+    // detection, exactly as Supabase does after a revoked session family.
+    const dead: SessionTokens = { access_token: `${b}|a|0`, refresh_token: `${b}|r|0`, expires_at: 1 }
+    await seal(b, dead)
+    await useAccounts().switchTo(b) // consumes b|r|0 and rotates
+    h.reset()
+    useAccounts().busy.value = false
+    await seal(b, dead) // re-seal the now-CONSUMED token, simulating a stale sealed copy
+
+    // a is live and active.
+    h.setLive(a, { access_token: `${a}|a|1`, refresh_token: `${a}|r|1`, expires_at: 9_999_999_999 })
+    await setActiveUserId(a)
+    vi.mocked(importBundle).mockClear()
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(b)
+
+    // The switch was refused...
+    expect(h.openAuthCalls.length).toBeGreaterThan(0)
+    // ...and crucially, b's workspace was NEVER imported over a's.
+    expect(vi.mocked(importBundle)).not.toHaveBeenCalled()
+    // a is still the active account.
+    expect(await getActiveUserId()).toBe(a)
+  })
+
+  it('persistSession seals from the session an auth EVENT carried, not the reactive user ref', async () => {
+    // On boot Supabase refreshes the restored session BEFORE useSupabaseUser() populates.
+    // A re-seal keyed off that ref would read null, bail, and leave a stale refresh token
+    // sealed — which the next switch replays, tripping reuse detection and forcing a full
+    // re-login. Sealing from the event's own session is what closes that window.
+    const d = 'event-sealed'
+    await putAccount({ userId: d, email: 'd@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 4 })
+    await seal(d, { access_token: `${d}|a|1`, refresh_token: `${d}|r|1`, expires_at: 1 })
+
+    h.setLive(null, null) // the reactive user ref has NOT populated yet
+    await useAccounts().persistSession({
+      user: { id: d },
+      access_token: `${d}|a|2`,
+      refresh_token: `${d}|r|2`,
+      expires_at: 9_999_999_999
+    })
+
+    const restored = await storedSession(d)
+    expect(restored.refresh_token).toBe(`${d}|r|2`)
   })
 })

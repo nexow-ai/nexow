@@ -236,6 +236,7 @@ export function rehydrateBookkeeping(): void {
  *  else. */
 export function resetRuntimeState(): void {
   merge.value = null
+  establish.value = null
   behind.value = false
   changes.value = []
   dirty.value = false

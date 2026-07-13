@@ -1042,7 +1042,6 @@ async function dismissRecovery(): Promise<void> {
 
 function onSignOut(): void {
   // Keeps local data AND the account-scoped baseline — see resetRuntimeState.
-  _establish.value = null
   clearReconcileSnooze()
   resetRuntimeState()
 }
