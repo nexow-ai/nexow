@@ -24,7 +24,7 @@ import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiK
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
-import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError } from '~/codegen/credits'
+import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError, isProviderOutOfFunds } from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
@@ -508,6 +508,12 @@ export function useCopilot() {
         status.value = 'error'
       } else if (err instanceof AuthRequiredError) {
         messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'auth_gate' })
+        setAssistantStatus(assistantMsg.id, 'error')
+        status.value = 'error'
+      } else if (isProviderOutOfFunds(err)) {
+        // BYOK mode: the key is the USER's, so their own Anthropic account is empty.
+        // Here the provider is right — just say it in words, not as a raw 400 blob.
+        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.ownKeyOutOfCreditsInline') })
         setAssistantStatus(assistantMsg.id, 'error')
         status.value = 'error'
       } else if (err instanceof AiUnavailableError) {

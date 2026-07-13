@@ -14,6 +14,7 @@ import {
   affordableMaxTokens,
   minReserve,
   aiTransportError,
+  isProviderOutOfFunds,
   AiUnavailableError,
   MIN_OUTPUT_TOKENS
 } from '~/codegen/credits'
@@ -89,5 +90,69 @@ describe('minReserve', () => {
     const m = minReserve('claude-sonnet-4-6', 1000)
     expect(m).toBeGreaterThanOrEqual(MIN_OUTPUT_TOKENS)
     expect(m).toBeLessThan(1000 + MIN_OUTPUT_TOKENS) // input cheap + small output
+  })
+})
+
+// The transport used to throw `new Error(await res.text())` — dumping Nitro's whole
+// error envelope (url, statusCode, stack, the provider's message) into the chat as
+// "Something went wrong: {…}". Worse, an operator-side billing outage arrived worded as
+// "Your credit balance is too low", which reads as if the USER's credits were gone.
+describe('aiTransportError', () => {
+  const errorResponse = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+  it('maps a 503 to a typed AiUnavailableError — not a credits problem', async () => {
+    const err = await aiTransportError(
+      errorResponse(503, { statusCode: 503, statusMessage: 'ai_provider_unavailable' }),
+      'Copilot request failed'
+    )
+    expect(err).toBeInstanceOf(AiUnavailableError)
+    expect((err as AiUnavailableError).rateLimited).toBe(false)
+  })
+
+  it('flags a 429 as rate-limited so the UI can say "busy, try again"', async () => {
+    const err = await aiTransportError(
+      errorResponse(429, { statusCode: 429, statusMessage: 'ai_provider_rate_limited' }),
+      'Copilot request failed'
+    )
+    expect(err).toBeInstanceOf(AiUnavailableError)
+    expect((err as AiUnavailableError).rateLimited).toBe(true)
+  })
+
+  it('keeps a real bug’s message but drops the Nitro envelope', async () => {
+    const err = await aiTransportError(
+      errorResponse(400, {
+        url: 'http://localhost:3000/api/copilot/stream',
+        statusCode: 400,
+        statusMessage: 'Server Error',
+        message: '`temperature` may only be set to 1 when thinking is enabled',
+        stack: ['at APIError.generate (…)']
+      }),
+      'Copilot request failed'
+    )
+    expect(err.message).toBe('`temperature` may only be set to 1 when thinking is enabled')
+    expect(err.message).not.toMatch(/localhost|stack|statusCode/)
+  })
+
+  it('falls back to a clean sentence when the body is not JSON', async () => {
+    const err = await aiTransportError(new Response('<html>502</html>', { status: 502 }), 'Generation failed')
+    expect(err.message).toBe('Generation failed (502)')
+  })
+})
+
+// BYOK mode: the browser SDK error never passes through our proxy, so the raw 400 blob
+// used to reach the chat. There the provider IS talking about the user's own account.
+describe('isProviderOutOfFunds', () => {
+  const apiError = (status: number, message: string) => Object.assign(new Error(message), { status })
+
+  it('recognises the provider’s out-of-funds rejection', () => {
+    expect(isProviderOutOfFunds(apiError(400, 'Your credit balance is too low to access the Anthropic API.'))).toBe(true)
+  })
+
+  it('does not mistake other 400s for a billing problem', () => {
+    expect(isProviderOutOfFunds(apiError(400, '`temperature` may only be set to 1'))).toBe(false)
+    expect(isProviderOutOfFunds(apiError(429, 'rate_limit_error'))).toBe(false)
+    expect(isProviderOutOfFunds(new Error('fetch failed'))).toBe(false)
+    expect(isProviderOutOfFunds(null)).toBe(false)
   })
 })

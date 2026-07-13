@@ -173,6 +173,19 @@ export class AiUnavailableError extends Error {
 }
 
 /**
+ * True when Anthropic rejected the call because the ACCOUNT BEHIND THE KEY has no funds.
+ *
+ * Only meaningful in private/BYOK mode, where the key is the USER's — so the message is
+ * both true and actionable ("top up your own Anthropic account"). In platform mode the
+ * same failure is the operator's and never reaches the browser: the server maps it to a
+ * 503 first (server/utils/aiProviderError.ts).
+ */
+export function isProviderOutOfFunds(err: unknown): boolean {
+  const e = (err ?? {}) as { status?: number, message?: string }
+  return e.status === 400 && /credit balance is too low/i.test(e.message ?? '')
+}
+
+/**
  * Turn a failed platform-route Response into a typed, presentable error. Handles the
  * cases both AI transports share; 402/401 stay with the callers, which differ (codegen
  * also refreshes the displayed balance).

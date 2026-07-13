@@ -56,6 +56,7 @@
     "needCreditsInline": "You're out of AI credits. Top up in Account → Plans, or switch to your own Anthropic key in Settings → General.",
     "aiUnavailableInline": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or switch to your own Anthropic key in Settings → General.",
     "aiRateLimitedInline": "The AI service is busy right now. Wait a moment and try again — you weren't charged.",
+    "ownKeyOutOfCreditsInline": "Your Anthropic account is out of credits. Top it up at console.anthropic.com (Plans & Billing), or switch to Nexow credits in Settings → General.",
     "retry": "Retry",
     "error": "Something went wrong: {msg}",
     "untitled": "Untitled chat",
