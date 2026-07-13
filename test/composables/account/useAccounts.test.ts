@@ -20,7 +20,8 @@ import {
   setSealedSession
 } from '~/accounts/db'
 import { sealSecret, openSecret } from '~/utils/security/deviceVault'
-import { importBundle } from '~/backup'
+import { importBundle, exportBundle } from '~/backup'
+import { saveRecoverySnapshot } from '~/backup/recovery'
 import type { SessionTokens } from '~/composables/account/useAuth'
 
 // A stateful fake Supabase auth client. Tokens are encoded as `<uid>|a|<gen>` /
@@ -98,6 +99,10 @@ vi.mock('~/backup', () => ({
   importBundle: vi.fn(async () => {}),
   emptyBundle: () => ({})
 }))
+vi.mock('~/backup/recovery', () => ({
+  saveRecoverySnapshot: vi.fn(async () => ({ savedAt: 1, bundle: {} })),
+  getRecoverySnapshot: vi.fn(async () => null)
+}))
 vi.mock('~/composables/account/rehydrateWorkspace', () => ({
   rehydrateWorkspace: vi.fn(async () => {})
 }))
@@ -123,6 +128,8 @@ async function storedSession(userId: string): Promise<SessionTokens> {
 describe('useAccounts switch session handling', () => {
   beforeEach(() => {
     h.reset()
+    vi.mocked(saveRecoverySnapshot).mockClear()
+    vi.mocked(exportBundle).mockClear()
     // Clear any busy flag left by a previous test's switch.
     useAccounts().busy.value = false
   })
@@ -213,6 +220,49 @@ describe('useAccounts switch session handling', () => {
     expect(vi.mocked(importBundle)).not.toHaveBeenCalled()
     // a is still the active account.
     expect(await getActiveUserId()).toBe(a)
+  })
+
+  it('stashes SIGNED-OUT work before a switch overwrites it (never lose a session)', async () => {
+    // The switcher is reachable while signed out (it shows whenever the device has stored
+    // accounts). Work made in that anonymous session belongs to no account, so there is
+    // nowhere to bank it — and switching in used to destroy it outright, with no undo.
+    const e = 'has-workspace'
+    await putAccount({ userId: e, email: 'e@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 5 })
+    await seal(e, { access_token: `${e}|a|0`, refresh_token: `${e}|r|0`, expires_at: 1 })
+    h.setLive(null, null) // signed OUT, with local work on screen
+    await setActiveUserId(null)
+
+    // The anonymous device is holding a widget.
+    vi.mocked(exportBundle).mockResolvedValueOnce({
+      widgets: { widgets: [{ widgetId: 'anon-w1' }] },
+      connections: []
+    } as never)
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(e)
+
+    expect(await getActiveUserId()).toBe(e) // the switch still happened...
+    // ...and the anonymous work was stashed as the restorable recovery snapshot first.
+    expect(vi.mocked(saveRecoverySnapshot)).toHaveBeenCalledTimes(1)
+    const stashed = vi.mocked(saveRecoverySnapshot).mock.calls[0]![0] as { widgets?: { widgets?: unknown[] } }
+    expect(stashed.widgets?.widgets).toHaveLength(1)
+  })
+
+  it('does not stash an EMPTY signed-out device (no spurious undo banner)', async () => {
+    const f = 'empty-anon'
+    await putAccount({ userId: f, email: 'f@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 6 })
+    await seal(f, { access_token: `${f}|a|0`, refresh_token: `${f}|r|0`, expires_at: 1 })
+    h.setLive(null, null)
+    await setActiveUserId(null)
+    // exportBundle's default mock returns {} — nothing worth keeping.
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(f)
+
+    expect(await getActiveUserId()).toBe(f)
+    expect(vi.mocked(saveRecoverySnapshot)).not.toHaveBeenCalled()
   })
 
   it('persistSession seals from the session an auth EVENT carried, not the reactive user ref', async () => {

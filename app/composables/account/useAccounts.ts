@@ -20,6 +20,8 @@ import { ref, computed } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
+import { saveRecoverySnapshot } from '~/backup/recovery'
+import { bundleHasContent } from '~/sync'
 import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
 import { sealSecret, openSecret } from '~/utils/security/deviceVault'
 import type { SessionTokens } from '~/composables/account/useAuth'
@@ -319,6 +321,28 @@ async function snapshotCurrent(userId: string): Promise<void> {
   if (tokens) await sealSession(userId, tokens)
 }
 
+/**
+ * Stash work made while SIGNED OUT before a flow replaces it wholesale.
+ *
+ * Every switch/add banks the outgoing account's workspace under its user id — but work done
+ * signed out belongs to no account, so there is nowhere to bank it and it was simply
+ * destroyed: switch into a stored account (the switcher is reachable signed-out, whenever
+ * the device has accounts on it) and an anonymous session's widgets were gone, with no undo.
+ *
+ * Stash it as the recovery snapshot — the same one-click undo a cloud pull uses, surfaced in
+ * Account → Security. Best-effort: a failed stash must never block the switch, but it must
+ * never be silent either.
+ */
+async function bankSignedOutWork(): Promise<void> {
+  try {
+    const bundle = await exportBundle({ includeSecrets: true })
+    if (!bundleHasContent(bundle)) return // nothing worth keeping
+    await saveRecoverySnapshot(bundle)
+  } catch (e) {
+    console.warn('[nexow] could not stash signed-out work before the account swap', e)
+  }
+}
+
 // ---- flows -----------------------------------------------------------------
 
 /**
@@ -378,12 +402,13 @@ async function switchTo(userId: string): Promise<void> {
   markSwitchPending(label)
   showSwitchToast(label)
   try {
-    // 1. Bank the outgoing account: workspace bundle, its `nexow-sync-*` baseline, and its
-    //    live tokens — everything needed to switch BACK silently.
-    if (active) {
-      await settle()
-      await snapshotCurrent(active)
-    }
+    // 1. Bank the outgoing workspace so it survives the swap. A signed-in account gets a
+    //    full snapshot (bundle + baseline + tokens) keyed by its user id; signed-out work
+    //    has no id to file under, so it becomes the restorable recovery snapshot instead.
+    //    Either way, nothing is destroyed.
+    await settle()
+    if (active) await snapshotCurrent(active)
+    else await bankSignedOutWork()
 
     // 2. Authenticate FIRST. If this throws, nothing local has been touched yet.
     await activateSession(userId, tokens)
@@ -421,7 +446,11 @@ async function switchTo(userId: string): Promise<void> {
     _busy.value = false
   }
 
-  // 4. One deterministic reconcile, now that the session AND the workspace are both the
+  // 4. Sibling tabs are still showing the OUTGOING account's workspace over the INCOMING
+  //    account's session — tell them to boot fresh before an edit there corrupts either.
+  announceSwap(userId)
+
+  // 5. One deterministic reconcile, now that the session AND the workspace are both the
   //    target's. The auth watcher's own onSignIn was suppressed by _busy above (that guard
   //    is what stops it reconciling the wrong pairing mid-swap), so without this the
   //    incoming account would not pull its cloud updates until the next boot or tab focus.
@@ -452,9 +481,14 @@ async function beginAddAccount(): Promise<void> {
  *  applies the empty bundle before reconcile, so the new account then pulls its
  *  own cloud data instead of inheriting the previous account's local state). */
 async function finishAdd(user: AuthClaims | null): Promise<void> {
+  const startedFrom = readAdding() // '' when the add began on a signed-OUT device
   clearAdding()
   const id = claimsId(user)
   if (!id) return
+  // The reload below boots into an EMPTY workspace (intent 'fresh'). If the add began while
+  // signed out, the work on screen belongs to no account and beginAddAccount had nothing to
+  // snapshot it under — so stash it now, at the point of no return, or it is destroyed.
+  if (!startedFrom) await bankSignedOutWork()
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   await putAccount({
@@ -485,6 +519,12 @@ async function removeAccount(userId: string): Promise<void> {
   const next = _accounts.value[0] ?? null
   if (next) {
     await switchTo(next.userId)
+    // switchTo banks the OUTGOING account on its way out — which here is the account we
+    // just removed, so it would resurrect the very snapshot/session/row we deleted and
+    // leave this device holding a workspace the user asked us to forget. Delete it again,
+    // now that we're no longer standing in it.
+    await deleteAccount(userId)
+    await refresh()
   } else {
     // No accounts left: fully sign out and reset to a clean device.
     clearSwitchNotice()
@@ -575,6 +615,49 @@ async function restorePending(): Promise<void> {
  *  runs BEFORE the Supabase auth plugin without needing the client to be ready. */
 export async function restoreAccountsOnBoot(): Promise<void> {
   await restorePending()
+  bindSwapListener()
+}
+
+// ---- cross-tab coherence ---------------------------------------------------
+
+// A switch swaps this device's stores in place, but OTHER tabs keep serving the previous
+// account: their in-memory widget/layout singletons are the old account's, while IndexedDB
+// and localStorage now hold the new one's. The Supabase session is shared across tabs, so a
+// stale tab is now authenticated as the NEW account while displaying the OLD one's work —
+// and the next edit there writes one account's widgets into the other's stores, then pushes
+// them to the wrong cloud. That is silent data corruption, and no amount of reactive
+// re-reading fixes it: the tab's whole object graph is stale.
+//
+// So the switching tab tells its siblings to boot fresh. A BroadcastChannel never delivers
+// to the sender, which is exactly what we want — the switching tab already rehydrated in
+// place and must NOT reload itself (that would strand it mid-swap).
+const SWAP_CHANNEL = 'nexow-account-swap'
+let _swapBus: BroadcastChannel | null = null
+let _swapBound = false
+
+function swapBus(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined') return null
+  if (!_swapBus) _swapBus = new BroadcastChannel(SWAP_CHANNEL)
+  return _swapBus
+}
+
+/** Tell the other tabs on this device that the active account changed under them. */
+function announceSwap(userId: string): void {
+  swapBus()?.postMessage({ userId })
+}
+
+/** Reload this tab when a SIBLING tab switches accounts. */
+function bindSwapListener(): void {
+  if (_swapBound || !import.meta.client) return
+  const bus = swapBus()
+  if (!bus) return
+  _swapBound = true
+  bus.onmessage = () => {
+    // Don't fight a switch this tab is itself performing (a sibling switching at the same
+    // moment); the in-flight one wins and this tab settles on the next boot anyway.
+    if (_busy.value) return
+    reloadNow()
+  }
 }
 
 /** Whether a reload was triggered by an account switch/add (toast pending). */
