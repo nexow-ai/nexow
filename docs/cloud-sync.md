@@ -80,6 +80,15 @@ Both exclude telemetry and ephemeral chrome. Both defer to `classifyLocalKey()` 
 
 Telemetry still **rides** the bundle to other devices. It just doesn't count as an edit.
 
+Neither does **the order of the id-keyed collections** (widgets, library, groups, links,
+connections, secrets). Those are sets; their array order is an artifact of where the array
+came from. IndexedDB returns them in primary-key order, a merge returns them in union order
+(ours, then theirs) — the same content, two orders. Both hashes therefore run them through
+`canonicalList()` before hashing. Without it a device came out of every sign-in merge with a
+checksum that didn't match its own storage: it read as dirty and pushed a redundant snapshot
+on the next reconcile, having changed nothing. Order *inside* a record — a widget's
+`versions` list — is real content and is left alone.
+
 ---
 
 ## The decision core

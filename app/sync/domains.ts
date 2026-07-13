@@ -108,6 +108,29 @@ function hashValue(v: unknown): string {
   return hashString(stableStringify(v))
 }
 
+/**
+ * A bundle's top-level collections (widgets, library, groups, links, connections, secrets) are
+ * SETS keyed by id — their array order is an artifact of where the array came from, never
+ * content. IndexedDB hands them back in primary-key order; a merge hands them back in union
+ * order (ours, then theirs). Hashing them as sequences made those two views of *identical*
+ * content hash differently, so a device came out of every merge looking dirty and immediately
+ * pushed a redundant snapshot. Sort before hashing and the two views agree.
+ *
+ * Only the TOP-LEVEL collections are canonicalised. Order inside a record (a widget's `versions`
+ * list, say) is content and is left alone.
+ */
+export function canonicalList<T>(items: readonly T[] | undefined): T[] {
+  const keyed = (items ?? []).map((item) => {
+    const o = item as { id?: unknown; widgetId?: unknown } | null
+    const id = typeof o?.id === 'string' ? o.id : typeof o?.widgetId === 'string' ? o.widgetId : null
+    // No id → fall back to the item's own content, which is still deterministic and still
+    // order-independent. Two distinct items can't collide into one; they only sort together.
+    return { item, key: id ?? stableStringify(item) }
+  })
+  keyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  return keyed.map((k) => k.item)
+}
+
 /** Per-widget content hash keyed by widgetId (the durable widget record). */
 export function widgetHashes(bundle: BackupBundle): Record<string, string> {
   const out: Record<string, string> = {}
@@ -164,12 +187,12 @@ export function domainHashes(bundle: BackupBundle): Record<SyncDomain, string> {
   return {
     widgets: hashValue({
       widgets: widgetHashes(bundle),
-      library: w?.library ?? [],
-      groups: w?.groups ?? [],
-      links: w?.links ?? []
+      library: canonicalList(w?.library),
+      groups: canonicalList(w?.groups),
+      links: canonicalList(w?.links)
     }),
     layout: hashValue(pickLocal(bundle.local ?? {}, 'layout')),
     settings: hashValue(pickLocal(bundle.local ?? {}, 'settings')),
-    connections: hashValue({ connections: connectionHashes(bundle), secrets: bundle.secrets ?? [] })
+    connections: hashValue({ connections: connectionHashes(bundle), secrets: canonicalList(bundle.secrets) })
   }
 }

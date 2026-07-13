@@ -15,7 +15,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { exportBundle, importBundle, parseBundle, type BackupBundle } from '~/backup'
-import { classifyLocalKey } from './domains'
+import { canonicalList, classifyLocalKey } from './domains'
 
 const BUCKET = 'sync'
 
@@ -76,6 +76,10 @@ function durableLocal(local: Record<string, string> | undefined): Record<string,
  *   - EPHEMERAL `local` keys (see durableLocal) — device chrome the user never thinks of
  *     as content: dismissing the welcome splash, or which connector row / copilot thread
  *     happens to be selected, is not an edit to sync.
+ *   - the ORDER of the id-keyed collections (see canonicalList) — IndexedDB returns them in
+ *     primary-key order and a merge returns them in union order, and reordering the same set
+ *     of widgets is not an edit. Hashing them as sequences made a device come out of every
+ *     merge looking dirty, and push a redundant snapshot on the next reconcile.
  * All of it still RIDES the bundle to other devices; none of it counts as an edit.
  *
  * This must draw the SAME line app/sync/domains.ts draws for `domainHashes` — hence both
@@ -90,9 +94,21 @@ function durableLocal(local: Record<string, string> | undefined): Record<string,
  * and re-pushes, which re-records the baseline. Self-healing, one push per user.
  */
 export async function bundleChecksum(bundle: BackupBundle): Promise<string> {
-  const { exportedAt: _ignore, widgets, local, ...rest } = bundle
+  const { exportedAt: _ignore, widgets, local, connections, secrets, ...rest } = bundle
   const { logs: _l, state: _s, usage: _u, thumbnails: _th, ...content } = widgets ?? {}
-  return await sha256Hex(stableStringify({ ...rest, widgets: content, local: durableLocal(local) }))
+  const canonicalWidgets: Record<string, unknown> = { ...content }
+  for (const k of ['widgets', 'library', 'groups', 'links'] as const) {
+    canonicalWidgets[k] = canonicalList(content[k] as unknown[] | undefined)
+  }
+  return await sha256Hex(
+    stableStringify({
+      ...rest,
+      widgets: canonicalWidgets,
+      connections: canonicalList(connections),
+      secrets: canonicalList(secrets),
+      local: durableLocal(local)
+    })
+  )
 }
 
 /** Does this snapshot hold anything worth protecting from an overwrite? Used to

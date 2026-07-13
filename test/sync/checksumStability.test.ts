@@ -87,6 +87,32 @@ describe('bundleChecksum ignores ephemeral device chrome', () => {
   })
 })
 
+describe('bundleChecksum ignores the ORDER of the id-keyed collections', () => {
+  // Where a collection comes from decides its order: IndexedDB hands widgets back in
+  // primary-key order, a merge hands them back in union order (ours, then theirs). Those are
+  // two views of the same set. While the checksum hashed them as sequences, a device came out
+  // of every sign-in merge with a checksum that didn't match its own storage — so it read as
+  // dirty and pushed a redundant snapshot on the very next reconcile, for no edit at all.
+  function twoWidgets(order: string[]): BackupBundle {
+    const b = bundle()
+    b.widgets!.widgets = order.map((id) => ({ widgetId: id, versions: [], activeVersionId: null })) as never
+    b.widgets!.library = order.map((id) => ({ id: `lib-${id}` })) as never
+    return b
+  }
+
+  it('reordering the same widgets is not an edit', async () => {
+    expect(await bundleChecksum(twoWidgets(['a', 'b']))).toBe(await bundleChecksum(twoWidgets(['b', 'a'])))
+  })
+
+  it('domainHashes agree — the two layers must draw the same line', () => {
+    expect(domainHashes(twoWidgets(['a', 'b']))).toEqual(domainHashes(twoWidgets(['b', 'a'])))
+  })
+
+  it('but ADDING a widget still changes the checksum', async () => {
+    expect(await bundleChecksum(twoWidgets(['a', 'b', 'c']))).not.toBe(await bundleChecksum(twoWidgets(['a', 'b'])))
+  })
+})
+
 describe('telemetry churn must not fabricate a conflict', () => {
   it('a clean device whose cloud moved fast-forward PULLS (it must not prompt)', async () => {
     // Baseline was fingerprinted at rev 4. Since then this device only RAN widgets —
