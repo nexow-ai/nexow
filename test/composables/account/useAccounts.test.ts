@@ -249,6 +249,33 @@ describe('useAccounts switch session handling', () => {
     expect(stashed.widgets?.widgets).toHaveLength(1)
   })
 
+  it('ABORTS the switch when the signed-out work cannot be stashed', async () => {
+    // The safety copy is the only thing that makes the swap reversible. If it fails (a full
+    // quota, a dead DB) the switch would destroy work with no way back — so it must not
+    // happen at all. A switch that didn't happen is an annoyance; a lost session is not.
+    const g = 'stash-fails'
+    await putAccount({ userId: g, email: 'g@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 7 })
+    await seal(g, { access_token: `${g}|a|0`, refresh_token: `${g}|r|0`, expires_at: 1 })
+    h.setLive(null, null)
+    await setActiveUserId(null)
+
+    vi.mocked(exportBundle).mockResolvedValueOnce({
+      widgets: { widgets: [{ widgetId: 'precious' }] },
+      connections: []
+    } as never)
+    vi.mocked(saveRecoverySnapshot).mockResolvedValueOnce(null) // quota exceeded
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(g)
+
+    // Nothing was replaced, and we did not switch.
+    expect(vi.mocked(importBundle)).not.toHaveBeenCalled()
+    expect(await getActiveUserId()).toBeNull()
+    // A storage failure is not something a login fixes — don't throw an auth modal at them.
+    expect(h.openAuthCalls).toHaveLength(0)
+  })
+
   it('does not stash an EMPTY signed-out device (no spurious undo banner)', async () => {
     const f = 'empty-anon'
     await putAccount({ userId: f, email: 'f@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 6 })
