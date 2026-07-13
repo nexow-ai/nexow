@@ -19,6 +19,7 @@ import {
   connectionHashes,
   libraryHashes,
   groupHashes,
+  localKeyHashes,
   type SyncDomain
 } from './domains'
 
@@ -41,6 +42,11 @@ export interface SyncBaseline {
   library?: Record<string, string>
   /** Per-group-entry content hash (id → hash) for per-item widget-domain merge. */
   groups?: Record<string, string>
+  /** Per-KEY content hash of the durable `local` entries (layout + settings), so those
+   *  domains merge key-by-key instead of whole-bucket. Optional so baselines written before
+   *  this existed still load (treated as empty → a differing key reads as a conflict, which
+   *  the merger then resolves structurally rather than by dropping a side). */
+  localKeys?: Record<string, string>
 }
 
 export interface DomainDelta {
@@ -76,7 +82,8 @@ export function fingerprint(bundle: BackupBundle, accountId: string, revision: n
     widgets: widgetHashes(bundle),
     connections: connectionHashes(bundle),
     library: libraryHashes(bundle),
-    groups: groupHashes(bundle)
+    groups: groupHashes(bundle),
+    localKeys: localKeyHashes(bundle)
   }
 }
 

@@ -100,8 +100,12 @@ vi.mock('~/backup', () => ({
   emptyBundle: () => ({})
 }))
 vi.mock('~/backup/recovery', () => ({
-  saveRecoverySnapshot: vi.fn(async () => ({ savedAt: 1, bundle: {} })),
-  getRecoverySnapshot: vi.fn(async () => null)
+  saveRecoverySnapshot: vi.fn(async () => ({ id: 'r1', savedAt: 1, reason: 'switch', summary: {}, bundle: {} })),
+  getRecoverySnapshot: vi.fn(async () => null),
+  listRecoverySnapshots: vi.fn(async () => []),
+  clearRecoverySnapshot: vi.fn(async () => {}),
+  openRecoveryBundle: vi.fn(async (s: { bundle: unknown }) => s.bundle),
+  summarize: vi.fn(() => ({ widgets: 0, library: 0, groups: 0, connections: 0 }))
 }))
 vi.mock('~/composables/account/rehydrateWorkspace', () => ({
   rehydrateWorkspace: vi.fn(async () => {})
@@ -130,6 +134,7 @@ describe('useAccounts switch session handling', () => {
     h.reset()
     vi.mocked(saveRecoverySnapshot).mockClear()
     vi.mocked(exportBundle).mockClear()
+    vi.mocked(importBundle).mockClear()
     // Clear any busy flag left by a previous test's switch.
     useAccounts().busy.value = false
   })

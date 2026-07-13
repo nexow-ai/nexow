@@ -39,21 +39,29 @@ import { isAccountSwitchInProgress } from '~/composables/account/useAccounts'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { sealForCloud, openFromCloud } from '~/sync/credentials'
 import { exportBundle, importBundle, type BackupBundle } from '~/backup'
-import { baselineForAccount, diffAgainstBaseline, hasMeaningfulChanges } from '~/sync/baseline'
+import { baselineForAccount, diffAgainstBaseline, hasMeaningfulChanges, type SyncBaseline } from '~/sync/baseline'
 import {
   classifyDomains,
   buildMergedBundle,
   defaultChoices,
   classifyItems,
   defaultItemChoices,
-  hasGenuineConflict,
   WIDGET_ITEM_COLLECTIONS,
   type DomainState,
   type DomainChoice,
   type WidgetItemChoices,
   type WidgetItemCollection
 } from '~/sync/merge'
-import { widgetHashes, libraryHashes, groupHashes, DOMAIN_ORDER, domainHashes, type SyncDomain } from '~/sync/domains'
+import {
+  widgetHashes,
+  libraryHashes,
+  groupHashes,
+  hashString,
+  DOMAIN_ORDER,
+  domainHashes,
+  type SyncDomain
+} from '~/sync/domains'
+import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
 import { onLocalStoreChange } from '~/utils/persistence/crossTab'
 import { REALTIME_SYNC_KEY, setRealtimeSyncEnabled } from '~/sync/realtimePref'
 import {
@@ -250,28 +258,34 @@ async function openMerge(meta: SyncMeta | null, opts?: { forceSheet?: boolean })
       }
     }
 
-    // When the widgets domain conflicts, expand it into a per-ITEM classification
-    // (widgets / library / groups) so the sheet resolves individual widgets. Only one side
-    // touched an item → auto; both touched → the user picks.
-    let itemStates: MergeContext['itemStates']
-    let itemChoices: WidgetItemChoices | undefined
-    if (states.widgets === 'conflict') {
-      const localHashes = { widgets: widgetHashes(local), library: libraryHashes(local), groups: groupHashes(local) }
-      const cloudHashes = { widgets: widgetHashes(cloud), library: libraryHashes(cloud), groups: groupHashes(cloud) }
-      const baseHashes = { widgets: base?.widgets, library: base?.library, groups: base?.groups }
-      itemStates = { widgets: {}, library: {}, groups: {} }
-      itemChoices = { widgets: {}, library: {}, groups: {} }
-      for (const col of WIDGET_ITEM_COLLECTIONS) {
-        itemStates[col] = classifyItems(baseHashes[col], localHashes[col], cloudHashes[col])
-        itemChoices[col] = defaultItemChoices(itemStates[col])
-      }
+    // Expand the widgets domain into a per-ITEM classification (widgets / library / groups)
+    // so it always merges item by item rather than being taken whole from one side. Only one
+    // side touched an item → auto; both touched → local wins automatically, and the sheet can
+    // surface it if the user goes looking.
+    const localHashes = { widgets: widgetHashes(local), library: libraryHashes(local), groups: groupHashes(local) }
+    const cloudHashes = { widgets: widgetHashes(cloud), library: libraryHashes(cloud), groups: groupHashes(cloud) }
+    const baseHashes = { widgets: base?.widgets, library: base?.library, groups: base?.groups }
+    const itemStates: MergeContext['itemStates'] = { widgets: {}, library: {}, groups: {} }
+    const itemChoices: WidgetItemChoices = { widgets: {}, library: {}, groups: {} }
+    for (const col of WIDGET_ITEM_COLLECTIONS) {
+      itemStates[col] = classifyItems(baseHashes[col], localHashes[col], cloudHashes[col])
+      itemChoices[col] = defaultItemChoices(itemStates[col])
     }
 
-    // No domain (or per-item) BOTH sides changed → nothing to ask; converge automatically
-    // instead of popping an empty/pointless sheet — unless the user explicitly asked to
-    // review (forceSheet), in which case always show it.
-    if (!opts?.forceSheet && !hasGenuineConflict(states, itemStates)) {
-      await autoConverge(meta, id, local, cloud, states, itemChoices)
+    // MERGE, DON'T ASK. Signing in should not interrogate you about your own data.
+    //
+    // Every difference now resolves on its own: widgets/library/groups merge per item, the
+    // settings+layout map merges per key, and the workspace tree is unioned by id so neither
+    // side's screens are ever dropped. What's left — the same item edited on both sides since
+    // the last sync — takes this device's version, which is the one the user is looking at.
+    // Nothing is lost either way: the cloud's copy stays in its snapshot, and the pre-merge
+    // local state goes to the recovery history.
+    //
+    // The sheet still exists for when the user WANTS it (the header's "Review changes", or the
+    // action on a failed-sync toast) — that's `forceSheet`. It is no longer a gate you have to
+    // clear to finish logging in.
+    if (!opts?.forceSheet) {
+      await autoConverge(meta, id, local, cloud, states, itemChoices, base)
       return
     }
 
@@ -342,10 +356,10 @@ async function commitMerge(
   })
   if (!res.ok) {
     if (res.conflict) return 'conflict'
-    fail(res.error)
+    failMerge(res.error)
     return 'error'
   }
-  // Cloud accepted the merge → make local match it, adopt, and reload.
+  // The cloud accepted the merge → make local match it and adopt the new revision.
   await importBundle(merged)
   setLocalState(res.revision, res.checksum)
   setSyncAccount(id)
@@ -353,8 +367,40 @@ async function commitMerge(
   touchSynced()
   void pruneVaultExcept(upload.credentialRef)
   markPullReload(res.revision)
-  if (import.meta.client) window.location.reload()
+
+  // Re-read every in-memory singleton from the storage we just rewrote, INSTEAD of reloading
+  // the page. A merge that happens on sign-in used to blow the whole app away and boot it
+  // again — which is what made an ordinary sync feel like an incident. rehydrateWorkspace is
+  // the same path an account switch uses, so this is a well-travelled road.
+  _merge.value = null
+  await rehydrateWorkspace()
+  notify({
+    level: 'success',
+    title: 'Synced',
+    description: 'This device and the cloud are merged.',
+    duration: 2000 // routine and correct — say so and get out of the way
+  })
   return 'ok'
+}
+
+/**
+ * A sync we could not complete on our own. Unlike a routine failure this one is ACTIONABLE, so
+ * it stays up long enough to read and carries a way in: the merge sheet, where the user can see
+ * exactly what diverged and settle it by hand. If the automatic merge is doing its job this is
+ * a path nobody should ever walk.
+ */
+function failMerge(err?: string): void {
+  _error.value = err ?? 'Sync failed'
+  setStatus('error')
+  setBusy(false)
+  notify({
+    level: 'error',
+    title: 'Could not sync with the cloud',
+    description: err ?? 'Your work is safe on this device. Open the review to see what differs.',
+    duration: 12_000,
+    force: true,
+    actions: [{ label: 'See what happened', onClick: () => void reviewChanges() }]
+  })
 }
 
 /**
@@ -372,9 +418,17 @@ async function autoConverge(
   local: BackupBundle,
   cloud: BackupBundle,
   states: Record<SyncDomain, DomainState>,
-  itemChoices?: WidgetItemChoices
+  itemChoices?: WidgetItemChoices,
+  base?: SyncBaseline | null
 ): Promise<void> {
-  const merged = buildMergedBundle(local, cloud, defaultChoices(states), itemChoices)
+  // autoLocal: merge the settings/layout map per KEY and union the workspace tree by id,
+  // rather than adopting one side's map wholesale — which would delete the other side's
+  // screens. This is what makes an unattended merge safe enough to run without asking.
+  const merged = buildMergedBundle(local, cloud, defaultChoices(states), itemChoices, {
+    baseKeys: base?.localKeys,
+    hash: hashString,
+    autoLocal: true
+  })
   const [mc, lc, cc] = await Promise.all([bundleChecksum(merged), bundleChecksum(local), bundleChecksum(cloud)])
   if (mc === lc && mc === cc) {
     // Nothing to upload or import — our content already equals the cloud's. Adopt the

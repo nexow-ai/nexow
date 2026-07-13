@@ -142,6 +142,21 @@ export function groupHashes(bundle: BackupBundle): Record<string, string> {
   return out
 }
 
+/** Per-KEY hash of the durable (non-ephemeral) `local` entries.
+ *
+ *  The baseline needs this to 3-way merge settings/layout the way it already 3-way merges
+ *  widgets: per item, not per bucket. Without it, "both sides changed something in settings"
+ *  could only be resolved by taking one side's ENTIRE settings map — silently dropping the
+ *  other side's theme, language, or (much worse) its whole workspace tree. */
+export function localKeyHashes(bundle: BackupBundle): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(bundle.local ?? {})) {
+    if (classifyLocalKey(k) === 'ephemeral') continue
+    out[k] = hashValue(v)
+  }
+  return out
+}
+
 /** Content hash for each of the four domains. Excludes widget logs / usage / runtime
  *  state (telemetry churn) so a domain only reads as "changed" on a real edit. */
 export function domainHashes(bundle: BackupBundle): Record<SyncDomain, string> {

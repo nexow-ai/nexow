@@ -235,16 +235,15 @@ Every flow that replaces the workspace banks what it is about to overwrite:
 | Flow | Where the outgoing work goes |
 |---|---|
 | switch, signed in | full snapshot under the outgoing user id (`putSnapshot`) — bundle + `nexow-sync-*` baseline + tokens |
-| switch, **signed out** | the **recovery snapshot** (`bankSignedOutWork`) |
+| switch, **signed out** | the **recovery history** (`bankSignedOutWork`) |
 | add account, from signed in | `beginAddAccount` snapshots the current account first |
-| add account, **from signed out** | the recovery snapshot, taken in `finishAdd` before the reload |
-| pull / merge / revert | the recovery snapshot (`applyPull`, `commitMerge`) |
+| add account, **from signed out** | the recovery history, taken in `finishAdd` before the reload |
+| pull / merge / revert | the recovery history (`applyPull`, `commitMerge`) |
+| restore a backup file | the recovery history (`SettingsBackup.vue`) |
 
 Signed-out work is the case that used to fall through. The switcher is reachable while signed
 out — it shows whenever the device has stored accounts — but anonymous work belongs to no
 account, so there was nothing to file it under and it was simply overwritten, with no undo.
-It now becomes the recovery snapshot, the same one-click restore a cloud pull offers, surfaced
-in **Account → Security**. (An empty device stashes nothing, so no spurious "restore" banner.)
 
 Two related sharp edges, both fixed:
 
@@ -257,6 +256,66 @@ Two related sharp edges, both fixed:
   it to the wrong cloud. The switching tab now announces the swap on a `BroadcastChannel` and
   siblings reload. A BroadcastChannel never delivers to its sender, which is what we want —
   the switching tab rehydrated in place and must not reload itself mid-swap.
+
+---
+
+## Snapshots & backups
+
+Three separate stores, deliberately in three separate IndexedDB databases so that one's
+clean-replace can never erase another:
+
+| Store | DB | Holds |
+|---|---|---|
+| workspace | `nexow-widgets`, `nexow-connectors`, settings + `localStorage` | the live device state |
+| account snapshots | `nexow-accounts` | one banked workspace **per stored account**, for silent switching |
+| recovery history | `nexow-recovery` | the last 10 **pre-import** snapshots, for undo |
+
+### The recovery history
+
+Anything that replaces this device's data stashes it here first, tagged with *why*
+(`pull` / `merge` / `revert` / `switch` / `import`) and a summary of what it holds, so
+**Account → Security** can list them and let the user pick.
+
+It is a **bounded history, not one slot**. It used to keep only the newest snapshot under a
+fixed key, which meant the copy protecting one action was silently destroyed by the next:
+stash your signed-out work during an account switch, let a routine cloud pull happen, and the
+undo for that work was gone. Restoring one snapshot consumes only that one, and takes a fresh
+snapshot of what it replaces — so restoring the *wrong* one is itself undoable.
+
+Credentials are sealed under the non-extractable device key before they land here, so a copy
+of the browser profile yields ciphertext, not keys. `wipeLocalData()` ("remove my data from
+this device") clears this DB too — otherwise the action that exists to leave a shared computer
+clean would leave full workspace bundles behind.
+
+### A failed safety copy aborts the destructive action
+
+`saveRecoverySnapshot` returns `null` when it can't write (quota, a dead DB). **Callers treat
+that as fatal and abandon the operation.** This used to be documented as "best-effort: a failed
+save must never block the sync it's protecting", which had it exactly backwards — it meant a
+device with a full quota sailed straight past the failed safety copy and destroyed the data
+anyway. A pull that didn't happen is an annoyance; an irreversible one is not.
+
+### importBundle is not atomic — so it validates first, and admits when it tears
+
+`importBundle` clean-replaces three IndexedDB databases *and* localStorage. No transaction
+spans them, and there is no honest way to make it atomic. So safety comes from both ends:
+
+- **Reject before the first write.** `assertImportable()` structurally validates the whole
+  bundle up front. `parseBundle` used to *cast* the widget dump rather than check it, so a
+  corrupt file reached `importWidgetDb` with any shape at all and blew up partway through —
+  widgets replaced, layout still pointing at the old ones, no rollback.
+- **Make a tear detectable.** A marker is stamped before the first write and cleared after the
+  last. If the import dies anyway (quota, tab close, crash), the next boot sees the marker,
+  warns the user, and points them at the recovery history — rather than silently serving
+  half-replaced state.
+
+One thing deliberately **not** added: an anti-wipe guard on `putSnapshot` (refusing to
+overwrite a populated account snapshot with an empty one). It sounds protective, but a user who
+genuinely deleted everything and switched away would find the stale snapshot restored on the
+way back, and the next reconcile would push those resurrected widgets to the cloud as a local
+edit. Resurrecting deleted data is a worse failure than the transient-empty export it would
+guard against — and `exportBundle` throws rather than returning empty when a store is
+unhealthy, so that case doesn't arise.
 
 ---
 
