@@ -124,23 +124,54 @@ seeds silently: nothing meaningful is at stake and a modal for "your theme" is f
 Declining is remembered **durably, per account** (`nexow-sync-establish-declined`), so we
 never nag again. Pressing Save in the header later counts as consent and clears it.
 
-### 2. Existing cloud + local changes → *fast-forward, or merge*
+### 2. Existing cloud + local changes → *merge, silently*
 
-The baseline decides (see above). Fast-forwards are **silent** — no modal, no prompt.
+**Signing in never asks you about your own data.** Fast-forwards are silent, and so is a
+divergence: `autoConverge` merges and moves on, then says "Synced" in a 2-second toast. No
+modal stands between the user and their workspace.
 
-Only a genuine both-sides divergence opens the merge sheet, and even then only if a
-domain (or an individual widget) actually conflicts. When every difference is one-sided,
-`autoConverge` resolves it without showing anything — by the cheapest correct path:
+That is only defensible because the merge genuinely **adds** rather than picking a winner:
 
-- merged == local == cloud → just adopt the revision (no upload, no reload)
-- merged == local → push (no import, no reload)
+| Layer | How it resolves |
+|---|---|
+| widgets / library / groups | per **item**, by id |
+| settings + layout map | per **key** |
+| the workspace tree | unioned by id: workspace → screen → widget |
+| logs / usage / thumbnails | unioned (telemetry, append-only) |
+
+Only the *same item*, edited on *both* sides since the last sync, needs a tiebreak — and it
+goes to **this device**, the one the user is looking at. Nothing is destroyed either way: the
+cloud's version stays in its snapshot, and the pre-merge local state goes to the recovery
+history.
+
+> This is why the domain-level "pick a side" was not safe to run unattended. Taking the layout
+> blob whole from one side — all a domain-level choice *can* do — silently deletes every screen
+> and workspace the other side had. Two devices that each made a screen would lose one of them,
+> permanently, and no conflict would ever be reported. `mergeWorkspacesBlob` unions the tree
+> instead, so a merge can only ever add.
+
+`autoConverge` still takes the cheapest correct path:
+
+- merged == local == cloud → adopt the revision (no upload)
+- merged == local → push (no import)
 - merged == cloud → pull
-- otherwise → commit the merge
+- otherwise → commit the merge, then **rehydrate in place** (no page reload)
 
-Nothing is ever overwritten wholesale. A domain only one side touched is taken from that
-side; a widget only one side touched is taken from that side. Deletions survive by
-construction: with a common ancestor, "present in base, gone on one side" reads as a
-change on that side rather than an absence to be re-filled from the other.
+Deletions survive by construction: with a common ancestor, "present in base, gone on one side"
+reads as a change on that side rather than an absence to be re-filled from the other.
+
+**The merge sheet still exists — as an escape hatch, not a gate.** It opens only when the user
+asks for it (the header's "Review changes") or from the action button on a failed-sync toast.
+A routine sync should never surface it.
+
+### When a sync genuinely fails
+
+Two toasts, deliberately different:
+
+- **Success** — "Synced", 2s. Routine and correct; say so and get out of the way.
+- **Failure** — "Could not sync with the cloud", 12s, carrying the real error text and a
+  **"See what happened"** button that opens the merge sheet so the divergence can be settled by
+  hand, git-style. If the automatic merge is doing its job, nobody should ever see this.
 
 ### 3. Empty local, populated cloud → *pull*
 
