@@ -135,7 +135,7 @@ const panels = computed(() =>
 
 type StripItem =
   | { kind: 'panel', panel: PanelDesc }
-  | { kind: 'divider', variant: PanelDividerVariant, key: string }
+  | { kind: 'divider', key: string }
 
 /** Inline strip: panel toggles interleaved with group dividers. */
 const stripItems = computed(() => {
@@ -144,8 +144,7 @@ const stripItems = computed(() => {
   for (const p of panels.value) {
     const group = panelGroupIndex(p.id)
     if (prevGroup >= 0 && group > prevGroup) {
-      const variant = PANEL_GROUP_DIVIDERS[prevGroup]
-      if (variant) items.push({ kind: 'divider', variant, key: `div-${prevGroup}-${group}` })
+      items.push({ kind: 'divider', key: `div-${prevGroup}-${group}` })
     }
     items.push({ kind: 'panel', panel: p })
     prevGroup = group
@@ -280,10 +279,7 @@ onBeforeUnmount(() => {
       <template v-for="item in stripItems" :key="item.kind === 'panel' ? item.panel.id : item.key">
         <div
           v-if="item.kind === 'divider'"
-          class="shrink-0 bg-border"
-          :class="item.variant === 'smart'
-            ? 'chrome-panel-divider-smart mx-1 w-px self-stretch'
-            : 'chrome-panel-divider-small mx-0.5 h-6 w-px'"
+          class="mx-1 h-6 w-px shrink-0 bg-border"
           aria-hidden="true"
         />
 

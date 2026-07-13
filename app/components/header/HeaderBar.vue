@@ -180,7 +180,7 @@ function confirmClear() {
       <HeaderScreenTabs />
 
       <div
-        class="flex h-6 shrink-0 touch-none select-none items-stretch self-center transition-[margin-left] duration-200 ease-out"
+        class="flex shrink-0 touch-none select-none items-center self-stretch transition-[margin-left] duration-200 ease-out"
         :class="canMoveToolbar ? (draggingToolbar ? 'cursor-grabbing' : 'cursor-grab') : ''"
         :style="toolbarSlotStyle"
         @pointerdown="onToolbarSlotPointerDown"

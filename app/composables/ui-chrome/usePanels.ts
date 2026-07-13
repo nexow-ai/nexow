@@ -38,9 +38,6 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
 ]
 
-/** Vertical separators between panel groups in the header strip (not in the menu). */
-export type PanelDividerVariant = 'smart' | 'small'
-
 /** Panel ids in each header group, in strip order. */
 export const PANEL_GROUPS: string[][] = [
   ['account', 'community', 'copilot'],
@@ -48,24 +45,8 @@ export const PANEL_GROUPS: string[][] = [
   ['connectors', 'themes', 'settings']
 ]
 
-/** Divider variant inserted between consecutive visible groups. */
-export const PANEL_GROUP_DIVIDERS: PanelDividerVariant[] = ['smart', 'small']
-
 export function panelGroupIndex(id: string): number {
   return PANEL_GROUPS.findIndex(g => g.includes(id))
-}
-
-/** Panel id → side-panel root component tag (Nuxt auto-import). */
-export const PANEL_STACK: Record<string, string> = {
-  account: 'AccountPanel',
-  community: 'CommunityPanel',
-  copilot: 'CopilotPanel',
-  library: 'LibraryPanel',
-  bots: 'BotsPanel',
-  agents: 'AgentsPanel',
-  connectors: 'ConnectionsPanel',
-  themes: 'ThemesPanel',
-  settings: 'SettingsPanel'
 }
 
 const STORAGE_KEY = 'nexow-panels-hidden'

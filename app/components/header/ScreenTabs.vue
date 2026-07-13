@@ -340,12 +340,12 @@ onBeforeUnmount(() => {
     <UTooltip :text="$t('screens.addScreen')" :kbds="kbdsFor('add-screen')">
       <button
         type="button"
-        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-t-[var(--nexow-chrome-radius)] border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+        class="chrome-tab-screen flex w-6 shrink-0 items-center justify-center border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
         data-toolbar-content-end
         :aria-label="$t('screens.addScreen')"
         @click="addDashboard()"
       >
-        <UIcon name="i-lucide-plus" class="size-4" />
+        <UIcon name="i-lucide-plus" class="size-3.5" />
       </button>
     </UTooltip>
 
