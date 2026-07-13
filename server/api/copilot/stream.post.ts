@@ -26,6 +26,7 @@ import {
 import { addUsage, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { upstreamAiError } from '../../utils/aiProviderError'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
 
 interface StreamBody {

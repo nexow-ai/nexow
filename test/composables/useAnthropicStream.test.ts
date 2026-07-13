@@ -87,7 +87,7 @@ describe('streamCompletion — platform mode', () => {
   })
 
   it('throws the server error text on a non-ok response', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'boom' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, body: null, json: async () => ({ message: 'boom' }) })))
     await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow('boom')
   })
 
