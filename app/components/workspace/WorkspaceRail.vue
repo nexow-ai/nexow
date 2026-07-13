@@ -361,17 +361,17 @@ const railVisible = computed(
        absolute overlay, so revealing it on hover never reflows the canvas. -->
   <div
     class="h-full shrink-0 transition-[width] duration-200 ease-out"
-    :class="docked ? 'w-9' : 'w-0'"
+    :class="docked ? 'w-(--nexow-chrome-bar-size)' : 'w-0'"
   />
 
   <aside
-    class="chrome-rail absolute inset-y-0 left-0 z-40 w-9 overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="chrome-rail absolute inset-y-0 left-0 z-40 w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
     @contextmenu.prevent.stop="onRailContextMenu"
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
   >
-    <div class="flex h-full w-9 flex-col">
+    <div class="flex h-full w-(--nexow-chrome-bar-size) flex-col">
       <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit).
            No right padding, no top padding: the squares run flush to the rail's edge
            so the accent rule can break around the active one instead of boxing it,

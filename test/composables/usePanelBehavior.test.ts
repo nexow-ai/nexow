@@ -145,7 +145,7 @@ describe('usePanelBehavior panel overflow', () => {
   })
 
   it('closes older panels when a new open would overflow', async () => {
-    // 900 viewport − 36 docked rail = 864 budget in overlay mode.
+    // 900 viewport − 28 docked rail = 872 budget in overlay mode.
     const p = await mountPanels(900, (p) => { p.panelOverlay.value = true })
 
     p.libraryOpen.value = true // 320

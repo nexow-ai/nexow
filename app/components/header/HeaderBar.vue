@@ -130,12 +130,12 @@ function confirmClear() {
        absolute overlay, so revealing it on hover never reflows the canvas. -->
   <div
     class="shrink-0 transition-[height] duration-200 ease-out"
-    :class="autoHide ? 'h-0' : 'h-7'"
+    :class="autoHide ? 'h-0' : 'h-(--nexow-chrome-bar-size)'"
   />
 
   <header
     ref="headerEl"
-    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-7 shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,padding] duration-200 ease-out"
+    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-(--nexow-chrome-bar-size) shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
       compact ? 'pr-1' : 'pr-1.5'
@@ -154,7 +154,7 @@ function confirmClear() {
     <div
       ref="brandEl"
       class="flex h-full shrink-0 items-center justify-center transition-opacity duration-200 ease-out"
-      :class="brandMode === 'full' ? 'px-1.5' : 'w-9'"
+      :class="brandMode === 'full' ? 'px-1.5' : 'w-(--nexow-chrome-bar-size)'"
     >
       <UColorModeImage
         v-if="brandMode === 'full'"

@@ -305,12 +305,11 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
 <template>
   <aside
-    class="relative h-full shrink-0 overflow-hidden"
+    class="chrome-panel relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      botsOpen ? 'border-l border-default' : '',
-      'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+      botsOpen ? 'chrome-panel--open border-l border-default' : '',
+      isResizing ? 'chrome-panel--resizing' : ''
     ]"
     :style="{ width: botsOpen ? widthFor('bots') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"

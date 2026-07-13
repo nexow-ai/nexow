@@ -59,12 +59,11 @@ const tabItems = computed(() => [
 
 <template>
   <aside
-    class="relative h-full shrink-0 overflow-hidden"
+    class="chrome-panel relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      accountOpen ? 'border-l border-default' : '',
-      'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+      accountOpen ? 'chrome-panel--open border-l border-default' : '',
+      isResizing ? 'chrome-panel--resizing' : ''
     ]"
     :style="{ width: accountOpen ? widthFor('account') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
