@@ -190,6 +190,7 @@ async function loadDiscover() {
         <!-- Tabs: My Themes / Discover -->
         <div class="chrome-panel-subheader px-2">
           <UiSegmentedControl
+          variant="tabs"
             :model-value="tab"
             :items="tabItems"
             @update:model-value="(v) => { tab = v as ThemesTab; if (v === 'discover') loadDiscover() }"

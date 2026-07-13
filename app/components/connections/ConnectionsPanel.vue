@@ -53,6 +53,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
       <!-- Tabs -->
       <div class="chrome-panel-subheader px-3">
         <UiSegmentedControl
+          variant="tabs"
           fill
           :model-value="connectionsTab"
           :items="tabItems"

@@ -228,7 +228,7 @@ const demoAgent = (() => {
 
         <!-- Build ↔ Test -->
         <div class="chrome-panel-subheader px-2">
-          <UiSegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as AgentTab" />
+          <UiSegmentedControl variant="tabs" :model-value="tab" :items="tabItems" @update:model-value="tab = $event as AgentTab" />
         </div>
 
         <!-- Build: configure identity + harness. -->

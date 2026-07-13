@@ -121,6 +121,7 @@ watch(tab, () => { recording.value = null })
       <!-- Tabs -->
       <div class="chrome-panel-subheader px-3">
         <UiSegmentedControl
+          variant="tabs"
           fill
           :model-value="tab"
           :items="tabItems"

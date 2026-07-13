@@ -133,7 +133,7 @@ const tabItems = computed(() => [
 
       <!-- Tabs -->
       <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+        <UiSegmentedControl variant="tabs" fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
       </div>
 
       <!-- Active tab body -->

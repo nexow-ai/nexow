@@ -62,7 +62,7 @@ watch(libraryOpen, (v) => {
 
       <!-- Tabs -->
       <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+        <UiSegmentedControl variant="tabs" fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
       </div>
 
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->

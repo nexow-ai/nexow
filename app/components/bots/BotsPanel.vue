@@ -349,7 +349,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
         <!-- Sub-view toggle -->
         <div class="chrome-panel-subheader px-3">
           <div class="flex w-full items-center gap-2">
-            <UiSegmentedControl fill :model-value="view" :items="viewItems" class="flex-1" @update:model-value="view = $event as typeof view" />
+            <UiSegmentedControl variant="tabs" fill :model-value="view" :items="viewItems" class="flex-1" @update:model-value="view = $event as typeof view" />
             <UBadge v-if="inbox.unread.value > 0" :label="String(inbox.unread.value)" color="primary" variant="solid" size="sm" />
           </div>
         </div>

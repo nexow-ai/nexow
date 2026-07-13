@@ -69,6 +69,7 @@ const tabItems = computed(() => [
       <!-- Tabs -->
       <div class="chrome-panel-subheader px-3">
         <UiSegmentedControl
+          variant="tabs"
           fill
           :model-value="copilotTab"
           :items="tabItems"
