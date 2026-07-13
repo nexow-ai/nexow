@@ -71,6 +71,7 @@ const pickerNodes = HUB_LAYOUT.filter((n) => !n.comingSoon)
       :gen-error="genError"
       :editing="editing"
       :expanded="expanded"
+      @select="emit('select', $event)"
     />
     <p class="-mt-1 text-center text-[11px] text-dimmed">{{ t('bots.seq.hint') }}</p>
 
@@ -81,7 +82,10 @@ const pickerNodes = HUB_LAYOUT.filter((n) => !n.comingSoon)
         :key="n.id"
         type="button"
         class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition"
-        :class="selected === n.id ? 'border-primary/60 bg-primary/10 text-highlighted' : 'border-default text-muted hover:text-highlighted'"
+        :class="[
+          selected === n.id ? 'border-primary/60 bg-primary/10 text-highlighted' : 'border-default text-muted hover:text-highlighted',
+          visitedNodes.includes(n.id) ? 'ring-1 ring-success/30' : ''
+        ]"
         :aria-pressed="selected === n.id"
         :aria-label="nodeLabel[n.id]()"
         @click="emit('select', n.id)"

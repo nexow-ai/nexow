@@ -91,9 +91,9 @@ export function deriveCreationSteps(opts: DeriveOpts): SeqStep[] {
   const steps: SeqStep[] = []
   let n = 1
 
-  const sourceDone = visited('source', visitedNodes) || phase !== 'idle'
-  const triggerDone = visited('trigger', visitedNodes) || phase !== 'idle'
-  const processorDone = visited('processor', visitedNodes) || !!builder.title.trim() || phase === 'done'
+  const sourceDone = visited('source', visitedNodes)
+  const triggerDone = visited('trigger', visitedNodes)
+  const processorDone = visited('processor', visitedNodes)
   const deliveryDone = visitedNodes.some((id) => id.startsWith('out-'))
 
   // ── AI generation path ──────────────────────────────────────────────────────
@@ -182,7 +182,16 @@ export function deriveCreationSteps(opts: DeriveOpts): SeqStep[] {
     steps.push(step('ready', n++, 'processor', 'user', 'response', 'readyToSave', 'active'))
   }
 
-  return steps
+  return ensureActiveStep(steps, opts)
+}
+
+/** Keep one step highlighted when the workflow is in progress. */
+function ensureActiveStep(steps: SeqStep[], opts: DeriveOpts): SeqStep[] {
+  if (opts.generating || opts.saving || opts.phase === 'done' || opts.phase === 'error') return steps
+  if (steps.some((s) => s.status === 'active' || s.status === 'error')) return steps
+  const next = steps.find((s) => s.status === 'pending')
+  if (!next) return steps
+  return steps.map((s) => (s.id === next.id ? { ...s, status: 'active' as const } : s))
 }
 
 /** Which participants appear for a given step set (preserves left→right order). */
@@ -243,6 +252,41 @@ export function sequenceLayout(steps: SeqStep[]): SeqLayout {
     height: HEADER_H + steps.length * ROW_H + PAD_BOTTOM,
     xById
   }
+}
+
+/** Map a sequence participant to the hub node the user should configure. */
+export function nodeForParticipant(id: SeqParticipantId, builder: BotBuilder): BotNodeId | null {
+  switch (id) {
+    case 'source': return 'source'
+    case 'trigger': return 'trigger'
+    case 'processor': return 'processor'
+    case 'delivery':
+      if (builder.delivery.includes('notify')) return 'out-notify'
+      if (builder.delivery.includes('bus')) return 'out-bus'
+      return 'out-notify'
+    default: return null
+  }
+}
+
+export interface CreationProgress {
+  done: number
+  total: number
+  active: SeqStep | null
+}
+
+/** Summarize how far along the creation workflow is. */
+export function creationProgress(steps: SeqStep[]): CreationProgress {
+  return {
+    done: steps.filter((s) => s.status === 'done').length,
+    total: steps.length,
+    active: steps.find((s) => s.status === 'active') ?? null
+  }
+}
+
+/** i18n key under bots.seq.phase.* for the current creation phase. */
+export function phaseLabelKey(phase: CreationPhase, generating: boolean): string {
+  if (generating && phase !== 'error') return 'generating'
+  return phase
 }
 
 /** Infer creation phase from panel state (keeps BotsPanel wiring simple). */

@@ -81,7 +81,17 @@
       "aiThinking": "Analyzing prompt",
       "aiWriting": "Generating spec",
       "validate": "Validate spec",
-      "specReady": "Spec ready — {processor}"
+      "specReady": "Spec ready — {processor}",
+      "progress": "{done} / {total} steps",
+      "phase": {
+        "idle": "Start building",
+        "configuring": "Configuring",
+        "generating": "Generating with AI",
+        "validating": "Validating spec",
+        "saving": "Deploying",
+        "done": "Complete",
+        "error": "Error"
+      }
     },
     "expand": "Expand",
     "builderTitle": "Build bot",
