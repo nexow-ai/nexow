@@ -13,8 +13,17 @@ import { tags } from '@lezer/highlight'
 // highlighting, undo/redo (Ctrl+Z / Ctrl+Y), a search panel (Ctrl+F), line
 // numbers and bracket matching out of the box via `basicSetup`. Theme follows
 // the app's colour mode with explicit JS highlight colours in both modes.
-const props = defineProps<{ modelValue: string }>()
+const props = defineProps<{
+  modelValue: string
+  /** Shown when `modelValue` is empty — e.g. the starter skeleton for a new widget.
+   *  Display-only until the user edits; never synced back to the parent on its own. */
+  initialDoc?: string
+}>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
+
+function docText(value = props.modelValue) {
+  return value || props.initialDoc || ''
+}
 
 const host = ref<HTMLElement | null>(null)
 const view = shallowRef<EditorView | null>(null)
@@ -67,7 +76,7 @@ function themeExtension() {
 
 onMounted(() => {
   const state = EditorState.create({
-    doc: props.modelValue,
+    doc: docText(),
     extensions: [
       basicSetup,
       keymap.of([indentWithTab]),
@@ -89,11 +98,13 @@ onMounted(() => {
 // Sync external doc changes (restore a version, regenerate) into the editor,
 // but skip when the value already matches so we don't clobber the cursor.
 watch(
-  () => props.modelValue,
-  (val) => {
+  () => [props.modelValue, props.initialDoc] as const,
+  () => {
     const v = view.value
-    if (!v || val === v.state.doc.toString()) return
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: val } })
+    if (!v) return
+    const next = docText()
+    if (next === v.state.doc.toString()) return
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: next } })
   }
 )
 

@@ -150,4 +150,14 @@ describe('CodeEditor', () => {
     // Still mounted and rendering after the update.
     expect(wrapper.find('div').exists()).toBe(true)
   })
+
+  it('uses initialDoc when modelValue is empty', async () => {
+    const { EditorState } = await import('@codemirror/state')
+    await mountSuspended(CodeEditor, {
+      props: { modelValue: '', initialDoc: 'const seeded = 1' }
+    })
+    expect(EditorState.create).toHaveBeenCalledWith(
+      expect.objectContaining({ doc: 'const seeded = 1' })
+    )
+  })
 })

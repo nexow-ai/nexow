@@ -13,6 +13,7 @@ import { computed, ref } from 'vue'
 import { totalTokens, type TokenUsage } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useApiKey } from '~/composables/codegen/useApiKey'
+import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useConnections } from '~/composables/connections/useConnections'
@@ -96,7 +97,11 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   // The editor has unsaved changes vs. the active version's stored code.
   function isModified(codeDraft: string): boolean {
-    return codeDraft !== (activeVersion.value?.code ?? '')
+    const stored = activeVersion.value?.code ?? ''
+    if (codeDraft === stored) return false
+    // Pristine starter skeleton before the first version exists — nothing to save yet.
+    if (!activeVersion.value && codeDraft === WIDGET_STARTER_TEMPLATE) return false
+    return true
   }
 
   async function refresh(): Promise<string> {
