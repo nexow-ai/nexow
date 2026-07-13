@@ -104,6 +104,10 @@ export function useWidgetChat(widgetId: () => string) {
     }
     const apiMessages = [...priorTurns, latest]
 
+    // Wall-clock for THIS turn: what the user actually waits, so the cost of turning
+    // reasoning on is visible next to the tokens it spent.
+    const startedAt = Date.now()
+
     try {
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
@@ -123,7 +127,8 @@ export function useWidgetChat(widgetId: () => string) {
         pending: false,
         actions: actions.length ? actions : undefined,
         thinking: thinking.trim() || undefined,
-        usage: usage && totalTokens(usage) > 0 ? usage : undefined
+        usage: usage && totalTokens(usage) > 0 ? usage : undefined,
+        durationMs: Date.now() - startedAt
       })
 
       if (code) {

@@ -101,6 +101,7 @@
       "retry": "Retry",
       "showReasoning": "Show reasoning",
       "hideReasoning": "Hide reasoning",
+      "tokensUsed": "{count} tokens",
       "viewVersion": "Show this version in the widget panel",
       "contextMenu": {
         "copy": "Copy",

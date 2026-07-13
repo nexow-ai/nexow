@@ -159,4 +159,46 @@ describe('WidgetsPromptChat', () => {
     await errorCard.trigger('contextmenu', { clientX: 40, clientY: 60 })
     expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
+
+  // What each reply cost — so turning reasoning on has a visible price tag.
+  it('shows the wall-clock and token count under a settled assistant turn', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'done',
+        durationMs: 3240,
+        usage: { inputTokens: 1200, outputTokens: 340, cacheReadTokens: 0, cacheWriteTokens: 0 }
+      }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).toContain('3.2s · 1.5k tokens')
+  })
+
+  it('falls back to the built version’s usage, and shows nothing on a turn with neither', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v1' },
+      { id: 'u2', role: 'user', content: 'again' },
+      { id: 'a2', role: 'assistant', content: 'no accounting on this one' }
+    ]
+    history.value = [
+      { id: 'v1', createdAt: 1, usage: { inputTokens: 800, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 } }
+    ]
+    const wrapper = await mount()
+    // a1 has no durationMs (pre-timing turn) but the version carries usage.
+    expect(wrapper.text()).toContain('1k tokens')
+    // a2 has neither — no stray separator or empty meta line.
+    expect(wrapper.text()).not.toContain('·')
+  })
+
+  it('shows no meta line while a reply is still streaming', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: 'streaming…', pending: true, durationMs: 3240 }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).not.toContain('3.2s')
+  })
 })

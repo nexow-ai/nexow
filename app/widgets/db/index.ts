@@ -76,6 +76,9 @@ export interface WidgetChatMessage {
   /** Tokens spent on this assistant turn — absent on errors and on turns that
    *  predate usage accounting. Build turns also carry usage on the version. */
   usage?: TokenUsage
+  /** Wall-clock the turn took, from send to settled (ms). Absent on turns that
+   *  predate timing. Shown next to the token count so a slow build is legible. */
+  durationMs?: number
 }
 
 export interface WidgetRecord {

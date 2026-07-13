@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
-import { formatTokens } from '~/codegen/usage'
+import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
@@ -228,6 +228,23 @@ const menuUsage = computed(() => {
   return m ? usageForMessage(m) : null
 })
 
+/** The "12.4s · 3.2k tokens" line under each settled assistant turn — what the reply
+ *  cost in time and tokens, so the reasoning toggles carry a visible price tag. Keyed
+ *  by message id (turns that predate timing/usage accounting simply have no entry). */
+const turnMetaById = computed(() => {
+  const out: Record<string, string> = {}
+  for (const m of messages.value) {
+    if (m.role !== 'assistant' || m.pending || m.error) continue
+    const usage = resolveAssistantUsage(m)
+    const total = usage ? totalTokens(usage) : 0
+    const parts: string[] = []
+    if (m.durationMs != null) parts.push(formatDuration(m.durationMs))
+    if (total > 0) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(total) }))
+    if (parts.length) out[m.id] = parts.join(' · ')
+  }
+  return out
+})
+
 function onMessageContextMenu(e: MouseEvent, messageId: string) {
   e.preventDefault()
   e.stopPropagation()
@@ -419,6 +436,15 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
             </button>
           </div>
+
+          <!-- What this reply cost: wall-clock + tokens -->
+          <p
+            v-if="turnMetaById[m.id]"
+            class="inline-flex items-center gap-1 pl-1 text-[10px] tabular-nums text-dimmed"
+          >
+            <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
+            {{ turnMetaById[m.id] }}
+          </p>
 
           <!-- Quick-reply options -->
           <div v-if="m.options?.length && !m.pending" class="flex flex-wrap gap-1.5">
