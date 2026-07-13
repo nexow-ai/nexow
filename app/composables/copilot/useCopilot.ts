@@ -21,6 +21,7 @@ import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
@@ -427,6 +428,7 @@ export function useCopilot() {
     if ((!body && pending.value.length === 0) || isStreaming.value) return
 
     await whenHydrated()
+    await ensurePlatformAiWhenSignedIn()
 
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),

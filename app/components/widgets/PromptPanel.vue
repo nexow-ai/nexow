@@ -38,7 +38,7 @@ const { ensureLoaded } = useConnections()
 // credits. Surface a guided nudge with two paths: add a key locally, or sign in.
 const { mode, hasKey } = useApiKey()
 const auth = useAuth()
-const needsKey = computed(() => mode.value === 'private' && !hasKey.value)
+const needsKey = computed(() => mode.value === 'private' && !hasKey.value && !auth.isAuthenticated.value)
 const needsAuth = computed(() => mode.value === 'platform' && !auth.isAuthenticated.value)
 const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 

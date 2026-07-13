@@ -143,7 +143,7 @@
       "authCta": "Sign in / Sign up",
       "optionPlatformTitle": "Use platform AI",
       "optionPlatformHint": "Switch to Nexow's free credits — no API key needed.",
-      "platformCta": "Use platform keys"
+      "platformCta": "Use Nexow AI"
     },
     "keyModal": {
       "title": "Add your Anthropic key",

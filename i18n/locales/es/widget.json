@@ -143,7 +143,7 @@
       "authCta": "Iniciar sesión / Registrarse",
       "optionPlatformTitle": "Usar IA de la plataforma",
       "optionPlatformHint": "Cambia a los créditos gratuitos de Nexow — sin clave de API.",
-      "platformCta": "Usar claves de la plataforma"
+      "platformCta": "Usar IA de Nexow"
     },
     "keyModal": {
       "title": "Añade tu clave de Anthropic",

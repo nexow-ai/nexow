@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
-import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
+import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError } from '~/codegen/credits'
 
 /** Serialize a list of frames as the NDJSON the server route emits. */
 function ndjson(frames: unknown[]): string {
@@ -59,10 +59,48 @@ describe('createPlatformAnthropic', () => {
     await expect(drain(stream)).rejects.toBeInstanceOf(AuthRequiredError)
   })
 
-  it('surfaces the server error body on a non-ok response', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('boom', { status: 500 })))
+  // A provider outage (operator key out of funds / rejected / Anthropic down) arrives
+  // as a 503. It must NOT reach the user as the provider's "your credit balance is too
+  // low" — that's the operator's account, and the user was charged nothing.
+  it('throws AiUnavailableError on a 503, with no provider billing wording', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ statusCode: 503, statusMessage: 'ai_provider_unavailable' }),
+      { status: 503 }
+    )))
     const stream = createPlatformAnthropic().messages.stream({ messages: [] })
-    await expect(drain(stream)).rejects.toThrow('boom')
+    let caught: unknown
+    try { await drain(stream) } catch (e) { caught = e }
+    expect(caught).toBeInstanceOf(AiUnavailableError)
+    expect((caught as AiUnavailableError).rateLimited).toBe(false)
+    expect((caught as Error).message).not.toMatch(/credit balance/i)
+  })
+
+  it('flags a 429 as rate-limited', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ statusCode: 429, statusMessage: 'ai_provider_rate_limited' }),
+      { status: 429 }
+    )))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    let caught: unknown
+    try { await drain(stream) } catch (e) { caught = e }
+    expect((caught as AiUnavailableError).rateLimited).toBe(true)
+  })
+
+  // Nitro's error envelope (url, statusCode, stack, …) used to land in the chat verbatim
+  // as "Something went wrong: {…}". Keep the message; drop the envelope.
+  it('surfaces the server error MESSAGE on a non-ok response, not the raw envelope', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({
+        url: 'http://localhost:3000/api/copilot/stream',
+        statusCode: 400,
+        statusMessage: 'Server Error',
+        message: 'boom',
+        stack: ['at APIError.generate (…)']
+      }),
+      { status: 400 }
+    )))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    await expect(drain(stream)).rejects.toThrow(/^boom$/)
   })
 
   it('reassembles frames split across chunk boundaries', async () => {
