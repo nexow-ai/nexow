@@ -372,8 +372,24 @@ async function commitMerge(
   // the page. A merge that happens on sign-in used to blow the whole app away and boot it
   // again — which is what made an ordinary sync feel like an incident. rehydrateWorkspace is
   // the same path an account switch uses, so this is a well-travelled road.
+  //
+  // The cloud has ALREADY accepted the merge at this point, so nothing below may throw its way
+  // out: a failure here is a display problem, not a data problem. If the in-memory refresh
+  // falls over we fall back to the old behaviour — reload the page, which re-reads everything
+  // by definition — rather than leaving the app rendering stale state.
   _merge.value = null
-  await rehydrateWorkspace()
+  try {
+    await rehydrateWorkspace()
+  } catch (e) {
+    console.warn('[nexow] merge applied; in-memory refresh failed — reloading instead', e)
+    if (import.meta.client) window.location.reload()
+    return 'ok'
+  }
+  // Explicitly, not as a side effect of rehydrateWorkspace's resetRuntimeState(). Leaving the
+  // status on 'syncing' would leave isBusy() true forever, and every later push, pull and
+  // reconcile silently no-ops behind that guard — the sync would look alive and be dead.
+  setStatus('idle')
+  setBusy(false)
   notify({
     level: 'success',
     title: 'Synced',
