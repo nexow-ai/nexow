@@ -102,6 +102,11 @@
       "showReasoning": "Mostrar razonamiento",
       "hideReasoning": "Ocultar razonamiento",
       "viewVersion": "Mostrar esta versión en el panel del widget",
+      "contextMenu": {
+        "copy": "Copiar",
+        "edit": "Editar",
+        "copied": "Copiado al portapapeles"
+      },
       "toggles": {
         "fast": "Rápido",
         "fastHint": "Omite el razonamiento extendido para una respuesta más rápida",

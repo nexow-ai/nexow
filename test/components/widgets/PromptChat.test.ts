@@ -20,6 +20,7 @@ const restore = vi.fn(async () => {})
 const generateTitle = vi.fn(async () => 'BTC Candles')
 const stop = vi.fn()
 const retry = vi.fn(async () => ({ builtVersion: false }))
+const editLastPrompt = vi.fn(() => 'edited prompt')
 const hydrate = vi.fn(async () => {})
 
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
@@ -27,6 +28,7 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
     messages,
     send,
     retry,
+    editLastPrompt,
     hydrate,
     sending,
     stop,
@@ -44,6 +46,11 @@ const stubs = {
   UIcon: true,
   UButton: true,
   UKbd: true,
+  UiContextMenu: {
+    props: ['open', 'x', 'y', 'items', 'showReportBug'],
+    emits: ['close'],
+    template: '<div v-if="open" data-testid="message-context-menu"><slot name="top" /></div>'
+  },
   WidgetsGenerationActivity: true,
   WidgetsVersionHistory: true,
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
@@ -128,5 +135,28 @@ describe('WidgetsPromptChat', () => {
     ]
     const wrapper = await mount()
     expect(wrapper.find('.ai-gate-banner').exists()).toBe(true)
+  })
+
+  it('opens a message context menu on right-click with copy and edit for the last user prompt', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'first prompt' },
+      { id: 'a1', role: 'assistant', content: 'done', usage: { inputTokens: 1200, outputTokens: 340, cacheReadTokens: 0, cacheWriteTokens: 0 } }
+    ]
+    const wrapper = await mount()
+    const bubble = wrapper.find('.rounded-br-sm')
+    await bubble.trigger('contextmenu', { clientX: 40, clientY: 60 })
+    expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('in 1.2k · out 340')
+  })
+
+  it('shows retry in the context menu for retryable assistant errors', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true }
+    ]
+    const wrapper = await mount()
+    const errorCard = wrapper.find('.border-error\\/40')
+    await errorCard.trigger('contextmenu', { clientX: 40, clientY: 60 })
+    expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
 })

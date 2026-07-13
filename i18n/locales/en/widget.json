@@ -102,6 +102,11 @@
       "showReasoning": "Show reasoning",
       "hideReasoning": "Hide reasoning",
       "viewVersion": "Show this version in the widget panel",
+      "contextMenu": {
+        "copy": "Copy",
+        "edit": "Edit",
+        "copied": "Copied to clipboard"
+      },
       "toggles": {
         "fast": "Fast",
         "fastHint": "Skip extended thinking for a quicker reply",

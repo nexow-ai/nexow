@@ -16,6 +16,7 @@ import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useConnections } from '~/composables/connections/useConnections'
 import { AuthRequiredError } from '~/codegen/credits'
+import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getWidgetRecord, setWidgetChat } from '~/widgets/db'
 
@@ -121,7 +122,8 @@ export function useWidgetChat(widgetId: () => string) {
         options,
         pending: false,
         actions: actions.length ? actions : undefined,
-        thinking: thinking.trim() || undefined
+        thinking: thinking.trim() || undefined,
+        usage: usage && totalTokens(usage) > 0 ? usage : undefined
       })
 
       if (code) {
@@ -189,10 +191,26 @@ export function useWidgetChat(widgetId: () => string) {
     persist()
   }
 
+  /** Pull the last user prompt back into the composer: drop that message and
+   *  everything after it so the user can edit and resend. */
+  function editLastPrompt(): string | null {
+    if (generating.value) return null
+    let idx = -1
+    for (let i = chatMessages.value.length - 1; i >= 0; i--) {
+      if (chatMessages.value[i]!.role === 'user') { idx = i; break }
+    }
+    if (idx < 0) return null
+    const text = chatMessages.value[idx]!.content
+    chatMessages.value = chatMessages.value.slice(0, idx)
+    persist()
+    return text
+  }
+
   return {
     messages,
     send,
     retry,
+    editLastPrompt,
     hydrate,
     sending,
     stop: ai.abort,

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { WidgetChatAction } from '~/widgets/db'
+import type { ContextMenuItem } from '@nuxt/ui'
+import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
+import type { TokenUsage } from '~/codegen/usage'
+import { formatTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
@@ -34,6 +37,7 @@ const view = useWidgetView()
 const draft = ref('')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
+const rootEl = ref<HTMLElement | null>(null)
 const naming = ref(false)
 const busy = computed(() => sending.value || naming.value)
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
@@ -150,9 +154,9 @@ const widgetChatPlaceholders = computed(() => [
 ])
 
 // Composer height — drag the top edge up/down to give the prompt more room.
-const COMPOSER_MIN = 56
-const COMPOSER_MAX = 280
-const composerHeight = ref(72)
+const COMPOSER_MIN = 120
+const COMPOSER_MAX = 360
+const composerHeight = ref(160)
 const composerResizing = ref(false)
 let resizeStartY = 0
 let resizeStartHeight = 0
@@ -183,10 +187,115 @@ function onComposerResizeStart(e: PointerEvent) {
 }
 
 onBeforeUnmount(stopComposerResize)
+
+// ── message bubble context menu ──
+const menuMessageId = ref<string | null>(null)
+const { open: menuOpen, x: menuX, y: menuY, show: showMenu, close: closeMenu } = useScopedOverlayContextMenu(
+  () => `widget-chat:${props.widgetId}`
+)
+
+const menuMessage = computed(() => {
+  const id = menuMessageId.value
+  return id ? messages.value.find((m) => m.id === id) ?? null : null
+})
+
+const lastUserMessageId = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i]?.role === 'user') return messages.value[i]!.id
+  }
+  return null
+})
+
+function resolveAssistantUsage(m: WidgetChatMessage): TokenUsage | null {
+  if (m.usage) return m.usage
+  if (m.versionId) {
+    const v = history.value.find((h) => h.id === m.versionId)
+    if (v?.usage) return v.usage
+  }
+  return null
+}
+
+function usageForMessage(m: WidgetChatMessage): TokenUsage | null {
+  if (m.role === 'assistant') return resolveAssistantUsage(m)
+  const idx = messages.value.findIndex((x) => x.id === m.id)
+  if (idx < 0) return null
+  const next = messages.value.slice(idx + 1).find((x) => x.role === 'assistant' && !x.pending)
+  return next ? resolveAssistantUsage(next) : null
+}
+
+const menuUsage = computed(() => {
+  const m = menuMessage.value
+  return m ? usageForMessage(m) : null
+})
+
+function onMessageContextMenu(e: MouseEvent, messageId: string) {
+  e.preventDefault()
+  e.stopPropagation()
+  menuMessageId.value = messageId
+  showMenu(e.clientX, e.clientY)
+}
+
+function closeMessageMenu() {
+  menuMessageId.value = null
+  closeMenu()
+}
+
+async function copyMessageContent(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    const toast = useToast()
+    toast.add({ title: t('widget.chat.contextMenu.copied'), color: 'success', duration: 2000 })
+  } catch {
+    /* clipboard unavailable */
+  }
+}
+
+async function onEditLastPrompt() {
+  const text = chat.editLastPrompt()
+  if (!text) return
+  draft.value = text
+  await nextTick()
+  const ta = rootEl.value?.querySelector('textarea') as HTMLTextAreaElement | null
+  ta?.focus()
+}
+
+const messageMenuItems = computed<ContextMenuItem[][]>(() => {
+  const m = menuMessage.value
+  if (!m) return []
+
+  const actions: ContextMenuItem[] = [
+    {
+      label: t('widget.chat.contextMenu.copy'),
+      icon: 'i-lucide-copy',
+      disabled: !m.content.trim(),
+      onSelect: () => { void copyMessageContent(m.content) }
+    }
+  ]
+
+  if (m.role === 'user' && m.id === lastUserMessageId.value) {
+    actions.push({
+      label: t('widget.chat.contextMenu.edit'),
+      icon: 'i-lucide-pencil',
+      disabled: busy.value || props.disabled,
+      onSelect: () => { void onEditLastPrompt() }
+    })
+  }
+
+  if (m.role === 'assistant' && m.error && m.retryable) {
+    actions.push({
+      label: t('widget.chat.retry'),
+      icon: 'i-lucide-rotate-cw',
+      disabled: busy.value || props.disabled,
+      onSelect: () => { void onRetry() }
+    })
+  }
+
+  return [actions]
+})
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2">
+  <div ref="rootEl" class="flex h-full min-h-0 flex-col gap-2">
     <!-- Thread -->
     <div ref="threadEl" class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
       <!-- Empty state -->
@@ -202,7 +311,10 @@ onBeforeUnmount(stopComposerResize)
       <template v-for="m in messages" :key="m.id">
         <!-- User bubble -->
         <div v-if="m.role === 'user'" class="flex justify-end">
-          <div class="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20">
+          <div
+            class="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
+            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+          >
             {{ m.content }}
           </div>
         </div>
@@ -216,6 +328,7 @@ onBeforeUnmount(stopComposerResize)
           <div
             v-else-if="m.error && m.retryable"
             class="w-full rounded-2xl rounded-bl-sm border border-error/40 bg-error/10 px-3 py-2 text-[12.5px] leading-relaxed"
+            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             <p class="flex items-center gap-1.5 font-medium text-error">
               <UIcon name="i-lucide-wifi-off" class="size-3.5" />
@@ -239,6 +352,7 @@ onBeforeUnmount(stopComposerResize)
           <div
             v-else-if="m.pending && !m.content"
             class="w-full rounded-2xl rounded-bl-sm border border-default bg-default/40 p-2.5"
+            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             <WidgetsGenerationActivity :widget-id="widgetId" hide-code />
           </div>
@@ -250,6 +364,7 @@ onBeforeUnmount(stopComposerResize)
             :class="m.error
               ? 'border-error/40 bg-error/10 text-error'
               : 'border-default bg-default/50 text-highlighted'"
+            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             <CodeMarkdownBody
               :source="m.content"
@@ -359,18 +474,19 @@ onBeforeUnmount(stopComposerResize)
         />
       </div>
       <div
-        class="composer-box flex h-full min-h-0 flex-col gap-1 rounded-xl border border-default bg-default/40 p-1.5 focus-within:border-primary/60"
+        class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default bg-default/40 focus-within:border-primary/60"
         :style="{ height: `${composerHeight}px` }"
       >
         <CommonPlaceholdersAndVanishInput
           ref="composer"
           v-model="draft"
+          class="composer-input"
           :placeholders="widgetChatPlaceholders"
           :disabled="disabled || busy"
           multiline
           @vanish="(text: string) => onSend(text)"
         />
-        <div class="flex shrink-0 items-center justify-between gap-2">
+        <div class="composer-toolbar absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-2.5 pb-2 pt-6">
           <div class="composer-toggles flex flex-wrap items-center gap-1">
             <button
               v-for="b in toggleButtons"
@@ -420,6 +536,24 @@ onBeforeUnmount(stopComposerResize)
     <Teleport to="body">
       <div v-if="composerResizing" class="fixed inset-0 z-[100] cursor-row-resize" />
     </Teleport>
+
+    <UiContextMenu
+      :open="menuOpen"
+      :x="menuX"
+      :y="menuY"
+      :items="messageMenuItems"
+      :show-report-bug="false"
+      @close="closeMessageMenu"
+    >
+      <template v-if="menuUsage" #top>
+        <div class="px-2.5 py-2 text-[11px] text-dimmed">
+          {{ $t('library.versionTokensDetail', {
+            input: formatTokens(menuUsage.inputTokens),
+            output: formatTokens(menuUsage.outputTokens)
+          }) }}
+        </div>
+      </template>
+    </UiContextMenu>
   </div>
 </template>
 
@@ -480,6 +614,46 @@ onBeforeUnmount(stopComposerResize)
 .version-chip-time {
   color: var(--ui-text-dimmed);
   font-weight: 450;
+}
+
+/* Composer — input fills the box; toolbar sits inside at the bottom */
+.composer-input {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.composer-input :deep(textarea) {
+  height: 100%;
+  min-height: 100%;
+  border: none;
+  border-radius: 0.75rem;
+  background: transparent;
+  padding: 0.75rem 0.75rem 3.25rem;
+}
+
+.composer-input :deep(textarea:focus) {
+  outline: none;
+}
+
+.composer-input :deep(.absolute.inset-0) {
+  padding: 0.75rem 0.75rem 3.25rem;
+}
+
+.composer-toolbar {
+  pointer-events: none;
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+  background: linear-gradient(
+    to top,
+    color-mix(in oklch, var(--ui-bg) 92%, transparent) 55%,
+    transparent
+  );
+}
+
+.composer-toolbar > * {
+  pointer-events: auto;
 }
 
 /* Composer quick-toggle pills */
