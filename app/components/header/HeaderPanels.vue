@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The header's sidebar panel toggles (Connectors / Library / Account / Community /
-// Settings), moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
+// The header's sidebar panel toggles (Account / Community / Copilot / Widgets / …),
+// moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
 // the visible buttons merge into a single trigger + popover; the trigger carries an
 // active dot when any panel is open. Each button can be hidden/shown from the strip's
 // right-click menu (all shown by default). Selecting a panel from the popover toggles
@@ -133,6 +133,26 @@ const panels = computed(() =>
     .filter((p): p is PanelDesc => p !== null)
 )
 
+type StripItem =
+  | { kind: 'panel', panel: PanelDesc }
+  | { kind: 'divider', variant: PanelDividerVariant, key: string }
+
+/** Inline strip: panel toggles interleaved with group dividers. */
+const stripItems = computed(() => {
+  const items: StripItem[] = []
+  let prevGroup = -1
+  for (const p of panels.value) {
+    const group = panelGroupIndex(p.id)
+    if (prevGroup >= 0 && group > prevGroup) {
+      const variant = PANEL_GROUP_DIVIDERS[prevGroup]
+      if (variant) items.push({ kind: 'divider', variant, key: `div-${prevGroup}-${group}` })
+    }
+    items.push({ kind: 'panel', panel: p })
+    prevGroup = group
+  }
+  return items
+})
+
 // Every panel toggle, including hidden ones — used by the empty-state popover.
 const allPanels = computed(() =>
   PANEL_ACTIONS
@@ -255,65 +275,76 @@ onBeforeUnmount(() => {
       </template>
     </UPopover>
 
-    <!-- Inline: the visible panel toggles. -->
+    <!-- Inline: the visible panel toggles, grouped by vertical dividers. -->
     <template v-else-if="panels.length">
-      <template v-for="p in panels" :key="p.id">
-        <UPopover
-          v-if="p.id === 'account' && auth.isAuthenticated.value && accounts.hasOtherAccounts.value"
-          v-model:open="accountSwitchOpen"
-          mode="hover"
-          enable-touch
-          :open-delay="200"
-          :close-delay="200"
-          :content="{ side: 'bottom', align: 'end' }"
-        >
-          <div class="chrome-tab-panel" :class="p.isOpen() ? 'chrome-tab-panel--active' : ''">
-            <UButton
-              :icon="p.icon"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              square
-              :aria-label="p.label"
-              :class="accountSwitchOpen && !p.isOpen() ? 'bg-elevated' : ''"
-              @click="p.toggle()"
-            />
-            <span
-              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
-            />
-          </div>
-          <template #content>
-            <div class="w-56 p-2">
-              <AccountSwitcher />
-            </div>
-          </template>
-        </UPopover>
+      <template v-for="item in stripItems" :key="item.kind === 'panel' ? item.panel.id : item.key">
+        <div
+          v-if="item.kind === 'divider'"
+          class="shrink-0 bg-border"
+          :class="item.variant === 'smart'
+            ? 'chrome-panel-divider-smart mx-1 w-px self-stretch'
+            : 'chrome-panel-divider-small mx-0.5 h-6 w-px'"
+          aria-hidden="true"
+        />
 
-        <UTooltip v-else :text="p.label" :kbds="p.kbds">
-          <div
-            class="chrome-tab-panel"
-            :data-panel-toggle="p.id"
-            :class="[
-              p.isOpen() ? 'chrome-tab-panel--active' : '',
-              p.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''
-            ]"
+        <template v-else>
+          <UPopover
+            v-if="item.panel.id === 'account' && auth.isAuthenticated.value && accounts.hasOtherAccounts.value"
+            v-model:open="accountSwitchOpen"
+            mode="hover"
+            enable-touch
+            :open-delay="200"
+            :close-delay="200"
+            :content="{ side: 'bottom', align: 'end' }"
           >
-            <UButton
-              :icon="p.icon"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              square
-              :aria-label="p.label"
-              @click="p.toggle()"
-            />
-            <span
-              v-if="p.id === 'account'"
-              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
-              :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-            />
-          </div>
-        </UTooltip>
+            <div class="chrome-tab-panel" :class="item.panel.isOpen() ? 'chrome-tab-panel--active' : ''">
+              <UButton
+                :icon="item.panel.icon"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="item.panel.label"
+                :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
+                @click="item.panel.toggle()"
+              />
+              <span
+                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+              />
+            </div>
+            <template #content>
+              <div class="w-56 p-2">
+                <AccountSwitcher />
+              </div>
+            </template>
+          </UPopover>
+
+          <UTooltip v-else :text="item.panel.label" :kbds="item.panel.kbds">
+            <div
+              class="chrome-tab-panel"
+              :data-panel-toggle="item.panel.id"
+              :class="[
+                item.panel.isOpen() ? 'chrome-tab-panel--active' : '',
+                item.panel.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''
+              ]"
+            >
+              <UButton
+                :icon="item.panel.icon"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="item.panel.label"
+                @click="item.panel.toggle()"
+              />
+              <span
+                v-if="item.panel.id === 'account'"
+                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
+                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+              />
+            </div>
+          </UTooltip>
+        </template>
       </template>
     </template>
 
