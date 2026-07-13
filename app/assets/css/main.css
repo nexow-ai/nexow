@@ -200,8 +200,8 @@ html.dark .shiki span,
  *
  * One line runs the whole chrome: up the rail's right edge, breaking to dodge
  * around the active workspace square, on to the corner, then along the header's
- * bottom, dodging up over the active screen tab, out to the header's trailing
- * edge. It is stroked as a single SVG path over the app column (UiChromeAccent)
+ * bottom, dodging up over the active screen tab, out to the app column's trailing
+ * edge — and in push mode, on across each open panel's title bar to the end.
  * rather than assembled from borders, so the dodges are real arcs on the theme
  * radius and one comet can travel the whole thing. See
  * composables/ui-chrome/useChromeAccent.
@@ -214,6 +214,11 @@ html.dark .shiki span,
  * tab row stretches full-height. */
 
 .chrome-header {
+  border-bottom-width: 0;
+}
+
+/* Push mode: the accent rule is the panel title bar's bottom edge. */
+.chrome-panel-stack:not(.chrome-panel-stack--overlay) .chrome-panel-header {
   border-bottom-width: 0;
 }
 
@@ -349,7 +354,7 @@ html.dark .shiki span,
 .chrome-tab-rail {
   position: relative;
   display: flex;
-  height: 1.5rem;
+  height: 2rem;
   width: 100%;
   align-items: center;
   justify-content: center;

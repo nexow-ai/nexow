@@ -8,9 +8,9 @@ defineProps<{
 
 <template>
   <div
-    class="flex shrink-0 transition-[top,box-shadow] duration-200 ease-out"
+    class="chrome-panel-stack flex shrink-0 transition-[top,box-shadow] duration-200 ease-out"
     :class="overlay
-      ? 'fixed top-7 bottom-0 right-0 z-40 h-auto'
+      ? 'chrome-panel-stack--overlay fixed top-7 bottom-0 right-0 z-40 h-auto'
       : 'relative h-full'"
   >
     <ConnectionsPanel />

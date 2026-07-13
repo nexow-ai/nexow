@@ -2,7 +2,9 @@
 //
 // It starts at the bottom of the rail's right edge, climbs, breaks to dodge around
 // the active workspace square, carries on to the header, turns along the header's
-// bottom, dodges up over the active screen tab and runs out to the trailing edge.
+// bottom, dodges up over the active screen tab and runs out to the app column's
+// trailing edge. In push mode (overlay off) it continues along each open panel's
+// title bar to the right end — one stroke, one comet.
 // The tabs draw no border of their own: the rule *is* their border on the sides that
 // face the chrome, and the side facing the canvas is left open, so an active tab
 // reads as a notch cut into the line rather than a box parked beside it.
@@ -23,9 +25,11 @@ export interface Pt { x: number, y: number }
 export interface HeaderTab { left: number, right: number, top: number }
 
 export interface ChromeGeo {
-  /** The overlay's own box — the app column. */
+  /** The overlay's own box — the full workspace row (app column + push panels). */
   width: number
   height: number
+  /** Trailing edge of the app column — where the main header rule ends. */
+  appColumnWidth: number
   /** Bottom edge of the header, or null when there is no header to rule off. */
   headerBottom: number | null
   /** The rail's box; null when it is closed. */
@@ -37,6 +41,8 @@ export interface ChromeGeo {
   /** Everything on the header's rule, left to right: the active screen tab, then a
    *  tab per open panel at the trailing edge. */
   tabs: HeaderTab[]
+  /** Push-mode open panels: the header rule continues along their title bars. */
+  panelRun: { left: number, right: number } | null
   radius: number
 }
 
@@ -132,7 +138,8 @@ function mergeTabs(tabs: HeaderTab[], radius: number): HeaderTab[] {
  * half a pixel adrift.
  */
 export function chromeAccentPath(geo: ChromeGeo): string {
-  const { rail, railDocked, headerBottom, square, tabs, radius, width, height } = geo
+  const { rail, railDocked, headerBottom, square, tabs, panelRun, radius, appColumnWidth } = geo
+  const colW = appColumnWidth
 
   const ax = rail ? rail.right - 0.5 : null // the rail's rule: a vertical axis
   const ay = headerBottom != null ? headerBottom - 0.5 : null // the header's: horizontal
@@ -168,7 +175,13 @@ export function chromeAccentPath(geo: ChromeGeo): string {
       headPts.push({ x: t.right, y: ay })
     }
 
-    headPts.push({ x: width, y: ay })
+    headPts.push({ x: colW, y: ay })
+
+    // Push mode: carry the same rule across each open panel's title bar to the end.
+    if (panelRun && panelRun.right > colW + EPS) {
+      if (panelRun.left > colW + EPS) headPts.push({ x: panelRun.left - 0.5, y: ay })
+      headPts.push({ x: panelRun.right - 0.5, y: ay })
+    }
   }
 
   // Docked, it is all one stroke; otherwise the two rules are separate subpaths (the

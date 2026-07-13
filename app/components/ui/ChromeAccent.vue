@@ -11,6 +11,7 @@
 import { chromeAccentPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
+const { overlayActive, openPanelsWidth } = usePanelBehavior()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 
 const rootEl = ref<HTMLElement | null>(null)
@@ -33,12 +34,11 @@ const { enabled: beamOn, vars: beamVars } = useChromeAccentBeam(length)
 
 function read(): boolean {
   const root = rootEl.value
-  // The bars are the overlay's siblings, not its children — it covers the app column
-  // and reads the chrome out of it.
+  // Covers the whole workspace row; the app column and push panels are siblings.
   const host = root?.parentElement
   if (!root || !host) return false
 
-  const box = root.getBoundingClientRect()
+  const box = host.getBoundingClientRect()
   const rel = (r: DOMRect) => ({
     left: r.left - box.left,
     right: r.right - box.left,
@@ -46,22 +46,46 @@ function read(): boolean {
     bottom: r.bottom - box.top
   })
 
-  const headerRect = host.querySelector('.chrome-header')?.getBoundingClientRect()
-  const railRect = host.querySelector('.chrome-rail')?.getBoundingClientRect()
-  const squareRect = host.querySelector('.chrome-tab-rail--active')?.getBoundingClientRect()
+  const appColumn = host.querySelector('.chrome-app-column')
+  const appBox = appColumn?.getBoundingClientRect()
+  const appColumnWidth = appBox ? rel(appBox).right : box.width
 
-  // Everything the header's rule breaks around: the active screen tab at the leading
-  // edge, and a tab per open panel at the trailing one. Same selector, same treatment
-  // — an open panel's toggle is a tab in exactly the sense a screen's is.
-  const tabs = [...host.querySelectorAll('.chrome-tab-screen--active, .chrome-tab-panel--active')]
+  const headerRect = appColumn?.querySelector('.chrome-header')?.getBoundingClientRect()
+  const railRect = appColumn?.querySelector('.chrome-rail')?.getBoundingClientRect()
+  const squareRect = appColumn?.querySelector('.chrome-tab-rail--active')?.getBoundingClientRect()
+
+  // Everything the main header's rule breaks around: the active screen tab at the
+  // leading edge, and a tab per open panel toggle at the trailing one.
+  const tabs = [...(appColumn?.querySelectorAll('.chrome-tab-screen--active, .chrome-tab-panel--active') ?? [])]
     .map((el) => {
       const r = rel(el.getBoundingClientRect())
       return { left: r.left, right: r.right, top: r.top }
     })
 
+  // Push mode only — overlay panels sit below the header, so the rule stays on the
+  // main bar. Extend it across each open panel's title bar to the trailing edge.
+  let panelRun: { left: number, right: number } | null = null
+  if (!overlayActive.value && openPanelsWidth.value > 0) {
+    const stack = host.querySelector('.chrome-panel-stack')
+    const headers = stack
+      ? [...stack.querySelectorAll('aside')]
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .map((el) => el.querySelector('.chrome-panel-header'))
+          .filter((el): el is Element => !!el)
+          .map((el) => rel(el.getBoundingClientRect()))
+      : []
+    if (headers.length) {
+      panelRun = {
+        left: Math.min(...headers.map((h) => h.left)),
+        right: Math.max(...headers.map((h) => h.right))
+      }
+    }
+  }
+
   const next: ChromeGeo = {
     width: box.width,
     height: box.height,
+    appColumnWidth,
     headerBottom: headerRect ? rel(headerRect).bottom : null,
     rail: railRect && railOpen.value
       ? { right: rel(railRect).right, top: rel(railRect).top, bottom: rel(railRect).bottom }
@@ -71,6 +95,7 @@ function read(): boolean {
       ? { top: rel(squareRect).top, bottom: rel(squareRect).bottom, left: rel(squareRect).left }
       : null,
     tabs,
+    panelRun,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
     radius: radiusEl.value?.getBoundingClientRect().width ?? 0
@@ -112,10 +137,15 @@ onMounted(() => {
 
   scheduleMeasure()
 
-  // Watch the two bars, not the whole column — the overlay lives in the column too,
+  const appColumn = host.querySelector('.chrome-app-column')
+
+  // Watch the bars and the push panel stack — the overlay lives in the row too,
   // and observing it would mean observing the beam's own style writes.
-  const bars = [host.querySelector('.chrome-header'), host.querySelector('.chrome-rail')]
-    .filter((el): el is Element => !!el)
+  const bars = [
+    appColumn?.querySelector('.chrome-header'),
+    appColumn?.querySelector('.chrome-rail'),
+    host.querySelector('.chrome-panel-stack')
+  ].filter((el): el is Element => !!el)
 
   if (typeof ResizeObserver !== 'undefined') {
     ro = new ResizeObserver(scheduleMeasure)
@@ -143,7 +173,7 @@ onBeforeUnmount(() => {
   if (rafId != null) cancelAnimationFrame(rafId)
 })
 
-watch(railDocked, scheduleMeasure)
+watch([railDocked, overlayActive, openPanelsWidth], scheduleMeasure)
 </script>
 
 <template>

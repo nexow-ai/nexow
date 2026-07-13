@@ -44,7 +44,7 @@ watch(libraryOpen, (v) => {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'library'" />
     <UiPanelInfoMenu :panel-id="'library'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('library') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header flex h-7 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-box" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>

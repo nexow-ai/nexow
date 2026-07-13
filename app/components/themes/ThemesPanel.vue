@@ -141,7 +141,7 @@ async function loadDiscover() {
     <UiPanelResizeHandle v-if="panelResizable" panel-id="themes" />
     <UiPanelInfoMenu panel-id="themes" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('themes') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header flex h-7 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('themes.title') }}</span>

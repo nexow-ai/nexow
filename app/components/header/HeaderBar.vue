@@ -154,7 +154,7 @@ function confirmClear() {
     <div
       ref="brandEl"
       class="flex h-full shrink-0 items-center justify-center transition-opacity duration-200 ease-out"
-      :class="brandMode === 'full' ? 'px-1.5' : 'w-7'"
+      :class="brandMode === 'full' ? 'px-1.5' : 'w-9'"
     >
       <UColorModeImage
         v-if="brandMode === 'full'"
