@@ -76,7 +76,7 @@ export async function highlightCode(code: string, lang = 'js'): Promise<string> 
   try {
     const hl = await getHighlighter()
     const normalized = LANG_ALIASES[lang] ?? lang
-    const safeLang = LOADED_LANGS.has(normalized) ? normalized : 'text'
+    const safeLang = LOADED_LANGS.has(normalized) ? normalized : 'javascript'
     const html = hl.codeToHtml(code, {
       lang: safeLang,
       themes: THEMES,

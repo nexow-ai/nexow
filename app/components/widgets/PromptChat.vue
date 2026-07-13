@@ -251,7 +251,11 @@ onBeforeUnmount(stopComposerResize)
               ? 'border-error/40 bg-error/10 text-error'
               : 'border-default bg-default/50 text-highlighted'"
           >
-            <p class="whitespace-pre-wrap break-words">{{ m.content }}<span v-if="m.pending" class="chat-caret">▍</span></p>
+            <CodeMarkdownBody
+              :source="m.content"
+              :active="m.pending"
+              class="break-words"
+            />
 
             <!-- Recorded actions this turn (persisted; survives reloads + sync) -->
             <div v-if="m.actions?.length" class="mt-1.5 flex flex-col gap-0.5">

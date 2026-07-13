@@ -139,11 +139,11 @@ const examples = computed(() => [
                 <UIcon :name="agent.icon" class="size-3.5" />
               </span>
               <div class="min-w-0 flex-1 text-[13px]">
-                <p
+                <CodeMarkdownBody
                   v-if="m.content"
-                  class="whitespace-pre-wrap break-words"
+                  :source="m.content"
                   :class="m.error ? 'text-error' : 'text-default'"
-                >{{ m.content }}</p>
+                />
                 <span v-else class="inline-flex gap-1 py-1 text-dimmed">
                   <span class="typing-dot">●</span>
                   <span class="typing-dot" style="animation-delay: 0.15s">●</span>
