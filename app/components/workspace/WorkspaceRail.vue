@@ -359,7 +359,7 @@ const railVisible = computed(
   />
 
   <aside
-    class="absolute inset-y-0 left-0 z-40 w-9 overflow-hidden border-r border-primary bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="chrome-rail absolute inset-y-0 left-0 z-40 w-9 overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
     @contextmenu.prevent.stop="onRailContextMenu"
     @mouseenter="revealRail"
@@ -380,11 +380,9 @@ const railVisible = computed(
             <button
               type="button"
               draggable="true"
-              class="flex h-8 w-full shrink-0 cursor-grab items-center justify-center border text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
+              class="chrome-tab-rail shrink-0 cursor-grab text-xs font-semibold uppercase active:cursor-grabbing"
               :class="[
-                ws.id === activeWorkspaceId
-                  ? 'relative z-10 -mr-px rounded-l-md rounded-r-none border border-primary border-r border-default bg-default text-highlighted'
-                  : 'rounded-l-md border-transparent text-muted hover:bg-elevated/60 hover:text-default',
+                ws.id === activeWorkspaceId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : ''
               ]"
               :aria-label="displayName(ws)"

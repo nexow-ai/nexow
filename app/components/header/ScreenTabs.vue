@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <nav ref="navEl" class="relative flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-hidden transition-[opacity] duration-200 ease-out">
+  <nav ref="navEl" class="relative flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-visible transition-[opacity] duration-200 ease-out">
     <template v-for="d in visibleDashboards" :key="d.id">
       <UPopover
         v-if="editingId === d.id"
@@ -230,11 +230,9 @@ onBeforeUnmount(() => {
         @update:open="(v: boolean) => { if (!v) cancelEdit() }"
       >
         <div
-          class="flex h-7 min-w-0 shrink cursor-default items-center border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
+          class="chrome-tab-screen min-w-0 shrink cursor-default px-2.5 text-sm"
           :class="[
-            d.id === activeId
-              ? 'relative z-10 -mb-px rounded-t-md border border-primary border-b border-default bg-default text-highlighted'
-              : 'rounded-t-md border-transparent text-muted hover:bg-elevated/60 hover:text-default',
+            d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
             draggingId === d.id ? 'opacity-50' : ''
           ]"
         >
@@ -274,11 +272,9 @@ onBeforeUnmount(() => {
       <div
         v-else
         draggable="true"
-        class="flex h-7 min-w-0 shrink items-center border px-2.5 text-sm transition-[opacity,transform,width] duration-200 ease-out"
+        class="chrome-tab-screen min-w-0 shrink px-2.5 text-sm"
         :class="[
-          d.id === activeId
-            ? 'relative z-10 -mb-px rounded-t-md border border-primary border-b border-default bg-default text-highlighted'
-            : 'rounded-t-md border-transparent text-muted hover:bg-elevated/60 hover:text-default',
+          d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
           'cursor-grab active:cursor-grabbing'
         ]"

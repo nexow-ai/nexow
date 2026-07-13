@@ -41,7 +41,8 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // when the cursor reaches the top edge. An in-flow spacer reserves its height, so
 // toggling the mode grows/shrinks the dashboard smoothly.
 const { autoHide, toggleAutoHide } = useHeaderChrome()
-const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { railOpen, railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
 
@@ -135,10 +136,11 @@ function confirmClear() {
 
   <header
     ref="headerEl"
-    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-primary bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
+    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
-      compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5'
+      compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5',
+      railDocked ? 'chrome-header--rail-docked' : ''
     ]"
     @contextmenu.prevent.stop="onHeaderContextMenu"
     @mouseenter="revealHeader"
