@@ -4,14 +4,19 @@
 defineProps<{
   overlay: boolean
 }>()
+
+const { openPanelsWidth } = usePanelBehavior()
 </script>
 
 <template>
   <div
     class="flex shrink-0 transition-[top,box-shadow] duration-200 ease-out"
-    :class="overlay
-      ? 'fixed top-9 bottom-0 right-0 z-40 h-auto'
-      : 'relative h-full'"
+    :class="[
+      overlay
+        ? 'fixed top-9 bottom-0 right-0 z-40 h-auto'
+        : 'relative h-full',
+      openPanelsWidth > 0 ? 'border-l border-default' : ''
+    ]"
   >
     <ConnectionsPanel />
     <LibraryPanel />

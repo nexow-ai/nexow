@@ -49,7 +49,15 @@ function read(): boolean {
   const headerRect = host.querySelector('.chrome-header')?.getBoundingClientRect()
   const railRect = host.querySelector('.chrome-rail')?.getBoundingClientRect()
   const squareRect = host.querySelector('.chrome-tab-rail--active')?.getBoundingClientRect()
-  const tabRect = host.querySelector('.chrome-tab-screen--active')?.getBoundingClientRect()
+
+  // Everything the header's rule breaks around: the active screen tab at the leading
+  // edge, and a tab per open panel at the trailing one. Same selector, same treatment
+  // — an open panel's toggle is a tab in exactly the sense a screen's is.
+  const tabs = [...host.querySelectorAll('.chrome-tab-screen--active, .chrome-tab-panel--active')]
+    .map((el) => {
+      const r = rel(el.getBoundingClientRect())
+      return { left: r.left, right: r.right, top: r.top }
+    })
 
   const next: ChromeGeo = {
     width: box.width,
@@ -62,9 +70,7 @@ function read(): boolean {
     square: squareRect
       ? { top: rel(squareRect).top, bottom: rel(squareRect).bottom, left: rel(squareRect).left }
       : null,
-    tab: tabRect
-      ? { left: rel(tabRect).left, right: rel(tabRect).right, top: rel(tabRect).top }
-      : null,
+    tabs,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
     radius: radiusEl.value?.getBoundingClientRect().width ?? 0

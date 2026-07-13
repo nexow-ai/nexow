@@ -19,6 +19,9 @@
 
 export interface Pt { x: number, y: number }
 
+/** Anything the header's rule breaks around: the active screen tab, an open panel. */
+export interface HeaderTab { left: number, right: number, top: number }
+
 export interface ChromeGeo {
   /** The overlay's own box — the app column. */
   width: number
@@ -31,8 +34,9 @@ export interface ChromeGeo {
   railDocked: boolean
   /** The active workspace square. */
   square: { top: number, bottom: number, left: number } | null
-  /** The active screen tab. */
-  tab: { left: number, right: number, top: number } | null
+  /** Everything on the header's rule, left to right: the active screen tab, then a
+   *  tab per open panel at the trailing edge. */
+  tabs: HeaderTab[]
   radius: number
 }
 
@@ -91,9 +95,35 @@ export function roundedPolyline(points: Pt[], radius: number): string {
 }
 
 /**
+ * Order the header's tabs and fuse any the rule can't fit between.
+ *
+ * Two open panel buttons sit 4px apart. Dipping all the way down to the rule and back
+ * up inside 4px would draw a sharp V between them, not two tabs — so anything closer
+ * than a dip's worth of room is fused into one tab spanning both. That reads as what
+ * it is: a run of open panels sharing an edge. A closed button between two open ones
+ * leaves enough room, so it splits them again.
+ */
+function mergeTabs(tabs: HeaderTab[], radius: number): HeaderTab[] {
+  const sorted = [...tabs].sort((a, b) => a.left - b.left)
+  const need = radius * 2 + 2 // the two fillets a dip needs, plus a pixel to read as one
+  const out: HeaderTab[] = []
+
+  for (const t of sorted) {
+    const prev = out[out.length - 1]
+    if (prev && t.left - prev.right < need) {
+      prev.right = Math.max(prev.right, t.right)
+      prev.top = Math.min(prev.top, t.top)
+      continue
+    }
+    out.push({ ...t })
+  }
+  return out
+}
+
+/**
  * The corners the rule turns, in the order the comet travels them: bottom of the
- * rail, up and around the active square, through the corner, along the header and
- * over the active screen tab, out to the trailing edge.
+ * rail, up and around the active square, through the corner, along the header, over
+ * the active screen tab and each open panel, out to the trailing edge.
  *
  * The rule's axes sit half a pixel inside each bar, so a 1px stroke lands crisply on
  * the bar's last row of pixels. Tab edges that are flush against a bar's edge are
@@ -102,7 +132,7 @@ export function roundedPolyline(points: Pt[], radius: number): string {
  * half a pixel adrift.
  */
 export function chromeAccentPath(geo: ChromeGeo): string {
-  const { rail, railDocked, headerBottom, square, tab, radius, width, height } = geo
+  const { rail, railDocked, headerBottom, square, tabs, radius, width, height } = geo
 
   const ax = rail ? rail.right - 0.5 : null // the rail's rule: a vertical axis
   const ay = headerBottom != null ? headerBottom - 0.5 : null // the header's: horizontal
@@ -127,15 +157,17 @@ export function chromeAccentPath(geo: ChromeGeo): string {
     // two are one run. Undocked, the rail floats over the canvas and never meets the
     // header, so the rule just spans the bar.
     headPts.push({ x: railDocked && ax != null ? ax : 0, y: ay })
-    if (tab) {
+
+    for (const t of mergeTabs(tabs, radius)) {
       // Flush against the rail's edge = the tab's leading edge IS the rail's rule, so
       // the line climbs straight out of the rail into the tab with no corner at all.
-      const left = ax != null && Math.abs(tab.left - (ax + 0.5)) <= 1 ? ax : tab.left
+      const left = ax != null && Math.abs(t.left - (ax + 0.5)) <= 1 ? ax : t.left
       headPts.push({ x: left, y: ay })
-      headPts.push({ x: left, y: tab.top })
-      headPts.push({ x: tab.right, y: tab.top })
-      headPts.push({ x: tab.right, y: ay })
+      headPts.push({ x: left, y: t.top })
+      headPts.push({ x: t.right, y: t.top })
+      headPts.push({ x: t.right, y: ay })
     }
+
     headPts.push({ x: width, y: ay })
   }
 

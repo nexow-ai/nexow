@@ -195,15 +195,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <!-- `items-end` + `self-stretch` stand the toggles on the header's accent rule, so
+       an open one can be a tab the rule breaks around — the same treatment the screen
+       tabs get, and the reason the open state needs no ring of its own. -->
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
+    class="flex h-full shrink-0 items-end self-stretch transition-[width,opacity,padding] duration-200 ease-out"
     :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
     <!-- Merged: one trigger (active dot when any panel is open) + popover. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
-      <div class="relative" data-panel-toggle="panels" :class="libraryLanding ? 'panel-toggle-pulse' : ''">
+      <div
+        class="chrome-tab-panel"
+        data-panel-toggle="panels"
+        :class="[anyOpen ? 'chrome-tab-panel--active' : '', libraryLanding ? 'panel-toggle-pulse' : '']"
+      >
         <UButton
           icon="i-lucide-panel-right"
           color="neutral"
@@ -211,7 +218,7 @@ onBeforeUnmount(() => {
           size="sm"
           square
           :aria-label="$t('header.panels')"
-          :class="popoverOpen || anyOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
+          :class="popoverOpen && !anyOpen ? 'bg-elevated' : ''"
         />
         <span
           v-if="anyOpen"
@@ -260,7 +267,7 @@ onBeforeUnmount(() => {
           :close-delay="200"
           :content="{ side: 'bottom', align: 'end' }"
         >
-          <div class="relative">
+          <div class="chrome-tab-panel" :class="p.isOpen() ? 'chrome-tab-panel--active' : ''">
             <UButton
               :icon="p.icon"
               color="neutral"
@@ -268,7 +275,7 @@ onBeforeUnmount(() => {
               size="sm"
               square
               :aria-label="p.label"
-              :class="p.isOpen() || accountSwitchOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
+              :class="accountSwitchOpen && !p.isOpen() ? 'bg-elevated' : ''"
               @click="p.toggle()"
             />
             <span
@@ -284,9 +291,12 @@ onBeforeUnmount(() => {
 
         <UTooltip v-else :text="p.label" :kbds="p.kbds">
           <div
-            class="relative"
+            class="chrome-tab-panel"
             :data-panel-toggle="p.id"
-            :class="p.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''"
+            :class="[
+              p.isOpen() ? 'chrome-tab-panel--active' : '',
+              p.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''
+            ]"
           >
             <UButton
               :icon="p.icon"
@@ -295,7 +305,6 @@ onBeforeUnmount(() => {
               size="sm"
               square
               :aria-label="p.label"
-              :class="p.isOpen() ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
               @click="p.toggle()"
             />
             <span
@@ -364,9 +373,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a
-   re-generated preview while the panel is closed), so the update is noticeable. */
+   re-generated preview while the panel is closed), so the update is noticeable.
+   The radius comes from the tab it pulses on, so the halo follows its shape. */
 .panel-toggle-pulse {
-  border-radius: 0.5rem;
   animation: panel-toggle-pulse 1.3s ease-out 2;
 }
 
