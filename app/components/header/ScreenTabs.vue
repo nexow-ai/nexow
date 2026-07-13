@@ -305,7 +305,7 @@ onBeforeUnmount(() => {
         color="neutral"
         variant="ghost"
         size="xs"
-        class="shrink-0"
+        class="mb-1 shrink-0"
         :class="overflowOpen ? 'bg-elevated' : ''"
         :aria-label="t('screens.moreScreens', { count: overflowDashboards.length })"
         :title="t('screens.moreScreens', { count: overflowDashboards.length })"
@@ -338,13 +338,15 @@ onBeforeUnmount(() => {
     />
 
     <UTooltip :text="$t('screens.addScreen')" :kbds="kbdsFor('add-screen')">
+      <!-- The row is now full-bar height (so the tabs' feet reach the accent rule);
+           the + rides with the tab band rather than sitting down on the rule. -->
       <UButton
         icon="i-lucide-plus"
         color="neutral"
         variant="ghost"
         size="xs"
         square
-        class="shrink-0"
+        class="mb-1 shrink-0"
         data-toolbar-content-end
         :aria-label="$t('screens.addScreen')"
         @click="addDashboard()"

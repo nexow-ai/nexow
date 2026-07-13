@@ -188,55 +188,108 @@ body {
   background-position: -0.5px -0.5px;
 }
 
-/* App chrome — accent rules and tab junctions. */
+/* App chrome — the accent rule.
+ *
+ * One line runs the whole chrome: up the rail's right edge, breaking to dodge
+ * around the active workspace square, on to the corner, then along the header's
+ * bottom, dodging up over the active screen tab, out to the header's trailing
+ * edge. It is stroked as SVG (UiChromeAccentLine) rather than assembled from
+ * borders, so the dodges are real arcs on the theme radius and one comet can
+ * travel the whole thing. See composables/ui-chrome/useChromeAccent.
+ *
+ * The bars only supply what the line cuts through. An active tab draws no border
+ * of its own — the rule *is* its border on the three sides that face the chrome,
+ * and its fourth side is left open, filled with the canvas colour so it reads as
+ * part of the screen it selects. That only works if the tab reaches the bar's
+ * trailing edge, which is why the rail's list has no right padding and the
+ * header's tab row stretches full-height. */
 
 .chrome-header {
   border-bottom-width: 0;
-}
-
-.chrome-header::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--ui-primary);
-  pointer-events: none;
-}
-
-/* Skip the rail column so the header rule does not cut across the sidebar top. */
-.chrome-header--rail-docked::after {
-  inset-inline-start: 2.25rem;
 }
 
 .chrome-rail {
   border-right-width: 0;
 }
 
-.chrome-rail::after {
-  content: "";
+/* Resolves --nexow-chrome-radius to px for the SVG arcs; never painted. */
+.chrome-accent__radius {
   position: absolute;
-  inset-block: 0;
-  right: 0;
-  width: 1px;
-  background: var(--ui-primary);
+  top: 0;
+  left: 0;
+  height: 0;
+  width: var(--nexow-chrome-radius);
+  visibility: hidden;
   pointer-events: none;
+}
+
+/* The chrome rounds on the theme radius, a touch open so the dodges read as
+   curves rather than mitres at the tighter radius settings. */
+:root {
+  --nexow-chrome-radius: calc(var(--ui-radius) * 2);
+}
+
+.chrome-accent {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow: visible; /* let the comet's glow bleed past the bar */
+  pointer-events: none;
+}
+
+.chrome-accent__rule {
+  fill: none;
+  stroke: var(--ui-primary);
+  stroke-width: 1;
+}
+
+.chrome-accent__beam {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: var(--beam-head) var(--beam-gap);
+  animation: chrome-beam var(--beam-cycle) linear infinite;
+}
+
+/* The bright head. */
+.chrome-accent__beam--core {
+  --beam-shift: 0px;
+  stroke: color-mix(in oklch, var(--ui-primary) 30%, white);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 4px var(--ui-primary));
+}
+
+/* The glow trailing it — same dash, started a tail's length earlier, so it lags
+   behind the head instead of running ahead of it. */
+.chrome-accent__beam--tail {
+  --beam-shift: var(--beam-tail);
+  stroke: var(--ui-primary);
+  stroke-width: 2.5;
+  stroke-dasharray: calc(var(--beam-head) + var(--beam-tail)) var(--beam-gap);
+  opacity: 0.3;
+  filter: blur(2px);
+}
+
+@keyframes chrome-beam {
+  from { stroke-dashoffset: calc(var(--beam-from) + var(--beam-shift)); }
+  to { stroke-dashoffset: calc(var(--beam-to) + var(--beam-shift)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chrome-accent__beam {
+    display: none;
+  }
 }
 
 .chrome-tab-screen {
   position: relative;
-  z-index: 1;
   display: flex;
   height: 1.75rem;
   align-items: center;
-  margin-bottom: -1px;
-  border: 1px solid transparent;
-  border-radius: 0.375rem 0.375rem 0 0;
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
   transition:
     color 150ms ease,
     background-color 150ms ease,
     opacity 200ms ease,
-    transform 200ms ease,
     width 200ms ease;
 }
 
@@ -244,46 +297,20 @@ body {
   background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
 }
 
+/* Open along the bottom, into the screen below. */
 .chrome-tab-screen--active {
-  z-index: 10;
   background: var(--ui-bg);
-  border-color: var(--ui-primary);
-  border-bottom-color: var(--ui-bg);
   color: var(--ui-text-highlighted);
-}
-
-.chrome-tab-screen--active::before,
-.chrome-tab-screen--active::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  width: 0.5rem;
-  height: 0.5rem;
-  pointer-events: none;
-}
-
-.chrome-tab-screen--active::before {
-  left: -0.5rem;
-  border-bottom-right-radius: 0.5rem;
-  box-shadow: 0.125rem 0.125rem 0 var(--ui-bg);
-}
-
-.chrome-tab-screen--active::after {
-  right: -0.5rem;
-  border-bottom-left-radius: 0.5rem;
-  box-shadow: -0.125rem 0.125rem 0 var(--ui-bg);
 }
 
 .chrome-tab-rail {
   position: relative;
-  z-index: 1;
   display: flex;
   height: 2rem;
   width: 100%;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 0.375rem 0 0 0.375rem;
+  border-radius: var(--nexow-chrome-radius) 0 0 var(--nexow-chrome-radius);
   transition:
     color 150ms ease,
     background-color 150ms ease;
@@ -293,33 +320,8 @@ body {
   background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
 }
 
+/* Open along the right, into the workspace it selects. */
 .chrome-tab-rail--active {
-  z-index: 10;
-  margin-right: -1px;
   background: var(--ui-bg);
-  border-color: var(--ui-primary);
-  border-right-color: var(--ui-bg);
   color: var(--ui-text-highlighted);
-}
-
-.chrome-tab-rail--active::before,
-.chrome-tab-rail--active::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  width: 0.5rem;
-  height: 0.5rem;
-  pointer-events: none;
-}
-
-.chrome-tab-rail--active::before {
-  top: -0.5rem;
-  border-bottom-right-radius: 0.5rem;
-  box-shadow: 0.125rem 0.125rem 0 var(--ui-bg);
-}
-
-.chrome-tab-rail--active::after {
-  bottom: -0.5rem;
-  border-top-right-radius: 0.5rem;
-  box-shadow: 0.125rem -0.125rem 0 var(--ui-bg);
 }

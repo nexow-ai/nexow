@@ -43,6 +43,15 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 const { autoHide, toggleAutoHide } = useHeaderChrome()
 const { railOpen, railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
+
+// Where the header's half of the accent rule begins. Docked, it starts a pixel
+// inside the rail's edge so its stroke and the rail's overlap at the corner rather
+// than leaving a hole there; undocked, the rail is an overlay that never meets the
+// header, so the rule just spans the bar.
+const { railWidth } = useChromeAccent()
+const accentStart = computed(() =>
+  railDocked.value && railWidth.value > 0 ? railWidth.value - 1 : 0
+)
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
 
@@ -139,13 +148,21 @@ function confirmClear() {
     class="chrome-header absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
-      compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5',
-      railDocked ? 'chrome-header--rail-docked' : ''
+      compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5'
     ]"
     @contextmenu.prevent.stop="onHeaderContextMenu"
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
   >
+    <!-- The accent rule: along the header's bottom, breaking to surround the active
+         screen tab. It starts on the docked rail's edge so the two halves meet at
+         the corner and read as one line; undocked, it spans the full width. -->
+    <UiChromeAccentLine
+      half="header"
+      tab-selector=".chrome-tab-screen--active"
+      :start="accentStart"
+    />
+
     <!-- 1. Brand — full wordmark / square icon / hidden. `brandMode` follows the
          Appearance pref but downgrades full→icon while the header is compact. -->
     <template v-if="brandMode !== 'none'">
@@ -166,12 +183,16 @@ function confirmClear() {
     </template>
 
     <!-- 2. Screen tabs + toolbar — the toolbar slides left into tab slack when there
-         is room; panel toggles stay pinned at the trailing edge. -->
-    <div class="flex min-w-0 flex-1 items-stretch">
+         is room; panel toggles stay pinned at the trailing edge.
+         `self-stretch` runs the tab row the full height of the bar, so the active
+         tab's foot lands on the accent rule and the rule can break around it rather
+         than box it. The toolbar keeps its own height, centred, so it doesn't grow
+         with the row. -->
+    <div class="flex min-w-0 flex-1 items-stretch self-stretch">
       <HeaderScreenTabs />
 
       <div
-        class="flex h-full shrink-0 touch-none select-none items-stretch transition-[margin-left] duration-200 ease-out"
+        class="flex h-7 shrink-0 touch-none select-none items-stretch self-center transition-[margin-left] duration-200 ease-out"
         :class="canMoveToolbar ? (draggingToolbar ? 'cursor-grabbing' : 'cursor-grab') : ''"
         :style="toolbarSlotStyle"
         @pointerdown="onToolbarSlotPointerDown"

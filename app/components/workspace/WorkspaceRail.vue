@@ -365,9 +365,16 @@ const railVisible = computed(
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
   >
+    <!-- The accent rule: up the rail's right edge, breaking to surround the active
+         square. It carries the comet only while docked — undocked, the rail is an
+         overlay that doesn't meet the header, so the header sweeps alone. -->
+    <UiChromeAccentLine half="rail" tab-selector=".chrome-tab-rail--active" :beam="docked" />
+
     <div class="flex h-full w-9 flex-col">
-      <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit). -->
-      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden px-1 py-1.5">
+      <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit).
+           No right padding: the squares run flush to the rail's edge, which is what
+           lets the accent rule break around the active one instead of boxing it. -->
+      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden py-1.5 pl-1">
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
@@ -434,7 +441,7 @@ const railVisible = computed(
         <button
           ref="addBtnEl"
           type="button"
-          class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
           :aria-label="$t('workspaces.add')"
           @click="onAdd"
         >
@@ -444,7 +451,7 @@ const railVisible = computed(
       </div>
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
-      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 px-1 pb-1.5">
+      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5 pl-1">
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
           v-model:open="overflowOpen"
@@ -456,7 +463,7 @@ const railVisible = computed(
           >
             <button
               type="button"
-              class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-md border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
+              class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
               :class="overflowOpen ? 'bg-elevated text-highlighted' : ''"
               :aria-label="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
             >
