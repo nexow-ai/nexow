@@ -214,12 +214,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- `items-end` + `self-stretch` stand the toggles on the header's accent rule, so
-       an open one can be a tab the rule breaks around — the same treatment the screen
-       tabs get, and the reason the open state needs no ring of its own. -->
+  <!-- `items-center` keeps panel toggles vertically centred in the header, like the toolbar. -->
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-end self-stretch transition-[width,opacity,padding] duration-200 ease-out"
+    class="flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out"
     :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
