@@ -188,7 +188,7 @@ async function loadDiscover() {
       <!-- Theme view. -->
       <template v-else-if="activeTheme">
         <!-- Tabs: My Themes / Discover -->
-        <div class="shrink-0 border-b border-default px-2 py-1.5">
+        <div class="chrome-panel-subheader px-2">
           <UiSegmentedControl
             :model-value="tab"
             :items="tabItems"
@@ -199,7 +199,7 @@ async function loadDiscover() {
         <!-- My Themes tab -->
         <div v-if="tab === 'my'" class="min-h-0 flex-1 overflow-y-auto">
           <!-- Theme list with chips -->
-          <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2 py-1.5">
+          <div class="chrome-panel-subheader gap-1.5 px-2">
             <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
               <button
                 v-for="t in themes"

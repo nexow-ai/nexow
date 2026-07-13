@@ -222,6 +222,16 @@ html.dark .shiki span,
   border-bottom-width: 0;
 }
 
+/* Tab / segmented-control row below the panel title bar — matches header height. */
+.chrome-panel-subheader {
+  display: flex;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--ui-border);
+}
+
 .chrome-rail {
   border-right-width: 0;
 }

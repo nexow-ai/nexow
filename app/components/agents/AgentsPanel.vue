@@ -199,7 +199,7 @@ const demoAgent = (() => {
       <!-- Agent view. -->
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
-        <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2 py-1.5">
+        <div class="chrome-panel-subheader gap-1.5 px-2">
           <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <button
               v-for="a in agents"
@@ -227,7 +227,7 @@ const demoAgent = (() => {
         </div>
 
         <!-- Build ↔ Test -->
-        <div class="shrink-0 border-b border-default px-2 py-1.5">
+        <div class="chrome-panel-subheader px-2">
           <UiSegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as AgentTab" />
         </div>
 

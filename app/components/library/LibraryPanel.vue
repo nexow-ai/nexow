@@ -61,7 +61,7 @@ watch(libraryOpen, (v) => {
       </header>
 
       <!-- Tabs -->
-      <div class="shrink-0 border-b border-default px-3 py-1.5">
+      <div class="chrome-panel-subheader px-3">
         <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
       </div>
 
