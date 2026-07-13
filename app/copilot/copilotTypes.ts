@@ -83,6 +83,12 @@ export interface CopilotMessage {
   events?: CopilotEvent[]
   status?: CopilotStepStatus
   createdAt?: number
+  /** Tokens this assistant turn spent, across every round of its tool loop. Absent
+   *  on turns that predate usage accounting (and on turns that spent nothing). */
+  usage?: TokenUsage
+  /** Wall-clock the turn took, from send to settled (ms) — the whole loop, not one
+   *  round, so it's what the user actually waited. */
+  durationMs?: number
 }
 
 /** A persisted conversation (History tab). */
