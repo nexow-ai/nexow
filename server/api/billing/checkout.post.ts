@@ -7,6 +7,7 @@ import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe, priceIdFor } from '../../utils/billing/stripe'
+import { ensureCustomer } from '../../utils/billing/customer'
 import { isPaidPlan, type BillingInterval } from '~/billing/plans'
 
 interface CheckoutBody {
@@ -35,23 +36,7 @@ export default defineEventHandler(async (event) => {
   // Ensure a Stripe customer exists for this user and is stored on their account, so
   // every future webhook can map customer → user without relying on metadata.
   const db = serviceRoleClient()
-  const { data: acct } = await db
-    .from('credit_accounts')
-    .select('stripe_customer_id')
-    .eq('user_id', userId)
-    .maybeSingle()
-  let customer = acct?.stripe_customer_id ?? null
-  if (!customer) {
-    const created = await stripe.customers.create({
-      email: user.email ?? undefined,
-      metadata: { user_id: userId }
-    })
-    customer = created.id
-    await db
-      .from('credit_accounts')
-      .update({ stripe_customer_id: customer, updated_at: new Date().toISOString() })
-      .eq('user_id', userId)
-  }
+  const customer = await ensureCustomer(stripe, db, userId, user.email)
 
   const origin = getRequestURL(event).origin
   const session = await stripe.checkout.sessions.create({

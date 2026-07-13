@@ -6,6 +6,7 @@ import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe } from '../../utils/billing/stripe'
+import { resolveCustomer } from '../../utils/billing/customer'
 import { fulfillCreditPurchase, resolvePurchaseCredits } from '../../utils/billing/purchase'
 
 const SESSION_LIMIT = 12
@@ -16,19 +17,16 @@ export default defineEventHandler(async (event) => {
   const userId = authUserId(user)
 
   const db = serviceRoleClient()
-  const { data: acct } = await db
-    .from('credit_accounts')
-    .select('stripe_customer_id')
-    .eq('user_id', userId)
-    .maybeSingle()
+  const stripe = getStripe(event)
 
-  const customerId = acct?.stripe_customer_id
+  // A customer this Stripe account no longer knows (test-data reset, key swap) resolves
+  // to null — there is nothing to reconcile against, so report the balance and stop.
+  const customerId = await resolveCustomer(stripe, db, userId)
   if (!customerId) {
     const { balance, available } = await readBalance(db, userId)
     return { fulfilled: [] as { sessionId: string; granted: number }[], balance, available }
   }
 
-  const stripe = getStripe(event)
   const sessions = await stripe.checkout.sessions.list({ customer: customerId, limit: SESSION_LIMIT })
 
   const fulfilled: { sessionId: string; granted: number }[] = []

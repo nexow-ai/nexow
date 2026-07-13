@@ -8,6 +8,7 @@ import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe } from '../../utils/billing/stripe'
+import { ensureCustomer } from '../../utils/billing/customer'
 import { creditPack, packCredits, creditPackProductName } from '~/billing/plans'
 import { resolveMarginPct } from '~/billing/pricing'
 
@@ -28,23 +29,7 @@ export default defineEventHandler(async (event) => {
 
   // Reuse (or create) the user's Stripe customer, shared with subscription checkout.
   const db = serviceRoleClient()
-  const { data: acct } = await db
-    .from('credit_accounts')
-    .select('stripe_customer_id')
-    .eq('user_id', userId)
-    .maybeSingle()
-  let customer = acct?.stripe_customer_id ?? null
-  if (!customer) {
-    const created = await stripe.customers.create({
-      email: user.email ?? undefined,
-      metadata: { user_id: userId }
-    })
-    customer = created.id
-    await db
-      .from('credit_accounts')
-      .update({ stripe_customer_id: customer, updated_at: new Date().toISOString() })
-      .eq('user_id', userId)
-  }
+  const customer = await ensureCustomer(stripe, db, userId, user.email)
 
   // Derive the credit grant from the fixed price at the deployment's margin, and STAMP it
   // into the session metadata — fulfillment (webhook/fulfill/reconcile) grants exactly this
