@@ -190,14 +190,13 @@ describe('useAccounts switch session handling', () => {
     await putAccount({ userId: a, email: 'a@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 1 })
     await putAccount({ userId: b, email: 'b@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 2 })
 
-    // b's sealed refresh token has ALREADY been consumed → setSession reports reuse
-    // detection, exactly as Supabase does after a revoked session family.
+    // Burn b's refresh token directly on the client (as a background refresh elsewhere
+    // would), then leave the now-CONSUMED copy sealed — a stale sealed session. Replaying
+    // it makes setSession report reuse detection, exactly as Supabase does after it revokes
+    // a session family.
     const dead: SessionTokens = { access_token: `${b}|a|0`, refresh_token: `${b}|r|0`, expires_at: 1 }
+    await h.client.auth.setSession({ access_token: dead.access_token, refresh_token: dead.refresh_token })
     await seal(b, dead)
-    await useAccounts().switchTo(b) // consumes b|r|0 and rotates
-    h.reset()
-    useAccounts().busy.value = false
-    await seal(b, dead) // re-seal the now-CONSUMED token, simulating a stale sealed copy
 
     // a is live and active.
     h.setLive(a, { access_token: `${a}|a|1`, refresh_token: `${a}|r|1`, expires_at: 9_999_999_999 })

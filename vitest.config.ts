@@ -1,3 +1,5 @@
+import { dirname, join } from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { defineVitestConfig } from '@nuxt/test-utils/config'
 
@@ -17,13 +19,30 @@ process.env.NUXT_PUBLIC_SUPABASE_KEY ||= 'test-publishable-key'
 const app = fileURLToPath(new URL('./app', import.meta.url))
 const root = fileURLToPath(new URL('.', import.meta.url))
 
+// @vue/test-utils must load as ESM, through Vite, or NOTHING EVER RE-RENDERS.
+//
+// Its package exports list the `node` condition FIRST → in Node (Vitest) it resolves to
+// dist/vue-test-utils.cjs.js, whose `require('vue')` pulls the CJS Vue build. That is a
+// SECOND Vue instance beside the ESM `vue` that Vite hands the app and the test file.
+// The two reactivity systems never talk: a component's render effect subscribes in one
+// while `ref.value = x` notifies the other. Everything else still works — events fire,
+// state updates, $forceUpdate() repaints — so the DOM just silently freezes at its first
+// render, and every `expect(wrapper.text())` after a state change reads a stale DOM.
+// (It also produced the Nuxt UI "cannot read 'ce'" mount crashes.)
+//
+// Pointing the alias at the esm-bundler build makes VTU go through Vite, so its
+// `import 'vue'` dedupes onto the one shared instance. `dedupe` keeps it that way.
+const vtuDir = dirname(createRequire(import.meta.url).resolve('@vue/test-utils/package.json'))
+const vueTestUtils = join(vtuDir, 'dist/vue-test-utils.esm-bundler.mjs')
+
 // Default environment is `nuxt`, so component/composable tests get Nuxt
 // auto-imports (useState, ref, computed), the `~`/`#` aliases, and a DOM.
 // Pure-logic test files (geometry, contract, providers) opt out for speed with
 // a `// @vitest-environment node` docblock at the top of the file.
 export default defineVitestConfig({
   resolve: {
-    alias: { '~': app, '@': app, '~~': root, '@@': root }
+    alias: { '~': app, '@': app, '~~': root, '@@': root, '@vue/test-utils': vueTestUtils },
+    dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity', '@vue/shared']
   },
   test: {
     environment: 'nuxt',
@@ -40,6 +59,15 @@ export default defineVitestConfig({
     },
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.{test,spec}.ts'],
+    // …and it must be INLINED, not just aliased. Vitest externalizes node_modules by
+    // default, so an externalized VTU is loaded by Node, which resolves its `import 'vue'`
+    // through Node — a different instance from Vite's. Inlining routes VTU (and the Nuxt
+    // wrapper that re-exports it) through Vite, so every `vue` import dedupes onto one.
+    server: {
+      deps: {
+        inline: ['@vue/test-utils', '@nuxt/test-utils']
+      }
+    },
     // The first Nuxt-environment mount pays a one-time Vite compile cost; give
     // mounts generous headroom so cold starts don't flake.
     testTimeout: 30_000,

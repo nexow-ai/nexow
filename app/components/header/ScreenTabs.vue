@@ -338,19 +338,15 @@ onBeforeUnmount(() => {
     />
 
     <UTooltip :text="$t('screens.addScreen')" :kbds="kbdsFor('add-screen')">
-      <!-- The row is now full-bar height (so the tabs' feet reach the accent rule);
-           the + rides with the tab band rather than sitting down on the rule. -->
-      <UButton
-        icon="i-lucide-plus"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        square
-        class="mb-1 shrink-0"
+      <button
+        type="button"
+        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-t-[var(--nexow-chrome-radius)] border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
         data-toolbar-content-end
         :aria-label="$t('screens.addScreen')"
         @click="addDashboard()"
-      />
+      >
+        <UIcon name="i-lucide-plus" class="size-4" />
+      </button>
     </UTooltip>
 
     <!-- Hidden mirror: every tab at natural width, measured to feed the fit. -->
