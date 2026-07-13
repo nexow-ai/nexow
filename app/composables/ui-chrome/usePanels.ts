@@ -17,8 +17,8 @@ export interface PanelActionDef {
   icon: string
 }
 
-// Order here is the order the buttons appear in the strip AND in the show/hide
-// menu, so the menu always reads top-to-bottom like the strip.
+// Order here is the order the buttons appear in the strip, the show/hide menu, and
+// the side-panel stack (left → right when several are open).
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
   { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
@@ -53,6 +53,19 @@ export const PANEL_GROUP_DIVIDERS: PanelDividerVariant[] = ['smart', 'small']
 
 export function panelGroupIndex(id: string): number {
   return PANEL_GROUPS.findIndex(g => g.includes(id))
+}
+
+/** Panel id → side-panel root component tag (Nuxt auto-import). */
+export const PANEL_STACK: Record<string, string> = {
+  account: 'AccountPanel',
+  community: 'CommunityPanel',
+  copilot: 'CopilotPanel',
+  library: 'LibraryPanel',
+  bots: 'BotsPanel',
+  agents: 'AgentsPanel',
+  connectors: 'ConnectionsPanel',
+  themes: 'ThemesPanel',
+  settings: 'SettingsPanel'
 }
 
 const STORAGE_KEY = 'nexow-panels-hidden'
