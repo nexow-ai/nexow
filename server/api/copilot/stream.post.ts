@@ -23,7 +23,7 @@ import {
   isAdaptiveCopilotModel,
   isCopilotModel
 } from '../../../app/copilot/copilotContract'
-import { addUsage, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
+import { addUsage, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { upstreamAiError } from '../../utils/aiProviderError'
