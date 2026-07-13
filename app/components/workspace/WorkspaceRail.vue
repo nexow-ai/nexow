@@ -365,16 +365,13 @@ const railVisible = computed(
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
   >
-    <!-- The accent rule: up the rail's right edge, breaking to surround the active
-         square. It carries the comet only while docked — undocked, the rail is an
-         overlay that doesn't meet the header, so the header sweeps alone. -->
-    <UiChromeAccentLine half="rail" tab-selector=".chrome-tab-rail--active" :beam="docked" />
-
     <div class="flex h-full w-9 flex-col">
       <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit).
-           No right padding: the squares run flush to the rail's edge, which is what
-           lets the accent rule break around the active one instead of boxing it. -->
-      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden py-1.5 pl-1">
+           No right padding, no top padding: the squares run flush to the rail's edge
+           so the accent rule can break around the active one instead of boxing it,
+           and the first square meets the header, so the rule flows straight out of
+           its top edge with no stub of line to wiggle around (see UiChromeAccent). -->
+      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5 pl-1">
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"

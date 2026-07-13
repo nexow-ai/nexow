@@ -1,159 +1,182 @@
-// The app chrome's accent rule — one continuous line, drawn as an SVG stroke.
+// The app chrome's accent rule — one continuous line, stroked as a single SVG path.
 //
 // It starts at the bottom of the rail's right edge, climbs, breaks to dodge around
-// the active workspace square, carries on up to the header, turns at the corner
-// into the header's bottom rule, dodges around the active screen tab and runs out
-// to the header's trailing edge. The tabs themselves draw no border: the rule is
-// what surrounds them, so an active tab reads as a notch cut into the line rather
-// than a box parked next to it.
+// the active workspace square, carries on to the header, turns along the header's
+// bottom, dodges up over the active screen tab and runs out to the trailing edge.
+// The tabs draw no border of their own: the rule *is* their border on the sides that
+// face the chrome, and the side facing the canvas is left open, so an active tab
+// reads as a notch cut into the line rather than a box parked beside it.
 //
-// Why a stroke and not borders: the dodges need real arcs (in + out of the line on
-// the theme radius), which borders can only fake with box-shadow fillets that seam
-// at the joins. A stroke also gives us a single path for the comet to travel.
+// One path, one coordinate space, one overlay above the whole chrome — not a piece
+// inside each bar. Two reasons. The bars stack (the header paints over the rail), so
+// a rail-owned stroke could never reach the header's row — which it must, because a
+// workspace square flush against the top of the rail has the header's rule for a top
+// edge. And one path means one comet: the light crosses the corner because it never
+// left the path, rather than being handed between two animations kept in step.
 //
-// The line is split across the two bars — the rail owns the vertical half, the
-// header the horizontal half — so each half lives inside its own bar and auto-hide
-// slides it away with the bar it belongs to. This module is what keeps the halves
-// reading as one line: they share the comet clock below, so the light crosses the
-// corner at constant speed with no seam.
+// The overlay reads live rects, so a bar sliding away under auto-hide takes its part
+// of the line with it for free (getBoundingClientRect sees the transform).
 
-export interface AccentBar { w: number, h: number }
-/** The active workspace square, relative to the rail's box. */
-export interface RailTab { top: number, bottom: number, left: number }
-/** The active screen tab, relative to the header's box. */
-export interface HeaderTab { left: number, right: number, top: number }
+export interface Pt { x: number, y: number }
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(v, hi))
+export interface ChromeGeo {
+  /** The overlay's own box — the app column. */
+  width: number
+  height: number
+  /** Bottom edge of the header, or null when there is no header to rule off. */
+  headerBottom: number | null
+  /** The rail's box; null when it is closed. */
+  rail: { right: number, top: number, bottom: number } | null
+  /** Docked = the rail is in flow and its edge meets the header at the corner. */
+  railDocked: boolean
+  /** The active workspace square. */
+  square: { top: number, bottom: number, left: number } | null
+  /** The active screen tab. */
+  tab: { left: number, right: number, top: number } | null
+  radius: number
+}
+
+const EPS = 0.01
+
+function fmt(p: Pt): string {
+  return `${Math.round(p.x * 100) / 100},${Math.round(p.y * 100) / 100}`
 }
 
 /**
- * The rail's half: a vertical line on the rail's last pixel, drawn bottom → top so
- * the comet climbs. Where the active square meets that edge the line breaks and
- * dodges left around it — in along the square's bottom, around its two outer
- * corners, back out along its top — leaving the square open to the canvas.
+ * Stroke a polyline with every corner rounded to `radius`.
+ *
+ * Doing the geometry this way — a list of corners, rounded generically — is what
+ * keeps the flush cases honest. When a tab's edge lands *on* the rule's axis, the
+ * corner it would have turned becomes collinear with its neighbours and drops out on
+ * its own, leaving one straight run: the rail's line flowing into the first tab's
+ * edge with nothing to wiggle around. No special-casing, no snapping at draw time.
  */
-export function railAccentPath(bar: AccentBar, tab: RailTab | null, radius: number): string {
-  const x = bar.w - 0.5 // stroke centre, so a 1px stroke lands on the last pixel
-  if (!tab || tab.bottom <= tab.top || tab.left >= x) return `M${x},${bar.h}L${x},0`
+export function roundedPolyline(points: Pt[], radius: number): string {
+  const p: Pt[] = []
+  for (const q of points) {
+    const last = p[p.length - 1]
+    if (!last || Math.abs(last.x - q.x) > EPS || Math.abs(last.y - q.y) > EPS) p.push(q)
+  }
+  if (p.length < 2) return ''
 
-  const half = (tab.bottom - tab.top) / 2
-  // `f` rounds the two corners where the dodge rejoins the line (concave); `r` the
-  // square's own outer corners (convex). Both are clamped so a short rail or a tab
-  // flush against an end can't make the arcs overrun each other.
-  const f = clamp(radius, 0, Math.min(half, tab.top, bar.h - tab.bottom))
-  const r = clamp(radius, 0, Math.min(half, (x - tab.left) / 2))
-  const l = tab.left
+  const out = [`M${fmt(p[0]!)}`]
 
-  return [
-    `M${x},${bar.h}`, // bottom of the rail
-    `L${x},${tab.bottom + f}`, // climb to the square
-    `A${f},${f} 0 0 0 ${x - f},${tab.bottom}`, // break inwards off the line
-    `L${l + r},${tab.bottom}`, // in along the square's bottom
-    `A${r},${r} 0 0 1 ${l},${tab.bottom - r}`,
-    `L${l},${tab.top + r}`, // up its outer edge
-    `A${r},${r} 0 0 1 ${l + r},${tab.top}`,
-    `L${x - f},${tab.top}`, // back out along its top
-    `A${f},${f} 0 0 0 ${x},${tab.top - f}`, // rejoin the line
-    `L${x},0` // on up to the header's corner
-  ].join('')
+  for (let i = 1; i < p.length - 1; i++) {
+    const a = p[i - 1]!
+    const b = p[i]!
+    const c = p[i + 1]!
+    const d1 = { x: b.x - a.x, y: b.y - a.y }
+    const d2 = { x: c.x - b.x, y: c.y - b.y }
+    const l1 = Math.hypot(d1.x, d1.y)
+    const l2 = Math.hypot(d2.x, d2.y)
+    if (l1 < EPS || l2 < EPS) continue
+
+    const u1 = { x: d1.x / l1, y: d1.y / l1 }
+    const u2 = { x: d2.x / l2, y: d2.y / l2 }
+    // y grows downward, so a positive cross product is a clockwise turn on screen —
+    // which is SVG's positive sweep.
+    const cross = u1.x * u2.y - u1.y * u2.x
+    if (Math.abs(cross) < EPS) continue // straight through: no corner here
+
+    // Half the neighbouring runs, so two tight corners can never overrun each other.
+    const r = Math.min(radius, l1 / 2, l2 / 2)
+    if (r < EPS) { out.push(`L${fmt(b)}`); continue }
+
+    out.push(`L${fmt({ x: b.x - u1.x * r, y: b.y - u1.y * r })}`)
+    out.push(`A${r},${r} 0 0 ${cross > 0 ? 1 : 0} ${fmt({ x: b.x + u2.x * r, y: b.y + u2.y * r })}`)
+  }
+
+  out.push(`L${fmt(p[p.length - 1]!)}`)
+  return out.join('')
 }
 
 /**
- * The header's half: a horizontal line on the header's last pixel, drawn left →
- * right so the comet carries on the way the rail's half left it. It starts at
- * `startX` — the docked rail's edge, so the two halves meet at the corner — and
- * dodges up and over the active screen tab, leaving it open to the canvas below.
+ * The corners the rule turns, in the order the comet travels them: bottom of the
+ * rail, up and around the active square, through the corner, along the header and
+ * over the active screen tab, out to the trailing edge.
+ *
+ * The rule's axes sit half a pixel inside each bar, so a 1px stroke lands crisply on
+ * the bar's last row of pixels. Tab edges that are flush against a bar's edge are
+ * pulled onto that axis (they are a *hair* off it — the tab's box starts where the
+ * bar's last pixel ends), which is what makes them collinear with the rule instead of
+ * half a pixel adrift.
  */
-export function headerAccentPath(
-  bar: AccentBar,
-  tab: HeaderTab | null,
-  radius: number,
-  startX: number
-): string {
-  const y = bar.h - 0.5
-  if (!tab || tab.right <= tab.left || tab.top >= y) return `M${startX},${y}L${bar.w},${y}`
+export function chromeAccentPath(geo: ChromeGeo): string {
+  const { rail, railDocked, headerBottom, square, tab, radius, width, height } = geo
 
-  const half = (tab.right - tab.left) / 2
-  const f = clamp(radius, 0, Math.min(half, tab.left - startX, bar.w - tab.right))
-  const r = clamp(radius, 0, Math.min(half, (y - tab.top) / 2))
+  const ax = rail ? rail.right - 0.5 : null // the rail's rule: a vertical axis
+  const ay = headerBottom != null ? headerBottom - 0.5 : null // the header's: horizontal
 
-  return [
-    `M${startX},${y}`, // the rail's corner (or the header's left edge when undocked)
-    `L${tab.left - f},${y}`, // run along to the tab
-    `A${f},${f} 0 0 0 ${tab.left},${y - f}`, // break upwards off the line
-    `L${tab.left},${tab.top + r}`, // up its leading edge
-    `A${r},${r} 0 0 1 ${tab.left + r},${tab.top}`,
-    `L${tab.right - r},${tab.top}`, // over its top
-    `A${r},${r} 0 0 1 ${tab.right},${tab.top + r}`,
-    `L${tab.right},${y - f}`, // down its trailing edge
-    `A${f},${f} 0 0 0 ${tab.right + f},${y}`, // rejoin the line
-    `L${bar.w},${y}` // out to the header's trailing edge
-  ].join('')
+  const railPts: Pt[] = []
+  if (rail && ax != null) {
+    railPts.push({ x: ax, y: rail.bottom })
+    if (square) {
+      // Flush against the top of the rail = its top edge IS the header's rule.
+      const top = ay != null && Math.abs(square.top - rail.top) <= 1 ? ay : square.top
+      railPts.push({ x: ax, y: square.bottom })
+      railPts.push({ x: square.left, y: square.bottom })
+      railPts.push({ x: square.left, y: top })
+      railPts.push({ x: ax, y: top })
+    }
+    railPts.push({ x: ax, y: ay != null && railDocked ? ay : rail.top })
+  }
+
+  const headPts: Pt[] = []
+  if (ay != null) {
+    // Docked, the header's rule picks up exactly where the rail's leaves off, and the
+    // two are one run. Undocked, the rail floats over the canvas and never meets the
+    // header, so the rule just spans the bar.
+    headPts.push({ x: railDocked && ax != null ? ax : 0, y: ay })
+    if (tab) {
+      // Flush against the rail's edge = the tab's leading edge IS the rail's rule, so
+      // the line climbs straight out of the rail into the tab with no corner at all.
+      const left = ax != null && Math.abs(tab.left - (ax + 0.5)) <= 1 ? ax : tab.left
+      headPts.push({ x: left, y: ay })
+      headPts.push({ x: left, y: tab.top })
+      headPts.push({ x: tab.right, y: tab.top })
+      headPts.push({ x: tab.right, y: ay })
+    }
+    headPts.push({ x: width, y: ay })
+  }
+
+  // Docked, it is all one stroke; otherwise the two rules are separate subpaths (the
+  // dash pattern still runs through both, so the comet sweeps the rail and then the
+  // header just the same).
+  if (railDocked && railPts.length && headPts.length) {
+    return roundedPolyline([...railPts, ...headPts.slice(1)], radius)
+  }
+  return [roundedPolyline(railPts, radius), roundedPolyline(headPts, radius)]
+    .filter(Boolean)
+    .join(' ')
 }
 
 // ---- The comet ------------------------------------------------------------
-// A light sweeps the whole line, bottom-left to top-right, then the line rests
-// dark before the next pass.
+// A light sweeps the line bottom-left to top-right, then it rests dark.
 //
-// Both halves animate `stroke-dashoffset` linearly with the SAME duration, from a
-// shared clock, so they can never drift apart. Think of one virtual head sweeping a
-// distance `sweep` per cycle: the rail draws it at path position `s`, the header at
-// `s - railLength`. While `s` is off the end of a given half, that half's dash sits
-// past its path and nothing shows — which is what makes the light hand over cleanly
-// at the corner, and what produces the dark rest at the end of each cycle.
+// One path, so this is just a dash walked along it: `stroke-dashoffset` runs from 0
+// to -sweep, putting the dash's head at path position `s`. `sweep` overshoots the
+// path's length — the overshoot is the head running off the end, which is the rest
+// between passes. The gap outruns a whole cycle, so only ever one comet is on the
+// line.
 
 const HEAD_PX = 14 // the bright leading dash
 const TAIL_PX = 78 // the glow trailing behind it
 const SPEED_PX_S = 320
-const REST_MS = 2600 // dark between sweeps
+const REST_MS = 2600
 
-export function useChromeAccent() {
-  const railLength = useState('nexow-chrome-accent-rail', () => 0)
-  const headerLength = useState('nexow-chrome-accent-header', () => 0)
-  // Measured by the rail, read by the header: where the header's line has to start
-  // for the two halves to meet at the corner.
-  const railWidth = useState('nexow-chrome-accent-rail-width', () => 0)
+export function useChromeAccentBeam(length: Ref<number>) {
+  const sweep = computed(() => length.value + (SPEED_PX_S * REST_MS) / 1000)
+  const cycleMs = computed(() => (length.value / SPEED_PX_S) * 1000 + REST_MS)
+  const enabled = computed(() => length.value > 0)
 
-  const total = computed(() => railLength.value + headerLength.value)
-  const travelMs = computed(() => (total.value / SPEED_PX_S) * 1000)
-  const cycleMs = computed(() => travelMs.value + REST_MS)
-  /** Distance the virtual head covers in one cycle; the overshoot is the rest. */
-  const sweep = computed(() => total.value + (SPEED_PX_S * REST_MS) / 1000)
+  const vars = computed(() => ({
+    '--beam-from': '0px',
+    '--beam-to': `${-sweep.value}px`,
+    '--beam-head': `${HEAD_PX}px`,
+    '--beam-tail': `${TAIL_PX}px`,
+    '--beam-gap': `${sweep.value + HEAD_PX + TAIL_PX}px`,
+    '--beam-cycle': `${cycleMs.value}ms`
+  }))
 
-  const enabled = computed(() => total.value > 0)
-
-  /** The dash gap outruns a whole cycle, so only ever one comet is on the line. */
-  const gap = computed(() => sweep.value + HEAD_PX + TAIL_PX)
-
-  function vars(from: number, to: number): Record<string, string> {
-    return {
-      '--beam-from': `${from}px`,
-      '--beam-to': `${to}px`,
-      '--beam-head': `${HEAD_PX}px`,
-      '--beam-tail': `${TAIL_PX}px`,
-      '--beam-gap': `${gap.value}px`,
-      '--beam-cycle': `${cycleMs.value}ms`
-    }
-  }
-
-  // dashoffset = -(position of the head on this half's path).
-  const railBeam = computed(() => vars(0, -sweep.value))
-  const headerBeam = computed(() => vars(railLength.value, railLength.value - sweep.value))
-
-  // Both halves key their comet on this. It flips only when the rail appears or
-  // disappears — the one event that would otherwise restart one half's animation
-  // without the other, putting the two out of phase. Flipping it remounts both in
-  // the same patch, so they restart together.
-  const beamKey = computed(() => (railLength.value > 0 ? 'railed' : 'bare'))
-
-  return {
-    railLength,
-    headerLength,
-    railWidth,
-    enabled,
-    railBeam,
-    headerBeam,
-    beamKey
-  }
+  return { enabled, vars }
 }

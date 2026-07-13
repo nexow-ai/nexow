@@ -74,6 +74,12 @@ watch(overlayActive, (on) => {
           </div>
         </main>
       </div>
+
+      <!-- The chrome's accent rule, stroked over the whole column: up the rail's
+           edge, around the active workspace square, along the header's bottom and
+           around the active screen tab. One overlay because it is one line — the
+           bars stack, so neither could draw the other's half. -->
+      <UiChromeAccent />
     </div>
 
     <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->

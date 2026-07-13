@@ -193,16 +193,17 @@ body {
  * One line runs the whole chrome: up the rail's right edge, breaking to dodge
  * around the active workspace square, on to the corner, then along the header's
  * bottom, dodging up over the active screen tab, out to the header's trailing
- * edge. It is stroked as SVG (UiChromeAccentLine) rather than assembled from
- * borders, so the dodges are real arcs on the theme radius and one comet can
- * travel the whole thing. See composables/ui-chrome/useChromeAccent.
+ * edge. It is stroked as a single SVG path over the app column (UiChromeAccent)
+ * rather than assembled from borders, so the dodges are real arcs on the theme
+ * radius and one comet can travel the whole thing. See
+ * composables/ui-chrome/useChromeAccent.
  *
  * The bars only supply what the line cuts through. An active tab draws no border
- * of its own — the rule *is* its border on the three sides that face the chrome,
- * and its fourth side is left open, filled with the canvas colour so it reads as
- * part of the screen it selects. That only works if the tab reaches the bar's
- * trailing edge, which is why the rail's list has no right padding and the
- * header's tab row stretches full-height. */
+ * of its own — the rule *is* its border on the sides that face the chrome, and the
+ * side facing the canvas is left open, filled with the canvas colour so the tab
+ * reads as part of the screen it selects. That only works if the tab reaches the
+ * bar's edge, which is why the rail's list has no right padding and the header's
+ * tab row stretches full-height. */
 
 .chrome-header {
   border-bottom-width: 0;
@@ -210,6 +211,12 @@ body {
 
 .chrome-rail {
   border-right-width: 0;
+}
+
+/* The chrome rounds on the theme radius, a touch open so the dodges read as
+   curves rather than mitres at the tighter radius settings. */
+:root {
+  --nexow-chrome-radius: calc(var(--ui-radius) * 2);
 }
 
 /* Resolves --nexow-chrome-radius to px for the SVG arcs; never painted. */
@@ -220,21 +227,21 @@ body {
   height: 0;
   width: var(--nexow-chrome-radius);
   visibility: hidden;
-  pointer-events: none;
 }
 
-/* The chrome rounds on the theme radius, a touch open so the dodges read as
-   curves rather than mitres at the tighter radius settings. */
-:root {
-  --nexow-chrome-radius: calc(var(--ui-radius) * 2);
-}
-
+/* Covers the whole app column and sits above both bars (the header is z-50), since
+   the line crosses from one into the other. */
 .chrome-accent {
   position: absolute;
   inset: 0;
-  z-index: 20;
-  overflow: visible; /* let the comet's glow bleed past the bar */
+  z-index: 60;
   pointer-events: none;
+}
+
+.chrome-accent__svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible; /* let the comet's glow bleed past the line */
 }
 
 .chrome-accent__rule {
