@@ -17,6 +17,8 @@ const { openSettings } = useSettings()
 
 const input = ref('')
 const scroller = ref<HTMLElement | null>(null)
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 
 const agentChatPlaceholders = computed(() => [
   'Analyze the current market trends',
@@ -47,14 +49,6 @@ async function submit() {
   if (!text.trim() || streaming.value) return
   input.value = ''
   await run.send(props.agent, text)
-}
-
-function onKeydown(e: KeyboardEvent) {
-  // Enter sends; Shift/Ctrl+Enter inserts a newline.
-  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-    e.preventDefault()
-    void submit()
-  }
 }
 
 const examples = computed(() => [
@@ -165,10 +159,11 @@ const examples = computed(() => [
     <!-- Composer. -->
     <div class="shrink-0 border-t border-default p-2 flex flex-col gap-1.5">
       <CommonPlaceholdersAndVanishInput
+        ref="composer"
         v-model="input"
         :placeholders="agentChatPlaceholders"
         :disabled="streaming"
-        @vanish="(text: string) => submit()"
+        @vanish="submit"
       />
       <div class="flex items-end gap-1.5 justify-end">
         <UButton
@@ -189,7 +184,7 @@ const examples = computed(() => [
           square
           :disabled="!input.trim()"
           :aria-label="$t('agents.run.send')"
-          @click="submit"
+          @click="composer?.vanishAndSubmit()"
         />
       </div>
     </div>

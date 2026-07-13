@@ -32,6 +32,8 @@ const { prefs, toggle } = useWidgetChatPrefs(() => props.widgetId)
 const view = useWidgetView()
 
 const draft = ref('')
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const naming = ref(false)
 const busy = computed(() => sending.value || naming.value)
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
@@ -357,9 +359,11 @@ onBeforeUnmount(stopComposerResize)
         :style="{ height: `${composerHeight}px` }"
       >
         <CommonPlaceholdersAndVanishInput
+          ref="composer"
           v-model="draft"
           :placeholders="widgetChatPlaceholders"
           :disabled="disabled || busy"
+          multiline
           @vanish="(text: string) => onSend(text)"
         />
         <div class="flex shrink-0 items-center justify-between gap-2">
@@ -387,7 +391,7 @@ onBeforeUnmount(stopComposerResize)
             :loading="naming"
             :disabled="!draft.trim() || disabled"
             :aria-label="$t('widget.chat.send')"
-            @click="onSend()"
+            @click="composer?.vanishAndSubmit()"
           >
             <UIcon name="i-lucide-arrow-up" class="size-3.5" />
             <span class="flex items-center gap-0.5">

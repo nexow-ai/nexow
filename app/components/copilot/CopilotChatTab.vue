@@ -25,10 +25,21 @@ const copilotPlaceholders = computed(() => [
   'Explain this market pattern'
 ])
 
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
+
 function onSubmit() {
   const text = input.value
   input.value = ''
   void copilot.send(text)
+}
+
+// The send button goes through the composer so a click dissolves the text the same way
+// Ctrl+Enter does. With no text (attachments only) there is nothing to dissolve.
+function onSubmitClick() {
+  if (status.value !== 'ready') return
+  if (input.value.trim()) composer.value?.vanishAndSubmit()
+  else if (pending.value.length) onSubmit()
 }
 
 const models = computed(() => COPILOT_MODELS.map((m) => ({ label: m.label, value: m.id })))
@@ -294,6 +305,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
         <div class="min-h-0 flex-1 flex flex-col gap-1.5 overflow-hidden">
           <CommonPlaceholdersAndVanishInput
+            ref="composer"
             v-model="input"
             :placeholders="copilotPlaceholders"
             multiline
@@ -327,6 +339,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
               color="neutral"
               size="xs"
               :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
+              @click="onSubmitClick"
               @stop="copilot.stop()"
               @reload="copilot.regenerate()"
             >
