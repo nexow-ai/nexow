@@ -4,12 +4,16 @@
  * equivalent of `supabase db push`: declarative config in the repo, applied to
  * the remote account with idempotent upserts.
  *
- *   pnpm stripe:push              # upsert Products/Prices + patch .env price IDs
- *   pnpm stripe:push -- --dry-run # preview changes (no Stripe API, no .env write)
- *   pnpm stripe:push -- --no-env  # push to Stripe only (e.g. CI → wrangler secrets)
- *   pnpm stripe:push -- --yes     # required when STRIPE_SECRET_KEY is sk_live_*
+ *   bun run stripe:push             # upsert Products/Prices + patch .env price IDs
+ *   bun run stripe:push --dry-run   # preview: reads Stripe, writes nothing (no .env write)
+ *   bun run stripe:push --no-env    # push to Stripe only (e.g. CI → wrangler secrets)
+ *   bun run stripe:push --yes       # required when STRIPE_SECRET_KEY is sk_live_*
  *
- * Requires STRIPE_SECRET_KEY in .env or the environment.
+ * --dry-run still READS the Stripe API (that's how it diffs the remote catalog against
+ * this repo); it just performs no create/update. Re-running after a push is a no-op.
+ *
+ * Requires STRIPE_SECRET_KEY in .env or the environment. Whichever key is set decides
+ * which account is targeted — sk_test_* → test catalog, sk_live_* → live catalog.
  */
 
 import { config } from 'dotenv'
