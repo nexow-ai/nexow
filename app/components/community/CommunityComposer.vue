@@ -18,6 +18,13 @@ const { library, loadLibrary } = useWidgetLibrary()
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 const attachOpen = ref(false)
 
+const communityPlaceholders = computed(() => [
+  'Share your market insights...',
+  'What trading strategies are you using?',
+  'Discuss portfolio performance...',
+  'Ask the community for advice...'
+])
+
 onMounted(() => { void loadLibrary() })
 
 function onMediaPicked(e: Event) {
@@ -43,14 +50,13 @@ async function publish() {
 
 <template>
   <div class="shrink-0 border-b border-default p-2.5">
-    <UTextarea
+    <CommonPlaceholdersAndVanishInput
       v-model="body"
+      :placeholders="communityPlaceholders"
+      multiline
       :rows="2"
-      autoresize
-      :placeholder="$t('community.compose.placeholder')"
-      variant="none"
-      class="w-full"
-      :maxrows="8"
+      :disabled="posting"
+      @vanish="publish"
     />
 
     <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5">

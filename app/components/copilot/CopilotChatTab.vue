@@ -19,11 +19,11 @@ const { t, locale } = useI18n()
 
 const input = ref('')
 const copilotPlaceholders = computed(() => [
-  t('copilot.placeholder.q1'),
-  t('copilot.placeholder.q2'),
-  t('copilot.placeholder.q3'),
-  t('copilot.placeholder.q4')
-].filter(p => p && !p.startsWith('copilot')))
+  'Analyze market trends for me',
+  'Help me optimize my portfolio',
+  'What should I trade today?',
+  'Explain this market pattern'
+])
 
 function onSubmit() {
   const text = input.value
@@ -292,22 +292,15 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
           />
         </div>
 
-        <UChatPrompt
-          v-model="input"
-          variant="subtle"
-          class="min-h-0 flex-1"
-          :autofocus="false"
-          :autoresize="false"
-          :submit-on-enter="false"
-          :placeholder="$t('copilot.placeholder')"
-          :ui="{
-            root: 'h-full min-h-0 flex flex-col',
-            body: 'min-h-0 flex-1 flex flex-col',
-            base: 'min-h-0 flex-1 resize-none overflow-y-auto'
-          }"
-          @submit="onSubmit"
-        >
-          <template #footer>
+        <div class="min-h-0 flex-1 flex flex-col gap-1.5 overflow-hidden">
+          <CommonPlaceholdersAndVanishInput
+            v-model="input"
+            :placeholders="copilotPlaceholders"
+            multiline
+            :rows="3"
+            @vanish="onSubmit"
+          />
+          <div class="flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-1">
               <UTooltip :text="$t('copilot.attach')">
                 <UButton
@@ -343,8 +336,8 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <UKbd value="enter" size="sm" />
               </span>
             </UChatPromptSubmit>
-          </template>
-        </UChatPrompt>
+          </div>
+        </div>
       </div>
 
       <input
