@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockComponent, mountSuspended } from '@nuxt/test-utils/runtime'
 import CodeTab from '~/components/code/CodeTab.vue'
 import type { WidgetVersion } from '~/widgets/db'
 import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
@@ -13,17 +13,11 @@ vi.mock('~/components/code/CodeEditor.vue', () => ({
   }
 }))
 
-const mountOpts = {
-  global: {
-    stubs: {
-      Transition: { template: '<div><slot /></div>' },
-      UButton: {
-        props: ['label'],
-        template: '<button @click="$emit(\'click\')">{{ label }}</button>'
-      }
-    }
-  }
-}
+mockComponent('UButton', {
+  props: ['label'],
+  emits: ['click'],
+  template: '<button @click="$emit(\'click\')">{{ label }}</button>'
+})
 
 const activeVersion: WidgetVersion = {
   id: 'v1',
@@ -40,7 +34,6 @@ describe('CodeTab', () => {
         activeVersion,
         isModified: false
       },
-      ...mountOpts
     })
     expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(true)
   })
@@ -52,7 +45,6 @@ describe('CodeTab', () => {
         activeVersion: null,
         isModified: false
       },
-      ...mountOpts
     })
     const editor = wrapper.findComponent({ name: 'CodeEditor' })
     expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(true)
@@ -67,7 +59,6 @@ describe('CodeTab', () => {
         activeVersion: null,
         isModified: false
       },
-      ...mountOpts
     })
     expect(wrapper.emitted('update:modelValue')).toBeFalsy()
   })
@@ -79,7 +70,6 @@ describe('CodeTab', () => {
         activeVersion,
         isModified: true
       },
-      ...mountOpts
     })
     const buttons = wrapper.findAll('button')
     const updateBtn = buttons.find((b) => b.text().includes('Update current version'))
@@ -101,7 +91,6 @@ describe('CodeTab', () => {
         activeVersion,
         isModified: false
       },
-      ...mountOpts
     })
     const buttons = wrapper.findAll('button')
     expect(buttons.some((b) => b.text().includes('Save as new version'))).toBe(false)

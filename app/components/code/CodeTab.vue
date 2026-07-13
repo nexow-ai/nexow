@@ -32,31 +32,23 @@ const starterDoc = computed(() =>
     :initial-doc="starterDoc"
     @update:model-value="emit('update:modelValue', $event)"
   />
-  <!-- Save actions only surface — smoothly — when there are edits. -->
-  <Transition
-    enter-active-class="transition duration-200 ease-out"
-    enter-from-class="opacity-0 translate-y-1"
-    leave-active-class="transition duration-150 ease-in"
-    leave-to-class="opacity-0 translate-y-1"
-  >
-    <div v-if="isModified" class="flex shrink-0 items-center gap-2">
-      <UButton
-        size="xs"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-pencil-line"
-        :label="$t('widget.code.updateCurrentVersion')"
-        :disabled="!activeVersion || !modelValue.trim()"
-        @click="emit('updateCurrent')"
-      />
-      <UButton
-        size="xs"
-        color="primary"
-        icon="i-lucide-save"
-        :label="$t('widget.code.saveAsNewVersion')"
-        :disabled="!modelValue.trim()"
-        @click="emit('save')"
-      />
-    </div>
-  </Transition>
+  <div v-if="isModified" class="flex shrink-0 items-center gap-2">
+    <UButton
+      size="xs"
+      color="neutral"
+      variant="outline"
+      icon="i-lucide-pencil-line"
+      :label="$t('widget.code.updateCurrentVersion')"
+      :disabled="!activeVersion || !modelValue.trim()"
+      @click="emit('updateCurrent')"
+    />
+    <UButton
+      size="xs"
+      color="primary"
+      icon="i-lucide-save"
+      :label="$t('widget.code.saveAsNewVersion')"
+      :disabled="!modelValue.trim()"
+      @click="emit('save')"
+    />
+  </div>
 </template>
