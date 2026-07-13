@@ -44,6 +44,15 @@ const pendingBannerFile = ref<File | null>(null)
 const pendingAvatarPreview = ref<string | null>(null)
 const pendingBannerPreview = ref<string | null>(null)
 const postBody = ref('')
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
+
+const feedPlaceholders = computed(() => [
+  'Share your market insights...',
+  'What trading strategies are you using?',
+  'Discuss portfolio performance...',
+  'Ask the community for advice...'
+])
 const selectedFiles = ref<File[]>([])
 const name = ref('')
 const description = ref('')
@@ -312,6 +321,13 @@ async function publishPost() {
   selectedFiles.value = []
 }
 
+// Post button routes through the composer so the body dissolves on click, like
+// Cmd/Ctrl+Enter does. A media-only post has no text to dissolve.
+function onPost() {
+  if (postBody.value.trim()) composer.value?.vanishAndSubmit()
+  else void publishPost()
+}
+
 const pendingDeletePost = ref<ProfileFeedPost | null>(null)
 
 async function confirmDeletePost() {
@@ -552,13 +568,14 @@ async function copyProfileLink() {
       </section>
 
       <section v-if="editable" class="rounded-lg border border-default bg-elevated/30 p-3">
-        <UTextarea
+        <CommonPlaceholdersAndVanishInput
+          ref="composer"
           v-model="postBody"
+          :placeholders="feedPlaceholders"
+          multiline
           :rows="3"
-          autoresize
-          :placeholder="$t('account.profile.feed.placeholder')"
-          variant="none"
-          class="w-full"
+          :disabled="feed.posting.value"
+          @vanish="publishPost"
         />
         <div v-if="selectedFiles.length" class="mt-2 flex flex-wrap gap-1.5">
           <button
@@ -590,7 +607,7 @@ async function copyProfileLink() {
             size="xs"
             :disabled="!canPost"
             :loading="feed.posting.value"
-            @click="publishPost"
+            @click="onPost"
           />
         </div>
       </section>
