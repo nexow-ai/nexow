@@ -25,12 +25,16 @@ export interface CopilotModel {
 
 /** UI order runs most-capable → fastest. Aligned to the newer canonical family
  *  (matches AGENT_MODELS: Sonnet 5, Fable 5), not the older codegen list. */
-export const COPILOT_MODELS: CopilotModel[] = [
+// `as const satisfies` (not a `CopilotModel[]` annotation): the annotation would widen
+// every `id` to the interface's `string`, collapsing CopilotModelId to `string` — which
+// silently turns isCopilotModel into a no-op guard and COPILOT_CONTEXT_LIMIT into an
+// index signature. The literal ids have to survive for either to mean anything.
+export const COPILOT_MODELS = [
   { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Most capable — best for research and multi-step work', adaptive: true },
   { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', hint: 'Fast and strong — a great everyday default', adaptive: true },
   { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', hint: 'Fastest and most economical', adaptive: false },
   { id: 'claude-fable-5', label: 'Claude Fable 5', hint: 'Deepest reasoning for the hardest questions', adaptive: true }
-]
+] as const satisfies readonly CopilotModel[]
 
 export type CopilotModelId = (typeof COPILOT_MODELS)[number]['id']
 
