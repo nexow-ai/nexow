@@ -70,8 +70,14 @@ export default defineVitestConfig({
     },
     // The first Nuxt-environment mount pays a one-time Vite compile cost; give
     // mounts generous headroom so cold starts don't flake.
+    //
+    // hookTimeout covers @nuxt/test-utils' `setupNuxt()` beforeAll. Running the full
+    // suite boots that environment in many workers at once, and under that contention a
+    // cold start blows 30s — surfacing as files that FAIL TO COLLECT ("Hook timed out"),
+    // with a different, load-dependent set each run, while every one of them passes when
+    // run alone. It is starvation, not a hang, so give it real headroom.
     testTimeout: 30_000,
-    hookTimeout: 30_000,
+    hookTimeout: 120_000,
     coverage: {
       provider: 'v8',
       include: ['app/**', 'server/**'],
