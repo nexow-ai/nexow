@@ -98,6 +98,8 @@
       "versions": "Versions ({count})",
       "resizeComposer": "Resize prompt input",
       "errorTitle": "Couldn't reach the AI",
+      "aiUnavailableTitle": "AI service unavailable",
+      "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
       "retry": "Retry",
       "showReasoning": "Show reasoning",
       "hideReasoning": "Hide reasoning",
@@ -108,11 +110,15 @@
         "edit": "Edit",
         "copied": "Copied to clipboard"
       },
-      "toggles": {
+      "reasoning": {
         "fast": "Fast",
-        "fastHint": "Skip extended thinking for a quicker reply",
+        "fastHint": "Skip extended thinking — the quickest build",
+        "balanced": "Balanced",
+        "balancedHint": "Think before building, at the model's default effort",
         "deep": "Deep",
-        "deepHint": "Reason harder before building",
+        "deepHint": "Reason harder — best for complex widgets"
+      },
+      "toggles": {
         "web": "Web",
         "webHint": "Search the web for current API details"
       },

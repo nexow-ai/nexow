@@ -153,3 +153,41 @@ export class AuthRequiredError extends Error {
     this.name = 'AuthRequiredError'
   }
 }
+
+/**
+ * Thrown when the AI PROVIDER is unavailable to the platform — the operator's Anthropic
+ * account is out of funds, its key was rejected, or Anthropic is down/rate-limiting.
+ * Distinct from InsufficientCreditsError on purpose: that one means the USER is out of
+ * Nexow credits, this one means the user did nothing wrong and was charged nothing.
+ * Conflating them is what made an operator billing outage read as "your credits are
+ * gone" (see server/utils/aiProviderError.ts).
+ */
+export class AiUnavailableError extends Error {
+  /** True when the provider was rate-limiting rather than failing outright. */
+  rateLimited: boolean
+  constructor(rateLimited = false) {
+    super('ai_unavailable')
+    this.name = 'AiUnavailableError'
+    this.rateLimited = rateLimited
+  }
+}
+
+/**
+ * Turn a failed platform-route Response into a typed, presentable error. Handles the
+ * cases both AI transports share; 402/401 stay with the callers, which differ (codegen
+ * also refreshes the displayed balance).
+ *
+ * Never returns the raw body: Nitro's error payload is a JSON blob (url, statusCode,
+ * stack) that used to land in the chat verbatim as "Something went wrong: {…}".
+ */
+export async function aiTransportError(res: Response, fallback: string): Promise<Error> {
+  const payload = await res.json().catch(() => null) as { statusMessage?: string, message?: string } | null
+  const code = payload?.statusMessage ?? ''
+
+  if (res.status === 503 || code === 'ai_provider_unavailable') return new AiUnavailableError()
+  if (res.status === 429 || code === 'ai_provider_rate_limited') return new AiUnavailableError(true)
+
+  // A real bug on our side (e.g. a request shape the API rejects) — keep the detail,
+  // which is what makes it diagnosable, but not the surrounding Nitro envelope.
+  return new Error(payload?.message || code || `${fallback} (${res.status})`)
+}

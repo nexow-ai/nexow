@@ -12,7 +12,7 @@
 // with a fake fetch. A 402 → InsufficientCreditsError; a 401 → AuthRequiredError
 // (same contracts as the codegen platform transport).
 
-import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
+import { InsufficientCreditsError, AuthRequiredError, aiTransportError } from '~/codegen/credits'
 import type { AnthropicLike } from './copilotAgentLoop'
 
 const ENDPOINT = '/api/copilot/stream'
@@ -46,8 +46,7 @@ export function createPlatformAnthropic(): AnthropicLike {
             throw new AuthRequiredError()
           }
           if (!res.ok || !res.body) {
-            const text = await res.text().catch(() => '')
-            throw new Error(text || `Copilot request failed (${res.status})`)
+            throw await aiTransportError(res, 'Copilot request failed')
           }
 
           const reader = res.body.getReader()

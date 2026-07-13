@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const { regenerate, isStreaming } = useCopilot()
 
 const nodeIcon = computed(() => {
   switch (props.event.type) {
@@ -122,7 +123,19 @@ const reasoningOpen = ref(true)
 
       <!-- Error -->
       <div v-else-if="event.type === 'error'" class="rounded-md border border-error/40 bg-error/5 px-2 py-1.5 text-xs text-error">
-        {{ event.message }}
+        <p>{{ event.message }}</p>
+        <UButton
+          size="xs"
+          color="error"
+          variant="soft"
+          class="mt-1.5"
+          icon="i-lucide-rotate-cw"
+          :disabled="isStreaming"
+          :ui="{ base: 'py-0 px-1 min-h-0 text-[10px] gap-0.5', leadingIcon: 'size-3' }"
+          @click="regenerate()"
+        >
+          {{ t('copilot.retry') }}
+        </UButton>
       </div>
     </div>
   </div>

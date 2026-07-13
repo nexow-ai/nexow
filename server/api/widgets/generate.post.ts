@@ -203,7 +203,7 @@ export default defineEventHandler(async (event) => {
         // settles); only settle + surface here for a timeout / upstream failure.
         if (!cancelled) {
           await gate.finish({ usage, outChars, label })
-          controller.error(err)
+          controller.error(upstreamAiError(err, '/api/widgets/generate'))
         }
       } finally {
         clearTimeout(timeout)

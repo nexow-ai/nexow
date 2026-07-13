@@ -13,6 +13,8 @@ import {
   reserveEstimate,
   affordableMaxTokens,
   minReserve,
+  aiTransportError,
+  AiUnavailableError,
   MIN_OUTPUT_TOKENS
 } from '~/codegen/credits'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'

@@ -31,7 +31,7 @@ const emit = defineEmits<{ rename: [title: string] }>()
 const { t } = useI18n()
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, error, history } = chat
-const { prefs, toggle } = useWidgetChatPrefs(() => props.widgetId)
+const { prefs, toggle, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
 const view = useWidgetView()
 
 const draft = ref('')
@@ -45,11 +45,16 @@ const showVersions = ref(false)
 // Per-message "reasoning" disclosures the user has expanded.
 const openThinking = ref<Set<string>>(new Set())
 
-// Composer quick-toggles: fast/deep are opposite ends of one dial (mutually
-// exclusive, enforced in the prefs composable); web search is independent.
+// How hard the model should think before building — one dial, Fast by default (see
+// useWidgetChatPrefs). Mirrors the Copilot's reasoning row.
+const reasoningLevels = computed(() => [
+  { value: 'fast' as const, icon: 'i-lucide-zap', label: t('widget.chat.reasoning.fast'), hint: t('widget.chat.reasoning.fastHint') },
+  { value: 'balanced' as const, icon: 'i-lucide-scale', label: t('widget.chat.reasoning.balanced'), hint: t('widget.chat.reasoning.balancedHint') },
+  { value: 'deep' as const, icon: 'i-lucide-brain', label: t('widget.chat.reasoning.deep'), hint: t('widget.chat.reasoning.deepHint') }
+])
+
+// Independent of the dial: Anthropic's web_search server tool during a build.
 const toggleButtons = computed(() => [
-  { key: 'fastResponse' as const, icon: 'i-lucide-zap', on: prefs.value.fastResponse, label: t('widget.chat.toggles.fast'), hint: t('widget.chat.toggles.fastHint') },
-  { key: 'deepThink' as const, icon: 'i-lucide-brain', on: prefs.value.deepThink, label: t('widget.chat.toggles.deep'), hint: t('widget.chat.toggles.deepHint') },
   { key: 'webSearch' as const, icon: 'i-lucide-globe', on: prefs.value.webSearch, label: t('widget.chat.toggles.web'), hint: t('widget.chat.toggles.webHint') }
 ])
 
@@ -348,10 +353,11 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             <p class="flex items-center gap-1.5 font-medium text-error">
-              <UIcon name="i-lucide-wifi-off" class="size-3.5" />
-              {{ $t('widget.chat.errorTitle') }}
+              <UIcon :name="m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'" class="size-3.5" />
+              {{ m.aiUnavailable ? $t('widget.chat.aiUnavailableTitle') : $t('widget.chat.errorTitle') }}
             </p>
-            <p v-if="m.content" class="mt-0.5 break-words text-[11px] text-muted">{{ m.content }}</p>
+            <p v-if="m.aiUnavailable" class="mt-0.5 text-[11px] text-muted">{{ $t('widget.chat.aiUnavailableBody') }}</p>
+            <p v-else-if="m.content" class="mt-0.5 break-words text-[11px] text-muted">{{ m.content }}</p>
             <UButton
               size="xs"
               color="error"
@@ -514,6 +520,24 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         />
         <div class="composer-toolbar absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-2.5 pb-2 pt-6">
           <div class="composer-toggles flex flex-wrap items-center gap-1">
+            <!-- How hard to think: one dial, Fast by default -->
+            <button
+              v-for="level in reasoningLevels"
+              :key="level.value"
+              type="button"
+              class="composer-toggle"
+              :class="{ 'composer-toggle-on': prefs.reasoningLevel === level.value }"
+              :aria-pressed="prefs.reasoningLevel === level.value"
+              :aria-label="level.label"
+              :title="`${level.label} — ${level.hint}`"
+              @click="setReasoning(level.value)"
+            >
+              <UIcon :name="level.icon" class="size-3.5" />
+              <span class="composer-toggle-label">{{ level.label }}</span>
+            </button>
+
+            <span class="composer-toggle-sep" aria-hidden="true" />
+
             <button
               v-for="b in toggleButtons"
               :key="b.key"
@@ -707,6 +731,14 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   border-color: color-mix(in oklch, var(--ui-primary) 55%, transparent);
   background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
   color: var(--ui-primary);
+}
+
+/* Divides the reasoning dial from the independent toggles beside it. */
+.composer-toggle-sep {
+  width: 1px;
+  height: 0.85rem;
+  margin-inline: 0.15rem;
+  background: var(--ui-border);
 }
 
 .chat-option:disabled {

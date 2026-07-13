@@ -145,8 +145,11 @@ export default defineEventHandler(async (event) => {
         controller.close()
       } catch (err) {
         if (!cancelled) {
+          // Settle first (zero usage → the hold is released in full, nothing billed),
+          // then surface a mapped error: an operator-side outage must not reach the
+          // user as "your credit balance is too low".
           await gate.finish({ usage, outChars, label })
-          controller.error(err)
+          controller.error(upstreamAiError(err, '/api/copilot/stream'))
         }
       } finally {
         clearTimeout(timeout)

@@ -24,7 +24,7 @@ import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiK
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
-import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
+import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError } from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
@@ -455,6 +455,9 @@ export function useCopilot() {
 
     controller = new AbortController()
     let usage = zeroUsage()
+    // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
+    // actually waits, shown next to the tokens it spent.
+    const startedAt = Date.now()
     await conns.ensureLoaded().catch(() => {})
 
     try {
@@ -507,6 +510,14 @@ export function useCopilot() {
         messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'auth_gate' })
         setAssistantStatus(assistantMsg.id, 'error')
         status.value = 'error'
+      } else if (err instanceof AiUnavailableError) {
+        // The PROVIDER is down / out of funds / rate-limiting — not the user's problem
+        // and not their credits (nothing was charged). Say so plainly instead of
+        // relaying "your credit balance is too low", which means the operator's account.
+        const key = err.rateLimited ? 'copilot.aiRateLimitedInline' : 'copilot.aiUnavailableInline'
+        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t(key) })
+        setAssistantStatus(assistantMsg.id, 'error')
+        status.value = 'error'
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
@@ -517,6 +528,13 @@ export function useCopilot() {
       controller = null
       // Platform mode just settled credits server-side — sync the displayed balance.
       if (mode.value === 'platform') credits.refresh()
+      // Stamp the turn's cost onto the message here, not on the success path: a turn
+      // that errored or was stopped mid-flight still spent the tokens it spent.
+      const turn = messages.value.find((m) => m.id === assistantMsg.id)
+      if (turn) {
+        turn.durationMs = Date.now() - startedAt
+        if (usage.inputTokens + usage.outputTokens > 0) turn.usage = usage
+      }
       if (usage.inputTokens + usage.outputTokens > 0) {
         sessionUsage.value = addUsage(sessionUsage.value, usage)
         void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })

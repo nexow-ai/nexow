@@ -15,7 +15,7 @@ import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useConnections } from '~/composables/connections/useConnections'
-import { AuthRequiredError } from '~/codegen/credits'
+import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getWidgetRecord, setWidgetChat } from '~/widgets/db'
@@ -112,8 +112,10 @@ export function useWidgetChat(widgetId: () => string) {
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
         docIndex,
-        fast: prefs.value.fastResponse,
-        deepThink: prefs.value.deepThink,
+        // The dial maps onto the AI layer's two flags: fast skips extended thinking,
+        // deep raises the output effort, balanced is thinking at the model's default.
+        fast: prefs.value.reasoningLevel === 'fast',
+        deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
         onText: (full) => patch(asstId, { content: full })
       })
@@ -162,6 +164,14 @@ export function useWidgetChat(widgetId: () => string) {
       }
       if (e instanceof AuthRequiredError) {
         patch(asstId, { content: '', pending: false, error: true, authRequired: true })
+        persist()
+        return null
+      }
+      // The AI provider is down / out of funds / rate-limiting. Nothing was charged and
+      // there's nothing for the user to fix, so show the "service unavailable" card
+      // (retryable) rather than relaying the provider's misleading billing wording.
+      if (e instanceof AiUnavailableError) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, aiUnavailable: true })
         persist()
         return null
       }
