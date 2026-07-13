@@ -468,7 +468,6 @@ export function useCopilot() {
         client: client as unknown as AnthropicLike,
         model: model.value,
         maxTokens: COPILOT_MAX_TOKENS,
-        temperature: copilotPrefs.value.temperature,
         thinking,
         outputConfig: { effort },
         system,

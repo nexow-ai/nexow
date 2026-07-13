@@ -122,8 +122,6 @@ export interface CopilotLoopOptions {
   client: AnthropicLike
   model: string
   maxTokens: number
-  /** Response temperature (0–1). Omitted when undefined. */
-  temperature?: number
   /** Anthropic `thinking` config (adaptive + display). */
   thinking?: Record<string, unknown>
   /** Anthropic `output_config` (effort). */
@@ -190,7 +188,6 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
       {
         model: opts.model,
         max_tokens: opts.maxTokens,
-        ...(opts.temperature != null ? { temperature: opts.temperature } : {}),
         ...(opts.thinking ? { thinking: opts.thinking } : {}),
         ...(opts.outputConfig ? { output_config: opts.outputConfig } : {}),
         system: opts.system,

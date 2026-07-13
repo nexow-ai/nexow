@@ -35,7 +35,6 @@ interface StreamBody {
   thinking?: Record<string, unknown>
   output_config?: Record<string, unknown>
   max_tokens?: number
-  temperature?: number
 }
 
 /** Short ledger label from the last user turn's text (for the credit history row). */
@@ -105,11 +104,12 @@ export default defineEventHandler(async (event) => {
       try {
         // Pass-through proxy: forward the browser-built Messages request verbatim. The
         // shape is validated enough upstream (model allow-list + middleware body cap),
-        // so cast the relayed body to the SDK's stream params in one place.
+        // so cast the relayed body to the SDK's stream params in one place. `temperature`
+        // is deliberately NOT relayed — the models we allow reject a non-default one, so
+        // a stale client bundle that still sends it gets a working turn, not a 400.
         const streamArgs = {
           model,
           max_tokens: gate.cappedMaxTokens,
-          ...(body?.temperature != null ? { temperature: body.temperature } : {}),
           ...(body?.thinking ? { thinking: body.thinking } : {}),
           ...(body?.output_config ? { output_config: body.output_config } : {}),
           ...(body?.system != null ? { system: body.system } : {}),

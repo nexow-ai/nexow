@@ -55,8 +55,10 @@ export const COPILOT_THINKING = { type: 'adaptive' as const, display: 'summarize
 /** Hard cap on assistant turns (tool round-trips + resumes) before the loop stops. */
 export const COPILOT_MAX_ROUNDS = 12
 
-/** Default response temperature (0 = deterministic, 1 = most varied). */
-export const DEFAULT_COPILOT_TEMPERATURE = 0.7
+// No `temperature`: every model we offer is from the adaptive-thinking generation,
+// which removed the sampling parameters (a non-default temperature is rejected, and
+// with thinking on only 1 is legal). The reasoning dial below is the replacement —
+// it steers depth through `thinking` + `effort` instead.
 
 export type CopilotReasoningLevel = 'fast' | 'balanced' | 'deep'
 

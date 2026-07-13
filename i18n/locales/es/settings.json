@@ -185,8 +185,7 @@
         "copilot-toggle-crt": "Alternar modo CRT",
         "copilot-reasoning-fast": "Razonamiento: rápido",
         "copilot-reasoning-balanced": "Razonamiento: equilibrado",
-        "copilot-reasoning-deep": "Razonamiento: profundo",
-        "copilot-cycle-temperature": "Ciclar temperatura"
+        "copilot-reasoning-deep": "Razonamiento: profundo"
       },
       "fixed": {
         "toggle-fullscreen": "Pantalla completa",

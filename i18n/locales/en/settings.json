@@ -185,8 +185,7 @@
         "copilot-toggle-crt": "Toggle CRT mode",
         "copilot-reasoning-fast": "Reasoning: fast",
         "copilot-reasoning-balanced": "Reasoning: balanced",
-        "copilot-reasoning-deep": "Reasoning: deep",
-        "copilot-cycle-temperature": "Cycle temperature"
+        "copilot-reasoning-deep": "Reasoning: deep"
       },
       "fixed": {
         "toggle-fullscreen": "Full screen",

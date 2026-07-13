@@ -88,7 +88,7 @@ export function useAppShortcuts() {
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen, copilotCrt } = useCopilotPanel()
   const { newChat } = useCopilot()
-  const { prefs: copilotPrefs, toggle: toggleCopilotPref, setReasoning, cycleTemperature, toggleControlsOpen } = useCopilotPrefs()
+  const { prefs: copilotPrefs, toggle: toggleCopilotPref, setReasoning, toggleControlsOpen } = useCopilotPrefs()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { settingsOpen } = useSettings()
@@ -143,7 +143,6 @@ export function useAppShortcuts() {
     'copilot-reasoning-fast': () => { if (copilotOpen.value) setReasoning('fast') },
     'copilot-reasoning-balanced': () => { if (copilotOpen.value) setReasoning('balanced') },
     'copilot-reasoning-deep': () => { if (copilotOpen.value) setReasoning('deep') },
-    'copilot-cycle-temperature': () => { if (copilotOpen.value) cycleTemperature() },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },

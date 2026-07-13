@@ -12,7 +12,7 @@ import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const copilot = useCopilot()
 const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs } = copilot
-const { toggle, setReasoning, setTemperature, toggleControlsOpen } = useCopilotPrefs()
+const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
 const { kbdsFor } = useShortcutConfig()
 const { copilotCrt } = useCopilotPanel()
 const { t, locale } = useI18n()
@@ -362,7 +362,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         @change="onFilesPicked"
       >
 
-      <!-- Tool / reasoning / temperature controls -->
+      <!-- Tool / reasoning controls -->
       <div class="mt-2">
         <UTooltip class="block w-full" :text="$t('copilot.controls.label')" :kbds="controlsBarKbds">
           <button
@@ -453,12 +453,6 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                   </span>
                 </button>
               </UTooltip>
-
-              <CopilotTemperaturePopover
-                class="ml-auto"
-                :model-value="copilotPrefs.temperature"
-                @update:model-value="setTemperature"
-              />
             </div>
           </div>
         </Transition>
