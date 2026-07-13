@@ -334,13 +334,22 @@ async function snapshotCurrent(userId: string): Promise<void> {
  * never be silent either.
  */
 async function bankSignedOutWork(): Promise<void> {
-  try {
-    const bundle = await exportBundle({ includeSecrets: true })
-    if (!bundleHasContent(bundle)) return // nothing worth keeping
-    await saveRecoverySnapshot(bundle)
-  } catch (e) {
-    console.warn('[nexow] could not stash signed-out work before the account swap', e)
+  const bundle = await exportBundle({ includeSecrets: true })
+  if (!bundleHasContent(bundle)) return // nothing worth keeping — an empty device stashes nothing
+  const saved = await saveRecoverySnapshot(bundle, 'switch')
+  if (!saved) {
+    // The stash FAILED and the swap that follows would replace this work with no way back.
+    // Throw: the caller aborts the switch. Refusing to switch is a recoverable annoyance;
+    // destroying an unsaved session is not.
+    throw new Error('Could not save a copy of your signed-out work, so the account was not switched. Free up some storage and try again.')
   }
+  // Say so. Stashing it silently is only half the promise — the user watched their workspace
+  // get replaced and has no reason to guess it's recoverable.
+  notify({
+    level: 'info',
+    title: 'Your signed-out work was saved',
+    description: 'Restore it any time from Account → Security.'
+  })
 }
 
 // ---- flows -----------------------------------------------------------------
@@ -401,35 +410,9 @@ async function switchTo(userId: string): Promise<void> {
   const label = labelFor(target)
   markSwitchPending(label)
   showSwitchToast(label)
-  try {
-    // 1. Bank the outgoing workspace so it survives the swap. A signed-in account gets a
-    //    full snapshot (bundle + baseline + tokens) keyed by its user id; signed-out work
-    //    has no id to file under, so it becomes the restorable recovery snapshot instead.
-    //    Either way, nothing is destroyed.
-    await settle()
-    if (active) await snapshotCurrent(active)
-    else await bankSignedOutWork()
 
-    // 2. Authenticate FIRST. If this throws, nothing local has been touched yet.
-    await activateSession(userId, tokens)
-
-    // 3. Now swap the workspace. Reconcile can't race this: the auth watcher's onSignIn is
-    //    suppressed while _busy is true, and we run one explicitly at the end.
-    const snap = await getSnapshot(userId)
-    if (snap) {
-      await importBundle(snap.bundle)
-      restoreSyncKeys(snap.sync)
-    } else {
-      // First switch to an account with a session but no snapshot yet (freshly added) —
-      // start clean and let the reconcile below pull its data from the cloud.
-      await importBundle(emptyBundle())
-      clearSyncKeys()
-    }
-    await rehydrateWorkspace()
-
-    await setActiveUserId(userId)
-    await refresh()
-  } catch (e) {
+  /** Abandon the switch, telling the user why. */
+  function abort(e: unknown, opts?: { reauth?: boolean }): void {
     clearSwitchNotice()
     useToast().remove(ACCOUNT_SWITCH_TOAST_ID)
     notify({
@@ -437,11 +420,66 @@ async function switchTo(userId: string): Promise<void> {
       title: 'Could not switch account',
       description: e instanceof Error ? e.message : String(e)
     })
-    // The session is the only thing that can have failed above, and it failed BEFORE we
-    // touched local data — so the device is still coherently signed into `active`. Ask the
-    // user to re-authenticate the TARGET; don't tear anything down.
-    useAuthModal().openAuth('email')
-    return
+    // Only an AUTH failure warrants the sign-in modal. A storage failure (a full quota while
+    // banking the outgoing workspace) is not something the user can fix by logging in, and
+    // throwing a login form at them just obscures the real problem.
+    if (opts?.reauth) useAuthModal().openAuth('email')
+  }
+
+  try {
+    // 1. Bank the outgoing workspace so it survives the swap. A signed-in account gets a
+    //    full snapshot (bundle + baseline + tokens) keyed by its user id; signed-out work has
+    //    no id to file under, so it becomes the restorable recovery snapshot instead. If
+    //    either fails we STOP: a switch we can't undo is worse than a switch that didn't
+    //    happen. Nothing has been touched at this point.
+    try {
+      await settle()
+      if (active) await snapshotCurrent(active)
+      else await bankSignedOutWork()
+    } catch (e) {
+      abort(e)
+      return
+    }
+
+    // 2. Authenticate. Still nothing local touched, so a rejected session is a clean no-op.
+    try {
+      await activateSession(userId, tokens)
+    } catch (e) {
+      abort(e, { reauth: true })
+      return
+    }
+
+    // 3. Swap the workspace. Reconcile can't race this: the auth watcher's onSignIn is
+    //    suppressed while _busy is true, and we run one explicitly at the end.
+    //
+    //    Past this line the session is ALREADY the target's, so a failure here would leave
+    //    the target signed in over the outgoing account's data — the exact corrupt pairing
+    //    step 2's ordering exists to prevent. There is no way to un-ring that bell in place,
+    //    so we hand the job to the boot path instead: stamp the switch intent and reload.
+    //    plugins/00.accounts-restore.client.ts applies the target's snapshot BEFORE the auth
+    //    plugin reconciles, which lands us in a coherent state either way.
+    try {
+      const snap = await getSnapshot(userId)
+      if (snap) {
+        await importBundle(snap.bundle)
+        restoreSyncKeys(snap.sync)
+      } else {
+        // First switch to an account with a session but no snapshot yet (freshly added) —
+        // start clean and let the reconcile below pull its data from the cloud.
+        await importBundle(emptyBundle())
+        clearSyncKeys()
+      }
+      await rehydrateWorkspace()
+    } catch (e) {
+      console.warn('[nexow] workspace swap failed mid-switch — reloading into the target', e)
+      await setActiveUserId(userId)
+      setIntent({ type: 'switch', target: userId })
+      reloadNow()
+      return
+    }
+
+    await setActiveUserId(userId)
+    await refresh()
   } finally {
     _busy.value = false
   }

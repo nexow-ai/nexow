@@ -80,8 +80,16 @@ export const behind = ref(false)
 /** Per-domain unsynced changes vs the last-synced baseline (the popover's "what changed"
  *  list). Recomputed locally (no network) on the status ticks. */
 export const changes = ref<DomainDelta[]>([])
-/** The pre-pull "undo" snapshot, if one exists (see app/backup/recovery.ts). */
-export const recovery = ref<RecoverySnapshot | null>(null)
+/** The pre-import "undo" snapshots, newest first (see app/backup/recovery.ts). A bounded
+ *  history rather than one slot, so the copy protecting one destructive action can't be
+ *  silently clobbered by the next. */
+export const recoveries = ref<RecoverySnapshot[]>([])
+/** The newest snapshot, or null — the common case (“undo the last thing that replaced my
+ *  data”). */
+export const recovery = computed<RecoverySnapshot | null>(() => recoveries.value[0] ?? null)
+/** A previous restore started and never finished, so this device may be half-replaced.
+ *  See wasImportTorn() — the only honest response is to point at the recovery history. */
+export const importTorn = ref(false)
 /** Scenario 1 — this device holds real work and the account's cloud is empty, so we're
  *  asking before seeding it. Non-null while the establish modal is open. */
 export const establish = ref<{ bundle: BackupBundle; checksum: string } | null>(null)

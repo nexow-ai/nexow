@@ -19,6 +19,7 @@ import { exportSecrets, importSecrets } from '~/utils/persistence/settingsDb'
 import type { Connection } from '~/connections/connectionTypes'
 import type { EncryptedSecrets } from '~/backup/passphrase'
 import { isWindowScopedKey } from '~/utils/persistence/windowScope'
+import { clearRecoverySnapshot } from '~/backup/recovery'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -118,6 +119,50 @@ export async function exportBundle(opts: { includeSecrets: boolean }): Promise<B
   }
 }
 
+/** The id-keyed collections inside a widget dump. All must be arrays if present. */
+const WIDGET_DUMP_ARRAYS = ['widgets', 'logs', 'library', 'links', 'state', 'groups', 'usage', 'thumbnails'] as const
+
+/**
+ * Structurally validate a bundle's DESTRUCTIVE payload. Throws a user-facing error.
+ *
+ * importBundle is a clean-replace across three IndexedDB databases and localStorage, and it
+ * is NOT atomic — there is no transaction spanning them. So a bundle that turns out to be
+ * malformed halfway through (say `widgets.library` is a string, not an array) leaves the
+ * device torn: widgets replaced, layout still pointing at the old ones. The only real
+ * defence is to reject the whole bundle BEFORE the first write, which is what this does.
+ *
+ * `parseBundle` casts the widget dump rather than checking it, so an untrusted file could
+ * previously reach importWidgetDb with any shape at all.
+ */
+export function assertImportable(bundle: BackupBundle): void {
+  // A passphrase-sealed bundle must be opened (openBundleWithPassphrase) first — otherwise
+  // its secrets are still ciphertext and importing would clear the device's existing
+  // credentials against empty arrays. Fail loudly instead.
+  if (bundle.secretsEnc) {
+    throw new Error('This backup is passphrase-protected — unlock it before restoring.')
+  }
+  const w = bundle.widgets as unknown
+  if (w == null || typeof w !== 'object' || Array.isArray(w)) {
+    throw new Error('This backup’s widget data is malformed — nothing was changed.')
+  }
+  for (const key of WIDGET_DUMP_ARRAYS) {
+    const v = (w as Record<string, unknown>)[key]
+    if (v !== undefined && !Array.isArray(v)) {
+      throw new Error(`This backup’s “${key}” data is malformed — nothing was changed.`)
+    }
+  }
+  const local = bundle.local as unknown
+  if (local != null && (typeof local !== 'object' || Array.isArray(local))) {
+    throw new Error('This backup’s settings data is malformed — nothing was changed.')
+  }
+  if (bundle.connections !== undefined && !Array.isArray(bundle.connections)) {
+    throw new Error('This backup’s connections data is malformed — nothing was changed.')
+  }
+  if (bundle.secrets !== undefined && !Array.isArray(bundle.secrets)) {
+    throw new Error('This backup’s credentials data is malformed — nothing was changed.')
+  }
+}
+
 /** Parse + validate untrusted JSON text into a bundle, or throw a friendly error. */
 export function parseBundle(text: string): BackupBundle {
   let parsed: unknown
@@ -132,7 +177,7 @@ export function parseBundle(text: string): BackupBundle {
   if (typeof b.bundleVersion !== 'number' || b.bundleVersion > BUNDLE_VERSION) {
     throw new Error('This backup was made by a newer version of Nexow and can’t be imported here.')
   }
-  return {
+  const bundle: BackupBundle = {
     format: BUNDLE_FORMAT,
     bundleVersion: b.bundleVersion,
     exportedAt: typeof b.exportedAt === 'number' ? b.exportedAt : 0,
@@ -146,20 +191,48 @@ export function parseBundle(text: string): BackupBundle {
     // Carried through for passphrase-protected local backups; opened before import.
     ...(b.secretsEnc && typeof b.secretsEnc === 'object' ? { secretsEnc: b.secretsEnc } : {})
   }
+  // Reject a structurally broken file at the door rather than partway through a restore.
+  // (A passphrase-sealed bundle legitimately reaches here unopened, so skip that one check.)
+  if (!bundle.secretsEnc) assertImportable(bundle)
+  return bundle
+}
+
+// A restore is in flight. importBundle is a clean-replace across three IndexedDB databases
+// and localStorage with no transaction spanning them, so a crash / tab-close / quota error
+// mid-way leaves the device torn. We stamp this before the first write and clear it after
+// the last, which makes a torn restore DETECTABLE on the next boot — the app can then point
+// the user at their recovery snapshot instead of silently serving half-replaced state.
+//
+// Under the `nexow-sync-` prefix so it never travels inside a bundle (see isOwnedKey).
+const IMPORT_INFLIGHT_KEY = 'nexow-sync-import-inflight'
+
+/** Did a previous restore start and never finish? (Checked once on boot.) */
+export function wasImportTorn(): boolean {
+  if (typeof localStorage === 'undefined') return false
+  return localStorage.getItem(IMPORT_INFLIGHT_KEY) != null
+}
+
+/** Acknowledge a torn restore (the user restored, or dismissed the warning). */
+export function clearImportTornMarker(): void {
+  if (typeof localStorage === 'undefined') return
+  localStorage.removeItem(IMPORT_INFLIGHT_KEY)
 }
 
 /**
- * Restore a bundle, replacing local state. IndexedDB stores are rewritten first,
- * then localStorage. The caller should reload the page afterwards so the in-memory
- * useState singletons re-read the restored storage.
+ * Restore a bundle, replacing local state. IndexedDB stores are rewritten first, then
+ * localStorage. The caller should reload the page afterwards so the in-memory useState
+ * singletons re-read the restored storage.
+ *
+ * Validates the WHOLE bundle before the first write (see assertImportable), so a malformed
+ * bundle can no longer destroy half the device on its way to failing.
  */
 export async function importBundle(bundle: BackupBundle): Promise<void> {
-  // A passphrase-sealed bundle must be opened (openBundleWithPassphrase) first —
-  // otherwise its secrets are still ciphertext and importing would clear the
-  // device's existing credentials against empty arrays. Fail loudly instead.
-  if (bundle.secretsEnc) {
-    throw new Error('This backup is passphrase-protected — unlock it before restoring.')
+  assertImportable(bundle) // throws BEFORE anything is touched
+
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(IMPORT_INFLIGHT_KEY, String(Date.now()))
   }
+
   await importWidgetDb(bundle.widgets ?? {})
   if (bundle.includesSecrets) {
     await importConnections(bundle.connections ?? [])
@@ -177,6 +250,8 @@ export async function importBundle(bundle: BackupBundle): Promise<void> {
       if (typeof v === 'string') localStorage.setItem(k, v)
     }
   }
+
+  clearImportTornMarker() // the restore completed — the device is coherent again
 }
 
 /**
@@ -201,6 +276,11 @@ export async function wipeLocalData(): Promise<void> {
     connections: [],
     secrets: []
   })
+  // The recovery DB is deliberately OUTSIDE importBundle's reach — that is what makes it a
+  // safety net. But this is "remove my data from this device" on a shared/public computer, so
+  // leaving full pre-import bundles (widgets, layout, sealed credentials) sitting in
+  // `nexow-recovery` would defeat the entire point of the action. Wipe it too.
+  await clearRecoverySnapshot()
   // importBundle deliberately leaves `nexow-sync-*` bookkeeping alone (it's device
   // state, not synced content). A full device wipe must clear it too, so the next
   // sign-in on this browser starts as a pristine, unlinked device.

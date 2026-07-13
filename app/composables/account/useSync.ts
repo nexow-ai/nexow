@@ -58,10 +58,12 @@ import { onLocalStoreChange } from '~/utils/persistence/crossTab'
 import { REALTIME_SYNC_KEY, setRealtimeSyncEnabled } from '~/sync/realtimePref'
 import {
   saveRecoverySnapshot,
-  getRecoverySnapshot,
+  listRecoverySnapshots,
   openRecoveryBundle,
-  clearRecoverySnapshot
+  clearRecoverySnapshot,
+  type RecoverySnapshot
 } from '~/backup/recovery'
+import { wasImportTorn, clearImportTornMarker } from '~/backup'
 import { setSyncSession, syncClient, uid, liveUid, userRef } from '~/sync/session'
 import {
   reconcileSnoozed,
@@ -81,6 +83,8 @@ import {
   behind as _behind,
   changes as _changes,
   recovery as _recovery,
+  recoveries as _recoveries,
+  importTorn as _importTorn,
   localRevision as _localRevision,
   lastChecksum as _lastChecksum,
   lastSyncedAt as _lastSyncedAt,
@@ -315,10 +319,16 @@ async function commitMerge(
   const effective = secretsOn() ? choices : { ...choices, connections: 'local' as DomainChoice }
   const merged = pre?.merged ?? buildMergedBundle(local, cloud, effective, itemChoices)
   const checksum = pre?.checksum ?? (await bundleChecksum(merged))
-  // Reversible: stash this device before the destructive import (mirrors applyPull).
+  // Reversible: stash this device before the destructive import (mirrors applyPull). A failed
+  // stash means the merge would be irreversible — abandon it rather than destroy data we
+  // couldn't give back. Reported as 'error' so the sheet surfaces it instead of closing.
   if (bundleHasContent(local)) {
-    const saved = await saveRecoverySnapshot(local)
-    if (saved) _recovery.value = saved
+    const saved = await saveRecoverySnapshot(local, 'merge')
+    if (!saved) {
+      fail('Could not save a recovery copy of this device, so the merge was not applied. Free up some storage and try again.')
+      return 'error'
+    }
+    await refreshRecoveries()
   }
   const upload = await sealForCloud(merged)
   const res = await pushSnapshot({
@@ -533,8 +543,16 @@ async function applyPull(meta: SyncMeta, opts?: { force?: boolean }): Promise<vo
     if (localHasContent) {
       // saveRecoverySnapshot seals credentials under the device key; keep the SEALED record
       // in memory (never the plaintext bundle we just exported).
-      const saved = await saveRecoverySnapshot(localBundle)
-      if (saved) _recovery.value = saved
+      const saved = await saveRecoverySnapshot(localBundle, opts?.force ? 'revert' : 'pull')
+      if (!saved) {
+        // The safety copy FAILED (quota, a dead DB). Adopting the cloud is a clean-replace,
+        // so without it this pull is irreversible — refuse rather than destroy data we can't
+        // give back. The cloud copy isn't going anywhere; the user can retry after freeing
+        // space, or export a backup file first.
+        fail('Could not save a recovery copy of this device, so the cloud snapshot was not applied. Free up some storage and try again.')
+        return
+      }
+      await refreshRecoveries()
     }
     // Guard the destructive import: refuse to REPLACE populated local with an EMPTY remote
     // (the poisoned-cloud scenario). Only guard when local has data — pulling empty over
@@ -1016,17 +1034,34 @@ async function onRemoteRevision(): Promise<void> {
 
 // ---- recovery --------------------------------------------------------------
 
-/** Undo the last cloud adopt: restore the pre-pull snapshot over local state, then reload.
- *  The restored data diverges from the cloud it replaced, so bookkeeping is reset — the next
- *  reconcile lets the user push it back up ("use this device"). */
-async function restoreRecovery(): Promise<void> {
-  const snap = _recovery.value
+/** Re-read the undo history from disk into the reactive list. */
+async function refreshRecoveries(): Promise<void> {
+  _recoveries.value = await listRecoverySnapshots()
+}
+
+/**
+ * Undo something that replaced this device's data: restore the chosen snapshot (the newest by
+ * default) over local state, then reload. The restored data diverges from whatever replaced
+ * it, so the sync bookkeeping is reset — the next reconcile lets the user push it back up
+ * ("use this device").
+ *
+ * Only the RESTORED snapshot is consumed; the rest of the history stays, so a wrong restore
+ * is itself still undoable.
+ */
+async function restoreRecovery(id?: string): Promise<void> {
+  const snap: RecoverySnapshot | null = id
+    ? (_recoveries.value.find((s) => s.id === id) ?? null)
+    : _recovery.value
   if (!snap) return
   setStatus('syncing')
   try {
+    // Stash what we're about to replace, so restoring the WRONG snapshot isn't a dead end.
+    const current = await exportBundle({ includeSecrets: true })
+    if (bundleHasContent(current)) await saveRecoverySnapshot(current, 'revert')
     await importBundle(await openRecoveryBundle(snap))
-    await clearRecoverySnapshot()
-    _recovery.value = null
+    await clearRecoverySnapshot(snap.id)
+    clearImportTornMarker()
+    _importTorn.value = false
     setLocalState(0, null)
     if (import.meta.client) window.location.reload()
   } catch (e) {
@@ -1034,10 +1069,14 @@ async function restoreRecovery(): Promise<void> {
   }
 }
 
-/** Discard the recovery snapshot (the user is happy with the adopted cloud copy). */
-async function dismissRecovery(): Promise<void> {
-  _recovery.value = null
-  await clearRecoverySnapshot()
+/** Discard one snapshot by id, or the whole history when called with none. */
+async function dismissRecovery(id?: string): Promise<void> {
+  await clearRecoverySnapshot(id)
+  await refreshRecoveries()
+  if (!_recoveries.value.length) {
+    clearImportTornMarker()
+    _importTorn.value = false
+  }
 }
 
 function onSignOut(): void {
@@ -1091,10 +1130,22 @@ export function useSync() {
       scheduleRealtimePush()
     })
 
-    // Surface an "undo" if the last boot's pull replaced local content.
-    void getRecoverySnapshot().then((s) => {
-      _recovery.value = s
-    })
+    // Surface the undo history (a previous boot's pull/merge/switch/import may have replaced
+    // local content).
+    void refreshRecoveries()
+
+    // Did a restore start and never finish? importBundle is a clean-replace across three
+    // IndexedDB databases and localStorage with no transaction spanning them, so a crash or a
+    // quota error mid-way leaves the device half-replaced. Say so loudly and point at the
+    // history, rather than silently serving torn state.
+    if (wasImportTorn()) {
+      _importTorn.value = true
+      notify({
+        level: 'warn',
+        title: 'A restore was interrupted',
+        description: 'This device may hold half-replaced data. You can restore a previous copy from Account → Security.'
+      })
+    }
 
     // Seed the Save button's state once on load (populates only if signed in).
     void refreshStatus()
@@ -1111,6 +1162,8 @@ export function useSync() {
     establish: _establish,
     establishOpen,
     recovery: _recovery,
+    recoveries: _recoveries,
+    importTorn: _importTorn,
     localRevision: _localRevision,
     lastSyncedAt: _lastSyncedAt,
     signedIn: _signedIn,
@@ -1147,6 +1200,7 @@ export function useSync() {
     resolveUseCloud,
     // recovery
     restoreRecovery,
-    dismissRecovery
+    dismissRecovery,
+    refreshRecoveries
   }
 }

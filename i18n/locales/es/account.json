@@ -478,11 +478,27 @@
         "cancel": "Cancelar"
       },
       "recovery": {
-        "title": "Datos anteriores guardados",
-        "body": "Una sincronización reemplazó los datos de este dispositivo el {time}. Restáuralos si fue un error.",
+        "title": "Restaurar datos anteriores",
+        "intro": "Todo lo que reemplazó los datos de este dispositivo dejó una copia. Restaura una si fue un error.",
+        "reason": {
+          "pull": "Reemplazado por la copia de la nube",
+          "merge": "Reemplazado por una fusión",
+          "revert": "Reemplazado al descartar cambios",
+          "switch": "Reemplazado al cambiar de cuenta",
+          "import": "Reemplazado al restaurar una copia de seguridad"
+        },
+        "counts": {
+          "widgets": "{n} widget | {n} widgets",
+          "library": "{n} en la biblioteca | {n} en la biblioteca",
+          "groups": "{n} grupo | {n} grupos",
+          "connections": "{n} conexión | {n} conexiones"
+        },
         "restore": "Restaurar",
         "restoring": "Restaurando…",
-        "dismiss": "Descartar"
+        "dismiss": "Descartar",
+        "dismissAll": "Borrar todo",
+        "tornTitle": "Se interrumpió una restauración",
+        "tornBody": "Este dispositivo puede tener datos reemplazados a medias. Restaurar una copia lo devolverá a un estado correcto."
       }
     }
   }

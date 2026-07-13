@@ -228,6 +228,36 @@ Reconcile and auto-push are suppressed for the whole swap via `isAccountSwitchIn
 which is why step 4 is explicit — otherwise the incoming account wouldn't pull until the next
 boot or tab focus.
 
+### Nothing is destroyed by a swap
+
+Every flow that replaces the workspace banks what it is about to overwrite:
+
+| Flow | Where the outgoing work goes |
+|---|---|
+| switch, signed in | full snapshot under the outgoing user id (`putSnapshot`) — bundle + `nexow-sync-*` baseline + tokens |
+| switch, **signed out** | the **recovery snapshot** (`bankSignedOutWork`) |
+| add account, from signed in | `beginAddAccount` snapshots the current account first |
+| add account, **from signed out** | the recovery snapshot, taken in `finishAdd` before the reload |
+| pull / merge / revert | the recovery snapshot (`applyPull`, `commitMerge`) |
+
+Signed-out work is the case that used to fall through. The switcher is reachable while signed
+out — it shows whenever the device has stored accounts — but anonymous work belongs to no
+account, so there was nothing to file it under and it was simply overwritten, with no undo.
+It now becomes the recovery snapshot, the same one-click restore a cloud pull offers, surfaced
+in **Account → Security**. (An empty device stashes nothing, so no spurious "restore" banner.)
+
+Two related sharp edges, both fixed:
+
+- **"Remove from this device"** used to resurrect what it removed: `removeAccount` deletes the
+  account, then switches to another — and the switch banks the *outgoing* account on its way
+  out, which is the one just deleted. It is deleted again after the switch completes.
+- **Sibling tabs.** The Supabase session is shared across tabs, so after a switch every *other*
+  tab is authenticated as the NEW account while still displaying the OLD one's widgets from
+  memory. The next edit there would write one account's work into the other's stores and push
+  it to the wrong cloud. The switching tab now announces the swap on a `BroadcastChannel` and
+  siblings reload. A BroadcastChannel never delivers to its sender, which is what we want —
+  the switching tab rehydrated in place and must not reload itself mid-swap.
+
 ---
 
 ## Network cost

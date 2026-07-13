@@ -252,7 +252,8 @@
         "importPassphrasePlaceholder": "Contraseña de la copia",
         "wrongPassphrase": "Contraseña incorrecta: revísala e inténtalo de nuevo.",
         "cancel": "Cancelar",
-        "replaceConfirm": "Reemplazar y restaurar"
+        "replaceConfirm": "Reemplazar y restaurar",
+        "noRecoveryRoom": "No hay espacio para guardar una copia de seguridad de tus datos actuales, así que no se restauró la copia. Libera espacio e inténtalo de nuevo."
       },
       "about": {
         "beta": "Beta"

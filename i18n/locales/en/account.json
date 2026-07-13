@@ -478,11 +478,27 @@
         "cancel": "Cancel"
       },
       "recovery": {
-        "title": "Previous data saved",
-        "body": "A pull replaced this device's data on {time}. Restore it if that was a mistake.",
+        "title": "Restore previous data",
+        "intro": "Anything that replaced this device's data left a copy behind. Restore one if it was a mistake.",
+        "reason": {
+          "pull": "Replaced by the cloud copy",
+          "merge": "Replaced by a merge",
+          "revert": "Replaced by a revert",
+          "switch": "Replaced when you switched account",
+          "import": "Replaced by a backup restore"
+        },
+        "counts": {
+          "widgets": "{n} widget | {n} widgets",
+          "library": "{n} in library | {n} in library",
+          "groups": "{n} group | {n} groups",
+          "connections": "{n} connection | {n} connections"
+        },
         "restore": "Restore",
         "restoring": "Restoring…",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "dismissAll": "Clear all",
+        "tornTitle": "A restore was interrupted",
+        "tornBody": "This device may hold half-replaced data. Restoring a copy below will put it back into a known-good state."
       }
     }
   }

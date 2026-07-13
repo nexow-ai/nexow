@@ -7,8 +7,8 @@ import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarOffset } from '~/composables/ui-chrome/useToolbarPosition'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
-import { rehydrateBookkeeping, resetRuntimeState, recovery } from '~/sync/state'
-import { getRecoverySnapshot } from '~/backup/recovery'
+import { rehydrateBookkeeping, resetRuntimeState, recoveries } from '~/sync/state'
+import { listRecoverySnapshots } from '~/backup/recovery'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -144,10 +144,10 @@ export async function rehydrateWorkspace(): Promise<void> {
   rehydrateBookkeeping()
 
   // Surface the "undo" if the swap we just performed replaced work that had nowhere else to
-  // go (signed-out work — see bankSignedOutWork). resetRuntimeState cleared the ref, so
-  // re-read it: without this the snapshot exists on disk but the user is never offered it.
-  void getRecoverySnapshot().then((s) => {
-    recovery.value = s
+  // go (signed-out work — see bankSignedOutWork). Without this the snapshot exists on disk but
+  // the user is never offered it.
+  void listRecoverySnapshots().then((s) => {
+    recoveries.value = s
   })
 
   useCredits().reset()

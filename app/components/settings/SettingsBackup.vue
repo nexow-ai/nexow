@@ -10,6 +10,7 @@
 // include secrets, the export re-encrypts them under a PASSPHRASE they choose
 // (app/backup/passphrase.ts). A restore of such a file prompts for that passphrase.
 import { exportBundle, parseBundle, importBundle, type BackupBundle } from '~/backup'
+import { saveRecoverySnapshot, summarize } from '~/backup/recovery'
 import {
   sealBundleWithPassphrase,
   openBundleWithPassphrase,
@@ -117,6 +118,16 @@ async function confirmImport() {
               : String(e)
         return
       }
+    }
+    // Restoring a backup REPLACES this device wholesale, and until now it was the one
+    // destructive action with no way back — pick the wrong file and the current workspace was
+    // simply gone. Stash it first, exactly like a cloud pull does, so it's one click to undo
+    // from Account → Security. If the stash fails there is no safety net, so don't restore.
+    const current = await exportBundle({ includeSecrets: true })
+    const has = summarize(current)
+    if (has.widgets || has.library || has.groups || has.connections) {
+      const saved = await saveRecoverySnapshot(current, 'import')
+      if (!saved) throw new Error(t('settings.general.backup.noRecoveryRoom'))
     }
     await importBundle(toImport)
     // Reload so every useState singleton re-reads the restored storage.
