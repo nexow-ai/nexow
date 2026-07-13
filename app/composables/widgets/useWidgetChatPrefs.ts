@@ -1,49 +1,65 @@
-// useWidgetChatPrefs — the widget creator's composer toggles, kept PER WIDGET so each
+// useWidgetChatPrefs — the widget creator's composer controls, kept PER WIDGET so each
 // widget remembers how it should be built. Persisted as a single localStorage map
 // (widgetId → prefs; mirrors usePanels) so the blob stays lean and survives reloads.
 //
-//   - fastResponse: skip extended thinking for a quicker / cheaper reply.
-//   - deepThink:    raise output effort so the model reasons harder.
-//   - webSearch:    expose Anthropic's web_search server tool during a build.
-//
-// fastResponse and deepThink are opposite ends of the same "how hard should it think"
-// dial, so turning one on turns the other off (they can't both be true).
+//   - reasoningLevel: fast / balanced / deep → thinking + output effort.
+//   - webSearch:      expose Anthropic's web_search server tool during a build.
 //
 // Fast is the DEFAULT: extended thinking added many seconds to every build for little
 // gain on the typical "make me a chart" widget, and a slow creator is the thing users
 // feel first. Reasoning stays one click away for the widgets that actually need it.
+//
+// The dial replaces an earlier pair of mutually-exclusive `fastResponse`/`deepThink`
+// booleans (which could express "neither", a state with no name) and mirrors the
+// Copilot's dial, so the two AI surfaces read the same.
 
 import { computed, watch } from 'vue'
 
+export type WidgetReasoningLevel = 'fast' | 'balanced' | 'deep'
+
+const LEVELS: WidgetReasoningLevel[] = ['fast', 'balanced', 'deep']
+
+export function isWidgetReasoningLevel(v: unknown): v is WidgetReasoningLevel {
+  return typeof v === 'string' && LEVELS.includes(v as WidgetReasoningLevel)
+}
+
 interface ChatPrefs {
-  fastResponse: boolean
-  deepThink: boolean
+  reasoningLevel: WidgetReasoningLevel
   webSearch: boolean
 }
 
+/** The legacy shape: a mutually-exclusive boolean pair, before the dial. */
+interface LegacyChatPrefs {
+  fastResponse?: boolean
+  deepThink?: boolean
+}
+
 const STORAGE_KEY = 'nexow-widget-chat-prefs'
-const MIGRATION_KEY = 'nexow-widget-chat-prefs-fast-default'
-const DEFAULTS: ChatPrefs = { fastResponse: true, deepThink: false, webSearch: false }
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: false }
 let _initialized = false
 
 /**
- * Carry existing widgets onto the new Fast default. Every saved entry holds all three
- * keys (toggle() writes the whole object), so a widget the user ever touched has an
- * explicit `fastResponse: false` from the old default and would otherwise stay slow
- * forever. Runs once; an explicit deep-think choice is left alone.
+ * Read one saved entry, upgrading the legacy boolean pair to the dial. The presence of
+ * `reasoningLevel` IS the migration marker — no separate flag to keep in sync, and the
+ * conversion is idempotent.
+ *
+ * Legacy entries map deep → 'deep' and everything else → 'fast': every widget the user
+ * ever touched carries an explicit `fastResponse: false` written under the OLD default,
+ * so honoring it literally would pin those widgets to slow builds forever. An explicit
+ * deep-think choice is the one signal worth preserving.
  */
-function migrateToFastDefault(all: Record<string, ChatPrefs>): Record<string, ChatPrefs> {
-  const out: Record<string, ChatPrefs> = {}
-  for (const [id, p] of Object.entries(all)) {
-    out[id] = p.deepThink ? p : { ...p, fastResponse: true }
-  }
-  return out
+function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): ChatPrefs {
+  if (!raw) return { ...DEFAULTS }
+  const level = isWidgetReasoningLevel(raw.reasoningLevel)
+    ? raw.reasoningLevel
+    : raw.deepThink ? 'deep' : 'fast'
+  return { reasoningLevel: level, webSearch: raw.webSearch ?? DEFAULTS.webSearch }
 }
 
 export function useWidgetChatPrefs(widgetId: string | (() => string)) {
   const id = () => (typeof widgetId === 'function' ? widgetId() : widgetId)
   // Shared map of widgetId → prefs, persisted as one localStorage blob so per-widget
-  // toggles don't sprawl one key per widget.
+  // settings don't sprawl one key per widget.
   const all = useState<Record<string, ChatPrefs>>(STORAGE_KEY, () => ({}))
 
   if (import.meta.client && !_initialized) {
@@ -51,15 +67,10 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
-        const parsed = JSON.parse(saved) as Record<string, ChatPrefs>
-        if (localStorage.getItem(MIGRATION_KEY)) {
-          all.value = parsed
-        } else {
-          all.value = migrateToFastDefault(parsed)
-          localStorage.setItem(MIGRATION_KEY, '1')
-        }
-      } else {
-        localStorage.setItem(MIGRATION_KEY, '1')
+        const parsed = JSON.parse(saved) as Record<string, Partial<ChatPrefs> & LegacyChatPrefs>
+        const out: Record<string, ChatPrefs> = {}
+        for (const [wid, entry] of Object.entries(parsed)) out[wid] = hydrateEntry(entry)
+        all.value = out
       }
     } catch {}
 
@@ -69,16 +80,15 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
   }
 
   /** This widget's prefs, defaulted (a widget with no saved entry gets DEFAULTS). */
-  const prefs = computed<ChatPrefs>(() => ({ ...DEFAULTS, ...all.value[id()] }))
+  const prefs = computed<ChatPrefs>(() => hydrateEntry(all.value[id()]))
 
-  /** Flip one toggle for THIS widget; keep fast/deep mutually exclusive. */
-  function toggle(key: keyof ChatPrefs): void {
-    const current = { ...DEFAULTS, ...all.value[id()] }
-    const next = { ...current, [key]: !current[key] }
-    if (key === 'fastResponse' && next.fastResponse) next.deepThink = false
-    if (key === 'deepThink' && next.deepThink) next.fastResponse = false
-    all.value = { ...all.value, [id()]: next }
+  function setReasoning(level: WidgetReasoningLevel): void {
+    all.value = { ...all.value, [id()]: { ...prefs.value, reasoningLevel: level } }
   }
 
-  return { prefs, toggle }
+  function toggle(key: 'webSearch'): void {
+    all.value = { ...all.value, [id()]: { ...prefs.value, [key]: !prefs.value[key] } }
+  }
+
+  return { prefs, toggle, setReasoning }
 }

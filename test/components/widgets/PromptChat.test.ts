@@ -160,6 +160,21 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
 
+  // The reasoning dial: Fast by default, the other levels one click away.
+  it('renders the reasoning dial with Fast selected and switches level on click', async () => {
+    localStorage.clear()
+    const wrapper = await mount()
+    const level = (label: string) => wrapper.find(`button[aria-label="${label}"]`)
+
+    expect(level('Fast').attributes('aria-pressed')).toBe('true')
+    expect(level('Balanced').attributes('aria-pressed')).toBe('false')
+    expect(level('Deep').exists()).toBe(true)
+
+    await level('Deep').trigger('click')
+    expect(level('Deep').attributes('aria-pressed')).toBe('true')
+    expect(level('Fast').attributes('aria-pressed')).toBe('false')
+  })
+
   // What each reply cost — so turning reasoning on has a visible price tag.
   it('shows the wall-clock and token count under a settled assistant turn', async () => {
     messages.value = [
@@ -187,10 +202,11 @@ describe('WidgetsPromptChat', () => {
       { id: 'v1', createdAt: 1, usage: { inputTokens: 800, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 } }
     ]
     const wrapper = await mount()
-    // a1 has no durationMs (pre-timing turn) but the version carries usage.
-    expect(wrapper.text()).toContain('1k tokens')
-    // a2 has neither — no stray separator or empty meta line.
-    expect(wrapper.text()).not.toContain('·')
+    const meta = wrapper.findAll('p.tabular-nums')
+    // a1 has no durationMs (a pre-timing turn) but its version carries usage; a2 has
+    // neither, so it gets no line at all — not an empty one with a stray separator.
+    expect(meta).toHaveLength(1)
+    expect(meta[0]!.text()).toBe('1k tokens')
   })
 
   it('shows no meta line while a reply is still streaming', async () => {
