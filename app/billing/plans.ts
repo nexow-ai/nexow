@@ -9,7 +9,9 @@
 // changes — no hand-tuned amounts to keep in sync. Callers pass the resolved margin
 // (server: resolveMarginPct(runtimeConfig); client: useCreditMargin()).
 
-import { creditsForUsd, DEFAULT_CREDIT_MARGIN_PCT } from '~/billing/pricing'
+// Relative, not `~/`-aliased: this module is loaded by scripts/sync-stripe-products.ts
+// under jiti, which has no Nuxt alias resolution.
+import { creditsForUsd, DEFAULT_CREDIT_MARGIN_PCT } from './pricing'
 
 export type PlanKey = 'free' | 'supporter' | 'sponsor' | 'partner'
 export type BillingInterval = 'monthly' | 'yearly'

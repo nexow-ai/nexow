@@ -78,21 +78,37 @@ async function findProductByMetadata(
   }
 }
 
+/**
+ * Upsert a Product.
+ *
+ * `match` is the product's IDENTITY and must contain only STABLE keys (e.g. nexow_pack_id) —
+ * never a derived value like nexow_credits, which moves with the margin. Matching on a derived
+ * value means a margin change stops recognising the existing product and silently creates a
+ * duplicate. `metadata` is the desired end state and is rewritten in place on drift.
+ */
 async function ensureProduct(
   stripe: Stripe,
-  params: { name: string; description?: string; metadata: Record<string, string> }
+  params: {
+    name: string
+    description?: string
+    match: Record<string, string>
+    metadata: Record<string, string>
+  }
 ): Promise<Stripe.Product> {
-  const existing = await findProductByMetadata(stripe, params.metadata)
+  const existing = await findProductByMetadata(stripe, params.match)
   if (existing) {
+    const metadataDrift = Object.entries(params.metadata).some(([k, v]) => existing.metadata[k] !== v)
     const needsUpdate =
       existing.name !== params.name ||
-      (params.description && existing.description !== params.description)
+      (params.description && existing.description !== params.description) ||
+      metadataDrift
     if (needsUpdate) {
       log(`update product ${existing.id} (${params.name})`)
       if (!dryRun) {
         const updated = await stripe.products.update(existing.id, {
           name: params.name,
-          description: params.description
+          description: params.description,
+          metadata: params.metadata
         })
         ok(`product ${updated.id} (${params.name})`)
         return updated
@@ -132,13 +148,21 @@ async function ensurePrice(
   }
 ): Promise<Stripe.Price> {
   const existing = await findPriceByLookupKey(stripe, params.lookupKey)
-  if (existing?.unit_amount === params.unitAmount) {
+  // A Price's product is immutable, so a price hanging off the wrong product can't be
+  // patched — it has to be retired and recreated under the right one.
+  const existingProductId =
+    typeof existing?.product === 'string' ? existing.product : existing?.product?.id
+  const sameProduct = existingProductId === params.productId
+  if (existing && existing.unit_amount === params.unitAmount && sameProduct) {
     ok(`price ${existing.id} (${params.lookupKey} → ${params.unitAmount}¢)`)
     return existing
   }
 
   if (existing) {
-    log(`deactivate price ${existing.id} (${params.lookupKey}: ${existing.unit_amount}¢ → ${params.unitAmount}¢)`)
+    const why = sameProduct
+      ? `${existing.unit_amount}¢ → ${params.unitAmount}¢`
+      : `reattach to ${params.productId}`
+    log(`deactivate price ${existing.id} (${params.lookupKey}: ${why})`)
     if (!dryRun) await stripe.prices.update(existing.id, { active: false })
   }
 
@@ -151,6 +175,9 @@ async function ensurePrice(
     currency: 'usd',
     unit_amount: params.unitAmount,
     lookup_key: params.lookupKey,
+    // lookup_keys are unique per account, so the archived price above still holds this one.
+    // transfer_lookup_key moves it onto the replacement instead of erroring on collision.
+    transfer_lookup_key: true,
     recurring: params.recurring,
     metadata: params.metadata
   })
@@ -164,14 +191,16 @@ async function syncSubscriptions(stripe: Stripe): Promise<Record<string, string>
 
   for (const plan of PAID_PLANS) {
     const { name } = SUBSCRIPTION_PRICING[plan]
+    const identity = {
+      nexow_catalog: 'subscription',
+      nexow_plan: plan,
+      nexow_catalog_version: STRIPE_CATALOG_VERSION
+    }
     const product = await ensureProduct(stripe, {
       name,
       description: `${name} membership — Nexow AI credits and platform features.`,
-      metadata: {
-        nexow_catalog: 'subscription',
-        nexow_plan: plan,
-        nexow_catalog_version: STRIPE_CATALOG_VERSION
-      }
+      match: identity,
+      metadata: identity
     })
 
     for (const interval of intervals) {
@@ -203,27 +232,26 @@ async function syncCreditPacks(stripe: Stripe): Promise<void> {
   for (const pack of CREDIT_PACKS) {
     const credits = packCredits(pack, margin)
     const name = creditPackProductName(credits)
+    // Identity is the pack SLUG only. nexow_credits is derived from the margin and moves
+    // with it, so it must stay out of the match or a margin change orphans the product.
+    const identity = {
+      nexow_catalog: 'credit_pack',
+      nexow_pack_id: pack.id,
+      nexow_catalog_version: STRIPE_CATALOG_VERSION
+    }
+    const metadata = { ...identity, nexow_credits: String(credits) }
     const product = await ensureProduct(stripe, {
       name,
       description: 'One-time Nexow AI credit top-up. Credits expire after ~12 months.',
-      metadata: {
-        nexow_catalog: 'credit_pack',
-        nexow_pack_id: pack.id,
-        nexow_credits: String(credits),
-        nexow_catalog_version: STRIPE_CATALOG_VERSION
-      }
+      match: identity,
+      metadata
     })
 
     await ensurePrice(stripe, {
       productId: product.id,
       unitAmount: pack.priceCents,
       lookupKey: creditPackLookupKey(pack.id),
-      metadata: {
-        nexow_catalog: 'credit_pack',
-        nexow_pack_id: pack.id,
-        nexow_credits: String(credits),
-        nexow_catalog_version: STRIPE_CATALOG_VERSION
-      }
+      metadata
     })
   }
 }

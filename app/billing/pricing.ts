@@ -26,7 +26,7 @@
 // To re-price when Anthropic's list changes: edit MODEL_RATES in app/codegen/credits.ts
 // (the single cost source). PEG_CENTS, Y, X and every derived grant follow from it.
 
-import { PEG_CENTS, rateFor, type ModelRate } from '~/codegen/credits'
+import { PEG_CENTS, rateFor, type ModelRate } from '../codegen/credits'
 
 /**
  * Z (default). The operator's profit margin over real provider cost, as a percentage:
