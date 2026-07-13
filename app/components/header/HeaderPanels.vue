@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
           icon="i-lucide-panel-right"
           color="neutral"
           variant="ghost"
-          size="sm"
+          size="xs"
           square
           :aria-label="$t('header.panels')"
           :class="popoverOpen && !anyOpen ? 'bg-elevated' : ''"
@@ -272,7 +272,7 @@ onBeforeUnmount(() => {
               :icon="p.icon"
               color="neutral"
               variant="ghost"
-              size="sm"
+              size="xs"
               square
               :aria-label="p.label"
               :class="accountSwitchOpen && !p.isOpen() ? 'bg-elevated' : ''"
@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
               :icon="p.icon"
               color="neutral"
               variant="ghost"
-              size="sm"
+              size="xs"
               square
               :aria-label="p.label"
               @click="p.toggle()"
@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
         icon="i-lucide-panel-right"
         color="neutral"
         variant="ghost"
-        size="sm"
+        size="xs"
         square
         class="opacity-40"
         :aria-label="$t('header.panelButtons.empty')"

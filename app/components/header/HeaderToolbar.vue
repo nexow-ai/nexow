@@ -263,7 +263,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         icon="i-lucide-sliders-horizontal"
         color="neutral"
         variant="ghost"
-        size="sm"
+        size="xs"
         square
         :aria-label="t('header.moreActions')"
         :class="popoverOpen ? 'bg-elevated' : ''"
@@ -304,7 +304,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
           :icon="btn.icon"
           :color="btn.color"
           :variant="btn.variant"
-          size="sm"
+          size="xs"
           square
           :disabled="btn.disabled"
           :aria-label="btn.tooltip"
@@ -321,7 +321,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         icon="i-lucide-sliders-horizontal"
         color="neutral"
         variant="ghost"
-        size="sm"
+        size="xs"
         square
         class="opacity-40"
         :aria-label="t('header.toolbar.empty')"

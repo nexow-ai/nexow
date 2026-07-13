@@ -139,6 +139,7 @@ const demoAgent = (() => {
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      agentsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"

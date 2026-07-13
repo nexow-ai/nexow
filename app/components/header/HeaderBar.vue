@@ -130,12 +130,12 @@ function confirmClear() {
        absolute overlay, so revealing it on hover never reflows the canvas. -->
   <div
     class="shrink-0 transition-[height] duration-200 ease-out"
-    :class="autoHide ? 'h-0' : 'h-9'"
+    :class="autoHide ? 'h-0' : 'h-7'"
   />
 
   <header
     ref="headerEl"
-    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,padding] duration-200 ease-out"
+    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-7 shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
       compact ? 'pr-1' : 'pr-1.5'
@@ -154,14 +154,14 @@ function confirmClear() {
     <div
       ref="brandEl"
       class="flex h-full shrink-0 items-center justify-center transition-opacity duration-200 ease-out"
-      :class="brandMode === 'full' ? 'px-1.5' : 'w-9'"
+      :class="brandMode === 'full' ? 'px-1.5' : 'w-7'"
     >
       <UColorModeImage
         v-if="brandMode === 'full'"
         light="/logo-black.png"
         dark="/logo-white.png"
         alt="Nexow"
-        class="h-7 w-auto"
+        class="h-5 w-auto"
         @load="reportChromeEls({})"
       />
       <UiNexowMarkIcon
@@ -180,7 +180,7 @@ function confirmClear() {
       <HeaderScreenTabs />
 
       <div
-        class="flex h-7 shrink-0 touch-none select-none items-stretch self-center transition-[margin-left] duration-200 ease-out"
+        class="flex h-6 shrink-0 touch-none select-none items-stretch self-center transition-[margin-left] duration-200 ease-out"
         :class="canMoveToolbar ? (draggingToolbar ? 'cursor-grabbing' : 'cursor-grab') : ''"
         :style="toolbarSlotStyle"
         @pointerdown="onToolbarSlotPointerDown"

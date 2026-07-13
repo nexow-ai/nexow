@@ -298,7 +298,7 @@ html.dark .shiki span,
 .chrome-tab-screen {
   position: relative;
   display: flex;
-  height: 1.75rem;
+  height: 1.5rem;
   align-items: center;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
   transition:
@@ -326,7 +326,7 @@ html.dark .shiki span,
 .chrome-tab-panel {
   position: relative;
   display: flex;
-  height: 1.75rem;
+  height: 1.5rem;
   align-items: center;
   padding-inline: 2px;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
@@ -349,7 +349,7 @@ html.dark .shiki span,
 .chrome-tab-rail {
   position: relative;
   display: flex;
-  height: 2rem;
+  height: 1.5rem;
   width: 100%;
   align-items: center;
   justify-content: center;
