@@ -432,6 +432,19 @@
         "useCloudHint": "Reemplaza este dispositivo con la versión de la nube (recarga la app). Tus datos actuales se guardan primero, así puedes deshacerlo.",
         "dismiss": "Ahora no",
         "headerHint": "Guarda y trae desde la cabecera",
+        "establish": {
+          "title": "¿Guardar tu trabajo en la nube?",
+          "description": "Creaste esto antes de iniciar sesión, y tu cuenta aún no tiene nada guardado. Si lo guardas, será el punto de partida que descargará cada dispositivo en el que inicies sesión.",
+          "count": {
+            "widgets": "{n} en el lienzo",
+            "library": "{n} en la biblioteca",
+            "groups": "{n} grupo | {n} grupos",
+            "connections": "{n} conexión | {n} conexiones"
+          },
+          "save": "Guardar en la nube",
+          "keepLocal": "Mantener este dispositivo local",
+          "keepLocalHint": "No se sube nada y no volveremos a preguntar. Puedes guardar cuando quieras desde la cabecera."
+        },
         "merge": {
           "title": "Fusionar cambios",
           "descConflicts": "{n} área cambió en ambos lados — elige cuál conservar. | {n} áreas cambiaron en ambos lados — elige cuáles conservar.",

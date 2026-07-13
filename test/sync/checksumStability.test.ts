@@ -65,6 +65,28 @@ describe('bundleChecksum ignores runtime telemetry', () => {
   })
 })
 
+describe('bundleChecksum ignores ephemeral device chrome', () => {
+  it('dismissing a splash / flipping a panel is not an edit', async () => {
+    const chrome = bundle()
+    // classifyLocalKey() files these as 'ephemeral' — they ride the bundle but must not
+    // make an otherwise-idle device look dirty.
+    chrome.local = { ...chrome.local, 'nexow-welcome-dismissed': '1', 'nexow-selection': '["w1"]' }
+    expect(await bundleChecksum(chrome)).toBe(await bundleChecksum(IDLE))
+  })
+
+  it('but a durable settings key still counts', async () => {
+    const themed = bundle()
+    themed.local = { ...themed.local, 'nexow-theme': 'light' } // was 'dark'
+    expect(await bundleChecksum(themed)).not.toBe(await bundleChecksum(IDLE))
+  })
+
+  it('and a durable layout key still counts', async () => {
+    const laid = bundle()
+    laid.local = { ...laid.local, 'nexow:dashboards:v2': '[{"id":"s2"}]' }
+    expect(await bundleChecksum(laid)).not.toBe(await bundleChecksum(IDLE))
+  })
+})
+
 describe('telemetry churn must not fabricate a conflict', () => {
   it('a clean device whose cloud moved fast-forward PULLS (it must not prompt)', async () => {
     // Baseline was fingerprinted at rev 4. Since then this device only RAN widgets —

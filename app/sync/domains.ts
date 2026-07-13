@@ -31,7 +31,14 @@ const SETTINGS_KEYS = new Set([
   'nexow-toolbar-hidden',
   'nexow-toolbar-offset',
   'nexow-header-autohide',
-  'nexow-canvas-size'
+  'nexow-canvas-size',
+  // Deliberate user preferences, not device chrome — they must follow the user across
+  // devices. Both are also the reason this list is load-bearing twice over: since
+  // bundleChecksum defers to classifyLocalKey, a pref misfiled as `ephemeral` doesn't
+  // just go missing from the change popover, it stops counting as an edit and so never
+  // triggers a sync at all.
+  'nexow-resize-neighbors', // cascade-resize behavior (composables/settings/useWidgetBehavior)
+  'nexow-copilot-crt' // copilot CRT skin
 ])
 
 export type LocalDomain = 'layout' | 'settings'

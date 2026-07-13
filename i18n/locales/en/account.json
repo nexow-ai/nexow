@@ -432,6 +432,19 @@
         "useCloudHint": "Replace this device with the cloud version (reloads the app). Your current data is saved first, so you can undo it.",
         "dismiss": "Not now",
         "headerHint": "Save & pull from the header",
+        "establish": {
+          "title": "Save your work to the cloud?",
+          "description": "You made this before signing in, and your account has nothing stored yet. Save it and it becomes the starting point every device you sign into will pull.",
+          "count": {
+            "widgets": "{n} on canvas",
+            "library": "{n} in library",
+            "groups": "{n} group | {n} groups",
+            "connections": "{n} connection | {n} connections"
+          },
+          "save": "Save to cloud",
+          "keepLocal": "Keep this device local",
+          "keepLocalHint": "Nothing is uploaded and we won't ask again. You can still save any time from the header."
+        },
         "merge": {
           "title": "Merge changes",
           "descConflicts": "{n} area changed on both sides — pick which to keep. | {n} areas changed on both sides — pick which to keep.",

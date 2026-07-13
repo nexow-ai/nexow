@@ -50,10 +50,11 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 /** The `local` subset that counts as an EDIT: the durable layout + settings keys.
- *  Ephemeral device chrome (welcome/splash dismissals, the copilot skin toggle,
- *  selection/drag state, undo depth, …) still RIDES the bundle to other devices — it
- *  just must not make an otherwise-idle device look dirty. `classifyLocalKey` is the
- *  single definition of that line, shared with `domainHashes`. */
+ *  Ephemeral device chrome (welcome/splash dismissals, which connector row is selected,
+ *  the open copilot thread, drag/selection state) still RIDES the bundle to other
+ *  devices — it just must not make an otherwise-idle device look dirty. `classifyLocalKey`
+ *  is the single definition of that line, shared with `domainHashes`; a genuine user
+ *  preference misfiled there stops syncing, so it is load-bearing in both directions. */
 function durableLocal(local: Record<string, string> | undefined): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(local ?? {})) {
@@ -73,8 +74,8 @@ function durableLocal(local: Record<string, string> | undefined): Record<string,
  *     on its own (a widget polling a feed writes logs, persists ctx.state, burns tokens
  *     and re-renders its preview while the user does nothing).
  *   - EPHEMERAL `local` keys (see durableLocal) — device chrome the user never thinks of
- *     as content: dismissing the welcome splash or flipping the copilot CRT skin is not
- *     an edit to sync.
+ *     as content: dismissing the welcome splash, or which connector row / copilot thread
+ *     happens to be selected, is not an edit to sync.
  * All of it still RIDES the bundle to other devices; none of it counts as an edit.
  *
  * This must draw the SAME line app/sync/domains.ts draws for `domainHashes` — hence both

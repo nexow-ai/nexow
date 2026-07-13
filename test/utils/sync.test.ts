@@ -109,10 +109,16 @@ describe('bundleChecksum', () => {
       expect(b).toBe(a)
     })
 
-    it('ignores ephemeral device chrome (welcome dismissal, copilot skin)', async () => {
+    it('ignores ephemeral device chrome (welcome dismissal, selected connector/thread)', async () => {
       const a = await bundleChecksum(emptyBundle())
       const b = await bundleChecksum(
-        emptyBundle({ local: { 'nexow-welcome-seen': 'true', 'nexow-copilot-crt': 'false' } })
+        emptyBundle({
+          local: {
+            'nexow-welcome-seen': 'true',
+            'nexow-connectors-selected': 'binance',
+            'nexow-copilot-active': 'thread-7'
+          }
+        })
       )
       expect(b).toBe(a)
     })
@@ -132,9 +138,27 @@ describe('bundleChecksum', () => {
         emptyBundle({ local: { 'nexow-theme': 'dark', 'nexow-welcome-seen': 'true' } })
       )
       const deviceB = await bundleChecksum(
-        emptyBundle({ local: { 'nexow-theme': 'dark', 'nexow-copilot-crt': 'false' } })
+        emptyBundle({ local: { 'nexow-theme': 'dark', 'nexow-connectors-selected': 'kraken' } })
       )
       expect(deviceB).toBe(deviceA)
+    })
+  })
+
+  // The other half of the invariant. bundleChecksum now defers to classifyLocalKey, so a
+  // real preference misfiled as `ephemeral` would silently STOP SYNCING: it would no
+  // longer count as an edit, so it would never mark the device dirty and never push.
+  // These two were misfiled exactly that way.
+  describe('a real preference still counts as an edit', () => {
+    it('syncs the cascade-resize behavior toggle', async () => {
+      const a = await bundleChecksum(emptyBundle({ local: { 'nexow-resize-neighbors': 'true' } }))
+      const b = await bundleChecksum(emptyBundle({ local: { 'nexow-resize-neighbors': 'false' } }))
+      expect(a).not.toBe(b)
+    })
+
+    it('syncs the copilot CRT skin toggle', async () => {
+      const a = await bundleChecksum(emptyBundle({ local: { 'nexow-copilot-crt': 'true' } }))
+      const b = await bundleChecksum(emptyBundle({ local: { 'nexow-copilot-crt': 'false' } }))
+      expect(a).not.toBe(b)
     })
   })
 })
