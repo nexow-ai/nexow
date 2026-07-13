@@ -13,7 +13,7 @@ import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiK
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
 import { runWidgetToolLoop, type ToolDef, type ServerToolSpec, type WidgetSearchResult } from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
-import { cachedSystem, normalizeThinking } from '~/codegen/config'
+import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
   coerceUsage,
@@ -132,12 +132,14 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
 
     let buffer = ''
     let sawText = false
-    const thinking = normalizeThinking(opts.thinking)
+    // Model-aware: Haiku 4.5 takes a fixed thinking budget and rejects `effort`.
+    const thinking = normalizeThinking(opts.thinking, opts.model)
+    const effort = normalizeEffort(opts.effort, opts.model)
     const stream = client.messages.stream({
       model: opts.model,
       max_tokens: opts.maxTokens,
       ...(thinking ? { thinking } : {}),
-      ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),
+      ...(effort ? { output_config: { effort } } : {}),
       system: cachedSystem(opts.system),
       messages: [{ role: 'user', content: opts.userContent }]
     }, opts.signal ? { signal: opts.signal } : undefined)

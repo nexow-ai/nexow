@@ -8,7 +8,7 @@
 // two modes can never drift in which tools exist, how thinking blocks are carried
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
-import { cachedSystem, normalizeThinking } from './config'
+import { cachedSystem, normalizeEffort, normalizeThinking } from './config'
 import { usageFromMessage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase } from './activity'
 
@@ -244,13 +244,15 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     if (opts.signal?.aborted) throw new Error('Generation aborted')
     if (round > 0) opts.onTurnBoundary?.()
 
-    const thinking = normalizeThinking(opts.thinking)
+    // Model-aware: Haiku 4.5 takes a fixed thinking budget and rejects `effort`.
+    const thinking = normalizeThinking(opts.thinking, opts.model)
+    const effort = normalizeEffort(opts.effort, opts.model)
     const stream = opts.client.messages.stream(
       {
         model: opts.model,
         max_tokens: opts.maxTokens,
         ...(thinking ? { thinking } : {}),
-        ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),
+        ...(effort ? { output_config: { effort } } : {}),
         // Cache the static contract prefix so rounds 2..N of the loop reuse it.
         system: cachedSystem(opts.system),
         messages,
