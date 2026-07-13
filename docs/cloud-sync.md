@@ -185,6 +185,51 @@ returns `null` — *skip quietly* — when there's no recoverable session. Never
 
 ---
 
+## Multi-account switching
+
+Nexow holds **one** live Supabase session and **one** local workspace, so switching accounts
+is a coordinated swap (`app/composables/account/useAccounts.ts`) — no page reload:
+
+1. bank the outgoing account: workspace bundle + its `nexow-sync-*` baseline + its live tokens
+2. **activate the target's session**
+3. swap the workspace in, and rehydrate every in-memory singleton (`rehydrateWorkspace.ts`)
+4. run exactly one reconcile
+
+Four things make this smooth rather than a minefield, each of which was a real bug:
+
+**Authenticate before swapping.** Step 2 comes before step 3 on purpose. If the session is
+activated *after* the workspace swap, a rejected sign-in strands the **target's** widgets
+under the **outgoing** account's login — and the next reconcile, finding no baseline for that
+pairing, cheerfully offers to merge one account's widgets into the other's cloud. Authenticate
+first; on failure nothing local has been touched.
+
+**Never seal a stale refresh token.** Supabase refresh tokens are single-use with reuse
+detection: replaying a consumed one revokes the entire session family, which is a forced
+re-login. So the sealed copy on disk must never lag the live session. It's re-sealed from the
+session that `SIGNED_IN` / `TOKEN_REFRESHED` **carried**, not by re-reading
+`useSupabaseUser()` — on boot Supabase refreshes the restored session *before* that ref
+populates, so a re-seal keyed off the ref reads `null`, bails, and leaves a stale token
+sealed. That was "it asks me to sign in again every time I switch".
+
+**Rehydrate the sync bookkeeping.** The swap rewrites the `nexow-sync-*` keys, but useSync's
+module-level mirrors (`accountId` / `localRevision` / `lastChecksum`) still hold the outgoing
+account's. Left stale, `baselineFor(incoming)` sees `accountId !== incoming`, discards the
+baseline as cross-account, and a perfectly in-sync account classifies as an unlinked first
+link → the merge sheet, on **every** switch. `rehydrateWorkspace()` calls
+`rehydrateBookkeeping()` + `resetRuntimeState()` to close that.
+
+**Re-bind the realtime channels.** A switch moves the user from A straight to B — it never
+passes through `null`. Channels filtered on `user_id=eq.<A>` therefore survive a naive
+`if (channel) return` guard, and the account you switched *into* silently receives no live
+updates at all. Both bridges (`useSyncRealtime`, `useBotSignals`) track the id their channel
+is bound to and re-subscribe when it changes.
+
+Reconcile and auto-push are suppressed for the whole swap via `isAccountSwitchInProgress()`,
+which is why step 4 is explicit — otherwise the incoming account wouldn't pull until the next
+boot or tab focus.
+
+---
+
 ## Network cost
 
 Steady state for an idle signed-in device is **zero requests**. The 20s tick hashes
