@@ -150,8 +150,6 @@ const reasoningLevels = computed(() => [
   { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint'), kbds: kbdsFor('copilot-reasoning-deep') }
 ])
 
-const controlsBarKbds = computed(() => kbdsFor('copilot-toggle-controls'))
-
 function beforeControlsEnter(el: Element) {
   const node = el as HTMLElement
   node.style.height = '0'
@@ -364,7 +362,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
       <!-- Tool / reasoning controls -->
       <div class="mt-2">
-        <UTooltip class="block w-full" :text="$t('copilot.controls.label')" :kbds="controlsBarKbds">
+        <UTooltip class="block w-full" :text="$t('copilot.controls.label')">
           <button
             type="button"
             class="controls-bar w-full"
@@ -378,9 +376,6 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 :class="{ 'controls-chevron-open': copilotPrefs.controlsOpen }"
               />
               <span>{{ $t('copilot.controls.label') }}</span>
-              <span v-if="controlsBarKbds.length" class="composer-toggle-kbds">
-                <UKbd v-for="(k, i) in controlsBarKbds" :key="i" :value="k" size="sm" />
-              </span>
             </span>
             <time
               class="controls-bar-clock font-mono tabular-nums"

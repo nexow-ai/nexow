@@ -32,8 +32,7 @@ import {
   buildCopilotSystemPrompt,
   COPILOT_MAX_ROUNDS,
   COPILOT_MAX_TOKENS,
-  copilotEffortForLevel,
-  copilotThinkingForLevel,
+  copilotTuningFor,
   DEFAULT_COPILOT_MODEL,
   isCopilotModel,
   type CopilotModelId
@@ -456,8 +455,8 @@ export function useCopilot() {
         widgetsSummary: widgetsSummary(),
         tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
       }))
-      const thinking = copilotThinkingForLevel(copilotPrefs.value.reasoningLevel)
-      const effort = copilotEffortForLevel(copilotPrefs.value.reasoningLevel)
+      // Model-aware: Haiku 4.5 rejects `effort` and adaptive thinking outright.
+      const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
       const serverTools = copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : []
       const clientTools = copilotClientTools({
         connectors: copilotPrefs.value.connectorsEnabled,
@@ -468,8 +467,8 @@ export function useCopilot() {
         client: client as unknown as AnthropicLike,
         model: model.value,
         maxTokens: COPILOT_MAX_TOKENS,
-        thinking,
-        outputConfig: { effort },
+        thinking: tuning.thinking,
+        outputConfig: tuning.outputConfig,
         system,
         messages: history,
         serverTools,

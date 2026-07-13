@@ -20,6 +20,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import {
   COPILOT_MAX_TOKENS,
   DEFAULT_COPILOT_MODEL,
+  isAdaptiveCopilotModel,
   isCopilotModel
 } from '../../../app/copilot/copilotContract'
 import { addUsage, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
@@ -69,6 +70,14 @@ export default defineEventHandler(async (event) => {
   // allow-list so the body can't pin an arbitrary/expensive model.
   const model = body?.model && isCopilotModel(body.model) ? body.model : DEFAULT_COPILOT_MODEL
 
+  // The reasoning knobs are generation-specific and a mismatch is a hard 400, so the
+  // relay re-checks them against the model it actually resolved: Haiku 4.5 rejects
+  // `output_config.effort` and adaptive thinking. A stale client bundle that still
+  // sends either gets a working (if unthinking) turn rather than a failed one.
+  const adaptive = isAdaptiveCopilotModel(model)
+  const thinking = adaptive || body?.thinking?.type !== 'adaptive' ? body?.thinking : undefined
+  const outputConfig = adaptive ? body?.output_config : undefined
+
   const client = new Anthropic({ apiKey })
   const label = labelFromMessages(messages)
 
@@ -110,8 +119,8 @@ export default defineEventHandler(async (event) => {
         const streamArgs = {
           model,
           max_tokens: gate.cappedMaxTokens,
-          ...(body?.thinking ? { thinking: body.thinking } : {}),
-          ...(body?.output_config ? { output_config: body.output_config } : {}),
+          ...(thinking ? { thinking } : {}),
+          ...(outputConfig ? { output_config: outputConfig } : {}),
           ...(body?.system != null ? { system: body.system } : {}),
           messages,
           ...(Array.isArray(body?.tools) && body.tools.length ? { tools: body.tools } : {})

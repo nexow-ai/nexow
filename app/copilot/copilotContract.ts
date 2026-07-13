@@ -16,15 +16,20 @@ export interface CopilotModel {
   label: string
   /** Short one-liner on the speed/capability trade-off. */
   hint: string
+  /** True for the adaptive-thinking generation: takes `thinking: {type:'adaptive'}`
+   *  and `output_config.effort`. False for Haiku 4.5, which predates both — it takes
+   *  the older fixed `thinking: {budget_tokens}` and REJECTS `effort` outright.
+   *  Verified against GET /v1/models/<id> → capabilities. */
+  adaptive: boolean
 }
 
 /** UI order runs most-capable → fastest. Aligned to the newer canonical family
  *  (matches AGENT_MODELS: Sonnet 5, Fable 5), not the older codegen list. */
 export const COPILOT_MODELS: CopilotModel[] = [
-  { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Most capable — best for research and multi-step work' },
-  { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', hint: 'Fast and strong — a great everyday default' },
-  { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', hint: 'Fastest and most economical' },
-  { id: 'claude-fable-5', label: 'Claude Fable 5', hint: 'Deepest reasoning for the hardest questions' }
+  { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Most capable — best for research and multi-step work', adaptive: true },
+  { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', hint: 'Fast and strong — a great everyday default', adaptive: true },
+  { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', hint: 'Fastest and most economical', adaptive: false },
+  { id: 'claude-fable-5', label: 'Claude Fable 5', hint: 'Deepest reasoning for the hardest questions', adaptive: true }
 ]
 
 export type CopilotModelId = (typeof COPILOT_MODELS)[number]['id']
@@ -38,27 +43,24 @@ export function isCopilotModel(id: string): id is CopilotModelId {
   return COPILOT_MODELS.some((m) => m.id === id)
 }
 
+/** Whether the model takes adaptive thinking + `output_config.effort` (see
+ *  CopilotModel.adaptive). Unknown ids default to true — the current generation. */
+export function isAdaptiveCopilotModel(id: string): boolean {
+  return COPILOT_MODELS.find((m) => m.id === id)?.adaptive ?? true
+}
+
 // ───────────────────────────── request shape ─────────────────────────────
 
 /** Per-turn token cap. Streaming, so this can be generous without HTTP timeouts;
  *  it leaves room for thinking + tool calls + a full answer in one turn. */
 export const COPILOT_MAX_TOKENS = 16000
 
-/** Effort governs how deeply Opus 4.8 thinks and how many tools it reaches for.
- *  'high' suits an assistant that should research thoroughly; tunable. */
-export const COPILOT_EFFORT = 'high' as const
-
-/** Adaptive thinking with summarized display so the reasoning streams into the
- *  timeline as a visible step (the default 'omitted' would render empty text). */
-export const COPILOT_THINKING = { type: 'adaptive' as const, display: 'summarized' as const }
-
 /** Hard cap on assistant turns (tool round-trips + resumes) before the loop stops. */
 export const COPILOT_MAX_ROUNDS = 12
 
-// No `temperature`: every model we offer is from the adaptive-thinking generation,
-// which removed the sampling parameters (a non-default temperature is rejected, and
-// with thinking on only 1 is legal). The reasoning dial below is the replacement —
-// it steers depth through `thinking` + `effort` instead.
+// No `temperature`: the adaptive-thinking models removed the sampling parameters (a
+// non-default temperature is rejected, and with thinking on only 1 is legal). The
+// reasoning dial below replaces it — it steers depth through `thinking` + `effort`.
 
 export type CopilotReasoningLevel = 'fast' | 'balanced' | 'deep'
 
@@ -68,17 +70,44 @@ export function isCopilotReasoningLevel(v: unknown): v is CopilotReasoningLevel 
   return typeof v === 'string' && REASONING_LEVELS.includes(v as CopilotReasoningLevel)
 }
 
-/** Map the user's reasoning dial to Anthropic `thinking` config. Fast skips it. */
-export function copilotThinkingForLevel(level: CopilotReasoningLevel): Record<string, unknown> | undefined {
-  if (level === 'fast') return undefined
-  return COPILOT_THINKING
+/** Thinking budgets for the pre-adaptive models, which need an explicit token count.
+ *  Both sit well under COPILOT_MAX_TOKENS, as the API requires. */
+const LEGACY_THINKING_BUDGET: Record<Exclude<CopilotReasoningLevel, 'fast'>, number> = {
+  balanced: 4000,
+  deep: 8000
 }
 
-/** Map the user's reasoning dial to Anthropic output effort. */
-export function copilotEffortForLevel(level: CopilotReasoningLevel): 'low' | 'medium' | 'high' {
-  if (level === 'fast') return 'low'
-  if (level === 'deep') return 'high'
-  return 'medium'
+/** The `thinking` + `output_config` half of a Copilot request. */
+export interface CopilotTuning {
+  thinking?: Record<string, unknown>
+  outputConfig?: Record<string, unknown>
+}
+
+/**
+ * Map the user's reasoning dial onto the request shape the CHOSEN model accepts.
+ * The two generations disagree on every knob here, and sending the wrong one is a
+ * hard 400 — not a silent downgrade — so the model, not just the dial, decides:
+ *
+ *   adaptive models (Opus 4.8, Sonnet 5, Fable 5)
+ *     thinking: {type:'adaptive'} — 'summarized' display so the reasoning streams
+ *     into the timeline as a visible step (the default 'omitted' renders empty).
+ *     effort: scales with the dial. Fast omits thinking entirely.
+ *
+ *   pre-adaptive models (Haiku 4.5)
+ *     thinking: {type:'enabled', budget_tokens} — the older fixed budget, and no
+ *     `display` field. `effort` is unsupported and REJECTED, so it is never sent.
+ */
+export function copilotTuningFor(model: string, level: CopilotReasoningLevel): CopilotTuning {
+  if (!isAdaptiveCopilotModel(model)) {
+    if (level === 'fast') return {}
+    return { thinking: { type: 'enabled', budget_tokens: LEGACY_THINKING_BUDGET[level] } }
+  }
+
+  const effort = level === 'fast' ? 'low' : level === 'deep' ? 'high' : 'medium'
+  return {
+    ...(level === 'fast' ? {} : { thinking: { type: 'adaptive', display: 'summarized' } }),
+    outputConfig: { effort }
+  }
 }
 
 // ───────────────────────────── system prompt ─────────────────────────────
