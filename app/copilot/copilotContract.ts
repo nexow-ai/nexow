@@ -43,6 +43,27 @@ export function isCopilotModel(id: string): id is CopilotModelId {
   return COPILOT_MODELS.some((m) => m.id === id)
 }
 
+/** Approximate input context window per model (tokens). Used for the composer badge. */
+export const COPILOT_CONTEXT_LIMIT: Record<CopilotModelId, number> = {
+  'claude-opus-4-8': 200_000,
+  'claude-sonnet-5': 200_000,
+  'claude-haiku-4-5': 200_000,
+  'claude-fable-5': 200_000
+}
+
+export function copilotContextLimit(model: string): number {
+  return isCopilotModel(model) ? COPILOT_CONTEXT_LIMIT[model] : 200_000
+}
+
+/** One-letter shorthand for the reasoning dial (composer context badge). */
+export function copilotReasoningLevelLetter(level: CopilotReasoningLevel): string {
+  switch (level) {
+    case 'fast': return 'F'
+    case 'balanced': return 'B'
+    case 'deep': return 'D'
+  }
+}
+
 /** Whether the model takes adaptive thinking + `output_config.effort` (see
  *  CopilotModel.adaptive). Unknown ids default to true — the current generation. */
 export function isAdaptiveCopilotModel(id: string): boolean {

@@ -32,8 +32,7 @@
       "reasoningDeep": "Deep",
       "reasoningDeepHint": "Reason harder on complex questions",
       "label": "Chat settings",
-      "show": "Show",
-      "hide": "Hide"
+      "contextTip": "{level} · {used} / {limit} context ({pct}%)"
     },
     "boot": "> nexow copilot // local session · ready",
     "working": "Working",
