@@ -413,11 +413,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           : isPickSource
             ? 'border-primary ring-2 ring-primary'
             : selected
-              ? 'border-primary ring-2 ring-primary/70'
+              ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
               : highlighting
                 ? 'border-primary ring-2 ring-primary shadow-lg'
                 : active
-                  ? 'border-primary/60 shadow-lg ring-1 ring-primary/30'
+                  ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
                   : 'border-default hover:shadow-md'
       "
     >

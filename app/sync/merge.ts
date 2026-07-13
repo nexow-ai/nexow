@@ -14,7 +14,7 @@
 
 import type { BackupBundle } from '~/backup'
 import type { WidgetDbDump } from '~/widgets/db'
-import { DOMAIN_ORDER, domainHashes, pickLocal, pickEphemeralLocal, type SyncDomain } from './domains'
+import { DOMAIN_ORDER, domainHashes, pickLocal, pickEphemeralLocal, classifyLocalKey, type SyncDomain } from './domains'
 import type { SyncBaseline } from './baseline'
 
 export type DomainState = 'unchanged' | 'local-only' | 'cloud-only' | 'conflict'
@@ -218,43 +218,177 @@ export function mergeWidgetsDomain(local: WidgetDbDump, cloud: WidgetDbDump, cho
     (link) => surviving.has(idOf(link, 'sourceWidgetId')) && surviving.has(idOf(link, 'targetWidgetId'))
   )
 
+  // Thumbnails follow their widget (keyed by widgetId), filtered to survivors so a merge
+  // doesn't leave previews for widgets that no longer exist. They were previously OMITTED
+  // from this object entirely, so every merge silently wiped every rendered preview on the
+  // device — invisible until you looked at the library.
+  const thumbs = unionItems((l.thumbnails as Any[]) ?? [], (c.thumbnails as Any[]) ?? [], 'widgetId').filter((t) =>
+    surviving.has(idOf(t, 'widgetId'))
+  )
+
   return {
     widgets,
     library,
     groups,
     state,
     links,
+    thumbnails: thumbs,
     logs: unionItems((l.logs as Any[]) ?? [], (c.logs as Any[]) ?? [], 'versionId'),
     usage: unionItems((l.usage as Any[]) ?? [], (c.usage as Any[]) ?? [], 'id')
   } as WidgetDbDump
 }
 
+// ---- structural merge of the workspace tree --------------------------------
+
+/** The persisted layout blob: `{schemaVersion, workspaces:[{id, dashboards:[{id, widgets, groups}]}]}`. */
+const WORKSPACES_KEY = 'nexow:workspaces:v1'
+
+/** Union two id-keyed arrays, recursing with `mergeChild` when BOTH sides have the id. */
+function unionById(localArr: Any[], cloudArr: Any[], mergeChild?: (l: Any, c: Any) => Any): Any[] {
+  const cloudMap = new Map<string, Any>()
+  for (const x of cloudArr ?? []) { const id = idOf(x, 'id'); if (id != null) cloudMap.set(id, x) }
+  const out: Any[] = []
+  const seen = new Set<string>()
+  for (const l of localArr ?? []) {
+    const id = idOf(l, 'id')
+    if (id == null) { out.push(l); continue }
+    seen.add(id)
+    const c = cloudMap.get(id)
+    out.push(c && mergeChild ? mergeChild(l, c) : l) // same id on both sides → local wins
+  }
+  // Whatever only the cloud has is ADDED, never dropped.
+  for (const c of cloudArr ?? []) {
+    const id = idOf(c, 'id')
+    if (id != null && !seen.has(id)) out.push(c)
+  }
+  return out
+}
+
 /**
- * Assemble a merged bundle from per-domain source choices. Ephemeral device chrome is
- * always kept from local. The result is a PLAINTEXT (unsealed) BackupBundle ready for
- * buildSnapshot/checksum + push. `includesSecrets` follows the LOCAL device's policy;
- * the caller forces the connections choice to 'local' when credential sync is off, so
- * a secrets-off device never adopts the cloud's credentials.
+ * Structurally merge the workspace tree instead of picking a side.
  *
- * When `itemChoices` is supplied the widgets domain is merged per-ITEM (phase 2) instead
- * of taken whole from one side; the domain-level `choices.widgets` is then ignored.
+ * This is what makes a silent auto-merge safe. Taking the layout blob whole from one side —
+ * which is all a domain-level choice can do — silently DELETES every screen and workspace the
+ * other side had. Two devices that each made a screen would lose one of them, permanently, with
+ * no conflict ever reported. Here the tree is unioned by id at all three levels
+ * (workspace → dashboard → widget/group), so a merge only ever ADDS.
+ *
+ * Where both sides hold the same id, local wins — that item is a genuine conflict and the
+ * caller decides whether to surface it. Nothing is lost either way: the cloud's version is
+ * still in the cloud snapshot, and the pre-merge local state is in the recovery history.
+ */
+export function mergeWorkspacesBlob(localJson: string, cloudJson: string): string {
+  try {
+    const l = JSON.parse(localJson) as Any
+    const c = JSON.parse(cloudJson) as Any
+    if (!l?.workspaces || !c?.workspaces) return localJson
+    const workspaces = unionById(l.workspaces, c.workspaces, (lw, cw) => ({
+      ...lw,
+      dashboards: unionById(lw.dashboards ?? [], cw.dashboards ?? [], (ld, cd) => ({
+        ...ld,
+        widgets: unionById(ld.widgets ?? [], cd.widgets ?? []),
+        groups: unionById(ld.groups ?? [], cd.groups ?? [])
+      }))
+    }))
+    return JSON.stringify({ ...l, schemaVersion: l.schemaVersion ?? c.schemaVersion, workspaces })
+  } catch {
+    return localJson // unparseable on either side — don't invent a tree, keep this device's
+  }
+}
+
+/**
+ * 3-way merge the durable `local` map KEY BY KEY.
+ *
+ * Settings and layout used to be resolved a whole domain at a time, so "both sides changed
+ * something under settings" meant adopting one side's ENTIRE map — dropping the other's theme,
+ * language, and workspace tree wholesale. Per key:
+ *
+ *   - identical            → take it
+ *   - only one side moved  → take that side (a key the baseline had and one side dropped is a
+ *                            respected DELETION, not an absence to be refilled)
+ *   - both sides moved     → structurally merge the workspace tree; otherwise local wins
+ *   - no baseline          → treat a differing key as both-moved (the first-link case)
+ *
+ * Ephemeral device chrome is always kept from local — a remote must never reorder this tab's
+ * panels.
+ */
+export function mergeLocalMap(
+  baseKeys: Record<string, string> | undefined,
+  local: Record<string, string>,
+  cloud: Record<string, string>,
+  hash: (v: string) => string
+): Record<string, string> {
+  const out: Record<string, string> = { ...pickEphemeralLocal(local ?? {}) }
+  const durable = (m: Record<string, string>) =>
+    Object.entries(m ?? {}).filter(([k]) => classifyLocalKey(k) !== 'ephemeral')
+
+  const localMap = new Map(durable(local))
+  const cloudMap = new Map(durable(cloud))
+
+  for (const key of new Set([...localMap.keys(), ...cloudMap.keys(), ...Object.keys(baseKeys ?? {})])) {
+    const lv = localMap.get(key)
+    const cv = cloudMap.get(key)
+    if (lv === cv) {
+      if (lv !== undefined) out[key] = lv
+      continue // both dropped it, or both agree
+    }
+    const bh = baseKeys?.[key]
+    const lh = lv === undefined ? undefined : hash(lv)
+    const ch = cv === undefined ? undefined : hash(cv)
+    const localMoved = lh !== bh
+    const cloudMoved = ch !== bh
+
+    if (localMoved && !cloudMoved) {
+      if (lv !== undefined) out[key] = lv // local edited (or deleted) it; cloud is stale
+      continue
+    }
+    if (cloudMoved && !localMoved) {
+      if (cv !== undefined) out[key] = cv // cloud edited (or deleted) it; local is stale
+      continue
+    }
+    // Both moved (or there's no baseline to tell). One side missing → keep the side that has
+    // it: an add on one side beats a not-yet-seen absence on the other.
+    if (lv === undefined) { if (cv !== undefined) out[key] = cv; continue }
+    if (cv === undefined) { out[key] = lv; continue }
+    // Both present and different. The workspace tree is the one blob we can merge properly
+    // rather than sacrifice half of.
+    out[key] = key === WORKSPACES_KEY ? mergeWorkspacesBlob(lv, cv) : lv
+  }
+  return out
+}
+
+/**
+ * Assemble a merged bundle. Ephemeral device chrome is always kept from local. The result is a
+ * PLAINTEXT (unsealed) BackupBundle ready for buildSnapshot/checksum + push. `includesSecrets`
+ * follows the LOCAL device's policy; the caller forces the connections choice to 'local' when
+ * credential sync is off, so a secrets-off device never adopts the cloud's credentials.
+ *
+ * When `itemChoices` is supplied the widgets domain is merged per-ITEM instead of taken whole
+ * from one side; the domain-level `choices.widgets` is then ignored. Likewise, when `baseKeys`
+ * is supplied the `local` map is merged per-KEY (and the workspace tree structurally) instead
+ * of taken whole — which is what lets a merge run silently without deleting the other side's
+ * screens. The explicit layout/settings choices still win when the user picks a side by hand
+ * in the sheet.
  */
 export function buildMergedBundle(
   local: BackupBundle,
   cloud: BackupBundle,
   choices: Record<SyncDomain, DomainChoice>,
-  itemChoices?: WidgetItemChoices
+  itemChoices?: WidgetItemChoices,
+  opts?: { baseKeys?: Record<string, string>; hash?: (v: string) => string; autoLocal?: boolean }
 ): BackupBundle {
   const widgetsSrc = choices.widgets === 'cloud' ? cloud : local
   const connSrc = choices.connections === 'cloud' ? cloud : local
   const layoutSrc = choices.layout === 'cloud' ? cloud : local
   const settingsSrc = choices.settings === 'cloud' ? cloud : local
 
-  const mergedLocal: Record<string, string> = {
-    ...pickEphemeralLocal(local.local ?? {}),
-    ...pickLocal(layoutSrc.local ?? {}, 'layout'),
-    ...pickLocal(settingsSrc.local ?? {}, 'settings')
-  }
+  const mergedLocal: Record<string, string> = opts?.autoLocal && opts.hash
+    ? mergeLocalMap(opts.baseKeys, local.local ?? {}, cloud.local ?? {}, opts.hash)
+    : {
+        ...pickEphemeralLocal(local.local ?? {}),
+        ...pickLocal(layoutSrc.local ?? {}, 'layout'),
+        ...pickLocal(settingsSrc.local ?? {}, 'settings')
+      }
 
   return {
     format: BUNDLE_FORMAT,

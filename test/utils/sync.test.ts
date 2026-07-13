@@ -63,10 +63,103 @@ describe('bundleChecksum', () => {
     const b = await bundleChecksum(emptyBundle({ exportedAt: 999 }))
     expect(a).toBe(b)
   })
-  it('changes when content changes', async () => {
+
+  it('changes when a durable settings key changes', async () => {
     const a = await bundleChecksum(emptyBundle())
-    const b = await bundleChecksum(emptyBundle({ local: { 'nexow:x': '1' } }))
+    const b = await bundleChecksum(emptyBundle({ local: { 'nexow-theme': 'dark' } }))
     expect(a).not.toBe(b)
+  })
+
+  it('changes when a durable layout key changes', async () => {
+    const a = await bundleChecksum(emptyBundle({ local: { 'nexow:dashboards:v2': '[]' } }))
+    const b = await bundleChecksum(emptyBundle({ local: { 'nexow:dashboards:v2': '[{"id":"d1"}]' } }))
+    expect(a).not.toBe(b)
+  })
+
+  it('changes when a widget is added', async () => {
+    const base = emptyBundle()
+    const a = await bundleChecksum(base)
+    const b = await bundleChecksum(
+      emptyBundle({ widgets: { ...base.widgets, widgets: [{ widgetId: 'w1' } as never] } })
+    )
+    expect(a).not.toBe(b)
+  })
+
+  // The idle-device invariant. Everything below RIDES the bundle to other devices but is
+  // NOT an edit: if any of it moved the fingerprint, a device sitting untouched would
+  // re-hash on every boot — reading as permanently "unsaved", re-uploading on the 20s
+  // autosave, missing the `adopt` fast-path, and (once a peer had pushed) routing to
+  // 'prompt': the merge sheet on every login. This must draw the same line as
+  // domainHashes, so both defer to classifyLocalKey.
+  describe('an idle device does not re-fingerprint', () => {
+    it('ignores widget runtime telemetry (logs / state / usage / thumbnails)', async () => {
+      const base = emptyBundle()
+      const a = await bundleChecksum(base)
+      const b = await bundleChecksum(
+        emptyBundle({
+          widgets: {
+            ...base.widgets,
+            logs: [{ widgetId: 'w1', line: 'polled a feed' } as never],
+            state: [{ widgetId: 'w1', state: { cursor: 42 } } as never],
+            usage: [{ widgetId: 'w1', tokens: 1234 } as never],
+            thumbnails: [{ widgetId: 'w1', png: 'data:...' } as never]
+          } as never
+        })
+      )
+      expect(b).toBe(a)
+    })
+
+    it('ignores ephemeral device chrome (welcome dismissal, selected connector/thread)', async () => {
+      const a = await bundleChecksum(emptyBundle())
+      const b = await bundleChecksum(
+        emptyBundle({
+          local: {
+            'nexow-welcome-seen': 'true',
+            'nexow-connectors-selected': 'binance',
+            'nexow-copilot-active': 'thread-7'
+          }
+        })
+      )
+      expect(b).toBe(a)
+    })
+
+    it('ignores ephemeral chrome even alongside durable settings', async () => {
+      const a = await bundleChecksum(emptyBundle({ local: { 'nexow-theme': 'dark' } }))
+      const b = await bundleChecksum(
+        emptyBundle({ local: { 'nexow-theme': 'dark', 'nexow-welcome-seen': 'true' } })
+      )
+      expect(b).toBe(a)
+    })
+
+    // Two devices holding the same content but different local chrome must agree, or the
+    // `adopt` fast-path (meta.checksum === localChecksum) never fires between them.
+    it('agrees across two devices whose only difference is chrome', async () => {
+      const deviceA = await bundleChecksum(
+        emptyBundle({ local: { 'nexow-theme': 'dark', 'nexow-welcome-seen': 'true' } })
+      )
+      const deviceB = await bundleChecksum(
+        emptyBundle({ local: { 'nexow-theme': 'dark', 'nexow-connectors-selected': 'kraken' } })
+      )
+      expect(deviceB).toBe(deviceA)
+    })
+  })
+
+  // The other half of the invariant. bundleChecksum now defers to classifyLocalKey, so a
+  // real preference misfiled as `ephemeral` would silently STOP SYNCING: it would no
+  // longer count as an edit, so it would never mark the device dirty and never push.
+  // These two were misfiled exactly that way.
+  describe('a real preference still counts as an edit', () => {
+    it('syncs the cascade-resize behavior toggle', async () => {
+      const a = await bundleChecksum(emptyBundle({ local: { 'nexow-resize-neighbors': 'true' } }))
+      const b = await bundleChecksum(emptyBundle({ local: { 'nexow-resize-neighbors': 'false' } }))
+      expect(a).not.toBe(b)
+    })
+
+    it('syncs the copilot CRT skin toggle', async () => {
+      const a = await bundleChecksum(emptyBundle({ local: { 'nexow-copilot-crt': 'true' } }))
+      const b = await bundleChecksum(emptyBundle({ local: { 'nexow-copilot-crt': 'false' } }))
+      expect(a).not.toBe(b)
+    })
   })
 })
 

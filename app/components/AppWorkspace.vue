@@ -40,7 +40,7 @@ watch(overlayActive, (on) => {
          pre-overlay behavior). `relative` anchors the header's top-edge reveal
          strip in auto-hide mode. -->
     <div
-      class="relative flex min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-out"
+      class="chrome-app-column relative flex min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-out"
       :style="overlayActive ? { marginRight: `${overlayMargin}px` } : undefined"
     >
       <HeaderBar />
@@ -74,10 +74,15 @@ watch(overlayActive, (on) => {
           </div>
         </main>
       </div>
+
     </div>
 
     <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
     <UiPanelStack :overlay="overlayActive" />
+
+    <!-- The chrome's accent rule: rail, header, and (in push mode) open panel title
+         bars — one path so the comet never hand-offs between segments. -->
+    <UiChromeAccent />
 
     <!-- First-run welcome (teleports to <body>). -->
     <AccountWelcomeModal />

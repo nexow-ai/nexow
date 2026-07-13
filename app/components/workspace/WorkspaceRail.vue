@@ -2,10 +2,16 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Workspace } from '~/composables/widgets/useDashboards'
 
-// Compact icon rail under the header (its width matches the header height). Each
-// workspace is a square showing its letter (full name on hover); the active one
-// is highlighted. The + sits right after the last workspace. Adding or renaming
-// opens a small popover next to the square to set the name + letter.
+// Compact icon rail under the header. Each workspace is a square showing its letter
+// (full name on hover); the active one is highlighted. The + sits right after the
+// last workspace. Adding or renaming opens a small popover next to the square to set
+// the name + letter.
+//
+// Width is load-bearing twice over. The squares are `w-full`, so it sets their width
+// — and they have to run flush to the rail's trailing edge, or the accent rule can't
+// edge, or the accent rule can't break around the active one and boxes it instead
+// (see UiChromeAccent). HeaderBar's brand column mirrors this width so the screen
+// tabs start exactly on that edge; change one and change the other.
 const {
   workspaces,
   activeWorkspaceId,
@@ -128,7 +134,7 @@ function cancelEdit() {
 // footer, which shrinks the flex-1 list area we measure — a feedback path, but a
 // convergent one: fitCount is monotonic in the list height and overflow only ever
 // shrinks it, so the fixed points are self-consistent (no oscillation; a ~one-item
-// hysteresis band at the boundary). The squares are uniform size-8, so no per-item
+// hysteresis band at the boundary). The squares are uniform h-8, so no per-item
 // mirror is needed; one measured item height + gap drives the fit.
 const listEl = ref<HTMLElement | null>(null)
 const addBtnEl = ref<HTMLElement | null>(null)
@@ -355,19 +361,23 @@ const railVisible = computed(
        absolute overlay, so revealing it on hover never reflows the canvas. -->
   <div
     class="h-full shrink-0 transition-[width] duration-200 ease-out"
-    :class="docked ? 'w-9' : 'w-0'"
+    :class="docked ? 'w-(--nexow-chrome-bar-size)' : 'w-0'"
   />
 
   <aside
-    class="absolute inset-y-0 left-0 z-40 w-9 overflow-hidden border-r border-primary bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="chrome-rail absolute inset-y-0 left-0 z-40 w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
     @contextmenu.prevent.stop="onRailContextMenu"
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
   >
-    <div class="flex h-full w-9 flex-col">
-      <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit). -->
-      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden px-1 py-1.5">
+    <div class="flex h-full w-(--nexow-chrome-bar-size) flex-col">
+      <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit).
+           No right padding, no top padding: the squares run flush to the rail's edge
+           so the accent rule can break around the active one instead of boxing it,
+           and the first square meets the header, so the rule flows straight out of
+           its top edge with no stub of line to wiggle around (see UiChromeAccent). -->
+      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5">
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
@@ -380,11 +390,9 @@ const railVisible = computed(
             <button
               type="button"
               draggable="true"
-              class="flex h-8 w-full shrink-0 cursor-grab items-center justify-center border text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
+              class="chrome-tab-rail shrink-0 cursor-grab text-xs font-semibold uppercase active:cursor-grabbing"
               :class="[
-                ws.id === activeWorkspaceId
-                  ? 'relative z-10 -mr-px rounded-l-md rounded-r-none border border-primary border-r border-default bg-default text-highlighted'
-                  : 'rounded-l-md border-transparent text-muted hover:bg-elevated/60 hover:text-default',
+                ws.id === activeWorkspaceId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : ''
               ]"
               :aria-label="displayName(ws)"
@@ -436,7 +444,7 @@ const railVisible = computed(
         <button
           ref="addBtnEl"
           type="button"
-          class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
           :aria-label="$t('workspaces.add')"
           @click="onAdd"
         >
@@ -446,7 +454,7 @@ const railVisible = computed(
       </div>
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
-      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 px-1 pb-1.5">
+      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5">
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
           v-model:open="overflowOpen"
@@ -458,7 +466,7 @@ const railVisible = computed(
           >
             <button
               type="button"
-              class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-md border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
+              class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
               :class="overflowOpen ? 'bg-elevated text-highlighted' : ''"
               :aria-label="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
             >

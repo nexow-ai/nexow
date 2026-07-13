@@ -31,6 +31,24 @@ function markResolved() {
   _open.value = false
 }
 
+/** Signed-in users without a local Anthropic key should run on platform credits,
+ *  even if anonymous browsing left `nexow-ai-mode=private` in localStorage. */
+export async function ensurePlatformAiWhenSignedIn(): Promise<boolean> {
+  if (!import.meta.client) return false
+
+  const auth = useAuth()
+  if (!auth.isAuthenticated.value) return false
+
+  const { hasKey, mode, setMode, whenHydrated } = useApiKey()
+  await whenHydrated()
+
+  if (mode.value === 'private' && !hasKey.value) {
+    setMode('platform')
+    return true
+  }
+  return mode.value === 'platform'
+}
+
 async function tryOpen() {
   if (!import.meta.client || !_pending.value || _open.value || _trying) return
 
@@ -41,20 +59,25 @@ async function tryOpen() {
   const sync = useSync()
   if (authModal.open.value || sync.merge.value) return
 
-  if (!shouldResolve()) {
-    _pending.value = false
-    return
-  }
-
   _trying = true
   try {
-    const { hasKey, setMode, whenHydrated } = useApiKey()
+    const { hasKey, whenHydrated } = useApiKey()
     await whenHydrated()
+
+    if (await ensurePlatformAiWhenSignedIn()) {
+      markResolved()
+      _pending.value = false
+      return
+    }
+
+    if (!shouldResolve()) {
+      _pending.value = false
+      return
+    }
 
     if (hasKey.value) {
       _open.value = true
     } else {
-      setMode('platform')
       markResolved()
     }
   } finally {
@@ -64,7 +87,6 @@ async function tryOpen() {
 
 export function useAiProviderPrompt() {
   function queueOnSignIn() {
-    if (!shouldResolve()) return
     _pending.value = true
     void tryOpen()
   }

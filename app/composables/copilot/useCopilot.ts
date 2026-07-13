@@ -21,10 +21,11 @@ import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
-import { addUsage, zeroUsage } from '~/codegen/usage'
-import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
+import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
+import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError, isProviderOutOfFunds } from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
@@ -32,8 +33,7 @@ import {
   buildCopilotSystemPrompt,
   COPILOT_MAX_ROUNDS,
   COPILOT_MAX_TOKENS,
-  copilotEffortForLevel,
-  copilotThinkingForLevel,
+  copilotTuningFor,
   DEFAULT_COPILOT_MODEL,
   isCopilotModel,
   type CopilotModelId
@@ -95,7 +95,7 @@ export function useCopilot() {
   const dashboards = useDashboards()
   const orderConfirm = useOrderConfirm()
   const conns = useConnections()
-  const { prefs: copilotPrefs } = useCopilotPrefs()
+  const { prefs: copilotPrefs, setReasoning } = useCopilotPrefs()
 
   // The Copilot's own model preference (independent of the codegen model).
   const model = usePersistedStringState<CopilotModelId>('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
@@ -112,6 +112,7 @@ export function useCopilot() {
   // History: the saved conversation list + the active thread id.
   const conversations = useState<CopilotConversation[]>('nexow-copilot-conversations', () => [])
   const activeId = usePersistedNullableStringState('nexow-copilot-active')
+  const sessionUsage = useState<TokenUsage>('nexow-copilot-session-usage', () => zeroUsage())
 
   const isEmpty = computed(() => messages.value.length === 0)
   const isStreaming = computed(() => status.value === 'streaming' || status.value === 'submitted')
@@ -125,13 +126,23 @@ export function useCopilot() {
       conversations.value = await listConversations()
       if (activeId.value && messages.value.length === 0) {
         const c = await getConversation(activeId.value)
-        if (c) messages.value = c.messages
+        if (c) {
+          messages.value = c.messages
+          sessionUsage.value = c.usage ?? zeroUsage()
+          if (c.reasoningLevel) setReasoning(c.reasoningLevel)
+        }
       }
     } catch (err) {
       console.warn('[nexow] could not load Copilot history', err)
     }
   }
   void hydrate()
+
+  if (import.meta.client) {
+    watch(() => copilotPrefs.value.reasoningLevel, () => {
+      if (messages.value.length > 0) schedulePersist()
+    })
+  }
 
   function schedulePersist() {
     if (!import.meta.client) return
@@ -155,7 +166,9 @@ export function useCopilot() {
       title,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-      messages: messages.value
+      messages: messages.value,
+      reasoningLevel: copilotPrefs.value.reasoningLevel,
+      usage: sessionUsage.value
     }
     await saveConversation(conv)
     conversations.value = [conv, ...conversations.value.filter((c) => c.id !== conv.id)]
@@ -415,6 +428,7 @@ export function useCopilot() {
     if ((!body && pending.value.length === 0) || isStreaming.value) return
 
     await whenHydrated()
+    await ensurePlatformAiWhenSignedIn()
 
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
@@ -443,6 +457,9 @@ export function useCopilot() {
 
     controller = new AbortController()
     let usage = zeroUsage()
+    // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
+    // actually waits, shown next to the tokens it spent.
+    const startedAt = Date.now()
     await conns.ensureLoaded().catch(() => {})
 
     try {
@@ -456,8 +473,8 @@ export function useCopilot() {
         widgetsSummary: widgetsSummary(),
         tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
       }))
-      const thinking = copilotThinkingForLevel(copilotPrefs.value.reasoningLevel)
-      const effort = copilotEffortForLevel(copilotPrefs.value.reasoningLevel)
+      // Model-aware: Haiku 4.5 rejects `effort` and adaptive thinking outright.
+      const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
       const serverTools = copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : []
       const clientTools = copilotClientTools({
         connectors: copilotPrefs.value.connectorsEnabled,
@@ -468,9 +485,8 @@ export function useCopilot() {
         client: client as unknown as AnthropicLike,
         model: model.value,
         maxTokens: COPILOT_MAX_TOKENS,
-        temperature: copilotPrefs.value.temperature,
-        thinking,
-        outputConfig: { effort },
+        thinking: tuning.thinking,
+        outputConfig: tuning.outputConfig,
         system,
         messages: history,
         serverTools,
@@ -496,6 +512,20 @@ export function useCopilot() {
         messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'auth_gate' })
         setAssistantStatus(assistantMsg.id, 'error')
         status.value = 'error'
+      } else if (isProviderOutOfFunds(err)) {
+        // BYOK mode: the key is the USER's, so their own Anthropic account is empty.
+        // Here the provider is right — just say it in words, not as a raw 400 blob.
+        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.ownKeyOutOfCreditsInline') })
+        setAssistantStatus(assistantMsg.id, 'error')
+        status.value = 'error'
+      } else if (err instanceof AiUnavailableError) {
+        // The PROVIDER is down / out of funds / rate-limiting — not the user's problem
+        // and not their credits (nothing was charged). Say so plainly instead of
+        // relaying "your credit balance is too low", which means the operator's account.
+        const key = err.rateLimited ? 'copilot.aiRateLimitedInline' : 'copilot.aiUnavailableInline'
+        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t(key) })
+        setAssistantStatus(assistantMsg.id, 'error')
+        status.value = 'error'
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
@@ -506,7 +536,15 @@ export function useCopilot() {
       controller = null
       // Platform mode just settled credits server-side — sync the displayed balance.
       if (mode.value === 'platform') credits.refresh()
+      // Stamp the turn's cost onto the message here, not on the success path: a turn
+      // that errored or was stopped mid-flight still spent the tokens it spent.
+      const turn = messages.value.find((m) => m.id === assistantMsg.id)
+      if (turn) {
+        turn.durationMs = Date.now() - startedAt
+        if (usage.inputTokens + usage.outputTokens > 0) turn.usage = usage
+      }
       if (usage.inputTokens + usage.outputTokens > 0) {
+        sessionUsage.value = addUsage(sessionUsage.value, usage)
         void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
       }
       schedulePersist()
@@ -540,6 +578,7 @@ export function useCopilot() {
     pending.value = []
     status.value = 'ready'
     activeId.value = null
+    sessionUsage.value = zeroUsage()
     copilotTab.value = 'chat'
   }
   // Header "clear chat" button starts a new thread (history is preserved).
@@ -556,6 +595,8 @@ export function useCopilot() {
     if (!c) return
     messages.value = c.messages
     activeId.value = id
+    sessionUsage.value = c.usage ?? zeroUsage()
+    if (c.reasoningLevel) setReasoning(c.reasoningLevel)
     status.value = 'ready'
     copilotTab.value = 'chat'
   }
@@ -604,6 +645,7 @@ export function useCopilot() {
     status.value = 'ready'
     pending.value = []
     conversations.value = []
+    sessionUsage.value = zeroUsage()
     const savedActive = localStorage.getItem('nexow-copilot-active')
     activeId.value = savedActive || null
     hydrated = false
@@ -620,6 +662,7 @@ export function useCopilot() {
     copilotPrefs,
     conversations,
     activeId,
+    sessionUsage,
     open,
     addAttachment,
     removeAttachment,

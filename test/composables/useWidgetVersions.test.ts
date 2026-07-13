@@ -11,6 +11,7 @@ import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 
 // Persistence + AI + connectors are external boundaries; stub them so the tests
 // assert the composable's orchestration deterministically.
@@ -109,6 +110,15 @@ describe('useWidgetVersions', () => {
 
     expect(v.isModified('B')).toBe(false)
     expect(v.isModified('B-changed')).toBe(true)
+  })
+
+  it('isModified ignores the pristine starter template before any version exists', async () => {
+    mockGetRecord.mockResolvedValue(null)
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    expect(v.isModified(WIDGET_STARTER_TEMPLATE)).toBe(false)
+    expect(v.isModified(`${WIDGET_STARTER_TEMPLATE}\n`)).toBe(true)
   })
 
   it('restore sets the version active and refreshes', async () => {

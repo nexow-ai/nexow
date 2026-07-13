@@ -7,6 +7,8 @@ import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarOffset } from '~/composables/ui-chrome/useToolbarPosition'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
+import { rehydrateBookkeeping, resetRuntimeState, recoveries } from '~/sync/state'
+import { listRecoverySnapshots } from '~/backup/recovery'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -130,6 +132,23 @@ export async function rehydrateWorkspace(): Promise<void> {
 
   clearTransientUiState()
   resetCloudPanels()
+
+  // Cloud-sync bookkeeping. The switch just replaced the `nexow-sync-*` keys in
+  // localStorage with the INCOMING account's baseline, but useSync's module-level refs
+  // (accountId / localRevision / lastChecksum) still mirror the OUTGOING one. Left stale,
+  // `baselineFor(incoming)` sees accountId !== incoming, discards the baseline as
+  // cross-account, and reconcile treats a perfectly in-sync account as an unlinked first
+  // link → the merge sheet, on every single switch. Re-read the mirrors from the keys we
+  // just restored, and drop the outgoing account's merge/establish/changes state.
+  resetRuntimeState()
+  rehydrateBookkeeping()
+
+  // Surface the "undo" if the swap we just performed replaced work that had nowhere else to
+  // go (signed-out work — see bankSignedOutWork). Without this the snapshot exists on disk but
+  // the user is never offered it.
+  void listRecoverySnapshots().then((s) => {
+    recoveries.value = s
+  })
 
   useCredits().reset()
   void useCredits().load()

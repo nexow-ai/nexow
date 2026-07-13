@@ -20,6 +20,8 @@ import {
   setSealedSession
 } from '~/accounts/db'
 import { sealSecret, openSecret } from '~/utils/security/deviceVault'
+import { importBundle, exportBundle } from '~/backup'
+import { saveRecoverySnapshot } from '~/backup/recovery'
 import type { SessionTokens } from '~/composables/account/useAuth'
 
 // A stateful fake Supabase auth client. Tokens are encoded as `<uid>|a|<gen>` /
@@ -97,6 +99,14 @@ vi.mock('~/backup', () => ({
   importBundle: vi.fn(async () => {}),
   emptyBundle: () => ({})
 }))
+vi.mock('~/backup/recovery', () => ({
+  saveRecoverySnapshot: vi.fn(async () => ({ id: 'r1', savedAt: 1, reason: 'switch', summary: {}, bundle: {} })),
+  getRecoverySnapshot: vi.fn(async () => null),
+  listRecoverySnapshots: vi.fn(async () => []),
+  clearRecoverySnapshot: vi.fn(async () => {}),
+  openRecoveryBundle: vi.fn(async (s: { bundle: unknown }) => s.bundle),
+  summarize: vi.fn(() => ({ widgets: 0, library: 0, groups: 0, connections: 0 }))
+}))
 vi.mock('~/composables/account/rehydrateWorkspace', () => ({
   rehydrateWorkspace: vi.fn(async () => {})
 }))
@@ -122,6 +132,9 @@ async function storedSession(userId: string): Promise<SessionTokens> {
 describe('useAccounts switch session handling', () => {
   beforeEach(() => {
     h.reset()
+    vi.mocked(saveRecoverySnapshot).mockClear()
+    vi.mocked(exportBundle).mockClear()
+    vi.mocked(importBundle).mockClear()
     // Clear any busy flag left by a previous test's switch.
     useAccounts().busy.value = false
   })
@@ -177,5 +190,131 @@ describe('useAccounts switch session handling', () => {
     expect(h.openAuthCalls.length).toBeGreaterThan(0)
     // The switch did not take effect.
     expect(await getActiveUserId()).toBeNull()
+  })
+
+  it('a FAILED switch leaves the outgoing account whole — no half-swapped workspace', async () => {
+    // The dangerous case. If we swap local data before authenticating, a rejected session
+    // strands the TARGET's widgets under the OUTGOING account's login — and the next
+    // reconcile, finding no baseline for that pairing, offers to merge one account's
+    // widgets into the other's cloud. Authenticate first; touch nothing on failure.
+    const a = 'stay-active'
+    const b = 'revoked-target'
+    await putAccount({ userId: a, email: 'a@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 1 })
+    await putAccount({ userId: b, email: 'b@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 2 })
+
+    // Burn b's refresh token directly on the client (as a background refresh elsewhere
+    // would), then leave the now-CONSUMED copy sealed — a stale sealed session. Replaying
+    // it makes setSession report reuse detection, exactly as Supabase does after it revokes
+    // a session family.
+    const dead: SessionTokens = { access_token: `${b}|a|0`, refresh_token: `${b}|r|0`, expires_at: 1 }
+    await h.client.auth.setSession({ access_token: dead.access_token, refresh_token: dead.refresh_token })
+    await seal(b, dead)
+
+    // a is live and active.
+    h.setLive(a, { access_token: `${a}|a|1`, refresh_token: `${a}|r|1`, expires_at: 9_999_999_999 })
+    await setActiveUserId(a)
+    vi.mocked(importBundle).mockClear()
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(b)
+
+    // The switch was refused...
+    expect(h.openAuthCalls.length).toBeGreaterThan(0)
+    // ...and crucially, b's workspace was NEVER imported over a's.
+    expect(vi.mocked(importBundle)).not.toHaveBeenCalled()
+    // a is still the active account.
+    expect(await getActiveUserId()).toBe(a)
+  })
+
+  it('stashes SIGNED-OUT work before a switch overwrites it (never lose a session)', async () => {
+    // The switcher is reachable while signed out (it shows whenever the device has stored
+    // accounts). Work made in that anonymous session belongs to no account, so there is
+    // nowhere to bank it — and switching in used to destroy it outright, with no undo.
+    const e = 'has-workspace'
+    await putAccount({ userId: e, email: 'e@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 5 })
+    await seal(e, { access_token: `${e}|a|0`, refresh_token: `${e}|r|0`, expires_at: 1 })
+    h.setLive(null, null) // signed OUT, with local work on screen
+    await setActiveUserId(null)
+
+    // The anonymous device is holding a widget.
+    vi.mocked(exportBundle).mockResolvedValueOnce({
+      widgets: { widgets: [{ widgetId: 'anon-w1' }] },
+      connections: []
+    } as never)
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(e)
+
+    expect(await getActiveUserId()).toBe(e) // the switch still happened...
+    // ...and the anonymous work was stashed as the restorable recovery snapshot first.
+    expect(vi.mocked(saveRecoverySnapshot)).toHaveBeenCalledTimes(1)
+    const stashed = vi.mocked(saveRecoverySnapshot).mock.calls[0]![0] as { widgets?: { widgets?: unknown[] } }
+    expect(stashed.widgets?.widgets).toHaveLength(1)
+  })
+
+  it('ABORTS the switch when the signed-out work cannot be stashed', async () => {
+    // The safety copy is the only thing that makes the swap reversible. If it fails (a full
+    // quota, a dead DB) the switch would destroy work with no way back — so it must not
+    // happen at all. A switch that didn't happen is an annoyance; a lost session is not.
+    const g = 'stash-fails'
+    await putAccount({ userId: g, email: 'g@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 7 })
+    await seal(g, { access_token: `${g}|a|0`, refresh_token: `${g}|r|0`, expires_at: 1 })
+    h.setLive(null, null)
+    await setActiveUserId(null)
+
+    vi.mocked(exportBundle).mockResolvedValueOnce({
+      widgets: { widgets: [{ widgetId: 'precious' }] },
+      connections: []
+    } as never)
+    vi.mocked(saveRecoverySnapshot).mockResolvedValueOnce(null) // quota exceeded
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(g)
+
+    // Nothing was replaced, and we did not switch.
+    expect(vi.mocked(importBundle)).not.toHaveBeenCalled()
+    expect(await getActiveUserId()).toBeNull()
+    // A storage failure is not something a login fixes — don't throw an auth modal at them.
+    expect(h.openAuthCalls).toHaveLength(0)
+  })
+
+  it('does not stash an EMPTY signed-out device (no spurious undo banner)', async () => {
+    const f = 'empty-anon'
+    await putAccount({ userId: f, email: 'f@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 6 })
+    await seal(f, { access_token: `${f}|a|0`, refresh_token: `${f}|r|0`, expires_at: 1 })
+    h.setLive(null, null)
+    await setActiveUserId(null)
+    // exportBundle's default mock returns {} — nothing worth keeping.
+
+    const accounts = useAccounts()
+    await accounts.refresh()
+    await accounts.switchTo(f)
+
+    expect(await getActiveUserId()).toBe(f)
+    expect(vi.mocked(saveRecoverySnapshot)).not.toHaveBeenCalled()
+  })
+
+  it('persistSession seals from the session an auth EVENT carried, not the reactive user ref', async () => {
+    // On boot Supabase refreshes the restored session BEFORE useSupabaseUser() populates.
+    // A re-seal keyed off that ref would read null, bail, and leave a stale refresh token
+    // sealed — which the next switch replays, tripping reuse detection and forcing a full
+    // re-login. Sealing from the event's own session is what closes that window.
+    const d = 'event-sealed'
+    await putAccount({ userId: d, email: 'd@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 4 })
+    await seal(d, { access_token: `${d}|a|1`, refresh_token: `${d}|r|1`, expires_at: 1 })
+
+    h.setLive(null, null) // the reactive user ref has NOT populated yet
+    await useAccounts().persistSession({
+      user: { id: d },
+      access_token: `${d}|a|2`,
+      refresh_token: `${d}|r|2`,
+      expires_at: 9_999_999_999
+    })
+
+    const restored = await storedSession(d)
+    expect(restored.refresh_token).toBe(`${d}|r|2`)
   })
 })

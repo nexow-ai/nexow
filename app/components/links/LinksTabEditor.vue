@@ -42,7 +42,6 @@ function arrow(link: Link): string {
 const promptText = ref('')
 // The edit screen shows either the link's code (+ history) or its runtime logs.
 const editTab = ref<'code' | 'logs'>('code')
-const codeMode = ref<'view' | 'edit'>('view')
 const codeDraft = ref('')
 
 // Runtime console output / errors captured from this link's hidden iframe
@@ -86,7 +85,6 @@ async function checkEndpoints(link: Link) {
 watch(() => props.linkId, () => {
   promptText.value = ''
   editTab.value = 'code'
-  codeMode.value = 'view'
   syncDraft()
   const l = editing.value
   if (l) void checkEndpoints(l)
@@ -238,7 +236,6 @@ async function onUpdateCurrent() {
       <template v-if="editTab === 'code'">
         <CodeTab
           v-model="codeDraft"
-          v-model:code-mode="codeMode"
           :active-version="activeVersion"
           :is-modified="isModified"
           @save="onSaveCode"

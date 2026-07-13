@@ -139,6 +139,7 @@ const demoAgent = (() => {
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      agentsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
@@ -148,7 +149,7 @@ const demoAgent = (() => {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'agents'" />
     <UiPanelInfoMenu :panel-id="'agents'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('agents') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon :name="AGENTS_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
@@ -198,7 +199,7 @@ const demoAgent = (() => {
       <!-- Agent view. -->
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
-        <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2 py-1.5">
+        <div class="chrome-panel-subheader gap-1.5 px-2">
           <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <button
               v-for="a in agents"
@@ -226,8 +227,8 @@ const demoAgent = (() => {
         </div>
 
         <!-- Build ↔ Test -->
-        <div class="shrink-0 border-b border-default px-2 py-1.5">
-          <UiSegmentedControl :model-value="tab" :items="tabItems" @update:model-value="tab = $event as AgentTab" />
+        <div class="chrome-panel-subheader px-2">
+          <UiSegmentedControl variant="tabs" :model-value="tab" :items="tabItems" @update:model-value="tab = $event as AgentTab" />
         </div>
 
         <!-- Build: configure identity + harness. -->

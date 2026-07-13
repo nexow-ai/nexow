@@ -15,7 +15,8 @@ import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useConnections } from '~/composables/connections/useConnections'
-import { AuthRequiredError } from '~/codegen/credits'
+import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
+import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getWidgetRecord, setWidgetChat } from '~/widgets/db'
 
@@ -103,12 +104,18 @@ export function useWidgetChat(widgetId: () => string) {
     }
     const apiMessages = [...priorTurns, latest]
 
+    // Wall-clock for THIS turn: what the user actually waits, so the cost of turning
+    // reasoning on is visible next to the tokens it spent.
+    const startedAt = Date.now()
+
     try {
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
         docIndex,
-        fast: prefs.value.fastResponse,
-        deepThink: prefs.value.deepThink,
+        // The dial maps onto the AI layer's two flags: fast skips extended thinking,
+        // deep raises the output effort, balanced is thinking at the model's default.
+        fast: prefs.value.reasoningLevel === 'fast',
+        deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
         onText: (full) => patch(asstId, { content: full })
       })
@@ -121,7 +128,9 @@ export function useWidgetChat(widgetId: () => string) {
         options,
         pending: false,
         actions: actions.length ? actions : undefined,
-        thinking: thinking.trim() || undefined
+        thinking: thinking.trim() || undefined,
+        usage: usage && totalTokens(usage) > 0 ? usage : undefined,
+        durationMs: Date.now() - startedAt
       })
 
       if (code) {
@@ -158,6 +167,14 @@ export function useWidgetChat(widgetId: () => string) {
         persist()
         return null
       }
+      // The AI provider is down / out of funds / rate-limiting. Nothing was charged and
+      // there's nothing for the user to fix, so show the "service unavailable" card
+      // (retryable) rather than relaying the provider's misleading billing wording.
+      if (e instanceof AiUnavailableError) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, aiUnavailable: true })
+        persist()
+        return null
+      }
       // A transport/network failure is transient — flag it retryable so the UI can
       // offer a Retry button instead of a dead end.
       patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true, retryable: true })
@@ -189,10 +206,26 @@ export function useWidgetChat(widgetId: () => string) {
     persist()
   }
 
+  /** Pull the last user prompt back into the composer: drop that message and
+   *  everything after it so the user can edit and resend. */
+  function editLastPrompt(): string | null {
+    if (generating.value) return null
+    let idx = -1
+    for (let i = chatMessages.value.length - 1; i >= 0; i--) {
+      if (chatMessages.value[i]!.role === 'user') { idx = i; break }
+    }
+    if (idx < 0) return null
+    const text = chatMessages.value[idx]!.content
+    chatMessages.value = chatMessages.value.slice(0, idx)
+    persist()
+    return text
+  }
+
   return {
     messages,
     send,
     retry,
+    editLastPrompt,
     hydrate,
     sending,
     stop: ai.abort,

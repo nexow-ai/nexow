@@ -14,6 +14,14 @@ describe('BotCreationSequence', () => {
     expect(wrapper.findAll('text').length).toBeGreaterThan(4)
   })
 
+  it('shows phase badge and progress counter', async () => {
+    const wrapper = await mountSuspended(BotCreationSequence, {
+      props: { builder: emptyBuilder(), phase: 'idle' }
+    })
+    expect(wrapper.text()).toContain('Start building')
+    expect(wrapper.text()).toMatch(/\d+ \/ \d+ steps/)
+  })
+
   it('shows AI participant during generation', async () => {
     const wrapper = await mountSuspended(BotCreationSequence, {
       props: {
@@ -25,6 +33,7 @@ describe('BotCreationSequence', () => {
     })
     expect(wrapper.text()).toContain('AI')
     expect(wrapper.text()).toContain('Analyzing prompt')
+    expect(wrapper.text()).toContain('Generating with AI')
   })
 
   it('shows cloud persist step while saving', async () => {
@@ -38,5 +47,28 @@ describe('BotCreationSequence', () => {
     })
     expect(wrapper.text()).toContain('Cloud')
     expect(wrapper.text()).toContain('Create bot')
+    expect(wrapper.text()).toContain('Deploying')
+  })
+
+  it('emits select when a clickable participant header is clicked', async () => {
+    const wrapper = await mountSuspended(BotCreationSequence, {
+      props: { builder: emptyBuilder(), phase: 'idle' }
+    })
+    const sourceHeader = wrapper.findAll('text').find((t) => t.text() === 'Source')
+    await sourceHeader!.trigger('click')
+    expect(wrapper.emitted('select')?.[0]).toEqual(['source'])
+  })
+
+  it('renders dashed response arrows for response steps', async () => {
+    const wrapper = await mountSuspended(BotCreationSequence, {
+      props: {
+        builder: { ...emptyBuilder(), title: 'BTC alert' },
+        phase: 'configuring',
+        visitedNodes: ['source', 'trigger', 'processor', 'out-notify']
+      }
+    })
+    expect(wrapper.text()).toContain('Ready to deploy')
+    const dashed = wrapper.findAll('line').filter((l) => l.attributes('stroke-dasharray'))
+    expect(dashed.length).toBeGreaterThan(0)
   })
 })

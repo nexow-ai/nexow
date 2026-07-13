@@ -8,7 +8,10 @@ const props = withDefaults(defineProps<{
 const sizeClass = computed(() => {
   switch (props.size) {
     case 'lg': return 'size-10'
-    case 'md': return 'size-7'
+    // The header's brand. Sized to clear the bar's accent rule rather than fill the
+    // bar edge to edge — the rule runs under the brand whenever the first workspace
+    // is the active one.
+    case 'md': return 'size-5'
     default: return 'size-4'
   }
 })

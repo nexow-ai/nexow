@@ -131,6 +131,7 @@ async function loadDiscover() {
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      themesOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
@@ -140,7 +141,7 @@ async function loadDiscover() {
     <UiPanelResizeHandle v-if="panelResizable" panel-id="themes" />
     <UiPanelInfoMenu panel-id="themes" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('themes') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('themes.title') }}</span>
@@ -187,8 +188,9 @@ async function loadDiscover() {
       <!-- Theme view. -->
       <template v-else-if="activeTheme">
         <!-- Tabs: My Themes / Discover -->
-        <div class="shrink-0 border-b border-default px-2 py-1.5">
+        <div class="chrome-panel-subheader px-2">
           <UiSegmentedControl
+          variant="tabs"
             :model-value="tab"
             :items="tabItems"
             @update:model-value="(v) => { tab = v as ThemesTab; if (v === 'discover') loadDiscover() }"
@@ -198,7 +200,7 @@ async function loadDiscover() {
         <!-- My Themes tab -->
         <div v-if="tab === 'my'" class="min-h-0 flex-1 overflow-y-auto">
           <!-- Theme list with chips -->
-          <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2 py-1.5">
+          <div class="chrome-panel-subheader gap-1.5 px-2">
             <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
               <button
                 v-for="t in themes"

@@ -9,10 +9,24 @@
 
 export type NotifyLevel = 'info' | 'success' | 'warn' | 'error'
 
+/** A button on the toast — e.g. "See what happened" on a failed sync. */
+export interface AppNoticeAction {
+  label: string
+  onClick: () => void
+}
+
 export interface AppNotice {
   level: NotifyLevel
   title: string
   description?: string
+  /** How long to show it, in ms. `0` keeps it up until dismissed. Omit for the toaster's
+   *  default. A routine success should be brief; something the user must ACT on should not
+   *  vanish before they've read it. */
+  duration?: number
+  actions?: AppNoticeAction[]
+  /** Bypass the identical-title throttle. For notices the user's own action just triggered,
+   *  where swallowing the second one would look like the app ignored them. */
+  force?: boolean
 }
 
 type Sink = (n: AppNotice) => void
@@ -34,10 +48,12 @@ export function notify(n: AppNotice): void {
   if (n.level === 'error') console.error(line)
   else if (n.level === 'warn') console.warn(line)
   if (!_sink) return
-  const now = Date.now()
-  const last = _lastShown.get(n.title) ?? 0
-  if (now - last < THROTTLE_MS) return
-  _lastShown.set(n.title, now)
+  if (!n.force) {
+    const now = Date.now()
+    const last = _lastShown.get(n.title) ?? 0
+    if (now - last < THROTTLE_MS) return
+    _lastShown.set(n.title, now)
+  }
   // The sink must never throw back into a storage/data caller.
   try {
     _sink(n)

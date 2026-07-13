@@ -28,11 +28,22 @@ const props = withDefaults(
     size?: ButtonProps['size']
     /** Stretch tabs equally across the row; icon items show labels when they fit, otherwise icon-only with tooltips. */
     fill?: boolean
+    /**
+     * 'segmented' (default) — the selected item gets a raised fill + ring. Right for
+     * a filter or a toggle, where the row is just a row.
+     * 'tabs' — the selected item becomes a tab: it stands on the rule at the bottom
+     * of its container, rounds its top corners and breaks that rule underneath
+     * itself, so it reads as attached to the body below. Only makes sense inside a
+     * container that *has* such a rule — .chrome-panel-subheader is the one.
+     */
+    variant?: 'segmented' | 'tabs'
   }>(),
-  { size: 'xs', fill: false }
+  { size: 'xs', fill: false, variant: 'segmented' }
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
+
+const tabs = computed(() => props.variant === 'tabs')
 
 // Strict equality so that `null` is treated as a real selected value, not "none".
 function isSelected(item: SegmentedItem): boolean {
@@ -49,7 +60,13 @@ const SELECTED_RING: Partial<Record<NonNullable<ButtonProps['color']>, string>> 
   neutral: 'ring-accented'
 }
 
+/** The per-item classes: a tab's shape, or the segmented fill + ring. */
 function selectedClass(item: SegmentedItem): string {
+  if (tabs.value) {
+    // The shape lives in CSS (unlayered, so it beats the button's own rounding);
+    // per-item colour is deliberately dropped — a tab is a shape, not a state colour.
+    return isSelected(item) ? 'chrome-tab-sub chrome-tab-sub--active' : 'chrome-tab-sub'
+  }
   if (!isSelected(item)) return ''
   const ring = SELECTED_RING[item.color ?? 'primary'] ?? 'ring-primary/50'
   return `bg-elevated ring-1 ring-inset ${ring}`

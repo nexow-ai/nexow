@@ -185,8 +185,7 @@
         "copilot-toggle-crt": "Alternar modo CRT",
         "copilot-reasoning-fast": "Razonamiento: rápido",
         "copilot-reasoning-balanced": "Razonamiento: equilibrado",
-        "copilot-reasoning-deep": "Razonamiento: profundo",
-        "copilot-cycle-temperature": "Ciclar temperatura"
+        "copilot-reasoning-deep": "Razonamiento: profundo"
       },
       "fixed": {
         "toggle-fullscreen": "Pantalla completa",
@@ -253,7 +252,8 @@
         "importPassphrasePlaceholder": "Contraseña de la copia",
         "wrongPassphrase": "Contraseña incorrecta: revísala e inténtalo de nuevo.",
         "cancel": "Cancelar",
-        "replaceConfirm": "Reemplazar y restaurar"
+        "replaceConfirm": "Reemplazar y restaurar",
+        "noRecoveryRoom": "No hay espacio para guardar una copia de seguridad de tus datos actuales, así que no se restauró la copia. Libera espacio e inténtalo de nuevo."
       },
       "about": {
         "beta": "Beta"

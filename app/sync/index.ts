@@ -14,7 +14,8 @@
 // the page afterwards (same contract as the manual restore).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { exportBundle, importBundle, parseBundle, type BackupBundle } from '../backup'
+import { exportBundle, importBundle, parseBundle, type BackupBundle } from '~/backup'
+import { canonicalList, classifyLocalKey } from './domains'
 
 const BUCKET = 'sync'
 
@@ -48,11 +49,66 @@ async function sha256Hex(text: string): Promise<string> {
     .join('')
 }
 
-/** Content fingerprint of a bundle. `exportedAt` is excluded so unchanged state
- *  doesn't look dirty just because time passed. */
+/** The `local` subset that counts as an EDIT: the durable layout + settings keys.
+ *  Ephemeral device chrome (welcome/splash dismissals, which connector row is selected,
+ *  the open copilot thread, drag/selection state) still RIDES the bundle to other
+ *  devices — it just must not make an otherwise-idle device look dirty. `classifyLocalKey`
+ *  is the single definition of that line, shared with `domainHashes`; a genuine user
+ *  preference misfiled there stops syncing, so it is load-bearing in both directions. */
+function durableLocal(local: Record<string, string> | undefined): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(local ?? {})) {
+    if (classifyLocalKey(k) !== 'ephemeral') out[k] = v
+  }
+  return out
+}
+
+/**
+ * Content fingerprint of a bundle — the device's sync IDENTITY. It drives the dirty
+ * flag, the `adopt` fast-path, and the baseline compare that tells a fast-forward from
+ * a real conflict, so it must change ONLY on a change the user would call an edit.
+ *
+ * Excluded, and why:
+ *   - `exportedAt` — unchanged state must not look dirty just because time passed.
+ *   - widget `logs` / `state` / `usage` / `thumbnails` — runtime telemetry that churns
+ *     on its own (a widget polling a feed writes logs, persists ctx.state, burns tokens
+ *     and re-renders its preview while the user does nothing).
+ *   - EPHEMERAL `local` keys (see durableLocal) — device chrome the user never thinks of
+ *     as content: dismissing the welcome splash, or which connector row / copilot thread
+ *     happens to be selected, is not an edit to sync.
+ *   - the ORDER of the id-keyed collections (see canonicalList) — IndexedDB returns them in
+ *     primary-key order and a merge returns them in union order, and reordering the same set
+ *     of widgets is not an edit. Hashing them as sequences made a device come out of every
+ *     merge looking dirty, and push a redundant snapshot on the next reconcile.
+ * All of it still RIDES the bundle to other devices; none of it counts as an edit.
+ *
+ * This must draw the SAME line app/sync/domains.ts draws for `domainHashes` — hence both
+ * sides defer to `classifyLocalKey`. When the two disagreed, an idle device hashed
+ * differently on every boot: it was permanently "unsaved" (re-uploading the whole bundle
+ * every 20s), it never hit the `adopt` fast-path against a peer, and a clean device whose
+ * cloud had moved routed to 'prompt' — the merge sheet on every login — instead of a
+ * silent fast-forward pull.
+ *
+ * Changing what this hashes re-fingerprints every existing device once: the persisted
+ * `nexow-sync-checksum` was written by the old algorithm, so the next boot reads as dirty
+ * and re-pushes, which re-records the baseline. Self-healing, one push per user.
+ */
 export async function bundleChecksum(bundle: BackupBundle): Promise<string> {
-  const { exportedAt: _ignore, ...rest } = bundle
-  return await sha256Hex(stableStringify(rest))
+  const { exportedAt: _ignore, widgets, local, connections, secrets, ...rest } = bundle
+  const { logs: _l, state: _s, usage: _u, thumbnails: _th, ...content } = widgets ?? {}
+  const canonicalWidgets: Record<string, unknown> = { ...content }
+  for (const k of ['widgets', 'library', 'groups', 'links'] as const) {
+    canonicalWidgets[k] = canonicalList(content[k] as unknown[] | undefined)
+  }
+  return await sha256Hex(
+    stableStringify({
+      ...rest,
+      widgets: canonicalWidgets,
+      connections: canonicalList(connections),
+      secrets: canonicalList(secrets),
+      local: durableLocal(local)
+    })
+  )
 }
 
 /** Does this snapshot hold anything worth protecting from an overwrite? Used to

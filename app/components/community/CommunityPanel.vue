@@ -113,6 +113,7 @@ watch(
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      communityOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
@@ -122,7 +123,7 @@ watch(
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'community'" />
     <UiPanelInfoMenu :panel-id="'community'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('community') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
@@ -159,8 +160,8 @@ watch(
       </header>
 
       <!-- Tabs -->
-      <div class="shrink-0 border-b border-default px-2 py-1.5">
-        <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
+      <div class="chrome-panel-subheader px-2">
+        <UiSegmentedControl variant="tabs" fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
       </div>
 
       <!-- Active tab body. Each tab manages its own scrolling. -->

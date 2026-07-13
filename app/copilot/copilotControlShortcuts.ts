@@ -9,8 +9,7 @@ export const COPILOT_CONTROL_SHORTCUT_IDS = [
   'copilot-toggle-crt',
   'copilot-reasoning-fast',
   'copilot-reasoning-balanced',
-  'copilot-reasoning-deep',
-  'copilot-cycle-temperature'
+  'copilot-reasoning-deep'
 ] as const
 
 export type CopilotControlShortcutId = (typeof COPILOT_CONTROL_SHORTCUT_IDS)[number]

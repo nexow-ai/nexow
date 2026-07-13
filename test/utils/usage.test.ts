@@ -5,6 +5,7 @@ import {
   addUsage,
   coerceUsage,
   encodeUsageTrailer,
+  formatDuration,
   formatTokens,
   splitUsageTrailer,
   totalTokens,
@@ -83,5 +84,15 @@ describe('formatTokens', () => {
     expect(formatTokens(12_400)).toBe('12.4k')
     expect(formatTokens(1_000)).toBe('1k') // trailing .0 trimmed
     expect(formatTokens(1_230_000)).toBe('1.2M')
+  })
+})
+
+describe('formatDuration', () => {
+  it('formats a turn at each magnitude', () => {
+    expect(formatDuration(840)).toBe('840ms')
+    expect(formatDuration(3_240)).toBe('3.2s')
+    expect(formatDuration(5_000)).toBe('5s') // trailing .0 trimmed
+    expect(formatDuration(65_000)).toBe('1m 05s') // seconds zero-padded
+    expect(formatDuration(605_000)).toBe('10m 05s')
   })
 })

@@ -7,6 +7,7 @@ import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe } from '../../utils/billing/stripe'
+import { resolveCustomer } from '../../utils/billing/customer'
 
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
@@ -14,17 +15,15 @@ export default defineEventHandler(async (event) => {
   const userId = authUserId(user)
 
   const db = serviceRoleClient()
-  const { data: acct } = await db
-    .from('credit_accounts')
-    .select('stripe_customer_id')
-    .eq('user_id', userId)
-    .maybeSingle()
-  const customer = acct?.stripe_customer_id
+  const stripe = getStripe(event)
+
+  // Null covers both "never checked out" and "stored customer is stale" — either way
+  // there is no portal to open, and the stale pointer has been cleared for next time.
+  const customer = await resolveCustomer(stripe, db, userId)
   if (!customer) {
     throw createError({ statusCode: 400, statusMessage: 'No billing account yet' })
   }
 
-  const stripe = getStripe(event)
   const origin = getRequestURL(event).origin
   const session = await stripe.billingPortal.sessions.create({
     customer,

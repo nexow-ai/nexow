@@ -31,7 +31,7 @@ const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 // widths. Below this minimum the header can't collapse cleanly, so overlay is
 // auto-enabled until enough panels close or the viewport widens.
 const MIN_APP_COLUMN_W = 560
-const RAIL_DOCKED_W = 36 // w-9 — matches WorkspaceRail's in-flow spacer
+const RAIL_DOCKED_W = 28 // --nexow-chrome-bar-size (1.75rem) — matches WorkspaceRail's in-flow spacer
 
 // Default panel widths (px), keyed by PANEL_ACTIONS id. Connectors is wider.
 const DEFAULT_WIDTHS: Record<string, number> = {

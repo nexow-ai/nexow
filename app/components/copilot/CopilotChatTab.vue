@@ -7,28 +7,40 @@
 import type { CopilotPart } from '~/copilot/copilotTypes'
 import { mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
-import { COPILOT_MODELS } from '~/copilot/copilotContract'
+import { COPILOT_MODELS, copilotContextLimit, copilotReasoningLevelLetter } from '~/copilot/copilotContract'
+import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const copilot = useCopilot()
-const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs } = copilot
-const { toggle, setReasoning, setTemperature, toggleControlsOpen } = useCopilotPrefs()
+const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, sessionUsage } = copilot
+const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
 const { kbdsFor } = useShortcutConfig()
 const { copilotCrt } = useCopilotPanel()
 const { t, locale } = useI18n()
 
 const input = ref('')
 const copilotPlaceholders = computed(() => [
-  t('copilot.placeholder.q1'),
-  t('copilot.placeholder.q2'),
-  t('copilot.placeholder.q3'),
-  t('copilot.placeholder.q4')
-].filter(p => p && !p.startsWith('copilot')))
+  'Analyze market trends for me',
+  'Help me optimize my portfolio',
+  'What should I trade today?',
+  'Explain this market pattern'
+])
+
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 
 function onSubmit() {
   const text = input.value
   input.value = ''
   void copilot.send(text)
+}
+
+// The send button goes through the composer so a click dissolves the text the same way
+// Ctrl+Enter does. With no text (attachments only) there is nothing to dissolve.
+function onSubmitClick() {
+  if (status.value !== 'ready') return
+  if (input.value.trim()) composer.value?.vanishAndSubmit()
+  else if (pending.value.length) onSubmit()
 }
 
 const models = computed(() => COPILOT_MODELS.map((m) => ({ label: m.label, value: m.id })))
@@ -139,7 +151,44 @@ const reasoningLevels = computed(() => [
   { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint'), kbds: kbdsFor('copilot-reasoning-deep') }
 ])
 
-const controlsBarKbds = computed(() => kbdsFor('copilot-toggle-controls'))
+/** The "12.4s · 3.2k tokens" line under each settled assistant turn — what the reply
+ *  cost in time and tokens. Keyed by message id; turns still running (and turns from
+ *  before this accounting existed) simply have no entry. */
+const turnMetaById = computed(() => {
+  const out: Record<string, string> = {}
+  for (const m of messages.value) {
+    if (m.role !== 'assistant' || m.status === 'running') continue
+    const total = m.usage ? totalTokens(m.usage) : 0
+    const parts: string[] = []
+    if (m.durationMs != null) parts.push(formatDuration(m.durationMs))
+    if (total > 0) parts.push(t('copilot.tokensUsed', { count: formatTokens(total) }))
+    if (parts.length) out[m.id] = parts.join(' · ')
+  }
+  return out
+})
+
+const CONTEXT_RING_R = 8
+const CONTEXT_RING_C = 2 * Math.PI * CONTEXT_RING_R
+
+const contextConsumed = computed(() => totalTokens(sessionUsage.value))
+const contextLimit = computed(() => copilotContextLimit(model.value))
+const contextFill = computed(() => Math.min(1, contextConsumed.value / contextLimit.value))
+const contextRingDash = computed(() => {
+  const filled = CONTEXT_RING_C * contextFill.value
+  return `${filled} ${CONTEXT_RING_C - filled}`
+})
+const contextLevelLetter = computed(() => copilotReasoningLevelLetter(copilotPrefs.value.reasoningLevel))
+const contextLevelLabel = computed(() =>
+  reasoningLevels.value.find((l) => l.value === copilotPrefs.value.reasoningLevel)?.label ?? copilotPrefs.value.reasoningLevel
+)
+const contextBadgeTip = computed(() =>
+  t('copilot.controls.contextTip', {
+    level: contextLevelLabel.value,
+    used: formatTokens(contextConsumed.value),
+    limit: formatTokens(contextLimit.value),
+    pct: Math.round(contextFill.value * 100)
+  })
+)
 
 function beforeControlsEnter(el: Element) {
   const node = el as HTMLElement
@@ -255,6 +304,14 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <UIcon name="i-lucide-loader-2" class="size-3.5 animate-spin text-primary" />
                 <span class="font-mono">{{ $t('copilot.working') }}<span class="copilot-caret">▋</span></span>
               </div>
+              <!-- What this turn cost: wall-clock + tokens across every loop round -->
+              <p
+                v-if="turnMetaById[m.id]"
+                class="mt-1 inline-flex items-center gap-1 pl-7 font-mono text-[10px] tabular-nums text-dimmed"
+              >
+                <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
+                {{ turnMetaById[m.id] }}
+              </p>
             </div>
           </div>
         </template>
@@ -292,22 +349,16 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
           />
         </div>
 
-        <UChatPrompt
-          v-model="input"
-          variant="subtle"
-          class="min-h-0 flex-1"
-          :autofocus="false"
-          :autoresize="false"
-          :submit-on-enter="false"
-          :placeholder="$t('copilot.placeholder')"
-          :ui="{
-            root: 'h-full min-h-0 flex flex-col',
-            body: 'min-h-0 flex-1 flex flex-col',
-            base: 'min-h-0 flex-1 resize-none overflow-y-auto'
-          }"
-          @submit="onSubmit"
-        >
-          <template #footer>
+        <div class="min-h-0 flex-1 flex flex-col gap-1.5 overflow-hidden">
+          <CommonPlaceholdersAndVanishInput
+            ref="composer"
+            v-model="input"
+            :placeholders="copilotPlaceholders"
+            multiline
+            :rows="3"
+            @vanish="onSubmit"
+          />
+          <div class="flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-1">
               <UTooltip :text="$t('copilot.attach')">
                 <UButton
@@ -334,6 +385,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
               color="neutral"
               size="xs"
               :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
+              @click="onSubmitClick"
               @stop="copilot.stop()"
               @reload="copilot.regenerate()"
             >
@@ -343,8 +395,8 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <UKbd value="enter" size="sm" />
               </span>
             </UChatPromptSubmit>
-          </template>
-        </UChatPrompt>
+          </div>
+        </div>
       </div>
 
       <input
@@ -356,35 +408,53 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         @change="onFilesPicked"
       >
 
-      <!-- Tool / reasoning / temperature controls -->
+      <!-- Tool / reasoning controls -->
       <div class="mt-2">
-        <UTooltip class="block w-full" :text="$t('copilot.controls.label')" :kbds="controlsBarKbds">
-          <button
-            type="button"
-            class="controls-bar w-full"
-            :aria-expanded="copilotPrefs.controlsOpen"
-            @click="toggleControlsOpen()"
-          >
-            <span class="controls-bar-start">
-              <UIcon
-                name="i-lucide-chevron-down"
-                class="controls-chevron size-3.5 shrink-0 text-dimmed"
-                :class="{ 'controls-chevron-open': copilotPrefs.controlsOpen }"
-              />
-              <span>{{ $t('copilot.controls.label') }}</span>
-              <span v-if="controlsBarKbds.length" class="composer-toggle-kbds">
-                <UKbd v-for="(k, i) in controlsBarKbds" :key="i" :value="k" size="sm" />
-              </span>
+        <button
+          type="button"
+          class="controls-bar w-full"
+          :aria-expanded="copilotPrefs.controlsOpen"
+          @click="toggleControlsOpen()"
+        >
+          <span class="controls-bar-start">
+            <UIcon
+              name="i-lucide-chevron-down"
+              class="controls-chevron size-3.5 shrink-0 text-dimmed"
+              :class="{ 'controls-chevron-open': copilotPrefs.controlsOpen }"
+            />
+            <span>{{ $t('copilot.controls.label') }}</span>
+          </span>
+          <time
+            class="controls-bar-clock font-mono tabular-nums"
+            :datetime="localClockIso"
+          >{{ localClock }}</time>
+          <UTooltip class="controls-bar-end" :text="contextBadgeTip">
+            <span class="context-badge" :aria-label="contextBadgeTip">
+              <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
+                <circle
+                  class="context-badge-track"
+                  cx="10"
+                  cy="10"
+                  :r="CONTEXT_RING_R"
+                  fill="none"
+                  stroke-width="2"
+                />
+                <circle
+                  class="context-badge-fill"
+                  cx="10"
+                  cy="10"
+                  :r="CONTEXT_RING_R"
+                  fill="none"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  :stroke-dasharray="contextRingDash"
+                  transform="rotate(-90 10 10)"
+                />
+              </svg>
+              <span class="context-badge-level font-mono">{{ contextLevelLetter }}</span>
             </span>
-            <time
-              class="controls-bar-clock font-mono tabular-nums"
-              :datetime="localClockIso"
-            >{{ localClock }}</time>
-            <span class="controls-bar-end text-[10px] text-dimmed">
-              {{ copilotPrefs.controlsOpen ? $t('copilot.controls.hide') : $t('copilot.controls.show') }}
-            </span>
-          </button>
-        </UTooltip>
+          </UTooltip>
+        </button>
 
         <Transition
           name="controls-panel"
@@ -447,12 +517,6 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                   </span>
                 </button>
               </UTooltip>
-
-              <CopilotTemperaturePopover
-                class="ml-auto"
-                :model-value="copilotPrefs.temperature"
-                @update:model-value="setTemperature"
-              />
             </div>
           </div>
         </Transition>
@@ -615,7 +679,46 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
 .controls-bar-end {
   justify-self: end;
-  text-align: end;
+  display: inline-flex;
+  align-items: center;
+}
+
+.context-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 9999px;
+  color: var(--ui-text-muted);
+  flex-shrink: 0;
+}
+
+.context-badge-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.context-badge-track {
+  stroke: color-mix(in oklch, var(--ui-text-dimmed) 35%, transparent);
+}
+
+.context-badge-fill {
+  stroke: var(--ui-primary);
+  transition: stroke-dasharray 240ms ease;
+}
+
+.context-badge-level {
+  position: relative;
+  z-index: 1;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ui-text-highlighted);
 }
 
 .controls-bar:hover {

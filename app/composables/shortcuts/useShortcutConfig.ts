@@ -47,7 +47,6 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'copilot-reasoning-fast', label: 'Reasoning: fast', group: 'Copilot', defaultCombo: 'alt_f' },
   { id: 'copilot-reasoning-balanced', label: 'Reasoning: balanced', group: 'Copilot', defaultCombo: 'alt_b' },
   { id: 'copilot-reasoning-deep', label: 'Reasoning: deep', group: 'Copilot', defaultCombo: 'alt_d' },
-  { id: 'copilot-cycle-temperature', label: 'Cycle temperature', group: 'Copilot', defaultCombo: 'meta_alt_t' },
 ]
 
 // `key` is a stable i18n lookup id (settings.shortcuts.fixed.<key>); `label` is

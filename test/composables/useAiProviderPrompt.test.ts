@@ -73,23 +73,32 @@ describe('useAiProviderPrompt', () => {
     expect(setMode).not.toHaveBeenCalled()
   })
 
-  it('skips when already resolved on this browser', async () => {
+  it('still switches to platform when already resolved but private mode has no key', async () => {
     localStorage.setItem('nexow-ai-provider-resolved', '1')
-    const { useAiProviderPrompt } = await freshModule()
-    isAuthenticated.value = true
-    useAiProviderPrompt().queueOnSignIn()
-    await new Promise(r => setTimeout(r, 20))
-    expect(setMode).not.toHaveBeenCalled()
-    expect(useAiProviderPrompt().open.value).toBe(false)
-  })
-
-  it('skips when an explicit mode was already saved', async () => {
     localStorage.setItem('nexow-ai-mode', 'private')
     const { useAiProviderPrompt } = await freshModule()
     isAuthenticated.value = true
     useAiProviderPrompt().queueOnSignIn()
-    await new Promise(r => setTimeout(r, 20))
-    expect(setMode).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(setMode).toHaveBeenCalledWith('platform'))
+    expect(useAiProviderPrompt().open.value).toBe(false)
+  })
+
+  it('switches to platform when private mode was saved but no local key exists', async () => {
+    localStorage.setItem('nexow-ai-mode', 'private')
+    const { useAiProviderPrompt, ensurePlatformAiWhenSignedIn } = await freshModule()
+    isAuthenticated.value = true
+    await ensurePlatformAiWhenSignedIn()
+    expect(setMode).toHaveBeenCalledWith('platform')
+    expect(useAiProviderPrompt().open.value).toBe(false)
+  })
+
+  it('queueOnSignIn switches to platform even when private mode was already saved', async () => {
+    localStorage.setItem('nexow-ai-mode', 'private')
+    const { useAiProviderPrompt } = await freshModule()
+    isAuthenticated.value = true
+    useAiProviderPrompt().queueOnSignIn()
+    await vi.waitFor(() => expect(setMode).toHaveBeenCalledWith('platform'))
+    expect(localStorage.getItem('nexow-ai-provider-resolved')).toBe('1')
     expect(useAiProviderPrompt().open.value).toBe(false)
   })
 
@@ -107,16 +116,17 @@ describe('useAiProviderPrompt', () => {
     expect(prompt.open.value).toBe(false)
   })
 
-  it('waits until blocking auth and sync modals close', async () => {
+  it('waits until blocking auth and sync modals close before opening the choice modal', async () => {
     const { useAiProviderPrompt, initAiProviderPrompt } = await freshModule()
     initAiProviderPrompt()
     isAuthenticated.value = true
+    hasKey.value = true
     authModalOpen.value = true
     useAiProviderPrompt().queueOnSignIn()
     await new Promise(r => setTimeout(r, 20))
-    expect(setMode).not.toHaveBeenCalled()
+    expect(useAiProviderPrompt().open.value).toBe(false)
 
     authModalOpen.value = false
-    await vi.waitFor(() => expect(setMode).toHaveBeenCalledWith('platform'))
+    await vi.waitFor(() => expect(useAiProviderPrompt().open.value).toBe(true))
   })
 })

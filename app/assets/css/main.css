@@ -78,15 +78,23 @@ body {
   transform: scale(0) rotate(-90deg);
 }
 
-/* Shiki dual-theme colours: highlight.ts emits per-span `--shiki-light` /
-   `--shiki-dark` CSS variables (defaultColor: false) so one render serves both
-   modes. Pick the right one based on Nuxt UI's `.dark` color-mode class. */
+/* Shiki dual-theme colours (Nuxt UI ProsePre): per-span CSS variables with
+   material-theme-lighter / material-theme-palenight. */
 .shiki span {
   color: var(--shiki-light);
+  background-color: var(--shiki-light-bg);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+  text-decoration: var(--shiki-light-text-decoration);
 }
 
+html.dark .shiki span,
 .dark .shiki span {
-  color: var(--shiki-dark);
+  color: var(--shiki-dark) !important;
+  background-color: var(--shiki-dark-bg) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
 }
 
 /* Glass surface for modals — translucent, blurred panel. Requires `bg-transparent`
@@ -186,4 +194,224 @@ body {
   );
   background-size: 8px 8px;
   background-position: -0.5px -0.5px;
+}
+
+/* App chrome — the accent rule.
+ *
+ * One line runs the whole chrome: up the rail's right edge, breaking to dodge
+ * around the active workspace square, on to the corner, then along the header's
+ * bottom, dodging up over the active screen tab, out to the app column's trailing
+ * edge — and in push mode, on across each open panel's title bar to the end.
+ * rather than assembled from borders, so the dodges are real arcs on the theme
+ * radius and one comet can travel the whole thing. See
+ * composables/ui-chrome/useChromeAccent.
+ *
+ * The bars only supply what the line cuts through. An active tab draws no border
+ * of its own — the rule *is* its border on the sides that face the chrome, and the
+ * side facing the canvas is left open, filled with the canvas colour so the tab
+ * reads as part of the screen it selects. That only works if the tab reaches the
+ * bar's edge, which is why the rail's list has no right padding and the header's
+ * tab row stretches full-height. */
+
+.chrome-header {
+  border-bottom-width: 0;
+}
+
+/* Push mode: the accent rule is the panel title bar's bottom edge. */
+.chrome-panel-stack:not(.chrome-panel-stack--overlay) .chrome-panel-header {
+  border-bottom-width: 0;
+}
+
+/* Tab / segmented-control row below the panel title bar — matches header height. */
+.chrome-panel-subheader {
+  display: flex;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--ui-border);
+}
+
+.chrome-rail {
+  border-right-width: 0;
+}
+
+/* The chrome rounds on the theme radius, a touch open so the dodges read as
+   curves rather than mitres at the tighter radius settings. */
+:root {
+  /* Header height and workspace rail width — kept equal so the chrome corner reads square. */
+  --nexow-chrome-bar-size: 1.75rem;
+  --nexow-chrome-radius: calc(var(--ui-radius) * 2);
+}
+
+/* Resolves --nexow-chrome-radius to px for the SVG arcs; never painted. */
+.chrome-accent__radius {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 0;
+  width: var(--nexow-chrome-radius);
+  visibility: hidden;
+}
+
+/* Covers the whole app column and sits above both bars (the header is z-50), since
+   the line crosses from one into the other. */
+.chrome-accent {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.chrome-accent__svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible; /* let the comet's glow bleed past the line */
+}
+
+.chrome-accent__rule {
+  fill: none;
+  stroke: var(--ui-primary);
+  stroke-width: 1;
+}
+
+.chrome-accent__beam {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: var(--beam-head) var(--beam-gap);
+  animation: chrome-beam var(--beam-cycle) linear infinite;
+}
+
+/* The bright head. */
+.chrome-accent__beam--core {
+  --beam-shift: 0px;
+  stroke: color-mix(in oklch, var(--ui-primary) 30%, white);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 4px var(--ui-primary));
+}
+
+/* The glow trailing it — same dash, started a tail's length earlier, so it lags
+   behind the head instead of running ahead of it. */
+.chrome-accent__beam--tail {
+  --beam-shift: var(--beam-tail);
+  stroke: var(--ui-primary);
+  stroke-width: 2.5;
+  stroke-dasharray: calc(var(--beam-head) + var(--beam-tail)) var(--beam-gap);
+  opacity: 0.3;
+  filter: blur(2px);
+}
+
+@keyframes chrome-beam {
+  from { stroke-dashoffset: calc(var(--beam-from) + var(--beam-shift)); }
+  to { stroke-dashoffset: calc(var(--beam-to) + var(--beam-shift)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chrome-accent__beam {
+    display: none;
+  }
+}
+
+.chrome-tab-screen {
+  position: relative;
+  display: flex;
+  height: 1.5rem;
+  align-items: center;
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    opacity 200ms ease,
+    width 200ms ease;
+}
+
+.chrome-tab-screen:hover:not(.chrome-tab-screen--active) {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* Open along the bottom, into the screen below. */
+.chrome-tab-screen--active {
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+}
+
+/* Panel toggles at the header's trailing edge — icons stay vertically centred like
+   the toolbar. An open toggle gets the same tab fill as a screen's so the accent
+   rule can break around it. Toggles are spaced by padding rather than gap so two
+   open side by side are one contiguous fill under one fused dodge. */
+.chrome-tab-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-inline: 2px;
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+  transition: background-color 150ms ease;
+}
+
+.chrome-tab-panel--active {
+  background: var(--ui-bg);
+}
+
+.chrome-tab-panel:hover:not(.chrome-tab-panel--active) {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* Tab wrapper carries hover/active fill; inner ghost button stays transparent. */
+.chrome-tab-panel button:hover {
+  background-color: transparent;
+}
+
+
+/* Panel sub-header tabs (UiSegmentedControl variant="tabs").
+ *
+ * The same idea as the chrome's tabs, in plain borders: the selected one stands on
+ * the sub-header's rule, rounds its top corners and paints its own bottom border in
+ * the body colour, which erases the rule underneath it — so it reads as attached to
+ * the body below rather than as a chip sitting on a line. No accent, no comet, just
+ * the shape.
+ *
+ * The geometry is what makes this work without touching any container. The
+ * sub-header is 1.75rem tall including its 1px rule, so its content box is 1px
+ * shorter. A tab that is 1.75rem tall with a -1px bottom margin therefore has a
+ * *margin* box exactly the height of that content box — so every `items-center`
+ * parent between here and the sub-header centres it to y=0 — while its *border* box
+ * runs 1px past, landing its bottom border precisely on the rule.
+ *
+ * These rules are unlayered, so they beat the button's own Tailwind rounding/fill
+ * (layered utilities always lose to unlayered CSS), including on hover. */
+.chrome-tab-sub {
+  height: 1.75rem;
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+}
+
+.chrome-tab-sub--active {
+  background: var(--ui-bg);
+  border-color: var(--ui-border);
+  border-bottom-color: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+}
+
+.chrome-tab-rail {
+  position: relative;
+  display: flex;
+  height: 2rem;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--nexow-chrome-radius) 0 0 var(--nexow-chrome-radius);
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.chrome-tab-rail:hover:not(.chrome-tab-rail--active) {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* Open along the right, into the workspace it selects. */
+.chrome-tab-rail--active {
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
 }

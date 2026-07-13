@@ -99,6 +99,15 @@ export function formatTokens(n: number): string {
   return String(Math.round(n))
 }
 
+/** Compact wall-clock for one AI turn: 840ms, 3.2s, 1m 05s. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  if (ms < 60_000) return `${trimZero((ms / 1000).toFixed(1))}s`
+  const mins = Math.floor(ms / 60_000)
+  const secs = Math.round((ms % 60_000) / 1000)
+  return `${mins}m ${String(secs).padStart(2, '0')}s`
+}
+
 function trimZero(s: string): string {
   return s.endsWith('.0') ? s.slice(0, -2) : s
 }

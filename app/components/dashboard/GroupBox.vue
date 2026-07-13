@@ -256,7 +256,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     style="border-radius: var(--ui-radius)"
     class="group/box absolute flex flex-col overflow-hidden border bg-elevated/40 shadow-sm backdrop-blur-sm"
     :class="[
-      active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md',
+      active
+        ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
+        : 'border-default hover:shadow-md',
       interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
     ]"
     :style="{

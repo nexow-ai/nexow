@@ -38,7 +38,7 @@ const { ensureLoaded } = useConnections()
 // credits. Surface a guided nudge with two paths: add a key locally, or sign in.
 const { mode, hasKey } = useApiKey()
 const auth = useAuth()
-const needsKey = computed(() => mode.value === 'private' && !hasKey.value)
+const needsKey = computed(() => mode.value === 'private' && !hasKey.value && !auth.isAuthenticated.value)
 const needsAuth = computed(() => mode.value === 'platform' && !auth.isAuthenticated.value)
 const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 
@@ -52,7 +52,6 @@ const view = useWidgetView()
 const { kbdsFor } = useShortcutConfig()
 
 const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
-const codeMode = ref<'view' | 'edit'>('view')
 const codeDraft = ref('')
 
 // Jump straight to the Links tab when the canvas requests a link to a target.
@@ -96,6 +95,23 @@ const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error
 
 // The editor has unsaved changes vs. the active version's stored code.
 const isModified = computed(() => versions.isModified(codeDraft.value))
+
+// Keep the code draft aligned with the persisted version when opening the Code tab
+// or when codegen saves a new version from the Prompt tab (without clobbering edits).
+watch(tab, async (current) => {
+  if (current !== 'code') return
+  const stored = await versions.refresh()
+  if (!codeDraft.value || !versions.isModified(codeDraft.value)) {
+    codeDraft.value = stored
+  }
+})
+
+watch(
+  () => activeVersion.value?.id,
+  async (id, prev) => {
+    if (id && id !== prev) codeDraft.value = await versions.refresh()
+  }
+)
 
 async function refresh() {
   codeDraft.value = await versions.refresh()
@@ -168,7 +184,6 @@ async function onUpdateCurrent() {
     <CodeTab
       v-else-if="tab === 'code'"
       v-model="codeDraft"
-      v-model:code-mode="codeMode"
       :active-version="activeVersion"
       :is-modified="isModified"
       @save="onSaveCode"

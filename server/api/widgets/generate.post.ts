@@ -17,6 +17,7 @@ import { encodeActivity } from '../../../app/codegen/activity'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody, validateWidgetChatBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { upstreamAiError } from '../../utils/aiProviderError'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
 interface GenerateBody {
@@ -203,7 +204,7 @@ export default defineEventHandler(async (event) => {
         // settles); only settle + surface here for a timeout / upstream failure.
         if (!cancelled) {
           await gate.finish({ usage, outChars, label })
-          controller.error(err)
+          controller.error(upstreamAiError(err, '/api/widgets/generate'))
         }
       } finally {
         clearTimeout(timeout)

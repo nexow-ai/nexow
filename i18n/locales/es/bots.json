@@ -81,7 +81,17 @@
       "aiThinking": "Analizando descripción",
       "aiWriting": "Generando especificación",
       "validate": "Validar especificación",
-      "specReady": "Especificación lista — {processor}"
+      "specReady": "Especificación lista — {processor}",
+      "progress": "{done} / {total} pasos",
+      "phase": {
+        "idle": "Empezar a crear",
+        "configuring": "Configurando",
+        "generating": "Generando con IA",
+        "validating": "Validando especificación",
+        "saving": "Desplegando",
+        "done": "Completado",
+        "error": "Error"
+      }
     },
     "expand": "Ampliar",
     "builderTitle": "Crear bot",

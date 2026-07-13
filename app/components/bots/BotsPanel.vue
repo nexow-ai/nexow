@@ -308,6 +308,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      botsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
@@ -317,7 +318,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'bots'" />
     <UiPanelInfoMenu :panel-id="'bots'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('bots') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-bot" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('bots.title') }}</span>
@@ -346,9 +347,9 @@ function fmtPayload(payload: Record<string, unknown>): string {
         </div>
 
         <!-- Sub-view toggle -->
-        <div class="shrink-0 border-b border-default px-3 py-1.5">
-          <div class="flex items-center gap-2">
-            <UiSegmentedControl fill :model-value="view" :items="viewItems" class="flex-1" @update:model-value="view = $event as typeof view" />
+        <div class="chrome-panel-subheader px-3">
+          <div class="flex w-full items-center gap-2">
+            <UiSegmentedControl variant="tabs" fill :model-value="view" :items="viewItems" class="flex-1" @update:model-value="view = $event as typeof view" />
             <UBadge v-if="inbox.unread.value > 0" :label="String(inbox.unread.value)" color="primary" variant="solid" size="sm" />
           </div>
         </div>

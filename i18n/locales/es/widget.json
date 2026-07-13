@@ -98,15 +98,27 @@
       "versions": "Versiones ({count})",
       "resizeComposer": "Redimensionar el campo de prompt",
       "errorTitle": "No se pudo contactar con la IA",
+      "aiUnavailableTitle": "Servicio de IA no disponible",
+      "aiUnavailableBody": "No disponible temporalmente por nuestra parte — no se te ha cobrado. Inténtalo de nuevo en un momento, o usa tu propia clave de Anthropic en Ajustes → General.",
       "retry": "Reintentar",
       "showReasoning": "Mostrar razonamiento",
       "hideReasoning": "Ocultar razonamiento",
+      "tokensUsed": "{count} tokens",
       "viewVersion": "Mostrar esta versión en el panel del widget",
-      "toggles": {
+      "contextMenu": {
+        "copy": "Copiar",
+        "edit": "Editar",
+        "copied": "Copiado al portapapeles"
+      },
+      "reasoning": {
         "fast": "Rápido",
-        "fastHint": "Omite el razonamiento extendido para una respuesta más rápida",
+        "fastHint": "Omite el razonamiento extendido — la construcción más rápida",
+        "balanced": "Equilibrado",
+        "balancedHint": "Razona antes de construir, con el esfuerzo por defecto del modelo",
         "deep": "Profundo",
-        "deepHint": "Razona más antes de construir",
+        "deepHint": "Razona más a fondo — mejor para widgets complejos"
+      },
+      "toggles": {
         "web": "Web",
         "webHint": "Busca en la web detalles actuales de APIs"
       },
@@ -131,7 +143,7 @@
       "authCta": "Iniciar sesión / Registrarse",
       "optionPlatformTitle": "Usar IA de la plataforma",
       "optionPlatformHint": "Cambia a los créditos gratuitos de Nexow — sin clave de API.",
-      "platformCta": "Usar claves de la plataforma"
+      "platformCta": "Usar IA de Nexow"
     },
     "keyModal": {
       "title": "Añade tu clave de Anthropic",

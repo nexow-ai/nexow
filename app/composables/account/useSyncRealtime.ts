@@ -14,15 +14,22 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 
 let channel: RealtimeChannel | null = null
+// Which user the live channel is FILTERED on. An account switch moves the user straight
+// from A to B without passing through null, so a bare `if (channel) return` would keep the
+// channel bound to `user_id=eq.<A>` forever — and the account you just switched into would
+// receive no live updates at all. Track the identity and re-subscribe when it changes.
+let channelUserId: string | null = null
 
 export function useSyncRealtime() {
   const supabase = useSupabaseClient<Database>()
   const sync = useSync()
 
   function start(userId: string) {
-    if (channel) return
+    if (channel && channelUserId === userId) return
+    if (channel) stop() // switching accounts — the old channel is filtered on the old user
+    channelUserId = userId
     channel = supabase
-      .channel('user-sync')
+      .channel(`user-sync:${userId}`)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'user_sync', filter: `user_id=eq.${userId}` },
@@ -39,6 +46,7 @@ export function useSyncRealtime() {
     if (channel) {
       void supabase.removeChannel(channel)
       channel = null
+      channelUserId = null
     }
   }
 

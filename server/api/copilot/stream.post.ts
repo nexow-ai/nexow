@@ -20,11 +20,13 @@ import Anthropic from '@anthropic-ai/sdk'
 import {
   COPILOT_MAX_TOKENS,
   DEFAULT_COPILOT_MODEL,
+  isAdaptiveCopilotModel,
   isCopilotModel
 } from '../../../app/copilot/copilotContract'
 import { addUsage, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { upstreamAiError } from '../../utils/aiProviderError'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
 
 interface StreamBody {
@@ -35,7 +37,6 @@ interface StreamBody {
   thinking?: Record<string, unknown>
   output_config?: Record<string, unknown>
   max_tokens?: number
-  temperature?: number
 }
 
 /** Short ledger label from the last user turn's text (for the credit history row). */
@@ -69,6 +70,14 @@ export default defineEventHandler(async (event) => {
   // Honor the user's model choice from the Copilot picker; reject anything outside the
   // allow-list so the body can't pin an arbitrary/expensive model.
   const model = body?.model && isCopilotModel(body.model) ? body.model : DEFAULT_COPILOT_MODEL
+
+  // The reasoning knobs are generation-specific and a mismatch is a hard 400, so the
+  // relay re-checks them against the model it actually resolved: Haiku 4.5 rejects
+  // `output_config.effort` and adaptive thinking. A stale client bundle that still
+  // sends either gets a working (if unthinking) turn rather than a failed one.
+  const adaptive = isAdaptiveCopilotModel(model)
+  const thinking = adaptive || body?.thinking?.type !== 'adaptive' ? body?.thinking : undefined
+  const outputConfig = adaptive ? body?.output_config : undefined
 
   const client = new Anthropic({ apiKey })
   const label = labelFromMessages(messages)
@@ -105,13 +114,14 @@ export default defineEventHandler(async (event) => {
       try {
         // Pass-through proxy: forward the browser-built Messages request verbatim. The
         // shape is validated enough upstream (model allow-list + middleware body cap),
-        // so cast the relayed body to the SDK's stream params in one place.
+        // so cast the relayed body to the SDK's stream params in one place. `temperature`
+        // is deliberately NOT relayed — the models we allow reject a non-default one, so
+        // a stale client bundle that still sends it gets a working turn, not a 400.
         const streamArgs = {
           model,
           max_tokens: gate.cappedMaxTokens,
-          ...(body?.temperature != null ? { temperature: body.temperature } : {}),
-          ...(body?.thinking ? { thinking: body.thinking } : {}),
-          ...(body?.output_config ? { output_config: body.output_config } : {}),
+          ...(thinking ? { thinking } : {}),
+          ...(outputConfig ? { output_config: outputConfig } : {}),
           ...(body?.system != null ? { system: body.system } : {}),
           messages,
           ...(Array.isArray(body?.tools) && body.tools.length ? { tools: body.tools } : {})
@@ -136,8 +146,11 @@ export default defineEventHandler(async (event) => {
         controller.close()
       } catch (err) {
         if (!cancelled) {
+          // Settle first (zero usage → the hold is released in full, nothing billed),
+          // then surface a mapped error: an operator-side outage must not reach the
+          // user as "your credit balance is too low".
           await gate.finish({ usage, outChars, label })
-          controller.error(err)
+          controller.error(upstreamAiError(err, '/api/copilot/stream'))
         }
       } finally {
         clearTimeout(timeout)

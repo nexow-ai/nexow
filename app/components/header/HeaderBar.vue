@@ -130,46 +130,57 @@ function confirmClear() {
        absolute overlay, so revealing it on hover never reflows the canvas. -->
   <div
     class="shrink-0 transition-[height] duration-200 ease-out"
-    :class="autoHide ? 'h-0' : 'h-9'"
+    :class="autoHide ? 'h-0' : 'h-(--nexow-chrome-bar-size)'"
   />
 
   <header
     ref="headerEl"
-    class="absolute inset-x-0 top-0 z-50 flex h-9 shrink-0 items-center border-b border-primary bg-default/80 backdrop-blur transition-[transform,gap,padding] duration-200 ease-out"
+    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-(--nexow-chrome-bar-size) shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,padding] duration-200 ease-out"
     :class="[
       headerVisible ? 'translate-y-0' : '-translate-y-full',
-      compact ? 'gap-1.5 px-1' : 'gap-3 px-1.5'
+      compact ? 'pr-1' : 'pr-1.5'
     ]"
     @contextmenu.prevent.stop="onHeaderContextMenu"
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
   >
     <!-- 1. Brand — full wordmark / square icon / hidden. `brandMode` follows the
-         Appearance pref but downgrades full→icon while the header is compact. -->
-    <template v-if="brandMode !== 'none'">
-      <div ref="brandEl" class="flex shrink-0 items-center transition-opacity duration-200 ease-out">
-        <UColorModeImage
-          v-if="brandMode === 'full'"
-          light="/logo-black.png"
-          dark="/logo-white.png"
-          alt="Nexow"
-          class="h-7 w-auto"
-          @load="reportChromeEls({})"
-        />
-        <UiNexowMarkIcon
-          v-else
-          size="md"
-        />
-      </div>
-    </template>
+         Appearance pref but downgrades full→icon while the header is compact.
+         It sits in a leading column exactly as wide as the rail (and holds the
+         column even when there's no logo), so the tab strip starts on the rail's
+         edge: the accent rule then climbs straight out of the rail into the first
+         tab instead of jogging a few pixels sideways to reach it. The full wordmark
+         is wider than the column and simply takes the room it needs. -->
+    <div
+      ref="brandEl"
+      class="flex h-full shrink-0 items-center justify-center transition-opacity duration-200 ease-out"
+      :class="brandMode === 'full' ? 'px-1.5' : 'w-(--nexow-chrome-bar-size)'"
+    >
+      <UColorModeImage
+        v-if="brandMode === 'full'"
+        light="/logo-black.png"
+        dark="/logo-white.png"
+        alt="Nexow"
+        class="h-5 w-auto"
+        @load="reportChromeEls({})"
+      />
+      <UiNexowMarkIcon
+        v-else-if="brandMode === 'short'"
+        size="md"
+      />
+    </div>
 
     <!-- 2. Screen tabs + toolbar — the toolbar slides left into tab slack when there
-         is room; panel toggles stay pinned at the trailing edge. -->
-    <div class="flex min-w-0 flex-1 items-stretch">
+         is room; panel toggles stay pinned at the trailing edge.
+         `self-stretch` runs the tab row the full height of the bar, so the active
+         tab's foot lands on the accent rule and the rule can break around it rather
+         than box it. The toolbar keeps its own height, centred, so it doesn't grow
+         with the row. -->
+    <div class="flex min-w-0 flex-1 items-stretch self-stretch">
       <HeaderScreenTabs />
 
       <div
-        class="flex h-full shrink-0 touch-none select-none items-stretch transition-[margin-left] duration-200 ease-out"
+        class="flex shrink-0 touch-none select-none items-center self-stretch transition-[margin-left] duration-200 ease-out"
         :class="canMoveToolbar ? (draggingToolbar ? 'cursor-grabbing' : 'cursor-grab') : ''"
         :style="toolbarSlotStyle"
         @pointerdown="onToolbarSlotPointerDown"
@@ -183,8 +194,9 @@ function confirmClear() {
       </div>
     </div>
 
-    <!-- 3. Sidebar panel toggles -->
-    <HeaderPanels />
+    <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
+         strip off the rail's edge), so the trailing group spaces itself. -->
+    <HeaderPanels :class="compact ? 'ml-1.5' : 'ml-3'" />
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->
     <UiContextMenu

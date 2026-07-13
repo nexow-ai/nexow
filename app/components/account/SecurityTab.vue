@@ -39,15 +39,31 @@ const secretsConfirm = computed(() =>
       }
 )
 
-// Reversible-adopt: if the last pull replaced this device's data, offer to restore it.
-const restoring = ref(false)
-const recoveryTime = computed(() =>
-  sync.recovery.value ? new Date(sync.recovery.value.savedAt).toLocaleString() : ''
-)
-async function restorePrevious() {
-  restoring.value = true
-  await sync.restoreRecovery() // reloads on success
-  restoring.value = false
+// Reversible-adopt: anything that REPLACED this device's data (a pull, a merge, an account
+// switch away from signed-out work, a backup restore) left a snapshot behind. We keep a
+// bounded history rather than one slot, so an undo can't be clobbered by unrelated activity —
+// list them all and let the user pick.
+const restoring = ref<string | null>(null)
+
+function snapshotTime(savedAt: number): string {
+  return new Date(savedAt).toLocaleString()
+}
+
+/** "3 widgets · 1 connection" — what you'd actually get back. */
+function snapshotContents(s: (typeof sync.recoveries.value)[number]): string {
+  const parts: string[] = []
+  const { widgets, library, groups, connections } = s.summary
+  if (widgets) parts.push(t('account.security.recovery.counts.widgets', widgets))
+  if (library) parts.push(t('account.security.recovery.counts.library', library))
+  if (groups) parts.push(t('account.security.recovery.counts.groups', groups))
+  if (connections) parts.push(t('account.security.recovery.counts.connections', connections))
+  return parts.join(' · ')
+}
+
+async function restoreSnapshot(id: string) {
+  restoring.value = id
+  await sync.restoreRecovery(id) // reloads on success
+  restoring.value = null
 }
 
 const lastSyncedLabel = computed(() => {
@@ -65,37 +81,74 @@ const lastSyncedLabel = computed(() => {
 
   <!-- Signed in -->
   <div v-else class="flex flex-col gap-4">
-    <!-- Reversible-adopt banner: the last pull replaced this device's data → offer undo -->
+    <!-- A previous restore started and never finished — this device may be half-replaced. -->
     <div
-      v-if="sync.recovery.value"
+      v-if="sync.importTorn.value"
+      class="flex items-start gap-2 rounded-md border border-error/40 bg-error/5 p-3"
+    >
+      <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0 text-error" />
+      <div class="min-w-0">
+        <p class="text-xs font-medium text-highlighted">{{ $t('account.security.recovery.tornTitle') }}</p>
+        <p class="text-[11px] text-dimmed">{{ $t('account.security.recovery.tornBody') }}</p>
+      </div>
+    </div>
+
+    <!-- Undo history: everything that replaced this device's data, newest first. -->
+    <div
+      v-if="sync.recoveries.value.length"
       class="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3"
     >
       <div class="flex items-start gap-2">
         <UIcon name="i-lucide-history" class="mt-0.5 size-4 shrink-0 text-warning" />
-        <div class="min-w-0">
+        <div class="min-w-0 flex-1">
           <p class="text-xs font-medium text-highlighted">{{ $t('account.security.recovery.title') }}</p>
-          <p class="text-[11px] text-dimmed">{{ $t('account.security.recovery.body', { time: recoveryTime }) }}</p>
+          <p class="text-[11px] text-dimmed">{{ $t('account.security.recovery.intro') }}</p>
         </div>
-      </div>
-      <div class="flex items-center justify-end gap-2">
         <UButton
-          :label="$t('account.security.recovery.dismiss')"
+          :label="$t('account.security.recovery.dismissAll')"
           color="neutral"
           variant="ghost"
           size="3xs"
-          :disabled="restoring"
+          :disabled="!!restoring"
           @click="sync.dismissRecovery()"
         />
-        <UButton
-          :label="restoring ? $t('account.security.recovery.restoring') : $t('account.security.recovery.restore')"
-          icon="i-lucide-rotate-ccw"
-          color="warning"
-          variant="subtle"
-          size="3xs"
-          :loading="restoring"
-          @click="restorePrevious"
-        />
       </div>
+
+      <ul class="flex flex-col gap-1.5">
+        <li
+          v-for="s in sync.recoveries.value"
+          :key="s.id"
+          class="flex items-center gap-2 rounded-md border border-default bg-default/50 p-2"
+        >
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[11px] font-medium text-highlighted">
+              {{ $t(`account.security.recovery.reason.${s.reason}`) }}
+            </p>
+            <p class="truncate text-[11px] text-dimmed">
+              {{ snapshotTime(s.savedAt) }}<template v-if="snapshotContents(s)"> · {{ snapshotContents(s) }}</template>
+            </p>
+          </div>
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :disabled="!!restoring"
+            :aria-label="$t('account.security.recovery.dismiss')"
+            @click="sync.dismissRecovery(s.id)"
+          />
+          <UButton
+            :label="restoring === s.id ? $t('account.security.recovery.restoring') : $t('account.security.recovery.restore')"
+            icon="i-lucide-rotate-ccw"
+            color="warning"
+            variant="subtle"
+            size="3xs"
+            :loading="restoring === s.id"
+            :disabled="!!restoring && restoring !== s.id"
+            @click="restoreSnapshot(s.id)"
+          />
+        </li>
+      </ul>
     </div>
 
     <!-- Identity -->

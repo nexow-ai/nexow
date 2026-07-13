@@ -2,6 +2,9 @@
 // IndexedDB layer, and the timeline UI (kept in its own leaf module so none of them
 // import each other just for a type). Re-exported from useCopilot for back-compat.
 
+import type { TokenUsage } from '~/codegen/usage'
+import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
+
 export type CopilotStatus = 'ready' | 'submitted' | 'streaming' | 'error'
 
 export interface CopilotAttachment {
@@ -80,6 +83,12 @@ export interface CopilotMessage {
   events?: CopilotEvent[]
   status?: CopilotStepStatus
   createdAt?: number
+  /** Tokens this assistant turn spent, across every round of its tool loop. Absent
+   *  on turns that predate usage accounting (and on turns that spent nothing). */
+  usage?: TokenUsage
+  /** Wall-clock the turn took, from send to settled (ms) — the whole loop, not one
+   *  round, so it's what the user actually waited. */
+  durationMs?: number
 }
 
 /** A persisted conversation (History tab). */
@@ -89,6 +98,10 @@ export interface CopilotConversation {
   createdAt: number
   updatedAt: number
   messages: CopilotMessage[]
+  /** Reasoning dial active for this thread (restored when reopened). */
+  reasoningLevel?: CopilotReasoningLevel
+  /** Cumulative tokens consumed across every turn in this thread. */
+  usage?: TokenUsage
 }
 
 export function copilotUid(): string {

@@ -91,7 +91,7 @@ describe('useWidgetAI.generate', () => {
         ok: false,
         status: 500,
         body: null,
-        text: async () => 'boom'
+        json: async () => ({ message: 'boom' })
       }))
     )
     const { generate, error, generating } = useWidgetAI('w-ai')
@@ -171,7 +171,7 @@ describe('useWidgetAI.generate', () => {
     // First call fails and sets error.
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({ ok: false, status: 500, body: null, text: async () => 'first fail' }))
+      vi.fn(async () => ({ ok: false, status: 500, body: null, json: async () => ({ message: 'first fail' }) }))
     )
     const ai = useWidgetAI('w-ai')
     await expect(ai.generate({ prompt: 'x' })).rejects.toThrow('first fail')

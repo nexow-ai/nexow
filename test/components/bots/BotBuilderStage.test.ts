@@ -1,24 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { mockComponent } from '@nuxt/test-utils/runtime'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import BotBuilderStage from '~/components/bots/BotBuilderStage.vue'
 import { emptyBuilder } from '~/bots/builder'
 
-// Stub children the stage composes — each has its own test file. UButton is stubbed
-// because @nuxt/ui's Link/Slot chain is flaky under mountSuspended without UApp.
-const buttonStub = defineComponent({
-  name: 'UButton',
-  props: { label: { type: String, default: '' } },
+mockComponent('UButton', {
+  props: ['label', 'loading'],
   emits: ['click'],
-  setup(props, { emit }) {
-    return () => h('button', { type: 'button', onClick: () => emit('click') }, props.label)
-  }
+  template: '<button type="button" :disabled="loading" @click="$emit(\'click\')">{{ label }}</button>'
 })
 
 const stubs = {
-  BotCreationSequence: { template: '<div data-testid="creation-sequence" />' },
-  BotNodeDrawer: { template: '<div data-testid="node-drawer" />' },
-  UButton: buttonStub
+  BotNodeDrawer: { template: '<div data-testid="node-drawer" />' }
 }
 
 const base = {
@@ -33,7 +26,8 @@ const base = {
 describe('BotBuilderStage', () => {
   it('renders the sequence diagram and node picker', async () => {
     const wrapper = await mountSuspended(BotBuilderStage, { props: base, global: { stubs } })
-    expect(wrapper.find('[data-testid="creation-sequence"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('User')
+    expect(wrapper.text()).toContain('Source')
     expect(wrapper.text()).toContain('Tap a node below to configure each step')
     expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(5)
   })
@@ -57,5 +51,14 @@ describe('BotBuilderStage', () => {
   it('surfaces a save error when one is passed', async () => {
     const wrapper = await mountSuspended(BotBuilderStage, { props: { ...base, saveError: 'Something broke' }, global: { stubs } })
     expect(wrapper.text()).toContain('Something broke')
+  })
+
+  it('highlights visited nodes in the picker', async () => {
+    const wrapper = await mountSuspended(BotBuilderStage, {
+      props: { ...base, visitedNodes: ['source', 'trigger'] },
+      global: { stubs }
+    })
+    const source = wrapper.get('button[aria-label="Source"]')
+    expect(source.classes()).toContain('ring-success/30')
   })
 })

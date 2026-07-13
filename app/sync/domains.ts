@@ -31,7 +31,14 @@ const SETTINGS_KEYS = new Set([
   'nexow-toolbar-hidden',
   'nexow-toolbar-offset',
   'nexow-header-autohide',
-  'nexow-canvas-size'
+  'nexow-canvas-size',
+  // Deliberate user preferences, not device chrome — they must follow the user across
+  // devices. Both are also the reason this list is load-bearing twice over: since
+  // bundleChecksum defers to classifyLocalKey, a pref misfiled as `ephemeral` doesn't
+  // just go missing from the change popover, it stops counting as an edit and so never
+  // triggers a sync at all.
+  'nexow-resize-neighbors', // cascade-resize behavior (composables/settings/useWidgetBehavior)
+  'nexow-copilot-crt' // copilot CRT skin
 ])
 
 export type LocalDomain = 'layout' | 'settings'
@@ -101,6 +108,29 @@ function hashValue(v: unknown): string {
   return hashString(stableStringify(v))
 }
 
+/**
+ * A bundle's top-level collections (widgets, library, groups, links, connections, secrets) are
+ * SETS keyed by id — their array order is an artifact of where the array came from, never
+ * content. IndexedDB hands them back in primary-key order; a merge hands them back in union
+ * order (ours, then theirs). Hashing them as sequences made those two views of *identical*
+ * content hash differently, so a device came out of every merge looking dirty and immediately
+ * pushed a redundant snapshot. Sort before hashing and the two views agree.
+ *
+ * Only the TOP-LEVEL collections are canonicalised. Order inside a record (a widget's `versions`
+ * list, say) is content and is left alone.
+ */
+export function canonicalList<T>(items: readonly T[] | undefined): T[] {
+  const keyed = (items ?? []).map((item) => {
+    const o = item as { id?: unknown; widgetId?: unknown } | null
+    const id = typeof o?.id === 'string' ? o.id : typeof o?.widgetId === 'string' ? o.widgetId : null
+    // No id → fall back to the item's own content, which is still deterministic and still
+    // order-independent. Two distinct items can't collide into one; they only sort together.
+    return { item, key: id ?? stableStringify(item) }
+  })
+  keyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  return keyed.map((k) => k.item)
+}
+
 /** Per-widget content hash keyed by widgetId (the durable widget record). */
 export function widgetHashes(bundle: BackupBundle): Record<string, string> {
   const out: Record<string, string> = {}
@@ -135,6 +165,21 @@ export function groupHashes(bundle: BackupBundle): Record<string, string> {
   return out
 }
 
+/** Per-KEY hash of the durable (non-ephemeral) `local` entries.
+ *
+ *  The baseline needs this to 3-way merge settings/layout the way it already 3-way merges
+ *  widgets: per item, not per bucket. Without it, "both sides changed something in settings"
+ *  could only be resolved by taking one side's ENTIRE settings map — silently dropping the
+ *  other side's theme, language, or (much worse) its whole workspace tree. */
+export function localKeyHashes(bundle: BackupBundle): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(bundle.local ?? {})) {
+    if (classifyLocalKey(k) === 'ephemeral') continue
+    out[k] = hashValue(v)
+  }
+  return out
+}
+
 /** Content hash for each of the four domains. Excludes widget logs / usage / runtime
  *  state (telemetry churn) so a domain only reads as "changed" on a real edit. */
 export function domainHashes(bundle: BackupBundle): Record<SyncDomain, string> {
@@ -142,12 +187,12 @@ export function domainHashes(bundle: BackupBundle): Record<SyncDomain, string> {
   return {
     widgets: hashValue({
       widgets: widgetHashes(bundle),
-      library: w?.library ?? [],
-      groups: w?.groups ?? [],
-      links: w?.links ?? []
+      library: canonicalList(w?.library),
+      groups: canonicalList(w?.groups),
+      links: canonicalList(w?.links)
     }),
     layout: hashValue(pickLocal(bundle.local ?? {}, 'layout')),
     settings: hashValue(pickLocal(bundle.local ?? {}, 'settings')),
-    connections: hashValue({ connections: connectionHashes(bundle), secrets: bundle.secrets ?? [] })
+    connections: hashValue({ connections: connectionHashes(bundle), secrets: canonicalList(bundle.secrets) })
   }
 }

@@ -14,6 +14,7 @@ const toaster = { position: 'bottom-left' as const }
     <HeaderScreenCaptureCropOverlay />
     <UiReportBugModal />
     <ClientOnly>
+      <AccountSyncEstablishModal />
       <AccountSyncMergeSheet />
     </ClientOnly>
   </UApp>

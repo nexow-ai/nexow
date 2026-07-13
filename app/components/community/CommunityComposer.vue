@@ -16,7 +16,16 @@ const {
 const { library, loadLibrary } = useWidgetLibrary()
 
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const attachOpen = ref(false)
+
+const communityPlaceholders = computed(() => [
+  'Share your market insights...',
+  'What trading strategies are you using?',
+  'Discuss portfolio performance...',
+  'Ask the community for advice...'
+])
 
 onMounted(() => { void loadLibrary() })
 
@@ -39,18 +48,25 @@ async function publish() {
   }
   emit('posted')
 }
+
+// Post button routes through the composer so the body dissolves on click, like
+// Cmd/Ctrl+Enter does. A media- or widget-only post has no text to dissolve.
+function onPost() {
+  if (body.value.trim()) composer.value?.vanishAndSubmit()
+  else void publish()
+}
 </script>
 
 <template>
   <div class="shrink-0 border-b border-default p-2.5">
-    <UTextarea
+    <CommonPlaceholdersAndVanishInput
+      ref="composer"
       v-model="body"
+      :placeholders="communityPlaceholders"
+      multiline
       :rows="2"
-      autoresize
-      :placeholder="$t('community.compose.placeholder')"
-      variant="none"
-      class="w-full"
-      :maxrows="8"
+      :disabled="posting"
+      @vanish="publish"
     />
 
     <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5">
@@ -132,7 +148,7 @@ async function publish() {
         size="xs"
         :disabled="!canPost"
         :loading="posting"
-        @click="publish"
+        @click="onPost"
       />
     </div>
   </div>

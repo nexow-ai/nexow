@@ -22,6 +22,7 @@ const tabItems = computed(() => [
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      copilotOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
@@ -31,7 +32,7 @@ const tabItems = computed(() => [
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'copilot'" />
     <UiPanelInfoMenu :panel-id="'copilot'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('copilot') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
         <div class="flex items-center gap-2">
           <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
@@ -66,8 +67,9 @@ const tabItems = computed(() => [
       </header>
 
       <!-- Tabs -->
-      <div class="shrink-0 border-b border-default px-3 py-1.5">
+      <div class="chrome-panel-subheader px-3">
         <UiSegmentedControl
+          variant="tabs"
           fill
           :model-value="copilotTab"
           :items="tabItems"

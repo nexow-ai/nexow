@@ -5,6 +5,7 @@
 // follows the app theme in both the CRT and calm Copilot skins.
 import type { CopilotEvent } from '~/copilot/copilotTypes'
 import { copilotKindIcon } from '~/copilot/copilotTypes'
+import { guessCodeLanguage } from '~/components/code/codeLang'
 
 type ToolEvent = Extract<CopilotEvent, { type: 'tool' }>
 
@@ -37,6 +38,8 @@ const inputJson = computed(() => {
     return String(props.event.input)
   }
 })
+
+const resultLang = computed(() => guessCodeLanguage(props.event.resultText ?? ''))
 </script>
 
 <template>
@@ -77,11 +80,15 @@ const inputJson = computed(() => {
     <div v-if="open" class="border-t border-default/60">
       <div v-if="event.input && Object.keys(event.input).length" class="px-2 py-1.5">
         <p class="mb-0.5 text-[10px] uppercase tracking-wide text-dimmed">{{ t('copilot.stepInput') }}</p>
-        <pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-muted"><code>{{ inputJson }}</code></pre>
+        <div class="max-h-40 overflow-auto">
+          <CodeBlock :code="inputJson" language="json" />
+        </div>
       </div>
       <div v-if="event.resultText" class="border-t border-default/60 px-2 py-1.5">
         <p class="mb-0.5 text-[10px] uppercase tracking-wide text-dimmed">{{ t('copilot.stepResult') }}</p>
-        <pre class="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-toned"><code>{{ event.resultText }}</code></pre>
+        <div class="max-h-56 overflow-auto">
+          <CodeBlock :code="event.resultText" :language="resultLang" />
+        </div>
       </div>
     </div>
   </div>
