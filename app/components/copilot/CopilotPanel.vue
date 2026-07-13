@@ -19,11 +19,12 @@ const tabItems = computed(() => [
 
 <template>
   <aside
-    class="chrome-panel relative h-full shrink-0 overflow-hidden"
+    class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      copilotOpen ? 'chrome-panel--open border-l border-default' : '',
-      isResizing ? 'chrome-panel--resizing' : ''
+      copilotOpen ? 'border-l border-default' : '',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"

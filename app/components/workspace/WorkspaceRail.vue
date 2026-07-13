@@ -8,7 +8,7 @@ import type { Workspace } from '~/composables/widgets/useDashboards'
 // the name + letter.
 //
 // Width is load-bearing twice over. The squares are `w-full`, so it sets their width
-// (minus the 4px left padding) — and they have to run flush to the rail's trailing
+// — and they have to run flush to the rail's trailing edge, or the accent rule can't
 // edge, or the accent rule can't break around the active one and boxes it instead
 // (see UiChromeAccent). HeaderBar's brand column mirrors this width so the screen
 // tabs start exactly on that edge; change one and change the other.
@@ -377,7 +377,7 @@ const railVisible = computed(
            so the accent rule can break around the active one instead of boxing it,
            and the first square meets the header, so the rule flows straight out of
            its top edge with no stub of line to wiggle around (see UiChromeAccent). -->
-      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5 pl-1">
+      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5">
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
@@ -454,7 +454,7 @@ const railVisible = computed(
       </div>
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
-      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5 pl-1">
+      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5">
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
           v-model:open="overflowOpen"

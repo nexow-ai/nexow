@@ -239,8 +239,6 @@ html.dark .shiki span,
 /* The chrome rounds on the theme radius, a touch open so the dodges read as
    curves rather than mitres at the tighter radius settings. */
 :root {
-  /* Header height and workspace rail width — kept equal so the chrome corner reads square. */
-  --nexow-chrome-bar-size: 1.75rem;
   --nexow-chrome-radius: calc(var(--ui-radius) * 2);
 }
 
@@ -335,10 +333,11 @@ html.dark .shiki span,
   color: var(--ui-text-highlighted);
 }
 
-/* Panel toggles at the header's trailing edge. Closed ones sit in the bar's vertical
-   middle; an open one slides down onto the accent rule (same tab treatment as a
-   screen's). Toggles are spaced by padding rather than gap so two open side by
-   side are one contiguous fill under one fused dodge. */
+/* An open panel's toggle, at the header's trailing edge. Same tab as a screen's:
+   it stands on the rule, the rule breaks around it, and it opens downward.
+   The toggles are spaced by this padding rather than by a gap on the strip, so two
+   open side by side are one contiguous fill under one fused dodge — a gap would
+   leave a stripe of header colour inside the tab. */
 .chrome-tab-panel {
   position: relative;
   display: flex;
@@ -346,15 +345,7 @@ html.dark .shiki span,
   align-items: center;
   padding-inline: 2px;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
-  transition:
-    background-color 150ms ease,
-    transform 200ms ease-out;
-}
-
-/* Header is --nexow-chrome-bar-size; tab is 1.5rem — shift the open tab down to the bar's bottom. */
-.chrome-tab-panel--active {
-  background: var(--ui-bg);
-  transform: translateY(calc((var(--nexow-chrome-bar-size) - 1.5rem) / 2));
+  transition: background-color 150ms ease;
 }
 
 .chrome-tab-panel:hover:not(.chrome-tab-panel--active) {
@@ -366,45 +357,8 @@ html.dark .shiki span,
   background-color: transparent;
 }
 
-/* Side panels slide down from behind the header when opened, up when closed. */
-.chrome-panel {
-  transform: translateY(calc(-1 * var(--nexow-chrome-bar-size)));
-  transition:
-    background-color 200ms ease-out,
-    backdrop-filter 200ms ease-out,
-    transform 200ms ease-out,
-    width 200ms ease-out;
-}
-
-.chrome-panel--open {
-  transform: translateY(0);
-}
-
-.chrome-panel--resizing {
-  transition:
-    background-color 200ms ease-out,
-    backdrop-filter 200ms ease-out,
-    transform 200ms ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chrome-tab-panel {
-    transition: background-color 150ms ease;
-  }
-
-  .chrome-tab-panel--active {
-    transform: translateY(calc((var(--nexow-chrome-bar-size) - 1.5rem) / 2));
-  }
-
-  .chrome-panel,
-  .chrome-panel--open,
-  .chrome-panel--resizing {
-    transition: background-color 200ms ease-out, backdrop-filter 200ms ease-out, width 200ms ease-out;
-  }
-
-  .chrome-panel:not(.chrome-panel--open) {
-    transform: translateY(calc(-1 * var(--nexow-chrome-bar-size)));
-  }
+.chrome-tab-panel--active {
+  background: var(--ui-bg);
 }
 
 /* Panel sub-header tabs (UiSegmentedControl variant="tabs").

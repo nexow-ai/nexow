@@ -21,11 +21,12 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
 
 <template>
   <aside
-    class="chrome-panel relative h-full shrink-0 overflow-hidden"
+    class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      connectionsOpen ? 'chrome-panel--open border-l border-default' : '',
-      isResizing ? 'chrome-panel--resizing' : ''
+      connectionsOpen ? 'border-l border-default' : '',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"

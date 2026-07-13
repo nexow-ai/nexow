@@ -214,12 +214,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- `items-center` keeps closed toggles in the header's vertical middle; an open one
-       slides down onto the accent rule (see `.chrome-tab-panel--active`) so the rule
-       can break around it like a screen tab. -->
+  <!-- `items-end` + `self-stretch` stand the toggles on the header's accent rule, so
+       an open one can be a tab the rule breaks around — the same treatment the screen
+       tabs get, and the reason the open state needs no ring of its own. -->
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out"
+    class="flex h-full shrink-0 items-end self-stretch transition-[width,opacity,padding] duration-200 ease-out"
     :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
