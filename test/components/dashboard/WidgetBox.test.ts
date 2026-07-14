@@ -29,22 +29,66 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   }))
 }))
 
+const saveWidgetToLibrary = vi.fn()
+vi.mock('~/composables/library/useWidgetLibrary', () => ({
+  useWidgetLibrary: vi.fn(() => ({
+    saveWidgetToLibrary
+  }))
+}))
+
+const attachWidget = vi.fn()
+const openCompose = vi.fn()
+const sendWidgetImage = vi.fn()
+const sendWidgetData = vi.fn()
+vi.mock('~/composables/community/useCommunityCompose', () => ({
+  useCommunityCompose: vi.fn(() => ({
+    attachWidget,
+    open: openCompose,
+    sendWidgetImage,
+    sendWidgetData
+  }))
+}))
+
+const authUserId = ref<string | null>('user-1')
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: vi.fn(() => ({
+    userId: authUserId
+  }))
+}))
+
+const openAuth = vi.fn()
+vi.mock('~/composables/account/useAuthModal', () => ({
+  useAuthModal: vi.fn(() => ({
+    openAuth
+  }))
+}))
+
 // The body panels are exercised in their own suites; stub them so WidgetBox's
 // own behaviour (geometry, header, context menu, focus, rename) is isolated.
 const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
 
 const widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
+const libraryEntry = {
+  id: 'lib-1',
+  title: 'W',
+  versions: [{ id: 'v1', code: 'export async function render() {}', createdAt: 1 }],
+  activeVersionId: 'v1',
+  createdAt: 1,
+  updatedAt: 1
+}
 
 beforeEach(() => {
   activeCode.value = ''
   logs.value = []
+  authUserId.value = 'user-1'
+  saveWidgetToLibrary.mockResolvedValue(libraryEntry)
   vi.clearAllMocks()
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
-async function mount(opts: { siblings?: unknown[] } = {}) {
+async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget> } = {}) {
   return mountSuspended(WidgetBox, {
-    props: { widget: { ...widget } },
+    props: { widget: { ...widget, ...opts.widget } },
     global: {
       stubs,
       provide: {
@@ -104,6 +148,46 @@ describe('WidgetBox', () => {
     // The menu is teleported to <body>; assert against the document.
     expect(document.body.textContent).toContain('Maximize')
     expect(document.body.textContent).toContain('Edit widget')
+  })
+
+  it('stages the current widget for marketplace sharing from the header', async () => {
+    const wrapper = await mount()
+
+    await wrapper.find('[aria-label="Share to marketplace"]').trigger('click')
+
+    await vi.waitFor(() => {
+      expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
+      expect(attachWidget).toHaveBeenCalledWith(libraryEntry)
+      expect(openCompose).toHaveBeenCalled()
+    })
+    expect(openAuth).not.toHaveBeenCalled()
+  })
+
+  it('uses the live widget title when an existing library snapshot is shared', async () => {
+    saveWidgetToLibrary.mockResolvedValueOnce({ ...libraryEntry, title: 'Old name' })
+    const wrapper = await mount({ widget: { title: 'Renamed widget' } })
+
+    await wrapper.find('[aria-label="Share to marketplace"]').trigger('click')
+
+    await vi.waitFor(() => {
+      expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'Renamed widget')
+      expect(attachWidget).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'lib-1',
+        title: 'Renamed widget'
+      }))
+    })
+  })
+
+  it('opens auth before marketplace sharing when signed out', async () => {
+    authUserId.value = null
+    const wrapper = await mount()
+
+    await wrapper.find('[aria-label="Share to marketplace"]').trigger('click')
+
+    expect(openAuth).toHaveBeenCalledWith('email')
+    expect(saveWidgetToLibrary).not.toHaveBeenCalled()
+    expect(attachWidget).not.toHaveBeenCalled()
+    expect(openCompose).not.toHaveBeenCalled()
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {
