@@ -311,7 +311,12 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
       .update({ storage_mode: 'local' })
       .eq('id', userId)
     if (profileError) {
-      throw new Error(`Could not switch your account to device storage: ${profileError.message}`)
+      // Past step 7: the bots and their broker credentials are already gone from
+      // the cloud (unrecoverable by design) — surface that honestly instead of the
+      // generic "nothing was lost" copy.
+      throw new BotsAlreadyRemovedError(
+        `Could not switch your account to device storage: ${profileError.message}`
+      )
     }
   } catch (e) {
     // The cloud rows are still authoritative — put the running app back on them.
@@ -325,6 +330,26 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   onProgress?.('wipe-cloud')
   teardownCloudReplication()
   const { error: wipeError } = await client.rpc('user_docs_wipe')
+  // The mode sentinel — written AFTER the wipe so it survives it. The account's
+  // OTHER live devices still run cloud replication and would silently re-upload
+  // rows after the wipe; their doc feed applies this row and tears down (see
+  // handleRemoteStorageMode). One bookkeeping row, no user data. Best-effort:
+  // devices that miss it learn the mode from the profile at next boot.
+  try {
+    await client.from('user_docs').upsert(
+      {
+        user_id: userId,
+        collection: 'meta',
+        doc_id: META_STORAGE_MODE_DOC_ID,
+        data: { mode: 'local' },
+        deleted: false,
+        origin: null
+      },
+      { onConflict: 'user_id,collection,doc_id' }
+    )
+  } catch {
+    /* best-effort */
+  }
   try {
     const { data: objects } = await client.storage.from('sync').list(userId)
     const paths = (objects ?? []).map((o) => `${userId}/${o.name}`)
@@ -385,7 +410,12 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   const docWrites: DocWrite[] = [
     ...writes,
     ...agents.map((a): DocWrite => ({ collection: 'agent', docId: a.id, data: a })),
-    ...conversations.map((c): DocWrite => ({ collection: 'copilot', docId: c.id, data: c }))
+    ...conversations.map((c): DocWrite => ({ collection: 'copilot', docId: c.id, data: c })),
+    // The account is cloud again. Re-establish the migration marker (the activation
+    // wipe deleted it; without it the next boot would re-union the legacy snapshot
+    // over these fresh rows) and flip the mode sentinel for other devices.
+    { collection: 'meta', docId: META_MIGRATED_DOC_ID, data: { at: Date.now() } },
+    { collection: 'meta', docId: META_STORAGE_MODE_DOC_ID, data: { mode: 'cloud' } }
   ]
 
   // 3. Upload. A failed flush aborts with the local copy untouched.
