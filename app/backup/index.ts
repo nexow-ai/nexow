@@ -20,6 +20,8 @@ import type { Connection } from '~/connections/connectionTypes'
 import type { EncryptedSecrets } from '~/backup/passphrase'
 import { isWindowScopedKey } from '~/utils/persistence/windowScope'
 import { clearRecoverySnapshot } from '~/backup/recovery'
+import { storageMode, setStorageMode } from '~/sync/mode'
+import { withMirrorSuppressedAsync } from '~/sync/localMirror'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -264,18 +266,33 @@ export async function importBundle(bundle: BackupBundle): Promise<void> {
  * can restore it by signing in on their own device. Removing only clears the browser.
  */
 export async function wipeLocalData(): Promise<void> {
-  // An empty, secrets-inclusive bundle drives importBundle's clean-replace: it clears
-  // every widget store, connections, secrets, and all owned localStorage keys.
-  await importBundle({
-    format: BUNDLE_FORMAT,
-    bundleVersion: BUNDLE_VERSION,
-    exportedAt: 0,
-    includesSecrets: true,
-    local: {},
-    widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
-    connections: [],
-    secrets: []
-  })
+  // Wiping the DEVICE is mode-independent. In cloud mode the store seams dispatch to
+  // the cloud driver, which (a) would no-op against the already-cleared cache and
+  // leave the device's IndexedDB — legacy widgets, sealed connector credentials —
+  // fully intact after logout, and (b) would tombstone CLOUD docs for every removed
+  // settings key via the localStorage mirror patch, deleting the account's prefs and
+  // themes on every other device. Force the LOCAL driver and suppress mirror
+  // replication for the duration: clearing this device must never touch the cloud.
+  const prevMode = storageMode()
+  setStorageMode('local')
+  try {
+    // An empty, secrets-inclusive bundle drives importBundle's clean-replace: it clears
+    // every widget store, connections, secrets, and all owned localStorage keys.
+    await withMirrorSuppressedAsync(() =>
+      importBundle({
+        format: BUNDLE_FORMAT,
+        bundleVersion: BUNDLE_VERSION,
+        exportedAt: 0,
+        includesSecrets: true,
+        local: {},
+        widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+        connections: [],
+        secrets: []
+      })
+    )
+  } finally {
+    setStorageMode(prevMode)
+  }
   // The recovery DB is deliberately OUTSIDE importBundle's reach — that is what makes it a
   // safety net. But this is "remove my data from this device" on a shared/public computer, so
   // leaving full pre-import bundles (widgets, layout, sealed credentials) sitting in
