@@ -57,6 +57,29 @@ describe('scopedThemeVars', () => {
   })
 })
 
+describe('profile surface (theme Profile domain)', () => {
+  it('folds profile overrides last on the profile surface only', () => {
+    const t = theme({ profile: { bg: '#100000', cardBg: '#200000', cardBorder: '#300000', accent: '#400000' } })
+    const plain = scopedThemeVars(t, 'light')
+    expect(plain['--ui-bg']).toBe('#ffffff')
+    const profile = scopedThemeVars(t, 'light', { surface: 'profile' })
+    expect(profile['--ui-bg']).toBe('#100000')
+    expect(profile['--ui-bg-elevated']).toBe('#200000')
+    expect(profile['--ui-border']).toBe('#300000')
+    expect(profile['--ui-primary']).toBe('#400000')
+  })
+
+  it('profile overrides beat explicit surfaces on the profile surface', () => {
+    const t = theme({
+      surfaces: { bg: '#111111', elevated: '#222222', border: '#333333' },
+      profile: { bg: '#aaaaaa', cardBg: null, cardBorder: null, accent: null }
+    })
+    const vars = scopedThemeVars(t, 'light', { surface: 'profile' })
+    expect(vars['--ui-bg']).toBe('#aaaaaa')
+    expect(vars['--ui-bg-elevated']).toBe('#222222')
+  })
+})
+
 describe('scopedThemeVarsFromSnapshot', () => {
   it('returns undefined for null / non-object snapshots (card renders untouched)', () => {
     expect(scopedThemeVarsFromSnapshot(null, 'light')).toBeUndefined()

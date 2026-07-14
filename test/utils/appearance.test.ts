@@ -21,6 +21,64 @@ describe('sameLook', () => {
   })
 })
 
+describe('theme domains (canvas / panels / modal / toast / profile)', () => {
+  it('defaults every domain group to all-null overrides', () => {
+    const t = defaultAppearance().themes.light
+    expect(t.canvas).toEqual({ bg: null, grid: null })
+    expect(t.panels).toEqual({ bg: null, border: null, header: null })
+    expect(t.modal).toEqual({ bg: null, border: null, overlay: null })
+    expect(t.toast).toEqual({ bg: null, border: null, text: null })
+    expect(t.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, accent: null })
+  })
+
+  it('sanitizes legacy prefs (no domain groups) into well-formed ones — additive schema', () => {
+    const legacy: Record<string, unknown> = JSON.parse(JSON.stringify(defaultAppearance()))
+    const themes = legacy.themes as Record<string, Record<string, unknown>>
+    for (const k of ['light', 'dark']) {
+      delete themes[k]!.canvas
+      delete themes[k]!.panels
+      delete themes[k]!.modal
+      delete themes[k]!.toast
+      delete themes[k]!.profile
+    }
+    const next = sanitizePrefs(legacy)
+    expect(next.themes.light.canvas).toEqual({ bg: null, grid: null })
+    expect(next.themes.dark.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, accent: null })
+    expect(sameLook(next, defaultAppearance())).toBe(true)
+  })
+
+  it('emits domain vars and rules only when set', () => {
+    const p = defaultAppearance()
+    const css = buildAppearanceCss(p, 'light')
+    expect(css).not.toContain('--nexow-canvas')
+    expect(css).not.toContain('.chrome-panel-stack')
+    expect(css).not.toContain('.nexow-modal-overlay')
+    expect(css).not.toContain('.nexow-toast-root')
+
+    p.themes.light.canvas = { bg: '#101010', grid: '#333333' }
+    p.themes.light.modal = { bg: '#202020', border: '#303030', overlay: '#00000080' }
+    p.themes.light.toast = { bg: '#111111', border: null, text: '#eeeeee' }
+    p.themes.light.panels = { bg: '#181818', border: '#282828', header: '#222222' }
+    const themed = buildAppearanceCss(p, 'light')
+    expect(themed).toContain('--nexow-canvas-bg:#101010;')
+    expect(themed).toContain('--nexow-canvas-grid:#333333;')
+    expect(themed).toContain('--nexow-modal-bg:#202020;')
+    expect(themed).toContain('--nexow-toast-bg:#111111;')
+    expect(themed).not.toContain('--nexow-toast-border')
+    expect(themed).toContain('html:root .chrome-panel-stack>aside{--ui-bg:#181818;--ui-border:#282828;}')
+    expect(themed).toContain('.chrome-panel-header')
+    expect(themed).toContain('html:root .nexow-modal-overlay{background-color:#00000080;}')
+    expect(themed).toContain('html:root .nexow-toast-root{--ui-text-highlighted:#eeeeee;')
+  })
+
+  it('renders only the ACTIVE mode’s domain overrides', () => {
+    const p = defaultAppearance()
+    p.themes.dark.panels = { bg: '#181818', border: null, header: null }
+    expect(buildAppearanceCss(p, 'light')).not.toContain('.chrome-panel-stack')
+    expect(buildAppearanceCss(p, 'dark')).toContain('.chrome-panel-stack')
+  })
+})
+
 describe('canonicalLook', () => {
   it('strips the non-look fields: mode → system, activePreset → null', () => {
     const p = defaultAppearance()
