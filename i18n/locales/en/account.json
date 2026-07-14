@@ -507,7 +507,8 @@
         "dismiss": "Dismiss",
         "dismissAll": "Clear all",
         "tornTitle": "A restore was interrupted",
-        "tornBody": "This device may hold half-replaced data. Restoring a copy below will put it back into a known-good state."
+        "tornBody": "This device may hold half-replaced data. Restoring a copy below will put it back into a known-good state.",
+        "flushFailed": "The restored data could not reach the cloud, so nothing was restored. Check your connection and try again."
       }
     },
     "privacy": {
@@ -567,7 +568,8 @@
         "retryWipe": "Retry"
       },
       "error": "The move failed: {message}",
-      "errorNothingLost": "Nothing was lost — your data is where it was before."
+      "errorNothingLost": "Nothing was lost — your data is where it was before.",
+      "errorBotsRemoved": "Your bots were already paused and their broker credentials deleted from the cloud (they cannot be recovered). Everything else is where it was before."
     },
     "wall": {
       "title": "Welcome to Nexow",
@@ -576,7 +578,8 @@
     "boot": {
       "errorTitle": "Could not load your workspace",
       "errorSubtitle": "Nexow could not reach the cloud to load your account. Check your connection and try again.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "hydrating": "Loading your workspace…"
     }
   }
 }

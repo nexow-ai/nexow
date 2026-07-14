@@ -507,7 +507,8 @@
         "dismiss": "Descartar",
         "dismissAll": "Borrar todo",
         "tornTitle": "Se interrumpió una restauración",
-        "tornBody": "Este dispositivo puede tener datos reemplazados a medias. Restaurar una copia lo devolverá a un estado correcto."
+        "tornBody": "Este dispositivo puede tener datos reemplazados a medias. Restaurar una copia lo devolverá a un estado correcto.",
+        "flushFailed": "Los datos restaurados no pudieron llegar a la nube, así que no se restauró nada. Comprueba tu conexión e inténtalo de nuevo."
       }
     },
     "privacy": {
@@ -567,7 +568,8 @@
         "retryWipe": "Reintentar"
       },
       "error": "El traslado falló: {message}",
-      "errorNothingLost": "No se perdió nada — tus datos siguen donde estaban."
+      "errorNothingLost": "No se perdió nada — tus datos siguen donde estaban.",
+      "errorBotsRemoved": "Tus bots ya fueron pausados y sus credenciales de bróker eliminadas de la nube (no se pueden recuperar). Todo lo demás está donde estaba antes."
     },
     "wall": {
       "title": "Bienvenido a Nexow",
@@ -576,7 +578,8 @@
     "boot": {
       "errorTitle": "No se pudo cargar tu espacio",
       "errorSubtitle": "Nexow no pudo conectarse a la nube para cargar tu cuenta. Revisa tu conexión e inténtalo de nuevo.",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "hydrating": "Cargando tu espacio de trabajo…"
     }
   }
 }
