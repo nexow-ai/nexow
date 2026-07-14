@@ -25,7 +25,7 @@ const accounts = useAccounts()
 const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const { isVisible, toggle, visiblePanels } = usePanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()

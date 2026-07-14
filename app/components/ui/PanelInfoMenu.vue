@@ -11,7 +11,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 
 const props = defineProps<{ panelId: string }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
 const { open, x, y, close } = usePanelInfoMenu(() => props.panelId)
 const { setPanelOpen } = usePanelBehavior()

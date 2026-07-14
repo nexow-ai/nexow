@@ -22,7 +22,7 @@ const emit = defineEmits<{
   copyLink: []
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const items = computed<ContextMenuItem[][]>(() => [
   [

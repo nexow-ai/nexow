@@ -1,33 +1,35 @@
 {
-  "title": "Temas",
-  "close": "Cerrar panel de Temas",
-  "tabs": {
-    "myThemes": "Mis Temas",
-    "discover": "Descubrir"
-  },
-  "empty": {
-    "title": "Crea tu Primer Tema",
-    "subtitle": "Guarda presets de apariencia con colores, fuentes, bordes y más para cambiar rápidamente entre experiencias.",
-    "cta": "Crear"
-  },
-  "namePlaceholder": "Nombre del tema",
-  "descriptionPlaceholder": "Describe este tema (opcional)",
-  "name": "Nombre del Tema",
-  "description": "Descripción",
-  "preview": "Vista Previa",
-  "shared": "Publicado en la comunidad",
-  "apply": "Aplicar",
-  "duplicate": "Duplicar",
-  "delete": "Eliminar",
-  "addTheme": "Crear nuevo tema",
-  "publish": "Publicar en Comunidad",
-  "publishHint": "Comparte este tema con otros usuarios para que lo puedan instalar y usar.",
-  "published": "Tema Publicado",
-  "publishedDescription": "'{name}' ha sido publicado en el marketplace de la comunidad.",
-  "discoverComingSoon": "Descubrimiento de temas próximamente",
-  "install": "Instalar",
-  "uninstall": "Eliminar",
-  "installing": "Instalando...",
-  "deleteConfirm": "¿Eliminar '{name}'?",
-  "deleteConfirmDescription": "Este tema será eliminado permanentemente. Esta acción no se puede deshacer."
+  "themes": {
+    "title": "Temas",
+    "close": "Cerrar panel de Temas",
+    "tabs": {
+      "myThemes": "Mis Temas",
+      "discover": "Descubrir"
+    },
+    "empty": {
+      "title": "Crea tu Primer Tema",
+      "subtitle": "Guarda presets de apariencia con colores, fuentes, bordes y más para cambiar rápidamente entre experiencias.",
+      "cta": "Crear"
+    },
+    "namePlaceholder": "Nombre del tema",
+    "descriptionPlaceholder": "Describe este tema (opcional)",
+    "name": "Nombre del Tema",
+    "description": "Descripción",
+    "preview": "Vista Previa",
+    "shared": "Publicado en la comunidad",
+    "apply": "Aplicar",
+    "duplicate": "Duplicar",
+    "delete": "Eliminar",
+    "addTheme": "Crear nuevo tema",
+    "publish": "Publicar en Comunidad",
+    "publishHint": "Comparte este tema con otros usuarios para que lo puedan instalar y usar.",
+    "published": "Tema Publicado",
+    "publishedDescription": "'{name}' ha sido publicado en el marketplace de la comunidad.",
+    "discoverComingSoon": "Descubrimiento de temas próximamente",
+    "install": "Instalar",
+    "uninstall": "Eliminar",
+    "installing": "Instalando...",
+    "deleteConfirm": "¿Eliminar '{name}'?",
+    "deleteConfirmDescription": "Este tema será eliminado permanentemente. Esta acción no se puede deshacer."
+  }
 }

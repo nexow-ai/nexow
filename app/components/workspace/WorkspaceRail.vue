@@ -27,7 +27,7 @@ const {
 const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?'

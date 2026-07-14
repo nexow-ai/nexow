@@ -7,6 +7,7 @@ export const LOCALE_NAMESPACES = [
   'library',
   'bots',
   'agents',
+  'themes',
   'copilot',
   'links',
   'widget',
