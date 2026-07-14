@@ -70,6 +70,14 @@ const editorTheme = EditorView.theme({
   }
 })
 
+function selectAll(view: EditorView) {
+  view.dispatch({
+    selection: { anchor: 0, head: view.state.doc.length },
+    scrollIntoView: false
+  })
+  return true
+}
+
 function seedIfNeeded() {
   if (!props.modelValue.trim() && props.initialDoc) {
     emit('update:modelValue', props.initialDoc)
@@ -93,14 +101,13 @@ const extensions = [
   }),
   keymap.of([
     {
-      key: 'Mod-a',
-      run(view) {
-        view.dispatch({
-          selection: { anchor: 0, head: view.state.doc.length },
-          scrollIntoView: false
-        })
-        return true
-      }
+      key: 'Ctrl-a',
+      mac: 'Cmd-a',
+      run: selectAll
+    },
+    {
+      key: 'Meta-a',
+      run: selectAll
     },
     indentWithTab,
     ...defaultKeymap,
