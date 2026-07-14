@@ -240,6 +240,7 @@ html.dark .shiki span,
   justify-content: space-between;
   gap: 0.5rem;
   padding-inline: 0.75rem;
+  margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
   border-bottom-color: var(--ui-border);
 }
@@ -394,32 +395,21 @@ html.dark .shiki span,
 
 /* Panel sub-header tabs (UiSegmentedControl variant="tabs").
  *
- * The same idea as the chrome's tabs, in plain borders: the selected one stands on
- * the sub-header's rule, rounds its top corners and paints its own bottom border in
- * the body colour, which erases the rule underneath it — so it reads as attached to
- * the body below rather than as a chip sitting on a line. No accent, no comet, just
- * the shape.
- *
- * The geometry is what makes this work without touching any container. The
- * sub-header is 1.75rem tall including its 1px rule, so its content box is 1px
- * shorter. A tab that is 1.75rem tall with a -1px bottom margin therefore has a
- * *margin* box exactly the height of that content box — so every `items-center`
- * parent between here and the sub-header centres it to y=0 — while its *border* box
- * runs 1px past, landing its bottom border precisely on the rule.
+ * Fully rounded pills inset in the sub-header row — a 1px gap above and below
+ * (--nexow-chrome-inset) keeps all four corners visible while the sub-header's
+ * bottom rule stays continuous beneath the row.
  *
  * These rules are unlayered, so they beat the button's own Tailwind rounding/fill
  * (layered utilities always lose to unlayered CSS), including on hover. */
 .chrome-tab-sub {
-  height: 1.75rem;
-  margin-bottom: -1px;
+  height: calc(var(--nexow-chrome-bar-size) - 2 * var(--nexow-chrome-inset));
   border: 1px solid transparent;
-  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+  border-radius: var(--nexow-chrome-radius);
 }
 
 .chrome-tab-sub--active {
   background: var(--ui-bg);
   border-color: var(--ui-border);
-  border-bottom-color: var(--ui-bg);
   color: var(--ui-text-highlighted);
 }
 
