@@ -229,7 +229,7 @@ function confirmClear() {
            rides its auto-hide transform. -->
       <div
         ref="toolbarTrayEl"
-        class="group/toolbar-tray pointer-events-auto absolute top-full flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[left,translate,transform] duration-200 ease-out"
+        class="group/toolbar-tray pointer-events-auto absolute top-(--nexow-chrome-bar-size) flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[left,translate,transform] duration-200 ease-out"
         :class="[
           draggingToolbar ? 'cursor-grabbing transition-none' : 'cursor-grab',
           // 200%: slide the whole tray above the clip edge (viewport top), not just
