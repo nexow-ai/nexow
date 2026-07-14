@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PublicProfileSnapshot } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
+import { publicProfileUrl } from '~/utils/profile/publicUrl'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -21,7 +22,9 @@ const posts = computed(() => data.value?.posts ?? [])
 const { profile: liveProfile } = useProfileRealtime(ssrProfile)
 const profile = computed(() => liveProfile.value ?? ssrProfile.value)
 
-useProfilePageTheme(() => profile.value?.profile_theme_preset)
+useProfilePageTheme(() => profile.value
+  ? { profile_theme: profile.value.profile_theme, profile_theme_preset: profile.value.profile_theme_preset }
+  : null)
 
 const liveRoom = useProfileLiveRoom(() => profile.value?.id ?? null)
 const {
@@ -86,7 +89,7 @@ function onMenuSticker(stickerId: string) {
 const publicUrl = computed(() => {
   const handle = profile.value?.username
   if (!handle) return ''
-  return import.meta.client ? `${window.location.origin}/${handle}` : `/${handle}`
+  return publicProfileUrl(handle)
 })
 
 async function copyProfileLink() {
@@ -119,6 +122,7 @@ useHead(() => ({
     { name: 'description', content: description.value },
     { property: 'og:title', content: title.value },
     { property: 'og:description', content: description.value },
+    ...(publicUrl.value ? [{ property: 'og:url', content: publicUrl.value }] : []),
     ...(profile.value?.avatar_url ? [{ property: 'og:image', content: profile.value.avatar_url }] : [])
   ]
 }))

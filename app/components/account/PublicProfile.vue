@@ -3,7 +3,11 @@ import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
 import { countryFlagEmoji, countryName, countrySelectOptions } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
-import { resolveProfileThemePreset } from '~/utils/profile/theme'
+import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
+import { hasProfileThemeSnapshot, type ProfileThemeSelection } from '~/utils/profile/theme'
+import { useAppearance, canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
+import type { Json } from '~/types/database.types'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -62,7 +66,22 @@ const accentColor = ref<string | null>(null)
 const showCountryOnPosts = ref(true)
 const showAccentOnPosts = ref(true)
 const profileThemePreset = ref<string | null>(null)
+// Full theme snapshot (canonical) — preferred over the preset id everywhere.
+const profileTheme = ref<AppearancePrefs | null>(null)
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
+
+// Bridges the two theme refs to the picker's selection object.
+const themeSelection = computed<ProfileThemeSelection>({
+  get: () => ({ preset: profileThemePreset.value, snapshot: profileTheme.value }),
+  set: (v) => {
+    profileThemePreset.value = v.preset
+    profileTheme.value = v.snapshot
+  }
+})
+
+function profileThemeFromRow(p: PublicProfile | null | undefined): AppearancePrefs | null {
+  return hasProfileThemeSnapshot(p?.profile_theme) ? (p!.profile_theme as unknown as AppearancePrefs) : null
+}
 
 interface ProfileFormSnapshot {
   displayName: string
@@ -72,12 +91,14 @@ interface ProfileFormSnapshot {
   accentColor: string | null
   showCountryOnPosts: boolean
   showAccentOnPosts: boolean
-  profileThemePreset: string
+  profileThemePreset: string | null
+  profileTheme: string | null
   pendingAvatar: boolean
   pendingBanner: boolean
 }
 
 function snapshotFromProfile(p: PublicProfile | null | undefined): ProfileFormSnapshot {
+  const theme = profileThemeFromRow(p)
   return {
     displayName: p?.display_name?.trim() ?? '',
     description: p?.description?.trim() ?? '',
@@ -86,7 +107,8 @@ function snapshotFromProfile(p: PublicProfile | null | undefined): ProfileFormSn
     accentColor: p?.accent_color ?? null,
     showCountryOnPosts: p?.show_country_on_posts ?? true,
     showAccentOnPosts: p?.show_accent_on_posts ?? true,
-    profileThemePreset: resolveProfileThemePreset(p?.profile_theme_preset),
+    profileThemePreset: p?.profile_theme_preset ?? null,
+    profileTheme: theme ? JSON.stringify(theme) : null,
     pendingAvatar: false,
     pendingBanner: false
   }
@@ -101,7 +123,8 @@ function snapshotFromForm(): ProfileFormSnapshot {
     accentColor: accentColor.value,
     showCountryOnPosts: showCountryOnPosts.value,
     showAccentOnPosts: showAccentOnPosts.value,
-    profileThemePreset: resolveProfileThemePreset(profileThemePreset.value),
+    profileThemePreset: profileThemePreset.value,
+    profileTheme: profileTheme.value ? JSON.stringify(profileTheme.value) : null,
     pendingAvatar: !!pendingAvatarFile.value,
     pendingBanner: !!pendingBannerFile.value
   }
@@ -116,10 +139,19 @@ const profileDirty = computed(() => {
 
 if (props.editable) {
   useProfilePageTheme(
-    () => profileThemePreset.value,
+    () => ({ profile_theme: profileTheme.value, profile_theme_preset: profileThemePreset.value }),
     () => editingProfile.value
   )
 }
+
+// Viewing someone's profile inside a panel: theme the profile REGION only via
+// scoped vars — a panel must never retheme the whole app (that's the public
+// page's job, via useProfilePageTheme). Own editable profile keeps the viewer's
+// theme; the full-page preview while editing runs through the global override.
+const { activeKey } = useAppearance()
+const rootThemeVars = computed(() =>
+  props.editable ? undefined : scopedThemeVarsFromSnapshot(profile.value?.profile_theme, activeKey.value)
+)
 
 const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
 const profileCountryEmoji = computed(() => countryFlagEmoji(profile.value?.country_code))
@@ -137,11 +169,8 @@ const profile = computed(() => feed.profile.value)
 const displayAvatarUrl = computed(() => pendingAvatarPreview.value ?? profile.value?.avatar_url ?? undefined)
 const displayBannerUrl = computed(() => pendingBannerPreview.value ?? profile.value?.banner_url ?? undefined)
 const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
-const publicPath = computed(() => profile.value?.username ? `/${profile.value.username}` : '')
-const publicUrl = computed(() => {
-  if (!publicPath.value) return ''
-  return import.meta.client ? `${window.location.origin}${publicPath.value}` : publicPath.value
-})
+const publicPath = computed(() => profile.value?.username ? publicProfilePath(profile.value.username) : '')
+const publicUrl = computed(() => profile.value?.username ? publicProfileUrl(profile.value.username) : '')
 const canPost = computed(() => props.editable && (!!postBody.value.trim() || selectedFiles.value.length > 0))
 
 const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned_at))
@@ -183,7 +212,8 @@ watch(profile, (p) => {
   accentColor.value = p?.accent_color ?? null
   showCountryOnPosts.value = p?.show_country_on_posts ?? true
   showAccentOnPosts.value = p?.show_accent_on_posts ?? true
-  profileThemePreset.value = p?.profile_theme_preset ?? resolveProfileThemePreset(null)
+  profileThemePreset.value = p?.profile_theme_preset ?? null
+  profileTheme.value = profileThemeFromRow(p)
 }, { immediate: true })
 
 function clearPendingImages() {
@@ -204,7 +234,8 @@ function resetProfileForm() {
   accentColor.value = p?.accent_color ?? null
   showCountryOnPosts.value = p?.show_country_on_posts ?? true
   showAccentOnPosts.value = p?.show_accent_on_posts ?? true
-  profileThemePreset.value = p?.profile_theme_preset ?? resolveProfileThemePreset(null)
+  profileThemePreset.value = p?.profile_theme_preset ?? null
+  profileTheme.value = profileThemeFromRow(p)
   clearPendingImages()
 }
 
@@ -269,7 +300,8 @@ async function saveProfile() {
     accent_color: accentColor.value,
     show_country_on_posts: showCountryOnPosts.value,
     show_accent_on_posts: showAccentOnPosts.value,
-    profile_theme_preset: profileThemePreset.value
+    profile_theme_preset: profileThemePreset.value,
+    profile_theme: profileTheme.value ? (canonicalLook(profileTheme.value) as unknown as Json) : null
   })
   savingProfile.value = false
   if (error) {
@@ -349,7 +381,7 @@ async function copyProfileLink() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" :class="panel ? '' : 'mx-auto w-full max-w-3xl'">
+  <div class="flex flex-col gap-3" :class="panel ? '' : 'mx-auto w-full max-w-3xl'" :style="rootThemeVars">
     <div v-if="feed.loading.value" class="flex flex-col gap-3">
       <USkeleton class="h-40 w-full rounded-lg" />
       <USkeleton class="h-24 w-full rounded-lg" />
@@ -497,7 +529,7 @@ async function copyProfileLink() {
                   <AccountProfileAccentPicker v-model="accentColor" />
                 </UFormField>
                 <UFormField :label="$t('account.profile.theme')" :hint="$t('account.profile.themePreview')">
-                  <AccountProfileThemePicker v-model="profileThemePreset" />
+                  <AccountProfileThemePicker v-model="themeSelection" />
                 </UFormField>
                 <div class="flex min-h-8 items-center justify-end gap-2">
                   <UButton
@@ -626,6 +658,7 @@ async function copyProfileLink() {
           :author-avatar="profile.avatar_url"
           :author-country-code="postCountryCode"
           :author-accent-color="postAccentColor"
+          :author-profile-theme="profile.profile_theme"
           :editable="editable"
           :interactive="!editable"
           @pin="setPinned(post, $event)"
@@ -652,6 +685,7 @@ async function copyProfileLink() {
           :author-avatar="profile.avatar_url"
           :author-country-code="postCountryCode"
           :author-accent-color="postAccentColor"
+          :author-profile-theme="profile.profile_theme"
           :editable="editable"
           :interactive="!editable"
           @pin="setPinned(post, $event)"

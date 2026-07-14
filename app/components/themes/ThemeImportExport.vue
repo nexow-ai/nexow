@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// The theme import/export affordance for the Appearance tab: a trigger button
-// that opens a modal to copy / download the current theme as JSON, or paste /
-// upload one to apply (and optionally save it as a named theme). Extracted from
-// SettingsAppearance so that file can stay focused on the live editing sections.
+// Theme import/export: a trigger button that opens a modal to copy / download
+// the current look as JSON, or paste / upload one to apply (and optionally save
+// it as a named theme, cap permitting). A theme's JSON is one self-contained
+// config — both light + dark ThemeDefs plus the structural settings.
 import {
-  useAppearance, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS
+  useAppearance, canonicalLook, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS
 } from '~/composables/settings/useAppearance'
+import { MAX_THEMES } from '~/themes/contract'
 import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
 import { isHex } from '~/utils/appearance/colorRamp'
 
@@ -23,7 +24,9 @@ const copied = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 function openExport() {
-  ioText.value = exportAppearance(prefs.value)
+  // Export the canonical look — `mode` and `activePreset` are per-device state,
+  // not part of a theme.
+  ioText.value = exportAppearance(canonicalLook(prefs.value))
   ioName.value = activeUserTheme.value?.name ?? ''
   ioError.value = ''
   ioNote.value = ''
@@ -36,7 +39,7 @@ async function copyJson() {
     copied.value = true
     setTimeout(() => { copied.value = false }, 1500)
   }
-  catch { ioError.value = t('settings.appearance.clipboardUnavailable') }
+  catch { ioError.value = t('themes.io.clipboardUnavailable') }
 }
 function downloadJson() {
   const safe = (ioName.value.trim() || 'nexow-theme').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
@@ -52,28 +55,32 @@ function downloadJson() {
 function parseText() {
   let parsed: unknown
   try { parsed = JSON.parse(ioText.value) }
-  catch { ioError.value = t('settings.appearance.invalidJson'); ioNote.value = ''; return null }
+  catch { ioError.value = t('themes.io.invalidJson'); ioNote.value = ''; return null }
   const next = importAppearance(ioText.value)
-  if (!next) { ioError.value = t('settings.appearance.invalidJson'); ioNote.value = ''; return null }
+  if (!next) { ioError.value = t('themes.io.invalidJson'); ioNote.value = ''; return null }
   ioError.value = ''
   const bad = countInvalid(parsed)
-  ioNote.value = bad > 0 ? t('settings.appearance.invalidSettingsReset', { count: bad }, bad) : ''
+  ioNote.value = bad > 0 ? t('themes.io.invalidSettingsReset', { count: bad }, bad) : ''
   return next
 }
 // Commit the JSON in the box: with a name, save it as a named theme (shown in the
-// selector) and apply it; without one, just apply it as "Custom". Either way the
+// library) and apply it; without one, just apply it as "Custom". Either way the
 // current light/dark mode is kept — a theme is a look, not a mode preference.
 function saveOrApply() {
   const next = parseText()
   if (!next) return
   const name = ioName.value.trim()
-  if (name) applyUserTheme(addUserTheme(name, next).id)
+  if (name) {
+    const added = addUserTheme(name, next)
+    if (!added) { ioError.value = t('themes.capReachedHint', { max: MAX_THEMES }); return }
+    applyUserTheme(added.id)
+  }
   else { next.mode = prefs.value.mode; prefs.value = next; editingThemeId.value = null }
   if (!ioNote.value) ioOpen.value = false
 }
 function pickFile() { fileInput.value?.click() }
 // Import a .json from the filesystem: load it into the editor and apply it. Give
-// it a name and hit Save to keep it in the selector.
+// it a name and hit Save to keep it in the library.
 async function importFile(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
@@ -81,7 +88,7 @@ async function importFile(e: Event) {
   if (!file) return
   let text: string
   try { text = await file.text() }
-  catch { ioError.value = t('settings.appearance.couldNotReadFile'); return }
+  catch { ioError.value = t('themes.io.couldNotReadFile'); return }
   ioText.value = text
   if (!ioName.value.trim()) ioName.value = file.name.replace(/\.json$/i, '')
   const next = parseText()
@@ -128,18 +135,18 @@ function countInvalid(parsed: any): number {
     color="neutral"
     variant="subtle"
     square
-    :aria-label="$t('settings.appearance.importExportTheme')"
+    :aria-label="t('themes.io.importExportTheme')"
     @click="openExport()"
   />
 
-  <UiModal v-model:open="ioOpen" :title="$t('settings.appearance.importExportTheme')">
+  <UiModal v-model:open="ioOpen" :title="t('themes.io.importExportTheme')">
     <template #body>
       <div class="flex flex-col gap-2">
         <UInput
           v-model="ioName"
           size="sm"
           icon="i-lucide-tag"
-          :placeholder="$t('settings.appearance.nameToSave')"
+          :placeholder="t('themes.io.nameToSave')"
         />
         <div class="relative">
           <UTextarea
@@ -156,7 +163,7 @@ function countInvalid(parsed: any): number {
               color="neutral"
               variant="subtle"
               square
-              :aria-label="copied ? $t('settings.appearance.copied') : $t('settings.appearance.copyJson')"
+              :aria-label="copied ? t('themes.io.copied') : t('themes.io.copyJson')"
               @click="copyJson()"
             />
             <UButton
@@ -165,19 +172,19 @@ function countInvalid(parsed: any): number {
               color="neutral"
               variant="subtle"
               square
-              :aria-label="$t('settings.appearance.downloadJson')"
+              :aria-label="t('themes.io.downloadJson')"
               @click="downloadJson()"
             />
           </div>
         </div>
         <p v-if="ioError" class="text-xs text-error">{{ ioError }}</p>
-        <p v-else-if="ioNote" class="text-xs text-warning">{{ $t('settings.appearance.appliedNote', { note: ioNote }) }}</p>
+        <p v-else-if="ioNote" class="text-xs text-warning">{{ t('themes.io.appliedNote', { note: ioNote }) }}</p>
       </div>
     </template>
     <template #footer>
       <div class="flex w-full items-center justify-between gap-2">
         <UButton
-          :label="$t('settings.appearance.importFile')"
+          :label="t('themes.io.importFile')"
           icon="i-lucide-upload"
           color="neutral"
           variant="subtle"
@@ -186,9 +193,9 @@ function countInvalid(parsed: any): number {
         />
         <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" @change="importFile">
         <div class="flex gap-2">
-          <UButton :label="$t('settings.appearance.close')" color="neutral" variant="ghost" size="sm" @click="ioOpen = false" />
+          <UButton :label="t('themes.io.close')" color="neutral" variant="ghost" size="sm" @click="ioOpen = false" />
           <UButton
-            :label="ioName.trim() ? $t('settings.appearance.save') : $t('settings.appearance.apply')"
+            :label="ioName.trim() ? t('themes.io.save') : t('themes.io.apply')"
             :icon="ioName.trim() ? 'i-lucide-save' : 'i-lucide-check'"
             color="primary"
             size="sm"

@@ -1,18 +1,14 @@
 <script setup lang="ts">
-// The Appearance tab body. Edits the *currently active* theme (light or dark) so
-// changes preview live; flip the Mode control to edit the other theme. All state
-// + the apply layer live in useAppearance; this file is pure presentation.
-import {
-  useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
-  gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
-  PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, SPLASH_LOADER_COLOR_DEFAULTS,
-  type Surfaces, type TextColors, type WidgetColors, type SplashLoaderThemeColors, type ResettableSection
-} from '~/composables/settings/useAppearance'
-import { widgetTheme } from '~/widgets/theme'
+// The Appearance tab body — non-theme behavior only: the light/dark/system mode
+// switch plus canvas + panel behavior toggles. Everything that defines a theme's
+// look (colors, fonts, radius, density, logo, splash, widgets) lives in the
+// Themes panel, which this tab links to.
+import { useAppearance } from '~/composables/settings/useAppearance'
 
-const { prefs, activeKey, activeTheme, setMode, resetSection, touched } = useAppearance()
+const { prefs, activeKey, setMode } = useAppearance()
 const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
+const { themesOpen } = useThemesPanel()
 const { t } = useI18n()
 
 const modeItems = computed(() => [
@@ -20,127 +16,12 @@ const modeItems = computed(() => [
   { value: 'dark', label: t('settings.appearance.dark'), icon: 'i-lucide-moon' },
   { value: 'system', label: t('settings.appearance.system'), icon: 'i-lucide-monitor' }
 ])
-const radiusItems = (Object.keys(RADII) as (keyof typeof RADII)[]).map(value => ({ value, label: value }))
-const widgetRadiusItems = (Object.keys(WIDGET_RADII) as (keyof typeof WIDGET_RADII)[]).map(value => ({ value, label: value }))
-const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DENSITIES)[]).map(value => ({
-  value, label: t(`settings.appearance.density.${value}`)
-})))
-// Off is translated; the widths show their raw pixel value (like the radius rows).
-const minWidgetWidthItems = computed(() => (Object.entries(MIN_WIDGET_WIDTHS) as [keyof typeof MIN_WIDGET_WIDTHS, number][])
-  .map(([value, px]) => ({ value, label: px === 0 ? t('settings.appearance.minWidth.off') : String(px) })))
-const logoItems = computed(() => (Object.keys(LOGOS) as (keyof typeof LOGOS)[]).map(value => ({ value, label: t(`settings.appearance.logo.${value}`) })))
-const splashLoaderItems = computed(() => (Object.keys(SPLASH_LOADERS) as (keyof typeof SPLASH_LOADERS)[]).map(value => ({
-  value, label: t(`settings.appearance.splashLoader.${value}`)
-})))
-// `font` carries the family stack so each option can render in its own typeface.
-const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
-const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
-// "Auto" seeds the picker from the value actually on screen for the theme being
-// edited, so starting an override doesn't jump to an unrelated color. Surfaces
-// carry per-mode Nuxt UI defaults; widget colors reuse widgetTheme()'s built-in
-// light/dark defaults so the seed never drifts from what widgets actually get.
-const surfaceFields: { key: keyof Surfaces, label: string, light: string, dark: string }[] = [
-  { key: 'bg', label: t('settings.appearance.surfaces.background'), light: '#ffffff', dark: '#0a0a0a' },
-  { key: 'elevated', label: t('settings.appearance.surfaces.elevated'), light: '#fafafa', dark: '#171717' },
-  { key: 'border', label: t('settings.appearance.surfaces.border'), light: '#e5e5e5', dark: '#262626' }
-]
-// Text by role → Nuxt UI's text scale. Auto seeds from the per-mode default
-// token color (zinc-900/700/500 light, white/zinc-200/400 dark).
-const textFields: { key: keyof TextColors, label: string, light: string, dark: string }[] = [
-  { key: 'heading', label: t('settings.appearance.text.heading'), light: '#18181b', dark: '#ffffff' },
-  { key: 'body', label: t('settings.appearance.text.body'), light: '#3f3f46', dark: '#e4e4e7' },
-  { key: 'muted', label: t('settings.appearance.text.muted'), light: '#71717a', dark: '#a1a1aa' }
-]
-const widgetFields: { key: keyof WidgetColors, label: string }[] = [
-  { key: 'up', label: t('settings.appearance.widgets.up') },
-  { key: 'down', label: t('settings.appearance.widgets.down') },
-  { key: 'grid', label: t('settings.appearance.widgets.grid') },
-  { key: 'accent', label: t('settings.appearance.widgets.accent') }
-]
-const widgetDefaults = { light: widgetTheme(false).colors, dark: widgetTheme(true).colors }
-const splashLoaderColorFields: { key: keyof SplashLoaderThemeColors, label: string, light: string, dark: string }[] = [
-  { key: 'fill', label: t('settings.appearance.splashLoader.fill'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.fill, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.fill },
-  { key: 'bg', label: t('settings.appearance.splashLoader.background'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.bg, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.bg }
-]
-function surfaceFallback(f: { light: string, dark: string }): string {
-  return activeKey.value === 'dark' ? f.dark : f.light
-}
-function widgetFallback(key: keyof WidgetColors): string {
-  return widgetDefaults[activeKey.value][key]
-}
-
-// --- accent / neutral ---
-function pickPalette(name: typeof PALETTES[number]) {
-  activeTheme.value.accent = { type: 'palette', name }
-  touched()
-}
-function isPalette(name: string) {
-  return activeTheme.value.accent.type === 'palette' && activeTheme.value.accent.name === name
-}
-const customHex = computed({
-  get: () => (activeTheme.value.accent.type === 'custom' ? activeTheme.value.accent.hex : PALETTE_HEX[defaultAccentPalette(activeKey.value)]),
-  set: (hex: string) => { activeTheme.value.accent = { type: 'custom', hex }; touched() }
-})
-const isCustomAccent = computed(() => activeTheme.value.accent.type === 'custom')
-
-function pickGradient(name: typeof GRADIENT_ACCENTS[number]) {
-  activeTheme.value.accent = { type: 'gradient', name }
-  touched()
-}
-function isGradient(name: string) {
-  return activeTheme.value.accent.type === 'gradient' && activeTheme.value.accent.name === name
-}
-
-function pickNeutral(name: typeof NEUTRALS[number]) {
-  activeTheme.value.neutral = name
-  activeTheme.value.neutralCustom = null // selecting a palette clears any custom gray
-  touched()
-}
-const isCustomNeutral = computed(() => activeTheme.value.neutralCustom != null)
-const neutralCustomHex = computed({
-  get: () => activeTheme.value.neutralCustom ?? '#71717a', // seed from zinc-500
-  set: (hex: string) => { activeTheme.value.neutralCustom = hex; touched() }
-})
-
-// --- nullable color rows (surfaces + text + widgets) ---
-function setColor<T extends Surfaces | TextColors | WidgetColors>(obj: T, key: keyof T, val: string | null) {
-  (obj as unknown as Record<string, string | null>)[key as string] = val
-  touched()
-}
-function setSplashLoaderColor(key: keyof SplashLoaderThemeColors, val: string | null) {
-  prefs.value.splashLoaderColors[activeKey.value][key] = val
-  touched()
-}
-
-// --- per-section "customized" flags drive the reset icons ---
-function customized(section: ResettableSection): boolean {
-  const d = defaultAppearance()
-  const p = prefs.value
-  const k = activeKey.value
-  switch (section) {
-    case 'radius': return p.radius !== d.radius || p.widgetRadius !== d.widgetRadius
-    case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
-    case 'density': return p.density !== d.density
-    case 'logo': return p.logo !== d.logo
-    case 'splashLoader':
-      return p.splashLoader !== d.splashLoader
-        || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
-    case 'fonts': return JSON.stringify(p.fonts) !== JSON.stringify(d.fonts)
-    case 'accent':
-      return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
-    case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom
-    case 'surfaces': return JSON.stringify(p.themes[k].surfaces) !== JSON.stringify(d.themes[k].surfaces)
-    case 'text': return JSON.stringify(p.themes[k].text) !== JSON.stringify(d.themes[k].text)
-    case 'widgets': return JSON.stringify(p.themes[k].widgets) !== JSON.stringify(d.themes[k].widgets)
-    default: return false
-  }
-}
 </script>
 
 <template>
   <div class="p-2 pb-3">
     <!-- Mode -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.mode')" icon="i-lucide-sun-moon">
+    <SettingsAppearanceSection :title="t('settings.appearance.mode')" icon="i-lucide-sun-moon">
       <UiSegmentedControl
         :model-value="prefs.mode"
         :items="modeItems"
@@ -155,268 +36,29 @@ function customized(section: ResettableSection): boolean {
       </p>
     </SettingsAppearanceSection>
 
-    <!-- Note: Theme management moved to the independent Themes panel (top-level, like Agents/Bots).
-         The Appearance tab now focuses on editing the active theme's settings only. -->
-
-    <!-- Accent -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.accent')" icon="i-lucide-droplet" :customized="customized('accent')" @reset="resetSection('accent')">
-      <div class="flex flex-wrap gap-1.5 px-1">
-        <UTooltip v-for="name in PALETTES" :key="name" :text="name">
-          <button
-            type="button"
-            class="size-5 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-            :class="isPalette(name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
-            :style="{ backgroundColor: PALETTE_HEX[name] }"
-            :aria-label="name"
-            :aria-pressed="isPalette(name)"
-            @click="pickPalette(name)"
-          />
-        </UTooltip>
-        <UPopover>
-          <UTooltip :text="$t('settings.appearance.customColor')">
-            <button
-              type="button"
-              class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              :class="isCustomAccent ? 'ring-1 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
-              :aria-label="$t('settings.appearance.customAccentColor')"
-              :aria-pressed="isCustomAccent"
-              :style="isCustomAccent ? { backgroundColor: customHex } : undefined"
-            >
-              <UIcon v-if="!isCustomAccent" name="i-lucide-plus" class="size-3" />
-            </button>
-          </UTooltip>
-          <template #content>
-            <div class="flex flex-col gap-2 p-2">
-              <UColorPicker v-model="customHex" size="md" />
-              <UInput v-model="customHex" size="xs" class="w-full font-mono" />
-            </div>
-          </template>
-        </UPopover>
-      </div>
-      <p class="px-1 pt-2 text-xs text-dimmed">{{ $t('settings.appearance.gradientAccents') }}</p>
-      <div class="flex flex-wrap gap-1.5 px-1 pt-1">
-        <UTooltip v-for="name in GRADIENT_ACCENTS" :key="name" :text="name">
-          <button
-            type="button"
-            class="h-5 w-8 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-            :class="isGradient(name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
-            :style="{ background: gradientAccentCss(GRADIENT_ACCENT_DEFS[name]) }"
-            :aria-label="name"
-            :aria-pressed="isGradient(name)"
-            @click="pickGradient(name)"
-          />
-        </UTooltip>
-      </div>
-    </SettingsAppearanceSection>
-
-    <!-- Neutral (page background, surfaces, borders and text tone) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.neutral')" icon="i-lucide-blend" :customized="customized('neutral')" @reset="resetSection('neutral')">
-      <div class="flex gap-1.5 px-1">
-        <UTooltip v-for="name in NEUTRALS" :key="name" :text="name">
-          <button
-            type="button"
-            class="size-5 rounded-full border border-default ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-            :class="(!isCustomNeutral && activeTheme.neutral === name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
-            :style="{ backgroundColor: NEUTRAL_HEX[name][activeKey] }"
-            :aria-label="name"
-            :aria-pressed="!isCustomNeutral && activeTheme.neutral === name"
-            @click="pickNeutral(name)"
-          />
-        </UTooltip>
-        <UPopover>
-          <UTooltip :text="$t('settings.appearance.customNeutral')">
-            <button
-              type="button"
-              class="relative grid size-5 place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              :class="isCustomNeutral ? 'ring-1 ring-primary' : 'border border-dashed border-default text-dimmed hover:scale-110 hover:text-default'"
-              :aria-label="$t('settings.appearance.customNeutral')"
-              :aria-pressed="isCustomNeutral"
-              :style="isCustomNeutral ? { backgroundColor: neutralCustomHex } : undefined"
-            >
-              <UIcon v-if="!isCustomNeutral" name="i-lucide-plus" class="size-3" />
-            </button>
-          </UTooltip>
-          <template #content>
-            <div class="flex flex-col gap-2 p-2">
-              <UColorPicker v-model="neutralCustomHex" size="md" />
-              <UInput v-model="neutralCustomHex" size="xs" class="w-full font-mono" />
-            </div>
-          </template>
-        </UPopover>
-      </div>
-      <p class="px-1 pt-1.5 text-xs text-dimmed">
-        <i18n-t keypath="settings.appearance.neutralHint" tag="span">
-          <template #target>
-            <span class="text-muted">{{ $t('settings.appearance.neutralHintTarget') }}</span>
-          </template>
-        </i18n-t>
-      </p>
-    </SettingsAppearanceSection>
-
-    <!-- Surfaces -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.surfaces.title')" icon="i-lucide-layers" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
-      <div
-        v-for="f in surfaceFields"
-        :key="f.key"
-        class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-      >
-        <span>{{ f.label }}</span>
-        <SettingsAppearanceColorPopover
-          :model-value="activeTheme.surfaces[f.key]"
-          :fallback="surfaceFallback(f)"
-          clearable
-          @update:model-value="setColor(activeTheme.surfaces, f.key, $event)"
+    <!-- Themes (colors, fonts, radius, density, …) are managed in the Themes panel -->
+    <SettingsAppearanceSection :title="t('settings.appearance.themesTitle')" icon="i-lucide-swatch-book">
+      <div class="flex items-start justify-between gap-2 px-1">
+        <p class="min-w-0 text-xs text-dimmed">{{ t('settings.appearance.themesMoved') }}</p>
+        <UButton
+          :label="t('settings.appearance.openThemesPanel')"
+          icon="i-lucide-swatch-book"
+          size="xs"
+          color="neutral"
+          variant="subtle"
+          class="shrink-0"
+          @click="themesOpen = true"
         />
       </div>
-    </SettingsAppearanceSection>
-
-    <!-- Text (Heading / Body / Muted → Nuxt UI's text scale) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.text.title')" icon="i-lucide-type" :customized="customized('text')" @reset="resetSection('text')">
-      <div
-        v-for="f in textFields"
-        :key="f.key"
-        class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-      >
-        <span>{{ f.label }}</span>
-        <SettingsAppearanceColorPopover
-          :model-value="activeTheme.text[f.key]"
-          :fallback="surfaceFallback(f)"
-          clearable
-          @update:model-value="setColor(activeTheme.text, f.key, $event)"
-        />
-      </div>
-    </SettingsAppearanceSection>
-
-    <!-- Radius (app chrome + widgets, independent) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.radius')" icon="i-lucide-square-round-corner" :customized="customized('radius')" @reset="resetSection('radius')">
-      <div class="flex flex-col gap-2 px-1">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs text-muted">{{ $t('settings.appearance.app') }}</span>
-          <div class="flex items-center gap-2">
-            <UiSegmentedControl
-              :model-value="prefs.radius"
-              :items="radiusItems"
-              @update:model-value="prefs.radius = $event as keyof typeof RADII; touched()"
-            />
-            <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: RADII[prefs.radius] }" />
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs text-muted">{{ $t('settings.appearance.widgetsLabel') }}</span>
-          <div class="flex items-center gap-2">
-            <UiSegmentedControl
-              :model-value="prefs.widgetRadius"
-              :items="widgetRadiusItems"
-              @update:model-value="prefs.widgetRadius = $event as keyof typeof WIDGET_RADII; touched()"
-            />
-            <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: WIDGET_RADII[prefs.widgetRadius] }" />
-          </div>
-        </div>
-      </div>
-    </SettingsAppearanceSection>
-
-    <!-- Density -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.densityTitle')" icon="i-lucide-rows-3" :customized="customized('density')" @reset="resetSection('density')">
-      <UiSegmentedControl
-        :model-value="prefs.density"
-        :items="densityItems"
-        @update:model-value="prefs.density = $event as keyof typeof DENSITIES; touched()"
-      />
-    </SettingsAppearanceSection>
-
-    <!-- Logo (header brand: full wordmark / square icon / hidden) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.logoTitle')" icon="i-lucide-badge" :customized="customized('logo')" @reset="resetSection('logo')">
-      <UiSegmentedControl
-        :model-value="prefs.logo"
-        :items="logoItems"
-        @update:model-value="prefs.logo = $event as keyof typeof LOGOS; touched()"
-      />
-    </SettingsAppearanceSection>
-
-    <!-- Boot splash loader (circular ring vs horizontal bar) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
-      <UiSegmentedControl
-        :model-value="prefs.splashLoader"
-        :items="splashLoaderItems"
-        @update:model-value="prefs.splashLoader = $event as keyof typeof SPLASH_LOADERS; touched()"
-      />
-      <div
-        v-for="f in splashLoaderColorFields"
-        :key="f.key"
-        class="mt-2 flex items-center justify-between px-1 py-1 text-xs text-muted"
-      >
-        <span>{{ f.label }}</span>
-        <SettingsAppearanceColorPopover
-          :model-value="prefs.splashLoaderColors[activeKey][f.key]"
-          :fallback="surfaceFallback(f)"
-          clearable
-          @update:model-value="setSplashLoaderColor(f.key, $event)"
-        />
-      </div>
-      <p class="px-1 pt-1.5 text-xs text-dimmed">{{ $t('settings.appearance.splashLoaderHint') }}</p>
-    </SettingsAppearanceSection>
-
-    <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). The
-         preview lines use font-sans / font-mono so they reflect the live pick. -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.fonts.title')" icon="i-lucide-a-large-small" :customized="customized('fonts')" @reset="resetSection('fonts')">
-      <div class="flex flex-col gap-2.5 px-1">
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-muted">{{ $t('settings.appearance.fonts.sans') }}</span>
-            <USelect v-model="prefs.fonts.sans" :items="sansItems" size="xs" class="w-40" @update:model-value="touched()">
-              <template #item-label="{ item }">
-                <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
-              </template>
-            </USelect>
-          </div>
-        </div>
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-muted">{{ $t('settings.appearance.fonts.mono') }}</span>
-            <USelect v-model="prefs.fonts.mono" :items="monoItems" size="xs" class="w-40" @update:model-value="touched()">
-              <template #item-label="{ item }">
-                <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
-              </template>
-            </USelect>
-          </div>
-        </div>
-      </div>
-    </SettingsAppearanceSection>
-
-    <!-- Widgets -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.internalWidgets')" icon="i-lucide-layout-grid" :customized="customized('widgets')" @reset="resetSection('widgets')">
-      <div
-        v-for="f in widgetFields"
-        :key="f.key"
-        class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-      >
-        <span>{{ f.label }}</span>
-        <SettingsAppearanceColorPopover
-          :model-value="activeTheme.widgets[f.key]"
-          :fallback="widgetFallback(f.key)"
-          clearable
-          @update:model-value="setColor(activeTheme.widgets, f.key, $event)"
-        />
-      </div>
-    </SettingsAppearanceSection>
-
-    <!-- Minimum widget width (small-screen reflow) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.minWidthTitle')" icon="i-lucide-move-horizontal" :customized="customized('minWidgetWidth')" @reset="resetSection('minWidgetWidth')">
-      <UiSegmentedControl
-        :model-value="prefs.minWidgetWidth"
-        :items="minWidgetWidthItems"
-        @update:model-value="prefs.minWidgetWidth = $event as keyof typeof MIN_WIDGET_WIDTHS; touched()"
-      />
-      <p class="px-1 pt-1.5 text-xs text-dimmed">{{ $t('settings.appearance.minWidthHint') }}</p>
     </SettingsAppearanceSection>
 
     <!-- Canvas (widget interaction behavior) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.canvas.title')" icon="i-lucide-layout-dashboard">
+    <SettingsAppearanceSection :title="t('settings.appearance.canvas.title')" icon="i-lucide-layout-dashboard">
       <div class="flex flex-col gap-2 px-1">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <span class="text-xs text-muted">{{ $t('settings.appearance.canvas.resizeNeighbors') }}</span>
-            <p class="text-xs text-dimmed">{{ $t('settings.appearance.canvas.resizeNeighborsHint') }}</p>
+            <span class="text-xs text-muted">{{ t('settings.appearance.canvas.resizeNeighbors') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.canvas.resizeNeighborsHint') }}</p>
           </div>
           <USwitch v-model="resizeNeighbors" size="sm" class="mt-0.5 shrink-0" />
         </div>
@@ -424,16 +66,16 @@ function customized(section: ResettableSection): boolean {
     </SettingsAppearanceSection>
 
     <!-- Panels (behavior: one-at-a-time / overlay / resizable) -->
-    <SettingsAppearanceSection :title="$t('settings.appearance.panels.title')" icon="i-lucide-panel-left">
+    <SettingsAppearanceSection :title="t('settings.appearance.panels.title')" icon="i-lucide-panel-left">
       <div class="flex flex-col gap-2 px-1">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <span class="text-xs text-muted">{{ $t('settings.appearance.panels.switcher') }}</span>
-            <p class="text-xs text-dimmed">{{ $t('settings.appearance.panels.switcherHint') }}</p>
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.switcher') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.switcherHint') }}</p>
           </div>
           <!-- Forced on + locked on small screens; the tooltip explains why. -->
           <UTooltip
-            :text="$t('settings.appearance.panels.switcherLocked')"
+            :text="t('settings.appearance.panels.switcherLocked')"
             :disabled="!switcherLocked"
             :content="{ side: 'left' }"
           >
@@ -449,11 +91,11 @@ function customized(section: ResettableSection): boolean {
         </div>
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <span class="text-xs text-muted">{{ $t('settings.appearance.panels.overlay') }}</span>
-            <p class="text-xs text-dimmed">{{ $t('settings.appearance.panels.overlayHint') }}</p>
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.overlay') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.overlayHint') }}</p>
           </div>
           <UTooltip
-            :text="$t('settings.appearance.panels.overlayLocked')"
+            :text="t('settings.appearance.panels.overlayLocked')"
             :disabled="!overlayLocked"
             :content="{ side: 'left' }"
           >
@@ -469,13 +111,12 @@ function customized(section: ResettableSection): boolean {
         </div>
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <span class="text-xs text-muted">{{ $t('settings.appearance.panels.resizable') }}</span>
-            <p class="text-xs text-dimmed">{{ $t('settings.appearance.panels.resizableHint') }}</p>
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.resizable') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.resizableHint') }}</p>
           </div>
           <USwitch v-model="panelResizable" size="sm" class="mt-0.5 shrink-0" />
         </div>
       </div>
     </SettingsAppearanceSection>
-
   </div>
 </template>

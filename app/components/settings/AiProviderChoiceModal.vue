@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Required first-sign-in choice when the user already has a local Anthropic key.
-// Driven by useAiProviderPrompt(); waits until claim-username / sync reconcile finish.
+// Driven by useAiProviderPrompt(); waits until the claim-username modal closes.
 const { t } = useI18n()
 const { open, choose } = useAiProviderPrompt()
 

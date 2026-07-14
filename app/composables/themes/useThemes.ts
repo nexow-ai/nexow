@@ -1,10 +1,10 @@
-// Client store for Themes — local-first (IndexedDB via themeDb), with cloud marketplace
-// integration for sharing and discovering themes. Local themes are created/edited locally
-// and can optionally be published to the community marketplace.
+// Client store for Themes. Named themes live in useAppearance (one synced
+// localStorage key per theme via ~/themes/themeStore); this composable adds the
+// cloud-marketplace half: publishing a theme to `shared_themes` and installing
+// community themes into the local library (cap-checked + sanitized).
 
-import { makeTheme, isValidThemeName, type Theme, type SharedTheme } from '~/themes/contract'
-import { listThemes, putTheme, deleteTheme } from '~/themes/themeDb'
-import { useAppearance, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { MAX_THEMES, isValidThemeName, type UserTheme, type SharedTheme } from '~/themes/contract'
+import { useAppearance, canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import type { Json } from '~/types/database.types'
 
 type SharedThemeFeedRow = {
@@ -27,7 +27,7 @@ function mapFeedRow(row: SharedThemeFeedRow): SharedTheme {
     profileId: row.profile_id,
     name: row.name,
     description: row.description,
-    prefs: row.prefs as unknown as AppearancePrefs,
+    prefs: canonicalLook(row.prefs),
     installCount: row.install_count,
     createdAt: row.created_at,
     authorUsername: row.author_username ?? '',
@@ -40,17 +40,13 @@ function mapFeedRow(row: SharedThemeFeedRow): SharedTheme {
 export function useThemes() {
   const client = useSupabaseClient()
   const auth = useAuth()
-  const themes = useState<Theme[]>('themes', () => [])
+  const appearance = useAppearance()
   const sharedThemes = useState<SharedTheme[]>('shared-themes', () => [])
-  const loaded = useState<boolean>('themes-loaded', () => false)
   const sharedLoaded = useState<boolean>('shared-themes-loaded', () => false)
 
-  const { prefs: currentAppearance } = useAppearance()
-
-  async function load() {
-    themes.value = await listThemes()
-    loaded.value = true
-  }
+  // The local library IS useAppearance's userThemes — one source of truth.
+  const themes = appearance.userThemes
+  const atCap = computed(() => themes.value.length >= MAX_THEMES)
 
   async function loadSharedThemes() {
     try {
@@ -68,69 +64,29 @@ export function useThemes() {
     }
   }
 
-  async function create(name: string): Promise<Theme | null> {
+  /** Snapshot the current appearance as a new named theme. Null when the name is
+   *  invalid or the cap is reached. */
+  function create(name: string): UserTheme | null {
     if (!isValidThemeName(name)) return null
-
-    const theme = makeTheme(
-      crypto.randomUUID(),
-      name,
-      JSON.parse(JSON.stringify(currentAppearance.value)), // snapshot current appearance
-      Date.now()
-    )
-
-    await putTheme(theme)
-    themes.value = [theme, ...themes.value]
-    return theme
+    return appearance.addUserTheme(name.trim(), appearance.prefs.value)
   }
 
-  async function update(
-    id: string,
-    patch: Partial<Pick<Theme, 'name' | 'description' | 'prefs' | 'isShared'>>
-  ): Promise<void> {
-    const cur = themes.value.find((t) => t.id === id)
-    if (!cur) return
-
-    const next: Theme = {
-      ...cur,
-      ...patch,
-      updatedAt: Date.now()
-    }
-
-    await putTheme(next)
-    themes.value = themes.value.map((t) => (t.id === id ? next : t))
-  }
-
-  async function rename(id: string, name: string): Promise<void> {
+  function rename(id: string, name: string): void {
     if (!isValidThemeName(name)) return
-    const cur = themes.value.find((t) => t.id === id)
-    if (cur && name !== cur.name) {
-      await update(id, { name })
-    }
+    appearance.renameUserTheme(id, name.trim())
   }
 
-  async function setDescription(id: string, description: string | null): Promise<void> {
-    await update(id, { description: description?.trim() || null })
+  function setDescription(id: string, description: string | null): void {
+    appearance.patchUserTheme(id, { description: description?.trim() || null })
   }
 
-  async function duplicate(id: string, newName: string): Promise<Theme | null> {
-    const cur = themes.value.find((t) => t.id === id)
-    if (!cur || !isValidThemeName(newName)) return null
-
-    const dup = makeTheme(
-      crypto.randomUUID(),
-      newName,
-      JSON.parse(JSON.stringify(cur.prefs)),
-      Date.now()
-    )
-
-    await putTheme(dup)
-    themes.value = [dup, ...themes.value]
-    return dup
+  function duplicate(id: string, newName: string): UserTheme | null {
+    if (!isValidThemeName(newName)) return null
+    return appearance.duplicateUserTheme(id, newName.trim())
   }
 
-  async function remove(id: string): Promise<void> {
-    await deleteTheme(id)
-    themes.value = themes.value.filter((t) => t.id !== id)
+  function remove(id: string): void {
+    appearance.deleteUserTheme(id)
   }
 
   // Publishing a theme to the community marketplace (creates a new shared_theme row).
@@ -147,7 +103,7 @@ export function useThemes() {
           profile_id: profileId,
           name: cur.name,
           description: description || cur.description || null,
-          prefs: cur.prefs as unknown as Json
+          prefs: canonicalLook(cur.prefs) as unknown as Json
         })
         .select()
         .single()
@@ -163,7 +119,7 @@ export function useThemes() {
         prefs: data.prefs
       })
       // Mark local theme as shared
-      await update(id, { isShared: true })
+      appearance.patchUserTheme(id, { isShared: true, description: description?.trim() || cur.description })
       return published
     } catch (err) {
       console.error('Failed to publish theme:', err)
@@ -171,25 +127,25 @@ export function useThemes() {
     }
   }
 
-  // Installing a shared theme (copies it into the user's local themes library).
-  async function installSharedTheme(sharedThemeId: string): Promise<Theme | null> {
+  // Installing a shared theme (copies it into the user's local themes library,
+  // sanitized and cap-checked like any other create).
+  async function installSharedTheme(sharedThemeId: string): Promise<UserTheme | null> {
+    if (atCap.value) return null
     try {
       const { data, error } = await client
         .rpc('install_shared_theme', { p_theme_id: sharedThemeId })
 
       if (error) throw error
 
-      // Create a local copy of the installed theme
-      const payload = data as { prefs?: AppearancePrefs } | null
-      const installed = makeTheme(
-        crypto.randomUUID(),
-        `Installed - ${sharedThemeId}`, // will be renamed by user
-        payload?.prefs ?? currentAppearance.value,
-        Date.now()
-      )
-
-      await putTheme(installed)
-      themes.value = [installed, ...themes.value]
+      const shared = sharedThemes.value.find((t) => t.id === sharedThemeId)
+      const payload = data as { prefs?: unknown, name?: unknown } | null
+      const name = shared?.name
+        || (typeof payload?.name === 'string' && payload.name.trim() ? payload.name : 'Installed theme')
+      const prefs = canonicalLook(payload?.prefs ?? appearance.prefs.value) as AppearancePrefs
+      const installed = appearance.addUserTheme(name, prefs)
+      if (installed && shared?.description) {
+        appearance.patchUserTheme(installed.id, { description: shared.description })
+      }
 
       // Update shared themes list to mark as installed
       sharedThemes.value = sharedThemes.value.map((t) =>
@@ -220,13 +176,11 @@ export function useThemes() {
 
   return {
     themes,
+    atCap,
     sharedThemes,
-    loaded,
     sharedLoaded,
-    load,
     loadSharedThemes,
     create,
-    update,
     rename,
     setDescription,
     duplicate,

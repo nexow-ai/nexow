@@ -6,6 +6,7 @@ import { notify } from '~/utils/notify'
 import { saveToLibrary } from '~/widgets/db'
 import { countryFlagEmoji } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import type { CommunityFeedItem, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
@@ -90,6 +91,11 @@ const authorName = computed(() =>
 )
 const authorCountryEmoji = computed(() => countryFlagEmoji(props.post.author_country_code))
 const authorAccentStyle = computed(() => profileAccentRingStyle(props.post.author_accent_color))
+// The card renders in its author's profile theme (viewer's light/dark half):
+// scoped --ui-* vars restyle the token utilities inside this article only. The
+// bg-default paint is conditional so unthemed rows keep the panel's background.
+const { activeKey } = useAppearance()
+const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.post.author_profile_theme, activeKey.value))
 const profilePath = computed(() =>
   props.post.author_username ? `/${props.post.author_username}` : ''
 )
@@ -202,7 +208,11 @@ function relativeTime(value: string): string {
 </script>
 
 <template>
-  <article class="border-b border-default px-3 py-3">
+  <article
+    class="border-b border-default px-3 py-3"
+    :class="cardThemeVars ? 'bg-default' : ''"
+    :style="cardThemeVars"
+  >
     <div class="mb-2 flex items-center gap-2">
       <NuxtLink v-if="profilePath" :to="profilePath" class="shrink-0 rounded-full" :style="authorAccentStyle">
         <UAvatar :src="post.author_avatar_url ?? undefined" :alt="authorName" size="sm" />

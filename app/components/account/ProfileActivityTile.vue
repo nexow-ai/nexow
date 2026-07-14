@@ -11,6 +11,7 @@ import {
   PROFILE_POST_INTERACTIONS_KEY,
   PROFILE_REACTION_EMOJIS
 } from '~/composables/account/useProfilePostInteractions'
+import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -40,6 +41,9 @@ const reactionChips = computed(() => interactions?.topReactions(props.item.post_
 const ownerAccentStyle = computed(() => profileAccentRingStyle(props.ownerAccentColor))
 const authorAccentStyle = computed(() => profileAccentRingStyle(props.item.author_accent_color))
 const authorCountryEmoji = computed(() => countryFlagEmoji(props.item.author_country_code))
+// Tile renders in the target post author's profile theme (viewer's mode half).
+const { activeKey } = useAppearance()
+const tileThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.item.author_profile_theme, activeKey.value))
 
 const authorName = computed(() =>
   props.item.author_display_name || props.item.author_username || t('account.profile.community.someone')
@@ -133,7 +137,10 @@ async function onReactionClick(emoji: string) {
 </script>
 
 <template>
-  <article class="mb-3 break-inside-avoid overflow-hidden rounded-lg border border-default bg-elevated/25 transition-colors hover:border-primary/40">
+  <article
+    class="mb-3 break-inside-avoid overflow-hidden rounded-lg border border-default bg-elevated/25 transition-colors hover:border-primary/40"
+    :style="tileThemeVars"
+  >
     <div class="flex items-center gap-2 px-3 pt-3">
       <UAvatar
         :src="ownerAvatar ?? undefined"

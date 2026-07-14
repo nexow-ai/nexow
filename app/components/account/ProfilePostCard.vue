@@ -6,6 +6,7 @@ import {
   PROFILE_POST_INTERACTIONS_KEY,
   PROFILE_REACTION_EMOJIS
 } from '~/composables/account/useProfilePostInteractions'
+import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import type { ProfileFeedMedia, ProfileFeedPost } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -15,6 +16,8 @@ const props = withDefaults(defineProps<{
   authorAvatar?: string | null
   authorCountryCode?: string | null
   authorAccentColor?: string | null
+  /** Author's profile-theme snapshot (untrusted jsonb) — themes this card only. */
+  authorProfileTheme?: unknown
   editable?: boolean
   interactive?: boolean
 }>(), {
@@ -50,6 +53,10 @@ const saving = ref(false)
 const isPinned = computed(() => !!props.post.pinned_at)
 const authorCountryEmoji = computed(() => countryFlagEmoji(props.authorCountryCode))
 const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAccentColor))
+// The card renders in its author's theme (viewer's light/dark half): scoped
+// --ui-* vars on the root restyle every token utility inside.
+const { activeKey } = useAppearance()
+const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.authorProfileTheme, activeKey.value))
 
 function formatTime(value: string): string {
   return new Date(value).toLocaleString()
@@ -149,6 +156,7 @@ function commentsLeave(el: Element) {
   <article
     class="rounded-lg border bg-elevated/25 p-3"
     :class="isPinned ? 'border-primary/40 bg-primary/5' : 'border-default'"
+    :style="cardThemeVars"
   >
     <div
       v-if="isPinned"

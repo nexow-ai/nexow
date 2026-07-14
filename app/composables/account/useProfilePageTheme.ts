@@ -1,16 +1,17 @@
-// Applies a profile owner's appearance preset on the public /<username> page by
-// temporarily overriding the global appearance apply layer.
+// Applies a profile owner's theme (snapshot, or legacy preset fallback) on the
+// public /<username> page by temporarily overriding the global appearance apply
+// layer.
 
-import { profilePageThemeOverride } from '~/utils/profile/theme'
+import { profilePageThemeOverride, type ProfileThemeSource } from '~/utils/profile/theme'
 
 export function useProfilePageTheme(
-  presetId: MaybeRefOrGetter<string | null | undefined>,
+  source: MaybeRefOrGetter<ProfileThemeSource | null | undefined>,
   active: MaybeRefOrGetter<boolean> = true
 ) {
   watch(
-    () => [toValue(active), toValue(presetId)] as const,
-    ([isActive, id]) => {
-      profilePageThemeOverride.value = isActive ? (id ?? null) : undefined
+    () => [toValue(active), toValue(source)] as const,
+    ([isActive, src]) => {
+      profilePageThemeOverride.value = isActive ? (src ?? null) : undefined
     },
     { immediate: true }
   )
