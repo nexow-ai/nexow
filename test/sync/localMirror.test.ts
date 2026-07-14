@@ -149,6 +149,27 @@ describe('localMirror replication (cloud mode)', () => {
     expect(cacheHas('settings', 'nexow-locale')).toBe(false) // optimistic delete = tombstone
   })
 
+  // Regression: the settings enqueue had no value-equality check. A remote apply
+  // reloads the store, whose deep persist watcher re-writes the SAME string ~200ms
+  // later (outside any suppression window) — without this compare, two tabs bump
+  // the doc back and forth forever (~1s write/pull loop per settings key).
+  it('re-writing the SAME settings value replicates nothing (remote-apply echo breaker)', () => {
+    cacheSet('settings', 'nexow-appearance', { v: '{"accent":"red"}' }) // as a remote apply left it
+    set(window.localStorage, 'nexow-appearance', '{"accent":"red"}') // the store's re-persist
+
+    expect(pendingWrites()).toBe(0)
+
+    // …while a real change still replicates.
+    set(window.localStorage, 'nexow-appearance', '{"accent":"blue"}')
+    expect(pendingWrites()).toBe(1)
+    expect(cacheGet('settings', 'nexow-appearance')).toEqual({ v: '{"accent":"blue"}' })
+  })
+
+  it('removing a settings key the cloud never held tombstones nothing', () => {
+    remove(window.localStorage, 'nexow-toolbar-hidden') // not in the doc cache
+    expect(pendingWrites()).toBe(0)
+  })
+
   it('non-owned and ephemeral keys never replicate; nor does removing the blob', () => {
     set(window.localStorage, 'nexow-panels-width', '320') // window-scoped chrome
     set(window.localStorage, 'nexow-window-view', 'ws-1') // window-scoped

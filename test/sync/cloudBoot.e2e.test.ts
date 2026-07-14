@@ -86,6 +86,9 @@ const legacyObjects = new Map<string, string>()
 let legacyMeta: Record<string, unknown> | null = null
 let serverClock = 0
 let upsertCalls = 0
+/** Fault injection: when set, upsert statement number >= this fails (network drop
+ *  mid-migration). 1-based against upsertCalls. */
+let upsertFailFrom: number | null = null
 /** Every watermark the client filtered a delta pull with (gt on updated_at). */
 const deltaPullMarks: string[] = []
 
@@ -154,6 +157,9 @@ function userDocsTable() {
         return { error: { message: `upsert without the PK onConflict: ${String(opts?.onConflict)}` } }
       }
       upsertCalls += 1
+      if (upsertFailFrom != null && upsertCalls >= upsertFailFrom) {
+        return { error: { message: 'injected batch failure' } }
+      }
       // One statement = one now(): every row of the batch shares the timestamp,
       // like the server trigger. The clock is strictly monotonic per statement.
       const ts = nextServerTime()
@@ -369,6 +375,7 @@ beforeEach(() => {
   legacyMeta = null
   serverClock = 0
   upsertCalls = 0
+  upsertFailFrom = null
   deltaPullMarks.length = 0
   // Device side. (test/setup.ts already swapped in a fresh IDBFactory.)
   freshDevice()
@@ -524,8 +531,8 @@ describe('cloud-default end to end', () => {
     expect(tombstone.updated_at > bWatermark).toBe(true)
 
     // Device B again, restored to its pre-delete state: the feed's gap-recovery
-    // pull (updated_at > B's watermark) must deliver ONLY the tombstones and
-    // remove the record from B's working set.
+    // pull (updated_at newer than B's watermark, minus the 30s commit-skew window)
+    // must deliver the tombstones and remove the record from B's working set.
     freshDevice()
     cacheReplaceAll(rowsAtT1.map(rowFromRecord))
     expect(watermark()).toBe(bWatermark)
@@ -536,8 +543,9 @@ describe('cloud-default end to end', () => {
     await vi.waitFor(async () => {
       expect(await getWidgetRecord('w-lww')).toBeUndefined()
     })
-    // It was a DELTA pull from B's watermark, not a full re-hydration…
-    expect(deltaPullMarks).toContain(bWatermark)
+    // It was a DELTA pull cut at B's watermark minus the skew overlap (updated_at
+    // is transaction-START time — see WATERMARK_SKEW_MS), not a full re-hydration…
+    expect(deltaPullMarks).toContain(new Date(Date.parse(bWatermark) - 30_000).toISOString())
     // …the record is gone from the cache, and the watermark advanced past the delete.
     expect(cacheHas('widget', 'w-lww')).toBe(false)
     expect(watermark() > bWatermark).toBe(true)
@@ -568,8 +576,10 @@ describe('cloud-default end to end', () => {
 
     expect(await migrateLegacyIfNeeded()).toBe(true)
 
-    // The union: both widgets, both screens, one tree, one settings doc.
+    // The union: both widgets, both screens, one tree, one settings doc — plus the
+    // completion marker, written in the FINAL batch.
     expect(cloudCollections()).toEqual([
+      'meta/migrated',
       'screen/legacy-cloud-screen',
       'screen/legacy-local-screen',
       'settings/nexow-locale',
@@ -588,7 +598,9 @@ describe('cloud-default end to end', () => {
     expect(cloudDoc('widget', 'w-mig-cloud')!.deleted).toBe(false)
     expect(cloudDoc('widget', 'w-mig-local')!.deleted).toBe(false)
 
-    // Running it again is a no-op: the probe sees rows and never re-exports.
+    // Running it again is a no-op: the probe sees the completion marker and never
+    // re-exports (row COUNT alone must not gate the skip — see the partial-flush
+    // resume scenario below).
     const rowCount = userDocs.size
     const upsertsBefore = upsertCalls
     expect(await migrateLegacyIfNeeded()).toBe(false)
@@ -605,11 +617,78 @@ describe('cloud-default end to end', () => {
     expect(blob.workspaces[0]!.dashboards.map((d) => d.id)).toEqual(['legacy-local-screen'])
   })
 
+  it('a partially-flushed migration resumes on a later boot instead of stranding the remainder', async () => {
+    // Regression: the skip probe used to be "any rows exist". A migration whose
+    // flush died mid-way left the delivered batches in the cloud, so every later
+    // boot skipped migration forever — the un-flushed remainder lived only in the
+    // (tab-lifetime) outbox and vanished with the tab. The skip is now keyed on a
+    // completion MARKER written in the final batch.
+
+    // 60 widgets on the device → 60 widget docs + the marker = two 50-row batches.
+    const widgets = Array.from({ length: 60 }, (_, i) =>
+      widgetRecordFixture(`w-part-${String(i).padStart(2, '0')}`)
+    )
+    await importWidgetDb({ ...emptyDump(), widgets })
+
+    upsertFailFrom = 2 // batch 1 lands; batch 2 (carrying the marker) dies on the wire
+    await expect(migrateLegacyIfNeeded()).rejects.toThrow(/could not reach the cloud/)
+    expect(userDocs.size).toBe(50) // the partial batch really is in the cloud…
+    expect(cloudDoc('meta', 'migrated')).toBeUndefined() // …but nothing says "done"
+
+    // The tab closes (worst case: the re-queued outbox remainder is gone with it).
+    upsertFailFrom = null
+    freshDevice()
+    // The device's local-first stores are still intact — migration deleted nothing.
+
+    // Next boot: no marker → the union re-runs (idempotent upserts, device wins)
+    // and this time the marker rides the final batch.
+    expect(await migrateLegacyIfNeeded()).toBe(true)
+    expect(cloudDoc('meta', 'migrated')).toBeDefined()
+    expect([...userDocs.values()].filter((r) => r.collection === 'widget')).toHaveLength(60)
+    for (const w of widgets) expect(cloudDoc('widget', w.widgetId)!.deleted).toBe(false)
+
+    // And now it IS a no-op.
+    const upsertsBefore = upsertCalls
+    expect(await migrateLegacyIfNeeded()).toBe(false)
+    expect(upsertCalls).toBe(upsertsBefore)
+  })
+
+  it('cloud-mode device wipe clears the local IndexedDB and never tombstones the cloud', async () => {
+    // Regression pair: (1) in cloud mode the store seams dispatch to the cloud
+    // driver, so wipeLocalData used to leave the device's IndexedDB — a migrated
+    // legacy workspace, sealed connector credentials — fully intact after logout;
+    // (2) the owned-localStorage sweep used to run unsuppressed, tombstoning every
+    // settings doc into the outbox (deleting the account's prefs cloud-wide when a
+    // flush snuck through). The wipe now forces the LOCAL driver under mirror
+    // suppression: the device empties, the cloud is untouched.
+
+    // A migrated legacy device: local-first stores still hold data…
+    await importWidgetDb({ ...emptyDump(), widgets: [widgetRecordFixture('w-resident')] })
+    localStorage.setItem(WORKSPACES_KEY, treeJson('s-res', 'w-resident'))
+    localStorage.setItem('nexow-locale', 'es')
+    // …while the session runs cloud mode with cloud-side docs that must survive.
+    setStorageMode('cloud')
+    peerUpsert([{ collection: 'settings', doc_id: 'nexow-locale', data: { v: 'es' } }])
+    await hydrateFromCloud()
+    const rowsBefore = cloudCollections()
+    const upsertsBefore = upsertCalls
+
+    await wipeLocalData()
+
+    // The DEVICE is clean — verified through the LOCAL driver.
+    setStorageMode('local')
+    const dump = await exportWidgetDb()
+    expect(dump.widgets).toEqual([])
+    expect(localStorage.getItem(WORKSPACES_KEY)).toBeNull()
+    expect(localStorage.getItem('nexow-locale')).toBeNull()
+    // The CLOUD is untouched: nothing queued, nothing delivered, no tombstones.
+    expect(pendingWrites()).toBe(0)
+    expect(upsertCalls).toBe(upsertsBefore)
+    expect(cloudCollections()).toEqual(rowsBefore)
+    expect(cloudDoc('settings', 'nexow-locale')!.deleted).toBe(false)
+  })
+
   it('logout wipe: the device is cleared; nexow-accounts and nexow-keyring survive', async () => {
-    // wipeLocalData dispatches through the store seam, so the IndexedDB clear only
-    // runs in LOCAL mode — the privacy-mode sign-out path. (In cloud mode the same
-    // call routes importWidgetDb to the cloud driver and leaves the nexow-widgets
-    // database untouched — see the cloud-logout residue finding in the report.)
 
     // Populate the device: widget stores, layout, prefs, sync bookkeeping…
     await importWidgetDb({

@@ -236,6 +236,34 @@ describe('applyRemoteRows', () => {
     expect(cacheGet('screen', 'd9')).toBeDefined() // the doc itself still landed
   })
 
+  // The skew-overlap delta pull re-reads recent rows (including this tab's own
+  // flushed writes). A row structurally identical to the cached doc must only
+  // advance the watermark — re-pinging stores would churn reloads and re-arm the
+  // settings persist watchers whose echo the mirror then has to break.
+  it('a row identical to the cached doc advances the watermark without pinging', () => {
+    const rec = { widgetId: 'w-same', versions: [], activeVersionId: 'v1' }
+    applyRemoteRows([row('widget', 'w-same', rec, { updatedAt: iso(1) })])
+
+    const pings: (string | undefined)[] = []
+    const off = onStoreChange('widgets', (id) => pings.push(id))
+    const applied: string[][] = []
+    registerSettingsApplier((keys) => applied.push([...keys]))
+    applyRemoteRows([
+      // Same content, later timestamp — a skew-window re-read of our own write.
+      row('widget', 'w-same', { widgetId: 'w-same', versions: [], activeVersionId: 'v1' }, { updatedAt: iso(9) })
+    ])
+
+    expect(pings).toEqual([])
+    expect(watermark()).toBe(iso(9))
+
+    // A tombstone for a doc the cache doesn't hold is equally a no-op.
+    applyRemoteRows([row('widget', 'w-gone', null, { deleted: true, updatedAt: iso(11) })])
+    expect(pings).toEqual([])
+    expect(applied).toEqual([])
+    expect(watermark()).toBe(iso(11))
+    off()
+  })
+
   it('fans other collections out through registerCollectionApplier (connection)', () => {
     const applied: string[][] = []
     registerCollectionApplier('connection', (ids) => applied.push([...ids]))

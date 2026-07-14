@@ -11,16 +11,19 @@
 // The full flows (importBundle/wipeLocalData, replication teardown/rehydration)
 // need a browser and are exercised manually / by the verifier.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { DocCollection } from '~/sync/docTypes'
 import { docsToBundle, type DocSnapshot } from '~/sync/shred'
 import {
   BOTS_STASH_KEY,
+  handleRemoteStorageMode,
   mergeVaultSecretsIntoBundle,
   restoreStashedBots,
   stashAndDeleteBots
 } from '~/sync/privacyMode'
+import { cacheHas, cacheSet, __resetDocCache } from '~/sync/cache'
+import { setStorageMode, storageMode } from '~/sync/mode'
 
 // ---------------------------------------------------------------------------------
 // Harness
@@ -236,5 +239,50 @@ describe('bots stash round-trip', () => {
     expect(state.inserted).toEqual([])
     // A corrupt stash is consumed rather than wedging every future deactivation.
     expect(store.has(BOTS_STASH_KEY)).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// Remote storage-mode sentinel (privacy activation propagating to live devices)
+// ---------------------------------------------------------------------------------
+
+describe('handleRemoteStorageMode', () => {
+  afterEach(() => {
+    setStorageMode('local')
+    __resetDocCache()
+  })
+
+  // Regression: privacy activation wiped user_docs but told nobody — a second
+  // device still in cloud mode kept flushing its outbox, silently re-CREATING rows
+  // in the cloud the user had just emptied behind a typed confirmation. The wipe
+  // now leaves a {mode:'local'} meta sentinel; devices applying it must stop
+  // replicating immediately and reboot through the profile-driven local path.
+  it('tears down replication and reboots when the account went local elsewhere', () => {
+    setStorageMode('cloud')
+    cacheSet('meta', 'storage-mode', { mode: 'local' })
+    cacheSet('widget', 'w1', { widgetId: 'w1' }) // stale replication state
+
+    const reload = vi.fn()
+    expect(handleRemoteStorageMode(['storage-mode'], reload)).toBe(true)
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(storageMode()).toBe('local')
+    expect(cacheHas('widget', 'w1')).toBe(false) // teardown dropped the cache
+  })
+
+  it('ignores unrelated meta ids, cloud sentinels, and devices already local', () => {
+    const reload = vi.fn()
+
+    setStorageMode('cloud')
+    expect(handleRemoteStorageMode(['migrated'], reload)).toBe(false)
+
+    cacheSet('meta', 'storage-mode', { mode: 'cloud' })
+    expect(handleRemoteStorageMode(['storage-mode'], reload)).toBe(false)
+
+    setStorageMode('local')
+    cacheSet('meta', 'storage-mode', { mode: 'local' })
+    expect(handleRemoteStorageMode(['storage-mode'], reload)).toBe(false)
+
+    expect(reload).not.toHaveBeenCalled()
   })
 })

@@ -3,7 +3,7 @@
 // in through setSyncSession (the same seam the app uses). Flushes are driven
 // directly via flushOutbox() so the per-tier debounce timers stay out of the way;
 // __resetOutbox() clears them between cases.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ref, type Ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { setSyncSession } from '~/sync/session'
@@ -11,6 +11,8 @@ import {
   enqueueDoc,
   enqueueDocs,
   flushOutbox,
+  freezeOutbox,
+  unfreezeOutbox,
   pendingWrites,
   hasPendingWrite,
   outboxStatus,
@@ -221,5 +223,40 @@ describe('outbox', () => {
     expect(hasPendingWrite('widget', 'w1')).toBe(true)
     expect(hasPendingWrite('widget', 'other')).toBe(false)
     expect(hasPendingWrite('link', 'w1')).toBe(false)
+  })
+
+  // Regression: scheduleFlush used a pure trailing debounce, re-armed on EVERY
+  // enqueue — a widget persisting state every 1–2s (< the 3s tier) starved its
+  // whole collection forever: no flush, unbounded loss window, status stuck.
+  // The FIRST enqueue's deadline must stand.
+  it('a continuously-writing doc cannot starve its tier — the first enqueue sets the deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      enqueueDoc('state', 'w-tick', { n: 1 }) // 'state' tier: 3000ms deadline at t=3000
+      await vi.advanceTimersByTimeAsync(2000)
+      enqueueDoc('state', 'w-tick', { n: 2 }) // old behavior: re-armed to t=5000
+      await vi.advanceTimersByTimeAsync(1100) // t=3100 — just past the ORIGINAL deadline
+
+      expect(calls).toHaveLength(1) // it flushed (coalesced to the newest data)
+      expect(calls[0]!.rows).toEqual([expect.objectContaining({ doc_id: 'w-tick', data: { n: 2 } })])
+      expect(pendingWrites()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The account-switch barrier: after the session becomes the target's, a late
+  // persist debounce (widget state, thumbnail, appearance) would be stamped with
+  // the TARGET's uid while carrying the OUTGOING account's data — the one shape the
+  // cross-account flush guard cannot catch. Frozen, it enqueues nothing at all.
+  it('freezeOutbox drops enqueues entirely until unfreezeOutbox', () => {
+    freezeOutbox()
+    enqueueDoc('widget', 'w1', { owner: 'A-data-under-B-uid' })
+    expect(pendingWrites()).toBe(0)
+    expect(cacheHas('widget', 'w1')).toBe(false) // not even an optimistic cache write
+
+    unfreezeOutbox()
+    enqueueDoc('widget', 'w1', { rev: 2 })
+    expect(pendingWrites()).toBe(1)
   })
 })

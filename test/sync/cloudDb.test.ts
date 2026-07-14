@@ -17,7 +17,7 @@
 //  * importWidgetDb is REPLACE semantics — docs absent from the dump are tombstoned.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { DocCollection } from '~/sync/docTypes'
 import { setStorageMode } from '~/sync/mode'
@@ -440,5 +440,46 @@ describe('signed-out guard', () => {
     expect(version).toBeDefined() // the call itself still resolves
     expect(await getWidgetRecord('w-anon')).toBeUndefined() // …but nothing landed
     expect(pendingWrites()).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// Vue reactive inputs
+// ---------------------------------------------------------------------------------
+
+describe('reactive-proxy inputs (cloud dispatch)', () => {
+  // Regression: cloudDb's clone() was bare structuredClone, which throws
+  // DataCloneError on ANY Proxy — and callers hand this driver Vue REACTIVE objects
+  // (library entries live in useState, deployGroup passes reactive members,
+  // ctx.state is reactive). Deploying a widget from the library crashed in cloud
+  // mode while working in local mode. clone() must snapshot proxies instead.
+  it('createWidgetRecord accepts a reactive versions array (library deploy)', async () => {
+    const versions = reactive([
+      { id: 'v1', prompt: 'p', code: '// deployed', createdAt: 1 }
+    ]) as unknown as WidgetVersion[]
+
+    await expect(createWidgetRecord('w-deploy', versions, 'v1')).resolves.toBeUndefined()
+
+    const rec = await getWidgetRecord('w-deploy')
+    expect(rec?.versions).toHaveLength(1)
+    expect(rec?.versions[0]?.code).toBe('// deployed')
+    expect(rec?.activeVersionId).toBe(rec?.versions[0]?.id) // ids are remapped on deploy
+    expect(hasPendingWrite('widget', 'w-deploy')).toBe(true)
+  })
+
+  it('setWidgetState / setWidgetChat / saveToLibrary accept reactive payloads', async () => {
+    await setWidgetState('w-r', reactive({ ticker: 'EURUSD', depth: [1, 2, 3] }))
+    expect(await getWidgetState('w-r')).toEqual({ ticker: 'EURUSD', depth: [1, 2, 3] })
+
+    const chat = reactive([{ role: 'user', content: 'hi', time: 1 }]) as unknown as WidgetChatMessage[]
+    await setWidgetChat('w-r', chat)
+    expect((await getWidgetRecord('w-r'))?.chat).toEqual([{ role: 'user', content: 'hi', time: 1 }])
+
+    const entry = await saveToLibrary({
+      title: 'Saved',
+      versions: reactive([{ id: 'v1', prompt: 'p', code: 'c', createdAt: 1 }]) as unknown as WidgetVersion[],
+      activeVersionId: 'v1'
+    })
+    expect((await getLibrary()).map((e) => e.id)).toEqual([entry.id])
   })
 })
