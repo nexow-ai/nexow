@@ -692,6 +692,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 }
 
 .composer-toolbar {
+  z-index: 20;
   pointer-events: none;
   border-bottom-left-radius: 0.75rem;
   border-bottom-right-radius: 0.75rem;
