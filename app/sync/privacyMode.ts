@@ -29,6 +29,7 @@ import {
 } from '~/sync/replicator'
 import { bundleToDocs, docsToBundle } from '~/sync/shred'
 import type { DocWrite } from '~/sync/docTypes'
+import { META_MIGRATED_DOC_ID, META_STORAGE_MODE_DOC_ID } from '~/sync/docTypes'
 import {
   connectionSecretName,
   listVaultSecrets,
@@ -91,6 +92,11 @@ export interface DeactivatePrivacySummary {
   /** The stash could not be re-inserted; the stash key was kept for a retry. */
   botsRestoreFailed: boolean
 }
+
+/** Thrown when a move fails AFTER the point of no return for bots: their cloud rows
+ *  and broker credentials are already deleted (irreversibly, by design), so the UI
+ *  must not claim "nothing was lost". Everything else was reverted/untouched. */
+export class BotsAlreadyRemovedError extends Error {}
 
 // Single-flight: the two moves share one busy latch — a second call while either
 // is running is a programming error surfaced loudly, not queued.

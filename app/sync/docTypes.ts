@@ -23,6 +23,7 @@ export type DocCollection =
   | 'copilot' // Copilot conversations (attachments stripped — see sanitizers)
   | 'connection' // Connection metadata WITHOUT credentials (secrets live in user_secrets)
   | 'bots-stash' // bot specs snapshotted during privacy-mode activation only
+  | 'meta' // account-level sync bookkeeping (migration marker, storage-mode sentinel)
 
 /** One replicated row, as the client sees it. */
 export interface DocRow {
@@ -67,8 +68,14 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   state: 3000,
   thumbnail: 5000,
   usage: 3000,
-  'bots-stash': 500
+  'bots-stash': 500,
+  meta: 500
 }
+
+/** doc_ids in the `meta` collection. Never mirrored to localStorage, never part of
+ *  a bundle — pure account-level sync bookkeeping. */
+export const META_MIGRATED_DOC_ID = 'migrated'
+export const META_STORAGE_MODE_DOC_ID = 'storage-mode'
 
 /**
  * The durable settings keys replicated as `settings` docs (doc_id = the localStorage

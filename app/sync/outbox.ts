@@ -102,12 +102,28 @@ export function originId(): string {
   return `${_deviceId.slice(0, 8)}:${_tabId}`
 }
 
+// Account-switch barrier: between "the session became the target's" and "the target
+// is hydrated + rehydrated", NOTHING may enqueue. A persist debounce that survived
+// the settle (widget state, thumbnails, appearance) would otherwise carry the
+// OUTGOING account's data but be stamped with the TARGET's uid — sailing straight
+// past the cross-account flush guard and into the wrong account's rows.
+let _frozen = false
+
+export function freezeOutbox(): void {
+  _frozen = true
+}
+
+export function unfreezeOutbox(): void {
+  _frozen = false
+}
+
 /**
  * Queue a write (tombstone when data is null) and apply it to the cache now.
  * No-ops quietly when signed out — the caller-side mode gate should prevent that,
  * but a race during logout must not throw out of a fire-and-forget store write.
  */
 export function enqueueDoc(collection: DocCollection, docId: string, data: unknown | null): void {
+  if (_frozen) return
   const userId = uid()
   if (!userId) return
   if (data == null) cacheDelete(collection, docId)
@@ -124,9 +140,13 @@ export function enqueueDocs(writes: DocWrite[]): void {
 }
 
 function scheduleFlush(collection: DocCollection): void {
+  // The FIRST enqueue's deadline stands — never re-armed by later writes. A widget
+  // persisting state every 1–2s would otherwise reset a trailing 3s timer forever
+  // and its whole tier would never flush (unbounded latency, unbounded loss window
+  // on a crash). Coalescing still happens: everything queued inside the window
+  // rides the one flush.
+  if (_timers.has(collection)) return
   const delay = FLUSH_TIER_MS[collection] ?? 1000
-  const existing = _timers.get(collection)
-  if (existing) clearTimeout(existing)
   _timers.set(
     collection,
     setTimeout(() => {
@@ -243,4 +263,5 @@ export function __resetOutbox(): void {
   _tabId = null
   _deviceId = null
   _flushing = null
+  _frozen = false
 }

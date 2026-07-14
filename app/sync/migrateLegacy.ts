@@ -19,6 +19,7 @@
 // (the old snapshot stays as rollback insurance until a later retirement sweep).
 
 import type { DocWrite } from '~/sync/docTypes'
+import { META_MIGRATED_DOC_ID } from '~/sync/docTypes'
 import { bundleToDocs } from '~/sync/shred'
 import { enqueueDocs, flushOutbox } from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
@@ -62,10 +63,23 @@ function mergeDocs(base: DocWrite[], winner: DocWrite[]): DocWrite[] {
   return [...merged.values()]
 }
 
+/** The completion marker row: written as the FINAL row of a fully-delivered
+ *  migration (and re-written by privacy-mode deactivation, whose wipe deletes it). */
+function migratedMarker(): DocWrite {
+  return { collection: 'meta', docId: META_MIGRATED_DOC_ID, data: { at: Date.now() } }
+}
+
 /**
- * Seed user_docs from the legacy copies if the account has no cloud docs yet.
+ * Seed user_docs from the legacy copies if the account was never migrated.
  * Call while the storage mode is still 'local' (so exportBundle reads IndexedDB)
  * and BEFORE hydrateFromCloud. Returns true when a migration ran.
+ *
+ * The skip is keyed on an explicit COMPLETION MARKER doc, not on row count: a
+ * partially-flushed migration leaves rows behind, and a count>0 skip would strand
+ * the un-flushed remainder in a tab-lifetime outbox forever (half the account
+ * invisible, nothing ever retrying). The marker rides the final batch, so until a
+ * flush fully succeeds every boot re-runs the union — which is idempotent
+ * (upserts, device-wins per doc by construction).
  */
 export async function migrateLegacyIfNeeded(): Promise<boolean> {
   const client = syncClient()
@@ -77,6 +91,8 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
     .from('user_docs')
     .select('doc_id', { count: 'exact', head: true })
     .eq('user_id', uid)
+    .eq('collection', 'meta')
+    .eq('doc_id', META_MIGRATED_DOC_ID)
   // On a failed probe do NOT migrate — seeding on top of unknown state is how data
   // gets duplicated or clobbered. Hydration will surface the real error.
   if (error || (count ?? 0) > 0) return false
@@ -92,7 +108,14 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
     const { writes, connectionCredentials, byokSecrets } = bundleToDocs(bundle)
     sides.push({ writes, creds: connectionCredentials, byok: byokSecrets })
   }
-  if (!sides.length) return false
+  if (!sides.length) {
+    // Nothing legacy anywhere — mark completion so later boots skip the probe work
+    // (and a device that acquires stale IDB later can never re-union it over the
+    // account). Best-effort: a failed flush just re-probes next boot.
+    enqueueDocs([migratedMarker()])
+    await flushOutbox()
+    return false
+  }
 
   // Union both sides; the device's copy (second) wins per doc.
   const writes = sides.length === 2 ? mergeDocs(sides[0]!.writes, sides[1]!.writes) : sides[0]!.writes
@@ -104,7 +127,9 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
     for (const s of side.byok) if (s.name === 'anthropic') secrets.set('anthropic', s.value)
   }
 
-  enqueueDocs(writes)
+  // Marker LAST: batches flush in order, so it only reaches the cloud when every
+  // data row before it did.
+  enqueueDocs([...writes, migratedMarker()])
   const flushed = await flushOutbox()
   if (!flushed) throw new Error('legacy migration could not reach the cloud')
   await setVaultSecrets([...secrets.entries()].map(([name, value]) => ({ name, value })))

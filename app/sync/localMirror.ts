@@ -22,7 +22,7 @@
 import { isCloudMode } from '~/sync/mode'
 import { isSettingsDocKey, TREE_DOC_ID } from '~/sync/docTypes'
 import { enqueueDoc, enqueueDocs } from '~/sync/outbox'
-import { cacheEntries, cacheGet } from '~/sync/cache'
+import { cacheEntries, cacheGet, cacheHas } from '~/sync/cache'
 import { diffWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 
 export const WORKSPACES_KEY = 'nexow:workspaces:v1'
@@ -80,14 +80,23 @@ function replicateWorkspacesValue(raw: string): void {
 export function replicateLocalWrite(key: string, value: string): void {
   if (!isCloudMode() || mirrorSuppressed()) return
   if (key === WORKSPACES_KEY) replicateWorkspacesValue(value)
-  else if (isSettingsDocKey(key)) enqueueDoc('settings', key, { v: value })
+  else if (isSettingsDocKey(key)) {
+    // Value-equality guard — the echo breaker. A remote settings apply reloads the
+    // store, whose persist watcher re-writes the SAME string ~200ms later (outside
+    // any suppression window); enqueueing it would bump the cloud row, ping the
+    // other device, and ping-pong the doc between tabs forever.
+    if (cacheGet<{ v?: unknown }>('settings', key)?.v === value) return
+    enqueueDoc('settings', key, { v: value })
+  }
 }
 
 function replicateLocalRemove(key: string): void {
   if (!isCloudMode() || mirrorSuppressed()) return
   // Removing the workspaces blob locally only happens inside wipes (suppressed);
   // an unsuppressed remove must not nuke the cloud tree — ignore it.
-  if (isSettingsDocKey(key)) enqueueDoc('settings', key, null)
+  // Settings keys tombstone only when the cloud actually holds the doc (the
+  // same-value guard's remove analogue).
+  if (isSettingsDocKey(key) && cacheHas('settings', key)) enqueueDoc('settings', key, null)
 }
 
 /**

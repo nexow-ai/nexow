@@ -25,7 +25,7 @@
 // on the previous account forever).
 
 import { ref, type Ref } from 'vue'
-import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import type { DocCollection, DocRow } from '~/sync/docTypes'
 import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord } from '~/sync/docTypes'
@@ -33,6 +33,7 @@ import {
   cacheApplyRow,
   cacheEntries,
   cacheGet,
+  cacheHas,
   cacheReplaceAll,
   cacheClear,
   watermark,
@@ -49,6 +50,11 @@ const WORKSPACES_MIRROR_KEY = WORKSPACES_KEY
 const PAGE_SIZE = 500
 const EVENT_COALESCE_MS = 150
 const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
+/** updated_at is transaction-START time: a write that commits slowly can land BELOW
+ *  a watermark another (faster) write already advanced. Delta pulls therefore look
+ *  back this far behind the watermark; re-applies are idempotent (and no-op rows are
+ *  skipped in applyRemoteRows). */
+const WATERMARK_SKEW_MS = 30_000
 
 export type FeedStatus = 'off' | 'connecting' | 'live' | 'offline'
 
@@ -63,6 +69,7 @@ let _resubscribeTimer: ReturnType<typeof setTimeout> | null = null
 let _resubscribeAttempt = 0
 let _pullTimer: ReturnType<typeof setTimeout> | null = null
 let _pulling: Promise<void> | null = null
+let _pullAgain = false
 let _exitFlushBound = false
 
 /** Live feed status, for the header indicator (combined with outboxStatus()). */
@@ -158,6 +165,52 @@ function writeSettingsMirror(): void {
 // ---------------------------------------------------------------------------------
 
 /**
+ * Fetch every row with updated_at > `sinceExclusive` ('' = everything), tie-safely.
+ *
+ * Pagination is KEYSET on updated_at (never OFFSET): rows written in one batched
+ * upsert all share one trigger timestamp, so an equal-timestamp group straddling a
+ * page boundary — or a row whose updated_at is bumped between page fetches — would
+ * make an offset scan silently skip docs. When a page comes back full, the next page
+ * re-queries with gte(last updated_at): the whole tie group is re-read instead of
+ * skipped, and the per-key map keeps the newest copy of any row seen twice.
+ * (collection, doc_id) tiebreak ordering keeps pages deterministic.
+ *
+ * Returns null on a query failure OR when a single tie group fills a whole page
+ * (no cursor progress is possible; callers retry / surface the error).
+ */
+async function fetchRowsSince(
+  client: SupabaseClient,
+  uid: string,
+  sinceExclusive: string
+): Promise<DocRow[] | null> {
+  const byKey = new Map<string, DocRow>()
+  let cursor = sinceExclusive
+  let inclusive = false
+  for (;;) {
+    let query = client
+      .from('user_docs')
+      .select('collection, doc_id, data, deleted, origin, updated_at')
+      .eq('user_id', uid)
+      .order('updated_at', { ascending: true })
+      .order('collection', { ascending: true })
+      .order('doc_id', { ascending: true })
+      .limit(PAGE_SIZE)
+    if (cursor) query = inclusive ? query.gte('updated_at', cursor) : query.gt('updated_at', cursor)
+    const { data, error } = await query
+    if (error || !data) return null
+    for (const r of data) {
+      const row = rowFromRecord(r)
+      byKey.set(`${row.collection}\0${row.docId}`, row)
+    }
+    if (data.length < PAGE_SIZE) return [...byKey.values()]
+    const last = (data[data.length - 1] as { updated_at: string }).updated_at
+    if (inclusive && last === cursor) return null // a ≥PAGE_SIZE tie group — cannot advance
+    cursor = last
+    inclusive = true
+  }
+}
+
+/**
  * Full hydration: pull every doc of the account, clean-replace the cache, rewrite
  * the localStorage mirrors. Called on boot and on account switch, BEFORE the
  * workspace mounts / rehydrates. Throws on failure — the caller decides whether to
@@ -170,18 +223,8 @@ export async function hydrateFromCloud(): Promise<void> {
   if (!uid) throw new Error('no live session')
 
   _hydrated.value = false
-  const rows: DocRow[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await client
-      .from('user_docs')
-      .select('collection, doc_id, data, deleted, origin, updated_at')
-      .eq('user_id', uid)
-      .order('updated_at', { ascending: true })
-      .range(from, from + PAGE_SIZE - 1)
-    if (error) throw new Error(`cloud hydration failed: ${error.message}`)
-    for (const r of data ?? []) rows.push(rowFromRecord(r))
-    if (!data || data.length < PAGE_SIZE) break
-  }
+  const rows = await fetchRowsSince(client, uid, '')
+  if (!rows) throw new Error('cloud hydration failed')
   // Tombstones matter for the watermark but not the working set — cacheApplyRow
   // handles both.
   cacheReplaceAll(rows)
@@ -210,6 +253,16 @@ export function applyRemoteRows(rows: DocRow[]): void {
   let layoutTouched = false
   for (const row of rows) {
     if (hasPendingWrite(row.collection, row.docId)) {
+      advanceWatermark(row.updatedAt)
+      continue
+    }
+    // No-op rows only advance the watermark: the skew-overlap pull re-reads recent
+    // rows (including this tab's own flushed writes), and re-pinging stores with
+    // identical data would churn reloads — and re-arm settings persist watchers,
+    // whose echo the localMirror value-compare then has to break.
+    if (row.deleted ? !cacheHas(row.collection, row.docId)
+      : cacheHas(row.collection, row.docId)
+        && JSON.stringify(cacheGet(row.collection, row.docId)) === JSON.stringify(row.data)) {
       advanceWatermark(row.updatedAt)
       continue
     }
@@ -248,29 +301,43 @@ export function applyRemoteRows(rows: DocRow[]): void {
   }
 }
 
-/** Pull rows newer than the watermark and apply them. Single-flight; re-runs once
- *  more if requested while in flight (trailing edge). */
+/** The watermark minus the skew window, as the delta pull's strict-gt cursor. */
+function skewedSince(mark: string): string {
+  const t = Date.parse(mark)
+  if (Number.isNaN(t)) return ''
+  return new Date(t - WATERMARK_SKEW_MS).toISOString()
+}
+
+async function pullOnce(): Promise<void> {
+  const client = syncClient()
+  if (!client) return
+  const uid = await liveUid()
+  if (!uid || uid !== _channelUserId) return
+  const mark = watermark()
+  const rows = await fetchRowsSince(client, uid, mark ? skewedSince(mark) : '')
+  if (!rows) return
+  // ONE apply for the whole pull. Applying page-by-page let a tree doc land before
+  // the screen docs it references: the adopter then handed useDashboards a blob
+  // missing those screens, and its debounced persist DIFFED and UPSERTED the
+  // screen-less tree back to the cloud — permanently orphaning the screens on every
+  // device. Buffering the pull means the cache is complete before anything fans out.
+  applyRemoteRows(rows)
+}
+
+/** Pull rows newer than the watermark (minus skew) and apply them. Single-flight;
+ *  a request that arrives while a pull's query is already on the wire re-runs the
+ *  pull once it settles (trailing edge) — coalescing it into nothing would drop the
+ *  row the newest event announced. */
 async function deltaPull(): Promise<void> {
-  if (_pulling) return _pulling
+  if (_pulling) {
+    _pullAgain = true
+    return _pulling
+  }
   _pulling = (async () => {
-    const client = syncClient()
-    if (!client) return
-    const uid = await liveUid()
-    if (!uid || uid !== _channelUserId) return
-    for (;;) {
-      let query = client
-        .from('user_docs')
-        .select('collection, doc_id, data, deleted, origin, updated_at')
-        .eq('user_id', uid)
-        .order('updated_at', { ascending: true })
-        .limit(PAGE_SIZE)
-      const mark = watermark()
-      if (mark) query = query.gt('updated_at', mark)
-      const { data, error } = await query
-      if (error || !data) return
-      applyRemoteRows(data.map(rowFromRecord))
-      if (data.length < PAGE_SIZE) return
-    }
+    do {
+      _pullAgain = false
+      await pullOnce()
+    } while (_pullAgain)
   })().finally(() => {
     _pulling = null
   })
@@ -308,7 +375,7 @@ function subscribeChannel(userId: string): void {
   // under an identical topic while the old channel tears down collides (the
   // ++channelSeq idiom used across the app).
   const topic = `user-docs:${userId}:${++_channelSeq}`
-  _channel = client
+  const ch = client
     .channel(topic)
     .on(
       'postgres_changes',
@@ -325,21 +392,26 @@ function subscribeChannel(userId: string): void {
         schedulePull()
       }
     )
-    .subscribe((status) => {
-      if (_stopping) return
-      if (status === 'SUBSCRIBED') {
-        _resubscribeAttempt = 0
-        _feedStatus.value = 'live'
-        // Gap recovery: anything that changed while we were away (or between
-        // hydration and subscription) comes in through the watermark pull.
-        void deltaPull()
-        return
-      }
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-        _feedStatus.value = 'offline'
-        scheduleResubscribe()
-      }
-    })
+  _channel = ch
+  ch.subscribe((status) => {
+    // Generation guard: realtime-js delivers a final CLOSED to a channel's own
+    // callback when removeChannel unsubscribes it. Without this check, the CLOSED
+    // from the channel scheduleResubscribe just removed would re-trigger
+    // scheduleResubscribe — tearing the healthy replacement down every ~2s forever.
+    if (_stopping || _channel !== ch) return
+    if (status === 'SUBSCRIBED') {
+      _resubscribeAttempt = 0
+      _feedStatus.value = 'live'
+      // Gap recovery: anything that changed while we were away (or between
+      // hydration and subscription) comes in through the watermark pull.
+      void deltaPull()
+      return
+    }
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      _feedStatus.value = 'offline'
+      scheduleResubscribe()
+    }
+  })
 }
 
 function scheduleResubscribe(): void {
@@ -350,8 +422,11 @@ function scheduleResubscribe(): void {
     _resubscribeTimer = null
     if (_stopping || !_channelUserId) return
     const client = syncClient()
-    if (_channel && client) void client.removeChannel(_channel)
+    // Detach BEFORE removeChannel: the removed channel's callback receives a final
+    // CLOSED, and the generation guard only ignores it once _channel moved on.
+    const old = _channel
     _channel = null
+    if (old && client) void client.removeChannel(old)
     subscribeChannel(_channelUserId)
   }, delay)
 }
@@ -366,6 +441,7 @@ export function stopDocFeed(): void {
     clearTimeout(_pullTimer)
     _pullTimer = null
   }
+  _pullAgain = false
   const client = syncClient()
   if (_channel && client) void client.removeChannel(_channel)
   _channel = null

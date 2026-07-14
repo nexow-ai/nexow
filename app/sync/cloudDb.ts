@@ -40,7 +40,16 @@ import { cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
 
 function clone<T>(value: T): T {
-  return value == null ? value : structuredClone(value)
+  if (value == null) return value
+  try {
+    return structuredClone(value)
+  } catch {
+    // Callers hand us Vue REACTIVE objects (library entries via useState, group
+    // members, ctx.state) and structuredClone throws DataCloneError on any Proxy —
+    // which made deploying from the library a cloud-mode-only crash. These payloads
+    // are jsonb-bound and must survive a JSON round-trip anyway, so snapshot that way.
+    return JSON.parse(JSON.stringify(value)) as T
+  }
 }
 
 // ---------------------------------------------------------------------------------
