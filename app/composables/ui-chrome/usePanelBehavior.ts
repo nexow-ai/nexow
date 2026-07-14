@@ -45,6 +45,7 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   copilot: 380,
   account: 320,
   community: 320,
+  themes: 320,
   settings: 320
 }
 
@@ -63,6 +64,7 @@ export function usePanelBehavior() {
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
+  const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
 
   // id → its open ref (same ids as PANEL_ACTIONS).
@@ -74,6 +76,7 @@ export function usePanelBehavior() {
     copilot: copilotOpen,
     account: accountOpen,
     community: communityOpen,
+    themes: themesOpen,
     settings: settingsOpen
   }
 
