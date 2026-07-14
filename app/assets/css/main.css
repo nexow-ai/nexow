@@ -223,7 +223,8 @@ html.dark .shiki span,
  * side facing the canvas is left open, filled with the canvas colour so the tab
  * reads as part of the screen it selects. That only works if the tab reaches the
  * bar's edge, which is why the rail's list has no right padding and the header's
- * tab row stretches full-height. */
+ * tab row uses a shared `--nexow-chrome-inset` top gap (mirroring the rail's left
+ * inset) while tabs still land on the accent rule at the bottom. */
 
 .chrome-header {
   border-bottom-width: 0;
@@ -267,6 +268,8 @@ html.dark .shiki span,
 :root {
   /* Header height and workspace rail width — kept equal so the chrome corner reads square. */
   --nexow-chrome-bar-size: 1.75rem;
+  /* Shared inset: rail list left padding = header tab row top gap (items-end). */
+  --nexow-chrome-inset: 1px;
   --nexow-chrome-radius: calc(var(--ui-radius) * 2);
 }
 
@@ -341,7 +344,7 @@ html.dark .shiki span,
 .chrome-tab-screen {
   position: relative;
   display: flex;
-  height: 1.5rem;
+  height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
   align-items: center;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
   transition:
