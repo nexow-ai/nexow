@@ -67,6 +67,10 @@ export interface StreamOptions {
    *  platform mode from the stream's `widget` activity record; in private mode the
    *  caller's `executeTool` captures the code directly, so this stays unused there. */
   onWidgetCode?: (code: string) => void
+  /** Incremental write_widget tool input as the model streams the module source
+   *  (chat mode). Wired from the tool loop's inputJson events / `widget-delta`
+   *  activity records so the Code tab can render live. */
+  onWidgetCodeDelta?: (code: string) => void
   /** Token-usage deltas as they become known: per turn in the private tool loop,
    *  once per single-turn request, once (the run's total) per platform stream.
    *  Callers accumulate with addUsage(). */
@@ -126,6 +130,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onToolEnd: opts.onToolEnd,
         onSearchStart: opts.onSearchStart,
         onSearchResult: opts.onSearchResult,
+        onWidgetCodeDelta: opts.onWidgetCodeDelta,
         onUsage: opts.onUsage
       })
     }
@@ -207,6 +212,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error })
       else opts.onSearchStart?.({ toolUseId, query: ev.query })
     }
+    else if (ev.t === 'widget-delta') opts.onWidgetCodeDelta?.(ev.code)
     else if (ev.t === 'widget') opts.onWidgetCode?.(ev.code)
   }
   // Drop everything up to and including the last turn-reset marker, so a server-run

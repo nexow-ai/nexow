@@ -105,6 +105,8 @@ interface ContentBlock {
 interface MessageStreamLike {
   on(event: 'text', cb: (delta: string) => void): unknown
   on(event: 'thinking', cb: (delta: string, snapshot: string) => void): unknown
+  /** Partial tool input JSON as it streams (write_widget's `code` field). */
+  on(event: 'inputJson', cb: (partialJson: string, jsonSnapshot: unknown) => void): unknown
   finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown; stop_reason?: string | null }>
 }
 interface MessageParam {
@@ -155,6 +157,9 @@ export interface WidgetToolLoopOptions {
   onSearchStart?: (info: { toolUseId: string; query?: string }) => void
   /** A web_search returned (or errored) — results for the recorded action list. */
   onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
+  /** Incremental write_widget tool input as the model streams the module source
+   *  (chat mode). Fires with the best-effort partial `code` string so far. */
+  onWidgetCodeDelta?: (code: string) => void
   /** Fired when a new assistant turn begins (after the first), so the consumer can
    *  reset its display — the final, code-bearing turn replaces the previous one. */
   onTurnBoundary?: () => void
@@ -264,6 +269,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     let turnText = ''
     let sawText = false
     let sawThinking = false
+    let sawWidgetCode = false
     stream.on('thinking', (delta) => {
       if (!sawThinking) { sawThinking = true; opts.onPhase?.('thinking') }
       opts.onThinking?.(delta)
@@ -272,6 +278,14 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       if (!sawText) { sawText = true; opts.onPhase?.('writing') }
       turnText += delta
       opts.onDelta(delta)
+    })
+    stream.on('inputJson', (_partial, snapshot) => {
+      const code = typeof (snapshot as { code?: unknown } | null)?.code === 'string'
+        ? (snapshot as { code: string }).code
+        : ''
+      if (!code) return
+      if (!sawWidgetCode) { sawWidgetCode = true; opts.onPhase?.('writing') }
+      opts.onWidgetCodeDelta?.(code)
     })
     const msg = await stream.finalMessage()
     const turnUsage = usageFromMessage(msg)

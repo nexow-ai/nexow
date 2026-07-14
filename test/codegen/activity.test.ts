@@ -116,6 +116,20 @@ describe('activity record round-trip', () => {
     expect(r.events).toEqual([{ t: 'widget', code }])
     expect(r.code).toBe('') // the widget rides in the record, never in the code channel
   })
+
+  it('round-trips incremental widget-delta records without leaking into code text', () => {
+    const code = 'export async function render(ctx){}\n'
+    const wire = encodeActivity({ t: 'widget-delta', code: 'export ' })
+      + encodeActivity({ t: 'widget-delta', code })
+      + 'confirmation text'
+    const { events, text, rest } = drainActivity(wire)
+    expect(events).toEqual([
+      { t: 'widget-delta', code: 'export ' },
+      { t: 'widget-delta', code }
+    ])
+    expect(text).toBe('confirmation text')
+    expect(rest).toBe('')
+  })
 })
 
 describe('venueFromDocPath', () => {

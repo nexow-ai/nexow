@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { type WidgetLogEntry } from '~/widgets/db'
@@ -47,7 +48,8 @@ const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 // shared editor state; `versions` here backs the Code tab (save / update / draft)
 // and the tab-visibility gate.
 const versions = useWidgetVersions(() => props.widgetId)
-const { activeVersion } = versions
+const { activeVersion, generating, streamedCode } = versions
+const { phase } = useWidgetGeneration(props.widgetId)
 const view = useWidgetView()
 const { kbdsFor } = useShortcutConfig()
 
@@ -112,6 +114,11 @@ watch(
     if (id && id !== prev) codeDraft.value = await versions.refresh()
   }
 )
+
+// Jump to the Code tab once write_widget starts streaming so the live preview is visible.
+watch(phase, (current) => {
+  if (current === 'writing' && generating.value) tab.value = 'code'
+})
 
 async function refresh() {
   codeDraft.value = await versions.refresh()
@@ -186,6 +193,8 @@ async function onUpdateCurrent() {
         v-model="codeDraft"
         :active-version="activeVersion"
         :is-modified="isModified"
+        :generating="generating"
+        :streamed-code="streamedCode"
         @save="onSaveCode"
         @update-current="onUpdateCurrent"
       />

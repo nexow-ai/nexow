@@ -36,6 +36,10 @@ export type ActivityEvent =
   // record carries the results (or an error). Emitted by the platform proxy so the
   // browser records the same web searches BYOK mode observes from the SDK directly.
   | { t: 'search'; query?: string; results?: { title: string; url: string }[]; error?: string; done?: boolean }
+  // Incremental write_widget tool input as it streams in (chat mode). The partial
+  // module source rides in the record body; JSON.stringify escapes its newlines/
+  // braces so it can never be mistaken for surrounding text or another marker.
+  | { t: 'widget-delta'; code: string }
   // The chat's write_widget tool produced a complete module. The full source rides
   // in the record body; JSON.stringify escapes its newlines/braces so it can never
   // be mistaken for the surrounding code text or another marker.

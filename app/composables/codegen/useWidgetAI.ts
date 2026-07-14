@@ -240,6 +240,7 @@ export function useWidgetAI(widgetId: string) {
   }): Promise<{ text: string; code: string | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[] }> {
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
+    streamedCode.value = ''
     error.value = null
     // Fresh activity feed for this turn (stale thinking/doc/search chips must not linger).
     phase.value = 'thinking'
@@ -267,7 +268,11 @@ export function useWidgetAI(widgetId: string) {
     const executeTool = async (name: string, toolInput: Record<string, unknown>): Promise<string> => {
       if (name === 'write_widget') {
         const code = String((toolInput as { code?: unknown })?.code ?? '')
-        if (code.trim()) { capturedCode = code; recordWrite() }
+        if (code.trim()) {
+          capturedCode = code
+          streamedCode.value = code
+          recordWrite()
+        }
         phase.value = 'writing'
         return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
       }
@@ -305,6 +310,7 @@ export function useWidgetAI(widgetId: string) {
             actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
           } else if (name === 'write_widget') {
             phase.value = 'writing'
+            streamedCode.value = ''
           }
         },
         onToolEnd: ({ name }) => {
@@ -331,7 +337,20 @@ export function useWidgetAI(widgetId: string) {
           finishAction('web-search', { results: searchError ? [] : results })
         },
         // Platform mode: the server ran write_widget and streamed the code back.
-        onWidgetCode: (code) => { if (code.trim()) { capturedCode = code; recordWrite(); phase.value = 'writing' } },
+        onWidgetCode: (code) => {
+          if (code.trim()) {
+            capturedCode = code
+            streamedCode.value = code
+            recordWrite()
+            phase.value = 'writing'
+          }
+        },
+        onWidgetCodeDelta: (code) => {
+          if (code) {
+            streamedCode.value = code
+            phase.value = 'writing'
+          }
+        },
         onUsage: trackUsage
       })
       phase.value = 'done'

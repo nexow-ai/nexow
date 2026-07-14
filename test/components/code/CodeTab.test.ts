@@ -13,6 +13,14 @@ vi.mock('~/components/code/CodeEditor.vue', () => ({
   }
 }))
 
+vi.mock('~/components/code/CodeBlock.vue', () => ({
+  default: {
+    name: 'CodeBlock',
+    props: ['code'],
+    template: '<div data-testid="code-block">{{ code }}</div>'
+  }
+}))
+
 mockComponent('UButton', {
   props: ['label'],
   emits: ['click'],
@@ -94,5 +102,20 @@ describe('CodeTab', () => {
     })
     const buttons = wrapper.findAll('button')
     expect(buttons.some((b) => b.text().includes('Save as new version'))).toBe(false)
+  })
+
+  it('shows a live code preview while generating', async () => {
+    const wrapper = await mountSuspended(CodeTab, {
+      props: {
+        modelValue: '',
+        activeVersion: null,
+        isModified: false,
+        generating: true,
+        streamedCode: 'export async function render(ctx){}'
+      },
+    })
+    expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('export async function render(ctx){}')
   })
 })

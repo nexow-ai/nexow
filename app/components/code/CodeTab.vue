@@ -7,11 +7,18 @@ import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 // `modelValue` is the live editor draft (two-way bound back to the host); the
 // host still owns the draft + the version actions and just wires `save`/
 // `updateCurrent` to its composable.
-const props = defineProps<{
-  modelValue: string
-  activeVersion: WidgetVersion | null
-  isModified: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    activeVersion: WidgetVersion | null
+    isModified: boolean
+    /** True while codegen is streaming — show a live preview instead of the editor. */
+    generating?: boolean
+    /** Incremental module source as write_widget streams in. */
+    streamedCode?: string
+  }>(),
+  { generating: false, streamedCode: '' }
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
@@ -28,12 +35,17 @@ const starterDoc = computed(() =>
 
 <template>
   <div class="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+    <!-- Live stream while codegen is in flight (write_widget tool input). -->
+    <div v-if="generating" class="min-h-0 flex-1 overflow-auto">
+      <CodeBlock :code="streamedCode || $t('widget.generatingComment')" />
+    </div>
     <CodeEditor
+      v-else
       :model-value="modelValue"
       :initial-doc="starterDoc"
       @update:model-value="emit('update:modelValue', $event)"
     />
-    <div v-if="isModified" class="flex shrink-0 items-center gap-2">
+    <div v-if="!generating && isModified" class="flex shrink-0 items-center gap-2">
       <UButton
         size="xs"
         color="neutral"
