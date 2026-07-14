@@ -44,7 +44,9 @@
       "clean": "Clean dashboard",
       "colorMode": "Color mode",
       "workspaceSidebar": "Workspace sidebar",
-      "empty": "Toolbar — right-click to show actions"
+      "empty": "Toolbar — right-click to show actions",
+      "dockLeft": "Dock left",
+      "dockRight": "Dock right"
     },
     "credits": {
       "title": "AI credits",
@@ -54,6 +56,26 @@
     },
     "sync": {
       "title": "Cloud sync",
+      "state": {
+        "live": "Live",
+        "liveTip": "Cloud sync: live",
+        "liveBody": "Changes on this device sync to your account in real time.",
+        "syncing": "Syncing…",
+        "syncingBody": "Delivering your latest changes…",
+        "offline": "Offline",
+        "offlineTip": "Cloud sync: offline — click for details",
+        "offlineBody": "Changes are kept on this device and will sync once the connection returns.",
+        "off": "Not connected",
+        "offTip": "Cloud sync: not connected",
+        "offBody": "Cloud sync has not started yet."
+      },
+      "retry": "Retry now",
+      "local": {
+        "title": "Local-only",
+        "badge": "Local-only",
+        "tip": "Privacy mode: your data stays on this device",
+        "body": "Privacy mode is on — your data lives only on this device and never syncs to the cloud."
+      },
       "save": "Save to cloud",
       "pull": "Pull updates",
       "review": "Review changes",

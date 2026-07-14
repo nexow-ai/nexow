@@ -13,6 +13,7 @@ export const LOCALE_NAMESPACES = [
   'connections',
   'account',
   'community',
+  'themes',
   'release'
 ] as const
 

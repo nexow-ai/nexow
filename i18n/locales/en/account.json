@@ -470,16 +470,25 @@
       },
       "signOutConfirm": {
         "title": "Sign out",
-        "description": "Keep your widgets and settings on this device, or remove them if this isn't your device.",
-        "keepTitle": "Keep my data on this device",
-        "keepHint": "Sign out but keep your widgets, layouts and settings here. Recommended on your own device.",
-        "clearTitle": "Remove my data from this device",
-        "clearHint": "Sign out and erase all Nexow data from this browser — use on a shared or public computer. Anything you synced stays safe in the cloud.",
+        "description": "Privacy mode keeps your work on this device only. Choose what happens to it before signing out.",
+        "cloudDescription": "Your work stays safe in your account's cloud.",
+        "cloudHint": "Signing out cleans this device — local copies of your workspace are removed. When you come back, sign in with your password and everything loads from the cloud.",
+        "cloudConfirm": "Sign out",
+        "keepTitle": "Sign out",
+        "keepHint": "Your workspace is saved under your account on this device first, then cleared. Sign back in here to pick up where you left off.",
+        "clearTitle": "Sign out and erase from this device",
+        "clearHint": "Nothing is kept — your workspace is permanently erased from this browser. For shared or public computers.",
+        "eraseConfirmTitle": "Erase everything from this device?",
+        "eraseConfirmHint": "In privacy mode this device holds the only copy of your workspace. This cannot be undone.",
+        "eraseConfirm": "Erase and sign out",
+        "back": "Back",
+        "bankFailed": "Could not save a copy of your workspace, so you were not signed out.",
         "cancel": "Cancel"
       },
       "recovery": {
         "title": "Restore previous data",
         "intro": "Anything that replaced this device's data left a copy behind. Restore one if it was a mistake.",
+        "stashFailed": "Could not save a copy of the current data, so nothing was restored. Free up some storage and try again.",
         "reason": {
           "pull": "Replaced by the cloud copy",
           "merge": "Replaced by a merge",
@@ -500,6 +509,74 @@
         "tornTitle": "A restore was interrupted",
         "tornBody": "This device may hold half-replaced data. Restoring a copy below will put it back into a known-good state."
       }
+    },
+    "privacy": {
+      "title": "Privacy",
+      "modeCloud": "Cloud storage",
+      "modeLocal": "This device only",
+      "statusCloud": "Your data lives in Nexow's cloud and follows your account to every device, live.",
+      "statusLocal": "Your data lives only in this browser. Nothing of yours is stored in Nexow's cloud.",
+      "switchLabel": "Privacy mode",
+      "switchHint": "Move everything out of the cloud and keep it on this device only.",
+      "trade": {
+        "cloudTitle": "Cloud (default)",
+        "cloudBody": "Everything syncs in realtime across your devices. Connector keys are encrypted in Nexow's vault and decrypted only for you.",
+        "localTitle": "Privacy mode",
+        "localBody": "Everything stays in this browser. No multi-device sync, cloud bots are paused, and their stored broker credentials are deleted."
+      },
+      "activate": {
+        "title": "Move your data out of the cloud?",
+        "body": "Everything — workspaces, widgets, connections and keys — is copied to this device, then deleted from Nexow's cloud. Your other devices lose access. Cloud bots are paused and their broker credentials are permanently deleted.",
+        "confirmWord": "PRIVATE",
+        "typeToConfirm": "Type {word} to confirm.",
+        "confirm": "Move to this device",
+        "cancel": "Cancel"
+      },
+      "deactivate": {
+        "title": "Move your data back to the cloud?",
+        "body": "Everything on this device is uploaded to your account, your keys move into the encrypted vault, and the local copy is removed. Stashed bots come back paused — re-enter their broker credentials to enable them.",
+        "confirm": "Move to the cloud",
+        "cancel": "Cancel"
+      },
+      "progress": "Moving your data — keep this tab open…",
+      "steps": {
+        "flush": "Delivering your latest changes",
+        "secrets": "Fetching your encrypted keys",
+        "snapshot": "Saving a recovery snapshot",
+        "import": "Copying everything to this device",
+        "verify": "Verifying the device copy",
+        "bots": "Pausing and stashing your bots",
+        "profile": "Updating your account",
+        "wipe-cloud": "Deleting the cloud copy",
+        "export": "Snapshotting this device",
+        "upload": "Uploading to your account",
+        "vault": "Sealing your keys in the vault",
+        "restore-bots": "Re-creating your bots",
+        "wipe-local": "Removing the local copy",
+        "hydrate": "Going live from the cloud"
+      },
+      "done": {
+        "activated": "Privacy mode is on — your data now lives only on this device.",
+        "deactivated": "Cloud storage is on — your data now follows your account.",
+        "undecryptable": "These stored credentials could not be decrypted and need re-entry: {names}",
+        "botsStashed": "{n} bot was paused and stashed on this device. | {n} bots were paused and stashed on this device.",
+        "botsCreds": "Broker credentials cannot be recovered — re-enter them if you return to the cloud.",
+        "botsRestored": "{n} bot was re-created, paused — re-enter its broker credentials to enable it. | {n} bots were re-created, paused — re-enter their broker credentials to enable them.",
+        "botsRestoreFailed": "Your stashed bots could not be re-created. The stash was kept on this device — try again later.",
+        "cloudWipeFailed": "Your data is on this device, but the cloud copy could not be deleted: {message}",
+        "retryWipe": "Retry"
+      },
+      "error": "The move failed: {message}",
+      "errorNothingLost": "Nothing was lost — your data is where it was before."
+    },
+    "wall": {
+      "title": "Welcome to Nexow",
+      "subtitle": "Sign in to open your dashboards — your workspaces, widgets and bots follow your account to every device, live."
+    },
+    "boot": {
+      "errorTitle": "Could not load your workspace",
+      "errorSubtitle": "Nexow could not reach the cloud to load your account. Check your connection and try again.",
+      "retry": "Try again"
     }
   }
 }

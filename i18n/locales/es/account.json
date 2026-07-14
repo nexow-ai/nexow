@@ -470,16 +470,25 @@
       },
       "signOutConfirm": {
         "title": "Cerrar sesión",
-        "description": "Conserva tus widgets y ajustes en este dispositivo, o elimínalos si no es tu dispositivo.",
-        "keepTitle": "Conservar mis datos en este dispositivo",
-        "keepHint": "Cierra sesión pero mantén aquí tus widgets, diseños y ajustes. Recomendado en tu propio dispositivo.",
-        "clearTitle": "Eliminar mis datos de este dispositivo",
-        "clearHint": "Cierra sesión y borra todos los datos de Nexow de este navegador — úsalo en un equipo compartido o público. Todo lo que hayas sincronizado permanece a salvo en la nube.",
+        "description": "El modo privado guarda tu trabajo solo en este dispositivo. Elige qué pasa con él antes de cerrar sesión.",
+        "cloudDescription": "Tu trabajo queda a salvo en la nube de tu cuenta.",
+        "cloudHint": "Al cerrar sesión se limpia este dispositivo: las copias locales de tu espacio de trabajo se eliminan. Cuando vuelvas, inicia sesión con tu contraseña y todo se carga desde la nube.",
+        "cloudConfirm": "Cerrar sesión",
+        "keepTitle": "Cerrar sesión",
+        "keepHint": "Primero tu espacio de trabajo se guarda bajo tu cuenta en este dispositivo y luego se limpia. Vuelve a iniciar sesión aquí para retomarlo donde lo dejaste.",
+        "clearTitle": "Cerrar sesión y borrar de este dispositivo",
+        "clearHint": "No se conserva nada: tu espacio de trabajo se borra permanentemente de este navegador. Para equipos compartidos o públicos.",
+        "eraseConfirmTitle": "¿Borrar todo de este dispositivo?",
+        "eraseConfirmHint": "En modo privado este dispositivo tiene la única copia de tu espacio de trabajo. Esto no se puede deshacer.",
+        "eraseConfirm": "Borrar y cerrar sesión",
+        "back": "Atrás",
+        "bankFailed": "No se pudo guardar una copia de tu espacio de trabajo, así que no se cerró la sesión.",
         "cancel": "Cancelar"
       },
       "recovery": {
         "title": "Restaurar datos anteriores",
         "intro": "Todo lo que reemplazó los datos de este dispositivo dejó una copia. Restaura una si fue un error.",
+        "stashFailed": "No se pudo guardar una copia de los datos actuales, así que no se restauró nada. Libera algo de espacio y vuelve a intentarlo.",
         "reason": {
           "pull": "Reemplazado por la copia de la nube",
           "merge": "Reemplazado por una fusión",
@@ -500,6 +509,74 @@
         "tornTitle": "Se interrumpió una restauración",
         "tornBody": "Este dispositivo puede tener datos reemplazados a medias. Restaurar una copia lo devolverá a un estado correcto."
       }
+    },
+    "privacy": {
+      "title": "Privacidad",
+      "modeCloud": "Almacenamiento en la nube",
+      "modeLocal": "Solo este dispositivo",
+      "statusCloud": "Tus datos viven en la nube de Nexow y siguen a tu cuenta en todos tus dispositivos, en vivo.",
+      "statusLocal": "Tus datos viven solo en este navegador. Nada tuyo se guarda en la nube de Nexow.",
+      "switchLabel": "Modo privado",
+      "switchHint": "Saca todo de la nube y guárdalo únicamente en este dispositivo.",
+      "trade": {
+        "cloudTitle": "Nube (predeterminado)",
+        "cloudBody": "Todo se sincroniza en tiempo real entre tus dispositivos. Las claves de conectores se cifran en el almacén de Nexow y solo se descifran para ti.",
+        "localTitle": "Modo privado",
+        "localBody": "Todo se queda en este navegador. Sin sincronización entre dispositivos, los bots en la nube se pausan y sus credenciales de bróker guardadas se eliminan."
+      },
+      "activate": {
+        "title": "¿Sacar tus datos de la nube?",
+        "body": "Todo — espacios, widgets, conexiones y claves — se copia a este dispositivo y después se elimina de la nube de Nexow. Tus otros dispositivos pierden acceso. Los bots en la nube se pausan y sus credenciales de bróker se eliminan de forma permanente.",
+        "confirmWord": "PRIVADO",
+        "typeToConfirm": "Escribe {word} para confirmar.",
+        "confirm": "Mover a este dispositivo",
+        "cancel": "Cancelar"
+      },
+      "deactivate": {
+        "title": "¿Devolver tus datos a la nube?",
+        "body": "Todo lo de este dispositivo se sube a tu cuenta, tus claves pasan al almacén cifrado y la copia local se elimina. Los bots guardados vuelven en pausa: vuelve a introducir sus credenciales de bróker para activarlos.",
+        "confirm": "Mover a la nube",
+        "cancel": "Cancelar"
+      },
+      "progress": "Moviendo tus datos — mantén esta pestaña abierta…",
+      "steps": {
+        "flush": "Entregando tus últimos cambios",
+        "secrets": "Recuperando tus claves cifradas",
+        "snapshot": "Guardando una copia de recuperación",
+        "import": "Copiando todo a este dispositivo",
+        "verify": "Verificando la copia del dispositivo",
+        "bots": "Pausando y guardando tus bots",
+        "profile": "Actualizando tu cuenta",
+        "wipe-cloud": "Eliminando la copia en la nube",
+        "export": "Capturando este dispositivo",
+        "upload": "Subiendo a tu cuenta",
+        "vault": "Cifrando tus claves en el almacén",
+        "restore-bots": "Recreando tus bots",
+        "wipe-local": "Eliminando la copia local",
+        "hydrate": "Activando la nube en vivo"
+      },
+      "done": {
+        "activated": "El modo privado está activo — tus datos ahora viven solo en este dispositivo.",
+        "deactivated": "El almacenamiento en la nube está activo — tus datos ahora siguen a tu cuenta.",
+        "undecryptable": "Estas credenciales guardadas no se pudieron descifrar y deben introducirse de nuevo: {names}",
+        "botsStashed": "{n} bot se pausó y se guardó en este dispositivo. | {n} bots se pausaron y se guardaron en este dispositivo.",
+        "botsCreds": "Las credenciales de bróker no se pueden recuperar — vuelve a introducirlas si regresas a la nube.",
+        "botsRestored": "{n} bot se recreó en pausa — vuelve a introducir sus credenciales de bróker para activarlo. | {n} bots se recrearon en pausa — vuelve a introducir sus credenciales de bróker para activarlos.",
+        "botsRestoreFailed": "No se pudieron recrear tus bots guardados. La copia se conservó en este dispositivo — inténtalo más tarde.",
+        "cloudWipeFailed": "Tus datos están en este dispositivo, pero la copia en la nube no se pudo eliminar: {message}",
+        "retryWipe": "Reintentar"
+      },
+      "error": "El traslado falló: {message}",
+      "errorNothingLost": "No se perdió nada — tus datos siguen donde estaban."
+    },
+    "wall": {
+      "title": "Bienvenido a Nexow",
+      "subtitle": "Inicia sesión para abrir tus paneles: tus espacios, widgets y bots siguen a tu cuenta en todos tus dispositivos, en vivo."
+    },
+    "boot": {
+      "errorTitle": "No se pudo cargar tu espacio",
+      "errorSubtitle": "Nexow no pudo conectarse a la nube para cargar tu cuenta. Revisa tu conexión e inténtalo de nuevo.",
+      "retry": "Reintentar"
     }
   }
 }
