@@ -80,6 +80,8 @@ async function uninstall(id: string) {
   if (!auth.userId.value) return openAuth('email')
   await store.uninstallSharedTheme(id)
 }
+
+watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
 </script>
 
 <template>
@@ -113,15 +115,7 @@ async function uninstall(id: string) {
         />
       </header>
 
-      <!-- Tabs: My Themes / Discover -->
-      <div class="chrome-panel-subheader px-2">
-        <UiSegmentedControl
-          variant="tabs"
-          :model-value="tab"
-          :items="tabItems"
-          @update:model-value="(v) => { tab = v as ThemesTab; if (v === 'discover') loadDiscover() }"
-        />
-      </div>
+      <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- My Themes: library + metadata + the full appearance editor -->
       <div v-if="tab === 'my'" class="min-h-0 flex-1 overflow-y-auto">

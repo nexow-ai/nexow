@@ -346,13 +346,11 @@ function fmtPayload(payload: Record<string, unknown>): string {
           <BotsFleetMonitor :active="botsOpen" @create="startFirstBot" />
         </div>
 
-        <!-- Sub-view toggle -->
-        <div class="chrome-panel-subheader px-3">
-          <div class="flex w-full items-center gap-2">
-            <UiSegmentedControl variant="tabs" fill :model-value="view" :items="viewItems" class="flex-1" @update:model-value="view = $event as typeof view" />
+        <UiPanelTabs v-model="view" :items="viewItems">
+          <template #trailing>
             <UBadge v-if="inbox.unread.value > 0" :label="String(inbox.unread.value)" color="primary" variant="solid" size="sm" />
-          </div>
-        </div>
+          </template>
+        </UiPanelTabs>
 
         <div class="min-h-0 flex-1 overflow-y-auto p-2">
           <div class="flex flex-col gap-3">

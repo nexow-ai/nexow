@@ -160,9 +160,7 @@ watch(
       </header>
 
       <!-- Tabs -->
-      <div class="chrome-panel-subheader px-2">
-        <UiSegmentedControl variant="tabs" fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
-      </div>
+      <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- Active tab body. Each tab manages its own scrolling. -->
       <div class="min-h-0 flex-1 overflow-hidden">

@@ -252,9 +252,10 @@ html.dark .shiki span,
 /* Tab / segmented-control row below the panel title bar — matches header height. */
 .chrome-panel-subheader {
   display: flex;
-  height: 1.75rem;
+  height: var(--nexow-chrome-bar-size);
   flex-shrink: 0;
   align-items: center;
+  padding-inline: 0.75rem;
   border-bottom-width: 1px;
   border-bottom-color: var(--ui-border);
 }

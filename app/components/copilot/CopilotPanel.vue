@@ -66,16 +66,7 @@ const tabItems = computed(() => [
         </div>
       </header>
 
-      <!-- Tabs -->
-      <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl
-          variant="tabs"
-          fill
-          :model-value="copilotTab"
-          :items="tabItems"
-          @update:model-value="copilotTab = $event as typeof copilotTab"
-        />
-      </div>
+      <UiPanelTabs v-model="copilotTab" :items="tabItems" />
 
       <div class="min-h-0 flex-1 overflow-hidden">
         <Transition name="copilot-tab" mode="out-in">

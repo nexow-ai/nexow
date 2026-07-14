@@ -199,7 +199,7 @@ const demoAgent = (() => {
       <!-- Agent view. -->
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
-        <div class="chrome-panel-subheader gap-1.5 px-2">
+        <UiPanelSubheader class="gap-1.5">
           <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <button
               v-for="a in agents"
@@ -224,12 +224,9 @@ const demoAgent = (() => {
             :loading="creating"
             @click="createAgent"
           />
-        </div>
+        </UiPanelSubheader>
 
-        <!-- Build ↔ Test -->
-        <div class="chrome-panel-subheader px-2">
-          <UiSegmentedControl variant="tabs" :model-value="tab" :items="tabItems" @update:model-value="tab = $event as AgentTab" />
-        </div>
+        <UiPanelTabs v-model="tab" :items="tabItems" />
 
         <!-- Build: configure identity + harness. -->
         <div v-if="tab === 'build'" class="min-h-0 flex-1 overflow-y-auto">

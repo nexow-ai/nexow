@@ -34,7 +34,7 @@ const props = withDefaults(
      * 'tabs' — the selected item becomes a tab: it stands on the rule at the bottom
      * of its container, rounds its top corners and breaks that rule underneath
      * itself, so it reads as attached to the body below. Only makes sense inside a
-     * container that *has* such a rule — .chrome-panel-subheader is the one.
+     * container that *has* such a rule — .chrome-panel-subheader / UiPanelTabs.
      */
     variant?: 'segmented' | 'tabs'
   }>(),

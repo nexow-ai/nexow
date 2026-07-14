@@ -50,16 +50,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
         />
       </header>
 
-      <!-- Tabs -->
-      <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl
-          variant="tabs"
-          fill
-          :model-value="connectionsTab"
-          :items="tabItems"
-          @update:model-value="connectionsTab = $event as typeof connectionsTab"
-        />
-      </div>
+      <UiPanelTabs v-model="connectionsTab" :items="tabItems" />
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <div
