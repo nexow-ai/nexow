@@ -75,17 +75,22 @@ const removeLabel = computed(() => {
   <div class="flex flex-col gap-1">
     <button
       type="button"
-      class="flex w-full items-center gap-1 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-elevated/50"
+      class="flex w-full items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-elevated/50"
       :aria-expanded="expanded"
       :aria-label="expanded ? t('account.switcher.collapse') : t('account.switcher.expand')"
       @click="expanded = !expanded"
     >
-      <UIcon
-        :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-        class="size-3 shrink-0 text-dimmed"
-      />
-      <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-        {{ t('account.switcher.title') }}
+      <span class="flex min-w-0 items-center gap-1">
+        <UIcon
+          :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+          class="size-3 shrink-0 text-dimmed"
+        />
+        <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ t('account.switcher.title') }}
+        </span>
+      </span>
+      <span class="shrink-0 text-[10px] font-semibold tabular-nums text-dimmed">
+        {{ accounts.length }}
       </span>
     </button>
 
