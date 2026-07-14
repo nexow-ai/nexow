@@ -73,7 +73,7 @@ const tabItems = computed(() => [
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'account'" />
     <UiPanelInfoMenu :panel-id="'account'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('account') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex min-w-0 items-center gap-2">
           <UAvatar
             :src="auth.profile.value?.avatar_url ?? undefined"

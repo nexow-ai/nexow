@@ -212,12 +212,20 @@ function confirmClear() {
       @pointerup="onToolbarTrayPointerUp"
       @pointercancel="onToolbarTrayPointerUp"
     >
-      <span class="group/grip flex w-3 shrink-0 items-center justify-center">
-        <UiGripDots :active="draggingToolbar" />
+      <span class="group/grip flex w-4 shrink-0 items-center justify-start">
+        <UIcon
+          name="i-lucide-grip-vertical"
+          class="size-3.5 -translate-x-1.5 transition-colors"
+          :class="draggingToolbar ? 'text-default' : 'text-dimmed group-hover/grip:text-muted'"
+        />
       </span>
       <HeaderToolbar />
-      <span class="group/grip flex w-3 shrink-0 items-center justify-center">
-        <UiGripDots :active="draggingToolbar" />
+      <span class="group/grip flex w-4 shrink-0 items-center justify-end">
+        <UIcon
+          name="i-lucide-grip-vertical"
+          class="size-3.5 translate-x-1.5 transition-colors"
+          :class="draggingToolbar ? 'text-default' : 'text-dimmed group-hover/grip:text-muted'"
+        />
       </span>
     </div>
 

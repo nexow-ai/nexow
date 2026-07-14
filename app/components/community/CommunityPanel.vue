@@ -123,7 +123,7 @@ watch(
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'community'" />
     <UiPanelInfoMenu :panel-id="'community'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('community') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>

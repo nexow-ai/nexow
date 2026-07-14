@@ -373,12 +373,11 @@ const railVisible = computed(
   >
     <div class="flex h-full w-(--nexow-chrome-bar-size) flex-col">
       <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit).
-           1px left padding mirrors the header tab row's top inset; no right or top
-           padding: the squares run flush to the rail's trailing edge so the accent
-           rule can break around the active one instead of boxing it, and the first
-           square meets the header, so the rule flows straight out of its top edge
-           with no stub of line to wiggle around (see UiChromeAccent). -->
-      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5 pl-px">
+           No right padding, no top padding: the squares run flush to the rail's edge
+           so the accent rule can break around the active one instead of boxing it,
+           and the first square meets the header, so the rule flows straight out of
+           its top edge with no stub of line to wiggle around (see UiChromeAccent). -->
+      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5">
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
@@ -455,7 +454,7 @@ const railVisible = computed(
       </div>
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
-      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5 pl-px">
+      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5">
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
           v-model:open="overflowOpen"

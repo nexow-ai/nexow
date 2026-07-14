@@ -318,7 +318,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'bots'" />
     <UiPanelInfoMenu :panel-id="'bots'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('bots') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-bot" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('bots.title') }}</span>
