@@ -15,6 +15,7 @@ import {
   activatePrivacyMode,
   deactivatePrivacyMode,
   retryCloudWipe,
+  BotsAlreadyRemovedError,
   type ActivatePrivacySummary,
   type DeactivatePrivacySummary,
   type PrivacyProgressStep
@@ -39,6 +40,10 @@ const typedOk = computed(
 const running = ref<null | 'activate' | 'deactivate'>(null)
 const step = ref<PrivacyProgressStep | null>(null)
 const error = ref<string | null>(null)
+// False when the failure happened AFTER bots were deleted from the cloud — the
+// "nothing was lost" reassurance would then be a lie (broker credentials are
+// unrecoverable by design).
+const errorNothingLost = ref(true)
 const activated = ref<ActivatePrivacySummary | null>(null)
 const deactivated = ref<DeactivatePrivacySummary | null>(null)
 const wipeRetrying = ref(false)
@@ -60,6 +65,7 @@ async function runActivate() {
   running.value = 'activate'
   step.value = null
   error.value = null
+  errorNothingLost.value = true
   activated.value = null
   deactivated.value = null
   try {
@@ -68,6 +74,7 @@ async function runActivate() {
     })
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
+    errorNothingLost.value = !(e instanceof BotsAlreadyRemovedError)
   } finally {
     running.value = null
     step.value = null
@@ -79,6 +86,7 @@ async function runDeactivate() {
   running.value = 'deactivate'
   step.value = null
   error.value = null
+  errorNothingLost.value = true
   activated.value = null
   deactivated.value = null
   try {
@@ -190,7 +198,9 @@ async function retryWipe() {
         <p class="text-xs font-medium text-highlighted">
           {{ t('account.privacy.error', { message: error }) }}
         </p>
-        <p class="text-[11px] text-dimmed">{{ t('account.privacy.errorNothingLost') }}</p>
+        <p class="text-[11px] text-dimmed">
+          {{ errorNothingLost ? t('account.privacy.errorNothingLost') : t('account.privacy.errorBotsRemoved') }}
+        </p>
       </div>
     </div>
 

@@ -5,6 +5,7 @@
 // page). The modal itself, and every auth step in it, is the ordinary AuthModal.
 const { t } = useI18n()
 const { open, openAuth, setWallMode } = useAuthModal()
+const user = useSupabaseUser()
 
 onMounted(() => {
   setWallMode(true)
@@ -16,9 +17,12 @@ onBeforeUnmount(() => {
 })
 
 // If something closes the modal anyway (a future step forgets the wall), reopen —
-// a signed-out user must always have the auth surface in front of them.
+// a signed-out user must always have the auth surface in front of them. Only while
+// actually signed out: a SUCCESSFUL wall sign-in also closes the modal (the wall
+// stays mounted until hydration flips the boot state), and reopening then would
+// greet the fresh session with a stale sign-in modal over the workspace.
 watch(open, (isOpen) => {
-  if (!isOpen) openAuth('email')
+  if (!isOpen && !user.value) openAuth('email')
 })
 </script>
 

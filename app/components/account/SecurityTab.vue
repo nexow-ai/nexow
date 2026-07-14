@@ -6,6 +6,8 @@
 // gone — replication is continuous and credentialed via the vault.
 import { onMounted, ref } from 'vue'
 import { importBundle, exportBundle, wasImportTorn, clearImportTornMarker } from '~/backup'
+import { isCloudMode } from '~/sync/mode'
+import { flushOutbox } from '~/sync/outbox'
 import {
   listRecoverySnapshots,
   openRecoveryBundle,
@@ -69,6 +71,15 @@ async function restoreSnapshot(id: string): Promise<void> {
       }
     }
     await importBundle(await openRecoveryBundle(snap))
+    if (isCloudMode()) {
+      // The cloud-mode import only QUEUED upserts; the reload below would abort the
+      // debounce timers and re-hydrate the pre-restore rows, silently losing the
+      // restore (with the snapshot already consumed). Deliver first; a failed
+      // delivery aborts with the snapshot kept.
+      if (!(await flushOutbox())) {
+        throw new Error(t('account.security.recovery.flushFailed'))
+      }
+    }
     await clearRecoverySnapshot(snap.id)
     clearImportTornMarker()
     importTorn.value = false

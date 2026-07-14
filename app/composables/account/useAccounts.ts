@@ -661,10 +661,17 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
     try {
       // Kill anything the outgoing workspace still has in flight — the session is
       // already the NEW account's, so a late debounce/queued write must not land.
+      // Freeze the outbox for the whole in-place boot for the same reason (the
+      // switchTo barrier).
       cancelWorkspacesPersist()
-      teardownCloudReplication()
-      await hydrateFromCloud() // clean-replaces the localStorage mirrors too
-      await rehydrateWorkspace()
+      freezeOutbox()
+      try {
+        teardownCloudReplication()
+        await hydrateFromCloud() // clean-replaces the localStorage mirrors too
+        await rehydrateWorkspace()
+      } finally {
+        unfreezeOutbox()
+      }
       startDocFeed(id)
       setBootState('ready')
       return
@@ -822,6 +829,7 @@ function announceSwap(userId: string): void {
 /** Adopt a swap a SIBLING tab performed, without reloading this tab. */
 async function adoptSiblingSwap(announcedUserId: string | null): Promise<void> {
   _busy.value = true
+  freezeOutbox() // this tab's late debounces are the outgoing account's — never stamp them with the new uid
   try {
     // Whatever this tab was replicating belongs to the account the device just left;
     // its un-flushed writes are undeliverable anyway (the outbox drops writes whose
@@ -838,8 +846,8 @@ async function adoptSiblingSwap(announcedUserId: string | null): Promise<void> {
       return
     }
     if (await readStorageMode(live) !== 'cloud') {
-      // Privacy-mode target: this tab must re-read the swapped IDB/localStorage from
-      // scratch — the reload boot path already does that correctly.
+      // Privacy-mode target (or an unreadable profile — fail closed): this tab must
+      // re-read the swapped stores from scratch through the boot path.
       reloadNow()
       return
     }
@@ -854,6 +862,7 @@ async function adoptSiblingSwap(announcedUserId: string | null): Promise<void> {
     console.warn('[nexow] sibling swap adoption failed — reloading', e)
     reloadNow()
   } finally {
+    unfreezeOutbox()
     _busy.value = false
   }
 }
