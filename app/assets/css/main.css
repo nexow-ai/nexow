@@ -261,6 +261,11 @@ html.dark .shiki span,
   border-bottom-color: var(--ui-border);
 }
 
+/* Tab rows sit on the rule like header screen tabs sit on the accent. */
+.chrome-panel-subheader:has(.chrome-tab-sub) {
+  align-items: flex-end;
+}
+
 .chrome-rail {
   border-right-width: 0;
 }
@@ -395,14 +400,20 @@ html.dark .shiki span,
 
 /* Panel sub-header tabs (UiSegmentedControl variant="tabs").
  *
- * Fully rounded pills inset in the sub-header row — a 1px gap above and below
- * (--nexow-chrome-inset) keeps all four corners visible while the sub-header's
- * bottom rule stays continuous beneath the row.
+ * Same shape language as the chrome's tabs: the selected one stands on the
+ * sub-header's rule with rounded corners on every turn — top and bottom — so the
+ * side borders fillet into the rule the way the accent dodge fillets around a
+ * panel toggle. No accent, no comet; borders only.
  *
- * These rules are unlayered, so they beat the button's own Tailwind rounding/fill
- * (layered utilities always lose to unlayered CSS), including on hover. */
+ * Geometry: the sub-header is one bar tall including its 1px rule, so its content
+ * box is 1px shorter. A tab one inset short of the full bar, with -1px bottom
+ * margin, lands its border box on the rule while `items-center` parents centre the
+ * margin box in the content area.
+ *
+ * Unlayered so these beat the button's own Tailwind rounding/fill on hover. */
 .chrome-tab-sub {
-  height: calc(var(--nexow-chrome-bar-size) - 2 * var(--nexow-chrome-inset));
+  height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
+  margin-bottom: calc(-1 * var(--nexow-chrome-inset));
   border: 1px solid transparent;
   border-radius: var(--nexow-chrome-radius);
 }
@@ -410,6 +421,7 @@ html.dark .shiki span,
 .chrome-tab-sub--active {
   background: var(--ui-bg);
   border-color: var(--ui-border);
+  border-bottom-color: var(--ui-bg);
   color: var(--ui-text-highlighted);
 }
 

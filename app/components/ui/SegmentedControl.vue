@@ -131,8 +131,11 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="rootEl"
-    class="relative flex items-center gap-1"
-    :class="fill ? 'w-full min-w-0' : ''"
+    class="relative flex gap-1"
+    :class="[
+      fill ? 'w-full min-w-0' : '',
+      tabs ? 'items-end' : 'items-center'
+    ]"
   >
     <template v-for="(item, i) in items" :key="i">
       <template v-if="fill && item.icon">

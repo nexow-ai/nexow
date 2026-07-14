@@ -27,7 +27,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 
 <template>
   <UiPanelSubheader>
-    <div class="flex w-full min-w-0 items-center gap-2">
+    <div class="flex w-full min-w-0 items-end gap-2">
       <UiSegmentedControl
         variant="tabs"
         :fill="fill"
