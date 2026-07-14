@@ -210,8 +210,9 @@ html.dark .shiki span,
  * of its own — the rule *is* its border on the sides that face the chrome, and the
  * side facing the canvas is left open, filled with the canvas colour so the tab
  * reads as part of the screen it selects. That only works if the tab reaches the
- * bar's edge, which is why the rail's list has no right padding and the header's
- * tab row stretches full-height. */
+ * bar's edge, which is why the rail's list has no right padding (only a 1px left
+ * inset, mirroring the header tab row's top inset) and the header's tab row
+ * stretches full-height. */
 
 .chrome-header {
   border-bottom-width: 0;

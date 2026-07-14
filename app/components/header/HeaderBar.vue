@@ -204,7 +204,7 @@ function confirmClear() {
          and drag to either side — it snaps to the nearest one on release. As a
          child of the header it rides its auto-hide transform. -->
     <div
-      class="absolute top-full flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[right] duration-200 ease-out"
+      class="group/toolbar-tray absolute top-full flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[right] duration-200 ease-out"
       :class="draggingToolbar ? 'cursor-grabbing transition-none' : 'cursor-grab'"
       :style="toolbarTrayStyle"
       @pointerdown="onToolbarTrayPointerDown"
@@ -212,7 +212,13 @@ function confirmClear() {
       @pointerup="onToolbarTrayPointerUp"
       @pointercancel="onToolbarTrayPointerUp"
     >
+      <span class="group/grip flex w-3 shrink-0 items-center justify-center">
+        <UiGripDots :active="draggingToolbar" />
+      </span>
       <HeaderToolbar />
+      <span class="group/grip flex w-3 shrink-0 items-center justify-center">
+        <UiGripDots :active="draggingToolbar" />
+      </span>
     </div>
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->
