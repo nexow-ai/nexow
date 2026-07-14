@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { javascript } from '@codemirror/lang-javascript'
+import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { EditorState } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
+import { tags as t } from '@lezer/highlight'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
-// Shiki-highlighted code editor — Nuxt UI ProsePre colours via a backdrop layer,
-// transparent textarea on top for editing. Avoids CodeMirror's flat-gray token bug.
+// CodeMirror gives us one real editable surface, so syntax colours don't depend
+// on a separate Shiki backdrop that can drift from the textarea scroll height.
 const props = defineProps<{
   modelValue: string
   /** Shown when `modelValue` is empty — display-only until the user focuses/edits. */
@@ -10,18 +16,59 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
-const textarea = ref<HTMLTextAreaElement | null>(null)
-const backdrop = ref<HTMLElement | null>(null)
+const editorHost = ref<HTMLElement | null>(null)
+const editorView = shallowRef<EditorView | null>(null)
+let applyingExternalChange = false
 
-const highlightCode = computed(() => props.modelValue || props.initialDoc || '')
+const editorValue = computed(() => props.modelValue || props.initialDoc || '')
 
-function syncScroll() {
-  const ta = textarea.value
-  const bg = backdrop.value
-  if (!ta || !bg) return
-  bg.scrollTop = ta.scrollTop
-  bg.scrollLeft = ta.scrollLeft
-}
+const codeHighlightStyle = HighlightStyle.define([
+  { tag: [t.keyword, t.operatorKeyword], color: '#9d6bff' },
+  { tag: [t.name, t.variableName], color: '#7aa2f7' },
+  { tag: [t.definition(t.variableName), t.function(t.variableName), t.function(t.propertyName)], color: '#20b8b4' },
+  { tag: [t.propertyName, t.attributeName], color: '#46a5d9' },
+  { tag: [t.string, t.special(t.string)], color: '#45a36f' },
+  { tag: [t.number, t.bool, t.null], color: '#d38b2f' },
+  { tag: [t.comment], color: '#8aa0b5', fontStyle: 'italic' },
+  { tag: [t.operator, t.punctuation, t.separator], color: '#7c8797' },
+  { tag: [t.className, t.typeName], color: '#c17fe0' },
+  { tag: [t.invalid], color: '#d94f68' }
+])
+
+const editorTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    minHeight: '0',
+    background: 'transparent',
+    color: 'var(--ui-text-highlighted)'
+  },
+  '&.cm-focused': {
+    outline: 'none'
+  },
+  '.cm-scroller': {
+    overflow: 'auto',
+    fontFamily: 'ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+    fontSize: '11px',
+    lineHeight: '1.625'
+  },
+  '.cm-content': {
+    minHeight: '100%',
+    padding: '8px 8px 40px 8px',
+    caretColor: 'var(--ui-primary)'
+  },
+  '.cm-line': {
+    padding: '0'
+  },
+  '.cm-cursor': {
+    borderLeftColor: 'var(--ui-primary)'
+  },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
+    backgroundColor: 'color-mix(in oklch, var(--ui-primary) 28%, transparent)'
+  },
+  '.cm-panels, .cm-searchMatch, .cm-searchMatch-selected': {
+    backgroundColor: 'var(--ui-bg-elevated)'
+  }
+})
 
 function seedIfNeeded() {
   if (!props.modelValue.trim() && props.initialDoc) {
@@ -29,42 +76,75 @@ function seedIfNeeded() {
   }
 }
 
-function onInput(e: Event) {
-  emit('update:modelValue', (e.target as HTMLTextAreaElement).value)
-}
+const extensions = [
+  history(),
+  bracketMatching(),
+  javascript({ jsx: true, typescript: true }),
+  syntaxHighlighting(codeHighlightStyle),
+  EditorState.tabSize.of(2),
+  EditorView.domEventHandlers({
+    focus: () => {
+      seedIfNeeded()
+    }
+  }),
+  EditorView.updateListener.of((update) => {
+    if (!update.docChanged || applyingExternalChange) return
+    emit('update:modelValue', update.state.doc.toString())
+  }),
+  keymap.of([
+    {
+      key: 'Mod-a',
+      run(view) {
+        view.dispatch({
+          selection: { anchor: 0, head: view.state.doc.length },
+          scrollIntoView: false
+        })
+        return true
+      }
+    },
+    indentWithTab,
+    ...defaultKeymap,
+    ...historyKeymap
+  ]),
+  editorTheme
+]
+
+onMounted(() => {
+  if (!editorHost.value) return
+  editorView.value = new EditorView({
+    parent: editorHost.value,
+    state: EditorState.create({
+      doc: editorValue.value,
+      extensions
+    })
+  })
+})
+
+onBeforeUnmount(() => {
+  editorView.value?.destroy()
+  editorView.value = null
+})
+
+watch(editorValue, (value) => {
+  const view = editorView.value
+  if (!view || view.state.doc.toString() === value) return
+  applyingExternalChange = true
+  view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: value }
+  })
+  applyingExternalChange = false
+})
 </script>
 
 <template>
-  <div class="relative min-h-48 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-    <div ref="backdrop" class="pointer-events-none absolute inset-0 overflow-auto p-2">
-      <CodeBlock bare :code="highlightCode" language="javascript" />
-    </div>
-    <textarea
-      ref="textarea"
-      :value="modelValue"
-      class="code-editor-input relative z-10 block h-full min-h-48 w-full resize-none border-0 bg-transparent p-2 font-mono text-[11px] leading-relaxed outline-none"
-      spellcheck="false"
-      autocapitalize="off"
-      autocomplete="off"
-      autocorrect="off"
-      @focus="seedIfNeeded"
-      @input="onInput"
-      @scroll="syncScroll"
-    />
+  <div class="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+    <div ref="editorHost" class="code-editor-host h-full min-h-0 w-full" />
   </div>
 </template>
 
 <style scoped>
-.code-editor-input {
-  color: transparent;
-  caret-color: var(--ui-primary);
-  tab-size: 2;
-  white-space: pre;
-  overflow-wrap: normal;
-  overflow-x: auto;
-}
-.code-editor-input::selection {
-  color: transparent;
-  background: color-mix(in oklch, var(--ui-primary) 28%, transparent);
+.code-editor-host :deep(.cm-editor) {
+  height: 100%;
+  min-height: 0;
 }
 </style>

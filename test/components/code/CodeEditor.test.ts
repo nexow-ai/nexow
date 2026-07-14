@@ -1,30 +1,31 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-
-vi.mock('~/components/code/CodeBlock.vue', () => ({
-  default: {
-    props: ['code', 'language', 'bare'],
-    template: '<div data-testid="code-block">{{ code }}</div>'
-  }
-}))
+import { EditorView } from '@codemirror/view'
 
 const { default: CodeEditor } = await import('~/components/code/CodeEditor.vue')
 
+function editorView(wrapper: Awaited<ReturnType<typeof mountSuspended>>): EditorView {
+  const el = wrapper.find('.cm-editor').element as HTMLElement
+  const view = EditorView.findFromDOM(el)
+  if (!view) throw new Error('CodeMirror editor not mounted')
+  return view
+}
+
 describe('CodeEditor', () => {
-  it('mounts with Shiki backdrop and textarea', async () => {
+  it('mounts a CodeMirror editor with the current document', async () => {
     const wrapper = await mountSuspended(CodeEditor, {
       props: { modelValue: 'const a = 1' }
     })
-    expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(true)
-    expect(wrapper.find('textarea').exists()).toBe(true)
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(editorView(wrapper).state.doc.toString()).toBe('const a = 1')
   })
 
-  it('emits updates from the textarea', async () => {
+  it('emits updates from the editor', async () => {
     const wrapper = await mountSuspended(CodeEditor, {
       props: { modelValue: 'const a = 1' }
     })
-    const ta = wrapper.find('textarea')
-    await ta.setValue('const a = 2')
+    const view = editorView(wrapper)
+    view.dispatch({ changes: { from: 10, to: 11, insert: '2' } })
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['const a = 2'])
   })
 
@@ -32,7 +33,18 @@ describe('CodeEditor', () => {
     const wrapper = await mountSuspended(CodeEditor, {
       props: { modelValue: '', initialDoc: 'const seeded = 1' }
     })
-    await wrapper.find('textarea').trigger('focus')
+    await wrapper.find('.cm-content').trigger('focus')
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['const seeded = 1'])
+  })
+
+  it('selects all text with the native shortcut inside the editor', async () => {
+    const wrapper = await mountSuspended(CodeEditor, {
+      props: { modelValue: 'line 1\nline 2\nline 3' }
+    })
+    const view = editorView(wrapper)
+    view.dispatch({ selection: { anchor: 0, head: 0 } })
+    view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true, cancelable: true }))
+    expect(view.state.selection.main.from).toBe(0)
+    expect(view.state.selection.main.to).toBe(view.state.doc.length)
   })
 })
