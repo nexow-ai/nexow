@@ -210,6 +210,27 @@ export async function restoreStashedBots(client: SupabaseClient, userId: string)
   return inserts.length
 }
 
+/**
+ * Remote-apply hook for the `meta` collection (registered by the auth plugin):
+ * when another device activates privacy mode, it wipes user_docs and leaves a
+ * {mode:'local'} sentinel behind. A device still running cloud replication MUST
+ * stop immediately — its outbox would otherwise silently re-create rows in the
+ * cloud the user just emptied — and reboot through the profile-driven boot path.
+ * Returns true when a teardown+reload was triggered (injectable reload for tests).
+ */
+export function handleRemoteStorageMode(
+  ids: string[],
+  reload: () => void = () => window.location.reload()
+): boolean {
+  if (!ids.includes(META_STORAGE_MODE_DOC_ID)) return false
+  const doc = cacheGet<{ mode?: string }>('meta', META_STORAGE_MODE_DOC_ID)
+  if (doc?.mode !== 'local' || !isCloudMode()) return false
+  teardownCloudReplication()
+  setStorageMode('local')
+  reload()
+  return true
+}
+
 // ---------------------------------------------------------------------------------
 // Activation: cloud → this device only
 // ---------------------------------------------------------------------------------
