@@ -160,6 +160,12 @@ export default defineNuxtPlugin((nuxtApp) => {
       else setBootState('error', err instanceof Error ? err.message : String(err))
     }
   }
+  /** bootForUser runs in promise continuations (loadProfile().then, retry) where
+   *  the Nuxt context is gone; the rehydrate chain it awaits calls composables.
+   *  runWithContext restores the context for the whole async chain. */
+  function bootWithContext(u: { sub?: string; id?: string }): Promise<void> {
+    return nuxtApp.runWithContext(() => bootForUser(u))
+  }
   setBootRetry(() => {
     const u = user.value
     if (!u) {
@@ -169,7 +175,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     // Re-read the profile too: an unreadable profile row is itself a boot error
     // (see the fail-closed gate above), and retrying with the stale null would
     // error forever.
-    void loadProfile().then(() => bootForUser(u))
+    void loadProfile().then(() => bootWithContext(u))
   })
 
   // If the auth modal closes during an add-account flow without a new sign-in,
@@ -218,7 +224,7 @@ export default defineNuxtPlugin((nuxtApp) => {
             // swap; double-hydrating here would race it. The RESET path boots too:
             // the set-password modal overlays the hydrating/ready app — without a
             // boot the splash never settles and the modal has no mounted host.
-            await bootForUser(u)
+            await bootWithContext(u)
             aiProvider.queueOnSignIn()
           }
         })
