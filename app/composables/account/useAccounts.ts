@@ -30,7 +30,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
 import { storageMode, setStorageMode, type StorageMode } from '~/sync/mode'
-import { flushOutbox } from '~/sync/outbox'
+import { flushOutbox, freezeOutbox, unfreezeOutbox } from '~/sync/outbox'
 import {
   hydrateFromCloud,
   startDocFeed,
@@ -265,22 +265,22 @@ function currentUserId(): string | null {
   return claimsId(u)
 }
 
-/** Which driver an ACCOUNT lives on, from its profile row. Defaults to 'cloud' (the
- *  product default) when the row is unreadable — the cloud entry path then surfaces
- *  the real error through the boot error surface instead of silently importing a
- *  possibly stale banked snapshot. */
-async function readStorageMode(userId: string): Promise<StorageMode> {
-  if (!_client) return 'cloud'
+/** Which driver an ACCOUNT lives on, from its profile row. Returns null when the
+ *  row is UNREADABLE — never guess 'cloud' for boot/switch decisions: treating a
+ *  privacy-mode account as cloud on a transient profile error would run cloud
+ *  hydration (or worse, migration) over its device-only data. Callers fail closed. */
+async function readStorageMode(userId: string): Promise<StorageMode | null> {
+  if (!_client) return null
   try {
     const { data, error } = await _client
       .from('profiles')
       .select('storage_mode')
       .eq('id', userId)
       .maybeSingle()
-    if (error) return 'cloud'
+    if (error) return null
     return (data as { storage_mode?: string } | null)?.storage_mode === 'local' ? 'local' : 'cloud'
   } catch {
-    return 'cloud'
+    return null
   }
 }
 
@@ -498,68 +498,91 @@ async function switchTo(userId: string): Promise<void> {
     }
 
     // Past this line the session is the TARGET's. Kill any persist debounce that
-    // survived the settle — a late fire would now be stamped with the target's uid.
+    // survived the settle, and FREEZE the outbox until the swap completes — a late
+    // debounce from another store (widget state 300ms, thumbnails, appearance)
+    // would carry the OUTGOING account's data but be stamped with the TARGET's uid,
+    // sailing past the cross-account flush guard into the wrong account's rows.
     cancelWorkspacesPersist()
+    freezeOutbox()
+    try {
+      // 4. Drop the outgoing account's replication state (its queued writes were
+      //    flushed above; the cache and feed belong to the account we just left).
+      if (outgoingCloud) teardownCloudReplication()
 
-    // 4. Drop the outgoing account's replication state (its queued writes were
-    //    flushed above; the cache and feed belong to the account we just left).
-    if (outgoingCloud) teardownCloudReplication()
-
-    // 5. Swap the workspace by the TARGET's storage mode.
-    if (await readStorageMode(userId) === 'cloud') {
-      setStorageMode('cloud')
-      installLocalMirrorReplication() // idempotent; needed when the device booted in privacy mode
-      let hydrated = false
-      try {
-        await hydrateFromCloud()
-        hydrated = true
-      } catch (e) {
-        // The switch itself is done (session + mode are the target's) but its data
-        // never arrived. Surface the boot error screen with its retry — finishing
-        // half-blind beats stranding the target session over the outgoing data.
-        setBootState('error', e instanceof Error ? e.message : String(e))
+      // 5. Swap the workspace by the TARGET's storage mode. An UNREADABLE mode
+      //    fails closed (never guess 'cloud' — the target may be a privacy-mode
+      //    account whose banked snapshot must not be bypassed): the session is
+      //    already the target's, so surface the boot error screen, whose retry
+      //    re-reads the profile and re-runs the boot.
+      const targetMode = await readStorageMode(userId)
+      if (!targetMode) {
+        setBootState('error', 'Could not read this account\'s storage settings. Retry once you are back online.')
         notify({
           level: 'error',
           title: 'Could not load this account\'s data',
-          description: 'The account was switched, but its workspace could not be downloaded. Retry from the error screen.'
+          description: 'The account was switched, but its storage settings could not be read. Retry from the error screen.'
         })
-      }
-      if (hydrated) {
-        await rehydrateWorkspace()
-        startDocFeed(userId)
-      }
-      await setActiveUserId(userId)
-      await refresh()
-      if (hydrated) setBootState('ready')
-    } else {
-      // Privacy-mode target: the banked snapshot IS the account's workspace.
-      //
-      // A failure here would leave the target signed in over the outgoing account's
-      // data. There is no way to un-ring that bell in place, so hand the job to the
-      // boot path instead: stamp the switch intent and reload —
-      // plugins/00.accounts-restore.client.ts applies the target's snapshot early.
-      setStorageMode('local')
-      try {
-        const snap = await getSnapshot(userId)
-        if (snap) {
-          await importBundle(snap.bundle)
-          restoreSyncKeys(snap.sync)
-        } else {
-          // First switch to an account with a session but no snapshot yet — start clean.
-          await importBundle(emptyBundle())
-          clearSyncKeys()
-        }
-        await rehydrateWorkspace()
-      } catch (e) {
-        console.warn('[nexow] workspace swap failed mid-switch — reloading into the target', e)
         await setActiveUserId(userId)
-        setIntent({ type: 'switch', target: userId })
-        reloadNow()
+        await refresh()
         return
       }
-      await setActiveUserId(userId)
-      await refresh()
-      setBootState('ready')
+      if (targetMode === 'cloud') {
+        setStorageMode('cloud')
+        installLocalMirrorReplication() // idempotent; needed when the device booted in privacy mode
+        let hydrated = false
+        try {
+          await hydrateFromCloud()
+          hydrated = true
+        } catch (e) {
+          // The switch itself is done (session + mode are the target's) but its data
+          // never arrived. Surface the boot error screen with its retry — finishing
+          // half-blind beats stranding the target session over the outgoing data.
+          setBootState('error', e instanceof Error ? e.message : String(e))
+          notify({
+            level: 'error',
+            title: 'Could not load this account\'s data',
+            description: 'The account was switched, but its workspace could not be downloaded. Retry from the error screen.'
+          })
+        }
+        if (hydrated) {
+          await rehydrateWorkspace()
+          startDocFeed(userId)
+        }
+        await setActiveUserId(userId)
+        await refresh()
+        if (hydrated) setBootState('ready')
+      } else {
+        // Privacy-mode target: the banked snapshot IS the account's workspace.
+        //
+        // A failure here would leave the target signed in over the outgoing account's
+        // data. There is no way to un-ring that bell in place, so hand the job to the
+        // boot path instead: stamp the switch intent and reload —
+        // plugins/00.accounts-restore.client.ts applies the target's snapshot early.
+        setStorageMode('local')
+        try {
+          const snap = await getSnapshot(userId)
+          if (snap) {
+            await importBundle(snap.bundle)
+            restoreSyncKeys(snap.sync)
+          } else {
+            // First switch to an account with a session but no snapshot yet — start clean.
+            await importBundle(emptyBundle())
+            clearSyncKeys()
+          }
+          await rehydrateWorkspace()
+        } catch (e) {
+          console.warn('[nexow] workspace swap failed mid-switch — reloading into the target', e)
+          await setActiveUserId(userId)
+          setIntent({ type: 'switch', target: userId })
+          reloadNow()
+          return
+        }
+        await setActiveUserId(userId)
+        await refresh()
+        setBootState('ready')
+      }
+    } finally {
+      unfreezeOutbox()
     }
   } finally {
     _busy.value = false
@@ -582,8 +605,17 @@ async function beginAddAccount(): Promise<void> {
     await settle()
     if (storageMode() === 'cloud') {
       // The cloud holds this account's workspace — deliver the last edits instead
-      // of banking a device snapshot that could later shadow the real data.
-      await flushOutbox()
+      // of banking a device snapshot that could later shadow the real data. A
+      // failed flush ABORTS (mirroring switchTo): finishAdd's teardown would drop
+      // the queued writes for good, even after connectivity returns.
+      if (!(await flushOutbox())) {
+        notify({
+          level: 'error',
+          title: 'Could not add an account',
+          description: 'Your latest changes could not reach the cloud (offline?). Nothing was changed — try again once you are back online.'
+        })
+        return
+      }
     } else {
       await snapshotCurrent(active)
     }
