@@ -14,6 +14,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-lock', label: 'Lock / unlock dashboard', group: 'General', defaultCombo: 'shift_l' },
   { id: 'toggle-header-autohide', label: 'Autohide the header', group: 'General', defaultCombo: 'shift_h' },
   { id: 'toggle-workspace-autohide', label: 'Autohide the workspace sidebar', group: 'General', defaultCombo: 'shift_w' },
+  { id: 'toggle-toolbar', label: 'Show toolbar', group: 'General', defaultCombo: 'shift_u' },
 
   { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
   { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },

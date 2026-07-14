@@ -15,6 +15,7 @@ describe('isSettingsDocKey', () => {
       'nexow-appearance-themes',
       'nexow-shortcut-overrides',
       'nexow-toolbar-hidden',
+      'nexow-toolbar-tray-visible',
       'nexow-toolbar-offset',
       'nexow-header-autohide',
       'nexow-resize-neighbors',

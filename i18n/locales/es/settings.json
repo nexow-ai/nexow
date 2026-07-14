@@ -66,6 +66,7 @@
         "toggle-lock": "Bloquear / desbloquear panel",
         "toggle-header-autohide": "Ocultar cabecera automáticamente",
         "toggle-workspace-autohide": "Ocultar barra de espacios automáticamente",
+        "toggle-toolbar": "Mostrar barra de herramientas",
         "add-widget": "Añadir widget",
         "toggle-edit": "Alternar editor de prompts",
         "toggle-widget-lock": "Bloquear / desbloquear widget",

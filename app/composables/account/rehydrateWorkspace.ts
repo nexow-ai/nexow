@@ -96,6 +96,7 @@ export async function rehydrateWorkspace(): Promise<void> {
 
   reloadJsonState('nexow-panels-hidden')
   reloadJsonState('nexow-toolbar-hidden')
+  reloadPersistedBooleanState('nexow-toolbar-tray-visible', true)
   reloadToolbarPos()
   reloadBooleanPref('nexow-header-autohide')
   reloadBooleanPref('nexow-workspace-rail-open', true)

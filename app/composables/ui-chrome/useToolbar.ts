@@ -8,6 +8,10 @@
 // Persistence mirrors useShortcutConfig: useState + a module-level guard +
 // localStorage load on the client + a deep watch that writes back.
 
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
+
+const TRAY_VISIBLE_KEY = 'nexow-toolbar-tray-visible'
+
 export interface ToolbarActionDef {
   id: string
   /** i18n key under `header.toolbar.<labelKey>` — the action's name in the menu. */
@@ -34,6 +38,9 @@ const STORAGE_KEY = 'nexow-toolbar-hidden'
 let _initialized = false
 
 export function useToolbar() {
+  // Whole tray under the header — toggled from the header context menu.
+  const trayVisible = usePersistedBooleanState(TRAY_VISIBLE_KEY, true)
+
   // Map of hidden action ids → true. Default empty = every action visible, so a
   // fresh install shows the full toolbar.
   const hidden = useState<Record<string, boolean>>(STORAGE_KEY, () => ({}))
@@ -68,5 +75,9 @@ export function useToolbar() {
   /** Action defs currently visible, in toolbar order. */
   const visibleActions = computed(() => TOOLBAR_ACTIONS.filter(a => isVisible(a.id)))
 
-  return { hidden, isVisible, toggle, visibleActions }
+  function toggleTray() {
+    trayVisible.value = !trayVisible.value
+  }
+
+  return { hidden, isVisible, toggle, visibleActions, trayVisible, toggleTray }
 }

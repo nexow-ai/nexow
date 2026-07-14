@@ -17,7 +17,8 @@ const PANEL_TOGGLES = new Set([
 // Chrome visibility shortcuts — always available, even when a panel is open.
 const CHROME_TOGGLES = new Set([
   'toggle-header-autohide',
-  'toggle-workspace-autohide'
+  'toggle-workspace-autohide',
+  'toggle-toolbar'
 ])
 
 // Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
@@ -99,6 +100,7 @@ export function useAppShortcuts() {
   const { toggleMode } = useAppearance()
   const { toggleAutoHide: toggleHeaderAutoHide } = useHeaderChrome()
   const { toggleAutoHide: toggleWorkspaceAutoHide } = useWorkspaceRail()
+  const { toggleTray } = useToolbar()
   const { getCombo, recording, setCombo } = useShortcutConfig()
 
   watch(activeId, () => {
@@ -112,6 +114,7 @@ export function useAppShortcuts() {
     'toggle-lock': () => toggleLock(),
     'toggle-header-autohide': () => toggleHeaderAutoHide(),
     'toggle-workspace-autohide': () => toggleWorkspaceAutoHide(),
+    'toggle-toolbar': () => toggleTray(),
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),

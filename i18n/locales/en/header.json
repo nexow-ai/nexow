@@ -4,6 +4,7 @@
     "toggleColorMode": "Toggle color mode",
     "autohideHeader": "Autohide the header",
     "autohideWorkspace": "Autohide the workspace sidebar",
+    "showToolbar": "Show toolbar",
     "fullscreen": "Full screen",
     "connectors": "Connectors",
     "library": "Widgets",

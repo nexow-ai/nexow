@@ -94,6 +94,7 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-appearance-themes',
   'nexow-shortcut-overrides',
   'nexow-toolbar-hidden',
+  'nexow-toolbar-tray-visible',
   'nexow-toolbar-offset',
   'nexow-header-autohide',
   'nexow-resize-neighbors',
