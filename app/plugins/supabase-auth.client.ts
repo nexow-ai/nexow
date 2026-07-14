@@ -26,10 +26,14 @@ import {
   registerSettingsApplier
 } from '~/sync/replicator'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
-import { handleRemoteStorageMode } from '~/sync/privacyMode'
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
-import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
-import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
+
+// privacyMode / rehydrateWorkspace / useDashboards are imported DYNAMICALLY below:
+// each statically pulls a huge slice of the app graph (backup → every store;
+// rehydrate → every composable), and a static edge here puts that slice into every
+// plugin boot — which pushed small nuxt-env test suites past the 120s setupNuxt
+// hook budget on cold transforms. The dynamic imports land on the rare paths that
+// need them (re-boots, remote privacy activation), not on first paint.
 
 /** How long the PKCE ?code= exchange may keep the splash up before falling back to
  *  the wall (a dead code param must not brick the boot). */
@@ -92,7 +96,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   // replicating IMMEDIATELY (its outbox would silently re-fill the cloud the user
   // just emptied) and reboot into the profile-driven local path.
   registerCollectionApplier('meta', (ids) => {
-    handleRemoteStorageMode(ids)
+    void import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids))
   })
 
   // True once any bootForUser ran: a later boot lands on an app whose in-memory
@@ -120,15 +124,23 @@ export default defineNuxtPlugin((nuxtApp) => {
         // Drop every trace of the previously-hydrated account before hydrating this
         // one: late persist debounces, replication state (queued writes were flushed
         // by whoever tore the old session down), and the plaintext vault cache.
+        const { cancelWorkspacesPersist } = await import('~/composables/widgets/useDashboards')
         cancelWorkspacesPersist()
         teardownCloudReplication()
         resetVaultSecretsCache()
+      }
+      // Singletons still hold the previous account's workspace on a re-boot — they
+      // are re-read from the fresh mirrors/cache BEFORE mounting, or the first
+      // persist would push the old account's blob into this account's rows.
+      const rehydrate = async () => {
+        const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')
+        await rehydrateWorkspace()
       }
       if (mode === 'local') {
         // Privacy mode: the device IS the store — boot exactly like the old
         // local-first app. (The privacy flows manage banking/restores.)
         setStorageMode('local')
-        if (rebooting) await rehydrateWorkspace()
+        if (rebooting) await rehydrate()
         setBootState('ready')
         return
       }
@@ -138,10 +150,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       setStorageMode('cloud')
       installLocalMirrorReplication()
       await hydrateFromCloud()
-      // Singletons still hold the previous account's workspace — re-read them from
-      // the fresh mirrors/cache BEFORE mounting, or the first persist would push the
-      // old account's blob into this account's rows.
-      if (rebooting) await rehydrateWorkspace()
+      if (rebooting) await rehydrate()
       startDocFeed(userId(u) ?? '')
       setBootState('ready')
     } catch (err) {
