@@ -121,6 +121,50 @@
         "heading": "Heading",
         "body": "Body",
         "muted": "Muted"
+      },
+      "tabs": {
+        "general": "General",
+        "canvas": "Canvas",
+        "widgets": "Widgets",
+        "panels": "Panels",
+        "loader": "Loader",
+        "modal": "Modal",
+        "profile": "Profile"
+      },
+      "widgetRadius": "Radius",
+      "canvas": {
+        "title": "Canvas",
+        "background": "Background",
+        "grid": "Grid dots",
+        "hint": "The dashboard canvas behind your widgets."
+      },
+      "panels": {
+        "title": "Panels",
+        "background": "Background",
+        "border": "Border",
+        "header": "Title bar",
+        "hint": "Side panels — Library, Bots, Community, this one."
+      },
+      "modal": {
+        "title": "Modals",
+        "background": "Background",
+        "border": "Border",
+        "overlay": "Overlay",
+        "hint": "A set background replaces the glass effect."
+      },
+      "toast": {
+        "title": "Toasts",
+        "background": "Background",
+        "border": "Border",
+        "text": "Text"
+      },
+      "profile": {
+        "title": "Public profile",
+        "background": "Page background",
+        "cardBg": "Card background",
+        "cardBorder": "Card border",
+        "accent": "Accent",
+        "hint": "How your public profile and your posts in the community feed render when this theme is your profile theme."
       }
     },
     "io": {

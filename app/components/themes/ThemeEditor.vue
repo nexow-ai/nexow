@@ -1,19 +1,34 @@
 <script setup lang="ts">
-// The theme editor body — every appearance control that defines a theme's look
-// (lifted from the old Settings→Appearance tab). Edits the *live* prefs through
-// useAppearance so changes preview instantly; the color-mode toggle switches
-// which ThemeDef half (light/dark) is being edited. Save/Revert for the theme
-// under edit live in ThemesPanel's footer, not here.
+// The theme editor body — every appearance control that defines a theme's look,
+// organised into domain tabs: General (base look) · Canvas · Widgets · Panels ·
+// Loader · Modal (incl. toasts) · Profile. Each domain carries its own nullable
+// overrides ("Auto" falls back to the base look). Edits mutate the *live* prefs
+// through useAppearance so changes preview instantly; the color-mode toggle
+// switches which ThemeDef half (light/dark) is being edited. Save/Revert for the
+// theme under edit live in ThemesPanel's footer, not here.
 import {
   useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
   gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, SPLASH_LOADER_COLOR_DEFAULTS,
-  type Surfaces, type TextColors, type WidgetColors, type SplashLoaderThemeColors, type ResettableSection
+  type SplashLoaderThemeColors, type ResettableSection, type ThemeDef
 } from '~/composables/settings/useAppearance'
 import { widgetTheme } from '~/widgets/theme'
 
 const { prefs, activeKey, activeTheme, toggleMode, resetSection, touched } = useAppearance()
 const { t } = useI18n()
+
+// ---- domain tabs -------------------------------------------------------------
+type EditorTab = 'general' | 'canvas' | 'widgets' | 'panels' | 'loader' | 'modal' | 'profile'
+const tab = ref<EditorTab>('general')
+const tabItems = computed(() => [
+  { value: 'general', label: t('themes.editor.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
+  { value: 'canvas', label: t('themes.editor.tabs.canvas'), icon: 'i-lucide-layout-dashboard' },
+  { value: 'widgets', label: t('themes.editor.tabs.widgets'), icon: 'i-lucide-layout-grid' },
+  { value: 'panels', label: t('themes.editor.tabs.panels'), icon: 'i-lucide-panel-right' },
+  { value: 'loader', label: t('themes.editor.tabs.loader'), icon: 'i-lucide-loader-circle' },
+  { value: 'modal', label: t('themes.editor.tabs.modal'), icon: 'i-lucide-app-window' },
+  { value: 'profile', label: t('themes.editor.tabs.profile'), icon: 'i-lucide-user-round' }
+])
 
 const radiusItems = (Object.keys(RADII) as (keyof typeof RADII)[]).map(value => ({ value, label: value }))
 const widgetRadiusItems = (Object.keys(WIDGET_RADII) as (keyof typeof WIDGET_RADII)[]).map(value => ({ value, label: value }))
@@ -30,37 +45,68 @@ const splashLoaderItems = computed(() => (Object.keys(SPLASH_LOADERS) as (keyof 
 // `font` carries the family stack so each option can render in its own typeface.
 const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
 const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
+
+// ---- nullable color rows -----------------------------------------------------
 // "Auto" seeds the picker from the value actually on screen for the theme being
-// edited, so starting an override doesn't jump to an unrelated color. Surfaces
-// carry per-mode Nuxt UI defaults; widget colors reuse widgetTheme()'s built-in
-// light/dark defaults so the seed never drifts from what widgets actually get.
-const surfaceFields: { key: keyof Surfaces, label: string, light: string, dark: string }[] = [
-  { key: 'bg', label: t('themes.editor.surfaces.background'), light: '#ffffff', dark: '#0a0a0a' },
-  { key: 'elevated', label: t('themes.editor.surfaces.elevated'), light: '#fafafa', dark: '#171717' },
-  { key: 'border', label: t('themes.editor.surfaces.border'), light: '#e5e5e5', dark: '#262626' }
-]
+// edited, so starting an override doesn't jump to an unrelated color. Fallbacks
+// carry per-mode defaults matching what each domain renders unthemed.
+interface ColorField<G> { key: keyof G & string, label: string, light: string, dark: string }
+function fields<G>(defs: [keyof G & string, string, string, string][]): ColorField<G>[] {
+  return defs.map(([key, label, light, dark]) => ({ key, label, light, dark }))
+}
+
+const surfaceFields = computed(() => fields<ThemeDef['surfaces']>([
+  ['bg', t('themes.editor.surfaces.background'), '#ffffff', '#0a0a0a'],
+  ['elevated', t('themes.editor.surfaces.elevated'), '#fafafa', '#171717'],
+  ['border', t('themes.editor.surfaces.border'), '#e5e5e5', '#262626']
+]))
 // Text by role → Nuxt UI's text scale. Auto seeds from the per-mode default
 // token color (zinc-900/700/500 light, white/zinc-200/400 dark).
-const textFields: { key: keyof TextColors, label: string, light: string, dark: string }[] = [
-  { key: 'heading', label: t('themes.editor.text.heading'), light: '#18181b', dark: '#ffffff' },
-  { key: 'body', label: t('themes.editor.text.body'), light: '#3f3f46', dark: '#e4e4e7' },
-  { key: 'muted', label: t('themes.editor.text.muted'), light: '#71717a', dark: '#a1a1aa' }
-]
-const widgetFields: { key: keyof WidgetColors, label: string }[] = [
-  { key: 'up', label: t('themes.editor.widgets.up') },
-  { key: 'down', label: t('themes.editor.widgets.down') },
-  { key: 'grid', label: t('themes.editor.widgets.grid') },
-  { key: 'accent', label: t('themes.editor.widgets.accent') }
-]
+const textFields = computed(() => fields<ThemeDef['text']>([
+  ['heading', t('themes.editor.text.heading'), '#18181b', '#ffffff'],
+  ['body', t('themes.editor.text.body'), '#3f3f46', '#e4e4e7'],
+  ['muted', t('themes.editor.text.muted'), '#71717a', '#a1a1aa']
+]))
+const canvasFields = computed(() => fields<ThemeDef['canvas']>([
+  ['bg', t('themes.editor.canvas.background'), '#ffffff', '#0a0a0a'],
+  ['grid', t('themes.editor.canvas.grid'), '#a1a1aa', '#52525b']
+]))
+const panelFields = computed(() => fields<ThemeDef['panels']>([
+  ['bg', t('themes.editor.panels.background'), '#ffffff', '#0a0a0a'],
+  ['border', t('themes.editor.panels.border'), '#e5e5e5', '#262626'],
+  ['header', t('themes.editor.panels.header'), '#fafafa', '#171717']
+]))
+const modalFields = computed(() => fields<ThemeDef['modal']>([
+  ['bg', t('themes.editor.modal.background'), '#fafafa', '#171717'],
+  ['border', t('themes.editor.modal.border'), '#e5e5e5', '#3f3f46'],
+  ['overlay', t('themes.editor.modal.overlay'), '#e4e4e7', '#18181b']
+]))
+const toastFields = computed(() => fields<ThemeDef['toast']>([
+  ['bg', t('themes.editor.toast.background'), '#fafafa', '#171717'],
+  ['border', t('themes.editor.toast.border'), '#e5e5e5', '#3f3f46'],
+  ['text', t('themes.editor.toast.text'), '#3f3f46', '#e4e4e7']
+]))
+const profileFields = computed(() => fields<ThemeDef['profile']>([
+  ['bg', t('themes.editor.profile.background'), '#ffffff', '#0a0a0a'],
+  ['cardBg', t('themes.editor.profile.cardBg'), '#fafafa', '#171717'],
+  ['cardBorder', t('themes.editor.profile.cardBorder'), '#e5e5e5', '#262626'],
+  ['accent', t('themes.editor.profile.accent'), PALETTE_HEX.teal, PALETTE_HEX.green]
+]))
+const widgetFields = computed(() => fields<ThemeDef['widgets']>([
+  ['up', t('themes.editor.widgets.up'), '', ''],
+  ['down', t('themes.editor.widgets.down'), '', ''],
+  ['grid', t('themes.editor.widgets.grid'), '', ''],
+  ['accent', t('themes.editor.widgets.accent'), '', '']
+]))
 const widgetDefaults = { light: widgetTheme(false).colors, dark: widgetTheme(true).colors }
-const splashLoaderColorFields: { key: keyof SplashLoaderThemeColors, label: string, light: string, dark: string }[] = [
-  { key: 'fill', label: t('themes.editor.splashLoader.fill'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.fill, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.fill },
-  { key: 'bg', label: t('themes.editor.splashLoader.background'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.bg, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.bg }
-]
-function surfaceFallback(f: { light: string, dark: string }): string {
+const splashLoaderColorFields = computed(() => ([
+  { key: 'fill' as const, label: t('themes.editor.splashLoader.fill'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.fill, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.fill },
+  { key: 'bg' as const, label: t('themes.editor.splashLoader.background'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.bg, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.bg }
+]))
+function modeFallback(f: { light: string, dark: string }): string {
   return activeKey.value === 'dark' ? f.dark : f.light
 }
-function widgetFallback(key: keyof WidgetColors): string {
+function widgetFallback(key: keyof ThemeDef['widgets']): string {
   return widgetDefaults[activeKey.value][key]
 }
 
@@ -97,9 +143,9 @@ const neutralCustomHex = computed({
   set: (hex: string) => { activeTheme.value.neutralCustom = hex; touched() }
 })
 
-// --- nullable color rows (surfaces + text + widgets) ---
-function setColor<T extends Surfaces | TextColors | WidgetColors>(obj: T, key: keyof T, val: string | null) {
-  (obj as unknown as Record<string, string | null>)[key as string] = val
+// --- nullable color rows (any per-mode color group on the active ThemeDef) ---
+function setColor<T extends object>(obj: T, key: keyof T, val: string | null) {
+  (obj as Record<string, string | null>)[key as string] = val
   touched()
 }
 function setSplashLoaderColor(key: keyof SplashLoaderThemeColors, val: string | null) {
@@ -113,7 +159,7 @@ function customized(section: ResettableSection): boolean {
   const p = prefs.value
   const k = activeKey.value
   switch (section) {
-    case 'radius': return p.radius !== d.radius || p.widgetRadius !== d.widgetRadius
+    case 'radius': return p.radius !== d.radius
     case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
     case 'density': return p.density !== d.density
     case 'logo': return p.logo !== d.logo
@@ -126,7 +172,14 @@ function customized(section: ResettableSection): boolean {
     case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom
     case 'surfaces': return JSON.stringify(p.themes[k].surfaces) !== JSON.stringify(d.themes[k].surfaces)
     case 'text': return JSON.stringify(p.themes[k].text) !== JSON.stringify(d.themes[k].text)
-    case 'widgets': return JSON.stringify(p.themes[k].widgets) !== JSON.stringify(d.themes[k].widgets)
+    case 'widgets':
+      return JSON.stringify(p.themes[k].widgets) !== JSON.stringify(d.themes[k].widgets)
+        || p.widgetRadius !== d.widgetRadius
+    case 'canvas': return JSON.stringify(p.themes[k].canvas) !== JSON.stringify(d.themes[k].canvas)
+    case 'panels': return JSON.stringify(p.themes[k].panels) !== JSON.stringify(d.themes[k].panels)
+    case 'modal': return JSON.stringify(p.themes[k].modal) !== JSON.stringify(d.themes[k].modal)
+    case 'toast': return JSON.stringify(p.themes[k].toast) !== JSON.stringify(d.themes[k].toast)
+    case 'profile': return JSON.stringify(p.themes[k].profile) !== JSON.stringify(d.themes[k].profile)
     default: return false
   }
 }
@@ -157,7 +210,18 @@ function customized(section: ResettableSection): boolean {
       </UTooltip>
     </div>
 
-    <div class="p-2">
+    <!-- Domain tabs -->
+    <div class="px-2 pt-2">
+      <UiSegmentedControl
+        fill
+        :model-value="tab"
+        :items="tabItems"
+        @update:model-value="tab = $event as EditorTab"
+      />
+    </div>
+
+    <!-- ======================= General (base look) ======================= -->
+    <div v-if="tab === 'general'" class="p-2">
       <!-- Accent -->
       <SettingsAppearanceSection :title="t('themes.editor.accent')" icon="i-lucide-droplet" :customized="customized('accent')" @reset="resetSection('accent')">
         <div class="flex flex-wrap gap-1.5 px-1">
@@ -263,7 +327,7 @@ function customized(section: ResettableSection): boolean {
           <span>{{ f.label }}</span>
           <SettingsAppearanceColorPopover
             :model-value="activeTheme.surfaces[f.key]"
-            :fallback="surfaceFallback(f)"
+            :fallback="modeFallback(f)"
             clearable
             @update:model-value="setColor(activeTheme.surfaces, f.key, $event)"
           />
@@ -280,37 +344,24 @@ function customized(section: ResettableSection): boolean {
           <span>{{ f.label }}</span>
           <SettingsAppearanceColorPopover
             :model-value="activeTheme.text[f.key]"
-            :fallback="surfaceFallback(f)"
+            :fallback="modeFallback(f)"
             clearable
             @update:model-value="setColor(activeTheme.text, f.key, $event)"
           />
         </div>
       </SettingsAppearanceSection>
 
-      <!-- Radius (app chrome + widgets, independent) -->
+      <!-- Radius (app chrome; widget radius lives in the Widgets tab) -->
       <SettingsAppearanceSection :title="t('themes.editor.radius')" icon="i-lucide-square-round-corner" :customized="customized('radius')" @reset="resetSection('radius')">
-        <div class="flex flex-col gap-2 px-1">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-muted">{{ t('themes.editor.app') }}</span>
-            <div class="flex items-center gap-2">
-              <UiSegmentedControl
-                :model-value="prefs.radius"
-                :items="radiusItems"
-                @update:model-value="prefs.radius = $event as keyof typeof RADII; touched()"
-              />
-              <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: RADII[prefs.radius] }" />
-            </div>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-muted">{{ t('themes.editor.widgetsLabel') }}</span>
-            <div class="flex items-center gap-2">
-              <UiSegmentedControl
-                :model-value="prefs.widgetRadius"
-                :items="widgetRadiusItems"
-                @update:model-value="prefs.widgetRadius = $event as keyof typeof WIDGET_RADII; touched()"
-              />
-              <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: WIDGET_RADII[prefs.widgetRadius] }" />
-            </div>
+        <div class="flex items-center justify-between gap-2 px-1">
+          <span class="text-xs text-muted">{{ t('themes.editor.app') }}</span>
+          <div class="flex items-center gap-2">
+            <UiSegmentedControl
+              :model-value="prefs.radius"
+              :items="radiusItems"
+              @update:model-value="prefs.radius = $event as keyof typeof RADII; touched()"
+            />
+            <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: RADII[prefs.radius] }" />
           </div>
         </div>
       </SettingsAppearanceSection>
@@ -333,57 +384,61 @@ function customized(section: ResettableSection): boolean {
         />
       </SettingsAppearanceSection>
 
-      <!-- Boot splash loader (circular ring vs horizontal bar) -->
-      <SettingsAppearanceSection :title="t('themes.editor.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
-        <UiSegmentedControl
-          :model-value="prefs.splashLoader"
-          :items="splashLoaderItems"
-          @update:model-value="prefs.splashLoader = $event as keyof typeof SPLASH_LOADERS; touched()"
-        />
+      <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). -->
+      <SettingsAppearanceSection :title="t('themes.editor.fonts.title')" icon="i-lucide-a-large-small" :customized="customized('fonts')" @reset="resetSection('fonts')">
+        <div class="flex flex-col gap-2.5 px-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-muted">{{ t('themes.editor.fonts.sans') }}</span>
+            <USelect v-model="prefs.fonts.sans" :items="sansItems" size="xs" class="w-40" @update:model-value="touched()">
+              <template #item-label="{ item }">
+                <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
+              </template>
+            </USelect>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-muted">{{ t('themes.editor.fonts.mono') }}</span>
+            <USelect v-model="prefs.fonts.mono" :items="monoItems" size="xs" class="w-40" @update:model-value="touched()">
+              <template #item-label="{ item }">
+                <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
+              </template>
+            </USelect>
+          </div>
+        </div>
+      </SettingsAppearanceSection>
+    </div>
+
+    <!-- ======================= Canvas ======================= -->
+    <div v-else-if="tab === 'canvas'" class="p-2">
+      <SettingsAppearanceSection :title="t('themes.editor.canvas.title')" icon="i-lucide-layout-dashboard" :customized="customized('canvas')" @reset="resetSection('canvas')">
         <div
-          v-for="f in splashLoaderColorFields"
+          v-for="f in canvasFields"
           :key="f.key"
-          class="mt-2 flex items-center justify-between px-1 py-1 text-xs text-muted"
+          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
           <SettingsAppearanceColorPopover
-            :model-value="prefs.splashLoaderColors[activeKey][f.key]"
-            :fallback="surfaceFallback(f)"
+            :model-value="activeTheme.canvas[f.key]"
+            :fallback="modeFallback(f)"
             clearable
-            @update:model-value="setSplashLoaderColor(f.key, $event)"
+            @update:model-value="setColor(activeTheme.canvas, f.key, $event)"
           />
         </div>
-        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.splashLoaderHint') }}</p>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.canvas.hint') }}</p>
       </SettingsAppearanceSection>
 
-      <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). The
-           preview lines use font-sans / font-mono so they reflect the live pick. -->
-      <SettingsAppearanceSection :title="t('themes.editor.fonts.title')" icon="i-lucide-a-large-small" :customized="customized('fonts')" @reset="resetSection('fonts')">
-        <div class="flex flex-col gap-2.5 px-1">
-          <div class="flex flex-col gap-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs text-muted">{{ t('themes.editor.fonts.sans') }}</span>
-              <USelect v-model="prefs.fonts.sans" :items="sansItems" size="xs" class="w-40" @update:model-value="touched()">
-                <template #item-label="{ item }">
-                  <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
-                </template>
-              </USelect>
-            </div>
-          </div>
-          <div class="flex flex-col gap-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs text-muted">{{ t('themes.editor.fonts.mono') }}</span>
-              <USelect v-model="prefs.fonts.mono" :items="monoItems" size="xs" class="w-40" @update:model-value="touched()">
-                <template #item-label="{ item }">
-                  <span :style="{ fontFamily: item.font }">{{ item.label }}</span>
-                </template>
-              </USelect>
-            </div>
-          </div>
-        </div>
+      <!-- Minimum widget width (small-screen reflow) -->
+      <SettingsAppearanceSection :title="t('themes.editor.minWidthTitle')" icon="i-lucide-move-horizontal" :customized="customized('minWidgetWidth')" @reset="resetSection('minWidgetWidth')">
+        <UiSegmentedControl
+          :model-value="prefs.minWidgetWidth"
+          :items="minWidgetWidthItems"
+          @update:model-value="prefs.minWidgetWidth = $event as keyof typeof MIN_WIDGET_WIDTHS; touched()"
+        />
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.minWidthHint') }}</p>
       </SettingsAppearanceSection>
+    </div>
 
-      <!-- Widgets -->
+    <!-- ======================= Widgets ======================= -->
+    <div v-else-if="tab === 'widgets'" class="p-2">
       <SettingsAppearanceSection :title="t('themes.editor.internalWidgets')" icon="i-lucide-layout-grid" :customized="customized('widgets')" @reset="resetSection('widgets')">
         <div
           v-for="f in widgetFields"
@@ -398,16 +453,118 @@ function customized(section: ResettableSection): boolean {
             @update:model-value="setColor(activeTheme.widgets, f.key, $event)"
           />
         </div>
+        <div class="mt-1 flex items-center justify-between gap-2 px-1">
+          <span class="text-xs text-muted">{{ t('themes.editor.widgetRadius') }}</span>
+          <div class="flex items-center gap-2">
+            <UiSegmentedControl
+              :model-value="prefs.widgetRadius"
+              :items="widgetRadiusItems"
+              @update:model-value="prefs.widgetRadius = $event as keyof typeof WIDGET_RADII; touched()"
+            />
+            <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: WIDGET_RADII[prefs.widgetRadius] }" />
+          </div>
+        </div>
+      </SettingsAppearanceSection>
+    </div>
+
+    <!-- ======================= Panels ======================= -->
+    <div v-else-if="tab === 'panels'" class="p-2">
+      <SettingsAppearanceSection :title="t('themes.editor.panels.title')" icon="i-lucide-panel-right" :customized="customized('panels')" @reset="resetSection('panels')">
+        <div
+          v-for="f in panelFields"
+          :key="f.key"
+          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
+        >
+          <span>{{ f.label }}</span>
+          <SettingsAppearanceColorPopover
+            :model-value="activeTheme.panels[f.key]"
+            :fallback="modeFallback(f)"
+            clearable
+            @update:model-value="setColor(activeTheme.panels, f.key, $event)"
+          />
+        </div>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.panels.hint') }}</p>
+      </SettingsAppearanceSection>
+    </div>
+
+    <!-- ======================= Loader ======================= -->
+    <div v-else-if="tab === 'loader'" class="p-2">
+      <SettingsAppearanceSection :title="t('themes.editor.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
+        <UiSegmentedControl
+          :model-value="prefs.splashLoader"
+          :items="splashLoaderItems"
+          @update:model-value="prefs.splashLoader = $event as keyof typeof SPLASH_LOADERS; touched()"
+        />
+        <div
+          v-for="f in splashLoaderColorFields"
+          :key="f.key"
+          class="mt-2 flex items-center justify-between px-1 py-1 text-xs text-muted"
+        >
+          <span>{{ f.label }}</span>
+          <SettingsAppearanceColorPopover
+            :model-value="prefs.splashLoaderColors[activeKey][f.key]"
+            :fallback="modeFallback(f)"
+            clearable
+            @update:model-value="setSplashLoaderColor(f.key, $event)"
+          />
+        </div>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.splashLoaderHint') }}</p>
+      </SettingsAppearanceSection>
+    </div>
+
+    <!-- ======================= Modal (+ toasts) ======================= -->
+    <div v-else-if="tab === 'modal'" class="p-2">
+      <SettingsAppearanceSection :title="t('themes.editor.modal.title')" icon="i-lucide-app-window" :customized="customized('modal')" @reset="resetSection('modal')">
+        <div
+          v-for="f in modalFields"
+          :key="f.key"
+          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
+        >
+          <span>{{ f.label }}</span>
+          <SettingsAppearanceColorPopover
+            :model-value="activeTheme.modal[f.key]"
+            :fallback="modeFallback(f)"
+            clearable
+            @update:model-value="setColor(activeTheme.modal, f.key, $event)"
+          />
+        </div>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.modal.hint') }}</p>
       </SettingsAppearanceSection>
 
-      <!-- Minimum widget width (small-screen reflow) -->
-      <SettingsAppearanceSection :title="t('themes.editor.minWidthTitle')" icon="i-lucide-move-horizontal" :customized="customized('minWidgetWidth')" @reset="resetSection('minWidgetWidth')">
-        <UiSegmentedControl
-          :model-value="prefs.minWidgetWidth"
-          :items="minWidgetWidthItems"
-          @update:model-value="prefs.minWidgetWidth = $event as keyof typeof MIN_WIDGET_WIDTHS; touched()"
-        />
-        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.minWidthHint') }}</p>
+      <SettingsAppearanceSection :title="t('themes.editor.toast.title')" icon="i-lucide-bell" :customized="customized('toast')" @reset="resetSection('toast')">
+        <div
+          v-for="f in toastFields"
+          :key="f.key"
+          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
+        >
+          <span>{{ f.label }}</span>
+          <SettingsAppearanceColorPopover
+            :model-value="activeTheme.toast[f.key]"
+            :fallback="modeFallback(f)"
+            clearable
+            @update:model-value="setColor(activeTheme.toast, f.key, $event)"
+          />
+        </div>
+      </SettingsAppearanceSection>
+    </div>
+
+    <!-- ======================= Profile ======================= -->
+    <div v-else class="p-2">
+      <SettingsAppearanceSection :title="t('themes.editor.profile.title')" icon="i-lucide-user-round" :customized="customized('profile')" @reset="resetSection('profile')">
+        <div
+          v-for="f in profileFields"
+          :key="f.key"
+          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
+        >
+          <span>{{ f.label }}</span>
+          <SettingsAppearanceColorPopover
+            :model-value="activeTheme.profile[f.key]"
+            :fallback="modeFallback(f)"
+            clearable
+            @update:model-value="setColor(activeTheme.profile, f.key, $event)"
+          />
+        </div>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.profile.hint') }}</p>
       </SettingsAppearanceSection>
     </div>
   </div>

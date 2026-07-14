@@ -121,6 +121,50 @@
         "heading": "Encabezado",
         "body": "Cuerpo",
         "muted": "Atenuado"
+      },
+      "tabs": {
+        "general": "General",
+        "canvas": "Lienzo",
+        "widgets": "Widgets",
+        "panels": "Paneles",
+        "loader": "Cargador",
+        "modal": "Modal",
+        "profile": "Perfil"
+      },
+      "widgetRadius": "Bordes",
+      "canvas": {
+        "title": "Lienzo",
+        "background": "Fondo",
+        "grid": "Puntos de la cuadrícula",
+        "hint": "El lienzo del dashboard detrás de tus widgets."
+      },
+      "panels": {
+        "title": "Paneles",
+        "background": "Fondo",
+        "border": "Borde",
+        "header": "Barra de título",
+        "hint": "Paneles laterales — Biblioteca, Bots, Comunidad, este mismo."
+      },
+      "modal": {
+        "title": "Modales",
+        "background": "Fondo",
+        "border": "Borde",
+        "overlay": "Superposición",
+        "hint": "Un fondo definido reemplaza el efecto de cristal."
+      },
+      "toast": {
+        "title": "Notificaciones",
+        "background": "Fondo",
+        "border": "Borde",
+        "text": "Texto"
+      },
+      "profile": {
+        "title": "Perfil público",
+        "background": "Fondo de página",
+        "cardBg": "Fondo de tarjeta",
+        "cardBorder": "Borde de tarjeta",
+        "accent": "Acento",
+        "hint": "Cómo se muestran tu perfil público y tus publicaciones en la comunidad cuando este tema es tu tema de perfil."
       }
     },
     "io": {
