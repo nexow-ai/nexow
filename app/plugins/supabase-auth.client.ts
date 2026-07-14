@@ -17,8 +17,19 @@ import { setBootState, setBootRetry } from '~/composables/account/useAppBoot'
 import { setSyncSession } from '~/sync/session'
 import { setStorageMode, type StorageMode } from '~/sync/mode'
 import { installLocalMirrorReplication } from '~/sync/localMirror'
-import { hydrateFromCloud, startDocFeed, stopDocFeed, registerSettingsApplier } from '~/sync/replicator'
+import {
+  hydrateFromCloud,
+  startDocFeed,
+  stopDocFeed,
+  teardownCloudReplication,
+  registerCollectionApplier,
+  registerSettingsApplier
+} from '~/sync/replicator'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
+import { handleRemoteStorageMode } from '~/sync/privacyMode'
+import { resetVaultSecretsCache } from '~/sync/vaultCache'
+import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
+import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
 
 /** How long the PKCE ?code= exchange may keep the splash up before falling back to
  *  the wall (a dead code param must not brick the boot). */
@@ -36,8 +47,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   // The replication layer's auth surface (uid()/liveUid() gate every network call).
   setSyncSession(client, user)
 
-  // Capture the recovery marker before anything rewrites the URL.
-  const wantsReset =
+  // Capture the recovery marker before anything rewrites the URL. Cleared after the
+  // first sign-in it gates — a later sign-out/sign-in in the same tab session must
+  // boot normally, not re-open the set-password step.
+  let wantsReset =
     import.meta.client && new URLSearchParams(window.location.search).get('mode') === 'reset'
 
   // A PKCE exchange in flight (?code=…) means "signed in, just not settled yet" —
@@ -74,15 +87,48 @@ export default defineNuxtPlugin((nuxtApp) => {
     }
   })
 
+  // Privacy-mode propagation: another device activating privacy mode wipes the
+  // cloud rows and leaves a {mode:'local'} meta sentinel. This device must stop
+  // replicating IMMEDIATELY (its outbox would silently re-fill the cloud the user
+  // just emptied) and reboot into the profile-driven local path.
+  registerCollectionApplier('meta', (ids) => {
+    handleRemoteStorageMode(ids)
+  })
+
+  // True once any bootForUser ran: a later boot lands on an app whose in-memory
+  // singletons (useDashboards, connections, vault cache) still hold the PREVIOUS
+  // hydration — retry after a failed switch, or a re-sign-in as a different user
+  // via the sanctioned re-auth modal. Those boots must tear down and rehydrate.
+  let bootedOnce = false
+
   /** The cloud boot: resolve mode → migrate legacy copies → hydrate → go live. */
   async function bootForUser(u: { sub?: string; id?: string }): Promise<void> {
     setBootState('hydrating')
     try {
-      const mode = ((profile.value as { storage_mode?: string } | null)?.storage_mode ?? 'cloud') as StorageMode
+      const prof = profile.value as { storage_mode?: string } | null
+      if (!prof) {
+        // FAIL CLOSED: a failed/empty profile read must never default to 'cloud' —
+        // that would run the legacy migration and upload a privacy-mode account's
+        // device-only workspace (credentials included) to Supabase. Error + retry
+        // (which re-reads the profile) instead of guessing.
+        throw new Error('Your account profile could not be loaded — check your connection and retry')
+      }
+      const mode = (prof.storage_mode ?? 'cloud') as StorageMode
+      const rebooting = bootedOnce
+      bootedOnce = true
+      if (rebooting) {
+        // Drop every trace of the previously-hydrated account before hydrating this
+        // one: late persist debounces, replication state (queued writes were flushed
+        // by whoever tore the old session down), and the plaintext vault cache.
+        cancelWorkspacesPersist()
+        teardownCloudReplication()
+        resetVaultSecretsCache()
+      }
       if (mode === 'local') {
         // Privacy mode: the device IS the store — boot exactly like the old
         // local-first app. (The privacy flows manage banking/restores.)
         setStorageMode('local')
+        if (rebooting) await rehydrateWorkspace()
         setBootState('ready')
         return
       }
@@ -92,15 +138,29 @@ export default defineNuxtPlugin((nuxtApp) => {
       setStorageMode('cloud')
       installLocalMirrorReplication()
       await hydrateFromCloud()
+      // Singletons still hold the previous account's workspace — re-read them from
+      // the fresh mirrors/cache BEFORE mounting, or the first persist would push the
+      // old account's blob into this account's rows.
+      if (rebooting) await rehydrateWorkspace()
       startDocFeed(userId(u) ?? '')
       setBootState('ready')
     } catch (err) {
-      setBootState('error', err instanceof Error ? err.message : String(err))
+      // An involuntary sign-out mid-hydration must land on the wall (a retry with
+      // no user is inert); everything else surfaces the retryable error screen.
+      if (!user.value) setBootState('wall')
+      else setBootState('error', err instanceof Error ? err.message : String(err))
     }
   }
   setBootRetry(() => {
     const u = user.value
-    if (u) void bootForUser(u)
+    if (!u) {
+      setBootState('wall')
+      return
+    }
+    // Re-read the profile too: an unreadable profile row is itself a boot error
+    // (see the fail-closed gate above), and retrying with the stale null would
+    // error forever.
+    void loadProfile().then(() => bootForUser(u))
   })
 
   // If the auth modal closes during an add-account flow without a new sign-in,
@@ -132,23 +192,28 @@ export default defineNuxtPlugin((nuxtApp) => {
           exchangeTimer = null
         }
         pendingExchange = false
+        // Consume the recovery marker: it gates THIS sign-in only.
+        const isReset = wantsReset
+        wantsReset = false
         void loadProfile().then(async () => {
           const reloading = await accounts.onSignedIn(u, profile.value)
           accounts.clearSwitchNotice()
           toast.remove(ACCOUNT_SWITCH_TOAST_ID)
 
-          if (!wantsReset && profile.value && !profile.value.username) {
+          if (!isReset && profile.value && !profile.value.username) {
             openAuth('claim-username')
           }
 
-          if (!wantsReset && !reloading && !isAccountSwitchInProgress()) {
+          if (!reloading && !isAccountSwitchInProgress()) {
             // An in-progress account switch runs its own hydration as part of the
-            // swap; double-hydrating here would race it.
+            // swap; double-hydrating here would race it. The RESET path boots too:
+            // the set-password modal overlays the hydrating/ready app — without a
+            // boot the splash never settles and the modal has no mounted host.
             await bootForUser(u)
             aiProvider.queueOnSignIn()
           }
         })
-        if (wantsReset) {
+        if (isReset) {
           openAuth('set-password')
           cleanUrl()
         }
