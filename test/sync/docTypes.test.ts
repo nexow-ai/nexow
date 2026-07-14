@@ -44,7 +44,7 @@ describe('isSettingsDocKey', () => {
       'nexow-workspace-rail-open',
       'nexow-panels-width',
       'nexow-window-view',
-      'nexow-toolbar-side',
+      'nexow-toolbar-pos',
       // ephemeral chrome / bookkeeping
       'nexow-splash',
       'nexow-library-dragging',

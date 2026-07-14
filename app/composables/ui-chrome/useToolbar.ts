@@ -25,7 +25,9 @@ export const TOOLBAR_ACTIONS: ToolbarActionDef[] = [
   { id: 'undo', labelKey: 'undo', icon: 'i-lucide-undo-2' },
   { id: 'redo', labelKey: 'redo', icon: 'i-lucide-redo-2' },
   { id: 'toggle-lock', labelKey: 'lock', icon: 'i-lucide-lock' },
-  { id: 'toggle-color-mode', labelKey: 'colorMode', icon: 'i-lucide-sun-moon' }
+  { id: 'toggle-color-mode', labelKey: 'colorMode', icon: 'i-lucide-sun-moon' },
+  { id: 'credits', labelKey: 'credits', icon: 'i-lucide-coins' },
+  { id: 'cloud-sync', labelKey: 'cloudSync', icon: 'i-lucide-cloud' }
 ]
 
 const STORAGE_KEY = 'nexow-toolbar-hidden'

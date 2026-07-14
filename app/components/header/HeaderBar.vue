@@ -14,31 +14,33 @@ const { t } = useI18n()
 // is attached to the <header> root.
 const { compact, brandMode, registerHeaderEl, reportChromeEls } = useHeaderResponsive()
 
-// The hanging toolbar tray — anchored left (past the rail) or right, draggable
-// between the two sides. In overlay mode open panels float over the canvas while
-// the header keeps full width, so the right anchor shifts in by the panels' width
-// to stay over the canvas.
+// The hanging toolbar tray — freely draggable anywhere along the bar; it stays
+// where it is dropped (useToolbarPosition keeps the fraction of the travel, so
+// resizes preserve the relative spot). In overlay mode open panels float over
+// the canvas while the header keeps full width, so the tray's right bound
+// shifts in by the panels' width to stay over the canvas.
 const {
-  side: toolbarSide,
+  x: toolbarTrayX,
   dragging: draggingToolbar,
-  dragDx: toolbarDragDx,
+  setRightShift: setToolbarRightShift,
+  reportEls: reportToolbarTrayEls,
   onPointerDown: onToolbarTrayPointerDown,
   onPointerMove: onToolbarTrayPointerMove,
   onPointerUp: onToolbarTrayPointerUp
 } = useToolbarPosition()
 const { overlayActive, openPanelsWidth } = usePanelBehavior()
 
-const toolbarTrayStyle = computed(() => {
-  const style: Record<string, string> = {}
-  if (toolbarSide.value === 'right') {
-    style.right = `${6 + (overlayActive.value ? openPanelsWidth.value : 0)}px`
-  }
-  else {
-    style.left = 'calc(var(--nexow-chrome-bar-size) + 6px)'
-  }
-  if (toolbarDragDx.value) style.transform = `translateX(${toolbarDragDx.value}px)`
-  return style
+watchEffect(() => {
+  setToolbarRightShift(overlayActive.value ? openPanelsWidth.value : 0)
 })
+
+// Until the first client measure resolves an x, anchor at the trailing edge —
+// byte-identical to the SSR markup (pos defaults to 1 = docked right).
+const toolbarTrayStyle = computed(() =>
+  toolbarTrayX.value == null ? { right: '6px' } : { left: `${toolbarTrayX.value}px` }
+)
+
+const toolbarTrayEl = ref<HTMLElement | null>(null)
 
 const headerEl = ref<HTMLElement | null>(null)
 const brandEl = ref<HTMLElement | null>(null)
@@ -124,6 +126,7 @@ const headerVisible = computed(
 onMounted(() => {
   reportChromeEls({ brand: brandEl.value })
   if (headerEl.value) disposeObserver = registerHeaderEl(headerEl.value)
+  reportToolbarTrayEls({ header: headerEl.value, tray: toolbarTrayEl.value })
 })
 
 onBeforeUnmount(() => {
@@ -199,12 +202,14 @@ function confirmClear() {
 
     <!-- 4. The toolbar tray — hangs under the bar as a rounded drawer: flat on
          top (the accent rule caps it — no top border of its own), rounded along
-         the bottom on the chrome radius. Anchored left just past the rail's
-         corner or right at the trailing edge; grab anywhere that isn't a button
-         and drag to either side — it snaps to the nearest one on release. As a
-         child of the header it rides its auto-hide transform. -->
+         the bottom on the chrome radius. Grab a grip (or any non-button pixel)
+         and drag: the tray tracks the pointer 1:1 and stays wherever it is
+         dropped, anywhere between the rail's corner and the trailing edge (the
+         dock menu items jump to the extremes). As a child of the header it
+         rides its auto-hide transform. -->
     <div
-      class="group/toolbar-tray absolute top-full flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[right] duration-200 ease-out"
+      ref="toolbarTrayEl"
+      class="group/toolbar-tray absolute top-full flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[left] duration-200 ease-out"
       :class="draggingToolbar ? 'cursor-grabbing transition-none' : 'cursor-grab'"
       :style="toolbarTrayStyle"
       @pointerdown="onToolbarTrayPointerDown"

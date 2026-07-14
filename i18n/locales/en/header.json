@@ -43,6 +43,8 @@
       "lock": "Lock dashboard",
       "clean": "Clean dashboard",
       "colorMode": "Color mode",
+      "credits": "AI credits",
+      "cloudSync": "Cloud sync",
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions",
       "dockLeft": "Dock left",

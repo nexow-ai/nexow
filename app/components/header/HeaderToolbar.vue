@@ -29,7 +29,7 @@ const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, toggle, visibleActions } = useToolbar()
 const { toolbarCollapsed, lock, unlock } = useHeaderResponsive()
-const { side: toolbarSide, setSide: setToolbarSide } = useToolbarPosition()
+const { pos: toolbarPos, setPos: setToolbarPos } = useToolbarPosition()
 
 interface ToolbarButton {
   id: string
@@ -233,15 +233,15 @@ const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
       label: t('header.toolbar.dockLeft'),
       icon: 'i-lucide-arrow-left-to-line',
       type: 'checkbox' as const,
-      checked: toolbarSide.value === 'left',
-      onSelect: () => setToolbarSide('left')
+      checked: toolbarPos.value === 0,
+      onSelect: () => setToolbarPos(0)
     },
     {
       label: t('header.toolbar.dockRight'),
       icon: 'i-lucide-arrow-right-to-line',
       type: 'checkbox' as const,
-      checked: toolbarSide.value === 'right',
-      onSelect: () => setToolbarSide('right')
+      checked: toolbarPos.value === 1,
+      onSelect: () => setToolbarPos(1)
     }
   ]
 ])
@@ -364,13 +364,13 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </template>
     </UPopover>
 
-    <!-- Platform credits — balance + top-up popover; hidden when signed out or billing
-         is off. Sits before cloud sync at the toolbar's trailing edge. -->
-    <HeaderCreditsButton />
+    <!-- Platform credits — balance + top-up popover; also hidden when signed out or
+         billing is off. Sits before cloud sync at the toolbar's trailing edge. -->
+    <HeaderCreditsButton v-if="isVisible('credits')" />
 
-    <!-- Cloud-sync Save button — standalone (own state + popover), self-hides when
-         signed out. Sits at the toolbar's trailing edge in every collapse state. -->
-    <HeaderSyncButton />
+    <!-- Cloud-sync Save button — standalone (own state + popover). Sits at the
+         toolbar's trailing edge in every collapse state. -->
+    <HeaderSyncButton v-if="isVisible('cloud-sync')" />
 
     <!-- Toolbar show/hide menu -->
     <UiContextMenu

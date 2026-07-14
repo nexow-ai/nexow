@@ -43,6 +43,8 @@
       "lock": "Bloquear panel",
       "clean": "Limpiar panel",
       "colorMode": "Modo de color",
+      "credits": "Créditos de IA",
+      "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones",
       "dockLeft": "Anclar a la izquierda",
