@@ -91,10 +91,14 @@ untouched IndexedDB code (privacy mode); the cloud branch mutates the cache and
 enqueues docs into the outbox. The outbox coalesces per doc, flushes per-collection
 debounce tiers (layout 400ms … thumbnails 5s), and delivers everything queued as
 **one batched upsert** — so a widget delete's cascade (record + state + thumbnail +
-links) commits atomically, preserving the old single-IDB-transaction semantics.
-Every queued write is stamped with the account it belongs to; the flush drops writes
-whose stamp doesn't match the live session — the backstop against a mid-switch tab
-pushing account A's state into account B's rows.
+links) commits atomically, preserving the old single-IDB-transaction semantics. The
+flush deadline is set by the FIRST enqueue of a window (never re-armed), so a doc
+writing faster than its tier cannot starve the collection. Every queued write is
+stamped with the account it belongs to; the flush drops writes whose stamp doesn't
+match the live session — the backstop against a mid-switch tab pushing account A's
+state into account B's rows. Account switches additionally FREEZE the outbox from
+session activation until the target is hydrated+rehydrated: a late persist debounce
+would otherwise carry the outgoing account's data under the target's uid stamp.
 
 **The localStorage seam.** In cloud mode, localStorage is a *mirror* of the cloud —
 the synchronous boot path (splash colors, `useDashboards`' first read, every
@@ -103,17 +107,33 @@ persisted pref) keeps working unchanged. `Storage.prototype.setItem` is patched
 docs; a write to a durable settings key becomes a settings doc. One interception
 point covers every writer — stores, backup restores, future code. The replicator's
 own mirror writes run inside `withMirrorSuppressed()` so remote applies never echo
-back up.
+back up, and a settings write whose value equals the cached doc enqueues nothing —
+the echo breaker for remote-apply → store reload → identical re-persist loops.
+Device wipes (`wipeLocalData`) force the LOCAL driver under suppression regardless
+of mode: clearing the device must clear its IndexedDB and must never tombstone the
+cloud.
 
 **Read path / realtime.** One channel per user (`user-docs:<uid>`), postgres_changes
 on `user_docs` filtered `user_id=eq.<uid>`, with the bound-uid rebind pattern (A→B
 switches never pass through null). Event payloads are **advisory** — large widget
 records truncate at the realtime record cap — so the handler never consumes them: any
-foreign-origin event schedules a *delta pull* (`updated_at > watermark`), which is
-also exactly what runs on every (re)SUBSCRIBE — one idempotent path covers bursts,
-dropped websockets and throttled tabs alike. Own-origin events only advance the
-watermark. A remote row is skipped while a local write for the same doc is queued
-(pending-writes shadow — typing never loses to an echo).
+foreign-origin event schedules a *delta pull* (`updated_at > watermark − 30s`),
+which is also exactly what runs on every (re)SUBSCRIBE — one idempotent path covers
+bursts, dropped websockets and throttled tabs alike. The 30s skew exists because
+`updated_at` is transaction-START time: a slow-committing write can land below a
+watermark a faster concurrent write already advanced; re-applies are cheap because
+rows structurally identical to the cache only advance the watermark (no store
+pings). Pulls and hydration both paginate by KEYSET on `(updated_at, collection,
+doc_id)` — never OFFSET — resuming a full page with `gte(last updated_at)`, so an
+equal-timestamp group (batched upserts share one trigger `now()`) straddling a page
+boundary is re-read whole instead of skipped. A multi-page pull buffers and applies
+ONCE, so a tree doc can never fan out before the screen docs it references. A pull
+requested while one is already in flight re-runs when it settles (trailing edge).
+Own-origin events only advance the watermark. A remote row is skipped while a local
+write for the same doc is queued (pending-writes shadow — typing never loses to an
+echo). Channel status callbacks carry a generation guard: the late `CLOSED` that
+`removeChannel` delivers to a replaced channel must not re-trigger the resubscribe
+loop.
 
 Applied changes fan out through the app's existing invalidation surfaces: the
 workspaces blob adopts in place through the same content-compare + gesture-guard
@@ -170,10 +190,21 @@ inverse: export everything local → batched upserts + vault writes (a failed up
 aborts with the local copy untouched) → restore stashed bots (disabled) → wipe the
 device → hydrate from the cloud.
 
+Activation leaves one bookkeeping row behind after the wipe: the `meta/storage-mode`
+sentinel (`{mode:'local'}`). The account's OTHER live devices still run cloud
+replication and would silently re-upload rows into the freshly-wiped cloud; their
+doc feed applies the sentinel (`handleRemoteStorageMode`) and immediately tears down
++ reboots through the profile-driven local path. Deactivation flips the sentinel to
+`{mode:'cloud'}` and re-writes the migration marker (the wipe deleted it).
+
 ## Migration of pre-rewrite accounts
 
-`migrateLegacyIfNeeded()` runs on every cloud boot and no-ops once `user_docs` has
-rows. A first cloud boot rescues BOTH legacy copies: the old snapshot (user_sync row
+`migrateLegacyIfNeeded()` runs on every cloud boot and no-ops once the account
+carries the completion marker (`meta/migrated` — written as the FINAL row of a
+fully-delivered migration, and re-written by privacy-mode deactivation). The skip is
+keyed on the marker, not on row count: a partially-flushed migration leaves rows
+behind, and every boot re-runs the idempotent union until one flush fully succeeds.
+A first cloud boot rescues BOTH legacy copies: the old snapshot (user_sync row
 + `sync` bucket blob, credentials spliced back via the old vault) AND whatever the
 device still holds in the local-first stores — including edits the broken snapshot
 sync never captured. Both are exploded into docs and unioned by id; where a doc

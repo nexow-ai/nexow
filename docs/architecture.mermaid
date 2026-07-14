@@ -1,0 +1,328 @@
+%% Nexow — complete architecture diagram
+%% Render in Mermaid Live Editor, VS Code Mermaid preview, or GitHub.
+%% Narrative docs: docs/architecture.md · sync detail: docs/cloud-sync.md
+
+flowchart TB
+    classDef external fill:#e8f4fc,stroke:#2563eb,color:#1e3a5f
+    classDef client fill:#f0fdf4,stroke:#16a34a,color:#14532d
+    classDef server fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef cloud fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef device fill:#fff7ed,stroke:#ea580c,color:#7c2d12
+    classDef cron fill:#fce7f3,stroke:#db2777,color:#831843
+
+    %% ── Users ──────────────────────────────────────────────────────────────
+    subgraph USERS["Users"]
+        Browser["Browser PWA<br/>dashboard · widget sandboxes"]
+        Visitor["Public visitor<br/>profile pages"]
+    end
+
+    %% ── External services ──────────────────────────────────────────────────
+    subgraph EXT["External services"]
+        Anthropic["Anthropic API"]
+        Stripe["Stripe"]
+        Venues["30+ market venues<br/>OANDA · Binance · Alpaca · …"]
+        Browserbase["Browserbase / remote browser"]
+    end
+
+    %% ── Cloudflare deployment ────────────────────────────────────────────────
+    subgraph CF["Cloudflare Workers — Nuxt 4 preset cloudflare_module"]
+        direction TB
+        Assets["Static assets .output/public"]
+        Worker["Worker .output/server/index.mjs<br/>no_bundle · ESModule rules"]
+        CronBots["Cron * * * * * → bots:tick"]
+        CronBill["Cron */5 * * * * → billing:sweep"]
+        Assets --- Worker
+        CronBots --> Worker
+        CronBill --> Worker
+    end
+
+    %% ── Client SPA ─────────────────────────────────────────────────────────
+    subgraph CLIENT["Client — app/ (SPA at /, SSR off)"]
+        direction TB
+
+        subgraph ROUTES["Routes"]
+            RIndex["/ index.vue — auth wall · AppWorkspace"]
+            RProfile["/[username] — public profile"]
+            RDocs["/docs/** — changelog · privacy"]
+        end
+
+        subgraph PLUGINS["Plugin boot chain"]
+            P0["00.accounts-restore"]
+            PAuth["supabase-auth.client.ts<br/>boot orchestrator"]
+            PSplash["splash.client.ts"]
+            PConn["connections-applier"]
+            PBots["bot-signals.client.ts"]
+            P0 --> PAuth --> PSplash
+            PAuth --> PConn & PBots
+        end
+
+        subgraph PRESENTATION["Presentation"]
+            Pages["pages/"]
+            Components["components/ AppWorkspace · panels"]
+            Composables["composables/ useAuth · useAppBoot · useCredits"]
+            Pages --> Components --> Composables
+        end
+
+        subgraph DOMAIN["Domain modules"]
+            Widgets["widgets/ db · sandbox iframe · links"]
+            Connections["connections/ 30+ adapters"]
+            Codegen["codegen/ AI prompts · tool loops"]
+            Copilot["copilot/ in-app assistant"]
+            BotsMod["bots/ declarative processors"]
+            Accounts["accounts/ multi-account registry"]
+            Backup["backup/ export · import bundles"]
+        end
+
+        subgraph CANVAS["Widget runtime"]
+            Grid["Free-form canvas layout"]
+            Iframe["Sandboxed iframe per widget"]
+            Bridge["postMessage bridge useWidgetBridge"]
+            Grid --> Iframe <--> Bridge
+        end
+
+        Composables --> DOMAIN
+        Widgets --> CANVAS
+        Bridge --> Connections
+    end
+
+    %% ── Sync engine ────────────────────────────────────────────────────────
+    subgraph SYNC["Sync engine — app/sync/ (cloud mode)"]
+        direction TB
+        CloudDb["cloudDb.ts — 40-fn driver"]
+        Cache["cache.ts — working set + watermark"]
+        Outbox["outbox.ts — debounced batch queue"]
+        Replicator["replicator.ts — hydrate · feed · delta pull · apply"]
+        Mirror["localMirror.ts — Storage.setItem patch"]
+        Shred["shred.ts — workspaces blob ↔ docs"]
+        VaultClient["vault.ts + vaultCache.ts"]
+        Migrate["migrateLegacy.ts — first-boot rescue"]
+        Privacy["privacyMode.ts — cloud ↔ local move"]
+
+        Mirror --> Shred --> Outbox
+        CloudDb --> Cache & Outbox
+        Replicator --> Cache
+        Replicator -->|"withMirrorSuppressed"| Mirror
+        Replicator -->|"fan-out store pings"| Composables
+    end
+
+    %% ── Nitro server ───────────────────────────────────────────────────────
+    subgraph SERVER["Server — server/ (Nitro API)"]
+        direction TB
+        Guard["middleware/0.guard.ts<br/>rate limits · body caps · kill-switch"]
+        API["api/ 55 routes"]
+        Tasks["tasks/ bots/tick · billing/sweep"]
+        SecretBox["utils/secretBox.ts AES-GCM"]
+        BillingUtil["utils/billing/stripe.ts"]
+
+        subgraph APIGROUPS["API groups"]
+            ApiAuth["auth/ exists · username"]
+            ApiWidgets["widgets/ generate · title"]
+            ApiConn["connections/ 25+ venue proxies"]
+            ApiVault["vault/ set · list · delete"]
+            ApiBilling["billing/ checkout · webhook · balance · portal"]
+            ApiBots["bots/ run · generate · connections"]
+            ApiCopilot["copilot/ stream"]
+            ApiAgents["agents/ run"]
+            ApiProfile["public-profile/ username"]
+            ApiEmbeds["embeds/web server · remote-browser"]
+        end
+
+        API --> Guard
+        Tasks --> BillingUtil
+        ApiVault --> SecretBox
+    end
+
+    %% ── Supabase ───────────────────────────────────────────────────────────
+    subgraph SUPABASE["Supabase"]
+        direction TB
+        SBAuth["Auth PKCE · cookie sessions"]
+        PG[("Postgres")]
+        RT["Realtime postgres_changes<br/>channel user-docs:uid"]
+        SBStorage["Storage avatars · banners"]
+
+        subgraph TABLES["Key tables"]
+            UserDocs[("user_docs<br/>workspaces · screen · widget · library<br/>group · link · state · settings<br/>connection · agent · copilot · …")]
+            UserSecrets[("user_secrets<br/>connector keys · BYOK")]
+            BotsTbl[("bots · bot_runs · bot_signals")]
+            CreditsTbl[("credit_accounts · lots · holds · usage")]
+            Profiles[("profiles.storage_mode")]
+        end
+
+        PG --- TABLES
+    end
+
+    %% ── Device storage (privacy mode) ──────────────────────────────────────
+    subgraph DEVICE["Device storage (privacy mode)"]
+        IDB[("IndexedDB<br/>widgets · connections · settings")]
+        LS["localStorage layout · prefs"]
+        DeviceVault["deviceVault non-extractable AES"]
+        BotsStash["nexow-bots-stash localStorage"]
+    end
+
+    %% ── Storage mode decision ──────────────────────────────────────────────
+    subgraph MODES["Storage mode — profiles.storage_mode"]
+        SignIn["Sign in"] --> ModeCheck{"cloud or local?"}
+        ModeCheck -->|"cloud default"| CloudPath["IndexedDB not used<br/>realtime multi-device<br/>bots run · vault in cloud"]
+        ModeCheck -->|"privacy opt-in"| LocalPath["Device-only copy<br/>no cloud workspace<br/>bots paused · stashed"]
+    end
+
+    %% ── Boot workflow ──────────────────────────────────────────────────────
+    subgraph BOOT["Cloud boot workflow"]
+        direction LR
+        B1["Session restore PKCE"] --> B2{"session?"}
+        B2 -->|no| BWall["bootState wall<br/>AccountAuthWall"]
+        B2 -->|yes| B3["loadProfile storage_mode"]
+        B3 --> B4["migrateLegacyIfNeeded"]
+        B4 --> B5["hydrateFromCloud"]
+        B5 --> B6["rehydrateWorkspace"]
+        B6 --> B7["startDocFeed"]
+        B7 --> BReady["bootState ready<br/>AppWorkspace mounts"]
+    end
+
+    %% ── Write path ─────────────────────────────────────────────────────────
+    subgraph WRITE["Cloud write path"]
+        direction LR
+        W1["User edit"] --> W2["cloudDb optimistic cache"]
+        W2 --> W3["outbox enqueue stamped"]
+        W3 --> W4["debounce 400ms–5s"]
+        W4 --> W5["ONE batched upsert"]
+    end
+
+    %% ── Read path ──────────────────────────────────────────────────────────
+    subgraph READ["Multi-device read path"]
+        direction LR
+        R1["peer upsert"] --> R2["Realtime advisory event"]
+        R2 --> R3["delta pull updated_at > watermark"]
+        R3 --> R4{"pending local write?"}
+        R4 -->|yes| R5["skip — local wins"]
+        R4 -->|no| R6["applyRemoteRows → stores"]
+    end
+
+    %% ── Account switch ─────────────────────────────────────────────────────
+    subgraph ACCTSW["Cloud account switch"]
+        direction LR
+        AS1["flush outbox"] --> AS2["stop feed"] --> AS3["teardown cache"]
+        AS3 --> AS4["hydrate target uid"] --> AS5["rehydrateWorkspace"] --> AS6["start feed"]
+    end
+
+    %% ── Privacy toggle ───────────────────────────────────────────────────────
+    subgraph PRIVTOGGLE["Privacy mode toggle"]
+        direction TB
+        PTOn["cloud → local: flush · vault decrypt · bundle import<br/>verify · stash bots · wipe user_docs"]
+        PTOff["local → cloud: export · upsert · restore bots · wipe device · hydrate"]
+    end
+
+    %% ── Codegen flow ───────────────────────────────────────────────────────
+    subgraph CODEGENFLOW["AI widget codegen"]
+        direction LR
+        CG1["NL prompt"] --> CG2{"platform or BYOK?"}
+        CG2 -->|platform| CG3["/api/widgets/generate<br/>openCreditGate"]
+        CG2 -->|BYOK| CG4["browser → Anthropic direct"]
+        CG3 --> CG5["Anthropic tool loop stream"]
+        CG4 --> CG5
+        CG5 --> CG6["addVersion → outbox → user_docs"]
+    end
+
+    %% ── Connector paths ────────────────────────────────────────────────────
+    subgraph CONNPATH["Connector data paths"]
+        direction LR
+        CP1["widget code"] --> CP2["provider adapter"]
+        CP2 --> CP3{"CORS allows?"}
+        CP3 -->|yes| CP4["browser-direct → venue"]
+        CP3 -->|no| CP5["Nitro proxy /api/connections/venue"]
+        CP5 --> CP4
+    end
+
+    %% ── Bots pipeline ──────────────────────────────────────────────────────
+    subgraph BOTPIPE["Bots pipeline"]
+        direction LR
+        BT1["bots:tick cron"] --> BT2["runAndPersistBot"]
+        BT2 --> BT3["bot_signals"]
+        BT3 --> BT4["Realtime → bot-signals.client"]
+        BT4 --> BT5["widgets receive signals"]
+    end
+
+    %% ── Billing pipeline ───────────────────────────────────────────────────
+    subgraph BILLPIPE["Billing pipeline"]
+        direction LR
+        BL1["Stripe checkout/webhook"] --> BL2["credit ledger"]
+        BL2 --> BL3["openCreditGate holds"]
+        BL4["billing:sweep cron"] --> BL2
+    end
+
+    %% ── Public profile ─────────────────────────────────────────────────────
+    subgraph PROFILEFLOW["Public profile SSR"]
+        direction LR
+        PF1["GET /username"] --> PF2["useAsyncData SSR"]
+        PF2 --> PF3["/api/public-profile/username"]
+        PF3 --> PF4["HTML snapshot SEO"]
+        PF4 --> PF5["hydrate + Realtime feed"]
+    end
+
+    %% ══ Cross-layer connections ══════════════════════════════════════════════
+
+    Browser --> ROUTES & Worker
+    Visitor --> RProfile
+    RProfile --> ApiProfile
+    Worker --> Assets
+
+    PAuth --> BOOT
+    BOOT --> SYNC
+    MODECheck -.-> SYNC
+    MODECheck -.-> DEVICE
+
+    Composables --> SYNC
+    Widgets --> SYNC
+    SYNC --> UserDocs & UserSecrets
+    Outbox --> W5 --> UserDocs
+    Replicator --> RT
+    RT --> READ
+    VaultClient --> ApiVault --> UserSecrets
+
+    Composables --> API
+    Worker --> SERVER
+    SERVER --> SUPABASE
+    CronBots --> Tasks --> BotsTbl
+    CronBill --> Tasks --> CreditsTbl
+
+    Codegen --> CODEGENFLOW
+    CODEGENFLOW --> Anthropic
+    ApiWidgets --> Anthropic
+    ApiCopilot --> Anthropic
+    ApiAgents --> Anthropic
+
+    Connections --> CONNPATH
+    CONNPATH --> Venues
+    ApiConn --> Venues
+    ApiEmbeds --> Browserbase
+
+    ApiBilling --> Stripe
+    BILLPIPE --> CreditsTbl
+    Composables --> BILLPIPE
+
+    PBots --> BOTPIPE
+    BotsMod --> BOTPIPE
+
+    Privacy --> PRIVTOGGLE
+    PRIVTOGGLE -.-> DEVICE
+    PRIVTOGGLE -.-> UserDocs
+
+    Accounts --> ACCTSW
+    ACCTSW --> SYNC
+
+    Migrate --> UserDocs
+    LocalPath --> DEVICE
+    CloudPath --> SYNC
+
+    Bridge --> CONNPATH
+    CG6 --> Iframe
+
+    Browser --> SBAuth
+    Worker --> SBAuth
+
+    class Anthropic,Stripe,Venues,Browserbase external
+    class Browser,Visitor,CLIENT,SYNC,CANVAS,DOMAIN client
+    class SERVER,Worker,Guard,SecretBox server
+    class SUPABASE,PG,UserDocs,UserSecrets,RT,SBAuth cloud
+    class DEVICE,IDB,LS,DeviceVault device
+    class CronBots,CronBill,BOTPIPE,BILLPIPE cron
