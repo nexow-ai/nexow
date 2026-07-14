@@ -100,18 +100,22 @@ html.dark .shiki span,
 /* Glass surface for modals — translucent, blurred panel. Requires `bg-transparent`
    on the same element so Nuxt UI's merged `bg-default` slot doesn't paint an opaque
    surface over this (tv `extend` concatenates slots instead of replacing them). */
+/* The Modal theme domain overrides via --nexow-modal-* (emitted only when set);
+   a themed background replaces the glass gradient with the chosen surface. */
 .modal-glass {
   border-radius: 1rem;
-  background:
+  background: var(
+    --nexow-modal-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.16) 0%,
       rgb(255 255 255 / 0.04) 42%,
       rgb(255 255 255 / 0.02) 100%
-    );
+    )
+  );
   backdrop-filter: blur(48px) saturate(200%);
   -webkit-backdrop-filter: blur(48px) saturate(200%);
-  border: 1px solid rgb(255 255 255 / 0.14);
+  border: 1px solid var(--nexow-modal-border, rgb(255 255 255 / 0.14));
   box-shadow:
     0 28px 90px -28px rgb(0 0 0 / 0.45),
     inset 0 1px 0 rgb(255 255 255 / 0.22),
@@ -119,26 +123,28 @@ html.dark .shiki span,
 }
 
 .dark .modal-glass {
-  background:
+  background: var(
+    --nexow-modal-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.11) 0%,
       rgb(255 255 255 / 0.03) 42%,
       rgb(255 255 255 / 0.015) 100%
-    );
-  border-color: rgb(255 255 255 / 0.1);
+    )
+  );
+  border-color: var(--nexow-modal-border, rgb(255 255 255 / 0.1));
 }
 
 /* Small screens — less transparency so modal content stays readable over busy UIs. */
 @media (max-width: 639px) {
   .modal-glass {
-    background: color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+    background: var(--nexow-modal-bg, color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent));
     backdrop-filter: blur(24px) saturate(150%);
     -webkit-backdrop-filter: blur(24px) saturate(150%);
   }
 
   .dark .modal-glass {
-    background: color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+    background: var(--nexow-modal-bg, color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent));
   }
 }
 
@@ -147,16 +153,18 @@ html.dark .shiki span,
    merged `bg-default` doesn't paint an opaque layer on top. */
 .toast-glass {
   border-radius: 0.75rem;
-  background:
+  background: var(
+    --nexow-toast-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.16) 0%,
       rgb(255 255 255 / 0.04) 42%,
       rgb(255 255 255 / 0.02) 100%
-    );
+    )
+  );
   backdrop-filter: blur(48px) saturate(200%);
   -webkit-backdrop-filter: blur(48px) saturate(200%);
-  border: 1px solid rgb(255 255 255 / 0.14);
+  border: 1px solid var(--nexow-toast-border, rgb(255 255 255 / 0.14));
   box-shadow:
     0 16px 48px -20px rgb(0 0 0 / 0.4),
     inset 0 1px 0 rgb(255 255 255 / 0.22),
@@ -164,21 +172,25 @@ html.dark .shiki span,
 }
 
 .dark .toast-glass {
-  background:
+  background: var(
+    --nexow-toast-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.11) 0%,
       rgb(255 255 255 / 0.03) 42%,
       rgb(255 255 255 / 0.015) 100%
-    );
-  border-color: rgb(255 255 255 / 0.1);
+    )
+  );
+  border-color: var(--nexow-toast-border, rgb(255 255 255 / 0.1));
 }
 
-/* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens. */
+/* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens.
+   The Canvas theme domain overrides both stops via --nexow-canvas-* (emitted by
+   the appearance apply layer only when set). */
 .canvas-grid {
-  background-color: var(--ui-bg);
+  background-color: var(--nexow-canvas-bg, var(--ui-bg));
   background-image: radial-gradient(
-    color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent) 1px,
+    var(--nexow-canvas-grid, color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent)) 1px,
     transparent 1px
   );
   background-size: 22px 22px;
@@ -210,12 +222,25 @@ html.dark .shiki span,
  * of its own — the rule *is* its border on the sides that face the chrome, and the
  * side facing the canvas is left open, filled with the canvas colour so the tab
  * reads as part of the screen it selects. That only works if the tab reaches the
- * bar's edge, which is why the rail's list has no right padding (only a 1px left
- * inset, mirroring the header tab row's top inset) and the header's tab row
- * stretches full-height. */
+ * bar's edge, which is why the rail's list has no right padding and the header's
+ * tab row stretches full-height. */
 
 .chrome-header {
   border-bottom-width: 0;
+}
+
+/* Panel title bar — same height as the main header so the accent rule lands on its
+   bottom edge and content centres on the y-axis (h-8 was 2rem, one step too tall). */
+.chrome-panel-header {
+  display: flex;
+  height: var(--nexow-chrome-bar-size);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--ui-border);
 }
 
 /* Push mode: the accent rule is the panel title bar's bottom edge. */

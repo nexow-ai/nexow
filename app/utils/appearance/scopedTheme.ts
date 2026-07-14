@@ -31,8 +31,14 @@ const DARK_TOKENS = {
   '--ui-border': 800, '--ui-border-muted': 700, '--ui-border-accented': 700
 } as const satisfies Record<string, Shade>
 
+export interface ScopedThemeOpts {
+  /** 'profile' folds the theme's Profile domain overrides (page bg, card bg /
+   *  border, accent) on top of the base look — for profile pages + post cards. */
+  surface?: 'profile'
+}
+
 /** CSS custom properties that render `t` inside one container. */
-export function scopedThemeVars(t: ThemeDef, mode: 'light' | 'dark'): Record<string, string> {
+export function scopedThemeVars(t: ThemeDef, mode: 'light' | 'dark', opts?: ScopedThemeOpts): Record<string, string> {
   // Named neutrals point at Tailwind's own palette vars (always defined —
   // Nuxt UI's global theming rides the same vars); custom neutrals synthesise
   // the tinted-gray ramp exactly like the apply layer does.
@@ -65,6 +71,16 @@ export function scopedThemeVars(t: ThemeDef, mode: 'light' | 'dark'): Record<str
   if (tx.body) { vars['--ui-text'] = tx.body; vars['--ui-text-toned'] = tx.body }
   if (tx.muted) { vars['--ui-text-muted'] = tx.muted; vars['--ui-text-dimmed'] = tx.muted }
 
+  // Profile surface: the theme's Profile domain wins last — it exists precisely
+  // to restyle this container family (profile page region + post cards).
+  if (opts?.surface === 'profile') {
+    const pf = t.profile
+    if (pf.bg) vars['--ui-bg'] = pf.bg
+    if (pf.cardBg) { vars['--ui-bg-elevated'] = pf.cardBg; vars['--ui-bg-muted'] = pf.cardBg }
+    if (pf.cardBorder) vars['--ui-border'] = pf.cardBorder
+    if (pf.accent) vars['--ui-primary'] = pf.accent
+  }
+
   return vars
 }
 
@@ -74,9 +90,10 @@ export function scopedThemeVars(t: ThemeDef, mode: 'light' | 'dark'): Record<str
  *  so hostile or stale data can never inject garbage into CSS. */
 export function scopedThemeVarsFromSnapshot(
   snapshot: unknown,
-  mode: 'light' | 'dark'
+  mode: 'light' | 'dark',
+  opts?: ScopedThemeOpts
 ): Record<string, string> | undefined {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return undefined
   const prefs: AppearancePrefs = sanitizePrefs(snapshot)
-  return scopedThemeVars(prefs.themes[mode], mode)
+  return scopedThemeVars(prefs.themes[mode], mode, opts)
 }

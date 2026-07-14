@@ -95,7 +95,7 @@ const authorAccentStyle = computed(() => profileAccentRingStyle(props.post.autho
 // scoped --ui-* vars restyle the token utilities inside this article only. The
 // bg-default paint is conditional so unthemed rows keep the panel's background.
 const { activeKey } = useAppearance()
-const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.post.author_profile_theme, activeKey.value))
+const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.post.author_profile_theme, activeKey.value, { surface: 'profile' }))
 const profilePath = computed(() =>
   props.post.author_username ? `/${props.post.author_username}` : ''
 )

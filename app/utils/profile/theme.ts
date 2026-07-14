@@ -53,6 +53,19 @@ export function resolveProfileThemePrefs(src: ProfileThemeSource | null | undefi
   return applyPreset(defaultAppearance(), resolveProfileThemePreset(src?.profile_theme_preset))
 }
 
+/** Fold the theme's Profile domain into the page-level surfaces for rendering the
+ *  public profile PAGE (the apply layer swaps to these prefs while /:username is
+ *  up). Card-scoped fields (cardBg/cardBorder/accent) are applied per card via
+ *  scopedThemeVars — only the page background belongs at this level. */
+export function profileSurfacePrefs(prefs: AppearancePrefs): AppearancePrefs {
+  const next = JSON.parse(JSON.stringify(prefs)) as AppearancePrefs
+  for (const k of ['light', 'dark'] as const) {
+    const t = next.themes[k]
+    if (t.profile.bg) t.surfaces = { ...t.surfaces, bg: t.profile.bg }
+  }
+  return next
+}
+
 export function isProfilePageThemeActive(): boolean {
   return profilePageThemeOverride.value !== undefined
 }

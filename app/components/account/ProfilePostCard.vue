@@ -56,7 +56,7 @@ const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAcce
 // The card renders in its author's theme (viewer's light/dark half): scoped
 // --ui-* vars on the root restyle every token utility inside.
 const { activeKey } = useAppearance()
-const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.authorProfileTheme, activeKey.value))
+const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.authorProfileTheme, activeKey.value, { surface: 'profile' }))
 
 function formatTime(value: string): string {
   return new Date(value).toLocaleString()

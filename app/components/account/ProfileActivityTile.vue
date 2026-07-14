@@ -43,7 +43,7 @@ const authorAccentStyle = computed(() => profileAccentRingStyle(props.item.autho
 const authorCountryEmoji = computed(() => countryFlagEmoji(props.item.author_country_code))
 // Tile renders in the target post author's profile theme (viewer's mode half).
 const { activeKey } = useAppearance()
-const tileThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.item.author_profile_theme, activeKey.value))
+const tileThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.item.author_profile_theme, activeKey.value, { surface: 'profile' }))
 
 const authorName = computed(() =>
   props.item.author_display_name || props.item.author_username || t('account.profile.community.someone')

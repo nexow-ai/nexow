@@ -150,7 +150,7 @@ if (props.editable) {
 // theme; the full-page preview while editing runs through the global override.
 const { activeKey } = useAppearance()
 const rootThemeVars = computed(() =>
-  props.editable ? undefined : scopedThemeVarsFromSnapshot(profile.value?.profile_theme, activeKey.value)
+  props.editable ? undefined : scopedThemeVarsFromSnapshot(profile.value?.profile_theme, activeKey.value, { surface: 'profile' })
 )
 
 const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))

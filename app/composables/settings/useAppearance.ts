@@ -20,7 +20,7 @@
 
 import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } from '#imports'
 import { rampFromHex, rampFromGradient, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
-import { profilePageThemeOverride, resolveProfileThemePrefs } from '~/utils/profile/theme'
+import { profilePageThemeOverride, resolveProfileThemePrefs, profileSurfacePrefs } from '~/utils/profile/theme'
 import { MAX_THEMES, type UserTheme } from '~/themes/contract'
 import {
   listStoredThemes, putStoredTheme, removeStoredTheme,
@@ -255,6 +255,21 @@ export interface Surfaces { bg: string | null, elevated: string | null, border: 
 export interface TextColors { heading: string | null, body: string | null, muted: string | null }
 export interface WidgetColors { up: string | null, down: string | null, grid: string | null, accent: string | null }
 
+// Per-domain override groups: every field is nullable and falls back to the base
+// look ("Auto"), so a theme only carries what it customizes. Colors are per-mode
+// (one group in each ThemeDef half), mirroring surfaces/text/widgets.
+/** The dashboard canvas: background + dot-grid color (.canvas-grid). */
+export interface CanvasColors { bg: string | null, grid: string | null }
+/** Side panels (.chrome-panel-stack > aside): background, borders, title bar. */
+export interface PanelColors { bg: string | null, border: string | null, header: string | null }
+/** Modals (.modal-glass / overlay): a set background replaces the glass gradient. */
+export interface ModalColors { bg: string | null, border: string | null, overlay: string | null }
+/** Toasts (.toast-glass / .nexow-toast-root). */
+export interface ToastColors { bg: string | null, border: string | null, text: string | null }
+/** The public profile surface (page + post cards) when this theme is the
+ *  profile theme — consumed by the profile-page override and scopedThemeVars. */
+export interface ProfileColors { bg: string | null, cardBg: string | null, cardBorder: string | null, accent: string | null }
+
 export interface ThemeDef {
   accent: Accent
   neutral: Neutral
@@ -264,6 +279,11 @@ export interface ThemeDef {
   surfaces: Surfaces
   text: TextColors
   widgets: WidgetColors
+  canvas: CanvasColors
+  panels: PanelColors
+  modal: ModalColors
+  toast: ToastColors
+  profile: ProfileColors
 }
 
 export interface AppearancePrefs {
@@ -293,7 +313,12 @@ function defaultTheme(mode: 'light' | 'dark'): ThemeDef {
     neutralCustom: null,
     surfaces: { bg: null, elevated: null, border: null },
     text: { heading: null, body: null, muted: null },
-    widgets: { up: null, down: null, grid: null, accent: null }
+    widgets: { up: null, down: null, grid: null, accent: null },
+    canvas: { bg: null, grid: null },
+    panels: { bg: null, border: null, header: null },
+    modal: { bg: null, border: null, overlay: null },
+    toast: { bg: null, border: null, text: null },
+    profile: { bg: null, cardBg: null, cardBorder: null, accent: null }
   }
 }
 
@@ -315,7 +340,10 @@ export function defaultAppearance(): AppearancePrefs {
 }
 
 /** These sections drive the per-section reset controls in the UI. */
-export type ResettableSection = 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'minWidgetWidth' | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'widgets'
+export type ResettableSection =
+  | 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'minWidgetWidth'
+  | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'widgets'
+  | 'canvas' | 'panels' | 'modal' | 'toast' | 'profile'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -386,7 +414,12 @@ function sanitizeTheme(t: unknown, mode: 'light' | 'dark'): ThemeDef {
     neutralCustom: isHex(o.neutralCustom) ? (o.neutralCustom as string).trim() : null,
     surfaces: sanitizeColors(o.surfaces, ['bg', 'elevated', 'border'] as const) as Surfaces,
     text,
-    widgets: sanitizeColors(o.widgets, ['up', 'down', 'grid', 'accent'] as const) as WidgetColors
+    widgets: sanitizeColors(o.widgets, ['up', 'down', 'grid', 'accent'] as const) as WidgetColors,
+    canvas: sanitizeColors(o.canvas, ['bg', 'grid'] as const) as CanvasColors,
+    panels: sanitizeColors(o.panels, ['bg', 'border', 'header'] as const) as PanelColors,
+    modal: sanitizeColors(o.modal, ['bg', 'border', 'overlay'] as const) as ModalColors,
+    toast: sanitizeColors(o.toast, ['bg', 'border', 'text'] as const) as ToastColors,
+    profile: sanitizeColors(o.profile, ['bg', 'cardBg', 'cardBorder', 'accent'] as const) as ProfileColors
   }
 }
 function sanitizeSplashLoaderColors(input: unknown): { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } {
@@ -537,7 +570,40 @@ function emitThemed(t: ThemeDef): string[] {
   if (tx.heading) out.push(`--ui-text-highlighted:${tx.heading};`)
   if (tx.body) out.push(`--ui-text:${tx.body};--ui-text-toned:${tx.body};`)
   if (tx.muted) out.push(`--ui-text-muted:${tx.muted};--ui-text-dimmed:${tx.muted};`)
+  // Domain tokens with a single canonical consumer (main.css routes these through
+  // var(--nexow-*, <default>) fallbacks, so emitting only-when-set is enough).
+  const cv = t.canvas
+  if (cv.bg) out.push(`--nexow-canvas-bg:${cv.bg};`)
+  if (cv.grid) out.push(`--nexow-canvas-grid:${cv.grid};`)
+  const md = t.modal
+  if (md.bg) out.push(`--nexow-modal-bg:${md.bg};`)
+  if (md.border) out.push(`--nexow-modal-border:${md.border};`)
+  const to = t.toast
+  if (to.bg) out.push(`--nexow-toast-bg:${to.bg};`)
+  if (to.border) out.push(`--nexow-toast-border:${to.border};`)
   return out
+}
+
+/** Domain overrides that need their own SELECTOR (no single canonical default to
+ *  fall back through): side panels re-scope the ui vars on the panel roots, the
+ *  panel title bar / modal overlay / toast text get direct rules. Emitted only
+ *  when set, so custom per-instance styling (e.g. a modal's own overlay class)
+ *  stays untouched on the default theme. */
+function emitDomainRules(t: ThemeDef): string[] {
+  const blocks: string[] = []
+  const pn = t.panels
+  const panelDecls: string[] = []
+  if (pn.bg) panelDecls.push(`--ui-bg:${pn.bg};`)
+  if (pn.border) panelDecls.push(`--ui-border:${pn.border};`)
+  if (panelDecls.length) blocks.push(`html:root .chrome-panel-stack>aside{${panelDecls.join('')}}`)
+  if (pn.header) {
+    blocks.push(`html:root .chrome-panel-stack .chrome-panel-header,html:root .chrome-panel-stack .chrome-panel-subheader{background-color:${pn.header};}`)
+  }
+  if (t.modal.overlay) blocks.push(`html:root .nexow-modal-overlay{background-color:${t.modal.overlay};}`)
+  if (t.toast.text) {
+    blocks.push(`html:root .nexow-toast-root{--ui-text-highlighted:${t.toast.text};--ui-text:${t.toast.text};--ui-text-toned:${t.toast.text};--ui-text-muted:${t.toast.text};--ui-text-dimmed:${t.toast.text};}`)
+  }
+  return blocks
 }
 
 function emitGlobals(p: AppearancePrefs): string[] {
@@ -596,6 +662,9 @@ export function buildAppearanceCss(p: AppearancePrefs, activeKey: 'light' | 'dar
   const rootDecls = activeKey === 'light' ? [...globals, ...themed] : globals
   if (rootDecls.length) blocks.push(`html:root{${rootDecls.join('')}}`)
   if (activeKey === 'dark' && themed.length) blocks.push(`html.dark{${themed.join('')}}`)
+  // Domain rules carry their own selectors; only the active mode's are rendered,
+  // so the whole set swaps on a mode flip like everything else here.
+  blocks.push(...emitDomainRules(t))
   if (t.accent.type === 'gradient') blocks.push(emitGradientAccentRules())
   return blocks.join('\n')
 }
@@ -653,7 +722,7 @@ export function useAppearance() {
     _stops.push(watchEffect(() => {
       const override = profilePageThemeOverride.value
       const p = override !== undefined
-        ? resolveProfileThemePrefs(override)
+        ? profileSurfacePrefs(resolveProfileThemePrefs(override))
         : prefs.value
       const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
       const t = p.themes[key]
@@ -712,7 +781,8 @@ export function useAppearance() {
     const d = defaultAppearance()
     const k = activeKey.value
     switch (section) {
-      case 'radius': prefs.value.radius = d.radius; prefs.value.widgetRadius = d.widgetRadius; break
+      // App radius only — widget radius lives in the Widgets tab and resets there.
+      case 'radius': prefs.value.radius = d.radius; break
       case 'minWidgetWidth': prefs.value.minWidgetWidth = d.minWidgetWidth; break
       case 'density': prefs.value.density = d.density; break
       case 'logo': prefs.value.logo = d.logo; break
@@ -728,7 +798,15 @@ export function useAppearance() {
         break
       case 'surfaces': prefs.value.themes[k].surfaces = d.themes[k].surfaces; break
       case 'text': prefs.value.themes[k].text = d.themes[k].text; break
-      case 'widgets': prefs.value.themes[k].widgets = d.themes[k].widgets; break
+      case 'widgets':
+        prefs.value.themes[k].widgets = d.themes[k].widgets
+        prefs.value.widgetRadius = d.widgetRadius
+        break
+      case 'canvas': prefs.value.themes[k].canvas = d.themes[k].canvas; break
+      case 'panels': prefs.value.themes[k].panels = d.themes[k].panels; break
+      case 'modal': prefs.value.themes[k].modal = d.themes[k].modal; break
+      case 'toast': prefs.value.themes[k].toast = d.themes[k].toast; break
+      case 'profile': prefs.value.themes[k].profile = d.themes[k].profile; break
     }
     touched()
   }
