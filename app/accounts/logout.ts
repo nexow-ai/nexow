@@ -17,7 +17,7 @@
 // no-reload requirement covers ACCOUNT SWITCHING, which never passes through here.)
 
 import { wipeLocalData } from '~/backup'
-import { flushOutbox } from '~/sync/outbox'
+import { flushOutbox, pendingWrites } from '~/sync/outbox'
 import { teardownCloudReplication } from '~/sync/replicator'
 import { isCloudMode } from '~/sync/mode'
 import { syncClient, uid } from '~/sync/session'
@@ -35,10 +35,19 @@ export async function signOutAndClean(opts?: {
 
   if (isCloudMode()) {
     // The last few seconds of edits are still in the outbox — deliver them before
-    // anything is torn down. A failed flush aborts nothing: signing out with a
-    // couple of seconds of unsynced telemetry beats trapping the user in the app.
+    // anything is torn down. flushOutbox reports failure by RESOLVING false (it
+    // never throws), and teardown+wipe would silently discard those edits while the
+    // sign-out copy promises they're safe in the cloud — so ask before proceeding.
     try {
-      await flushOutbox()
+      const flushed = await flushOutbox()
+      if (!flushed && pendingWrites() > 0) {
+        const proceed =
+          typeof window === 'undefined'
+          || window.confirm(
+            'Some recent changes could not reach the cloud and will be lost if you sign out now. Sign out anyway?'
+          )
+        if (!proceed) return
+      }
     } catch {
       /* best-effort */
     }
