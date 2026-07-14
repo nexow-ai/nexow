@@ -25,7 +25,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   const splash = document.getElementById('nexow-splash')
   if (!splash) return
 
-  const win = window as Window & { nexowSplashFinish?: () => void }
+  const win = window as Window & {
+    nexowSplashFinish?: (opts?: { retain?: boolean }) => void
+    nexowSplashRestore?: () => void
+  }
 
   // Move it out of #__nuxt now (pre-mount) so the mount doesn't destroy it.
   document.body.appendChild(splash)
@@ -33,21 +36,41 @@ export default defineNuxtPlugin((nuxtApp) => {
   let ready = false
   let consented = hasCookieConsent()
   let done = false
+  let wallDismissed = false
 
   // Cloud-default boot: the splash must also outlast auth resolution + cloud
   // hydration — Vue's suspense resolves long before the account's data is in
-  // memory, and fading into an empty stage reads as a broken app. 'wall', 'ready'
-  // and 'error' all have a real surface to fade into.
+  // memory, and fading into an empty stage reads as a broken app. 'ready' and
+  // 'error' are the only hard finishes; 'wall' soft-dismisses the splash (kept in
+  // the DOM so a post-wall sign-in can restore it for the hydrating phase).
   const { bootState } = useAppBoot()
-  const bootSettled = () => ['wall', 'ready', 'error'].includes(bootState.value)
 
   const finish = () => {
-    if (done || !ready || !consented || !bootSettled()) return
+    if (!ready || !consented) return
+    const state = bootState.value
+
+    if (state === 'wall') {
+      if (!wallDismissed) {
+        wallDismissed = true
+        win.nexowSplashFinish?.({ retain: true })
+      }
+      return
+    }
+
+    if (state === 'hydrating') return
+
+    if (!['ready', 'error'].includes(state) || done) return
     done = true
     win.nexowSplashFinish?.()
   }
 
-  watch(bootState, () => finish())
+  watch(bootState, (state, prev) => {
+    if (state === 'hydrating' && (wallDismissed || prev === 'wall')) {
+      wallDismissed = false
+      win.nexowSplashRestore?.()
+    }
+    finish()
+  })
 
   const markReady = () => {
     ready = true
@@ -78,9 +101,9 @@ export default defineNuxtPlugin((nuxtApp) => {
   // the error stage rather than an eternal splash. Normal errors settle to 'error'
   // through the auth plugin long before this.
   setTimeout(() => {
-    if (!bootSettled()) {
-      const { bootState: state } = useAppBoot()
-      state.value = 'error'
+    const state = bootState.value
+    if (!done && !['ready', 'error'].includes(state)) {
+      bootState.value = 'error'
       finish()
     }
   }, 30000)

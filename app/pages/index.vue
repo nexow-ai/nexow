@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // The dashboard is auth-walled and cloud-hydrated: the boot state (driven by the
 // supabase-auth plugin) decides what this route shows. While 'pending'/'hydrating'
-// the boot splash is still covering the page, so those states render an empty
-// stage rather than a flash of workspace-without-data.
+// the boot splash covers the page; 'wall' and 'error' render their own surfaces.
 const { t } = useI18n()
 const { bootState, bootError, retryBoot } = useAppBoot()
 </script>
@@ -21,15 +20,6 @@ const { bootState, bootError, retryBoot } = useAppBoot()
     </div>
     <UButton color="primary" variant="solid" @click="retryBoot()">{{ t('account.boot.retry') }}</UButton>
   </div>
-  <!-- Post-wall sign-in: the splash finished back at 'wall', so 'hydrating' needs a
-       real loading surface — a blank stage here reads as a crashed app for however
-       long the account's cloud data takes to download. -->
-  <div
-    v-else-if="bootState === 'hydrating'"
-    class="fixed inset-0 flex flex-col items-center justify-center gap-3"
-  >
-    <UIcon name="i-lucide-loader-circle" class="size-7 animate-spin text-muted" />
-    <p class="text-sm text-muted">{{ t('account.boot.hydrating') }}</p>
-  </div>
+  <!-- pending / hydrating: the boot splash covers the stage (restored after wall sign-in). -->
   <div v-else class="fixed inset-0" />
 </template>

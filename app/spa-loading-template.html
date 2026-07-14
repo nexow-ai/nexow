@@ -438,16 +438,22 @@
       splash.setAttribute('aria-valuenow', String(next))
     }
 
+    let retainInDom = false
+
     const exitSplash = () => {
-      if (phase === 'exiting' || phase === 'done') return
+      if (phase === 'exiting' || phase === 'done' || phase === 'dismissed') return
       phase = 'exiting'
       splash.classList.add('nexow-splash--hide')
       splash.setAttribute('aria-busy', 'false')
 
       const drop = () => {
-        if (phase === 'done') return
-        phase = 'done'
+        if (phase === 'done' || phase === 'dismissed') return
         stopField?.()
+        if (retainInDom) {
+          phase = 'dismissed'
+          return
+        }
+        phase = 'done'
         splash.remove()
       }
 
@@ -499,10 +505,25 @@
       }
     }
 
-    window.nexowSplashFinish = () => {
+    window.nexowSplashFinish = (opts) => {
       if (phase !== 'loading') return
+      retainInDom = !!opts?.retain
       phase = 'finishing'
       splash.classList.add('nexow-splash--finishing', 'nexow-splash--reveal')
+      ensureTick()
+    }
+
+    window.nexowSplashRestore = () => {
+      if (phase === 'done') return
+      phase = 'loading'
+      current = 0
+      target = 0
+      lastTick = performance.now()
+      retainInDom = false
+      splash.classList.remove('nexow-splash--hide', 'nexow-splash--reveal', 'nexow-splash--finishing')
+      splash.setAttribute('aria-busy', 'true')
+      render(0)
+      startField()
       ensureTick()
     }
 
