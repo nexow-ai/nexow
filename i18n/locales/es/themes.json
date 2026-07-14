@@ -184,6 +184,5 @@
       "couldNotReadFile": "No se pudo leer el archivo",
       "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado."
     }
-    "deleteConfirmDescription": "Este tema será eliminado permanentemente. Esta acción no se puede deshacer."
   }
 }

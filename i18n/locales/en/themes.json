@@ -184,6 +184,5 @@
       "couldNotReadFile": "Could not read file",
       "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default."
     }
-    "deleteConfirmDescription": "This theme will be permanently deleted. This action cannot be undone."
   }
 }
