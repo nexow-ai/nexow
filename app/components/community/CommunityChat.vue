@@ -18,6 +18,7 @@ const draft = ref('')
 const listEl = ref<HTMLElement | null>(null)
 
 const allowed = computed(() => canDm(props.peer))
+const peerPath = computed(() => props.peer.username ? `/${props.peer.username}` : '')
 
 function peerName(): string {
   return props.peer.display_name || props.peer.username || t('community.post.unnamed')
@@ -81,13 +82,25 @@ onBeforeUnmount(stopRealtime)
         :aria-label="$t('community.messages.back')"
         @click="emit('back')"
       />
-      <NuxtLink v-if="peer.username" :to="`/${peer.username}`" class="shrink-0">
+      <NuxtLink v-if="peerPath" :to="peerPath" class="shrink-0 rounded-full">
         <UAvatar :src="peer.avatar_url ?? undefined" :alt="peerName()" size="xs" />
       </NuxtLink>
       <UAvatar v-else :src="peer.avatar_url ?? undefined" :alt="peerName()" size="xs" />
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-semibold text-highlighted">{{ peerName() }}</p>
-        <p v-if="peer.username" class="truncate text-[11px] text-dimmed">@{{ peer.username }}</p>
+        <component
+          :is="peerPath ? 'NuxtLink' : 'span'"
+          :to="peerPath || undefined"
+          class="block truncate text-sm font-semibold text-highlighted hover:underline"
+        >
+          {{ peerName() }}
+        </component>
+        <NuxtLink
+          v-if="peerPath"
+          :to="peerPath"
+          class="block truncate text-[11px] text-dimmed hover:text-muted hover:underline"
+        >
+          @{{ peer.username }}
+        </NuxtLink>
       </div>
     </div>
 

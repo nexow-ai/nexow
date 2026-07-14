@@ -21,6 +21,7 @@ const emit = defineEmits<{
   rename: [title: string]
   toggleView: []
   toggleMaximize: []
+  share: []
   remove: []
   toggleLock: []
 }>()
@@ -53,6 +54,18 @@ const { kbdsFor } = useShortcutConfig()
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+      <UTooltip :text="$t('widget.shareToMarketplace')">
+        <UButton
+          icon="i-lucide-store"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('widget.shareToMarketplace')"
+          @pointerdown.stop
+          @click="emit('share')"
+        />
+      </UTooltip>
       <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
         <UButton
           :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"

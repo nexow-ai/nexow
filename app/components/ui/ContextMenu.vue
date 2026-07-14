@@ -21,7 +21,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
 
 // Unwrap in case a parent passes refs nested inside a plain object (Vue only

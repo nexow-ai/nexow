@@ -132,10 +132,25 @@ function closeChat() {
             :key="person.id"
             class="flex items-center gap-2 border-b border-default px-3 py-2.5"
           >
-            <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" />
+            <NuxtLink v-if="person.username" :to="`/${person.username}`" class="shrink-0 rounded-full">
+              <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" />
+            </NuxtLink>
+            <UAvatar v-else :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" class="shrink-0" />
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium text-highlighted">{{ personName(person) }}</p>
-              <p v-if="person.username" class="truncate text-[11px] text-dimmed">@{{ person.username }}</p>
+              <component
+                :is="person.username ? 'NuxtLink' : 'span'"
+                :to="person.username ? `/${person.username}` : undefined"
+                class="block truncate text-sm font-medium text-highlighted hover:underline"
+              >
+                {{ personName(person) }}
+              </component>
+              <NuxtLink
+                v-if="person.username"
+                :to="`/${person.username}`"
+                class="block truncate text-[11px] text-dimmed hover:text-muted hover:underline"
+              >
+                @{{ person.username }}
+              </NuxtLink>
             </div>
             <UButton
               :label="$t('community.contacts.unblock')"
@@ -160,7 +175,7 @@ function closeChat() {
             :key="person.id"
             class="flex items-center gap-2 border-b border-default px-3 py-2.5"
           >
-            <NuxtLink v-if="person.username" :to="`/${person.username}`" class="relative shrink-0">
+            <NuxtLink v-if="person.username" :to="`/${person.username}`" class="relative shrink-0 rounded-full">
               <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" />
               <span
                 v-if="unreadByPeer[person.id]"
@@ -183,7 +198,13 @@ function closeChat() {
               >
                 {{ personName(person) }}
               </component>
-              <p v-if="person.username" class="truncate text-[11px] text-dimmed">@{{ person.username }}</p>
+              <NuxtLink
+                v-if="person.username"
+                :to="`/${person.username}`"
+                class="block truncate text-[11px] text-dimmed hover:text-muted hover:underline"
+              >
+                @{{ person.username }}
+              </NuxtLink>
             </div>
 
             <!-- Follow back (followers you don't follow yet) -->

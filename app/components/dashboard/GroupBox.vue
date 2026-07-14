@@ -8,7 +8,7 @@ import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const props = withDefaults(
   defineProps<{

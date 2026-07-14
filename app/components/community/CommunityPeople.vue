@@ -63,9 +63,10 @@ async function onFollow(person: CommunityPerson) {
           :key="person.id"
           class="flex items-center gap-2 border-b border-default px-3 py-2.5"
         >
-          <NuxtLink v-if="person.username" :to="`/${person.username}`" class="shrink-0">
+          <NuxtLink v-if="person.username" :to="`/${person.username}`" class="shrink-0 rounded-full">
             <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" />
           </NuxtLink>
+          <UAvatar v-else :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" class="shrink-0" />
           <div class="min-w-0 flex-1">
             <div class="flex min-w-0 items-center gap-1.5">
               <component
@@ -84,7 +85,13 @@ async function onFollow(person: CommunityPerson) {
                 class="shrink-0"
               />
             </div>
-            <p v-if="person.username" class="truncate text-[11px] text-dimmed">@{{ person.username }}</p>
+            <NuxtLink
+              v-if="person.username"
+              :to="`/${person.username}`"
+              class="block truncate text-[11px] text-dimmed hover:text-muted hover:underline"
+            >
+              @{{ person.username }}
+            </NuxtLink>
           </div>
           <UButton
             :label="person.following ? $t('community.actions.following') : $t('community.actions.follow')"

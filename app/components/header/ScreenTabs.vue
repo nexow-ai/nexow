@@ -16,7 +16,7 @@ const {
 } = useDashboards()
 
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // Responsive overflow: the composable decides which tabs fit; the hidden mirror
 // below feeds it each tab's natural width. lock()/unlock() freeze that decision

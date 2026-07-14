@@ -10,6 +10,10 @@ function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
 }
 
+function actorPath(n: CommunityNotification): string {
+  return n.actor?.username ? `/${n.actor.username}` : ''
+}
+
 function actionText(n: CommunityNotification): string {
   return t(`community.notifications.actions.${n.type}`)
 }
@@ -64,14 +68,24 @@ function relativeTime(value: string): string {
           class="flex items-center gap-2 border-b border-default px-3 py-2.5"
           :class="n.read ? '' : 'bg-primary/5'"
         >
-          <div class="relative shrink-0">
+          <component
+            :is="actorPath(n) ? 'NuxtLink' : 'span'"
+            :to="actorPath(n) || undefined"
+            class="relative shrink-0 rounded-full"
+          >
             <UAvatar :src="n.actor?.avatar_url ?? undefined" :alt="actorName(n)" size="sm" />
             <span class="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-default">
               <UIcon :name="iconFor(n.type)" class="size-3 text-muted" />
             </span>
-          </div>
+          </component>
           <p class="min-w-0 flex-1 text-xs leading-5 text-default">
-            <span class="font-medium text-highlighted">{{ actorName(n) }}</span>
+            <component
+              :is="actorPath(n) ? 'NuxtLink' : 'span'"
+              :to="actorPath(n) || undefined"
+              class="font-medium text-highlighted hover:underline"
+            >
+              {{ actorName(n) }}
+            </component>
             {{ ' ' + actionText(n) }}
           </p>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(n.created_at) }}</span>

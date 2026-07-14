@@ -42,9 +42,10 @@
       }
     },
     "compose": {
-      "placeholder": "Share something with the community…",
-      "addMedia": "Add media",
-      "attachWidget": "Attach a widget",
+    "placeholder": "Share something with the community…",
+    "addMedia": "Add media",
+    "dropMedia": "Drop media to attach",
+    "attachWidget": "Attach a widget",
       "removeWidget": "Remove widget",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",

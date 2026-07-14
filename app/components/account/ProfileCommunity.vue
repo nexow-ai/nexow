@@ -110,6 +110,7 @@ onBeforeUnmount(() => observer?.disconnect())
             :key="item.activity_id"
             :item="item"
             :owner-name="ownerName"
+            :owner-username="profile?.username"
             :owner-avatar="profile?.avatar_url"
             :owner-accent-color="profile?.accent_color"
             :interactive="item.activity_type === 'post'"

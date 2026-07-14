@@ -28,7 +28,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ rename: [title: string] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, error, history } = chat
 const { prefs, toggle, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
