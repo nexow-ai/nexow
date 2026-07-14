@@ -91,8 +91,14 @@ export default defineVitestConfig({
     // cold start blows 30s — surfacing as files that FAIL TO COLLECT ("Hook timed out"),
     // with a different, load-dependent set each run, while every one of them passes when
     // run alone. It is starvation, not a hang, so give it real headroom.
+    //
+    // Raised 120s → 240s after the cloud-default rewrite: the app graph a nuxt-env
+    // boot transforms grew to ~120s COLD EVEN ALONE on a mid-range machine (measured:
+    // a passing component suite = 122s solo, transform-dominated), so the unluckiest
+    // few files in a full run sat exactly on the old cliff and failed to collect
+    // deterministically. Same starvation class, bigger graph.
     testTimeout: 30_000,
-    hookTimeout: 120_000,
+    hookTimeout: 240_000,
     coverage: {
       provider: 'v8',
       include: ['app/**', 'server/**'],
