@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, resolveSplashLoaderColors, resolveBootSplashColors } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, resolveSplashLoaderColors, resolveBootSplashColors } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('sameLook', () => {
@@ -18,6 +18,29 @@ describe('sameLook', () => {
     const b = defaultAppearance()
     b.themes.light.accent = { type: 'palette', name: 'red' }
     expect(sameLook(a, b)).toBe(false)
+  })
+})
+
+describe('canonicalLook', () => {
+  it('strips the non-look fields: mode → system, activePreset → null', () => {
+    const p = defaultAppearance()
+    p.mode = 'dark'
+    p.activePreset = 'user:x'
+    const canon = canonicalLook(p)
+    expect(canon.mode).toBe('system')
+    expect(canon.activePreset).toBeNull()
+    expect(sameLook(canon, p)).toBe(true)
+  })
+
+  it('clamps hostile input exactly like sanitizePrefs (persistence-side twin of sameLook)', () => {
+    const canon = canonicalLook({ radius: 'gigantic', themes: { light: { accent: { type: 'custom', hex: 'nope' } } } })
+    expect(canon.radius).toBe('md')
+    expect(canon.themes.light.accent).toEqual({ type: 'palette', name: 'teal' })
+  })
+
+  it('is idempotent', () => {
+    const once = canonicalLook(defaultAppearance())
+    expect(canonicalLook(once)).toEqual(once)
   })
 })
 

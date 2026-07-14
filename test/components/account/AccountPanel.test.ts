@@ -38,11 +38,14 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).toContain('Choose your plan')
   })
 
-  it('shows the Security tab when signed out', async () => {
+  it('shows the Security tab (privacy section + change password, no signed-out upsell)', async () => {
     const wrapper = await openPanel()
     expect(tabButton(wrapper, 'Security').exists()).toBe(true)
     await tabButton(wrapper, 'Security').trigger('click')
-    expect(wrapper.text()).toContain('Unlock the full Nexow')
+    // The panel lives behind the auth wall now — no sign-in pitch, just the
+    // account-security surfaces.
+    expect(wrapper.text()).toContain('Change password')
+    expect(wrapper.text()).not.toContain('Unlock the full Nexow')
   })
 
   it('the close button collapses the panel', async () => {

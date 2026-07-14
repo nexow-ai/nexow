@@ -39,9 +39,24 @@ const vueTestUtils = join(vtuDir, 'dist/vue-test-utils.esm-bundler.mjs')
 // auto-imports (useState, ref, computed), the `~`/`#` aliases, and a DOM.
 // Pure-logic test files (geometry, contract, providers) opt out for speed with
 // a `// @vitest-environment node` docblock at the top of the file.
+// `#supabase/server` is a Nuxt-module alias (see .nuxt/tsconfig.server.json) that a
+// `// @vitest-environment node` file can't resolve on its own. Point it at the same
+// @nuxtjs/supabase runtime module Nuxt maps it to, so node tests of server routes
+// that import it can load (and vi.mock) it.
+const supabaseServer = fileURLToPath(
+  new URL('./node_modules/@nuxtjs/supabase/dist/runtime/server/services/index.js', import.meta.url)
+)
+
 export default defineVitestConfig({
   resolve: {
-    alias: { '~': app, '@': app, '~~': root, '@@': root, '@vue/test-utils': vueTestUtils },
+    alias: {
+      '~': app,
+      '@': app,
+      '~~': root,
+      '@@': root,
+      '@vue/test-utils': vueTestUtils,
+      '#supabase/server': supabaseServer
+    },
     dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity', '@vue/shared']
   },
   test: {

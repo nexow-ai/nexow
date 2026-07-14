@@ -6,8 +6,6 @@ import { ref } from 'vue'
 
 const isAuthenticated = ref(false)
 const authModalOpen = ref(false)
-// The sync gate is the per-domain merge sheet (was the old reconcile modal).
-const merge = ref<unknown>(null)
 const hasKey = ref(false)
 const mode = ref<'private' | 'platform'>('private')
 const setMode = vi.fn((m: 'private' | 'platform') => { mode.value = m })
@@ -24,10 +22,6 @@ vi.mock('~/composables/account/useAuthModal', () => ({
     openAuth: vi.fn(),
     closeAuth: vi.fn()
   })
-}))
-
-vi.mock('~/composables/account/useSync', () => ({
-  useSync: () => ({ merge })
 }))
 
 vi.mock('~/composables/codegen/useApiKey', () => ({
@@ -48,7 +42,6 @@ beforeEach(() => {
   localStorage.clear()
   isAuthenticated.value = false
   authModalOpen.value = false
-  merge.value = null
   hasKey.value = false
   mode.value = 'private'
   setMode.mockClear()
@@ -116,7 +109,7 @@ describe('useAiProviderPrompt', () => {
     expect(prompt.open.value).toBe(false)
   })
 
-  it('waits until blocking auth and sync modals close before opening the choice modal', async () => {
+  it('waits until the blocking auth modal closes before opening the choice modal', async () => {
     const { useAiProviderPrompt, initAiProviderPrompt } = await freshModule()
     initAiProviderPrompt()
     isAuthenticated.value = true
