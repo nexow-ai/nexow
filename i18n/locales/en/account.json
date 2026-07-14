@@ -60,19 +60,6 @@
         }
       }
     },
-    "welcome": {
-      "a11yTitle": "Welcome to Nexow",
-      "eyebrow": "Create your free Nexow account",
-      "headline": "Plug into the",
-      "headlineAccent": "network",
-      "sub": "One free account unlocks AI credits, cross-device sync, a widget marketplace, cloud agents and audited strategy signals — with a world of makers building alongside you.",
-      "creditsLabel": "free AI credits to start — build widgets and agents with no key of your own.",
-      "localNote": "Rather stay fully private? Nexow runs 100% locally with your own API keys — your data never leaves this browser. An account is always optional.",
-      "createAccount": "Create free account",
-      "continueLocal": "Continue locally",
-      "reassure": "No credit card · 30 seconds",
-      "close": "Close"
-    },
     "plans": {
       "comingSoon": "Plans coming soon.",
       "heading": "Choose your plan",

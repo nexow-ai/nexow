@@ -60,19 +60,6 @@
         }
       }
     },
-    "welcome": {
-      "a11yTitle": "Bienvenido a Nexow",
-      "eyebrow": "Crea tu cuenta gratis de Nexow",
-      "headline": "Conéctate a la",
-      "headlineAccent": "red",
-      "sub": "Una cuenta gratis desbloquea créditos de IA, sincronización entre dispositivos, un mercado de widgets, agentes en la nube y señales de estrategias auditadas, con un mundo de creadores construyendo a tu lado.",
-      "creditsLabel": "créditos de IA gratis para empezar: crea widgets y agentes sin necesidad de tu propia clave.",
-      "localNote": "¿Prefieres total privacidad? Nexow funciona 100% en local con tus propias claves de API: tus datos nunca salen de este navegador. La cuenta siempre es opcional.",
-      "createAccount": "Crear cuenta gratis",
-      "continueLocal": "Continuar en local",
-      "reassure": "Sin tarjeta · 30 segundos",
-      "close": "Cerrar"
-    },
     "plans": {
       "comingSoon": "Planes próximamente.",
       "heading": "Elige tu plan",

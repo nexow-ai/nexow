@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
           v-if="!wallMode && step !== 'claim-username'"
           type="button"
           class="close"
-          :aria-label="$t('account.welcome.close')"
+          :aria-label="$t('common.close')"
           @click="closeAuth"
         >
           <UIcon name="i-lucide-x" class="size-4" />

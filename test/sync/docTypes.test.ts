@@ -46,7 +46,6 @@ describe('isSettingsDocKey', () => {
       'nexow-window-view',
       'nexow-toolbar-side',
       // ephemeral chrome / bookkeeping
-      'nexow-welcome-seen',
       'nexow-splash',
       'nexow-library-dragging',
       'nexow-widget-selection',
