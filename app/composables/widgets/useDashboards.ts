@@ -20,6 +20,7 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
+import { registerWorkspacesAdopter } from '~/sync/replicator'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
@@ -562,6 +563,23 @@ export function useDashboards() {
         resetUndo()
       } catch {
         /* ignore an unreadable cross-tab payload */
+      }
+    })
+
+    // Cloud mode: the replicator applies REMOTE layout changes (another device, or a
+    // sibling tab converging through its own realtime feed) via this same adoption
+    // path — content-compare + gesture guard, in place, no reload. The blob arrives
+    // assembled from the doc cache, so it is cloned before entering the reactive
+    // tree: canvas mutations must never write into the cache behind the outbox.
+    registerWorkspacesAdopter((blob) => {
+      if (isGesturing()) return
+      try {
+        const incoming = normalize(structuredClone(blob) as PersistedState)
+        if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
+        persisted.value = incoming
+        resetUndo()
+      } catch {
+        /* ignore an unreadable remote payload */
       }
     })
   }

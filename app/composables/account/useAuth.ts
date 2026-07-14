@@ -12,6 +12,7 @@
 
 import { ref, computed } from 'vue'
 import type { OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
+import type { Json } from '~/types/database.types'
 
 export interface Profile {
   id: string
@@ -25,6 +26,9 @@ export interface Profile {
   show_country_on_posts: boolean
   show_accent_on_posts: boolean
   profile_theme_preset: string | null
+  /** Full appearance snapshot (canonicalLook) — sanitized client-side on read. */
+  profile_theme: Json | null
+  storage_mode: string
   updated_at: string
 }
 
@@ -187,7 +191,7 @@ export function useAuth() {
         console.warn('[nexow] could not load profile', error)
         return
       }
-      _profile.value = data ?? null
+      _profile.value = (data as Profile | null) ?? null
     } finally {
       _profileLoading.value = false
     }
@@ -203,7 +207,7 @@ export function useAuth() {
       .select()
       .single()
     if (error) return { error: msg(error, 'Could not save profile') }
-    if (data) _profile.value = data
+    if (data) _profile.value = data as Profile
     return {}
   }
 

@@ -10,10 +10,24 @@
 // Each read-modify-write mutator runs inside a single IndexedDB transaction so a
 // concurrent writer (manual save during a generation, or a second tab) can't read
 // a stale record and clobber the other's write (SCALABILITY_FINDINGS #25).
+//
+// DUAL-BACKEND DISPATCH: this module is the driver seam. Every exported async
+// function branches on the storage mode at call time — in cloud mode (the signed-in
+// default) it forwards to the identically-named implementation in ~/sync/cloudDb,
+// which runs the same read-modify-write logic against the in-memory doc cache and
+// enqueues the touched docs into the outbox (flushed as one batched Supabase
+// upsert); in privacy/local mode the IndexedDB code below runs unchanged. Callers
+// never know which backend served them, and getDb() itself stays IDB-only — in
+// cloud mode nothing reaches it through these functions.
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
+import { isCloudMode } from '~/sync/mode'
+import * as cloud from '~/sync/cloudDb'
+import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import type { TokenUsage } from '~/codegen/usage'
+
+export { newId, pruneVersions } from './prune'
 
 export interface WidgetVersion {
   id: string
@@ -165,49 +179,8 @@ const USAGE_STORE = 'usage'
 // entry id. Kept in its own store so writing a fresh preview never rewrites the
 // (much heavier) code/version record.
 const THUMBNAIL_STORE = 'thumbnails'
-const MAX_LOGS = 500
-// Cap retained version snapshots per widget/link. Each version stores the full
-// code string, so an aggressively iterated widget would otherwise grow its record
-// unbounded and (via read-modify-write rewrites on every save) approach the
-// origin quota. The cap preserves the active version and its parent chain.
-const MAX_VERSIONS = 50
-// Cap retained chat turns per widget. The thread (with recorded actions + summarized
-// reasoning) rides the record — and therefore the cloud snapshot — so keep only the
-// most recent turns rather than letting a long authoring session grow it unbounded.
-const MAX_CHAT_MESSAGES = 200
-
-/**
- * Keep the most recent `max` versions plus the active version and its full
- * parent-chain ancestors (which restore + AI-iteration depend on), dropping the
- * rest. parentId links that would dangle after pruning are re-pointed to the
- * nearest surviving ancestor so iteration chains stay walkable. Returns the input
- * unchanged when already within the cap.
- */
-export function pruneVersions(
-  versions: WidgetVersion[],
-  activeVersionId: string | null,
-  max = MAX_VERSIONS
-): WidgetVersion[] {
-  if (versions.length <= max) return versions
-  const byId = new Map(versions.map((v) => [v.id, v]))
-  const keep = new Set<string>()
-  // Protect the active version and every ancestor of it.
-  let cur: string | null | undefined = activeVersionId
-  while (cur && byId.has(cur) && !keep.has(cur)) {
-    keep.add(cur)
-    cur = byId.get(cur)!.parentId
-  }
-  // Keep the most-recent `max` entries (the array is chronological, oldest first).
-  for (let i = Math.max(0, versions.length - max); i < versions.length; i++) keep.add(versions[i]!.id)
-  const kept = versions.filter((v) => keep.has(v.id))
-  const keptIds = new Set(kept.map((v) => v.id))
-  return kept.map((v) => {
-    if (!v.parentId || keptIds.has(v.parentId)) return v
-    let p: string | undefined = byId.get(v.parentId)?.parentId
-    while (p && !keptIds.has(p)) p = byId.get(p)?.parentId
-    return { ...v, parentId: p }
-  })
-}
+// The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
+// in ./prune — pure code shared with the cloud driver — and are re-exported above.
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
@@ -293,20 +266,16 @@ export function getDb(): Promise<IDBPDatabase> {
 // Local alias keeps the rest of this file unchanged.
 const db = getDb
 
-/** Random id (UUID where available). Shared with linkDb.ts. */
-export function newId(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
-  return Math.random().toString(36).slice(2, 11)
-}
-
 const uid = newId
 
 export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | undefined> {
+  if (isCloudMode()) return cloud.getWidgetRecord(widgetId)
   return (await db()).get(STORE, widgetId)
 }
 
 /** The currently active version of a widget, or null if none generated yet. */
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
+  if (isCloudMode()) return cloud.getActiveVersion(widgetId)
   const rec = await getWidgetRecord(widgetId)
   if (!rec || !rec.activeVersionId) return null
   return rec.versions.find((v) => v.id === rec.activeVersionId) ?? null
@@ -317,6 +286,7 @@ export async function addVersion(
   widgetId: string,
   input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage }
 ): Promise<WidgetVersion> {
+  if (isCloudMode()) return cloud.addVersion(widgetId, input)
   const database = await db()
   const version: WidgetVersion = {
     id: uid(),
@@ -355,6 +325,7 @@ export async function updateVersionCode(
   versionId: string,
   code: string
 ): Promise<void> {
+  if (isCloudMode()) return cloud.updateVersionCode(widgetId, versionId, code)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
   const record = (await tx.store.get(widgetId)) as WidgetRecord | undefined
@@ -368,6 +339,7 @@ export async function updateVersionCode(
 
 /** Restore a previous version (version-control rollback). */
 export async function setActiveVersion(widgetId: string, versionId: string): Promise<void> {
+  if (isCloudMode()) return cloud.setActiveVersion(widgetId, versionId)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
   const record = (await tx.store.get(widgetId)) as WidgetRecord | undefined
@@ -384,10 +356,11 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
  *  build), preserving any existing versions/active pointer. Runs in one transaction
  *  so it can't clobber a concurrent version write. */
 export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
-  const trimmed = chat.length > MAX_CHAT_MESSAGES ? chat.slice(chat.length - MAX_CHAT_MESSAGES) : chat
+  const trimmed = chat.length > _MAX_CHAT ? chat.slice(chat.length - _MAX_CHAT) : chat
   const record: WidgetRecord = existing
     ? { ...existing, chat: trimmed }
     : { widgetId, versions: [], activeVersionId: null, chat: trimmed }
@@ -401,6 +374,7 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[])
 }
 
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteWidgetRecord(widgetId)
   const database = await db()
   // One transaction across every store the widget touches, so a removal either
   // fully cascades or not at all. The link cascade uses the v6 endpoint indexes
@@ -444,6 +418,7 @@ export interface RecycledWidget {
 
 /** Snapshot a widget's record + runtime state + links, or null if it has no record. */
 export async function snapshotWidgetForRecycle(widgetId: string): Promise<RecycledWidget | null> {
+  if (isCloudMode()) return cloud.snapshotWidgetForRecycle(widgetId)
   const database = await db()
   const record = (await database.get(STORE, widgetId)) as WidgetRecord | undefined
   if (!record) return null
@@ -458,6 +433,7 @@ export async function snapshotWidgetForRecycle(widgetId: string): Promise<Recycl
 
 /** Restore a recycled widget (record + state + links) in one transaction. */
 export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<void> {
+  if (isCloudMode()) return cloud.restoreWidgetFromRecycle(snap)
   const database = await db()
   const tx = database.transaction([STORE, STATE_STORE, LINK_STORE], 'readwrite')
   await tx.objectStore(STORE).put(snap.record)
@@ -472,6 +448,7 @@ export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<vo
  * a huge backlog).
  */
 export async function getVersionLogs(versionId: string, limit?: number): Promise<WidgetLogEntry[]> {
+  if (isCloudMode()) return cloud.getVersionLogs(versionId, limit)
   const rec: LogRecord | undefined = await (await db()).get(LOG_STORE, versionId)
   const entries = rec?.entries ?? []
   return limit && entries.length > limit ? entries.slice(entries.length - limit) : entries
@@ -479,7 +456,8 @@ export async function getVersionLogs(versionId: string, limit?: number): Promise
 
 /** Replace a version's persisted logs, keeping only the most recent MAX_LOGS. */
 export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry[]): Promise<void> {
-  const trimmed = entries.length > MAX_LOGS ? entries.slice(entries.length - MAX_LOGS) : entries
+  if (isCloudMode()) return cloud.saveVersionLogs(versionId, entries)
+  const trimmed = entries.length > _MAX_LOGS ? entries.slice(entries.length - _MAX_LOGS) : entries
   const persisted = trimmed.map((entry) => ({
     level: entry.level,
     message: entry.message,
@@ -490,6 +468,7 @@ export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry
 
 /** Forget a version's logs (used by the Logs tab's clear button). */
 export async function clearVersionLogs(versionId: string): Promise<void> {
+  if (isCloudMode()) return cloud.clearVersionLogs(versionId)
   await (await db()).delete(LOG_STORE, versionId)
 }
 
@@ -507,6 +486,7 @@ export interface WidgetStateRecord {
 
 /** The widget's persisted runtime state, or `{}` if none. */
 export async function getWidgetState(widgetId: string): Promise<Record<string, unknown>> {
+  if (isCloudMode()) return cloud.getWidgetState(widgetId)
   const rec: WidgetStateRecord | undefined = await (await db()).get(STATE_STORE, widgetId)
   return rec?.state ?? {}
 }
@@ -515,11 +495,13 @@ export async function getWidgetState(widgetId: string): Promise<Record<string, u
  *  failed write is surfaced (toast + console) rather than left as an unhandled
  *  promise rejection. */
 export async function setWidgetState(widgetId: string, state: Record<string, unknown>): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetState(widgetId, state)
   await safeIdbWrite((await db()).put(STATE_STORE, { widgetId, state }), 'widget state')
 }
 
 /** Forget a widget's persisted runtime state. */
 export async function deleteWidgetState(widgetId: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteWidgetState(widgetId)
   await (await db()).delete(STATE_STORE, widgetId)
 }
 
@@ -533,6 +515,7 @@ export async function saveToLibrary(input: {
   versions: WidgetVersion[]
   activeVersionId: string | null
 }): Promise<LibraryEntry> {
+  if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
   const entry: LibraryEntry = {
     id: uid(),
@@ -550,11 +533,13 @@ export async function saveToLibrary(input: {
 
 /** Every saved widget, most recently updated first. */
 export async function getLibrary(): Promise<LibraryEntry[]> {
+  if (isCloudMode()) return cloud.getLibrary()
   const entries: LibraryEntry[] = await (await db()).getAll(LIBRARY_STORE)
   return entries.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function renameLibraryEntry(id: string, title: string): Promise<void> {
+  if (isCloudMode()) return cloud.renameLibraryEntry(id, title)
   const database = await db()
   const entry: LibraryEntry | undefined = await database.get(LIBRARY_STORE, id)
   if (!entry) return
@@ -564,6 +549,7 @@ export async function renameLibraryEntry(id: string, title: string): Promise<voi
 }
 
 export async function deleteLibraryEntry(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteLibraryEntry(id)
   const database = await db()
   const tx = database.transaction([LIBRARY_STORE, THUMBNAIL_STORE], 'readwrite')
   await tx.objectStore(LIBRARY_STORE).delete(id)
@@ -579,16 +565,19 @@ export async function deleteLibraryEntry(id: string): Promise<void> {
 
 /** The rendered preview for an id, or undefined if none captured yet. */
 export async function getThumbnail(id: string): Promise<WidgetThumbnail | undefined> {
+  if (isCloudMode()) return cloud.getThumbnail(id)
   return (await db()).get(THUMBNAIL_STORE, id)
 }
 
 /** Every stored preview (for hydrating the reactive map on panel open). */
 export async function getAllThumbnails(): Promise<WidgetThumbnail[]> {
+  if (isCloudMode()) return cloud.getAllThumbnails()
   return (await db()).getAll(THUMBNAIL_STORE)
 }
 
 /** Store (or replace) an id's rendered preview. */
 export async function saveThumbnail(id: string, dataUrl: string): Promise<void> {
+  if (isCloudMode()) return cloud.saveThumbnail(id, dataUrl)
   await safeIdbWrite(
     (await db()).put(THUMBNAIL_STORE, { id, dataUrl, updatedAt: Date.now() } satisfies WidgetThumbnail),
     'widget preview'
@@ -597,11 +586,13 @@ export async function saveThumbnail(id: string, dataUrl: string): Promise<void> 
 
 /** Copy one id's preview onto another (deploy / archive), if the source exists. */
 export async function copyThumbnail(fromId: string, toId: string): Promise<void> {
+  if (isCloudMode()) return cloud.copyThumbnail(fromId, toId)
   const src = await getThumbnail(fromId)
   if (src) await saveThumbnail(toId, src.dataUrl)
 }
 
 export async function deleteThumbnail(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteThumbnail(id)
   await (await db()).delete(THUMBNAIL_STORE, id)
 }
 
@@ -636,6 +627,7 @@ export async function saveGroupToLibrary(input: {
   layout: 'tabs' | 'mosaic' | 'group'
   members: GroupLibraryMember[]
 }): Promise<GroupLibraryEntry> {
+  if (isCloudMode()) return cloud.saveGroupToLibrary(input)
   const now = Date.now()
   const entry: GroupLibraryEntry = {
     id: uid(),
@@ -651,11 +643,13 @@ export async function saveGroupToLibrary(input: {
 
 /** Every saved group, most recently updated first. */
 export async function getGroupLibrary(): Promise<GroupLibraryEntry[]> {
+  if (isCloudMode()) return cloud.getGroupLibrary()
   const entries: GroupLibraryEntry[] = await (await db()).getAll(GROUP_LIBRARY_STORE)
   return entries.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function renameGroupLibraryEntry(id: string, title: string): Promise<void> {
+  if (isCloudMode()) return cloud.renameGroupLibraryEntry(id, title)
   const database = await db()
   const entry: GroupLibraryEntry | undefined = await database.get(GROUP_LIBRARY_STORE, id)
   if (!entry) return
@@ -665,6 +659,7 @@ export async function renameGroupLibraryEntry(id: string, title: string): Promis
 }
 
 export async function deleteGroupLibraryEntry(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteGroupLibraryEntry(id)
   await (await db()).delete(GROUP_LIBRARY_STORE, id)
 }
 
@@ -679,6 +674,7 @@ export async function createWidgetRecord(
   versions: WidgetVersion[],
   activeVersionId: string | null
 ): Promise<void> {
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain.
   versions = pruneVersions(versions, activeVersionId)
   const idMap = new Map<string, string>()
@@ -720,6 +716,7 @@ export interface WidgetDbDump {
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
+  if (isCloudMode()) return cloud.exportWidgetDb()
   const database = await db()
   const [widgets, logs, library, links, state, groups, usage, thumbnails] = await Promise.all([
     database.getAll(STORE),
@@ -736,6 +733,7 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
 
 /** Replace every store with the dump's records, in one transaction. */
 export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void> {
+  if (isCloudMode()) return cloud.importWidgetDb(dump)
   const database = await db()
   const tx = database.transaction([...ALL_STORES], 'readwrite')
   await Promise.all(ALL_STORES.map((s) => tx.objectStore(s).clear()))

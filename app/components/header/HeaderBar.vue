@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 
-// The header composes the brand, screen tabs, the configurable toolbar and the
-// sidebar panel toggles. The toolbar and panel groups own their own logic (see
-// HeaderToolbar / HeaderPanels); this root wires the responsive measurement layer
+// The header composes the brand, screen tabs and the sidebar panel toggles; the
+// configurable toolbar hangs under the bar as a rounded tray (see the tray block
+// below). The toolbar and panel groups own their own logic (see HeaderToolbar /
+// HeaderPanels); this root wires the responsive measurement layer
 // (useHeaderResponsive) and keeps the auto-hide behaviour + its context menu.
 const { clearWidgets, activeDashboard } = useDashboards()
 const { t } = useI18n()
@@ -12,19 +13,32 @@ const { t } = useI18n()
 // downgrades the wordmark to the square icon (view only), and the ResizeObserver
 // is attached to the <header> root.
 const { compact, brandMode, registerHeaderEl, reportChromeEls } = useHeaderResponsive()
-const {
-  offset: toolbarOffset,
-  canMove: canMoveToolbar,
-  dragging: draggingToolbar,
-  onPointerDown: onToolbarSlotPointerDown,
-  onPointerMove: onToolbarSlotPointerMove,
-  onPointerUp: onToolbarSlotPointerUp
-} = useToolbarPosition()
 
-const toolbarSlotStyle = computed(() => ({
-  ...(toolbarOffset.value > 0 ? { marginLeft: `-${toolbarOffset.value}px` } : {}),
-  transition: draggingToolbar.value ? 'none' : undefined
-}))
+// The hanging toolbar tray — anchored left (past the rail) or right, draggable
+// between the two sides. In overlay mode open panels float over the canvas while
+// the header keeps full width, so the right anchor shifts in by the panels' width
+// to stay over the canvas.
+const {
+  side: toolbarSide,
+  dragging: draggingToolbar,
+  dragDx: toolbarDragDx,
+  onPointerDown: onToolbarTrayPointerDown,
+  onPointerMove: onToolbarTrayPointerMove,
+  onPointerUp: onToolbarTrayPointerUp
+} = useToolbarPosition()
+const { overlayActive, openPanelsWidth } = usePanelBehavior()
+
+const toolbarTrayStyle = computed(() => {
+  const style: Record<string, string> = {}
+  if (toolbarSide.value === 'right') {
+    style.right = `${6 + (overlayActive.value ? openPanelsWidth.value : 0)}px`
+  }
+  else {
+    style.left = 'calc(var(--nexow-chrome-bar-size) + 6px)'
+  }
+  if (toolbarDragDx.value) style.transform = `translateX(${toolbarDragDx.value}px)`
+  return style
+})
 
 const headerEl = ref<HTMLElement | null>(null)
 const brandEl = ref<HTMLElement | null>(null)
@@ -135,9 +149,11 @@ function confirmClear() {
 
   <header
     ref="headerEl"
-    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-(--nexow-chrome-bar-size) shrink-0 items-center bg-default/80 backdrop-blur transition-[transform,padding] duration-200 ease-out"
+    class="chrome-header absolute inset-x-0 top-0 z-50 flex h-(--nexow-chrome-bar-size) shrink-0 items-center bg-default/80 backdrop-blur transition-[translate,transform,padding] duration-200 ease-out"
     :class="[
-      headerVisible ? 'translate-y-0' : '-translate-y-full',
+      // 200%: the hanging toolbar tray is exactly one bar-height tall, so the
+      // hidden bar must climb two bar-heights to take the tray with it.
+      headerVisible ? 'translate-y-0' : '-translate-y-[200%]',
       compact ? 'pr-1' : 'pr-1.5'
     ]"
     @contextmenu.prevent.stop="onHeaderContextMenu"
@@ -170,33 +186,34 @@ function confirmClear() {
       />
     </div>
 
-    <!-- 2. Screen tabs + toolbar — the toolbar slides left into tab slack when there
-         is room; panel toggles stay pinned at the trailing edge.
-         `self-stretch` runs the tab row the full height of the bar, so the active
-         tab's foot lands on the accent rule and the rule can break around it rather
-         than box it. The toolbar keeps its own height, centred, so it doesn't grow
-         with the row. -->
+    <!-- 2. Screen tabs — `self-stretch` runs the tab row the full height of the
+         bar, so the active tab's foot lands on the accent rule and the rule can
+         break around it rather than box it. -->
     <div class="flex min-w-0 flex-1 items-stretch self-stretch">
       <HeaderScreenTabs />
-
-      <div
-        class="flex shrink-0 touch-none select-none items-center self-stretch transition-[margin-left] duration-200 ease-out"
-        :class="canMoveToolbar ? (draggingToolbar ? 'cursor-grabbing' : 'cursor-grab') : ''"
-        :style="toolbarSlotStyle"
-        @pointerdown="onToolbarSlotPointerDown"
-        @pointermove="onToolbarSlotPointerMove"
-        @pointerup="onToolbarSlotPointerUp"
-        @pointercancel="onToolbarSlotPointerUp"
-      >
-        <div class="mx-1 w-px shrink-0 self-stretch bg-border" aria-hidden="true" />
-        <HeaderToolbar />
-        <div class="mx-1 w-px shrink-0 self-stretch bg-border" aria-hidden="true" />
-      </div>
     </div>
 
     <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
          strip off the rail's edge), so the trailing group spaces itself. -->
     <HeaderPanels :class="compact ? 'ml-1.5' : 'ml-3'" />
+
+    <!-- 4. The toolbar tray — hangs under the bar as a rounded drawer: flat on
+         top (the accent rule caps it — no top border of its own), rounded along
+         the bottom on the chrome radius. Anchored left just past the rail's
+         corner or right at the trailing edge; grab anywhere that isn't a button
+         and drag to either side — it snaps to the nearest one on release. As a
+         child of the header it rides its auto-hide transform. -->
+    <div
+      class="absolute top-full flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[right] duration-200 ease-out"
+      :class="draggingToolbar ? 'cursor-grabbing transition-none' : 'cursor-grab'"
+      :style="toolbarTrayStyle"
+      @pointerdown="onToolbarTrayPointerDown"
+      @pointermove="onToolbarTrayPointerMove"
+      @pointerup="onToolbarTrayPointerUp"
+      @pointercancel="onToolbarTrayPointerUp"
+    >
+      <HeaderToolbar />
+    </div>
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->
     <UiContextMenu

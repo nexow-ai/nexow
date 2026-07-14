@@ -59,7 +59,8 @@ const RPM_ENV: Record<GuardScope, string> = {
   auth: 'NEXOW_AUTH_RPM',
   bot: 'NEXOW_BOT_RPM',
   embed: 'NEXOW_EMBED_RPM',
-  billing: 'NEXOW_BILLING_RPM'
+  billing: 'NEXOW_BILLING_RPM',
+  vault: 'NEXOW_VAULT_RPM'
 }
 
 function ruleFor(event: H3Event, scope: GuardScope) {

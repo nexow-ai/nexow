@@ -14,7 +14,8 @@ import {
   type ConnectionEnv,
   type ConnectionScope
 } from '~/connections/connectionTypes'
-import { deleteConnectionById, listConnections, saveConnection } from '~/connections/connectionDb'
+import { deleteConnectionById, listConnections, saveConnection, resetConnectionSecretsCache } from '~/connections/connectionDb'
+import { isCloudMode } from '~/sync/mode'
 import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
 import { listDocs, loadBrief } from '~/connections/connectionDocs'
 import type { GenProvider } from '~/codegen/widgetPrompt'
@@ -162,8 +163,11 @@ export function useConnections() {
     connections.value = next
   }
 
-  /** Re-read connections from IndexedDB after an account switch. */
+  /** Re-read connections from storage after an account switch or a remote
+   *  'connection' doc change. In cloud mode this also drops the tab's vault
+   *  cache so credentials re-fetch for the (possibly new) account. */
   async function reloadFromStorage(): Promise<void> {
+    if (isCloudMode()) resetConnectionSecretsCache()
     loaded.value = false
     await ensureLoaded()
   }

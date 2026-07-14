@@ -292,4 +292,19 @@ export async function wipeLocalData(): Promise<void> {
     }
     for (const k of toRemove) localStorage.removeItem(k)
   }
+  // Databases OUTSIDE the bundle's reach: agents, copilot history and panel themes
+  // never rode the bundle, so the empty-bundle import above doesn't touch them —
+  // historically they leaked across accounts on shared devices. A device wipe must
+  // take them too. (nexow-accounts and nexow-keyring are deliberately spared: they
+  // hold OTHER stored accounts' sealed sessions, and the device key that seals them —
+  // per-account teardown is the caller's decision, not this wipe's.)
+  if (typeof indexedDB !== 'undefined') {
+    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes']) {
+      try {
+        indexedDB.deleteDatabase(db)
+      } catch {
+        /* best-effort — a blocked delete clears on the next boot's wipe */
+      }
+    }
+  }
 }

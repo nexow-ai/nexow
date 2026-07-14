@@ -1,15 +1,18 @@
 // useHeaderResponsive — the single source of truth for the header's responsive /
 // overflow behaviour. One hand-rolled ResizeObserver watches the <header> root and
 // drives a STAGED, priority-ordered degradation as the header narrows:
-//   stage 1 — the toolbar collapses to a single trigger + popover;
+//   stage 1 — the toolbar collapses to a single trigger + popover. The toolbar
+//             hangs under the bar in its own tray (see HeaderBar) and is never
+//             reported here, so its `save` term is 0 and this stage frees no
+//             header width — it only tidies the tray when the bar is tight;
 //   stage 2 — the sidebar panel buttons collapse to a single trigger + popover;
 //   stage 3 — the full wordmark renders as the square icon (view only — it never
 //             mutates the saved Appearance `logo` pref);
 //   then    — only once even a fully-collapsed chrome can't fit them, the screen
 //             tabs overflow into a "+N" popover.
-// The chrome is always sacrificed (toolbar → sidebar → logo) BEFORE the tabs, so
-// every screen tab stays visible as long as possible. While any stage is active
-// the header's own padding + gaps tighten to reclaim more space.
+// The chrome is always sacrificed (sidebar → logo) BEFORE the tabs, so every
+// screen tab stays visible as long as possible. While any stage is active the
+// header's own padding + gaps tighten to reclaim more space.
 //
 // Two width sources, kept deliberately separate to avoid a ResizeObserver feedback
 // loop:
@@ -67,7 +70,6 @@ export interface HeaderResponsiveApi {
 
 interface ChromeEls {
   brand: HTMLElement | null
-  toolbar: HTMLElement | null
   sidebar: HTMLElement | null
   tabsNav: HTMLElement | null
 }
@@ -85,7 +87,6 @@ let singleton: HeaderResponsiveApi | null = null
 function build(): HeaderResponsiveApi {
   const { dashboards, activeId } = useDashboards()
   const { prefs } = useAppearance()
-  const { visibleActions } = useToolbar()
   const { visiblePanels } = usePanels()
 
   // --- Reactive measurement state -------------------------------------------
@@ -95,7 +96,9 @@ function build(): HeaderResponsiveApi {
     expandedChromeW: 0, // non-tab width when everything is expanded (stage decision)
     tabRegionW: 0, // the tab nav's live width (drives the tab fit)
     // Width reclaimed by each collapse stage, snapshotted while expanded so the
-    // decision stays internally consistent with expandedChromeW.
+    // decision stays internally consistent with expandedChromeW. saveToolbar is
+    // pinned at 0: the toolbar hangs under the bar in its own tray, so collapsing
+    // it frees no header width (stage 1 only tidies the tray).
     saveToolbar: 0,
     saveSidebar: 0,
     saveLogo: 0,
@@ -119,7 +122,7 @@ function build(): HeaderResponsiveApi {
 
   // --- Non-reactive scratch (element handles, observer, rAF) -----------------
   let headerEl: HTMLElement | null = null
-  const els: ChromeEls = { brand: null, toolbar: null, sidebar: null, tabsNav: null }
+  const els: ChromeEls = { brand: null, sidebar: null, tabsNav: null }
   let observer: ResizeObserver | null = null
   let rafId: number | null = null
   let stageReleaseTimer: ReturnType<typeof setTimeout> | null = null
@@ -237,7 +240,7 @@ function build(): HeaderResponsiveApi {
   // callers gate on appliedStage === 0. While collapsed these stay frozen at their
   // last expanded values. Note the savings terms cancel the frozen group widths at
   // every collapsed stage (collapsedChromeW(k) uses mergedBtnW, not the group's
-  // expanded width), so a toolbar-action change while collapsed only perturbs the
+  // expanded width), so a panel-count change while collapsed only perturbs the
   // "expand fully" decision — which itself re-seeds on reaching stage 0, self-
   // healing in a frame. The rarer case — changing the logo pref to 'full' while
   // already collapsed on a narrow screen — is the one exception: saveLogo (a stage-3
@@ -263,12 +266,10 @@ function build(): HeaderResponsiveApi {
     // One sm square button ≈ a merged trigger / the short logo.
     const firstBtn = els.sidebar?.querySelector('button') as HTMLElement | null
     const mergedBtnW = firstBtn ? Math.round(firstBtn.getBoundingClientRect().width) : 28
-    const toolbarW = els.toolbar ? Math.round(els.toolbar.getBoundingClientRect().width) : 0
     const sidebarW = els.sidebar ? Math.round(els.sidebar.getBoundingClientRect().width) : 0
     const brandW = els.brand ? Math.round(els.brand.getBoundingClientRect().width) : 0
-    // Savings mirror the render: the toolbar only merges at ≥2 actions and the
+    // Savings mirror the render: the sidebar only merges at ≥2 panels and the
     // brand only downgrades from the full wordmark.
-    metrics.saveToolbar = visibleActions.value.length >= 2 ? Math.max(0, toolbarW - mergedBtnW) : 0
     metrics.saveSidebar = visiblePanels.value.length >= 2
       ? Math.max(0, sidebarW - mergedBtnW)
       : 0
@@ -377,9 +378,8 @@ function build(): HeaderResponsiveApi {
     watch(appliedStage, () => scheduleMeasure())
 
     // Re-seed the expanded decision metrics when the content that determines them
-    // changes (appearance, toolbar action count, screen count). Never on resize.
+    // changes (appearance, panel count, screen count). Never on resize.
     watch(prefs, () => scheduleMeasure(), { deep: true })
-    watch(() => visibleActions.value.length, () => scheduleMeasure())
     watch(() => visiblePanels.value.length, () => scheduleMeasure())
     watch(() => dashboards.value.length, () => scheduleMeasure())
   })

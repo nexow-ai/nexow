@@ -1,0 +1,456 @@
+// Privacy mode: move an entire account between the cloud (default: Supabase
+// per-entity rows + encrypted vault, realtime multi-device) and this device only
+// (the original IndexedDB/localStorage stack, nothing in the cloud).
+//
+// Both moves are DESTRUCTIVE at one end, so each follows the same discipline:
+//
+//  * a safety copy exists before anything is destroyed, and a FAILED safety copy
+//    ABORTS the move (the recovery-snapshot invariant);
+//  * the destination is written and VERIFIED while the source is still intact;
+//  * only then is the source deleted (user_docs_wipe RPC / wipeLocalData).
+//
+// Bots are cloud automations and cannot run in privacy mode: activation snapshots
+// their specs into localStorage (`nexow-bots-stash` — an OWNED key, so it rides
+// privacy-mode backup files) and deletes the rows; deactivation re-inserts them
+// PAUSED. Broker credentials (bot_connections) can only be deleted — the server
+// never returns them — so the user must re-enter them after returning to cloud.
+//
+// Local writes that apply cloud state or wipe the device run inside
+// withMirrorSuppressedAsync so they never echo back into the outbox.
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { isCloudMode, setStorageMode } from '~/sync/mode'
+import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
+import { enqueueDocs, flushOutbox } from '~/sync/outbox'
+import {
+  hydrateFromCloud,
+  startDocFeed,
+  teardownCloudReplication
+} from '~/sync/replicator'
+import { bundleToDocs, docsToBundle } from '~/sync/shred'
+import type { DocWrite } from '~/sync/docTypes'
+import {
+  connectionSecretName,
+  listVaultSecrets,
+  parseConnectionCredentials,
+  setVaultSecrets,
+  type VaultSecret
+} from '~/sync/vault'
+import { installLocalMirrorReplication, withMirrorSuppressedAsync } from '~/sync/localMirror'
+import { liveUid, syncClient } from '~/sync/session'
+import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
+import { saveRecoverySnapshot } from '~/backup/recovery'
+import { exportWidgetDb } from '~/widgets/db'
+import { deleteAgent, listAgents, putAgent } from '~/agents/agentDb'
+import type { Agent } from '~/agents/contract'
+import { deleteConversation, listConversations, saveConversation } from '~/copilot/copilotDb'
+import type { CopilotConversation } from '~/copilot/copilotTypes'
+
+/** Owned (nexow-) prefix ON PURPOSE: the stash must ride privacy-mode backup files,
+ *  unlike `nexow-sync-*` bookkeeping which bundles exclude. */
+export const BOTS_STASH_KEY = 'nexow-bots-stash'
+
+const CONNECTION_SECRET_PREFIX = connectionSecretName('')
+
+/** Progress keys, reported through onProgress(step); the UI maps them to
+ *  account.privacy.steps.* labels. */
+export type PrivacyProgressStep =
+  // activation (cloud → local)
+  | 'flush'
+  | 'secrets'
+  | 'snapshot'
+  | 'import'
+  | 'verify'
+  | 'bots'
+  | 'profile'
+  | 'wipe-cloud'
+  // deactivation (local → cloud)
+  | 'export'
+  | 'upload'
+  | 'vault'
+  | 'restore-bots'
+  | 'wipe-local'
+  | 'hydrate'
+
+export type PrivacyProgress = (step: PrivacyProgressStep) => void
+
+export interface ActivatePrivacySummary {
+  /** Vault rows that could not be decrypted server-side (key rotation) — these
+   *  credentials did NOT make it to the device and need re-entry. */
+  undecryptable: string[]
+  /** How many bots were snapshotted (and deleted from the cloud). */
+  botsStashed: number
+  /** Set when the device move fully succeeded but the cloud copy could not be
+   *  deleted — privacy mode is ON, the wipe should be retried. */
+  cloudWipeError?: string
+}
+
+export interface DeactivatePrivacySummary {
+  /** How many stashed bots were re-created (paused). */
+  botsRestored: number
+  /** The stash could not be re-inserted; the stash key was kept for a retry. */
+  botsRestoreFailed: boolean
+}
+
+// Single-flight: the two moves share one busy latch — a second call while either
+// is running is a programming error surfaced loudly, not queued.
+let _busy = false
+
+export function privacyMoveInFlight(): boolean {
+  return _busy
+}
+
+/** ~1 debounce window, so any trailing layout/settings persist lands in
+ *  localStorage (and, via the mirror patch, in the outbox) before we flush. */
+function settle(): Promise<void> {
+  return new Promise((r) => setTimeout(r, 260))
+}
+
+// ---------------------------------------------------------------------------------
+// Pure halves (node-testable)
+// ---------------------------------------------------------------------------------
+
+/**
+ * Fold the decrypted vault secrets into a docsToBundle() output: each
+ * 'connection:<id>' row becomes that connection's plaintext credentials map, and
+ * everything else (the BYOK 'anthropic' key) lands in bundle.secrets. This is the
+ * one sanctioned plaintext boundary — the bundle goes straight into device-sealed
+ * stores (importConnections/importSecrets re-seal under the device key).
+ */
+export function mergeVaultSecretsIntoBundle(bundle: BackupBundle, secrets: VaultSecret[]): BackupBundle {
+  for (const s of secrets) {
+    if (s.name.startsWith(CONNECTION_SECRET_PREFIX)) {
+      const connectionId = s.name.slice(CONNECTION_SECRET_PREFIX.length)
+      const conn = bundle.connections.find((c) => c.id === connectionId)
+      const credentials = parseConnectionCredentials(s.value)
+      if (conn && credentials) conn.credentials = credentials
+    } else {
+      bundle.secrets.push({ name: s.name, value: s.value })
+    }
+  }
+  bundle.includesSecrets = true
+  return bundle
+}
+
+/**
+ * Snapshot the account's bots into the localStorage stash, then delete the cloud
+ * rows (bots + bot_connections). Broker credentials cannot be stashed — the server
+ * never returns them — so deleting bot_connections is irreversible by design.
+ * An existing stash is only overwritten when this run actually read rows, so a
+ * retry after a partial failure can't clobber the original snapshot with [].
+ */
+export async function stashAndDeleteBots(client: SupabaseClient, userId: string): Promise<number> {
+  const { data, error } = await client.from('bots').select('*')
+  if (error) throw new Error(`Could not read your bots: ${error.message}`)
+  const rows = data ?? []
+  if (rows.length) {
+    try {
+      localStorage.setItem(BOTS_STASH_KEY, JSON.stringify(rows))
+    } catch {
+      throw new Error('Could not stash your bots on this device — nothing was deleted')
+    }
+  }
+  const delBots = await client.from('bots').delete().eq('user_id', userId)
+  if (delBots.error) throw new Error(`Could not remove your bots from the cloud: ${delBots.error.message}`)
+  const delConns = await client.from('bot_connections').delete().eq('user_id', userId)
+  if (delConns.error) {
+    throw new Error(`Could not remove your broker credentials from the cloud: ${delConns.error.message}`)
+  }
+  return rows.length
+}
+
+/**
+ * Re-create the stashed bots, PAUSED (their broker credentials were deleted on
+ * activation and must be re-entered before enabling). Clears the stash only after
+ * a successful insert; throws otherwise so the caller can keep the stash for a
+ * retry.
+ */
+export async function restoreStashedBots(client: SupabaseClient, userId: string): Promise<number> {
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(BOTS_STASH_KEY)
+  } catch {
+    return 0
+  }
+  if (!raw) return 0
+  let rows: unknown[]
+  try {
+    const parsed = JSON.parse(raw)
+    rows = Array.isArray(parsed) ? parsed : []
+  } catch {
+    rows = []
+  }
+  const inserts = rows
+    .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+    .map((r) => ({
+      ...(typeof r.id === 'string' && r.id ? { id: r.id } : {}),
+      user_id: userId,
+      title: typeof r.title === 'string' ? r.title : 'Untitled bot',
+      kind: typeof r.kind === 'string' ? r.kind : 'processor',
+      spec: r.spec ?? {},
+      schedule: typeof r.schedule === 'string' ? r.schedule : '*/15 * * * *',
+      delivery: Array.isArray(r.delivery) ? r.delivery : [],
+      enabled: false
+    }))
+  if (inserts.length) {
+    const { error } = await client.from('bots').insert(inserts)
+    if (error) throw new Error(`Could not re-create your bots: ${error.message}`)
+  }
+  try {
+    localStorage.removeItem(BOTS_STASH_KEY)
+  } catch {
+    /* stale stash is harmless — the next restore inserts idempotently by id */
+  }
+  return inserts.length
+}
+
+// ---------------------------------------------------------------------------------
+// Activation: cloud → this device only
+// ---------------------------------------------------------------------------------
+
+export async function activatePrivacyMode(onProgress?: PrivacyProgress): Promise<ActivatePrivacySummary> {
+  if (_busy) throw new Error('A storage move is already running')
+  _busy = true
+  try {
+    return await doActivate(onProgress)
+  } finally {
+    _busy = false
+  }
+}
+
+async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacySummary> {
+  if (!isCloudMode()) throw new Error('Privacy mode is already active')
+  const client = syncClient()
+  if (!client) throw new Error('Not connected — reload and try again')
+  const userId = await liveUid()
+  if (!userId) throw new Error('Your session expired — sign in again to change storage')
+
+  // 1. Everything the user just edited must be IN the cloud rows before we treat
+  //    them as the source of truth.
+  onProgress?.('flush')
+  await settle()
+  if (!(await flushOutbox())) {
+    throw new Error('Could not deliver your latest changes to the cloud — check your connection and try again')
+  }
+
+  // 2. The vault plaintext. THROWS on network failure: moving without the keys
+  //    would wipe the only decryptable copy of every credential.
+  onProgress?.('secrets')
+  const { secrets, undecryptable } = await listVaultSecrets()
+
+  // 3. Assemble the whole-account bundle from the doc cache + vault. JSON
+  //    round-trip: the cache holds the canonical objects and the snapshot/import
+  //    below must never see a reactive proxy or share references with it.
+  const bundle = mergeVaultSecretsIntoBundle(
+    JSON.parse(
+      JSON.stringify(
+        docsToBundle({ get: cacheGet, getAll: cacheGetAll, entries: cacheEntries }, Date.now())
+      )
+    ) as BackupBundle,
+    secrets
+  )
+
+  // 4. Safety copy on the DEVICE (the cloud copy is about to stop existing). A
+  //    failed safety copy aborts the move — the invariant.
+  onProgress?.('snapshot')
+  const snap = await saveRecoverySnapshot(bundle, 'import')
+  if (!snap) {
+    throw new Error('Could not save a recovery snapshot on this device — nothing was moved')
+  }
+
+  // 5-8. The device-write phase. Mode flips FIRST so every store write below
+  // dispatches to IndexedDB; the cloud stays intact until step 9, so any failure
+  // here reverts to cloud mode with nothing lost.
+  setStorageMode('local')
+  let botsStashed = 0
+  try {
+    onProgress?.('import')
+    await withMirrorSuppressedAsync(() => importBundle(bundle))
+
+    // Agents + Copilot history live outside the bundle: clean-replace their local
+    // stores from the cloud docs. Themes need no step of their own — they are
+    // per-key settings docs ('nexow-appearance-theme-<id>') and rode the bundle's
+    // localStorage map.
+    for (const a of await listAgents()) await deleteAgent(a.id)
+    for (const agent of cacheGetAll<Agent>('agent')) {
+      if (!(await putAgent(agent))) throw new Error('Could not store your agents on this device')
+    }
+    for (const c of await listConversations()) await deleteConversation(c.id)
+    for (const conv of cacheGetAll<CopilotConversation>('copilot')) {
+      if (!(await saveConversation(conv))) {
+        throw new Error('Could not store your Copilot history on this device')
+      }
+    }
+
+    // 6. Verify the read-back before anything cloud-side is touched.
+    onProgress?.('verify')
+    const dump = await exportWidgetDb() // mode is 'local' → reads IndexedDB
+    const expected = cacheGetAll('widget').length
+    const got = dump.widgets?.length ?? 0
+    if (got !== expected) {
+      throw new Error(
+        `The device copy is incomplete (${got}/${expected} widgets) — the cloud copy was left untouched`
+      )
+    }
+
+    // 7. Bots: stash specs on the device, delete the cloud rows. Broker
+    //    credentials cannot be recovered — stated in the UX.
+    onProgress?.('bots')
+    botsStashed = await stashAndDeleteBots(client, userId)
+
+    // 8. The profile now says this account boots local everywhere.
+    onProgress?.('profile')
+    const { error: profileError } = await client
+      .from('profiles')
+      .update({ storage_mode: 'local' })
+      .eq('id', userId)
+    if (profileError) {
+      throw new Error(`Could not switch your account to device storage: ${profileError.message}`)
+    }
+  } catch (e) {
+    // The cloud rows are still authoritative — put the running app back on them.
+    setStorageMode('cloud')
+    throw e
+  }
+
+  // 9. Delete the cloud copy (user_docs + user_secrets + legacy snapshot rows) and
+  //    best-effort the legacy `sync` bucket objects. The feed is torn down first so
+  //    nothing re-applies half-deleted cloud state onto the fresh local mirrors.
+  onProgress?.('wipe-cloud')
+  teardownCloudReplication()
+  const { error: wipeError } = await client.rpc('user_docs_wipe')
+  try {
+    const { data: objects } = await client.storage.from('sync').list(userId)
+    const paths = (objects ?? []).map((o) => `${userId}/${o.name}`)
+    if (paths.length) await client.storage.from('sync').remove(paths)
+  } catch {
+    /* legacy leftovers — best-effort */
+  }
+
+  return {
+    undecryptable,
+    botsStashed,
+    ...(wipeError ? { cloudWipeError: wipeError.message } : {})
+  }
+}
+
+/** Retry the cloud deletion after an activation whose device move succeeded but
+ *  whose user_docs_wipe call failed (summary.cloudWipeError). */
+export async function retryCloudWipe(): Promise<void> {
+  const client = syncClient()
+  if (!client) throw new Error('Not connected — reload and try again')
+  const userId = await liveUid()
+  if (!userId) throw new Error('Your session expired — sign in again')
+  const { error } = await client.rpc('user_docs_wipe')
+  if (error) throw new Error(`Could not delete the cloud copy: ${error.message}`)
+}
+
+// ---------------------------------------------------------------------------------
+// Deactivation: this device → cloud
+// ---------------------------------------------------------------------------------
+
+export async function deactivatePrivacyMode(onProgress?: PrivacyProgress): Promise<DeactivatePrivacySummary> {
+  if (_busy) throw new Error('A storage move is already running')
+  _busy = true
+  try {
+    return await doDeactivate(onProgress)
+  } finally {
+    _busy = false
+  }
+}
+
+async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePrivacySummary> {
+  if (isCloudMode()) throw new Error('Cloud storage is already active')
+  const client = syncClient()
+  if (!client) throw new Error('Not connected — reload and try again')
+  const userId = await liveUid()
+  if (!userId) throw new Error('Your session expired — sign in again to change storage')
+
+  // 1. Snapshot the device while it is still the source of truth.
+  onProgress?.('export')
+  await settle()
+  const bundle = await exportBundle({ includeSecrets: true })
+  const agents = await listAgents()
+  const conversations = await listConversations()
+  // Themes ride bundle.local as per-key settings docs — nothing extra to collect.
+
+  // 2. Shred into doc writes; credentials split off for the encrypted vault.
+  const { writes, connectionCredentials, byokSecrets } = bundleToDocs(bundle)
+  const docWrites: DocWrite[] = [
+    ...writes,
+    ...agents.map((a): DocWrite => ({ collection: 'agent', docId: a.id, data: a })),
+    ...conversations.map((c): DocWrite => ({ collection: 'copilot', docId: c.id, data: c }))
+  ]
+
+  // 3. Upload. A failed flush aborts with the local copy untouched.
+  onProgress?.('upload')
+  enqueueDocs(docWrites)
+  if (!(await flushOutbox())) {
+    throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
+  }
+
+  // 4. Credentials into the server-encrypted vault (plaintext only in transit over
+  //    the auth-gated route; never into user_docs).
+  onProgress?.('vault')
+  await setVaultSecrets([
+    ...connectionCredentials.map((c) => ({
+      name: connectionSecretName(c.connectionId),
+      value: JSON.stringify(c.credentials)
+    })),
+    ...byokSecrets
+  ])
+
+  // 5. Bots come back paused. Best-effort: a failed insert must not strand the
+  //    user in privacy mode — the stash is kept (and re-written after the wipe
+  //    below) so a later retry can still restore them.
+  onProgress?.('restore-bots')
+  let botsRestored = 0
+  let botsRestoreFailed = false
+  let stashCarry: string | null = null
+  try {
+    botsRestored = await restoreStashedBots(client, userId)
+  } catch (e) {
+    botsRestoreFailed = true
+    console.warn('[nexow] could not restore stashed bots', e)
+    try {
+      stashCarry = localStorage.getItem(BOTS_STASH_KEY)
+    } catch {
+      stashCarry = null
+    }
+  }
+
+  // 6. The profile flips before the wipe — if this fails, the device copy is
+  //    still whole and the move can simply be retried.
+  onProgress?.('profile')
+  const { error: profileError } = await client
+    .from('profiles')
+    .update({ storage_mode: 'cloud' })
+    .eq('id', userId)
+  if (profileError) {
+    throw new Error(`Could not switch your account to cloud storage: ${profileError.message}`)
+  }
+
+  // 7. The device copy leaves; the cloud takes over live, without a reload.
+  onProgress?.('wipe-local')
+  await withMirrorSuppressedAsync(() => wipeLocalData())
+  if (stashCarry != null) {
+    // wipeLocalData cleared every owned key — put the unrestored stash back.
+    try {
+      localStorage.setItem(BOTS_STASH_KEY, stashCarry)
+    } catch {
+      /* the bots are gone with the stash — already flagged in the summary */
+    }
+  }
+  setStorageMode('cloud')
+  installLocalMirrorReplication()
+
+  onProgress?.('hydrate')
+  await hydrateFromCloud() // rewrites the localStorage mirrors from the cloud
+  startDocFeed(userId)
+  // Dynamic import: rehydrateWorkspace drags the whole composable layer with it,
+  // which node-env tests of this module's pure halves must not load.
+  const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')
+  await rehydrateWorkspace()
+
+  return { botsRestored, botsRestoreFailed }
+}

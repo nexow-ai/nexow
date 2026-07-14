@@ -28,6 +28,10 @@ type CrossTabMessage = { store: CrossTabStore; id?: string }
 let _channel: BroadcastChannel | null = null
 // Same-tab subscribers (the realtime push scheduler). Fired on THIS tab's own signals.
 const _localSubs = new Set<() => void>()
+// Per-store subscribers, ALSO reachable same-tab: a BroadcastChannel never delivers
+// to its poster, but the cloud replicator applies REMOTE changes inside this tab and
+// must reach this tab's own store reload handlers (emitStoreChangeLocally below).
+const _storeSubs = new Map<CrossTabStore, Set<(id?: string) => void>>()
 
 function channel(): BroadcastChannel | null {
   if (!import.meta.client || typeof BroadcastChannel === 'undefined') return null
@@ -59,15 +63,32 @@ export function notifyLocalChange(): void {
  *  `id` (if any) is passed through so per-item receivers can filter. Suppressed while
  *  Realtime sync is off. Returns an unsubscribe. */
 export function onStoreChange(store: CrossTabStore, cb: (id?: string) => void): () => void {
+  let subs = _storeSubs.get(store)
+  if (!subs) {
+    subs = new Set()
+    _storeSubs.set(store, subs)
+  }
+  subs.add(cb)
   const ch = channel()
-  if (!ch) return () => {}
+  if (!ch) return () => subs.delete(cb)
   const handler = (e: MessageEvent) => {
     if (!realtimeSyncEnabled()) return
     const msg = e.data as CrossTabMessage | null
     if (msg?.store === store) cb(msg.id)
   }
   ch.addEventListener('message', handler)
-  return () => ch.removeEventListener('message', handler)
+  return () => {
+    subs.delete(cb)
+    ch.removeEventListener('message', handler)
+  }
+}
+
+/** Deliver a store-change signal to THIS tab's onStoreChange subscribers — used by the
+ *  cloud replicator after applying a REMOTE change (each tab receives its own realtime
+ *  event, so nothing is posted cross-tab; the poster-excluded BroadcastChannel would
+ *  otherwise leave the applying tab itself blind to the change). */
+export function emitStoreChangeLocally(store: CrossTabStore, id?: string): void {
+  for (const cb of _storeSubs.get(store) ?? []) cb(id)
 }
 
 /** Subscribe to THIS tab's own change signals (BroadcastChannel doesn't self-deliver),
@@ -84,4 +105,5 @@ export function __resetCrossTabChannel(): void {
   _channel?.close()
   _channel = null
   _localSubs.clear()
+  _storeSubs.clear()
 }

@@ -10,8 +10,10 @@
 //
 // Account switches skip the splash entirely (see spa-loading-template.html) and show
 // a toast instead (01.accounts-switch-toast.client.ts).
+import { watch } from 'vue'
 import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 import { ACCOUNT_SWITCH_NOTICE_KEY } from '~/composables/account/useAccounts'
+import { useAppBoot } from '~/composables/account/useAppBoot'
 
 export default defineNuxtPlugin((nuxtApp) => {
   // Account switch reload — no boot splash; workspace restores under a toast.
@@ -32,11 +34,20 @@ export default defineNuxtPlugin((nuxtApp) => {
   let consented = hasCookieConsent()
   let done = false
 
+  // Cloud-default boot: the splash must also outlast auth resolution + cloud
+  // hydration — Vue's suspense resolves long before the account's data is in
+  // memory, and fading into an empty stage reads as a broken app. 'wall', 'ready'
+  // and 'error' all have a real surface to fade into.
+  const { bootState } = useAppBoot()
+  const bootSettled = () => ['wall', 'ready', 'error'].includes(bootState.value)
+
   const finish = () => {
-    if (done || !ready || !consented) return
+    if (done || !ready || !consented || !bootSettled()) return
     done = true
     win.nexowSplashFinish?.()
   }
+
+  watch(bootState, () => finish())
 
   const markReady = () => {
     ready = true
@@ -62,4 +73,15 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Safety net: never let the splash get stuck if the resolve hook never fires.
   // Still blocked on first-run cookie consent.
   setTimeout(markReady, 10000)
+
+  // Hard fallback for a hung boot (hydration request that never settles): surface
+  // the error stage rather than an eternal splash. Normal errors settle to 'error'
+  // through the auth plugin long before this.
+  setTimeout(() => {
+    if (!bootSettled()) {
+      const { bootState: state } = useAppBoot()
+      state.value = 'error'
+      finish()
+    }
+  }, 30000)
 })

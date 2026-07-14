@@ -219,7 +219,12 @@ export default defineNuxtConfig({
       appVersion: pkg.version,
       // Release-banner bullets for the current version, parsed from CHANGELOG.md
       // at build/dev-server start — no hand-maintained releaseNotes.ts per deploy.
-      releaseHighlights
+      releaseHighlights,
+      // Canonical origin for public profile links (share links + og:url), e.g.
+      // https://x.nexow.ai once that custom domain is bound to the production
+      // worker in Cloudflare. Override with NUXT_PUBLIC_PUBLIC_PROFILE_ORIGIN;
+      // empty = current origin. Inlined at build (ssr:false) → redeploy to change.
+      publicProfileOrigin: ''
     }
   },
   compatibilityDate: '2025-07-15',

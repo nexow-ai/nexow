@@ -119,6 +119,17 @@ export async function getSealedSession(userId: string): Promise<SealedValue | un
   return (await (await db()).get(SESSIONS_STORE, userId)) as SealedValue | undefined
 }
 
+/** Drop one account's sealed session (logout revokes the DEVICE's standing access
+ *  to that account; the switcher row itself survives for prefilled re-entry). */
+export async function deleteSealedSession(userId: string): Promise<void> {
+  await (await db()).delete(SESSIONS_STORE, userId)
+}
+
+/** Drop one account's banked workspace snapshot. */
+export async function deleteSnapshot(userId: string): Promise<void> {
+  await (await db()).delete(SNAPSHOTS_STORE, userId)
+}
+
 export async function setSealedSession(userId: string, sealed: SealedValue): Promise<void> {
   await safeIdbWrite((async () => (await db()).put(SESSIONS_STORE, sealed, userId))(), 'your session')
 }

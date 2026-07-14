@@ -7,6 +7,8 @@
 // deletion — accounting history outlives the thing that was generated.
 
 import { getDb, newId } from '~/widgets/db'
+import { isCloudMode } from '~/sync/mode'
+import * as cloud from '~/sync/cloudDb'
 import type { TokenUsage } from '~/codegen/usage'
 
 export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'copilot'
@@ -37,6 +39,7 @@ const MAX_LABEL_CHARS = 200
 
 /** Append one usage event, pruning the oldest past the cap. */
 export async function addUsageEvent(input: Omit<UsageEvent, 'id' | 'time'>): Promise<UsageEvent> {
+  if (isCloudMode()) return cloud.addUsageEvent(input)
   const event: UsageEvent = {
     ...input,
     id: newId(),
@@ -63,6 +66,7 @@ export async function addUsageEvent(input: Omit<UsageEvent, 'id' | 'time'>): Pro
 
 /** Every usage event, newest first (optionally capped to the most recent N). */
 export async function getUsageEvents(limit?: number): Promise<UsageEvent[]> {
+  if (isCloudMode()) return cloud.getUsageEvents(limit)
   const database = await getDb()
   const events: UsageEvent[] = await database.getAllFromIndex(USAGE_STORE, 'time')
   events.reverse()
@@ -71,5 +75,6 @@ export async function getUsageEvents(limit?: number): Promise<UsageEvent[]> {
 
 /** Forget the whole usage history (the Usage tab's clear button). */
 export async function clearUsageEvents(): Promise<void> {
+  if (isCloudMode()) return cloud.clearUsageEvents()
   await (await getDb()).clear(USAGE_STORE)
 }

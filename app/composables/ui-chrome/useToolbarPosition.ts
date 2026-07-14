@@ -1,20 +1,26 @@
-// Horizontal offset of the header toolbar within the slack between the screen
-// tabs and the panel toggles. When the tab strip does not fill the nav, the
-// toolbar can be dragged left into that empty space; otherwise it stays flush
-// against the panels.
+// Which side of the header the toolbar tray hangs on. The toolbar no longer sits
+// inline in the header row: it is a rounded tray attached under the bar (its top
+// edge is the accent rule), anchored either left (just past the workspace rail)
+// or right. Dragging the tray follows the pointer horizontally and snaps to the
+// nearest side on release; the context menu can also set the side directly.
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage.
 
-const STORAGE_KEY = 'nexow-toolbar-offset'
+export type ToolbarSide = 'left' | 'right'
+
+const STORAGE_KEY = 'nexow-toolbar-side'
+const LEGACY_OFFSET_KEY = 'nexow-toolbar-offset' // pre-tray inline-slot offset
 let _initialized = false
 
+// Keep the tray inside the header's box while dragging.
+const EDGE_PX = 4
+
 export interface ToolbarPositionApi {
-  offset: Ref<number>
-  maxOffset: Ref<number>
-  canMove: ComputedRef<boolean>
+  side: Ref<ToolbarSide>
+  setSide: (side: ToolbarSide) => void
   dragging: Ref<boolean>
-  reportEls: (els: { tabsNav?: HTMLElement | null }) => void
-  scheduleMeasure: () => void
+  /** Live horizontal drag delta (px) applied as a transform while dragging. */
+  dragDx: Ref<number>
   onPointerDown: (e: PointerEvent) => void
   onPointerMove: (e: PointerEvent) => void
   onPointerUp: (e: PointerEvent) => void
@@ -25,102 +31,80 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
   return !!target.closest('button, a, [role="button"], input, textarea, select, [data-no-toolbar-drag]')
 }
 
+function parseSide(raw: string | null): ToolbarSide {
+  return raw === 'left' ? 'left' : 'right'
+}
+
 function build(): ToolbarPositionApi {
-  const { lock, unlock } = useHeaderResponsive()
-
-  const offset = useState<number>(STORAGE_KEY, () => 0)
-  const maxOffset = ref(0)
+  const side = useState<ToolbarSide>(STORAGE_KEY, () => 'right')
   const dragging = ref(false)
+  const dragDx = ref(0)
 
-  let tabsNavEl: HTMLElement | null = null
   let startX = 0
-  let startOffset = 0
-  let rafId: number | null = null
-  let observer: ResizeObserver | null = null
-
-  const CONTENT_END_SELECTOR = '[data-toolbar-content-end]'
+  let dxMin = 0
+  let dxMax = 0
+  let headerRect: DOMRect | null = null
 
   if (import.meta.client && !_initialized) {
     _initialized = true
     try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved != null) {
-        const n = Number.parseInt(saved, 10)
-        if (!Number.isNaN(n) && n >= 0) offset.value = n
-      }
+      side.value = parseSide(localStorage.getItem(STORAGE_KEY))
+      localStorage.removeItem(LEGACY_OFFSET_KEY)
     }
     catch {}
 
-    watch(offset, (v) => {
-      try { localStorage.setItem(STORAGE_KEY, String(Math.round(v))) }
+    watch(side, (v) => {
+      try { localStorage.setItem(STORAGE_KEY, v) }
       catch {}
     })
   }
 
-  const canMove = computed(() => maxOffset.value > 0)
-
-  function measure() {
-    if (!tabsNavEl) return
-    const endEl = tabsNavEl.querySelector(CONTENT_END_SELECTOR) as HTMLElement | null
-    if (!endEl) return
-    const navRect = tabsNavEl.getBoundingClientRect()
-    const endRect = endEl.getBoundingClientRect()
-    const slack = Math.max(0, Math.round(navRect.right - endRect.right))
-    maxOffset.value = slack
-    if (offset.value > slack) offset.value = slack
-  }
-
-  function scheduleMeasure() {
-    if (typeof requestAnimationFrame === 'undefined') { measure(); return }
-    if (rafId != null) return
-    rafId = requestAnimationFrame(() => { rafId = null; measure() })
-  }
-
-  function reportEls(els: { tabsNav?: HTMLElement | null }) {
-    if (els.tabsNav !== undefined) {
-      tabsNavEl = els.tabsNav
-      if (import.meta.client && typeof ResizeObserver !== 'undefined') {
-        observer?.disconnect()
-        observer = null
-        if (tabsNavEl) {
-          observer = new ResizeObserver(scheduleMeasure)
-          observer.observe(tabsNavEl)
-        }
-      }
-    }
-    scheduleMeasure()
+  function setSide(next: ToolbarSide) {
+    side.value = next
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (!canMove.value || isInteractiveTarget(e.target)) return
+    if (isInteractiveTarget(e.target)) return
+    const el = e.currentTarget as HTMLElement
+    const header = el.closest('header')
+    if (!header) return
     dragging.value = true
     startX = e.clientX
-    startOffset = offset.value
-    lock()
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    headerRect = header.getBoundingClientRect()
+    const t = el.getBoundingClientRect()
+    dxMin = (headerRect.left + EDGE_PX) - t.left
+    dxMax = (headerRect.right - EDGE_PX) - t.right
+    el.setPointerCapture(e.pointerId)
   }
 
   function onPointerMove(e: PointerEvent) {
     if (!dragging.value) return
-    const delta = startX - e.clientX
-    offset.value = Math.max(0, Math.min(maxOffset.value, startOffset + delta))
+    dragDx.value = Math.max(dxMin, Math.min(dxMax, e.clientX - startX))
   }
 
   function onPointerUp(e: PointerEvent) {
     if (!dragging.value) return
     dragging.value = false
-    unlock()
-    try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) }
+    const el = e.currentTarget as HTMLElement
+    if (headerRect) {
+      // Snap to whichever side the tray's centre ended up on. The rect includes
+      // the live drag transform, so this is the visual drop position.
+      const t = el.getBoundingClientRect()
+      const trayCenter = (t.left + t.right) / 2
+      const headerCenter = (headerRect.left + headerRect.right) / 2
+      side.value = trayCenter < headerCenter ? 'left' : 'right'
+    }
+    dragDx.value = 0
+    headerRect = null
+    try { el.releasePointerCapture(e.pointerId) }
     catch {}
   }
 
   return {
-    offset,
-    maxOffset,
-    canMove,
+    side,
+    setSide,
     dragging,
-    reportEls,
-    scheduleMeasure,
+    dragDx,
     onPointerDown,
     onPointerMove,
     onPointerUp
@@ -128,15 +112,12 @@ function build(): ToolbarPositionApi {
 }
 
 function serverStub(): ToolbarPositionApi {
-  const offset = ref(0)
-  const maxOffset = ref(0)
+  const side = ref<ToolbarSide>('right')
   return {
-    offset,
-    maxOffset,
-    canMove: computed(() => false),
+    side,
+    setSide: (v) => { side.value = v },
     dragging: ref(false),
-    reportEls: () => {},
-    scheduleMeasure: () => {},
+    dragDx: ref(0),
     onPointerDown: () => {},
     onPointerMove: () => {},
     onPointerUp: () => {}
@@ -151,19 +132,14 @@ export function useToolbarPosition(): ToolbarPositionApi {
   return singleton
 }
 
-/** Re-read the toolbar offset from localStorage (after importBundle on account switch). */
-export function reloadToolbarOffset() {
-  const state = useState<number>(STORAGE_KEY, () => 0)
+/** Re-read the toolbar side from localStorage (after importBundle on account switch). */
+export function reloadToolbarSide() {
+  const state = useState<ToolbarSide>(STORAGE_KEY, () => 'right')
   if (!import.meta.client) return
   try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved != null) {
-      const n = Number.parseInt(saved, 10)
-      state.value = !Number.isNaN(n) && n >= 0 ? n : 0
-    }
-    else state.value = 0
+    state.value = parseSide(localStorage.getItem(STORAGE_KEY))
   }
   catch {
-    state.value = 0
+    state.value = 'right'
   }
 }

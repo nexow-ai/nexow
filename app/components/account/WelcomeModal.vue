@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // First-run welcome. Hosts the immersive WelcomeExperience inside UModal's #content
-// slot (so we own the whole dark surface — no default header/body chrome). Auto-opens
-// only for a signed-out, genuinely-empty install (default workspaces/screens,
-// nothing placed, no saved library/groups/connections) that hasn't dismissed it.
-// Existing users never see it. Any close path (button, backdrop, Esc) remembers.
+// slot (so we own the whole dark surface — no default header/body chrome). The app
+// lives behind the auth wall, so this auto-opens for a signed-in user's genuinely
+// empty first run (default workspaces/screens, nothing placed, no saved
+// library/groups/connections) that hasn't dismissed it. Existing users never see
+// it. Any close path (button, backdrop, Esc) remembers.
 import { getLibrary, getGroupLibrary } from '~/widgets/db'
 import { listConnections } from '~/connections/connectionDb'
 import { useDashboards, isDefaultLayout } from '~/composables/widgets/useDashboards'
 
 const { open, seen, dismiss } = useWelcome()
-const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { workspaces } = useDashboards()
 
@@ -31,7 +31,7 @@ async function isFreshInstall() {
 }
 
 onMounted(async () => {
-  if (seen.value || auth.isAuthenticated.value) return
+  if (seen.value) return
   if (await isFreshInstall()) open.value = true
 })
 

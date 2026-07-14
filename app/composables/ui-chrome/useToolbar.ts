@@ -1,8 +1,9 @@
-// Header toolbar: the configurable strip of fast actions that sits between the
-// screen tabs and the sidebar panel buttons (add widget, undo/redo, lock, clean,
-// color mode). Each action can be hidden/shown from the toolbar's right-click
-// menu; the wiring (handlers, dynamic icons, disabled state) lives in AppHeader,
-// while this composable owns only the action catalogue + per-action visibility.
+// Header toolbar: the configurable strip of fast actions that hangs under the
+// header in its own tray, docked left or right (add widget, undo/redo, lock,
+// clean, color mode). Each action can be hidden/shown from the toolbar's
+// right-click menu; the wiring (handlers, dynamic icons, disabled state) lives in
+// HeaderToolbar, while this composable owns only the action catalogue +
+// per-action visibility. The tray's dock side lives in useToolbarPosition.
 //
 // Persistence mirrors useShortcutConfig: useState + a module-level guard +
 // localStorage load on the client + a deep watch that writes back.
