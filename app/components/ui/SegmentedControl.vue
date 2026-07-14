@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
     class="relative flex gap-1"
     :class="[
       fill ? 'w-full min-w-0' : '',
-      tabs ? 'items-end' : 'items-center'
+      tabs ? 'items-end overflow-visible' : 'items-center'
     ]"
   >
     <template v-for="(item, i) in items" :key="i">

@@ -264,6 +264,7 @@ html.dark .shiki span,
 /* Tab rows sit on the rule like header screen tabs sit on the accent. */
 .chrome-panel-subheader:has(.chrome-tab-sub) {
   align-items: flex-end;
+  overflow: visible;
 }
 
 .chrome-rail {
@@ -278,6 +279,8 @@ html.dark .shiki span,
   /* Shared inset: rail list left padding = header tab row top gap (items-end). */
   --nexow-chrome-inset: 1px;
   --nexow-chrome-radius: calc(var(--ui-radius) * 2);
+  /* Scoop offset for inverted tab corners (radius / 4 — see .chrome-tab-sub--active). */
+  --nexow-chrome-scoop: calc(var(--nexow-chrome-radius) * 0.25);
 }
 
 /* Resolves --nexow-chrome-radius to px for the SVG arcs; never painted. */
@@ -400,22 +403,20 @@ html.dark .shiki span,
 
 /* Panel sub-header tabs (UiSegmentedControl variant="tabs").
  *
- * Same shape language as the chrome's tabs: the selected one stands on the
- * sub-header's rule with rounded corners on every turn — top and bottom — so the
- * side borders fillet into the rule the way the accent dodge fillets around a
- * panel toggle. No accent, no comet; borders only.
+ * Top corners round outward like a screen tab; bottom corners scoop inward (the
+ * opposite curvature) where the side borders meet the sub-header rule — the same
+ * fillet the accent dodge draws around a panel toggle, done here with borders.
  *
- * Geometry: the sub-header is one bar tall including its 1px rule, so its content
- * box is 1px shorter. A tab one inset short of the full bar, with -1px bottom
- * margin, lands its border box on the rule while `items-center` parents centre the
- * margin box in the content area.
- *
- * Unlayered so these beat the button's own Tailwind rounding/fill on hover. */
+ * Geometry: one inset short of the full bar, -1px bottom margin, feet on the rule.
+ * Active tabs use ::before/::after scoops (inverted border-radius) at each bottom
+ * corner. Unlayered so these beat the button's own Tailwind rounding on hover. */
 .chrome-tab-sub {
+  position: relative;
+  overflow: visible;
   height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
   margin-bottom: calc(-1 * var(--nexow-chrome-inset));
   border: 1px solid transparent;
-  border-radius: var(--nexow-chrome-radius);
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
 }
 
 .chrome-tab-sub--active {
@@ -423,6 +424,29 @@ html.dark .shiki span,
   border-color: var(--ui-border);
   border-bottom-color: var(--ui-bg);
   color: var(--ui-text-highlighted);
+}
+
+/* Inverted bottom fillets — box-shadow extends the tab fill around the scoop. */
+.chrome-tab-sub--active::before,
+.chrome-tab-sub--active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--nexow-chrome-radius);
+  height: var(--nexow-chrome-radius);
+  pointer-events: none;
+}
+
+.chrome-tab-sub--active::before {
+  left: calc(-1 * var(--nexow-chrome-radius));
+  border-bottom-right-radius: var(--nexow-chrome-radius);
+  box-shadow: var(--nexow-chrome-scoop) var(--nexow-chrome-scoop) 0 0 var(--ui-bg);
+}
+
+.chrome-tab-sub--active::after {
+  right: calc(-1 * var(--nexow-chrome-radius));
+  border-bottom-left-radius: var(--nexow-chrome-radius);
+  box-shadow: calc(-1 * var(--nexow-chrome-scoop)) var(--nexow-chrome-scoop) 0 0 var(--ui-bg);
 }
 
 .chrome-tab-rail {
