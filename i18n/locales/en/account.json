@@ -11,6 +11,8 @@
     "signedInAs": "Signed in as",
     "switcher": {
       "title": "Accounts on this device",
+      "expand": "Show accounts on this device",
+      "collapse": "Hide accounts on this device",
       "addAccount": "Add account",
       "unnamed": "Account",
       "switchingTo": "Switching to {account}…",

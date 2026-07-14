@@ -11,6 +11,8 @@
     "signedInAs": "Sesión iniciada como",
     "switcher": {
       "title": "Cuentas en este dispositivo",
+      "expand": "Mostrar cuentas en este dispositivo",
+      "collapse": "Ocultar cuentas en este dispositivo",
       "addAccount": "Añadir cuenta",
       "unnamed": "Cuenta",
       "switchingTo": "Cambiando a {account}…",

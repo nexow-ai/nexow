@@ -18,6 +18,7 @@ const {
 
 const removeOpen = ref(false)
 const removeTarget = ref<string | null>(null)
+const expanded = ref(true)
 
 const currentId = computed(() => auth.userId.value ?? activeId.value)
 
@@ -72,11 +73,23 @@ const removeLabel = computed(() => {
 
 <template>
   <div class="flex flex-col gap-1">
-    <p class="px-1 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-      {{ t('account.switcher.title') }}
-    </p>
+    <button
+      type="button"
+      class="flex w-full items-center gap-1 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-elevated/50"
+      :aria-expanded="expanded"
+      :aria-label="expanded ? t('account.switcher.collapse') : t('account.switcher.expand')"
+      @click="expanded = !expanded"
+    >
+      <UIcon
+        :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+        class="size-3 shrink-0 text-dimmed"
+      />
+      <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+        {{ t('account.switcher.title') }}
+      </span>
+    </button>
 
-    <div class="flex flex-col gap-0.5">
+    <div v-show="expanded" class="flex flex-col gap-0.5">
       <div
         v-for="a in accounts"
         :key="a.userId"
@@ -116,17 +129,17 @@ const removeLabel = computed(() => {
           @click="requestRemove(a.userId)"
         />
       </div>
-    </div>
 
-    <button
-      type="button"
-      class="flex items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated disabled:opacity-60"
-      :disabled="busy"
-      @click="onAdd"
-    >
-      <UIcon name="i-lucide-plus" class="size-4 shrink-0 text-muted" />
-      <span>{{ t('account.switcher.addAccount') }}</span>
-    </button>
+      <button
+        type="button"
+        class="flex items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated disabled:opacity-60"
+        :disabled="busy"
+        @click="onAdd"
+      >
+        <UIcon name="i-lucide-plus" class="size-4 shrink-0 text-muted" />
+        <span>{{ t('account.switcher.addAccount') }}</span>
+      </button>
+    </div>
 
     <UiModal
       :open="removeOpen"
