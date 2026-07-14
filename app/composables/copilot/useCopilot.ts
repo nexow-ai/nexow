@@ -13,6 +13,7 @@
 // module-wide via useState so the header button, the widget context menu
 // ("Send image/data to Copilot") and the panel all drive one conversation.
 
+import { getCurrentInstance } from 'vue'
 import { getWidgetState } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
@@ -89,7 +90,15 @@ function slug(title: string | undefined, fallback: string): string {
 const MAX_DATA_INLINE = 20000
 
 export function useCopilot() {
-  const { t } = useI18n()
+  // Instance-safe translator: this composable is also invoked OUTSIDE component
+  // setup — rehydrateWorkspace() calls it during the reload-free account-switch /
+  // add-account boot, from an async continuation with no current instance, where
+  // vue-i18n's useI18n() throws "Must be called at the top of a `setup` function"
+  // (that error, surfaced verbatim on the boot screen, was the add-account crash).
+  // The app has no component-local messages, so the global scope is identical.
+  const t = getCurrentInstance()
+    ? useI18n().t
+    : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { copilotOpen, copilotTab } = useCopilotPanel()
   const { apiKey, hasKey, mode, whenHydrated } = useApiKey()
   const auth = useAuth()
