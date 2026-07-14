@@ -318,6 +318,7 @@ export default defineNuxtConfig({
         '@codemirror/state',
         '@codemirror/theme-one-dark',
         '@codemirror/view',
+        '@lezer/highlight',
         '@vue/devtools-core',
         '@vue/devtools-kit',
         'codemirror',
