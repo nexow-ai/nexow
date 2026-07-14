@@ -64,6 +64,21 @@ export interface RecoverySnapshot {
   credentialsSealed?: SealedValue
 }
 
+/**
+ * Strictly increasing "when saved" stamp. `Date.now()` only has millisecond resolution, so two
+ * snapshots stashed in the same tick — e.g. an account switch immediately followed by a pull —
+ * would share a `savedAt`. The list is ordered by `savedAt` and everything downstream
+ * (getRecoverySnapshot, restore, prune) trusts "newest first"; on a tie IndexedDB's key-order
+ * `getAll` would let the random id suffix decide the winner, making it non-deterministic. Bump
+ * past the last stamp on a collision so order always follows save order within a session.
+ */
+let lastSavedAt = 0
+function nextSavedAt(): number {
+  const now = Date.now()
+  lastSavedAt = now > lastSavedAt ? now : lastSavedAt + 1
+  return lastSavedAt
+}
+
 let dbPromise: Promise<IDBPDatabase> | null = null
 
 function db(): Promise<IDBPDatabase> {
@@ -120,7 +135,7 @@ export async function saveRecoverySnapshot(
     const credentialsSealed = hasCreds
       ? await sealSecret(JSON.stringify({ connections: bundle.connections ?? [], secrets: bundle.secrets ?? [] }))
       : undefined
-    const savedAt = Date.now()
+    const savedAt = nextSavedAt()
     const snap: RecoverySnapshot = {
       id: `${savedAt}-${Math.random().toString(36).slice(2, 8)}`,
       savedAt,
@@ -177,7 +192,9 @@ export async function listRecoverySnapshots(): Promise<RecoverySnapshot[]> {
       await d.delete(STORE, LEGACY_KEY)
     }
     const all = ((await d.getAll(STORE)) ?? []) as RecoverySnapshot[]
-    return all.filter((s) => s?.id && s?.bundle).sort((a, b) => b.savedAt - a.savedAt)
+    // Newest first. `savedAt` decides; on the rare cross-session same-ms tie fall back to the
+    // id so the order is at least deterministic rather than dependent on getAll's key order.
+    return all.filter((s) => s?.id && s?.bundle).sort((a, b) => b.savedAt - a.savedAt || b.id.localeCompare(a.id))
   } catch {
     return []
   }
