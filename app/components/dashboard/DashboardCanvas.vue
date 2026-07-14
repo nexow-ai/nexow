@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
+import type { Database } from '~/types/database.types'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
+import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { notify } from '~/utils/notify'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -18,7 +21,7 @@ const workspaceActive = useWidgetsActive()
 const screenVisible = computed(() => workspaceActive.value && props.active)
 provideWidgetVisible(screenVisible)
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const {
   updateWidget,
@@ -34,12 +37,16 @@ const {
   toggleWidgetLock,
   toggleWidgetHeader,
   clearWidgets,
+  addImageWidget,
   deployFromLibrary,
   deployFromWidget,
   beginGesture,
   endGesture
 } = useDashboards()
 
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+const supabase = useSupabaseClient<Database>()
 const { library } = useWidgetLibrary()
 const { readDrop, libraryDragging, endLibraryDrag } = useWidgetDnD()
 const { links } = useLinks()
@@ -288,21 +295,31 @@ onMounted(() => {
     observer.observe(canvasEl.value)
   }
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('dragenter', onGlobalDragEnter)
+  window.addEventListener('dragover', onGlobalDragOver)
+  window.addEventListener('dragleave', onGlobalDragLeave)
+  window.addEventListener('drop', onGlobalDrop)
 })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('dragenter', onGlobalDragEnter)
+  window.removeEventListener('dragover', onGlobalDragOver)
+  window.removeEventListener('dragleave', onGlobalDragLeave)
+  window.removeEventListener('drop', onGlobalDrop)
   clearDropPreview()
 })
 
 const locked = computed(() => !!props.dashboard.locked)
+const fileDragging = ref(false)
+const imageDropUploading = ref(false)
 
 // Drop shield: while a library row is being dragged onto the active screen, a
 // full-canvas overlay captures drag events above widget iframes. HTML5 DnD over
 // sandboxed iframes forces expensive cross-process compositing and feels laggy.
-const showDropShield = computed(() => libraryDragging.value && props.active)
+const showDropShield = computed(() => props.active && (libraryDragging.value || fileDragging.value))
 
 // Drop-preview ghost — positioned via direct DOM writes (rAF-coalesced) so
 // dragover doesn't tick Vue's reactivity every pointer event.
@@ -336,25 +353,162 @@ function clearDropPreview() {
   }
 }
 
+const IMAGE_MIME_EXT: Record<string, string> = {
+  'image/avif': 'avif',
+  'image/bmp': 'bmp',
+  'image/gif': 'gif',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/svg+xml': 'svg',
+  'image/webp': 'webp'
+}
+const IMAGE_EXTS = new Set([...Object.values(IMAGE_MIME_EXT), 'jpeg'])
+
+function randomPathId(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function fileExtension(file: File): string {
+  const fromType = IMAGE_MIME_EXT[file.type]
+  if (fromType) return fromType
+  const fromName = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (fromName && fromName.length <= 12) return fromName
+  return 'png'
+}
+
+function isImageFile(file: File): boolean {
+  if (file.type.startsWith('image/')) return true
+  return IMAGE_EXTS.has(fileExtension(file))
+}
+
+function hasFileDrag(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes('Files')
+}
+
+function droppedFiles(e: DragEvent): File[] {
+  return Array.from(e.dataTransfer?.files ?? [])
+}
+
+function isPointInsideCanvas(e: DragEvent): boolean {
+  const el = canvasEl.value
+  if (!el) return false
+  const rect = el.getBoundingClientRect()
+  return e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom
+}
+
+function onDragEnter(e: DragEvent) {
+  if (hasFileDrag(e)) fileDragging.value = true
+}
+
+function onDragLeave(e: DragEvent) {
+  clearDropPreview()
+  if (!isPointInsideCanvas(e)) fileDragging.value = false
+}
+
+function onGlobalDragEnter(e: DragEvent) {
+  if (props.active && hasFileDrag(e)) fileDragging.value = true
+}
+
+function onGlobalDragOver(e: DragEvent) {
+  if (props.active && hasFileDrag(e)) fileDragging.value = true
+}
+
+function onGlobalDragLeave(e: DragEvent) {
+  const outsideWindow =
+    e.clientX <= 0 ||
+    e.clientY <= 0 ||
+    e.clientX >= window.innerWidth ||
+    e.clientY >= window.innerHeight
+  if (outsideWindow) fileDragging.value = false
+}
+
+function onGlobalDrop() {
+  fileDragging.value = false
+}
+
+async function uploadDashboardImage(file: File, userId: string, index: number): Promise<string> {
+  const ext = fileExtension(file)
+  const path = `${userId}/dashboard-media/${Date.now()}-${index}-${randomPathId()}.${ext}`
+  const { error } = await supabase.storage
+    .from('profile-posts')
+    .upload(path, file, { cacheControl: '3600', contentType: file.type || undefined })
+  if (error) throw error
+  const { data } = supabase.storage.from('profile-posts').getPublicUrl(path)
+  if (!data.publicUrl) throw new Error('Missing public URL for uploaded dashboard image')
+  return data.publicUrl
+}
+
+async function handleImageDrop(files: File[], at: { x: number; y: number }) {
+  const images = files.filter(isImageFile)
+  if (!images.length) {
+    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
+    return
+  }
+
+  const userId = auth.userId.value
+  if (!userId) {
+    openAuth('email')
+    notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    return
+  }
+
+  if (imageDropUploading.value) return
+  imageDropUploading.value = true
+  let failed = 0
+  try {
+    for (const [index, file] of images.entries()) {
+      try {
+        const url = await uploadDashboardImage(file, userId, index)
+        const offset = index * 28
+        const ok = await addImageWidget({
+          url,
+          title: imageWidgetTitle(file.name),
+          at: { x: at.x + offset, y: at.y + offset }
+        }, props.dashboard.id)
+        if (!ok) failed++
+      } catch {
+        failed++
+      }
+    }
+  } finally {
+    imageDropUploading.value = false
+  }
+  if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+}
+
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
 // preventDefault, mark the canvas as a valid drop target).
 function onDragOver(e: DragEvent) {
   if (e.dataTransfer) e.dataTransfer.dropEffect = locked.value ? 'none' : 'copy'
+  if (hasFileDrag(e)) {
+    fileDragging.value = true
+    return
+  }
   if (!locked.value && libraryDragging.value && props.active) scheduleDropPreview(e.clientX, e.clientY)
 }
 
-// Drop a widget dragged from the library panel — a saved entry (`library:<id>`)
-// or an open widget (`open:<id>`) — deploying a copy centred on the drop point.
+// Drop a dashboard file (image -> Supabase-backed image widget) or a widget dragged
+// from the library panel/open widget list, deploying a copy centred on the drop point.
 function onDrop(e: DragEvent) {
   endLibraryDrag()
   clearDropPreview()
+  fileDragging.value = false
   if (locked.value) return
-  const payload = readDrop(e)
   const el = canvasEl.value
-  if (!payload || !el) return
+  if (!el) return
   const pt = canvasPoint(e.clientX, e.clientY)
   if (!pt) return
   const at = { x: pt.x, y: pt.y }
+
+  const files = droppedFiles(e)
+  if (files.length || hasFileDrag(e)) {
+    void handleImageDrop(files, at)
+    return
+  }
+
+  const payload = readDrop(e)
+  if (!payload) return
   if (payload.kind === 'library') {
     const entry = library.value.find((x) => x.id === payload.id)
     if (entry) void deployFromLibrary(entry, at)
@@ -477,8 +631,9 @@ function confirmClear() {
     :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
     :class="canvasOverflowClass"
-    @dragenter.prevent
+    @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
+    @dragleave="onDragLeave"
     @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
     <div
@@ -563,15 +718,15 @@ function confirmClear() {
         @pointerup="onPickUp"
       />
 
-      <!-- Drop shield + preview while dragging a library widget onto this screen.
-           Sits above widget iframes so dragover/drop stay smooth. -->
+      <!-- Drop shield + preview while dragging a library widget or image file onto
+           this screen. Sits above widget iframes so dragover/drop stay smooth. -->
       <div
         v-if="showDropShield"
         class="absolute inset-0 z-40"
         :class="locked ? 'cursor-not-allowed' : 'cursor-copy'"
         @dragenter.prevent
         @dragover.prevent="onDragOver"
-        @dragleave="clearDropPreview"
+        @dragleave="onDragLeave"
         @drop.prevent.stop="onDrop"
       >
         <div

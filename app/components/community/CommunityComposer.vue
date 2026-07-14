@@ -19,6 +19,8 @@ const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const attachOpen = ref(false)
+const dropActive = ref(false)
+let dragDepth = 0
 
 const communityPlaceholders = computed(() => [
   'Share your market insights...',
@@ -33,6 +35,46 @@ function onMediaPicked(e: Event) {
   const input = e.target as HTMLInputElement
   addFiles(Array.from(input.files ?? []))
   input.value = ''
+}
+
+function isMediaFile(file: File): boolean {
+  return file.type.startsWith('image/') || file.type.startsWith('video/')
+}
+
+function hasFileDrag(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes('Files')
+}
+
+function onMediaDragEnter(e: DragEvent) {
+  if (!hasFileDrag(e)) return
+  e.preventDefault()
+  dragDepth += 1
+  dropActive.value = true
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+}
+
+function onMediaDragOver(e: DragEvent) {
+  if (!hasFileDrag(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+}
+
+function onMediaDragLeave(e: DragEvent) {
+  if (!hasFileDrag(e)) return
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) dropActive.value = false
+}
+
+function onMediaDrop(e: DragEvent) {
+  if (!hasFileDrag(e)) return
+  e.preventDefault()
+  dragDepth = 0
+  dropActive.value = false
+
+  const dropped = Array.from(e.dataTransfer?.files ?? [])
+  const media = dropped.filter(isMediaFile)
+  if (media.length) addFiles(media)
+  else if (dropped.length) notify({ level: 'error', title: t('community.compose.errors.unsupported') })
 }
 
 function pickWidget(entry: LibraryEntry) {
@@ -58,7 +100,20 @@ function onPost() {
 </script>
 
 <template>
-  <div class="shrink-0 border-b border-default p-2.5">
+  <div
+    class="relative shrink-0 border-b border-default p-2.5"
+    @dragenter="onMediaDragEnter"
+    @dragover="onMediaDragOver"
+    @dragleave="onMediaDragLeave"
+    @drop="onMediaDrop"
+  >
+    <div
+      v-if="dropActive"
+      class="pointer-events-none absolute inset-1 z-10 flex items-center justify-center rounded-lg border border-dashed border-primary bg-primary/10 text-xs font-medium text-primary"
+    >
+      {{ $t('community.compose.dropMedia') }}
+    </div>
+
     <CommonPlaceholdersAndVanishInput
       ref="composer"
       v-model="body"

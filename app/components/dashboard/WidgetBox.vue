@@ -14,8 +14,10 @@ import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
 
 const props = defineProps<{
   widget: Widget
@@ -200,6 +202,34 @@ function sendDataToCopilot() {
 // state into the Community composer (see useCommunityCompose). Opens the panel,
 // stages the draft and toasts the result.
 const compose = useCommunityCompose()
+const widgetLibrary = useWidgetLibrary()
+
+async function shareToMarketplace() {
+  if (!auth.userId.value) {
+    openAuth('email')
+    return
+  }
+
+  try {
+    const entry = await widgetLibrary.saveWidgetToLibrary(props.widget.id, props.widget.title)
+    if (!entry) {
+      notify({ level: 'error', title: t('widget.shareToMarketplaceNoCode') })
+      return
+    }
+
+    const title = props.widget.title.trim() || entry.title
+    compose.attachWidget({ ...entry, title })
+    compose.open()
+    notify({
+      level: 'success',
+      title: t('widget.shareToMarketplaceStaged', { name: props.widget.title || t('community.compose.widget') }),
+      force: true
+    })
+  } catch {
+    notify({ level: 'error', title: t('widget.shareToMarketplaceError') })
+  }
+}
+
 function sendImageToPost() {
   void compose.sendWidgetImage({ id: props.widget.id, title: props.widget.title })
 }
@@ -435,6 +465,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @rename="emit('update', { title: $event })"
       @toggle-view="view.toggle(widget.id)"
       @toggle-maximize="toggleMaximize"
+      @share="shareToMarketplace"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
     />

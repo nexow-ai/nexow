@@ -56,6 +56,28 @@ describe('useConnections', () => {
     expect(runtimeConnFor('binance', { account: 'second' })?.apiKey).toBe('k2')
   })
 
+  it('rejects duplicate labels for the same venue', async () => {
+    const { addConnection, connectionsForVenue } = useConnections()
+    await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'Demo account' })
+
+    await expect(
+      addConnection('binance', { credentials: { apiKey: 'k2', secret: 's2' }, label: '  demo   account  ' })
+    ).rejects.toMatchObject({ code: 'duplicateLabel' })
+    expect(connectionsForVenue('binance')).toHaveLength(1)
+    expect(saveConnection).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects duplicate API keys for the same venue', async () => {
+    const { addConnection, connectionsForVenue } = useConnections()
+    await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'first' })
+
+    await expect(
+      addConnection('binance', { credentials: { apiKey: ' k1 ', secret: 'different' }, label: 'second' })
+    ).rejects.toMatchObject({ code: 'duplicateApiKey' })
+    expect(connectionsForVenue('binance')).toHaveLength(1)
+    expect(saveConnection).toHaveBeenCalledTimes(1)
+  })
+
   it('discovers Binance spot + usdm markets as accounts and routes by market', async () => {
     const { addConnection, runtimeConnFor } = useConnections()
     const c = await addConnection('binance', {

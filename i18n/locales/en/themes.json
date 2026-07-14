@@ -25,6 +25,7 @@
     "publishHint": "Share this theme with other users so they can install and use it.",
     "published": "Theme Published",
     "publishedDescription": "'{name}' has been published to the community marketplace.",
+    "discoverComingSoon": "Theme discovery coming soon",
     "install": "Install",
     "uninstall": "Remove",
     "installing": "Installing...",
@@ -183,5 +184,6 @@
       "couldNotReadFile": "Could not read file",
       "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default."
     }
+    "deleteConfirmDescription": "This theme will be permanently deleted. This action cannot be undone."
   }
 }

@@ -7,7 +7,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 // HeaderPanels); this root wires the responsive measurement layer
 // (useHeaderResponsive) and keeps the auto-hide behaviour + its context menu.
 const { clearWidgets, activeDashboard } = useDashboards()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // Responsive chrome: `compact` tightens the header padding/gaps, brandMode
 // downgrades the wordmark to the square icon (view only), and the ResizeObserver

@@ -15,6 +15,30 @@ export default defineNuxtConfig({
     '@nuxtjs/i18n',
     '@vite-pwa/nuxt',
     '@nuxtjs/supabase',
+    // @nuxtjs/supabase copies module clientOptions into public runtimeConfig.
+    // Nuxt can hand those options over as proxies; in Vitest's Nuxt environment
+    // the Vite builder also re-proxies runtimeConfig before @nuxt/test-utils
+    // clones it with structuredClone(), which rejects proxies before tests run.
+    (_inlineOptions, nuxt) => {
+      type SupabasePublicConfig = { clientOptions?: { auth?: unknown } }
+
+      function normalizeSupabaseRuntimeConfig() {
+        const supabase = (nuxt.options.runtimeConfig.public as Record<string, unknown>).supabase as SupabasePublicConfig | undefined
+        const auth = supabase?.clientOptions?.auth
+
+        if (!auth || typeof auth !== 'object' || Array.isArray(auth)) return
+
+        supabase.clientOptions!.auth = JSON.parse(JSON.stringify(auth)) as Record<string, unknown>
+      }
+
+      nuxt.hook('modules:done', normalizeSupabaseRuntimeConfig)
+      nuxt.hook('vite:configResolved', () => {
+        if (!nuxt.options.test) return
+
+        normalizeSupabaseRuntimeConfig()
+        nuxt.options.runtimeConfig = JSON.parse(JSON.stringify(nuxt.options.runtimeConfig))
+      })
+    },
     // Fail a production build LOUDLY when the Supabase client config is empty.
     // Because ssr:false inlines runtimeConfig.public at BUILD time, an empty
     // url/key ships a bundle where @nuxtjs/supabase's enforce:'pre' client plugin

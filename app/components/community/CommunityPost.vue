@@ -240,7 +240,16 @@ function relativeTime(value: string): string {
             class="size-2 shrink-0 rounded-full"
             :style="{ backgroundColor: post.author_accent_color }"
           />
-          <span v-if="post.author_username">@{{ post.author_username }} · </span>{{ relativeTime(post.created_at) }}
+          <NuxtLink
+            v-if="profilePath"
+            :to="profilePath"
+            class="hover:text-muted hover:underline"
+          >
+            @{{ post.author_username }}
+          </NuxtLink>
+          <span v-else-if="post.author_username">@{{ post.author_username }}</span>
+          <span v-if="post.author_username">·</span>
+          <span>{{ relativeTime(post.created_at) }}</span>
         </p>
       </div>
       <UButton

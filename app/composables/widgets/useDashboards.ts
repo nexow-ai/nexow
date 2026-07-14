@@ -26,6 +26,7 @@ import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
+import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 
 export interface Widget {
   id: string
@@ -744,6 +745,28 @@ export function useDashboards() {
     return true
   }
 
+  async function addImageWidget(
+    input: { url: string; title?: string; at?: { x: number; y: number } },
+    dashboardId?: string
+  ): Promise<boolean> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked || !input.url.trim()) return false
+    snapshot()
+    const title = imageWidgetTitle(input.title)
+    const widgetId = uid()
+    const version: WidgetVersion = {
+      id: uid(),
+      prompt: `Dropped image: ${title}`,
+      code: imageWidgetCode({ url: input.url, title }),
+      createdAt: Date.now()
+    }
+    await createWidgetRecord(widgetId, [version], version.id)
+    const b = bounds()
+    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b)
+    d.widgets.push({ id: widgetId, title, ...geom })
+    return true
+  }
+
   // The saved-group library: archive a group's config on close, before its member
   // widget records are deleted. (Widget archiving + the recycle bin — recycleAndArchive
   // / restoreMissingRecords — live in useRecycleBin, wired above.)
@@ -1267,6 +1290,7 @@ export function useDashboards() {
     renameDashboard,
     moveDashboard,
     addWidget,
+    addImageWidget,
     removeWidget,
     toggleLock,
     toggleAllowXScroll,

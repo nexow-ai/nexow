@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// A small grip on a side panel's left edge (the seam between the canvas and the
-// panel). The parent renders it with v-if="panelResizable". Panels live on the
-// right, so dragging the grip leftwards widens the panel; width is clamped +
+// A resize target on a side panel's left edge (the seam between the canvas and
+// the panel). The parent renders it with v-if="panelResizable". Panels live on
+// the right, so dragging the grip leftwards widens the panel; width is clamped +
 // persisted by usePanelBehavior.setWidth.
 //
 // While dragging, a full-screen layer above the widget iframes keeps pointer
@@ -43,7 +43,7 @@ onBeforeUnmount(stop)
 
 <template>
   <div
-    class="group absolute left-0 top-1/2 z-10 flex h-12 w-4 -translate-y-1/2 cursor-col-resize touch-none items-center justify-start"
+    class="group absolute inset-y-0 left-0 z-10 flex w-4 cursor-col-resize touch-none items-center justify-start"
     role="separator"
     aria-orientation="vertical"
     @pointerdown="onPointerDown"

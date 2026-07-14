@@ -25,6 +25,7 @@
     "publishHint": "Comparte este tema con otros usuarios para que lo puedan instalar y usar.",
     "published": "Tema Publicado",
     "publishedDescription": "'{name}' ha sido publicado en el marketplace de la comunidad.",
+    "discoverComingSoon": "Descubrimiento de temas próximamente",
     "install": "Instalar",
     "uninstall": "Eliminar",
     "installing": "Instalando...",
@@ -183,5 +184,6 @@
       "couldNotReadFile": "No se pudo leer el archivo",
       "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado."
     }
+    "deleteConfirmDescription": "Este tema será eliminado permanentemente. Esta acción no se puede deshacer."
   }
 }

@@ -27,7 +27,7 @@ const activeVersion: WidgetVersion = {
 }
 
 describe('CodeTab', () => {
-  it('always shows the syntax-highlighted editor when code is present', async () => {
+  it('always shows the code editor when code is present', async () => {
     const wrapper = await mountSuspended(CodeTab, {
       props: {
         modelValue: 'const a = 1',

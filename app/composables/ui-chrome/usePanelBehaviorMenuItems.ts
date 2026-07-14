@@ -3,7 +3,7 @@ import { useI18n } from '#imports'
 
 /** Checkbox items for panel layout behavior — shared by panel bar and panel surface context menus. */
 export function usePanelBehaviorMenuItems() {
-  const { t } = useI18n()
+  const { t } = useI18n({ useScope: 'global' })
   const {
     panelSwitcher,
     panelOverlay,

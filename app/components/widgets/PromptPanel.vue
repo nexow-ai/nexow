@@ -138,7 +138,7 @@ async function onUpdateCurrent() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
+  <div class="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
     <!-- Tabs + show-widget shortcut when a version exists -->
     <div class="flex shrink-0 items-center gap-1">
       <UiSegmentedControl
@@ -162,7 +162,7 @@ async function onUpdateCurrent() {
     </div>
 
     <!-- Prompt tab -->
-    <template v-if="tab === 'prompt'">
+    <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
       <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
            platform mode needs sign-in for credits. Offer both paths instead of a
            dead-end. -->
@@ -178,28 +178,30 @@ async function onUpdateCurrent() {
         class="min-h-0 flex-1"
         @rename="emit('rename', $event)"
       />
-    </template>
+    </div>
 
     <!-- Code tab -->
-    <CodeTab
-      v-else-if="tab === 'code'"
-      v-model="codeDraft"
-      :active-version="activeVersion"
-      :is-modified="isModified"
-      @save="onSaveCode"
-      @update-current="onUpdateCurrent"
-    />
+    <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
+      <CodeTab
+        v-model="codeDraft"
+        :active-version="activeVersion"
+        :is-modified="isModified"
+        @save="onSaveCode"
+        @update-current="onUpdateCurrent"
+      />
+    </div>
 
     <!-- Links tab -->
-    <LinksTab
-      v-else-if="tab === 'links'"
-      :widget-id="widgetId"
-      :widget-title="widgetTitle"
-      :siblings="siblings"
-      :prefill-target-id="linkTargetId"
-      @consumed="emit('linkConsumed')"
-      @generated="emit('linkGenerated')"
-    />
+    <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
+      <LinksTab
+        :widget-id="widgetId"
+        :widget-title="widgetTitle"
+        :siblings="siblings"
+        :prefill-target-id="linkTargetId"
+        @consumed="emit('linkConsumed')"
+        @generated="emit('linkGenerated')"
+      />
+    </div>
 
     <!-- Logs tab -->
     <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">

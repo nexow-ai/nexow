@@ -42,9 +42,10 @@
       }
     },
     "compose": {
-      "placeholder": "Comparte algo con la comunidad…",
-      "addMedia": "Añadir medios",
-      "attachWidget": "Adjuntar un widget",
+    "placeholder": "Comparte algo con la comunidad…",
+    "addMedia": "Añadir medios",
+    "dropMedia": "Suelta medios para adjuntarlos",
+    "attachWidget": "Adjuntar un widget",
       "removeWidget": "Quitar widget",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",

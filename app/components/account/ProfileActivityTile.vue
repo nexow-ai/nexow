@@ -17,10 +17,12 @@ import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
 const props = withDefaults(defineProps<{
   item: ProfileActivityItem
   ownerName: string
+  ownerUsername?: string | null
   ownerAvatar?: string | null
   ownerAccentColor?: string | null
   interactive?: boolean
 }>(), {
+  ownerUsername: null,
   ownerAvatar: null,
   ownerAccentColor: null,
   interactive: false
@@ -39,6 +41,7 @@ const likedByViewer = computed(() => interactions?.isLiked(props.item.post_id) ?
 const reactionChips = computed(() => interactions?.topReactions(props.item.post_id) ?? [])
 
 const ownerAccentStyle = computed(() => profileAccentRingStyle(props.ownerAccentColor))
+const ownerPath = computed(() => props.ownerUsername ? `/${props.ownerUsername}` : '')
 const authorAccentStyle = computed(() => profileAccentRingStyle(props.item.author_accent_color))
 const authorCountryEmoji = computed(() => countryFlagEmoji(props.item.author_country_code))
 // Tile renders in the target post author's profile theme (viewer's mode half).
@@ -142,17 +145,29 @@ async function onReactionClick(emoji: string) {
     :style="tileThemeVars"
   >
     <div class="flex items-center gap-2 px-3 pt-3">
-      <UAvatar
-        :src="ownerAvatar ?? undefined"
-        :alt="ownerName"
-        size="2xs"
+      <component
+        :is="ownerPath ? 'NuxtLink' : 'span'"
+        :to="ownerPath || undefined"
         class="shrink-0 rounded-full"
         :style="ownerAccentStyle"
-      />
+      >
+        <UAvatar
+          :src="ownerAvatar ?? undefined"
+          :alt="ownerName"
+          size="2xs"
+          class="rounded-full"
+        />
+      </component>
       <div class="flex min-w-0 flex-1 items-center gap-1 text-[11px] leading-tight text-dimmed">
         <UIcon :name="typeMeta.icon" class="size-3.5 shrink-0" :class="typeMeta.color" />
         <span class="min-w-0 truncate">
-          <span class="font-medium text-muted">{{ ownerName }}</span>
+          <component
+            :is="ownerPath ? 'NuxtLink' : 'span'"
+            :to="ownerPath || undefined"
+            class="font-medium text-muted hover:underline"
+          >
+            {{ ownerName }}
+          </component>
           {{ ' ' }}
           <template v-if="showPostQuote && authorPath && !item.is_own_post">
             {{ item.activity_type === 'comment' ? $t('account.profile.community.action.commentPrefix') : $t('account.profile.community.action.likePrefix') }}
@@ -187,7 +202,10 @@ async function onReactionClick(emoji: string) {
       class="mx-3 mt-2 rounded-lg border border-default bg-default/60 px-2.5 py-2"
     >
       <div class="mb-1 flex items-center gap-1 text-[11px] text-dimmed">
-        <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" class="rounded-full" :style="authorAccentStyle" />
+        <NuxtLink v-if="authorPath" :to="authorPath" class="shrink-0 rounded-full" :style="authorAccentStyle">
+          <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" class="rounded-full" />
+        </NuxtLink>
+        <UAvatar v-else :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" class="rounded-full" :style="authorAccentStyle" />
         <NuxtLink v-if="authorPath" :to="authorPath" class="min-w-0 truncate font-medium text-muted hover:underline">{{ authorName }}</NuxtLink>
         <span v-else class="min-w-0 truncate font-medium text-muted">{{ authorName }}</span>
         <span class="shrink-0">{{ authorCountryEmoji }}</span>

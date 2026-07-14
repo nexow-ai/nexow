@@ -16,7 +16,7 @@ const {
   canRedo
 } = useDashboards()
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const toast = useToast()
 const screenCapture = useScreenCapture()
 const communityCompose = useCommunityCompose()

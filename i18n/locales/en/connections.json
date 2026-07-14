@@ -14,7 +14,8 @@
     "connect": "Connect",
     "apiKeyRequired": "API key required",
     "catalog": {
-      "search": "Search venues",
+      "search": "Search connectors",
+      "clearSearch": "Clear search",
       "capability": "Capability",
       "assetClass": "Asset class",
       "instrumentType": "Instrument type",
@@ -123,6 +124,10 @@
       "scope": "Use for",
       "remove": "Remove",
       "default": "Default",
+      "errors": {
+        "duplicateLabel": "A connection named \"{label}\" already exists for {venue}.",
+        "duplicateApiKey": "This API key is already saved for {venue}."
+      },
       "scopeData": "Data",
       "scopeTrading": "Trading",
       "scopeBoth": "Data & trading",

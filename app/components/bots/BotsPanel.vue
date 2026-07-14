@@ -30,6 +30,8 @@ import type { ProcessorKind } from '~/bots/contract'
 import type { CreationPhase } from '~/bots/creationSequence'
 import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
+import BotBuilderStage from './BotBuilderStage.vue'
+import BotHub from './BotHub.vue'
 
 const auth = useAuth()
 const { t } = useI18n()
@@ -600,4 +602,3 @@ function fmtPayload(payload: Record<string, unknown>): string {
     </div>
   </aside>
 </template>
-

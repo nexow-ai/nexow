@@ -19,7 +19,7 @@ import {
 import type { ConnectionEnv, ConnectionScope } from '~/connections/connectionTypes'
 import { PROVIDERS } from '~/connections'
 import { loadDoc } from '~/connections/connectionDocs'
-import { useConnections } from '~/composables/connections/useConnections'
+import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
@@ -87,6 +87,11 @@ function setDefaultAccount(connectionId: string, accountId: string) {
   void updateConnection(connectionId, { defaultAccountId: accountId })
 }
 
+function connectionErrorMessage(e: unknown): string {
+  if (isAddConnectionError(e)) return t(`connections.detail.errors.${e.code}`, e.params)
+  return e instanceof Error ? e.message : String(e)
+}
+
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
     error.value = t('connections.apiKeyRequired')
@@ -104,7 +109,7 @@ async function onAdd() {
     for (const f of fields) credentials[f.key] = f.value ?? ''
     label.value = ''
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = connectionErrorMessage(e)
   } finally {
     busy.value = false
   }

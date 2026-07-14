@@ -57,6 +57,7 @@ const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAcce
 // --ui-* vars on the root restyle every token utility inside.
 const { activeKey } = useAppearance()
 const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.authorProfileTheme, activeKey.value, { surface: 'profile' }))
+const authorPath = computed(() => props.authorUsername ? `/${props.authorUsername}` : '')
 
 function formatTime(value: string): string {
   return new Date(value).toLocaleString()
@@ -168,16 +169,28 @@ function commentsLeave(el: Element) {
 
     <div class="mb-2 flex items-start justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2">
-        <UAvatar
-          :src="authorAvatar ?? undefined"
-          :alt="authorName"
-          size="sm"
-          class="rounded-full"
+        <component
+          :is="authorPath ? 'NuxtLink' : 'span'"
+          :to="authorPath || undefined"
+          class="shrink-0 rounded-full"
           :style="authorAccentStyle"
-        />
+        >
+          <UAvatar
+            :src="authorAvatar ?? undefined"
+            :alt="authorName"
+            size="sm"
+            class="rounded-full"
+          />
+        </component>
         <div class="min-w-0">
           <div class="flex min-w-0 items-center gap-1">
-            <p class="truncate text-sm font-medium text-highlighted">{{ authorName }}</p>
+            <component
+              :is="authorPath ? 'NuxtLink' : 'span'"
+              :to="authorPath || undefined"
+              class="truncate text-sm font-medium text-highlighted hover:underline"
+            >
+              {{ authorName }}
+            </component>
             <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
           </div>
           <p class="flex min-w-0 items-center gap-1 text-[11px] text-dimmed">
@@ -186,7 +199,16 @@ function commentsLeave(el: Element) {
               class="size-2 shrink-0 rounded-full"
               :style="{ backgroundColor: authorAccentColor }"
             />
-            <span v-if="authorUsername">@{{ authorUsername }} · </span>{{ formatTime(post.created_at) }}
+            <NuxtLink
+              v-if="authorPath"
+              :to="authorPath"
+              class="hover:text-muted hover:underline"
+            >
+              @{{ authorUsername }}
+            </NuxtLink>
+            <span v-else-if="authorUsername">@{{ authorUsername }}</span>
+            <span v-if="authorUsername">·</span>
+            <span>{{ formatTime(post.created_at) }}</span>
           </p>
         </div>
       </div>
