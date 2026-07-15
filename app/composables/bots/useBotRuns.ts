@@ -29,6 +29,12 @@ const MAX_RUNS = 500
 const LOAD_LIMIT = 200
 
 let channel: RealtimeChannel | null = null
+// Which user the live channel is FILTERED on. An account switch moves the user straight
+// from A to B without passing through null, so a bare `if (channel) return` would leave
+// the channel bound to `user_id=eq.<A>` and Mission Control opened after the switch would
+// silently receive no live runs. Track the identity and re-subscribe when it changes
+// (the useBotSignals rebind pattern).
+let channelUserId: string | null = null
 
 export function useBotRuns() {
   const supabase = useSupabaseClient<Database>()
@@ -75,9 +81,11 @@ export function useBotRuns() {
   }
 
   function start(userId: string) {
-    if (channel) return
+    if (channel && channelUserId === userId) return
+    if (channel) stop() // switching accounts — the old channel is filtered on the old user
+    channelUserId = userId
     channel = supabase
-      .channel('bot-runs')
+      .channel(`bot-runs:${userId}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'bot_runs', filter: `user_id=eq.${userId}` },
@@ -90,6 +98,7 @@ export function useBotRuns() {
     if (channel) {
       void supabase.removeChannel(channel)
       channel = null
+      channelUserId = null
     }
   }
 

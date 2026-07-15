@@ -34,7 +34,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'connectors'" />
     <UiPanelInfoMenu :panel-id="'connectors'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('connectors') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-plug" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('connections.title') }}</span>
@@ -50,16 +50,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
         />
       </header>
 
-      <!-- Tabs -->
-      <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl
-          variant="tabs"
-          fill
-          :model-value="connectionsTab"
-          :items="tabItems"
-          @update:model-value="connectionsTab = $event as typeof connectionsTab"
-        />
-      </div>
+      <UiPanelTabs v-model="connectionsTab" :items="tabItems" />
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <div

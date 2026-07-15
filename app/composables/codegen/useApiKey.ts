@@ -18,6 +18,8 @@ import { ref, computed } from 'vue'
 import { TITLE_MODEL } from '~/codegen/titleContract'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/codegen/config'
 import { getSecret, setSecret, deleteSecret } from '~/utils/persistence/settingsDb'
+import { isCloudMode } from '~/sync/mode'
+import { resetVaultSecretsCache } from '~/sync/vaultCache'
 
 export type AiMode = 'platform' | 'private'
 
@@ -94,7 +96,10 @@ export function useApiKey() {
     })
   }
 
-  /** Re-read AI mode/model/key after an account switch. */
+  /** Re-read AI mode/model/key after an account switch (or a remote settings
+   *  change). In cloud mode the key lives in the account vault: drop the tab's
+   *  vault cache first so the re-read fetches the CURRENT account's secrets
+   *  instead of serving the previous one's from memory. */
   function reloadFromStorage(): void {
     if (!import.meta.client) return
     const savedMode = localStorage.getItem(MODE_KEY)
@@ -102,6 +107,7 @@ export function useApiKey() {
     const savedModel = localStorage.getItem(MODEL_KEY)
     _model.value = savedModel && isCodegenModel(savedModel) ? savedModel : DEFAULT_CODEGEN_MODEL
     _apiKey.value = ''
+    if (isCloudMode()) resetVaultSecretsCache()
     _secretLoad = getSecret(SECRET_NAME)
       .then((v) => { if (v) _apiKey.value = v })
       .catch((err) => console.warn('[nexow] could not load saved API key from storage', err))

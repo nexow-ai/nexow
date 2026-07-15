@@ -34,7 +34,7 @@ const props = withDefaults(
      * 'tabs' — the selected item becomes a tab: it stands on the rule at the bottom
      * of its container, rounds its top corners and breaks that rule underneath
      * itself, so it reads as attached to the body below. Only makes sense inside a
-     * container that *has* such a rule — .chrome-panel-subheader is the one.
+     * container that *has* such a rule — .chrome-panel-subheader / UiPanelTabs.
      */
     variant?: 'segmented' | 'tabs'
   }>(),
@@ -131,11 +131,94 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="rootEl"
-    class="relative flex items-center gap-1"
-    :class="fill ? 'w-full min-w-0' : ''"
+    class="relative flex gap-1"
+    :class="[
+      fill ? 'w-full min-w-0' : '',
+      tabs ? 'items-end overflow-visible' : 'items-center'
+    ]"
   >
     <template v-for="(item, i) in items" :key="i">
-      <template v-if="fill && item.icon">
+      <UiTabSubShell
+        v-if="tabs && fill && item.icon"
+        :active="isSelected(item)"
+        class="min-w-0 flex-1 basis-0"
+      >
+        <UTooltip
+          v-if="iconOnly"
+          :text="item.label"
+          class="h-full w-full min-w-0"
+        >
+          <UChip
+            v-if="item.chip"
+            :show="!!item.chip.show"
+            :color="item.chip.color ?? 'error'"
+            size="sm"
+            :inset="true"
+            class="h-full w-full"
+          >
+            <UButton
+              :size="size"
+              variant="ghost"
+              color="neutral"
+              :icon="item.icon"
+              square
+              block
+              class="h-full w-full justify-center"
+              :class="selectedClass(item)"
+              :aria-label="item.label"
+              @click="emit('update:modelValue', item.value)"
+            />
+          </UChip>
+          <UButton
+            v-else
+            :size="size"
+            variant="ghost"
+            color="neutral"
+            :icon="item.icon"
+            square
+            block
+            class="h-full w-full justify-center"
+            :class="selectedClass(item)"
+            :aria-label="item.label"
+            @click="emit('update:modelValue', item.value)"
+          />
+        </UTooltip>
+        <UChip
+          v-else-if="item.chip"
+          :show="!!item.chip.show"
+          :color="item.chip.color ?? 'error'"
+          size="sm"
+          :inset="true"
+          class="h-full w-full min-w-0"
+        >
+          <UButton
+            :size="size"
+            variant="ghost"
+            color="neutral"
+            :icon="item.icon"
+            :label="item.label"
+            class="h-full w-full justify-center overflow-hidden"
+            :class="selectedClass(item)"
+            :ui="{ label: 'truncate' }"
+            :aria-label="item.label"
+            @click="emit('update:modelValue', item.value)"
+          />
+        </UChip>
+        <UButton
+          v-else
+          :size="size"
+          variant="ghost"
+          color="neutral"
+          :icon="item.icon"
+          :label="item.label"
+          class="h-full w-full justify-center overflow-hidden"
+          :class="selectedClass(item)"
+          :ui="{ label: 'truncate' }"
+          :aria-label="item.label"
+          @click="emit('update:modelValue', item.value)"
+        />
+      </UiTabSubShell>
+      <template v-else-if="fill && item.icon">
         <UTooltip
           v-if="iconOnly"
           :text="item.label"
@@ -211,6 +294,23 @@ onBeforeUnmount(() => {
           @click="emit('update:modelValue', item.value)"
         />
       </template>
+      <UiTabSubShell
+        v-else-if="tabs"
+        :active="isSelected(item)"
+        :class="fill ? 'min-w-0 flex-1 basis-0' : ''"
+      >
+        <UButton
+          :size="size"
+          variant="ghost"
+          color="neutral"
+          :icon="item.icon"
+          :label="item.label"
+          class="h-full w-full justify-center overflow-hidden"
+          :class="[fill ? 'min-w-0' : '', selectedClass(item)]"
+          :ui="fill ? { label: 'truncate' } : undefined"
+          @click="emit('update:modelValue', item.value)"
+        />
+      </UiTabSubShell>
       <UButton
         v-else
         :size="size"

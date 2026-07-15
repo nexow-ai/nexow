@@ -28,7 +28,8 @@ const capturingScreenshot = ref(false)
 const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, toggle, visibleActions } = useToolbar()
-const { toolbarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
+const { toolbarCollapsed, lock, unlock } = useHeaderResponsive()
+const { pos: toolbarPos, setPos: setToolbarPos } = useToolbarPosition()
 
 interface ToolbarButton {
   id: string
@@ -208,8 +209,9 @@ const toolbarEmpty = computed(() => toolbarButtons.value.length === 0)
 // would save no width). 0/1 actions keep their inline look.
 const merged = computed(() => toolbarCollapsed.value && toolbarButtons.value.length >= 2)
 
-// Right-click menu: a checkbox per action that hides or shows it. Uses the
-// shared single-overlay menu system so it also closes any other open context menu.
+// Right-click menu: a checkbox per action that hides or shows it, plus the tray's
+// dock side (also settable by dragging the tray itself). Uses the shared
+// single-overlay menu system so it also closes any other open context menu.
 const {
   open: toolbarMenuOpen,
   x: toolbarMenuX,
@@ -225,7 +227,23 @@ const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
     type: 'checkbox' as const,
     checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
-  }))
+  })),
+  [
+    {
+      label: t('header.toolbar.dockLeft'),
+      icon: 'i-lucide-arrow-left-to-line',
+      type: 'checkbox' as const,
+      checked: toolbarPos.value === 0,
+      onSelect: () => setToolbarPos(0)
+    },
+    {
+      label: t('header.toolbar.dockRight'),
+      icon: 'i-lucide-arrow-right-to-line',
+      type: 'checkbox' as const,
+      checked: toolbarPos.value === 1,
+      onSelect: () => setToolbarPos(1)
+    }
+  ]
 ])
 
 function onToolbarContextMenu(e: MouseEvent) {
@@ -243,16 +261,11 @@ function runAction(btn: ToolbarButton) {
   popoverOpen.value = false
 }
 
-// Report the group root so the composable can measure its natural (expanded) width
-// for the staged collapse decision.
-const rootEl = ref<HTMLElement | null>(null)
-onMounted(() => reportChromeEls({ toolbar: rootEl.value }))
 onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 </script>
 
 <template>
   <div
-    ref="rootEl"
     class="toolbar-grid flex h-6 shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
     :class="toolbarEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onToolbarContextMenu"
@@ -351,13 +364,13 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </template>
     </UPopover>
 
-    <!-- Platform credits — balance + top-up popover; hidden when signed out or billing
-         is off. Sits before cloud sync at the toolbar's trailing edge. -->
-    <HeaderCreditsButton />
+    <!-- Platform credits — balance + top-up popover; also hidden when signed out or
+         billing is off. Sits before cloud sync at the toolbar's trailing edge. -->
+    <HeaderCreditsButton v-if="isVisible('credits')" />
 
-    <!-- Cloud-sync Save button — standalone (own state + popover), self-hides when
-         signed out. Sits at the toolbar's trailing edge in every collapse state. -->
-    <HeaderSyncButton />
+    <!-- Cloud-sync Save button — standalone (own state + popover). Sits at the
+         toolbar's trailing edge in every collapse state. -->
+    <HeaderSyncButton v-if="isVisible('cloud-sync')" />
 
     <!-- Toolbar show/hide menu -->
     <UiContextMenu

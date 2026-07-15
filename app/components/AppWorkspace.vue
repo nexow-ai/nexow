@@ -84,9 +84,6 @@ watch(overlayActive, (on) => {
          bars — one path so the comet never hand-offs between segments. -->
     <UiChromeAccent />
 
-    <!-- First-run welcome (teleports to <body>). -->
-    <AccountWelcomeModal />
-
     <!-- First-sign-in AI provider choice when a local key already exists. -->
     <SettingsAiProviderChoiceModal />
 

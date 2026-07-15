@@ -4,6 +4,7 @@
     "toggleColorMode": "Cambiar modo de color",
     "autohideHeader": "Ocultar cabecera automáticamente",
     "autohideWorkspace": "Ocultar barra de espacios automáticamente",
+    "showToolbar": "Mostrar barra de herramientas",
     "fullscreen": "Pantalla completa",
     "connectors": "Conectores",
     "library": "Widgets",
@@ -43,8 +44,12 @@
       "lock": "Bloquear panel",
       "clean": "Limpiar panel",
       "colorMode": "Modo de color",
+      "credits": "Créditos de IA",
+      "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
-      "empty": "Barra de herramientas — clic derecho para mostrar acciones"
+      "empty": "Barra de herramientas — clic derecho para mostrar acciones",
+      "dockLeft": "Anclar a la izquierda",
+      "dockRight": "Anclar a la derecha"
     },
     "credits": {
       "title": "Créditos de IA",
@@ -54,6 +59,26 @@
     },
     "sync": {
       "title": "Sincronización",
+      "state": {
+        "live": "En vivo",
+        "liveTip": "Sincronización: en vivo",
+        "liveBody": "Los cambios de este dispositivo se sincronizan con tu cuenta en tiempo real.",
+        "syncing": "Sincronizando…",
+        "syncingBody": "Entregando tus últimos cambios…",
+        "offline": "Sin conexión",
+        "offlineTip": "Sincronización: sin conexión — haz clic para ver detalles",
+        "offlineBody": "Los cambios se guardan en este dispositivo y se sincronizarán cuando vuelva la conexión.",
+        "off": "No conectado",
+        "offTip": "Sincronización: no conectada",
+        "offBody": "La sincronización en la nube aún no ha comenzado."
+      },
+      "retry": "Reintentar ahora",
+      "local": {
+        "title": "Solo local",
+        "badge": "Solo local",
+        "tip": "Modo privado: tus datos se quedan en este dispositivo",
+        "body": "El modo privado está activo — tus datos viven solo en este dispositivo y nunca se sincronizan con la nube."
+      },
       "save": "Guardar en la nube",
       "pull": "Traer cambios",
       "review": "Revisar cambios",

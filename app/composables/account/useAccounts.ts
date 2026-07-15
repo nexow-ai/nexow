@@ -2,27 +2,47 @@
 //
 // Lets a user keep several Nexow accounts on the same device and move between
 // them smoothly (Instagram/Twitter "add account" style). Nexow holds ONE live
-// Supabase session and ONE local workspace, so switching is a coordinated swap:
+// Supabase session and ONE workspace, so switching is a coordinated, MODE-AWARE
+// swap with no page reload:
 //
-//   1. snapshot the current account's local workspace (backup bundle + the
-//      account-scoped `nexow-sync-*` bookkeeping) into the registry
-//   2. re-activate the target account's session via client.auth.setSession()
-//   3. restore the target's workspace snapshot and rehydrate in-memory state
-//      (no full page reload — see rehydrateWorkspace.ts)
+//   cloud mode (default): flush the outbox → stop the doc feed → re-seal the
+//   outgoing session → activate the target's session → tear down replication →
+//   hydrate the target's docs from the cloud → rehydrate in-memory state
+//   (rehydrateWorkspace.ts) → restart the doc feed. The cloud holds the
+//   workspace, so nothing is banked on the device.
 //
-// Add-account / sign-out flows that need a pristine boot still use reload; only
-// switchTo swaps live in the tab.
+//   privacy mode ('local' storage_mode): the original bank/restore dance —
+//   snapshot the outgoing account's local workspace into the registry, activate
+//   the target's session, import its banked snapshot, rehydrate.
 //
-// Singleton (module-level refs) mirroring useAuth/useSync so the switcher UI, the
+// The OUTGOING side is chosen by the device's current storageMode(); the
+// INCOMING side by the target profile's storage_mode row, so cloud→local and
+// local→cloud switches both land in the right driver.
+//
+// Sibling tabs adopt the swap in place over a BroadcastChannel (cloud targets);
+// privacy-mode targets and any adoption failure fall back to a reload.
+//
+// Singleton (module-level refs) mirroring useAuth so the switcher UI, the
 // account panel and the auth plugin all share one reactive source.
 
 import { ref, computed } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
-import { saveRecoverySnapshot } from '~/backup/recovery'
-import { bundleHasContent } from '~/sync'
+import { storageMode, setStorageMode, type StorageMode } from '~/sync/mode'
+import { flushOutbox, freezeOutbox, unfreezeOutbox } from '~/sync/outbox'
+import {
+  hydrateFromCloud,
+  startDocFeed,
+  stopDocFeed,
+  teardownCloudReplication
+} from '~/sync/replicator'
+import { liveUid } from '~/sync/session'
+import { installLocalMirrorReplication } from '~/sync/localMirror'
+import { setBootState } from '~/composables/account/useAppBoot'
+import { signOutAndClean } from '~/accounts/logout'
 import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
+import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
 import { sealSecret, openSecret } from '~/utils/security/deviceVault'
 import type { SessionTokens } from '~/composables/account/useAuth'
 import {
@@ -179,9 +199,11 @@ function clearSyncKeys() {
   for (const k of toRemove) localStorage.removeItem(k)
 }
 
-/** Replace the account-scoped sync bookkeeping with a captured snapshot. */
-function restoreSyncKeys(map: Record<string, string>) {
+/** Replace the account-scoped sync bookkeeping with a captured snapshot. Tolerates
+ *  snapshots banked without one (`sync` is legacy bookkeeping being retired). */
+function restoreSyncKeys(map: Record<string, string> | undefined) {
   clearSyncKeys()
+  if (!map) return
   for (const [k, v] of Object.entries(map)) {
     if (k.startsWith(SYNC_PREFIX) && k !== SYNC_DEVICE_KEY && typeof v === 'string') {
       localStorage.setItem(k, v)
@@ -241,6 +263,41 @@ function currentUserId(): string | null {
   // Read from the reactive Supabase user without importing useAuth (avoids a cycle).
   const u = useSupabaseUser().value as AuthClaims | null
   return claimsId(u)
+}
+
+/** Which driver an ACCOUNT lives on, from its profile row. Returns null when the
+ *  row is UNREADABLE — never guess 'cloud' for boot/switch decisions: treating a
+ *  privacy-mode account as cloud on a transient profile error would run cloud
+ *  hydration (or worse, migration) over its device-only data. Callers fail closed. */
+async function readStorageMode(userId: string): Promise<StorageMode | null> {
+  if (!_client) return null
+  try {
+    const { data, error } = await _client
+      .from('profiles')
+      .select('storage_mode')
+      .eq('id', userId)
+      .maybeSingle()
+    if (error) return null
+    return (data as { storage_mode?: string } | null)?.storage_mode === 'local' ? 'local' : 'cloud'
+  } catch {
+    return null
+  }
+}
+
+/** Cloud-mode equivalent of the outgoing bank: no workspace snapshot (the cloud holds
+ *  it), just fresh switcher metadata + a re-seal of the OUTGOING session's tokens so
+ *  switching back stays silent. Best-effort — a failed metadata refresh must not
+ *  block the switch (the tokens were re-sealed by every auth event anyway). */
+async function refreshOutgoingRegistration(userId: string | null): Promise<void> {
+  if (!userId) return
+  try {
+    const tokens = await currentTokens()
+    if (tokens) await sealSession(userId, tokens)
+    const row = _accounts.value.find((a) => a.userId === userId)
+    if (row) await putAccount({ ...row, lastActiveAt: Date.now() })
+  } catch (e) {
+    console.warn('[nexow] could not refresh the outgoing account registration', e)
+  }
 }
 
 async function refresh(): Promise<void> {
@@ -321,37 +378,6 @@ async function snapshotCurrent(userId: string): Promise<void> {
   if (tokens) await sealSession(userId, tokens)
 }
 
-/**
- * Stash work made while SIGNED OUT before a flow replaces it wholesale.
- *
- * Every switch/add banks the outgoing account's workspace under its user id — but work done
- * signed out belongs to no account, so there is nowhere to bank it and it was simply
- * destroyed: switch into a stored account (the switcher is reachable signed-out, whenever
- * the device has accounts on it) and an anonymous session's widgets were gone, with no undo.
- *
- * Stash it as the recovery snapshot — the same one-click undo a cloud pull uses, surfaced in
- * Account → Security. Best-effort: a failed stash must never block the switch, but it must
- * never be silent either.
- */
-async function bankSignedOutWork(): Promise<void> {
-  const bundle = await exportBundle({ includeSecrets: true })
-  if (!bundleHasContent(bundle)) return // nothing worth keeping — an empty device stashes nothing
-  const saved = await saveRecoverySnapshot(bundle, 'switch')
-  if (!saved) {
-    // The stash FAILED and the swap that follows would replace this work with no way back.
-    // Throw: the caller aborts the switch. Refusing to switch is a recoverable annoyance;
-    // destroying an unsaved session is not.
-    throw new Error('Could not save a copy of your signed-out work, so the account was not switched. Free up some storage and try again.')
-  }
-  // Say so. Stashing it silently is only half the promise — the user watched their workspace
-  // get replaced and has no reason to guess it's recoverable.
-  notify({
-    level: 'info',
-    title: 'Your signed-out work was saved',
-    description: 'Restore it any time from Account → Security.'
-  })
-}
-
 // ---- flows -----------------------------------------------------------------
 
 /**
@@ -382,14 +408,14 @@ async function activateSession(userId: string, tokens: SessionTokens): Promise<v
 }
 
 /**
- * Silent switch to a stored account: snapshot the outgoing one, re-activate the target's
- * session, swap the workspace, rehydrate live state. No page reload.
+ * Silent switch to a stored account: settle + secure the outgoing side, re-activate the
+ * target's session, swap the workspace by the target's storage mode, rehydrate live
+ * state. No page reload.
  *
  * ORDER MATTERS. The session is activated BEFORE any local data is touched, so a failed
  * sign-in leaves the device exactly as it was. The previous order (swap first, authenticate
  * second) left a failed switch with the TARGET's widgets sitting under the OUTGOING
- * account's session — and the next reconcile, seeing no baseline for that pairing, would
- * offer to merge one account's widgets into the other's cloud.
+ * account's session — one account's data poised to be pushed into the other's cloud.
  */
 async function switchTo(userId: string): Promise<void> {
   await ensureLoaded()
@@ -427,72 +453,145 @@ async function switchTo(userId: string): Promise<void> {
   }
 
   try {
-    // 1. Bank the outgoing workspace so it survives the swap. A signed-in account gets a
-    //    full snapshot (bundle + baseline + tokens) keyed by its user id; signed-out work has
-    //    no id to file under, so it becomes the restorable recovery snapshot instead. If
-    //    either fails we STOP: a switch we can't undo is worse than a switch that didn't
-    //    happen. Nothing has been touched at this point.
-    try {
-      await settle()
-      if (active) await snapshotCurrent(active)
-      else await bankSignedOutWork()
-    } catch (e) {
-      abort(e)
-      return
+    // The OUTGOING side runs by the device's CURRENT mode; the INCOMING side by the
+    // target profile's storage_mode (read after authentication, below).
+    const outgoingCloud = storageMode() === 'cloud'
+
+    // 1. Let the trailing persist debounces land while the session is still the
+    //    OUTGOING account's, so what we flush/bank below is complete.
+    await settle()
+
+    if (outgoingCloud) {
+      // 2. Cloud mode banks nothing on the device — the cloud holds the workspace.
+      //    Deliver the last edits instead; if they can't reach the cloud, the switch
+      //    must not happen (they'd be dropped by the outbox's cross-account stamp
+      //    the moment the session becomes the target's).
+      if (!(await flushOutbox())) {
+        abort(new Error('Your latest changes could not reach the cloud (offline?). Nothing was switched — try again once you are back online.'))
+        return
+      }
+      stopDocFeed()
+      // Fresh switcher metadata + re-sealed tokens for the account we are leaving,
+      // so switching back stays silent (same re-seal semantics as before).
+      await refreshOutgoingRegistration(active)
+    } else {
+      // 2. Privacy/local mode: bank the outgoing workspace so it survives the swap.
+      //    (Under the auth wall there is no signed-out work — a switch always leaves
+      //    a signed-in account.) If banking fails we STOP: a switch we can't undo is
+      //    worse than a switch that didn't happen. Nothing has been touched yet.
+      try {
+        if (active) await snapshotCurrent(active)
+      } catch (e) {
+        abort(e)
+        return
+      }
     }
 
-    // 2. Authenticate. Still nothing local touched, so a rejected session is a clean no-op.
+    // 3. Authenticate. Still nothing local touched, so a rejected session is a clean
+    //    no-op — except the doc feed we just stopped, which is restarted on failure.
     try {
       await activateSession(userId, tokens)
     } catch (e) {
+      if (outgoingCloud && active) startDocFeed(active)
       abort(e, { reauth: true })
       return
     }
 
-    // 3. Swap the workspace. Reconcile can't race this: the auth watcher's onSignIn is
-    //    suppressed while _busy is true, and we run one explicitly at the end.
-    //
-    //    Past this line the session is ALREADY the target's, so a failure here would leave
-    //    the target signed in over the outgoing account's data — the exact corrupt pairing
-    //    step 2's ordering exists to prevent. There is no way to un-ring that bell in place,
-    //    so we hand the job to the boot path instead: stamp the switch intent and reload.
-    //    plugins/00.accounts-restore.client.ts applies the target's snapshot BEFORE the auth
-    //    plugin reconciles, which lands us in a coherent state either way.
+    // Past this line the session is the TARGET's. Kill any persist debounce that
+    // survived the settle, and FREEZE the outbox until the swap completes — a late
+    // debounce from another store (widget state 300ms, thumbnails, appearance)
+    // would carry the OUTGOING account's data but be stamped with the TARGET's uid,
+    // sailing past the cross-account flush guard into the wrong account's rows.
+    cancelWorkspacesPersist()
+    freezeOutbox()
     try {
-      const snap = await getSnapshot(userId)
-      if (snap) {
-        await importBundle(snap.bundle)
-        restoreSyncKeys(snap.sync)
-      } else {
-        // First switch to an account with a session but no snapshot yet (freshly added) —
-        // start clean and let the reconcile below pull its data from the cloud.
-        await importBundle(emptyBundle())
-        clearSyncKeys()
-      }
-      await rehydrateWorkspace()
-    } catch (e) {
-      console.warn('[nexow] workspace swap failed mid-switch — reloading into the target', e)
-      await setActiveUserId(userId)
-      setIntent({ type: 'switch', target: userId })
-      reloadNow()
-      return
-    }
+      // 4. Drop the outgoing account's replication state (its queued writes were
+      //    flushed above; the cache and feed belong to the account we just left).
+      if (outgoingCloud) teardownCloudReplication()
 
-    await setActiveUserId(userId)
-    await refresh()
+      // 5. Swap the workspace by the TARGET's storage mode. An UNREADABLE mode
+      //    fails closed (never guess 'cloud' — the target may be a privacy-mode
+      //    account whose banked snapshot must not be bypassed): the session is
+      //    already the target's, so surface the boot error screen, whose retry
+      //    re-reads the profile and re-runs the boot.
+      const targetMode = await readStorageMode(userId)
+      if (!targetMode) {
+        setBootState('error', 'Could not read this account\'s storage settings. Retry once you are back online.')
+        notify({
+          level: 'error',
+          title: 'Could not load this account\'s data',
+          description: 'The account was switched, but its storage settings could not be read. Retry from the error screen.'
+        })
+        await setActiveUserId(userId)
+        await refresh()
+        return
+      }
+      if (targetMode === 'cloud') {
+        setStorageMode('cloud')
+        installLocalMirrorReplication() // idempotent; needed when the device booted in privacy mode
+        let hydrated = false
+        try {
+          await hydrateFromCloud()
+          hydrated = true
+        } catch (e) {
+          // The switch itself is done (session + mode are the target's) but its data
+          // never arrived. Surface the boot error screen with its retry — finishing
+          // half-blind beats stranding the target session over the outgoing data.
+          setBootState('error', e instanceof Error ? e.message : String(e))
+          notify({
+            level: 'error',
+            title: 'Could not load this account\'s data',
+            description: 'The account was switched, but its workspace could not be downloaded. Retry from the error screen.'
+          })
+        }
+        if (hydrated) {
+          await rehydrateWorkspace()
+          startDocFeed(userId)
+        }
+        await setActiveUserId(userId)
+        await refresh()
+        if (hydrated) setBootState('ready')
+      } else {
+        // Privacy-mode target: the banked snapshot IS the account's workspace.
+        //
+        // A failure here would leave the target signed in over the outgoing account's
+        // data. There is no way to un-ring that bell in place, so hand the job to the
+        // boot path instead: stamp the switch intent and reload —
+        // plugins/00.accounts-restore.client.ts applies the target's snapshot early.
+        setStorageMode('local')
+        try {
+          const snap = await getSnapshot(userId)
+          if (snap) {
+            await importBundle(snap.bundle)
+            restoreSyncKeys(snap.sync)
+          } else {
+            // First switch to an account with a session but no snapshot yet — start clean.
+            await importBundle(emptyBundle())
+            clearSyncKeys()
+          }
+          await rehydrateWorkspace()
+        } catch (e) {
+          console.warn('[nexow] workspace swap failed mid-switch — reloading into the target', e)
+          await setActiveUserId(userId)
+          setIntent({ type: 'switch', target: userId })
+          reloadNow()
+          return
+        }
+        await setActiveUserId(userId)
+        await refresh()
+        setBootState('ready')
+      }
+    } finally {
+      unfreezeOutbox()
+    }
   } finally {
     _busy.value = false
   }
 
-  // 4. Sibling tabs are still showing the OUTGOING account's workspace over the INCOMING
-  //    account's session — tell them to boot fresh before an edit there corrupts either.
+  // 6. Sibling tabs are still showing the OUTGOING account's workspace over the
+  //    INCOMING account's session — tell them to adopt the swap before an edit there
+  //    corrupts either (see bindSwapListener).
   announceSwap(userId)
-
-  // 5. One deterministic reconcile, now that the session AND the workspace are both the
-  //    target's. The auth watcher's own onSignIn was suppressed by _busy above (that guard
-  //    is what stops it reconciling the wrong pairing mid-swap), so without this the
-  //    incoming account would not pull its cloud updates until the next boot or tab focus.
-  void useSync().syncNow()
 }
 
 /** Start adding another account: preserve the current one (so it stays
@@ -504,7 +603,22 @@ async function beginAddAccount(): Promise<void> {
   const active = currentUserId()
   if (active) {
     await settle()
-    await snapshotCurrent(active)
+    if (storageMode() === 'cloud') {
+      // The cloud holds this account's workspace — deliver the last edits instead
+      // of banking a device snapshot that could later shadow the real data. A
+      // failed flush ABORTS (mirroring switchTo): finishAdd's teardown would drop
+      // the queued writes for good, even after connectivity returns.
+      if (!(await flushOutbox())) {
+        notify({
+          level: 'error',
+          title: 'Could not add an account',
+          description: 'Your latest changes could not reach the cloud (offline?). Nothing was changed — try again once you are back online.'
+        })
+        return
+      }
+    } else {
+      await snapshotCurrent(active)
+    }
     // Keep the departing account in the switcher with fresh metadata (snapshot
     // alone only saves workspace + session tokens).
     const auth = useAuth()
@@ -515,18 +629,13 @@ async function beginAddAccount(): Promise<void> {
 }
 
 /** Called by the auth plugin when a sign-in completes DURING an add-account flow.
- *  Records the new account and reloads into a clean workspace (the boot plugin
- *  applies the empty bundle before reconcile, so the new account then pulls its
- *  own cloud data instead of inheriting the previous account's local state). */
+ *  Records the new account, then boots it: in place (teardown → hydrate → rehydrate →
+ *  feed) when both the device and the new account are cloud-mode; via the classic
+ *  clean-workspace reload for privacy-mode flows or when the in-place boot fails. */
 async function finishAdd(user: AuthClaims | null): Promise<void> {
-  const startedFrom = readAdding() // '' when the add began on a signed-OUT device
   clearAdding()
   const id = claimsId(user)
   if (!id) return
-  // The reload below boots into an EMPTY workspace (intent 'fresh'). If the add began while
-  // signed out, the work on screen belongs to no account and beginAddAccount had nothing to
-  // snapshot it under — so stash it now, at the point of no return, or it is destroyed.
-  if (!startedFrom) await bankSignedOutWork()
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   await putAccount({
@@ -538,7 +647,41 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
     lastActiveAt: Date.now()
   })
   await setActiveUserId(id)
-  markSwitchPending(labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null))
+  const label = labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null)
+  markSwitchPending(label)
+
+  // In-place boot only when the OUTGOING device is already in cloud mode (its IDB is
+  // empty and the mirror patch is live) AND the NEW account is cloud-mode too. Every
+  // other pairing keeps the old pristine-reload path: restorePending empties the
+  // device before the boot plugin resolves the new account's mode (and runs the
+  // legacy migration, which must only ever see a CLEAN device).
+  if (storageMode() === 'cloud' && (await readStorageMode(id)) === 'cloud') {
+    _busy.value = true
+    showSwitchToast(label)
+    try {
+      // Kill anything the outgoing workspace still has in flight — the session is
+      // already the NEW account's, so a late debounce/queued write must not land.
+      // Freeze the outbox for the whole in-place boot for the same reason (the
+      // switchTo barrier).
+      cancelWorkspacesPersist()
+      freezeOutbox()
+      try {
+        teardownCloudReplication()
+        await hydrateFromCloud() // clean-replaces the localStorage mirrors too
+        await rehydrateWorkspace()
+      } finally {
+        unfreezeOutbox()
+      }
+      startDocFeed(id)
+      setBootState('ready')
+      return
+    } catch (e) {
+      console.warn('[nexow] in-place add-account boot failed — reloading fresh', e)
+      // fall through to the reload path
+    } finally {
+      _busy.value = false
+    }
+  }
   setIntent({ type: 'fresh' })
   reloadNow()
 }
@@ -564,14 +707,11 @@ async function removeAccount(userId: string): Promise<void> {
     await deleteAccount(userId)
     await refresh()
   } else {
-    // No accounts left: fully sign out and reset to a clean device.
+    // No accounts left: the full logout — flush/teardown replication, sign out,
+    // wipe the device, reload onto the auth wall.
     clearSwitchNotice()
     await setActiveUserId(null)
-    try {
-      await _client?.auth.signOut()
-    } catch { /* best-effort */ }
-    setIntent({ type: 'fresh' })
-    reloadNow()
+    await signOutAndClean()
   }
 }
 
@@ -590,9 +730,9 @@ function cancelAddIfAborted(): void {
 }
 
 /** Post-sign-in hook for the auth plugin. Registers the active account, or
- *  finishes an add-account flow (reload into a clean workspace) when the new
- *  user differs from the account that was active when add started.
- *  Returns true when a reload was triggered (caller should skip reconcile). */
+ *  finishes an add-account flow when the new user differs from the account that
+ *  was active when add started. Returns true when finishAdd handled the boot
+ *  itself (in place, or via a reload) — the caller must then skip its own boot. */
 async function onSignedIn(user: AuthClaims | null, profile?: ProfileMeta | null): Promise<boolean> {
   if (!user) return false
   if (isAdding()) {
@@ -659,16 +799,18 @@ export async function restoreAccountsOnBoot(): Promise<void> {
 // ---- cross-tab coherence ---------------------------------------------------
 
 // A switch swaps this device's stores in place, but OTHER tabs keep serving the previous
-// account: their in-memory widget/layout singletons are the old account's, while IndexedDB
-// and localStorage now hold the new one's. The Supabase session is shared across tabs, so a
-// stale tab is now authenticated as the NEW account while displaying the OLD one's work —
-// and the next edit there writes one account's widgets into the other's stores, then pushes
-// them to the wrong cloud. That is silent data corruption, and no amount of reactive
-// re-reading fixes it: the tab's whole object graph is stale.
+// account: their in-memory widget/layout singletons are the old account's, while the
+// session (shared across tabs) is now the NEW account's — and the next edit there writes
+// one account's widgets into the other's stores, then pushes them to the wrong cloud.
+// That is silent data corruption, and no amount of reactive re-reading fixes it: the
+// tab's whole object graph is stale.
 //
-// So the switching tab tells its siblings to boot fresh. A BroadcastChannel never delivers
-// to the sender, which is exactly what we want — the switching tab already rehydrated in
-// place and must NOT reload itself (that would strand it mid-swap).
+// So the switching tab tells its siblings to adopt the swap IN PLACE: tear down their
+// replication state, hydrate the new account from the cloud, rehydrate their singletons,
+// re-bind their feed. Privacy-mode targets and any failure fall back to the old, safe
+// behavior — a reload. A BroadcastChannel never delivers to the sender, which is exactly
+// what we want (and load-bearing): the switching tab already swapped in place and must
+// NOT run this handler for its own swap.
 const SWAP_CHANNEL = 'nexow-account-swap'
 let _swapBus: BroadcastChannel | null = null
 let _swapBound = false
@@ -684,17 +826,59 @@ function announceSwap(userId: string): void {
   swapBus()?.postMessage({ userId })
 }
 
-/** Reload this tab when a SIBLING tab switches accounts. */
+/** Adopt a swap a SIBLING tab performed, without reloading this tab. */
+async function adoptSiblingSwap(announcedUserId: string | null): Promise<void> {
+  _busy.value = true
+  freezeOutbox() // this tab's late debounces are the outgoing account's — never stamp them with the new uid
+  try {
+    // Whatever this tab was replicating belongs to the account the device just left;
+    // its un-flushed writes are undeliverable anyway (the outbox drops writes whose
+    // uid stamp differs from the live session).
+    cancelWorkspacesPersist()
+    stopDocFeed()
+    teardownCloudReplication()
+
+    // The session storage is shared, so this tab's client can resolve the NEW uid —
+    // and it must agree with the announcement before we hydrate anything under it.
+    const live = await liveUid()
+    if (!live || (announcedUserId && live !== announcedUserId)) {
+      reloadNow()
+      return
+    }
+    if (await readStorageMode(live) !== 'cloud') {
+      // Privacy-mode target (or an unreadable profile — fail closed): this tab must
+      // re-read the swapped stores from scratch through the boot path.
+      reloadNow()
+      return
+    }
+
+    setStorageMode('cloud')
+    installLocalMirrorReplication()
+    await hydrateFromCloud()
+    await rehydrateWorkspace()
+    startDocFeed(live)
+    setBootState('ready')
+  } catch (e) {
+    console.warn('[nexow] sibling swap adoption failed — reloading', e)
+    reloadNow()
+  } finally {
+    unfreezeOutbox()
+    _busy.value = false
+  }
+}
+
+/** Adopt the swap in place when a SIBLING tab switches accounts. */
 function bindSwapListener(): void {
   if (_swapBound || !import.meta.client) return
   const bus = swapBus()
   if (!bus) return
   _swapBound = true
-  bus.onmessage = () => {
+  bus.onmessage = (event: MessageEvent) => {
     // Don't fight a switch this tab is itself performing (a sibling switching at the same
     // moment); the in-flight one wins and this tab settles on the next boot anyway.
     if (_busy.value) return
-    reloadNow()
+    const userId = (event.data as { userId?: unknown } | null)?.userId
+    void adoptSiblingSwap(typeof userId === 'string' ? userId : null)
   }
 }
 

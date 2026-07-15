@@ -39,9 +39,24 @@ const vueTestUtils = join(vtuDir, 'dist/vue-test-utils.esm-bundler.mjs')
 // auto-imports (useState, ref, computed), the `~`/`#` aliases, and a DOM.
 // Pure-logic test files (geometry, contract, providers) opt out for speed with
 // a `// @vitest-environment node` docblock at the top of the file.
+// `#supabase/server` is a Nuxt-module alias (see .nuxt/tsconfig.server.json) that a
+// `// @vitest-environment node` file can't resolve on its own. Point it at the same
+// @nuxtjs/supabase runtime module Nuxt maps it to, so node tests of server routes
+// that import it can load (and vi.mock) it.
+const supabaseServer = fileURLToPath(
+  new URL('./node_modules/@nuxtjs/supabase/dist/runtime/server/services/index.js', import.meta.url)
+)
+
 export default defineVitestConfig({
   resolve: {
-    alias: { '~': app, '@': app, '~~': root, '@@': root, '@vue/test-utils': vueTestUtils },
+    alias: {
+      '~': app,
+      '@': app,
+      '~~': root,
+      '@@': root,
+      '@vue/test-utils': vueTestUtils,
+      '#supabase/server': supabaseServer
+    },
     dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity', '@vue/shared']
   },
   test: {
@@ -76,8 +91,14 @@ export default defineVitestConfig({
     // cold start blows 30s — surfacing as files that FAIL TO COLLECT ("Hook timed out"),
     // with a different, load-dependent set each run, while every one of them passes when
     // run alone. It is starvation, not a hang, so give it real headroom.
+    //
+    // Raised 120s → 240s after the cloud-default rewrite: the app graph a nuxt-env
+    // boot transforms grew to ~120s COLD EVEN ALONE on a mid-range machine (measured:
+    // a passing component suite = 122s solo, transform-dominated), so the unluckiest
+    // few files in a full run sat exactly on the old cliff and failed to collect
+    // deterministically. Same starvation class, bigger graph.
     testTimeout: 30_000,
-    hookTimeout: 120_000,
+    hookTimeout: 240_000,
     coverage: {
       provider: 'v8',
       include: ['app/**', 'server/**'],

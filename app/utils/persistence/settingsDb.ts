@@ -9,10 +9,29 @@
 // encryption existed (sealLegacySecrets() migrates those in the background). The
 // export/import boundary works in PLAINTEXT — a device-bound sealed value can't be
 // restored elsewhere, so backups/sync re-protect it via passphrase or server vault.
+//
+// DUAL-BACKEND DISPATCH (cloud mode): secrets live in the server-encrypted vault
+// (user_secrets — the BYOK key under the name 'anthropic') and in the tab's
+// vaultCache plaintext map, shared with connectionDb's 'connection:<id>' rows.
+// In privacy/local mode the IndexedDB code below runs byte-identically to before.
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 import { sealSecret, openSecret, isSealed, type SealedValue } from '~/utils/security/deviceVault'
+import { isCloudMode } from '~/sync/mode'
+import {
+  hydrateVaultCache,
+  vaultCachePeek,
+  vaultCacheEntries,
+  vaultCacheSet,
+  vaultCacheDelete,
+  surfaceVaultError
+} from '~/sync/vaultCache'
+
+/** Vault rows owned by connectionDb (credentials of one connection) — excluded
+ *  from this module's export view so a bundle never carries them twice (they ride
+ *  in bundle.connections via exportConnections). */
+const CONNECTION_SECRET_PREFIX = 'connection:'
 
 const DB_NAME = 'nexow-settings'
 const DB_VERSION = 1
@@ -52,6 +71,17 @@ function db(): Promise<IDBPDatabase> {
 }
 
 export async function getSecret(name: string): Promise<string | undefined> {
+  if (isCloudMode()) {
+    // A dead vault reads as absent (matching the undecryptable-key behavior
+    // below) — never throw up through the AI init path, never wipe anything.
+    try {
+      await hydrateVaultCache()
+    } catch (err) {
+      console.warn('[nexow] could not load secrets from the cloud vault', name, err)
+      return undefined
+    }
+    return vaultCachePeek(name)
+  }
   // First touch of this store is also where we sweep any pre-encryption plaintext
   // into ciphertext; fire-and-forget so a read never waits on the migration.
   autoSealLegacy()
@@ -72,12 +102,32 @@ export async function getSecret(name: string): Promise<string | undefined> {
 }
 
 export async function setSecret(name: string, value: string): Promise<void> {
+  if (isCloudMode()) {
+    // A failed vault write must fail the save loudly — a key living only in tab
+    // memory would silently vanish on reload.
+    try {
+      await vaultCacheSet(name, value)
+    } catch (err) {
+      surfaceVaultError('save your API key', err)
+      throw err
+    }
+    return
+  }
   const sealed = await sealSecret(value)
   // A dropped key is the worst silent-loss outcome — surface a failed write.
   await safeIdbWrite((await db()).put(STORE, sealed, name), 'your API key')
 }
 
 export async function deleteSecret(name: string): Promise<void> {
+  if (isCloudMode()) {
+    try {
+      await vaultCacheDelete([name])
+    } catch (err) {
+      surfaceVaultError('remove your API key', err)
+      throw err
+    }
+    return
+  }
   await (await db()).delete(STORE, name)
 }
 
@@ -118,6 +168,14 @@ export async function sealLegacySecrets(): Promise<void> {
 // meaningless on a restore target, so export decrypts and the transport layer
 // (passphrase for a backup file, server vault for cloud sync) re-protects it.
 export async function exportSecrets(): Promise<{ name: string; value: string }[]> {
+  if (isCloudMode()) {
+    // THROWS on a dead vault (unlike getSecret): a backup / privacy-mode move
+    // that silently dropped the BYOK key must abort, not pose as complete.
+    await hydrateVaultCache()
+    return vaultCacheEntries()
+      .filter(([name]) => !name.startsWith(CONNECTION_SECRET_PREFIX))
+      .map(([name, value]) => ({ name, value }))
+  }
   const database = await db()
   const keys = await database.getAllKeys(STORE)
   const out: { name: string; value: string }[] = []
@@ -139,8 +197,19 @@ export async function exportSecrets(): Promise<{ name: string; value: string }[]
 }
 
 /** Replace all secrets with the given (plaintext) records, re-sealing each under
- *  this device's key, in one transaction. */
+ *  this device's key, in one transaction. Cloud mode upserts each row into the
+ *  vault instead (no clear: connection credentials share the vault namespace and
+ *  must survive a settings-secrets import). */
 export async function importSecrets(rows: { name: string; value: string }[]): Promise<void> {
+  if (isCloudMode()) {
+    try {
+      for (const r of rows) await vaultCacheSet(r.name, r.value)
+    } catch (err) {
+      surfaceVaultError('restore your API key', err)
+      throw err
+    }
+    return
+  }
   const sealed = await Promise.all(rows.map(async (r) => ({ name: r.name, value: await sealSecret(r.value) })))
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')

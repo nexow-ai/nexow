@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // The quiet, theme-aware take on the sign-in pitch — used in signed-out Account
-// tabs (narrow 320px panel). The loud, immersive version lives in
-// WelcomeExperience. Accent-tinted icon tiles (one hue each, not gradient candy),
+// tabs (narrow 320px panel). Accent-tinted icon tiles (one hue each, not gradient candy),
 // a live dot on shipped features, muted "Soon" on the roadmap. Motion is
 // restrained: a single staggered entrance + hover, nothing perpetually moving.
 import { BENEFITS } from './benefits'

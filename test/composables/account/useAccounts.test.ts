@@ -40,8 +40,20 @@ const h = vi.hoisted(() => {
   const rotations = new Map<string, number>()
   const consumed = new Set<string>()
   const openAuthCalls: unknown[][] = []
+  // What profiles.storage_mode the fake returns. 'local' keeps these tests on the
+  // legacy bank/restore switch path they were written to lock in (the cloud path is
+  // exercised by the sync-layer suites).
+  const state = { profileMode: 'local' as 'local' | 'cloud' }
 
   const client = {
+    from(_table: string) {
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        maybeSingle: async () => ({ data: { storage_mode: state.profileMode }, error: null })
+      }
+      return builder
+    },
     auth: {
       async setSession({ access_token, refresh_token }: Tok) {
         if (consumed.has(refresh_token)) {
@@ -75,6 +87,7 @@ const h = vi.hoisted(() => {
     client,
     userRef,
     openAuthCalls,
+    state,
     openAuth: (...args: unknown[]) => {
       openAuthCalls.push(args)
     },
@@ -88,6 +101,7 @@ const h = vi.hoisted(() => {
       rotations.clear()
       consumed.clear()
       openAuthCalls.length = 0
+      state.profileMode = 'local'
     }
   }
 })
@@ -114,6 +128,10 @@ vi.mock('~/utils/notify', () => ({ notify: vi.fn() }))
 vi.mock('~/composables/account/useAuthModal', () => ({
   useAuthModal: () => ({ openAuth: h.openAuth })
 }))
+// New collaborator of the mode-aware switch — stubbed for the same reason as the
+// backup/rehydrate mocks above: these tests exercise only the token handling.
+// (cancelWorkspacesPersist is left real: it only clears a debounce timer.)
+vi.mock('~/accounts/logout', () => ({ signOutAndClean: vi.fn(async () => {}) }))
 
 mockNuxtImport('useSupabaseClient', () => () => h.client)
 mockNuxtImport('useSupabaseUser', () => () => h.userRef)
@@ -225,76 +243,6 @@ describe('useAccounts switch session handling', () => {
     expect(vi.mocked(importBundle)).not.toHaveBeenCalled()
     // a is still the active account.
     expect(await getActiveUserId()).toBe(a)
-  })
-
-  it('stashes SIGNED-OUT work before a switch overwrites it (never lose a session)', async () => {
-    // The switcher is reachable while signed out (it shows whenever the device has stored
-    // accounts). Work made in that anonymous session belongs to no account, so there is
-    // nowhere to bank it — and switching in used to destroy it outright, with no undo.
-    const e = 'has-workspace'
-    await putAccount({ userId: e, email: 'e@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 5 })
-    await seal(e, { access_token: `${e}|a|0`, refresh_token: `${e}|r|0`, expires_at: 1 })
-    h.setLive(null, null) // signed OUT, with local work on screen
-    await setActiveUserId(null)
-
-    // The anonymous device is holding a widget.
-    vi.mocked(exportBundle).mockResolvedValueOnce({
-      widgets: { widgets: [{ widgetId: 'anon-w1' }] },
-      connections: []
-    } as never)
-
-    const accounts = useAccounts()
-    await accounts.refresh()
-    await accounts.switchTo(e)
-
-    expect(await getActiveUserId()).toBe(e) // the switch still happened...
-    // ...and the anonymous work was stashed as the restorable recovery snapshot first.
-    expect(vi.mocked(saveRecoverySnapshot)).toHaveBeenCalledTimes(1)
-    const stashed = vi.mocked(saveRecoverySnapshot).mock.calls[0]![0] as { widgets?: { widgets?: unknown[] } }
-    expect(stashed.widgets?.widgets).toHaveLength(1)
-  })
-
-  it('ABORTS the switch when the signed-out work cannot be stashed', async () => {
-    // The safety copy is the only thing that makes the swap reversible. If it fails (a full
-    // quota, a dead DB) the switch would destroy work with no way back — so it must not
-    // happen at all. A switch that didn't happen is an annoyance; a lost session is not.
-    const g = 'stash-fails'
-    await putAccount({ userId: g, email: 'g@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 7 })
-    await seal(g, { access_token: `${g}|a|0`, refresh_token: `${g}|r|0`, expires_at: 1 })
-    h.setLive(null, null)
-    await setActiveUserId(null)
-
-    vi.mocked(exportBundle).mockResolvedValueOnce({
-      widgets: { widgets: [{ widgetId: 'precious' }] },
-      connections: []
-    } as never)
-    vi.mocked(saveRecoverySnapshot).mockResolvedValueOnce(null) // quota exceeded
-
-    const accounts = useAccounts()
-    await accounts.refresh()
-    await accounts.switchTo(g)
-
-    // Nothing was replaced, and we did not switch.
-    expect(vi.mocked(importBundle)).not.toHaveBeenCalled()
-    expect(await getActiveUserId()).toBeNull()
-    // A storage failure is not something a login fixes — don't throw an auth modal at them.
-    expect(h.openAuthCalls).toHaveLength(0)
-  })
-
-  it('does not stash an EMPTY signed-out device (no spurious undo banner)', async () => {
-    const f = 'empty-anon'
-    await putAccount({ userId: f, email: 'f@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 6 })
-    await seal(f, { access_token: `${f}|a|0`, refresh_token: `${f}|r|0`, expires_at: 1 })
-    h.setLive(null, null)
-    await setActiveUserId(null)
-    // exportBundle's default mock returns {} — nothing worth keeping.
-
-    const accounts = useAccounts()
-    await accounts.refresh()
-    await accounts.switchTo(f)
-
-    expect(await getActiveUserId()).toBe(f)
-    expect(vi.mocked(saveRecoverySnapshot)).not.toHaveBeenCalled()
   })
 
   it('persistSession seals from the session an auth EVENT carried, not the reactive user ref', async () => {

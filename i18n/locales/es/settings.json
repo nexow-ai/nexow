@@ -4,8 +4,9 @@
     "close": "Cerrar ajustes",
     "tabs": {
       "general": "General",
-      "appearance": "Apariencia",
-      "shortcuts": "Atajos"
+      "shortcuts": "Atajos",
+      "usage": "Uso",
+      "security": "Seguridad"
     },
     "reset": {
       "shortcuts": "Restablecer atajos",
@@ -34,111 +35,16 @@
         "resizeNeighborsHint": "Al redimensionar un widget, empuja los widgets adyacentes en lugar de detenerse en ellos."
       },
       "mode": "Modo",
-      "theme": "Tema",
       "light": "Claro",
       "dark": "Oscuro",
       "system": "Sistema",
-      "editingTheme": "Editando el tema {theme}.",
-      "custom": "Personalizado",
-      "deleteSavedTheme": "Eliminar el tema guardado {name}",
-      "importExportTheme": "Importar / exportar tema",
-      "themesTitle": "Temas",
-      "presets": "Preajustes",
-      "myThemes": "Mis temas",
-      "newTheme": "Nuevo tema",
-      "namePlaceholder": "Nombre del tema",
-      "saveChanges": "Guardar cambios",
-      "revert": "Descartar",
-      "unsavedChanges": "{name} — cambios sin guardar",
-      "unsavedShort": "Cambios sin guardar",
-      "rename": "Renombrar",
-      "duplicate": "Duplicar",
-      "export": "Exportar",
-      "delete": "Eliminar",
-      "saveAsNew": "Guardar como nuevo tema",
-      "customUnsaved": "Personalizado — sin guardar",
-      "duplicateSuffix": "{name} copia",
-      "deleteThemeTitle": "¿Eliminar tema?",
-      "deleteThemeBody": "Se eliminará «{name}». Esta acción no se puede deshacer.",
-      "themeActions": "Acciones para {name}",
-      "accent": "Acento",
-      "gradientAccents": "Degradados",
-      "customColor": "Color personalizado",
-      "customAccentColor": "Color de acento personalizado",
-      "neutral": "Neutro",
-      "customNeutral": "Neutro personalizado",
-      "neutralHint": "Define el fondo de la página, los paneles, los bordes y el tono del texto. Anula el fondo explícitamente en {target}.",
-      "neutralHintTarget": "Superficies → Fondo",
-      "radius": "Radio",
-      "app": "Aplicación",
-      "widgetsLabel": "Widgets",
-      "densityTitle": "Densidad",
-      "logoTitle": "Logotipo",
-      "internalWidgets": "Widgets internos",
-      "minWidthTitle": "Ancho mínimo de widget",
-      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente.",
-      "nameToSave": "Nombre para guardar este tema (opcional)",
-      "copied": "Copiado",
-      "copyJson": "Copiar JSON",
-      "downloadJson": "Descargar archivo JSON",
-      "appliedNote": "Aplicado — {note}",
-      "importFile": "Importar archivo",
-      "close": "Cerrar",
-      "save": "Guardar",
-      "apply": "Aplicar",
-      "clipboardUnavailable": "Portapapeles no disponible",
-      "invalidJson": "JSON no válido",
-      "couldNotReadFile": "No se pudo leer el archivo",
-      "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado.",
       "resetToDefault": "Restablecer al valor predeterminado",
       "auto": "Automático",
       "changeColor": "Cambiar color",
       "setColor": "Definir color",
       "resetToAuto": "Restablecer a automático",
-      "density": {
-        "comfortable": "Cómoda",
-        "compact": "Compacta",
-        "spacious": "Espaciosa"
-      },
-      "logo": {
-        "full": "Completo",
-        "short": "Icono",
-        "none": "Ninguno"
-      },
-      "splashLoaderTitle": "Cargador",
-      "splashLoaderHint": "Se muestra mientras la app carga en la primera visita. El estilo y los colores surten efecto en la próxima recarga.",
-      "splashLoader": {
-        "rounded": "Circular",
-        "horizontal": "Horizontal",
-        "fill": "Progreso",
-        "background": "Fondo"
-      },
-      "minWidth": {
-        "off": "Desactivado"
-      },
-      "surfaces": {
-        "title": "Superficies",
-        "background": "Fondo",
-        "elevated": "Elevado",
-        "border": "Borde"
-      },
-      "text": {
-        "title": "Texto",
-        "heading": "Encabezado",
-        "body": "Cuerpo",
-        "muted": "Atenuado"
-      },
-      "widgets": {
-        "up": "Subida / alcista",
-        "down": "Bajada / bajista",
-        "grid": "Cuadrícula",
-        "accent": "Acento"
-      },
-      "fonts": {
-        "title": "Fuentes",
-        "sans": "Sans",
-        "mono": "Mono"
-      }
+      "themesMoved": "Los colores, fuentes, bordes, densidad y más se gestionan como temas.",
+      "openThemesPanel": "Abrir Temas"
     },
     "shortcuts": {
       "pressKeys": "Pulsa teclas…",
@@ -158,6 +64,7 @@
         "toggle-lock": "Bloquear / desbloquear panel",
         "toggle-header-autohide": "Ocultar cabecera automáticamente",
         "toggle-workspace-autohide": "Ocultar barra de espacios automáticamente",
+        "toggle-toolbar": "Mostrar barra de herramientas",
         "add-widget": "Añadir widget",
         "toggle-edit": "Alternar editor de prompts",
         "toggle-widget-lock": "Bloquear / desbloquear widget",
@@ -176,6 +83,7 @@
         "toggle-copilot": "Copilot",
         "toggle-account": "Cuenta",
         "toggle-community": "Comunidad",
+        "toggle-themes": "Temas",
         "toggle-settings": "Ajustes",
         "copilot-new-chat": "Nuevo chat de Copilot",
         "copilot-toggle-controls": "Mostrar/ocultar ajustes del chat",

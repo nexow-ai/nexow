@@ -1,4 +1,6 @@
-// Show a persistent toast after an account-switch reload while theme + profile load.
+// Show a persistent toast after an account-switch RELOAD while theme + profile load.
+// Only the reload-based flows (privacy-mode targets, in-place-swap fallbacks) pass
+// through here — cloud-mode switches swap in place and show the toast themselves.
 // The notice key is written before reload (see useAccounts); dismissed by the auth
 // plugin once the switched-in account is ready.
 import type { Composer } from 'vue-i18n'

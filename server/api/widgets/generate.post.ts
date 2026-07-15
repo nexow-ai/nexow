@@ -190,6 +190,7 @@ export default defineEventHandler(async (event) => {
             controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? ''), done: true }))),
           onSearchStart: ({ query }) => controller.enqueue(encoder.encode(encodeActivity({ t: 'search', query }))),
           onSearchResult: ({ results, error }) => controller.enqueue(encoder.encode(encodeActivity({ t: 'search', done: true, results, error }))),
+          onWidgetCodeDelta: (code) => controller.enqueue(encoder.encode(encodeActivity({ t: 'widget-delta', code }))),
           onUsage: (u) => { usage = addUsage(usage, u) }
         })
         // Settle the real usage BEFORE closing the stream so the Worker stays alive

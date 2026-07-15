@@ -38,6 +38,7 @@ function resetAllPanels() {
   useCopilotPanel().copilotOpen.value = false
   useAccount().accountOpen.value = false
   useCommunity().communityOpen.value = false
+  useThemesPanel().themesOpen.value = false
   useSettings().settingsOpen.value = false
   useState<string[]>('nexow-panels-open-order').value = []
 }
@@ -179,6 +180,13 @@ describe('usePanelBehavior panel overflow', () => {
     await nextTick()
 
     expect(p.botsOpen.value).toBe(false)
+    expect(p.openPanelsWidth.value).toBe(320)
+  })
+
+  it('counts the themes panel in openPanelsWidth', async () => {
+    const p = await mountPanels(1200)
+    useThemesPanel().themesOpen.value = true
+    await nextTick()
     expect(p.openPanelsWidth.value).toBe(320)
   })
 })

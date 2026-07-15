@@ -57,6 +57,7 @@ const { kbdsFor } = useShortcutConfig()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { autoHide, toggleAutoHide } = useHeaderChrome()
 const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { trayVisible, toggleTray } = useToolbar()
 const { show: showReportBugModal } = useReportBugModal()
 
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
@@ -575,6 +576,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       checked: railAutoHide.value,
       kbds: kbdsFor('toggle-workspace-autohide'),
       onSelect: () => toggleRailAutoHide()
+    },
+    {
+      label: t('header.showToolbar'),
+      icon: 'i-lucide-sliders-horizontal',
+      type: 'checkbox' as const,
+      checked: trayVisible.value,
+      kbds: kbdsFor('toggle-toolbar'),
+      onSelect: () => toggleTray()
     }
   ],
   [

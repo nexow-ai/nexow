@@ -100,18 +100,22 @@ html.dark .shiki span,
 /* Glass surface for modals — translucent, blurred panel. Requires `bg-transparent`
    on the same element so Nuxt UI's merged `bg-default` slot doesn't paint an opaque
    surface over this (tv `extend` concatenates slots instead of replacing them). */
+/* The Modal theme domain overrides via --nexow-modal-* (emitted only when set);
+   a themed background replaces the glass gradient with the chosen surface. */
 .modal-glass {
   border-radius: 1rem;
-  background:
+  background: var(
+    --nexow-modal-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.16) 0%,
       rgb(255 255 255 / 0.04) 42%,
       rgb(255 255 255 / 0.02) 100%
-    );
+    )
+  );
   backdrop-filter: blur(48px) saturate(200%);
   -webkit-backdrop-filter: blur(48px) saturate(200%);
-  border: 1px solid rgb(255 255 255 / 0.14);
+  border: 1px solid var(--nexow-modal-border, rgb(255 255 255 / 0.14));
   box-shadow:
     0 28px 90px -28px rgb(0 0 0 / 0.45),
     inset 0 1px 0 rgb(255 255 255 / 0.22),
@@ -119,26 +123,28 @@ html.dark .shiki span,
 }
 
 .dark .modal-glass {
-  background:
+  background: var(
+    --nexow-modal-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.11) 0%,
       rgb(255 255 255 / 0.03) 42%,
       rgb(255 255 255 / 0.015) 100%
-    );
-  border-color: rgb(255 255 255 / 0.1);
+    )
+  );
+  border-color: var(--nexow-modal-border, rgb(255 255 255 / 0.1));
 }
 
 /* Small screens — less transparency so modal content stays readable over busy UIs. */
 @media (max-width: 639px) {
   .modal-glass {
-    background: color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+    background: var(--nexow-modal-bg, color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent));
     backdrop-filter: blur(24px) saturate(150%);
     -webkit-backdrop-filter: blur(24px) saturate(150%);
   }
 
   .dark .modal-glass {
-    background: color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+    background: var(--nexow-modal-bg, color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent));
   }
 }
 
@@ -147,16 +153,18 @@ html.dark .shiki span,
    merged `bg-default` doesn't paint an opaque layer on top. */
 .toast-glass {
   border-radius: 0.75rem;
-  background:
+  background: var(
+    --nexow-toast-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.16) 0%,
       rgb(255 255 255 / 0.04) 42%,
       rgb(255 255 255 / 0.02) 100%
-    );
+    )
+  );
   backdrop-filter: blur(48px) saturate(200%);
   -webkit-backdrop-filter: blur(48px) saturate(200%);
-  border: 1px solid rgb(255 255 255 / 0.14);
+  border: 1px solid var(--nexow-toast-border, rgb(255 255 255 / 0.14));
   box-shadow:
     0 16px 48px -20px rgb(0 0 0 / 0.4),
     inset 0 1px 0 rgb(255 255 255 / 0.22),
@@ -164,21 +172,25 @@ html.dark .shiki span,
 }
 
 .dark .toast-glass {
-  background:
+  background: var(
+    --nexow-toast-bg,
     linear-gradient(
       145deg,
       rgb(255 255 255 / 0.11) 0%,
       rgb(255 255 255 / 0.03) 42%,
       rgb(255 255 255 / 0.015) 100%
-    );
-  border-color: rgb(255 255 255 / 0.1);
+    )
+  );
+  border-color: var(--nexow-toast-border, rgb(255 255 255 / 0.1));
 }
 
-/* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens. */
+/* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens.
+   The Canvas theme domain overrides both stops via --nexow-canvas-* (emitted by
+   the appearance apply layer only when set). */
 .canvas-grid {
-  background-color: var(--ui-bg);
+  background-color: var(--nexow-canvas-bg, var(--ui-bg));
   background-image: radial-gradient(
-    color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent) 1px,
+    var(--nexow-canvas-grid, color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent)) 1px,
     transparent 1px
   );
   background-size: 22px 22px;
@@ -211,10 +223,26 @@ html.dark .shiki span,
  * side facing the canvas is left open, filled with the canvas colour so the tab
  * reads as part of the screen it selects. That only works if the tab reaches the
  * bar's edge, which is why the rail's list has no right padding and the header's
- * tab row stretches full-height. */
+ * tab row uses a shared `--nexow-chrome-inset` top gap (mirroring the rail's left
+ * inset) while tabs still land on the accent rule at the bottom. */
 
 .chrome-header {
   border-bottom-width: 0;
+}
+
+/* Panel title bar — same height as the main header so the accent rule lands on its
+   bottom edge and content centres on the y-axis (h-8 was 2rem, one step too tall). */
+.chrome-panel-header {
+  display: flex;
+  height: var(--nexow-chrome-bar-size);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  margin-bottom: var(--nexow-chrome-inset);
+  border-bottom-width: 1px;
+  border-bottom-color: var(--ui-border);
 }
 
 /* Push mode: the accent rule is the panel title bar's bottom edge. */
@@ -225,11 +253,18 @@ html.dark .shiki span,
 /* Tab / segmented-control row below the panel title bar — matches header height. */
 .chrome-panel-subheader {
   display: flex;
-  height: 1.75rem;
+  height: var(--nexow-chrome-bar-size);
   flex-shrink: 0;
   align-items: center;
+  padding-inline: 0.75rem;
   border-bottom-width: 1px;
   border-bottom-color: var(--ui-border);
+}
+
+/* Tab rows sit on the rule like header screen tabs sit on the accent. */
+.chrome-panel-subheader:has(.chrome-tab-sub-shell) {
+  align-items: flex-end;
+  overflow: visible;
 }
 
 .chrome-rail {
@@ -241,6 +276,8 @@ html.dark .shiki span,
 :root {
   /* Header height and workspace rail width — kept equal so the chrome corner reads square. */
   --nexow-chrome-bar-size: 1.75rem;
+  /* Shared inset: rail list left padding = header tab row top gap (items-end). */
+  --nexow-chrome-inset: 1px;
   --nexow-chrome-radius: calc(var(--ui-radius) * 2);
 }
 
@@ -315,7 +352,7 @@ html.dark .shiki span,
 .chrome-tab-screen {
   position: relative;
   display: flex;
-  height: 1.5rem;
+  height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
   align-items: center;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
   transition:
@@ -364,32 +401,65 @@ html.dark .shiki span,
 
 /* Panel sub-header tabs (UiSegmentedControl variant="tabs").
  *
- * The same idea as the chrome's tabs, in plain borders: the selected one stands on
- * the sub-header's rule, rounds its top corners and paints its own bottom border in
- * the body colour, which erases the rule underneath it — so it reads as attached to
- * the body below rather than as a chip sitting on a line. No accent, no comet, just
- * the shape.
- *
- * The geometry is what makes this work without touching any container. The
- * sub-header is 1.75rem tall including its 1px rule, so its content box is 1px
- * shorter. A tab that is 1.75rem tall with a -1px bottom margin therefore has a
- * *margin* box exactly the height of that content box — so every `items-center`
- * parent between here and the sub-header centres it to y=0 — while its *border* box
- * runs 1px past, landing its bottom border precisely on the rule.
- *
- * These rules are unlayered, so they beat the button's own Tailwind rounding/fill
- * (layered utilities always lose to unlayered CSS), including on hover. */
+ * Same shape as a header panel toggle: fill with rounded top corners only; the
+ * stroke fillets outward at the bottom where the sides meet the sub-header rule
+ * (the accent dodge on panel toggles). The shell carries the stroke; the button
+ * inside is fill only. */
+.chrome-tab-sub-shell {
+  position: relative;
+  display: flex;
+  overflow: visible;
+  height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
+  margin-bottom: calc(-1 * var(--nexow-chrome-inset));
+  min-width: 0;
+}
+
+.chrome-tab-sub-stroke {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--ui-border);
+  border-bottom: none;
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+  clip-path: inset(0 0 var(--nexow-chrome-radius) 0);
+}
+
+.chrome-tab-sub-shell--active::before,
+.chrome-tab-sub-shell--active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--nexow-chrome-radius);
+  height: var(--nexow-chrome-radius);
+  pointer-events: none;
+  background: transparent;
+}
+
+.chrome-tab-sub-shell--active::before {
+  left: 0;
+  transform: translateX(-100%);
+  border-bottom: 1px solid var(--ui-border);
+  border-right: 1px solid var(--ui-border);
+  border-bottom-right-radius: var(--nexow-chrome-radius);
+}
+
+.chrome-tab-sub-shell--active::after {
+  right: 0;
+  transform: translateX(100%);
+  border-bottom: 1px solid var(--ui-border);
+  border-left: 1px solid var(--ui-border);
+  border-bottom-left-radius: var(--nexow-chrome-radius);
+}
+
 .chrome-tab-sub {
-  height: 1.75rem;
-  margin-bottom: -1px;
-  border: 1px solid transparent;
+  width: 100%;
+  height: 100%;
+  border: none;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
 }
 
 .chrome-tab-sub--active {
   background: var(--ui-bg);
-  border-color: var(--ui-border);
-  border-bottom-color: var(--ui-bg);
   color: var(--ui-text-highlighted);
 }
 
@@ -414,4 +484,169 @@ html.dark .shiki span,
 .chrome-tab-rail--active {
   background: var(--ui-bg);
   color: var(--ui-text-highlighted);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * DM (Account → Messages) — a signature "secure terminal" surface.
+ *
+ * Shared primitives so the tab shell, inbox, relation lists and chat all read
+ * as one instrument. The CRT layer (scanlines / phosphor glow / vignette /
+ * type-in) only paints when `.dm-crt` is on the surface root, mirroring the
+ * Copilot skin; the calm base look stands on its own with `.dm-crt` off.
+ * Everything is theme-aware via color-mix over the Nuxt UI tokens.
+ * ───────────────────────────────────────────────────────────────────────── */
+.dm-surface {
+  --dm-accent: var(--ui-primary);
+  position: relative;
+}
+
+/* Scanline + vignette overlay — attach to a positioned scroll container. */
+.dm-scanlines::before,
+.dm-scanlines::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+/* Vignette glow from the top edge. */
+.dm-crt .dm-scanlines::before {
+  opacity: 1;
+  background-image: radial-gradient(
+    130% 90% at 50% 0%,
+    color-mix(in oklch, var(--dm-accent) 7%, transparent),
+    transparent 62%
+  );
+  z-index: 0;
+}
+/* The horizontal scanlines. */
+.dm-crt .dm-scanlines::after {
+  opacity: 0.4;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--ui-text) 6%, transparent) 0px,
+    color-mix(in oklch, var(--ui-text) 6%, transparent) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: overlay;
+  z-index: 1;
+}
+
+/* Phosphor glow on accent glyphs; only lit in CRT mode. */
+.dm-crt .dm-glow {
+  filter: drop-shadow(0 0 5px color-mix(in oklch, var(--dm-accent) 60%, transparent));
+}
+
+/* Message bubbles. Mine = accent slab; theirs = elevated glass. Both gain a
+   soft outer glow in CRT mode. */
+.dm-bubble {
+  position: relative;
+  max-width: 80%;
+  border-radius: 1.05rem;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.dm-bubble-me {
+  background: var(--dm-accent);
+  color: var(--ui-bg);
+  border-bottom-right-radius: 0.3rem;
+}
+.dm-bubble-them {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 92%, transparent);
+  color: var(--ui-text-highlighted);
+  border: 1px solid var(--ui-border);
+  border-bottom-left-radius: 0.3rem;
+}
+.dm-crt .dm-bubble-me {
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--dm-accent) 45%, transparent),
+    0 6px 22px -10px color-mix(in oklch, var(--dm-accent) 75%, transparent);
+}
+.dm-crt .dm-bubble-them {
+  border-color: color-mix(in oklch, var(--dm-accent) 22%, var(--ui-border));
+  box-shadow: 0 0 14px -8px color-mix(in oklch, var(--dm-accent) 55%, transparent);
+}
+
+/* Bubble entrance — a small rise + fade as each line lands. */
+.dm-bubble-in {
+  animation: dm-bubble-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes dm-bubble-in {
+  from { transform: translateY(6px) scale(0.98); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* Online pulse ring on avatars. */
+.dm-online-dot {
+  background: var(--ui-success);
+}
+.dm-crt .dm-online-dot {
+  box-shadow: 0 0 6px color-mix(in oklch, var(--ui-success) 80%, transparent);
+}
+.dm-online-ring::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklch, var(--ui-success) 60%, transparent);
+  animation: dm-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes dm-ping {
+  0% { transform: scale(1); opacity: 0.7; }
+  75%, 100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* Typing "…" dots. */
+.dm-typing-dot {
+  display: inline-block;
+  width: 0.32rem;
+  height: 0.32rem;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: dm-typing 1.2s ease-in-out infinite;
+}
+.dm-typing-dot:nth-child(2) { animation-delay: 0.18s; }
+.dm-typing-dot:nth-child(3) { animation-delay: 0.36s; }
+@keyframes dm-typing {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+
+/* Blinking terminal caret + one-time boot line. */
+.dm-caret {
+  display: inline-block;
+  width: 0.5ch;
+  color: var(--dm-accent);
+  animation: dm-blink 1s step-end infinite;
+}
+@keyframes dm-blink { 50% { opacity: 0; } }
+.dm-boot { animation: dm-type 0.5s steps(28) 1; }
+@keyframes dm-type {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+/* Date separator chip + mono micro-labels. */
+.dm-divider {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ui-text-dimmed);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-bubble-in,
+  .dm-online-ring::after,
+  .dm-typing-dot,
+  .dm-caret,
+  .dm-boot {
+    animation: none;
+  }
+  .dm-caret { opacity: 1; }
 }

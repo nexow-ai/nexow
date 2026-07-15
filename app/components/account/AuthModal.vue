@@ -17,7 +17,7 @@ import { isOAuthProviderId, OAUTH_PROVIDER_SHORTCUTS, type OAuthProviderId } fro
 import type { AuthStep } from '~/composables/account/useAuthModal'
 
 const { t } = useI18n()
-const { open, step, presetEmail, closeAuth } = useAuthModal()
+const { open, step, presetEmail, wallMode, closeAuth } = useAuthModal()
 const auth = useAuth()
 const { lastUsed: lastUsedAuth, markUsed: markLastAuth } = useLastOAuthProvider()
 
@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
     v-model:open="open"
     :title="title"
     :description="description"
-    :dismissible="step !== 'claim-username'"
+    :dismissible="!wallMode && step !== 'claim-username'"
     :ui="{
       content: 'ring-0 shadow-none bg-transparent divide-y-0 overflow-visible w-[calc(100vw-2rem)] max-w-md'
     }"
@@ -331,10 +331,10 @@ onBeforeUnmount(() => {
 
         <!-- Close (hidden on the non-dismissible pick-a-handle gate). -->
         <button
-          v-if="step !== 'claim-username'"
+          v-if="!wallMode && step !== 'claim-username'"
           type="button"
           class="close"
-          :aria-label="$t('account.welcome.close')"
+          :aria-label="$t('common.close')"
           @click="closeAuth"
         >
           <UIcon name="i-lucide-x" class="size-4" />

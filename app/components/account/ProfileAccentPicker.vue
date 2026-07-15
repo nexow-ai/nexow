@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ColorPopover from '~/components/settings/appearance/ColorPopover.vue'
+import ColorPopover from '~/components/themes/ColorPopover.vue'
 import { PALETTES, PALETTE_HEX } from '~/composables/settings/useAppearance'
 
 const model = defineModel<string | null>({ required: true })

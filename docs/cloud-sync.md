@@ -1,418 +1,229 @@
-# Cloud sync
+# Cloud storage & sync
 
-How a device's local state gets to the cloud and back, and why the boring cases stay
-silent.
+How user data is stored, replicated, and moved between the cloud and the device —
+and what changed in the cloud-default rewrite (2026-07).
 
-Nexow is local-first: everything works signed out, in IndexedDB and `localStorage`.
-Signing in adds an optional cloud copy. This doc covers what happens at that seam.
-
----
-
-## The model
-
-Sync moves **whole snapshots**, not diffs. A snapshot *is* a `BackupBundle` — the same
-object the manual Export/Import produces (`app/backup/index.ts`), so there's one
-serializer, not two.
-
-Each snapshot lands in two places:
-
-| Where | What |
-|---|---|
-| Storage bucket `sync`, at `<uid>/<revision>.json` | the bundle blob (widget code included) |
-| Table `user_sync` (one row per user) | `revision`, `checksum`, `storage_path`, `device_id` |
-
-`revision` is a monotonic counter used as a **compare-and-swap token**: a push declares
-the revision it believes is current, and the server rejects it if someone else got there
-first. That rejection is the *only* way a genuine conflict is discovered — there is no
-polling for divergence.
-
-Import is **replace** semantics, so any pull reloads the page afterwards (same contract
-as the manual restore).
-
-### The baseline
-
-The piece that makes this more than last-write-wins. After every successful sync, the
-device stores a compact **fingerprint** of the snapshot both sides just agreed on
-(`app/sync/baseline.ts`): per-domain and per-item content hashes, no data.
-
-That fingerprint is the **common ancestor**. With it, a divergence can be classified:
-
-- local moved, cloud didn't → **fast-forward push**
-- cloud moved, local didn't → **fast-forward pull**
-- *both* moved → a **real conflict**, and only this asks the user
-
-Without a baseline you can't tell those apart, and everything looks like a conflict.
-That is why the baseline deliberately **survives sign-out** (`nexow-sync-base`,
-account-scoped): re-signing into the same account fast-forwards silently. A *different*
-account's baseline is ignored, so a cross-account sign-in is treated as an unlinked
-first link and can never silently clobber.
+Nexow is **cloud-default**: the dashboard requires a signed-in account, all durable
+data lives in Supabase as per-entity rows, and every device and tab of the account
+converges in realtime. The old local-first mode survives as an opt-in **privacy
+mode** per account. The previous snapshot-sync machinery (whole-bundle uploads, CAS
+revisions, baseline fingerprints, 3-way merges, the establish modal and merge sheet)
+is retired — cloud mode replicates per entity live, and privacy mode has no cloud
+copy at all, so there is nothing left to reconcile.
 
 ---
 
-## What counts as an edit
+## The two modes
 
-**The single most important invariant in this system.**
-
-A bundle carries more than the user's work. It also carries widget `logs`, persisted
-`ctx.state`, token `usage`, rendered `thumbnails`, and ephemeral device chrome
-(dismissed splashes, selection state, panel toggles). **All of it churns on its own** — a
-widget polling a price feed writes logs, persists state, burns tokens and re-renders its
-preview while the user does nothing at all.
-
-So two hashes exist, and **they must draw the same line**:
-
-- `bundleChecksum` (`app/sync/index.ts`) — the device's sync **identity**. Drives the
-  dirty flag, the `adopt` fast-path, and the baseline compare.
-- `domainHashes` (`app/sync/domains.ts`) — the **change-detection** layer behind the Save
-  popover and the merge sheet.
-
-Both exclude telemetry and ephemeral chrome. Both defer to `classifyLocalKey()` for the
-`local` map, so there's one definition of "durable" rather than two that can drift.
-
-> **This is not a micro-optimization.** When the two disagreed (the checksum tracked
-> telemetry, the domain hashes didn't), an idle device hashed differently on every boot.
-> It was therefore permanently "unsaved": it re-uploaded the entire bundle every 20
-> seconds forever, it never hit the `adopt` fast-path against a peer, and — because it
-> looked locally-edited — a *clean* device whose cloud had moved routed to `prompt`
-> instead of `pull`. That was the merge sheet appearing on **every login**, plus a
-> self-sustaining revision storm between tabs. Regression test:
-> `test/sync/checksumStability.test.ts`.
-
-Telemetry still **rides** the bundle to other devices. It just doesn't count as an edit.
-
-Neither does **the order of the id-keyed collections** (widgets, library, groups, links,
-connections, secrets). Those are sets; their array order is an artifact of where the array
-came from. IndexedDB returns them in primary-key order, a merge returns them in union order
-(ours, then theirs) — the same content, two orders. Both hashes therefore run them through
-`canonicalList()` before hashing. Without it a device came out of every sign-in merge with a
-checksum that didn't match its own storage: it read as dirty and pushed a redundant snapshot
-on the next reconcile, having changed nothing. Order *inside* a record — a widget's
-`versions` list — is real content and is left alone.
-
----
-
-## The decision core
-
-All branch policy lives in one pure function — `decideReconcile()` in
-`app/sync/reconcile.ts`. No I/O, no globals; every input is a primitive or the plain
-metadata row, so it unit-tests in a node env (`test/utils/reconcile.test.ts`).
-
-```
-                cloud empty / never synced?
-                   ├─ yes → local has anything?  ─ yes → establish
-                   │                             └ no  → idle
-                   └─ no
-                        checksums identical?     ─ yes → adopt
-                        local empty?             ─ yes → cloud ahead? → pull : idle
-                        no baseline?             ─ yes → prompt        (first link)
-                        local moved && cloud moved → prompt            (real conflict)
-                        cloud moved              → pull                (fast-forward)
-                        local moved              → push                (fast-forward)
-                        neither                  → adopt
-```
-
-`useSync` (`app/composables/account/useSync.ts`) is the orchestrator: it performs the I/O
-for whichever action comes back. **Do not add a second decision core beside this one.**
-A parallel `machine.ts` was once written, tested in isolation, never imported by
-anything, and drifted into returning `prompt` where the live code returned `adopt` — it
-reintroduced the exact bug it was meant to fix. Change `decideReconcile` in place.
-
----
-
-## The three scenarios
-
-### 1. Signed-out work, empty cloud → *establish*
-
-You built something before signing in, and the account has no snapshot yet.
-
-Seeding the cloud from this device makes it the source of truth every *other* device will
-pull, so if the device holds real **work** (widgets / library / groups / connections) we
-**ask first** — `SyncEstablishModal.vue`. Settings-only state (theme, language, layout)
-seeds silently: nothing meaningful is at stake and a modal for "your theme" is friction.
-
-Declining is remembered **durably, per account** (`nexow-sync-establish-declined`), so we
-never nag again. Pressing Save in the header later counts as consent and clears it.
-
-### 2. Existing cloud + local changes → *merge, silently*
-
-**Signing in never asks you about your own data.** Fast-forwards are silent, and so is a
-divergence: `autoConverge` merges and moves on, then says "Synced" in a 2-second toast. No
-modal stands between the user and their workspace.
-
-That is only defensible because the merge genuinely **adds** rather than picking a winner:
-
-| Layer | How it resolves |
-|---|---|
-| widgets / library / groups | per **item**, by id |
-| settings + layout map | per **key** |
-| the workspace tree | unioned by id: workspace → screen → widget |
-| logs / usage / thumbnails | unioned (telemetry, append-only) |
-
-Only the *same item*, edited on *both* sides since the last sync, needs a tiebreak — and it
-goes to **this device**, the one the user is looking at. Nothing is destroyed either way: the
-cloud's version stays in its snapshot, and the pre-merge local state goes to the recovery
-history.
-
-> This is why the domain-level "pick a side" was not safe to run unattended. Taking the layout
-> blob whole from one side — all a domain-level choice *can* do — silently deletes every screen
-> and workspace the other side had. Two devices that each made a screen would lose one of them,
-> permanently, and no conflict would ever be reported. `mergeWorkspacesBlob` unions the tree
-> instead, so a merge can only ever add.
-
-`autoConverge` still takes the cheapest correct path:
-
-- merged == local == cloud → adopt the revision (no upload)
-- merged == local → push (no import)
-- merged == cloud → pull
-- otherwise → commit the merge, then **rehydrate in place** (no page reload)
-
-Deletions survive by construction: with a common ancestor, "present in base, gone on one side"
-reads as a change on that side rather than an absence to be re-filled from the other.
-
-**The merge sheet still exists — as an escape hatch, not a gate.** It opens only when the user
-asks for it (the header's "Review changes") or from the action button on a failed-sync toast.
-A routine sync should never surface it.
-
-### When a sync genuinely fails
-
-Two toasts, deliberately different:
-
-- **Success** — "Synced", 2s. Routine and correct; say so and get out of the way.
-- **Failure** — "Could not sync with the cloud", 12s, carrying the real error text and a
-  **"See what happened"** button that opens the merge sheet so the divergence can be settled by
-  hand, git-style. If the automatic merge is doing its job, nobody should ever see this.
-
-### 3. Empty local, populated cloud → *pull*
-
-A fresh device, a cleared browser, a second machine. Download, import, reload.
-
----
-
-## Guards
-
-Each of these exists because it broke in production once.
-
-**Anti-loop (pull → reload).** A pull imports and reloads; the auth plugin re-runs
-reconcile on every boot. If `pull` keeps getting re-selected for the same revision, the
-app reloads forever (the "splash → 92% → reload" loop). Before reloading we stamp the
-revision into `sessionStorage`; the post-reload reconcile sees it and **converges**
-(records the baseline, no reload) instead of pulling again. A genuinely newer revision
-has a different stamp, so catch-up pulls are unaffected. — `app/sync/guards.ts`
-
-**Anti-wipe (empty cloud over real data).** A device that is transiently empty (fresh
-reload, cleared storage, a second profile) must never push its emptiness up. Layered:
-`maybeAutoPush` refuses a content-less auto-push; the server refuses any `p_has_content =
-false` push over a populated snapshot; and a pull refuses an **empty remote** over
-populated local, opening the merge instead. A cleared-out device gets a conflict and pulls
-its data *back*.
-
-**Reversibility.** Every destructive import (pull, merge, revert) first stashes this
-device's full state — secrets included, sealed under the device key, never uploaded — as a
-**recovery snapshot** (`app/backup/recovery.ts`). That's what makes "take everything from
-the cloud" safe to force: it's one click to undo.
-
-**Anti-nag.** Dismissing the merge sheet snoozes re-prompts for the tab session.
-Declining to establish is remembered durably. Neither survives an explicit user action —
-clicking "Sync now" or "Review changes" clears the snooze, because the user just asked.
-
-**Stale tokens.** `useSupabaseUser()` stays populated after the access token expires, so a
-naive gate builds a valid `<uid>/…` path and fires it *unauthenticated* — Storage RLS then
-returns a 403 on upload and "Object not found" on download (RLS hides the object rather
-than admitting it exists). In practice this hit the 20s auto-push in a backgrounded tab
-whose refresh timer was throttled, spamming an error toast every tick. Every network call
-therefore gates on `liveUid()` (`app/sync/session.ts`), which refreshes the token first and
-returns `null` — *skip quietly* — when there's no recoverable session. Never on `uid()`.
-
----
-
-## Multi-account switching
-
-Nexow holds **one** live Supabase session and **one** local workspace, so switching accounts
-is a coordinated swap (`app/composables/account/useAccounts.ts`) — no page reload:
-
-1. bank the outgoing account: workspace bundle + its `nexow-sync-*` baseline + its live tokens
-2. **activate the target's session**
-3. swap the workspace in, and rehydrate every in-memory singleton (`rehydrateWorkspace.ts`)
-4. run exactly one reconcile
-
-Four things make this smooth rather than a minefield, each of which was a real bug:
-
-**Authenticate before swapping.** Step 2 comes before step 3 on purpose. If the session is
-activated *after* the workspace swap, a rejected sign-in strands the **target's** widgets
-under the **outgoing** account's login — and the next reconcile, finding no baseline for that
-pairing, cheerfully offers to merge one account's widgets into the other's cloud. Authenticate
-first; on failure nothing local has been touched.
-
-**Never seal a stale refresh token.** Supabase refresh tokens are single-use with reuse
-detection: replaying a consumed one revokes the entire session family, which is a forced
-re-login. So the sealed copy on disk must never lag the live session. It's re-sealed from the
-session that `SIGNED_IN` / `TOKEN_REFRESHED` **carried**, not by re-reading
-`useSupabaseUser()` — on boot Supabase refreshes the restored session *before* that ref
-populates, so a re-seal keyed off the ref reads `null`, bails, and leaves a stale token
-sealed. That was "it asks me to sign in again every time I switch".
-
-**Rehydrate the sync bookkeeping.** The swap rewrites the `nexow-sync-*` keys, but useSync's
-module-level mirrors (`accountId` / `localRevision` / `lastChecksum`) still hold the outgoing
-account's. Left stale, `baselineFor(incoming)` sees `accountId !== incoming`, discards the
-baseline as cross-account, and a perfectly in-sync account classifies as an unlinked first
-link → the merge sheet, on **every** switch. `rehydrateWorkspace()` calls
-`rehydrateBookkeeping()` + `resetRuntimeState()` to close that.
-
-**Re-bind the realtime channels.** A switch moves the user from A straight to B — it never
-passes through `null`. Channels filtered on `user_id=eq.<A>` therefore survive a naive
-`if (channel) return` guard, and the account you switched *into* silently receives no live
-updates at all. Both bridges (`useSyncRealtime`, `useBotSignals`) track the id their channel
-is bound to and re-subscribe when it changes.
-
-Reconcile and auto-push are suppressed for the whole swap via `isAccountSwitchInProgress()`,
-which is why step 4 is explicit — otherwise the incoming account wouldn't pull until the next
-boot or tab focus.
-
-### Nothing is destroyed by a swap
-
-Every flow that replaces the workspace banks what it is about to overwrite:
-
-| Flow | Where the outgoing work goes |
-|---|---|
-| switch, signed in | full snapshot under the outgoing user id (`putSnapshot`) — bundle + `nexow-sync-*` baseline + tokens |
-| switch, **signed out** | the **recovery history** (`bankSignedOutWork`) |
-| add account, from signed in | `beginAddAccount` snapshots the current account first |
-| add account, **from signed out** | the recovery history, taken in `finishAdd` before the reload |
-| pull / merge / revert | the recovery history (`applyPull`, `commitMerge`) |
-| restore a backup file | the recovery history (`SettingsBackup.vue`) |
-
-Signed-out work is the case that used to fall through. The switcher is reachable while signed
-out — it shows whenever the device has stored accounts — but anonymous work belongs to no
-account, so there was nothing to file it under and it was simply overwritten, with no undo.
-
-Two related sharp edges, both fixed:
-
-- **"Remove from this device"** used to resurrect what it removed: `removeAccount` deletes the
-  account, then switches to another — and the switch banks the *outgoing* account on its way
-  out, which is the one just deleted. It is deleted again after the switch completes.
-- **Sibling tabs.** The Supabase session is shared across tabs, so after a switch every *other*
-  tab is authenticated as the NEW account while still displaying the OLD one's widgets from
-  memory. The next edit there would write one account's work into the other's stores and push
-  it to the wrong cloud. The switching tab now announces the swap on a `BroadcastChannel` and
-  siblings reload. A BroadcastChannel never delivers to its sender, which is what we want —
-  the switching tab rehydrated in place and must not reload itself mid-swap.
-
----
-
-## Snapshots & backups
-
-Three separate stores, deliberately in three separate IndexedDB databases so that one's
-clean-replace can never erase another:
-
-| Store | DB | Holds |
+| | **Cloud mode (default)** | **Privacy mode (opt-in)** |
 |---|---|---|
-| workspace | `nexow-widgets`, `nexow-connectors`, settings + `localStorage` | the live device state |
-| account snapshots | `nexow-accounts` | one banked workspace **per stored account**, for silent switching |
-| recovery history | `nexow-recovery` | the last 10 **pre-import** snapshots, for undo |
+| Durable home | Supabase `user_docs` + `user_secrets` | IndexedDB + localStorage on the device |
+| IndexedDB | **not used** | the original local-first stack, unchanged |
+| Multi-device | realtime, all devices + tabs | none — the device is the only copy |
+| Connector keys / BYOK key | server-encrypted vault rows | deviceVault-sealed IndexedDB |
+| Logout | wipes the device (cloud keeps everything) | banks the workspace per-account first |
+| Cloud bots | run normally | paused: specs stashed locally, cloud rows deleted |
 
-### The recovery history
+The mode is per-account (`profiles.storage_mode`), so any device learns it right
+after sign-in, before any store hydrates. Switching modes is a data MOVE, not a
+copy — see "Privacy mode" below.
 
-Anything that replaces this device's data stashes it here first, tagged with *why*
-(`pull` / `merge` / `revert` / `switch` / `import`) and a summary of what it holds, so
-**Account → Security** can list them and let the user pick.
+## The auth wall
 
-It is a **bounded history, not one slot**. It used to keep only the newest snapshot under a
-fixed key, which meant the copy protecting one action was silently destroyed by the next:
-stash your signed-out work during an account switch, let a routine cloud pull happen, and the
-undo for that work was gone. Restoring one snapshot consumes only that one, and takes a fresh
-snapshot of what it replaces — so restoring the *wrong* one is itself undoable.
+`/` requires a session (`pages/index.vue` gates on `useAppBoot()`; the wall is
+`AccountAuthWall.vue`, a non-dismissible full-screen instance of the ordinary auth
+modal). Public profile pages (`/[username]`) and `/docs/**` stay public. Sessions
+persist in cookies as before — the wall means "no anonymous use", not "re-type your
+password every visit".
 
-Credentials are sealed under the non-extractable device key before they land here, so a copy
-of the browser profile yields ciphertext, not keys. `wipeLocalData()` ("remove my data from
-this device") clears this DB too — otherwise the action that exists to leave a shared computer
-clean would leave full workspace bundles behind.
+Boot sequence (cloud mode): splash → session restore (supabase pre-plugin) →
+`supabase-auth.client.ts` resolves the profile + storage mode → legacy migration if
+needed → `hydrateFromCloud()` (all rows → memory + mirrors) → realtime feed up →
+workspace mounts → splash fades. The splash deliberately outlasts hydration — fading
+into an empty stage reads as a broken app. `'wall'`, `'ready'` and `'error'` are the
+three states with a real surface to fade into.
 
-### A failed safety copy aborts the destructive action
+## The data model
 
-`saveRecoverySnapshot` returns `null` when it can't write (quota, a dead DB). **Callers treat
-that as fatal and abandon the operation.** This used to be documented as "best-effort: a failed
-save must never block the sync it's protecting", which had it exactly backwards — it meant a
-device with a full quota sailed straight past the failed safety copy and destroyed the data
-anyway. A pull that didn't happen is an annoyance; an irreversible one is not.
+One generic table, `public.user_docs` (migration 0039):
 
-### importBundle is not atomic — so it validates first, and admits when it tears
+```
+(user_id, collection, doc_id) PK   data jsonb   deleted bool   origin text   updated_at
+```
 
-`importBundle` clean-replaces three IndexedDB databases *and* localStorage. No transaction
-spans them, and there is no honest way to make it atomic. So safety comes from both ends:
+Every durable client entity is one row. Collections: `workspaces` (the tree meta,
+single doc), `screen` (one per dashboard — widgets geometry + groups, so group
+operations stay atomic and two monitors editing different screens never clobber each
+other), `widget` (full record: versions + chat), `library`, `group`, `link`, `state`
+(ctx.setState), `thumbnail`, `usage`, `settings` (one doc per durable localStorage
+key), `agent`, `copilot` (attachments stripped), `connection` (metadata only, no
+credentials), `bots-stash` (privacy-mode parking). Widget **logs** are deliberately
+not replicated — they are device telemetry (the old checksum-vs-telemetry lesson).
 
-- **Reject before the first write.** `assertImportable()` structurally validates the whole
-  bundle up front. `parseBundle` used to *cast* the widget dump rather than check it, so a
-  corrupt file reached `importWidgetDb` with any shape at all and blew up partway through —
-  widgets replaced, layout still pointing at the old ones, no rollback.
-- **Make a tear detectable.** A marker is stamped before the first write and cleared after the
-  last. If the import dies anyway (quota, tab close, crash), the next boot sees the marker,
-  warns the user, and points them at the recovery history — rather than silently serving
-  half-replaced state.
+Key properties:
 
-One thing deliberately **not** added: an anti-wipe guard on `putSnapshot` (refusing to
-overwrite a populated account snapshot with an empty one). It sounds protective, but a user who
-genuinely deleted everything and switched away would find the stale snapshot restored on the
-way back, and the next reconcile would push those resurrected widgets to the cloud as a local
-edit. Resurrecting deleted data is a worse failure than the transient-empty export it would
-guard against — and `exportBundle` throws rather than returning empty when a store is
-unhealthy, so that case doesn't arise.
+- **`updated_at` is server-clock** (trigger) — the LWW authority and the catch-up
+  watermark. Client clocks cannot push stale writes into the future.
+- **Deletions are tombstones** (`deleted = true`), not row deletes: postgres_changes
+  can't filter DELETE events by user, and watermark catch-up sees deletions as
+  ordinary rows.
+- **RLS owner-only on all verbs**, with explicit grants (the 42501 lesson). The
+  owner-only SELECT policy is also what scopes realtime delivery.
 
----
+## The client engine (`app/sync/`)
+
+```
+docTypes.ts   collection registry, flush tiers, the settings-key inventory
+cache.ts      in-memory working set (cloud mode's "IndexedDB"), watermark
+outbox.ts     debounced batched upserts; per-write account stamp; retry/backoff
+replicator.ts hydration, the realtime feed, delta pulls, remote-apply fan-out
+localMirror.ts the localStorage interception seam (see below)
+shred.ts      workspaces blob ↔ tree+screen docs; BackupBundle ↔ docs
+cloudDb.ts    the cloud driver behind app/widgets/db's 40-function surface
+mode.ts       'cloud' | 'local' switch (pre-auth/test default: 'local')
+vault.ts      client for /api/vault/* (encrypted connector keys + BYOK key)
+migrateLegacy.ts one-time import of pre-rewrite accounts (see Migration)
+session.ts    uid()/liveUid() — every network call still gates on liveUid()
+```
+
+**Write path.** Store mutations dispatch on `isCloudMode()`: the local branch is the
+untouched IndexedDB code (privacy mode); the cloud branch mutates the cache and
+enqueues docs into the outbox. The outbox coalesces per doc, flushes per-collection
+debounce tiers (layout 400ms … thumbnails 5s), and delivers everything queued as
+**one batched upsert** — so a widget delete's cascade (record + state + thumbnail +
+links) commits atomically, preserving the old single-IDB-transaction semantics. The
+flush deadline is set by the FIRST enqueue of a window (never re-armed), so a doc
+writing faster than its tier cannot starve the collection. Every queued write is
+stamped with the account it belongs to; the flush drops writes whose stamp doesn't
+match the live session — the backstop against a mid-switch tab pushing account A's
+state into account B's rows. Account switches additionally FREEZE the outbox from
+session activation until the target is hydrated+rehydrated: a late persist debounce
+would otherwise carry the outgoing account's data under the target's uid stamp.
+
+**The localStorage seam.** In cloud mode, localStorage is a *mirror* of the cloud —
+the synchronous boot path (splash colors, `useDashboards`' first read, every
+persisted pref) keeps working unchanged. `Storage.prototype.setItem` is patched
+(cloud mode only): a write to the workspaces blob shreds + diffs into tree/screen
+docs; a write to a durable settings key becomes a settings doc. One interception
+point covers every writer — stores, backup restores, future code. The replicator's
+own mirror writes run inside `withMirrorSuppressed()` so remote applies never echo
+back up, and a settings write whose value equals the cached doc enqueues nothing —
+the echo breaker for remote-apply → store reload → identical re-persist loops.
+Device wipes (`wipeLocalData`) force the LOCAL driver under suppression regardless
+of mode: clearing the device must clear its IndexedDB and must never tombstone the
+cloud.
+
+**Read path / realtime.** One channel per user (`user-docs:<uid>`), postgres_changes
+on `user_docs` filtered `user_id=eq.<uid>`, with the bound-uid rebind pattern (A→B
+switches never pass through null). Event payloads are **advisory** — large widget
+records truncate at the realtime record cap — so the handler never consumes them: any
+foreign-origin event schedules a *delta pull* (`updated_at > watermark − 30s`),
+which is also exactly what runs on every (re)SUBSCRIBE — one idempotent path covers
+bursts, dropped websockets and throttled tabs alike. The 30s skew exists because
+`updated_at` is transaction-START time: a slow-committing write can land below a
+watermark a faster concurrent write already advanced; re-applies are cheap because
+rows structurally identical to the cache only advance the watermark (no store
+pings). Pulls and hydration both paginate by KEYSET on `(updated_at, collection,
+doc_id)` — never OFFSET — resuming a full page with `gte(last updated_at)`, so an
+equal-timestamp group (batched upserts share one trigger `now()`) straddling a page
+boundary is re-read whole instead of skipped. A multi-page pull buffers and applies
+ONCE, so a tree doc can never fan out before the screen docs it references. A pull
+requested while one is already in flight re-runs when it settles (trailing edge).
+Own-origin events only advance the watermark. A remote row is skipped while a local
+write for the same doc is queued (pending-writes shadow — typing never loses to an
+echo). Channel status callbacks carry a generation guard: the late `CLOSED` that
+`removeChannel` delivers to a replaced channel must not re-trigger the resubscribe
+loop.
+
+Applied changes fan out through the app's existing invalidation surfaces: the
+workspaces blob adopts in place through the same content-compare + gesture-guard
+path the cross-tab storage listener uses; widget/library/group/link changes emit the
+same store-change pings the stores already listen for (`emitStoreChangeLocally` —
+same-tab delivery, since each tab converges through its own feed); settings docs
+rewrite the mirror and trigger targeted reloads (appearance, shortcuts, AI prefs,
+locale).
+
+**Multi-monitor / multi-tab.** Each tab holds its own cache + channel and converges
+through the feed (~100–300ms). The old same-device fast paths (storage events for
+the layout blob, the `nexow-crosstab` BroadcastChannel) still fire and make it feel
+instant; they are now an optimization, not the mechanism.
+
+## Secrets
+
+Cloud mode: connector credentials (`connection:<id>`) and the BYOK Anthropic key
+(`anthropic`) live in `public.user_secrets`, AES-GCM-encrypted **server-side**
+(`server/utils/secretBox.ts`, key = `NUXT_SECRETS_KEY`, `key_version` column baked in
+for rotation). Writes go only through auth-gated Nitro routes (`/api/vault/set`,
+guard scope `vault`); the owner lists/deletes directly under RLS. Plaintext exists
+only in the owner's browser memory (the adapters and browser-direct venues need it)
+and transits TLS. Privacy mode: the original deviceVault path — non-extractable
+per-device AES key, sealed rows in IndexedDB, nothing in the cloud.
+
+## Account switching
+
+Reload-free and re-login-free in both directions. The sealed-token machinery is
+unchanged (single-use refresh tokens, re-seal only from the event-carried session).
+What changed: in cloud mode there is no workspace banking — a switch is
+
+```
+settle → flush outbox → stop feed → activate target session → teardown cache
+→ hydrate target from cloud → rehydrateWorkspace() (in-place singleton reload)
+→ start feed on the new uid → announce
+```
+
+Sibling tabs no longer hard-reload: they receive the announcement and run the same
+teardown → hydrate → rehydrate in place (falling back to a reload only if that
+fails). Privacy-mode accounts keep the banked-snapshot swap. Logging out drops the
+signing-out account's sealed session + snapshot (that's what logout means) but keeps
+other accounts' sessions and the keyring — switching back to a still-authenticated
+account never asks for credentials.
+
+## Privacy mode
+
+**Activation** (cloud → local) is a verified move, not a copy: flush → fetch + decrypt
+the vault → assemble a full bundle from the doc cache → recovery snapshot (a failed
+safety copy ABORTS) → import into IndexedDB (validates first) → verify read-back →
+stash + delete cloud bots (broker credentials cannot be recovered — they are
+write-only; the UX says so) → flip `profiles.storage_mode` → `user_docs_wipe()` RPC
+(docs + secrets + legacy sync rows) → tear replication down. **Deactivation** is the
+inverse: export everything local → batched upserts + vault writes (a failed upload
+aborts with the local copy untouched) → restore stashed bots (disabled) → wipe the
+device → hydrate from the cloud.
+
+Activation leaves one bookkeeping row behind after the wipe: the `meta/storage-mode`
+sentinel (`{mode:'local'}`). The account's OTHER live devices still run cloud
+replication and would silently re-upload rows into the freshly-wiped cloud; their
+doc feed applies the sentinel (`handleRemoteStorageMode`) and immediately tears down
++ reboots through the profile-driven local path. Deactivation flips the sentinel to
+`{mode:'cloud'}` and re-writes the migration marker (the wipe deleted it).
+
+## Migration of pre-rewrite accounts
+
+`migrateLegacyIfNeeded()` runs on every cloud boot and no-ops once the account
+carries the completion marker (`meta/migrated` — written as the FINAL row of a
+fully-delivered migration, and re-written by privacy-mode deactivation). The skip is
+keyed on the marker, not on row count: a partially-flushed migration leaves rows
+behind, and every boot re-runs the idempotent union until one flush fully succeeds.
+A first cloud boot rescues BOTH legacy copies: the old snapshot (user_sync row
++ `sync` bucket blob, credentials spliced back via the old vault) AND whatever the
+device still holds in the local-first stores — including edits the broken snapshot
+sync never captured. Both are exploded into docs and unioned by id; where a doc
+exists on both sides the device's copy wins (the old per-item tiebreak). The legacy
+tables/bucket stay read-only as rollback insurance until a later retirement
+migration.
 
 ## Network cost
 
-Steady state for an idle signed-in device is **zero requests**. The 20s tick hashes
-locally and returns; it only reaches the network when the checksum actually moved. This
-is only true because the checksum ignores telemetry — see the invariant above.
-
-| Trigger | Cost |
-|---|---|
-| 20s auto-push tick, nothing changed | none (local hash only) |
-| Edit (realtime on) | one push, trailing-debounced 1.5s so a drag/generate burst collapses into one |
-| Tab focus | one metadata row read |
-| Peer pushes (realtime) | one metadata read; a full pull only if this device is clean and behind |
-| Merge sheet opens | one full cloud bundle download |
-
-Credentials are sealed into an encrypted server vault and replaced by an opaque ref before
-a snapshot leaves the browser (`app/sync/credentials.ts`); superseded vault rows are GC'd
-after each push, holding the vault at ~one row per user. Plaintext credentials are never
-uploaded — if the vault is unreachable, the push **fails** rather than falling back.
-
----
-
-## Module map
-
-```
-app/sync/
-  index.ts       transport: push/pull, bundleChecksum, the storage + CAS plumbing
-  reconcile.ts   decideReconcile — THE pure decision core
-  baseline.ts    the last-synced fingerprint (common ancestor) + the diff
-  domains.ts     the 4 domains (widgets/layout/settings/connections) + content hashing
-  merge.ts       3-way domain merge + per-item widget merge
-  state.ts       the reactive singleton + bookkeeping setters
-  session.ts     uid() / liveUid() — the auth gate
-  guards.ts      anti-loop / anti-nag guards
-  credentials.ts seal/open credentials against the server vault
-app/composables/account/useSync.ts   the orchestrator (I/O + control flow)
-app/components/account/SyncEstablishModal.vue   scenario 1
-app/components/account/SyncMergeSheet.vue       scenario 2 conflicts
-```
-
-Device-local bookkeeping lives under `nexow-sync-*`, which `app/backup/index.ts`
-deliberately keeps **out** of the bundle — round-tripping a revision would let one device's
-counter clobber another's and make the checksum self-referential.
-
----
+Steady state for an idle device: the realtime socket and nothing else — no polling,
+no hashing ticks. An edit costs one batched upsert after its debounce tier; a peer's
+edit costs one notification + one delta pull. Heavy blobs (widget code) never ride
+the realtime channel.
 
 ## Tests
 
-| File | Covers |
-|---|---|
-| `test/utils/reconcile.test.ts` | every branch of the decision core |
-| `test/utils/syncFlow.test.ts` | two-device flows: seed, adopt, fast-forward, deletion, anti-wipe, per-item conflict |
-| `test/sync/checksumStability.test.ts` | the telemetry/chrome invariant |
-| `test/sync/guards.test.ts` | loop stop, snooze, establish decline |
-
-The decision core, the hashes, the merge and the guards are all pure or near-pure, which
-is the point: the parts that can silently ruin a user's data are the parts that test
-without a Supabase or IndexedDB harness.
+The engine's parts are deliberately node-pure or near-pure: shredder round-trips,
+outbox coalescing/stamping, cache/watermark, docTypes inventory, vault routes
+(in-memory service-role mock + real crypto). The flagship end-to-end harness
+(in-memory Supabase + real stores + fake-indexeddb) covers: first login hydrates
+from cloud, legacy data migrates up once, logout wipes the device, privacy-mode
+round-trip, account switch rebinding.

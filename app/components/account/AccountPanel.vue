@@ -1,59 +1,88 @@
 <script setup lang="ts">
-// The account side panel shell: header + the Profile / Usage / Plans / Security tab
-// bar and the active tab body (mirrors LibraryPanel). Each tab component owns its
-// own data; Usage is the AI accounting history, Profile/Security drive auth + sync.
+// The account side panel shell: header + the Profile / Plans tab bar and the
+// active tab body (mirrors LibraryPanel). Usage and Security live in Settings.
 import { notify } from '~/utils/notify'
-import { wipeLocalData } from '~/backup'
+import { signOutAndClean } from '~/accounts/logout'
+import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
+import { storageModeRef } from '~/sync/mode'
 
 const { accountOpen } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n()
 const auth = useAuth()
-const { openAuth } = useAuthModal()
-const { accounts: storedAccounts } = useAccounts()
-const showAccountSwitcher = computed(
-  () => auth.isAuthenticated.value || storedAccounts.value.length > 0
+const contacts = useCommunityContacts()
+const conversations = useDirectConversations()
+const presence = useDmPresence()
+
+const tab = ref<'profile' | 'messages' | 'plans'>('profile')
+
+// Messages (DM) singletons: load + keep live whenever the account panel is open
+// and signed in, so the Messages tab's unread chip stays fresh across tabs and
+// the viewer reads as "online" to their contacts while the panel is open.
+watch(
+  () => [accountOpen.value, auth.isAuthenticated.value] as const,
+  ([open, authed]) => {
+    if (!import.meta.client) return
+    if (open && authed) {
+      void contacts.loadAll()
+      contacts.startRealtime()
+      void conversations.load()
+      conversations.startRealtime()
+      presence.start()
+    } else {
+      contacts.stopRealtime()
+      conversations.stopRealtime()
+      presence.stop()
+    }
+  },
+  { immediate: true }
 )
 
-const tab = ref<'profile' | 'usage' | 'plans' | 'security'>('profile')
-
-// Sign-out routes through a choice modal: keep this device's data (safe default) or
-// erase it (shared/public computer). A plain sign-out never wipes on its own.
+// Sign-out routes through a mode-aware modal. Cloud mode: one action — the cloud
+// keeps the work, the device is cleaned. Privacy mode: bank the workspace under
+// the account first (default), or explicitly erase it (shared/public computer).
 const signOutOpen = ref(false)
 const signingOut = ref(false)
+const signOutMode = computed(() => storageModeRef().value)
 
 function requestSignOut() {
   signOutOpen.value = true
 }
 
-async function signOutKeep() {
+// Cloud confirm AND privacy-mode erase: plain clean sign-out (no banking).
+// signOutAndClean flushes, tears down, signs out, wipes and reloads — on success
+// nothing after it runs, so the busy flag stays up until the reload lands.
+async function signOutClean() {
   signingOut.value = true
   try {
-    await auth.signOut()
-    signOutOpen.value = false
-    notify({ level: 'success', title: t('account.security.signOut') })
-  } finally {
-    signingOut.value = false
-  }
-}
-
-async function signOutClear() {
-  signingOut.value = true
-  try {
-    await auth.signOut()
-    await wipeLocalData()
-    if (import.meta.client) window.location.reload()
+    await signOutAndClean()
   } catch (e) {
     signingOut.value = false
     notify({ level: 'error', title: t('account.security.signOut'), description: e instanceof Error ? e.message : String(e) })
   }
 }
+
+// Privacy-mode default: bank the workspace under the account FIRST; a failed
+// bank aborts the sign-out — this device holds the only copy.
+async function signOutBanked() {
+  signingOut.value = true
+  try {
+    await bankWorkspaceThenSignOut()
+  } catch (e) {
+    signingOut.value = false
+    notify({ level: 'error', title: t('account.security.signOutConfirm.bankFailed'), description: e instanceof Error ? e.message : String(e) })
+  }
+}
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
-  { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
-  { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' },
-  { value: 'security', label: t('account.tabSecurity'), icon: 'i-lucide-shield' }
+  {
+    value: 'messages',
+    label: t('account.tabMessages'),
+    icon: 'i-lucide-mail',
+    chip: { show: contacts.totalUnread.value > 0, color: 'primary' as const }
+  },
+  { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
 
@@ -72,34 +101,19 @@ const tabItems = computed(() => [
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'account'" />
     <UiPanelInfoMenu :panel-id="'account'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('account') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex min-w-0 items-center gap-2">
-          <template v-if="auth.isAuthenticated.value">
-            <UAvatar
-              :src="auth.profile.value?.avatar_url ?? undefined"
-              :alt="auth.profile.value?.display_name ?? auth.email.value ?? 'account'"
-              size="2xs"
-            />
-            <span class="truncate text-sm font-semibold text-highlighted">
-              {{ auth.profile.value?.display_name || auth.email.value }}
-            </span>
-          </template>
-          <template v-else>
-            <UIcon name="i-lucide-circle-user" class="size-4 text-muted" />
-            <span class="text-sm font-semibold text-highlighted">{{ $t('account.title') }}</span>
-          </template>
+          <UAvatar
+            :src="auth.profile.value?.avatar_url ?? undefined"
+            :alt="auth.profile.value?.display_name ?? auth.email.value ?? 'account'"
+            size="2xs"
+          />
+          <span class="truncate text-sm font-semibold text-highlighted">
+            {{ auth.profile.value?.display_name || auth.email.value }}
+          </span>
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          <UButton
-            v-if="!auth.isAuthenticated.value"
-            :label="$t('account.signIn')"
-            icon="i-lucide-log-in"
-            color="primary"
-            variant="subtle"
-            size="3xs"
-            @click="openAuth('email')"
-          />
-          <UTooltip v-else :text="$t('account.security.signOut')">
+          <UTooltip :text="$t('account.security.signOut')">
             <UButton
               icon="i-lucide-log-out"
               color="error"
@@ -123,25 +137,19 @@ const tabItems = computed(() => [
         </div>
       </header>
 
-      <!-- Account switcher (signed in, or when other accounts are stored on device) -->
-      <div
-        v-if="showAccountSwitcher"
-        class="shrink-0 border-b border-default px-3 py-2"
-      >
-        <AccountSwitcher />
-      </div>
+      <!-- Account switcher (the panel lives behind the auth wall — always signed in) -->
+      <AccountSwitcher embedded />
 
-      <!-- Tabs -->
-      <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl variant="tabs" fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
-      </div>
+      <UiPanelTabs v-model="tab" :items="tabItems" />
 
-      <!-- Active tab body -->
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
+      <!-- Active tab body. Messages manages its own full-height scroll; the
+           others sit in a padded scroll container. -->
+      <div v-if="tab === 'messages'" class="min-h-0 flex-1 overflow-hidden">
+        <AccountMessagesTab />
+      </div>
+      <div v-else class="min-h-0 flex-1 overflow-y-auto p-2">
         <AccountProfileTab v-if="tab === 'profile'" />
-        <AccountUsageTab v-else-if="tab === 'usage'" />
-        <AccountPlansTab v-else-if="tab === 'plans'" />
-        <AccountSecurityTab v-else />
+        <AccountPlansTab v-else />
       </div>
     </div>
 
@@ -150,9 +158,11 @@ const tabItems = computed(() => [
     <AccountAuthModal />
     <AccountSignOutModal
       v-model:open="signOutOpen"
+      :mode="signOutMode"
       :busy="signingOut"
-      @keep="signOutKeep"
-      @clear="signOutClear"
+      @confirm="signOutClean"
+      @bank="signOutBanked"
+      @erase="signOutClean"
     />
   </aside>
 </template>

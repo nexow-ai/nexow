@@ -13,6 +13,10 @@ import {
   type HarnessKey
 } from '~/agents/contract'
 import { listAgents, putAgent, deleteAgent } from '~/agents/agentDb'
+import { registerCollectionApplier } from '~/sync/replicator'
+
+// One registration per tab (the replicator keeps a single applier per collection).
+let remoteApplierRegistered = false
 
 export function useAgents() {
   const agents = useState<Agent[]>('agents', () => [])
@@ -21,6 +25,16 @@ export function useAgents() {
   async function load() {
     agents.value = await listAgents()
     loaded.value = true
+  }
+
+  // Cloud mode: another device's agent edits land in the doc cache via the realtime
+  // feed; re-read the (already warm) cache so an open panel updates live. When the
+  // list was never loaded, the next panel-open load() reads the fresh cache anyway.
+  if (import.meta.client && !remoteApplierRegistered) {
+    remoteApplierRegistered = true
+    registerCollectionApplier('agent', () => {
+      if (loaded.value) void load()
+    })
   }
 
   async function create(name = ''): Promise<Agent> {

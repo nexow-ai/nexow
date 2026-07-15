@@ -13,6 +13,7 @@
 // module-wide via useState so the header button, the widget context menu
 // ("Send image/data to Copilot") and the panel all drive one conversation.
 
+import { getCurrentInstance } from 'vue'
 import { getWidgetState } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
@@ -60,6 +61,7 @@ import {
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
 import { useCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
+import { registerCollectionApplier } from '~/sync/replicator'
 
 // Re-export the shared types so existing imports (`~/composables/copilot/useCopilot`)
 // keep working.
@@ -70,6 +72,8 @@ let controller: AbortController | null = null
 // Debounced-persist timer + hydration guard, kept out of reactive state.
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 let hydrated = false
+// One remote-applier registration per tab (the replicator keeps one per collection).
+let remoteApplierRegistered = false
 
 /** Allow Copilot history to reload after an account switch. */
 export function resetCopilotHydration(): void {
@@ -86,7 +90,15 @@ function slug(title: string | undefined, fallback: string): string {
 const MAX_DATA_INLINE = 20000
 
 export function useCopilot() {
-  const { t } = useI18n()
+  // Instance-safe translator: this composable is also invoked OUTSIDE component
+  // setup — rehydrateWorkspace() calls it during the reload-free account-switch /
+  // add-account boot, from an async continuation with no current instance, where
+  // vue-i18n's useI18n() throws "Must be called at the top of a `setup` function"
+  // (that error, surfaced verbatim on the boot screen, was the add-account crash).
+  // The app has no component-local messages, so the global scope is identical.
+  const t = getCurrentInstance()
+    ? useI18n().t
+    : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { copilotOpen, copilotTab } = useCopilotPanel()
   const { apiKey, hasKey, mode, whenHydrated } = useApiKey()
   const auth = useAuth()
@@ -137,6 +149,33 @@ export function useCopilot() {
     }
   }
   void hydrate()
+
+  // Cloud mode: another device's conversation writes land in the doc cache via the
+  // realtime feed. Refresh the History list, and adopt the open thread's remote
+  // version when it changed — but never mid-run (a streaming turn owns the
+  // transcript; its own persist flushes over the remote row anyway).
+  if (import.meta.client && !remoteApplierRegistered) {
+    remoteApplierRegistered = true
+    registerCollectionApplier('copilot', (ids) => {
+      if (!hydrated) return
+      void listConversations()
+        .then((list) => {
+          conversations.value = list
+        })
+        .catch(() => {})
+      if (activeId.value && ids.includes(activeId.value) && !isStreaming.value) {
+        void getConversation(activeId.value)
+          .then((c) => {
+            // A remote DELETE of the open thread leaves the in-memory transcript
+            // alone (it becomes an unsaved working copy — nothing is destroyed).
+            if (!c) return
+            messages.value = c.messages
+            sessionUsage.value = c.usage ?? zeroUsage()
+          })
+          .catch(() => {})
+      }
+    })
+  }
 
   if (import.meta.client) {
     watch(() => copilotPrefs.value.reasoningLevel, () => {

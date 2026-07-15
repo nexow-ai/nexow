@@ -22,7 +22,6 @@ const { t } = useI18n({ useScope: 'global' })
 // below feeds it each tab's natural width. lock()/unlock() freeze that decision
 // while a drag / rename / overflow popover is in flight so tabs don't reshuffle.
 const { tabLayout, reportChromeEls, reportTabWidths, lock, unlock } = useHeaderResponsive()
-const { reportEls: reportToolbarPositionEls, scheduleMeasure: scheduleToolbarMeasure } = useToolbarPosition()
 
 const visibleDashboards = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
@@ -196,12 +195,10 @@ function measureTabs() {
     if (id) map.set(id, Math.ceil(child.getBoundingClientRect().width))
   }
   reportTabWidths(map)
-  scheduleToolbarMeasure()
 }
 
 onMounted(() => {
   reportChromeEls({ tabsNav: navEl.value })
-  reportToolbarPositionEls({ tabsNav: navEl.value })
   measureTabs()
   if (import.meta.client && 'fonts' in document) {
     document.fonts.ready.then(measureTabs).catch(() => {})
@@ -341,7 +338,6 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="chrome-tab-screen flex w-6 shrink-0 items-center justify-center border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
-        data-toolbar-content-end
         :aria-label="$t('screens.addScreen')"
         @click="addDashboard()"
       >

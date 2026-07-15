@@ -10,13 +10,15 @@ const PANEL_TOGGLES = new Set([
   'toggle-copilot',
   'toggle-account',
   'toggle-community',
+  'toggle-themes',
   'toggle-settings'
 ])
 
 // Chrome visibility shortcuts — always available, even when a panel is open.
 const CHROME_TOGGLES = new Set([
   'toggle-header-autohide',
-  'toggle-workspace-autohide'
+  'toggle-workspace-autohide',
+  'toggle-toolbar'
 ])
 
 // Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
@@ -49,12 +51,13 @@ export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: strin
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
+  const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
   const { getCombo } = useShortcutConfig()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
 
   const panelOpen =
-    connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+    connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || themesOpen.value || settingsOpen.value
   if (panelOpen) return false
 
   focusedWidgetId.value = widgetId
@@ -91,11 +94,13 @@ export function useAppShortcuts() {
   const { prefs: copilotPrefs, toggle: toggleCopilotPref, setReasoning, toggleControlsOpen } = useCopilotPrefs()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
+  const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
   const { toggleMode } = useAppearance()
   const { toggleAutoHide: toggleHeaderAutoHide } = useHeaderChrome()
   const { toggleAutoHide: toggleWorkspaceAutoHide } = useWorkspaceRail()
+  const { toggleTray } = useToolbar()
   const { getCombo, recording, setCombo } = useShortcutConfig()
 
   watch(activeId, () => {
@@ -109,6 +114,7 @@ export function useAppShortcuts() {
     'toggle-lock': () => toggleLock(),
     'toggle-header-autohide': () => toggleHeaderAutoHide(),
     'toggle-workspace-autohide': () => toggleWorkspaceAutoHide(),
+    'toggle-toolbar': () => toggleTray(),
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),
@@ -145,6 +151,7 @@ export function useAppShortcuts() {
     'copilot-reasoning-deep': () => { if (copilotOpen.value) setReasoning('deep') },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
+    'toggle-themes': () => { themesOpen.value = !themesOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
   }
 
@@ -194,7 +201,7 @@ export function useAppShortcuts() {
     // shortcut still closes/switches panels). Escape and digits are left for the
     // panel's own handling.
     const panelOpen =
-      connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || settingsOpen.value
+      connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || themesOpen.value || settingsOpen.value
 
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)

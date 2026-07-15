@@ -149,7 +149,7 @@ const demoAgent = (() => {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'agents'" />
     <UiPanelInfoMenu :panel-id="'agents'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('agents') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon :name="AGENTS_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
@@ -199,7 +199,7 @@ const demoAgent = (() => {
       <!-- Agent view. -->
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
-        <div class="chrome-panel-subheader gap-1.5 px-2">
+        <UiPanelSubheader class="gap-1.5">
           <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <button
               v-for="a in agents"
@@ -224,12 +224,9 @@ const demoAgent = (() => {
             :loading="creating"
             @click="createAgent"
           />
-        </div>
+        </UiPanelSubheader>
 
-        <!-- Build ↔ Test -->
-        <div class="chrome-panel-subheader px-2">
-          <UiSegmentedControl variant="tabs" :model-value="tab" :items="tabItems" @update:model-value="tab = $event as AgentTab" />
-        </div>
+        <UiPanelTabs v-model="tab" :items="tabItems" />
 
         <!-- Build: configure identity + harness. -->
         <div v-if="tab === 'build'" class="min-h-0 flex-1 overflow-y-auto">

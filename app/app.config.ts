@@ -36,7 +36,7 @@ export default defineAppConfig({
     // Glassy toasts — translucent panel matching modal-glass (see main.css).
     toast: {
       slots: {
-        root: 'toast-glass relative group overflow-hidden bg-transparent shadow-none ring-0 rounded-xl p-4 flex gap-2.5'
+        root: 'toast-glass nexow-toast-root relative group overflow-hidden bg-transparent shadow-none ring-0 rounded-xl p-4 flex gap-2.5'
       },
       variants: {
         color: {
@@ -53,7 +53,7 @@ export default defineAppConfig({
     // Glassy modals — translucent panel + soft blurred backdrop, matching AuthModal.
     modal: {
       slots: {
-        overlay: 'fixed inset-0',
+        overlay: 'nexow-modal-overlay fixed inset-0',
         content: 'modal-glass bg-transparent divide-y divide-default/50 flex flex-col focus:outline-none',
         header: 'flex items-center gap-1.5 p-4 sm:px-6 min-h-(--ui-header-height)',
         wrapper: '',

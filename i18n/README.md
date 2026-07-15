@@ -76,7 +76,7 @@ const label = t('settings.appearance.light')
 **Rich text / embedded markup** — `<i18n-t>` with named slots:
 
 ```vue
-<i18n-t keypath="settings.appearance.editingTheme" tag="span">
+<i18n-t keypath="themes.editor.editingTheme" tag="span">
   <template #theme>
     <span class="font-medium">{{ activeKey }}</span>
   </template>

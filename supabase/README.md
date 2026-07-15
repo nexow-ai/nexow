@@ -1,7 +1,8 @@
-# Supabase setup (accounts, auth, profiles, cloud sync)
+# Supabase setup (accounts, auth, profiles, cloud storage)
 
-These migrations back the auth + profile + cloud-sync feature. Apply them to your
-Supabase project, then configure auth providers and environment keys.
+These migrations back auth, profiles, community, bots, billing and — since the
+cloud-default rewrite — the per-entity workspace storage. Apply them to your Supabase
+project, then configure auth providers and environment keys.
 
 ## 1. Apply the schema
 
@@ -11,15 +12,22 @@ Either paste each file in the Supabase **SQL editor** (in order), or use the CLI
 supabase db push        # applies supabase/migrations/*.sql in order
 ```
 
+Highlights (the files are self-documenting; numbering is strictly ordered, `0031` is a
+deliberate gap — never reuse a version key):
+
 | File | Creates |
 | --- | --- |
 | `0001_profiles.sql` | `profiles` table + RLS + `handle_new_user` trigger |
-| `0002_storage.sql`  | `avatars`, `banners` (public) and `sync` (private) buckets + policies |
+| `0002_storage.sql`  | `avatars`, `banners` (public) and `sync` (private, legacy) buckets + policies |
 | `0003_email_lookup.sql` | `email_lookup()` — service-role-only email existence check |
-| `0004_user_sync.sql` | `user_sync` table + `sync_push()` compare-and-swap RPC |
-| `0005_user_sync_grants.sql` | `user_sync` SELECT grant + `sync_push()` SECURITY DEFINER fix |
-| `0006_profile_storage_grants.sql` | `profiles` + Storage grants for avatar/banner uploads |
-| `0007_username_claim.sql` | `username` format + case-insensitive uniqueness, `handle_new_user` seeds the handle from sign-up metadata, `username_available()` availability check |
+| `0004`–`0005`, `0011`, `0032`, `0035` | LEGACY snapshot sync (`user_sync`, `sync_push()` CAS, `sync_credentials` vault, realtime nudge). Retired from the app 2026-07 but KEPT read-only: first cloud-mode login migrates the old snapshot into `user_docs` (`app/sync/migrateLegacy.ts`). Drop only after all users have migrated. |
+| `0007_username_claim.sql` | `username` format + uniqueness, `handle_new_user` seeds the handle, `username_available()` |
+| `0008`–`0010`, `0016`, `0019` | Bots: specs, runs (+realtime), signals, encrypted broker connections |
+| `0012`–`0030`, `0033`–`0038` | Community/profiles/billing/themes features |
+| `0039_user_docs.sql` | **The cloud-default workspace store**: `user_docs` (per-entity rows, tombstones, server-clock LWW, owner-only RLS, realtime), `user_secrets` (encrypted per-secret vault with `key_version`), `profiles.storage_mode` ('cloud'/'local'), `user_docs_wipe()` RPC for privacy-mode activation. See `docs/cloud-sync.md`. |
+
+After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
+match its style).
 
 ## 2. Auth configuration (dashboard)
 

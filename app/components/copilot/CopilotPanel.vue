@@ -32,7 +32,7 @@ const tabItems = computed(() => [
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'copilot'" />
     <UiPanelInfoMenu :panel-id="'copilot'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('copilot') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
@@ -66,16 +66,7 @@ const tabItems = computed(() => [
         </div>
       </header>
 
-      <!-- Tabs -->
-      <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl
-          variant="tabs"
-          fill
-          :model-value="copilotTab"
-          :items="tabItems"
-          @update:model-value="copilotTab = $event as typeof copilotTab"
-        />
-      </div>
+      <UiPanelTabs v-model="copilotTab" :items="tabItems" />
 
       <div class="min-h-0 flex-1 overflow-hidden">
         <Transition name="copilot-tab" mode="out-in">

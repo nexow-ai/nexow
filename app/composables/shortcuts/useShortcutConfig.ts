@@ -14,6 +14,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-lock', label: 'Lock / unlock dashboard', group: 'General', defaultCombo: 'shift_l' },
   { id: 'toggle-header-autohide', label: 'Autohide the header', group: 'General', defaultCombo: 'shift_h' },
   { id: 'toggle-workspace-autohide', label: 'Autohide the workspace sidebar', group: 'General', defaultCombo: 'shift_w' },
+  { id: 'toggle-toolbar', label: 'Show toolbar', group: 'General', defaultCombo: 'shift_u' },
 
   { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
   { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
@@ -35,6 +36,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'i' },
   { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
   { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
+  { id: 'toggle-themes', label: 'Themes', group: 'Panels', defaultCombo: 'shift_t' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
 
   { id: 'copilot-new-chat', label: 'New Copilot chat', group: 'Copilot', defaultCombo: 'meta_shift_n' },

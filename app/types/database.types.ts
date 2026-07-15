@@ -30,6 +30,11 @@ export interface Database {
           show_country_on_posts: boolean
           show_accent_on_posts: boolean
           profile_theme_preset: string | null
+          // `unknown`, not Json, on the read side: the recursive Json type
+          // makes ref/spread instantiation over profile rows explode (TS2589),
+          // and readers sanitize the snapshot anyway. Insert/Update keep Json.
+          profile_theme: unknown
+          storage_mode: string
           updated_at: string
         }
         Insert: {
@@ -44,6 +49,8 @@ export interface Database {
           show_country_on_posts?: boolean
           show_accent_on_posts?: boolean
           profile_theme_preset?: string | null
+          profile_theme?: Json | null
+          storage_mode?: string
           updated_at?: string
         }
         Update: {
@@ -58,6 +65,8 @@ export interface Database {
           show_country_on_posts?: boolean
           show_accent_on_posts?: boolean
           profile_theme_preset?: string | null
+          profile_theme?: Json | null
+          storage_mode?: string
           updated_at?: string
         }
         Relationships: []
@@ -308,6 +317,63 @@ export interface Database {
           ciphertext?: string
           iv?: string
           created_at?: string
+        }
+        Relationships: []
+      }
+      user_docs: {
+        Row: {
+          user_id: string
+          collection: string
+          doc_id: string
+          data: Json | null
+          deleted: boolean
+          origin: string | null
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          collection: string
+          doc_id: string
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          collection?: string
+          doc_id?: string
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_secrets: {
+        Row: {
+          user_id: string
+          name: string
+          ciphertext: string
+          iv: string
+          key_version: number
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          name: string
+          ciphertext: string
+          iv: string
+          key_version?: number
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          name?: string
+          ciphertext?: string
+          iv?: string
+          key_version?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -857,6 +923,27 @@ export interface Database {
         }
         Relationships: []
       }
+      dm_message_reactions: {
+        Row: {
+          message_id: string
+          user_id: string
+          emoji: string
+          created_at: string
+        }
+        Insert: {
+          message_id: string
+          user_id: string
+          emoji: string
+          created_at?: string
+        }
+        Update: {
+          message_id?: string
+          user_id?: string
+          emoji?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       shared_themes: {
         Row: {
           id: string
@@ -939,6 +1026,10 @@ export interface Database {
         }
         Returns: number
       }
+      user_docs_wipe: {
+        Args: Record<string, never>
+        Returns: undefined
+      }
       community_feed: {
         Args: {
           p_mode?: string
@@ -963,6 +1054,8 @@ export interface Database {
           author_avatar_url: string | null
           author_country_code: string | null
           author_accent_color: string | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          author_profile_theme: unknown
           liked_by_viewer: boolean
           following_author: boolean
           media: Json
@@ -999,6 +1092,8 @@ export interface Database {
           author_avatar_url: string | null
           author_country_code: string | null
           author_accent_color: string | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          author_profile_theme: unknown
           media: Json
         }[]
       }

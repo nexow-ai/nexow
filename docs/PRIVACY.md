@@ -1,99 +1,81 @@
 # Privacy policy
 
-**Last updated:** 8 July 2026
+**Last updated:** 14 July 2026
 
-Nexow is a local-first workspace for building dashboards, widgets, automations, and market-data connections. You can use the product without an account. In that default mode, your workspace is stored in your browser and stays on your device unless you choose a feature that sends data elsewhere.
+Nexow is a cloud workspace for building dashboards, widgets, automations, and market-data connections. Using Nexow requires an account: by default your workspace is stored in your account's cloud storage so it is available — live — on every device you sign in from. An opt-in **privacy mode** keeps everything on your own device instead.
 
-This policy explains what Nexow stores, when data leaves your browser, and the choices you have.
+This policy explains what Nexow stores, where, and the choices you have.
 
 ## The short version
 
-- **Local-first by default.** Dashboards, widgets, layout, runtime state, and connector settings live in browser storage.
-- **Accounts are optional.** Signing in enables profile, community, and optional cloud-sync features.
-- **Credentials stay local unless you opt in.** Venue keys and BYOK AI keys are stored in IndexedDB. You decide whether to include them in backups or cloud sync.
+- **Cloud by default.** Dashboards, widgets, layout, runtime state, settings, agents, and connection settings are stored in your account's cloud storage (Supabase) and synced in realtime across your devices.
+- **Privacy mode is yours to switch on.** In Account → Security you can move your entire workspace out of the cloud and onto your device. Nexow's cloud then holds none of your workspace data, and your data stops following you across devices.
+- **Credentials are always encrypted.** In cloud mode, venue API keys and BYOK AI keys are stored encrypted at rest (AES-GCM; the key lives in server configuration, never in the database). In privacy mode they are encrypted on your device under a non-extractable browser key and never uploaded.
+- **Logout cleans the device.** In cloud mode, signing out removes your workspace data from the browser; it stays safe in your account. In privacy mode, signing out keeps your data on the device (it is the only copy).
 - **No ad tracking.** Nexow does not use third-party advertising cookies or sell personal data.
-- **You stay in control.** You can export, delete, or clear your local workspace data from your browser.
+- **You stay in control.** You can export a full backup, switch storage modes, or delete your data at any time.
 
-## What is stored locally
+## Where your workspace lives
 
-### IndexedDB
+### Cloud mode (default)
 
-Nexow uses origin-isolated IndexedDB databases for data that needs structured storage:
+Your workspace — dashboards, widget code and version history, layout, library, links, groups, runtime state, thumbnails, settings, agents, Copilot conversations, and connection metadata — is stored as rows in Nexow's database, readable only by your account (row-level security), and streamed live to your signed-in devices.
 
-- **Dashboards and widgets:** generated code, layout, runtime state, links, and library entries.
-- **Connections:** market venue configuration and API credentials you add.
-- **Settings and secrets:** including an optional bring-your-own-key (BYOK) Anthropic key for private AI mode.
+Venue API credentials and an optional bring-your-own-key (BYOK) Anthropic key are stored separately, encrypted server-side before they touch the database. A database breach yields only ciphertext. Decrypted credentials are delivered only to your authenticated browser sessions.
 
-This data is available to the Nexow app running on the same origin. Other websites cannot read it, but any script that legitimately runs inside the Nexow origin can access the app's storage. Keep your browser, extensions, and device secure.
+On your device, cloud mode keeps only a working mirror (for fast start-up and theming before the network responds). Signing out removes it.
 
-### localStorage
+### Privacy mode (opt-in)
 
-Nexow uses localStorage for non-secret preferences under `nexow-` and `nexow:` keys, such as:
+Activating privacy mode moves your workspace out of the cloud: everything is written to your browser's origin-isolated storage (IndexedDB + localStorage), verified, and then deleted from Nexow's cloud. Credentials are sealed under a per-device browser key. Nothing workspace-related is uploaded afterwards.
 
-- Appearance, theme, and panel-layout choices
-- Keyboard shortcut overrides
-- Locale preference mirrored from the language cookie
-- First-run cookie notice acceptance (`nexow-cookie-consent`)
-- Cloud-sync bookkeeping when you use an account, such as device id, revision, and checksums
+Consequences, stated plainly: your data no longer follows you to other devices; cloud automations (Bots) are paused because their definitions may not live in the cloud (broker credentials attached to bots are deleted and must be re-entered if you return to cloud mode); and your device becomes the only copy — use Settings → Backup.
 
-localStorage does **not** hold venue API secrets; those are stored in IndexedDB.
+Your account identity (email, username, profile) and community content remain cloud-hosted in both modes — they are inherently shared features.
 
-### Cookies
+### Cookies and local preferences
 
-Nexow uses first-party cookies only for product behavior:
+| Item | Purpose |
+|--------|---------|
+| `nexow-locale` cookie | Remembers your UI language |
+| `sb-*` auth cookies | Your Supabase session |
+| `nexow-cookie-consent` (localStorage) | First-run notice acceptance |
+| Per-window view state (sessionStorage) | Which panels/screens each window shows |
 
-| Cookie | Purpose | Duration |
-|--------|---------|----------|
-| `nexow-locale` | Remembers your selected UI language | Persistent until cleared |
+Nexow does not use third-party advertising or cross-site tracking cookies.
 
-The cookie banner acceptance is stored in localStorage as `nexow-cookie-consent`, not in a cookie. Nexow does not use third-party advertising or cross-site tracking cookies.
+## When data leaves your browser
 
-## When data can leave your browser
-
-Data leaves your browser only when you use features that need an external service:
-
-| Feature | What may be sent | Why |
+| Feature | What is sent | Why |
 |---------|------------------|-----|
-| **AI generation** | Prompts, context you provide, and generated code | To create or edit widgets and automations |
+| **Workspace storage (cloud mode)** | Your workspace entities, as you edit them | So your account owns your work and every device stays live |
+| **AI generation** | Prompts, context you provide, generated code | To create or edit widgets and automations |
 | **Market connections** | API credentials and request parameters | To fetch market data or perform broker actions you request |
-| **Optional account** | Email/OAuth identity, username, profile fields, session data | To authenticate you and power profile/community features |
-| **Optional cloud sync** | Workspace snapshots and, only if accepted, sealed credential payloads | To restore your workspace on another device |
-| **Problem reports** | The details you choose to submit | To help us investigate bugs or support requests |
+| **Account** | Email/OAuth identity, username, profile fields, session data | Authentication, profile, community |
+| **Problem reports** | The details you choose to submit | Support and debugging |
 
-## Accounts and cloud sync
-
-You can use Nexow without signing in. If you create an account, authentication is handled by Supabase and may involve email or OAuth providers such as Google, Apple, or GitHub.
-
-Cloud sync is optional. When enabled, Nexow can upload workspace snapshots so you can recover or move your workspace across devices. Credential sync is handled separately: you are asked before credentials are stored in the cloud, and credential payloads can be sealed before upload.
-
-You can disable sync from Settings. Local browser data remains local unless you clear it or replace it with an imported backup.
+In privacy mode, workspace storage traffic stops entirely; AI and market-connection traffic still occurs when you use those features (some venues require Nexow's server-side proxy because of CORS or venue constraints — credentials transit per-request and are not persisted server-side).
 
 ## AI and API keys
 
-- **Private AI mode:** your Anthropic API key is stored in browser IndexedDB and sent directly from your browser to Anthropic.
-- **Platform AI mode:** AI requests may route through Nexow-hosted infrastructure using platform credentials.
-- **Venue keys:** broker and market-data credentials are stored locally in IndexedDB. Some venues can be called directly from the browser; others require Nexow's server-side proxy because of CORS or venue API constraints.
+- **Platform AI mode (default):** AI requests route through Nexow-hosted infrastructure using platform credentials, metered by credits.
+- **Private AI mode (BYOK):** your Anthropic key is sent directly from your browser to Anthropic. In cloud mode the key is stored in the encrypted vault; in privacy mode it never leaves your device.
 
 Nexow does not use your private workspace content to train third-party AI models.
 
 ## Backups and exports
 
-Settings -> Backup lets you export a JSON backup of your workspace. Backups can optionally include credentials. If you include credentials, treat the backup file as sensitive: store it securely and do not share it publicly.
-
-Importing a backup can replace local workspace state, so review what you import.
+Settings → Backup exports a JSON backup of your workspace in either mode. Backups can optionally include credentials (passphrase-protected). Treat backup files as sensitive. Importing a backup replaces workspace state, so review what you import.
 
 ## Retention and deletion
 
-- **Local data:** clear site data for Nexow in your browser to remove local IndexedDB, localStorage, and cookies.
-- **Backups:** delete exported backup files from wherever you stored them.
-- **Cloud sync data:** disable sync and remove synced snapshots from account settings where available.
-- **Account data:** use account settings where available, or contact the Nexow team if you need help deleting account data.
+- **Cloud workspace data:** switching to privacy mode moves it to your device and deletes the cloud rows. Deleting your account removes all rows (they cascade with the account).
+- **Local data:** in cloud mode, signing out cleans the device; you can also clear site data in your browser.
+- **Account data:** use account settings where available, or contact the Nexow team.
 
 ## Security
 
-Nexow uses HTTPS, browser origin isolation, and opt-in credential handling for cloud features. For local data, the main security boundary is your browser profile and device. If your device, browser extension environment, or Nexow origin is compromised, local credentials may be at risk.
-
-Rotate venue and AI API keys if you suspect they were exposed.
+Nexow uses HTTPS everywhere, row-level security scoped to your account, server-side authenticated encryption for stored credentials, and origin isolation for on-device data. For privacy-mode data, the main security boundary is your browser profile and device. Rotate venue and AI API keys if you suspect they were exposed.
 
 ## Children
 
@@ -105,4 +87,4 @@ We may update this policy as Nexow evolves. The "Last updated" date will change 
 
 ## Contact
 
-Questions about privacy? Contact the Nexow team through Settings -> General -> Report a problem, or through the project support channels.
+Questions about privacy? Contact the Nexow team through Settings → General → Report a problem, or through the project support channels.

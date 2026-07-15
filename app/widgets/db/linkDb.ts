@@ -7,6 +7,8 @@
 // a widget's (WidgetVersion), so the editor reuses VersionHistory.vue / CodeTab.
 
 import { getDb, newId, pruneVersions, type WidgetVersion } from '~/widgets/db'
+import { isCloudMode } from '~/sync/mode'
+import * as cloud from '~/sync/cloudDb'
 
 /** One prompt/code revision of a Link. Mirrors WidgetVersion so UI is reusable. */
 export type LinkVersion = WidgetVersion
@@ -37,17 +39,20 @@ export function activeLinkCode(link: Link): string {
 }
 
 export async function getAllLinks(): Promise<Link[]> {
+  if (isCloudMode()) return cloud.getAllLinks()
   const links: Link[] = await (await getDb()).getAll(LINK_STORE)
   return links.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function getLink(id: string): Promise<Link | undefined> {
+  if (isCloudMode()) return cloud.getLink(id)
   return (await getDb()).get(LINK_STORE, id)
 }
 
 /** Links where the widget is either endpoint (source or target). Uses the v6
  *  endpoint indexes instead of scanning + filtering the whole store. */
 export async function getLinksForWidget(widgetId: string): Promise<Link[]> {
+  if (isCloudMode()) return cloud.getLinksForWidget(widgetId)
   const database = await getDb()
   const [src, tgt] = await Promise.all([
     database.getAllFromIndex(LINK_STORE, 'sourceWidgetId', widgetId) as Promise<Link[]>,
@@ -65,6 +70,7 @@ export async function addLink(input: {
   title?: string
   bidirectional?: boolean
 }): Promise<Link> {
+  if (isCloudMode()) return cloud.addLink(input)
   const now = Date.now()
   const link: Link = {
     id: newId(),
@@ -88,6 +94,7 @@ export async function addLinkVersion(
   id: string,
   input: { prompt: string; code: string; parentId?: string }
 ): Promise<LinkVersion | null> {
+  if (isCloudMode()) return cloud.addLinkVersion(id, input)
   const database = await getDb()
   const version: LinkVersion = {
     id: newId(),
@@ -109,6 +116,7 @@ export async function addLinkVersion(
 
 /** Overwrite a version's code in place (no new history entry). */
 export async function updateLinkVersionCode(id: string, versionId: string, code: string): Promise<void> {
+  if (isCloudMode()) return cloud.updateLinkVersionCode(id, versionId, code)
   const database = await getDb()
   const tx = database.transaction(LINK_STORE, 'readwrite')
   const link = (await tx.store.get(id)) as Link | undefined
@@ -123,6 +131,7 @@ export async function updateLinkVersionCode(id: string, versionId: string, code:
 
 /** Roll back to a previous version. */
 export async function setActiveLinkVersion(id: string, versionId: string): Promise<void> {
+  if (isCloudMode()) return cloud.setActiveLinkVersion(id, versionId)
   const database = await getDb()
   const tx = database.transaction(LINK_STORE, 'readwrite')
   const link = (await tx.store.get(id)) as Link | undefined
@@ -134,6 +143,7 @@ export async function setActiveLinkVersion(id: string, versionId: string): Promi
 }
 
 export async function setLinkEnabled(id: string, enabled: boolean): Promise<void> {
+  if (isCloudMode()) return cloud.setLinkEnabled(id, enabled)
   const database = await getDb()
   const link: Link | undefined = await database.get(LINK_STORE, id)
   if (!link) return
@@ -143,6 +153,7 @@ export async function setLinkEnabled(id: string, enabled: boolean): Promise<void
 }
 
 export async function setLinkBidirectional(id: string, bidirectional: boolean): Promise<void> {
+  if (isCloudMode()) return cloud.setLinkBidirectional(id, bidirectional)
   const database = await getDb()
   const link: Link | undefined = await database.get(LINK_STORE, id)
   if (!link) return
@@ -152,6 +163,7 @@ export async function setLinkBidirectional(id: string, bidirectional: boolean): 
 }
 
 export async function renameLink(id: string, title: string): Promise<void> {
+  if (isCloudMode()) return cloud.renameLink(id, title)
   const database = await getDb()
   const link: Link | undefined = await database.get(LINK_STORE, id)
   if (!link) return
@@ -161,12 +173,14 @@ export async function renameLink(id: string, title: string): Promise<void> {
 }
 
 export async function deleteLink(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteLink(id)
   await (await getDb()).delete(LINK_STORE, id)
 }
 
 /** Cascade helper (also done inline in widgetDb.deleteWidgetRecord). Uses the v6
  *  endpoint indexes and a single transaction. */
 export async function deleteLinksForWidget(widgetId: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteLinksForWidget(widgetId)
   const database = await getDb()
   const tx = database.transaction(LINK_STORE, 'readwrite')
   const ids = new Set<IDBValidKey>([

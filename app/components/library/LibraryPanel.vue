@@ -44,7 +44,7 @@ watch(libraryOpen, (v) => {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'library'" />
     <UiPanelInfoMenu :panel-id="'library'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('library') + 'px' }">
-      <header class="chrome-panel-header flex h-8 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-box" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>
@@ -61,9 +61,7 @@ watch(libraryOpen, (v) => {
       </header>
 
       <!-- Tabs -->
-      <div class="chrome-panel-subheader px-3">
-        <UiSegmentedControl variant="tabs" fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
-      </div>
+      <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div class="min-h-0 flex-1 overflow-y-auto p-2">

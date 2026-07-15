@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault'
 
 export interface RateRule {
   limit: number
@@ -40,7 +40,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // Billing (checkout/portal) — auth-gated, each creates a Stripe object, so a modest
   // per-IP budget. The webhook is exempt (returns null from guardScope): it's inbound
   // from Stripe's egress IPs and is protected by signature verification instead.
-  billing: { limit: 30, windowMs: 60_000 }
+  billing: { limit: 30, windowMs: 60_000 },
+  // Secrets vault (cloud mode) — auth-gated, user-initiated (saving a connection's
+  // credentials / the BYOK key, deleting on disconnect). Infrequent by nature, so a
+  // tight auth-like budget keeps the encrypt/decrypt path from being hammered.
+  vault: { limit: 30, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -58,7 +62,10 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A web embed body carries only the target URL.
   embed: 8 * 1024,
   // A checkout/portal body is a tiny { plan, interval }.
-  billing: 8 * 1024
+  billing: 8 * 1024,
+  // A vault body is one secret value (≤ 32KB per-field cap) plus JSON envelope,
+  // or a small list of names to delete.
+  vault: 64 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -80,7 +87,9 @@ export const FIELD_CAPS = {
   reportTitle: 200,
   reportDescription: 8_000,
   reportVersion: 64,
-  reportDiagnostics: 4_000
+  reportDiagnostics: 4_000,
+  vaultValue: 32 * 1024, // one secret's plaintext (a connection's credential JSON / BYOK key)
+  vaultNames: 100 // names per delete request
 } as const
 
 /** Map a request path to the scope it falls under, or null if it isn't guarded.
@@ -108,6 +117,7 @@ export function guardScope(path: string): GuardScope | null {
   // portal (auth-gated, user-initiated) get the modest `billing` budget.
   if (p.startsWith('/api/billing/webhook')) return null
   if (p.startsWith('/api/billing/')) return 'billing'
+  if (p.startsWith('/api/vault/')) return 'vault'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'
@@ -195,6 +205,17 @@ export function validateLinkGenerateBody(body: unknown): Violation | null {
 /** Validate a POST /api/widgets/title body (prompt only). */
 export function validateTitleBody(body: unknown): Violation | null {
   return capString('prompt', asRecord(body).prompt, FIELD_CAPS.prompt)
+}
+
+/** Valid names for rows in the cloud-mode secrets vault (user_secrets):
+ *  `connection:<connectionId>` for a connection's credentials, or `anthropic`
+ *  for the BYOK key. Anything else is rejected so the vault can't be used as
+ *  arbitrary key/value storage. */
+export const VAULT_NAME_PATTERN = /^(connection:[A-Za-z0-9-]{1,64}|anthropic)$/
+
+/** Whether a value is a well-formed vault secret name. */
+export function isVaultSecretName(name: unknown): name is string {
+  return typeof name === 'string' && VAULT_NAME_PATTERN.test(name)
 }
 
 /** Validate a POST /api/community/report body (bug report). Required-ness is
