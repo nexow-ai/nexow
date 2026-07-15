@@ -4,6 +4,14 @@
 // header quick-switch popover.
 import { notify } from '~/utils/notify'
 
+withDefaults(
+  defineProps<{
+    /** Panel chrome row: toggle matches `.chrome-panel-subheader` height; list sits below. */
+    embedded?: boolean
+  }>(),
+  { embedded: false }
+)
+
 const { t } = useI18n()
 const auth = useAuth()
 const {
@@ -72,8 +80,34 @@ const removeLabel = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-1">
+  <div
+    class="flex shrink-0 flex-col"
+    :class="embedded ? '' : 'gap-1'"
+  >
+    <UiPanelSubheader v-if="embedded" class="!items-center">
+      <button
+        type="button"
+        class="flex h-4 w-full min-w-0 px-2 rounded-lg items-center justify-between gap-2 text-left transition-colors hover:bg-elevated/50"
+        :aria-expanded="expanded"
+        :aria-label="expanded ? t('account.switcher.collapse') : t('account.switcher.expand')"
+        @click="expanded = !expanded"
+      >
+        <span class="flex min-w-0 items-center gap-1 px-2">
+          <UIcon
+            :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+            class="size-3 shrink-0 text-dimmed"
+          />
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+            {{ t('account.switcher.title') }}
+          </span>
+        </span>
+        <span class="shrink-0 text-[10px] font-semibold tabular-nums text-dimmed">
+          {{ accounts.length }}
+        </span>
+      </button>
+    </UiPanelSubheader>
     <button
+      v-else
       type="button"
       class="flex w-full items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-elevated/50"
       :aria-expanded="expanded"
@@ -94,7 +128,11 @@ const removeLabel = computed(() => {
       </span>
     </button>
 
-    <div v-show="expanded" class="flex flex-col gap-0.5">
+    <div
+      v-show="expanded"
+      class="flex flex-col gap-0.5"
+      :class="embedded ? 'border-b border-default px-2 py-1' : ''"
+    >
       <div
         v-for="a in accounts"
         :key="a.userId"

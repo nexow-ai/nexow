@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // The Community side panel: a tabbed social surface.
 //  - Discover:    global latest feed (public, browsable signed-out)
-//  - Contacts:    social relations (contacts/followers/following) + private DMs (auth-gated)
 //  - People:      user discovery / search + follow
 //  - Marketplace: Discover restricted to shared widget/artifact posts
 // Discover/Marketplace share one useCommunityFeed instance; switching reloads
 // with the matching mode. Per-action auth: reads are public, actions call
-// openAuth. (Your own profile lives in Account → Profile, not here.)
+// openAuth. (Your own profile lives in Account → Profile; private DMs and social
+// relations — contacts/followers/following — live in Account → Messages.)
 //
 // Note: useCommunityFeed still supports a 'following' post-feed mode; we removed
 // its tab in favour of the Contacts relations surface, but left the mode intact
@@ -15,7 +15,7 @@ import { notify } from '~/utils/notify'
 import type { FeedFilter, FeedMode } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'contacts' | 'people' | 'marketplace' | 'inbox'
+type CommunityTab = 'discover' | 'people' | 'marketplace' | 'inbox'
 
 const { communityOpen, composeRequested } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
@@ -24,7 +24,6 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
 const notifications = useCommunityNotifications()
-const contacts = useCommunityContacts()
 const { t } = useI18n()
 
 // Like / follow are gated per-action: signed-out taps open the auth modal instead
@@ -51,7 +50,6 @@ watch(composeRequested, () => {
 
 const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
-  { value: 'contacts' as const, label: t('community.tabs.contacts'), icon: 'i-lucide-contact' },
   { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' },
   { value: 'marketplace' as const, label: t('community.tabs.marketplace'), icon: 'i-lucide-store' }
 ])
@@ -87,9 +85,8 @@ watch(
   { immediate: true }
 )
 
-// Notifications inbox + Contacts relations (singleton stores) follow panel-open +
-// auth. Loading contacts here (not only on the Contacts tab) keeps the DM unread
-// badges live across tab switches, mirroring the notifications inbox.
+// Notifications inbox (singleton store) follows panel-open + auth. (DM relations
+// and unread badges now live under Account → Messages, wired by AccountPanel.)
 watch(
   () => [communityOpen.value, auth.isAuthenticated.value] as const,
   ([open, authed]) => {
@@ -97,11 +94,8 @@ watch(
     if (open && authed) {
       void notifications.load()
       notifications.startRealtime()
-      void contacts.loadAll()
-      contacts.startRealtime()
     } else {
       notifications.stopRealtime()
-      contacts.stopRealtime()
     }
   },
   { immediate: true }
@@ -192,13 +186,6 @@ watch(
             />
           </div>
         </div>
-
-        <template v-else-if="tab === 'contacts'">
-          <CommunityContacts v-if="auth.isAuthenticated.value" />
-          <div v-else class="h-full overflow-y-auto">
-            <AccountSignInBenefits :compact="true" />
-          </div>
-        </template>
 
         <CommunityPeople v-else-if="tab === 'people'" />
 

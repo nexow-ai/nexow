@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// The account side panel shell: header + the Profile / Usage / Plans / Security tab
-// bar and the active tab body (mirrors LibraryPanel). Each tab component owns its
-// own data; Usage is the AI accounting history, Profile/Security drive auth + sync.
+// The account side panel shell: header + the Profile / Plans tab bar and the
+// active tab body (mirrors LibraryPanel). Usage and Security live in Settings.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
@@ -12,8 +11,33 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n()
 const auth = useAuth()
+const contacts = useCommunityContacts()
+const conversations = useDirectConversations()
+const presence = useDmPresence()
 
-const tab = ref<'profile' | 'usage' | 'plans' | 'security'>('profile')
+const tab = ref<'profile' | 'messages' | 'plans'>('profile')
+
+// Messages (DM) singletons: load + keep live whenever the account panel is open
+// and signed in, so the Messages tab's unread chip stays fresh across tabs and
+// the viewer reads as "online" to their contacts while the panel is open.
+watch(
+  () => [accountOpen.value, auth.isAuthenticated.value] as const,
+  ([open, authed]) => {
+    if (!import.meta.client) return
+    if (open && authed) {
+      void contacts.loadAll()
+      contacts.startRealtime()
+      void conversations.load()
+      conversations.startRealtime()
+      presence.start()
+    } else {
+      contacts.stopRealtime()
+      conversations.stopRealtime()
+      presence.stop()
+    }
+  },
+  { immediate: true }
+)
 
 // Sign-out routes through a mode-aware modal. Cloud mode: one action — the cloud
 // keeps the work, the device is cleaned. Privacy mode: bank the workspace under
@@ -52,9 +76,13 @@ async function signOutBanked() {
 }
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
-  { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
-  { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' },
-  { value: 'security', label: t('account.tabSecurity'), icon: 'i-lucide-shield' }
+  {
+    value: 'messages',
+    label: t('account.tabMessages'),
+    icon: 'i-lucide-mail',
+    chip: { show: contacts.totalUnread.value > 0, color: 'primary' as const }
+  },
+  { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
 
@@ -110,18 +138,18 @@ const tabItems = computed(() => [
       </header>
 
       <!-- Account switcher (the panel lives behind the auth wall — always signed in) -->
-      <div class="shrink-0 border-b border-default px-3 py-2">
-        <AccountSwitcher />
-      </div>
+      <AccountSwitcher embedded />
 
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
-      <!-- Active tab body -->
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
+      <!-- Active tab body. Messages manages its own full-height scroll; the
+           others sit in a padded scroll container. -->
+      <div v-if="tab === 'messages'" class="min-h-0 flex-1 overflow-hidden">
+        <AccountMessagesTab />
+      </div>
+      <div v-else class="min-h-0 flex-1 overflow-y-auto p-2">
         <AccountProfileTab v-if="tab === 'profile'" />
-        <AccountUsageTab v-else-if="tab === 'usage'" />
-        <AccountPlansTab v-else-if="tab === 'plans'" />
-        <AccountSecurityTab v-else />
+        <AccountPlansTab v-else />
       </div>
     </div>
 
