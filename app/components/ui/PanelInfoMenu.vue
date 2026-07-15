@@ -52,7 +52,8 @@ const items = computed<ContextMenuItem[][]>(() => {
       {
         label: t('header.info.settings'),
         icon: 'i-lucide-settings-2',
-        onSelect: () => openSettings('appearance')
+        // General hosts the panel behavior toggles (the Appearance tab is gone).
+        onSelect: () => openSettings('general')
       }
     ],
     [
