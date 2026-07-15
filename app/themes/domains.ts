@@ -23,10 +23,12 @@ export interface ThemeDomainField {
 }
 
 /** The ThemeDef keys that are per-mode nullable color groups (accent/neutral are
- *  not: they're tagged/enum values with their own handling). */
-export type ColorDomainKey = {
-  [K in keyof ThemeDef]: ThemeDef[K] extends Record<string, string | null> ? K : never
-}[keyof ThemeDef]
+ *  not: they're tagged/enum values with their own handling). The registry's
+ *  mapped-type annotation below keeps this union and each group's field keys in
+ *  compile-time sync with ThemeDef. */
+export type ColorDomainKey =
+  | 'surfaces' | 'text' | 'widgets' | 'canvas'
+  | 'panels' | 'modal' | 'toast' | 'profile'
 
 export const THEME_COLOR_DOMAINS: {
   [D in ColorDomainKey]: { [K in keyof ThemeDef[D] & string]: ThemeDomainField }
@@ -90,5 +92,6 @@ export function domainFieldKeys<D extends ColorDomainKey>(domain: D): (keyof The
 export function emptyDomain<D extends ColorDomainKey>(domain: D): ThemeDef[D] {
   const out: Record<string, null> = {}
   for (const k of domainFieldKeys(domain)) out[k] = null
-  return out as ThemeDef[D]
+  // The groups are interfaces (no index signature), hence the unknown hop.
+  return out as unknown as ThemeDef[D]
 }

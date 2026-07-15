@@ -569,7 +569,8 @@ function emitThemed(t: ThemeDef): string[] {
   // var(--nexow-*, <default>) fallbacks, so emitting only-when-set is enough):
   // every registry field that declares a cssVar.
   for (const [d, fields] of Object.entries(THEME_COLOR_DOMAINS) as [ColorDomainKey, Record<string, ThemeDomainField>][]) {
-    const group = t[d] as Record<string, string | null>
+    // The groups are interfaces (no index signature), hence the unknown hop.
+    const group = t[d] as unknown as Record<string, string | null>
     for (const [k, f] of Object.entries(fields)) {
       if (f.cssVar && group[k]) out.push(`${f.cssVar}:${group[k]};`)
     }
