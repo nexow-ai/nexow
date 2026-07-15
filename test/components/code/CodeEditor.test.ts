@@ -1,96 +1,50 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { EditorView } from '@codemirror/view'
 
-// CodeEditor wraps CodeMirror 6. CodeMirror touches DOM/layout APIs that
-// happy-dom doesn't fully implement, so we stub every @codemirror/* import the
-// component uses with minimal, real-enough fakes: an EditorView with a `state`
-// (exposing `doc.toString()`/`doc.length`), `dispatch`, and `destroy`, plus the
-// extension helpers it calls. This keeps the mount real (the component's
-// onMounted/watch logic runs) while staying deterministic and fast.
-
-// A fake document that the component reads via `state.doc.toString()` / `.length`.
-function makeDoc(text: string) {
-  return {
-    toString: () => text,
-    length: text.length
-  }
-}
-
-// Track the most recently constructed view so the watch-driven dispatch can be
-// asserted if needed; the class also records destroy() calls.
-class FakeEditorView {
-  state: { doc: ReturnType<typeof makeDoc> }
-  destroyed = false
-  dispatched: unknown[] = []
-  constructor(config: { state: { doc: ReturnType<typeof makeDoc> }; parent?: HTMLElement }) {
-    this.state = config.state
-  }
-  dispatch(tr: unknown) {
-    this.dispatched.push(tr)
-  }
-  destroy() {
-    this.destroyed = true
-  }
-  static theme = vi.fn(() => ({ kind: 'theme' }))
-  static updateListener = { of: vi.fn(() => ({ kind: 'updateListener' })) }
-}
-
-vi.mock('@codemirror/view', () => ({
-  EditorView: FakeEditorView,
-  keymap: { of: vi.fn(() => ({ kind: 'keymap' })) }
-}))
-
-vi.mock('@codemirror/state', () => ({
-  EditorState: {
-    create: vi.fn((config: { doc: string }) => ({ doc: makeDoc(config.doc ?? '') }))
-  },
-  Compartment: class {
-    of(ext: unknown) {
-      return ext
-    }
-    reconfigure(ext: unknown) {
-      return ext
-    }
-  }
-}))
-
-vi.mock('@codemirror/commands', () => ({
-  indentWithTab: { kind: 'indentWithTab' }
-}))
-
-vi.mock('codemirror', () => ({
-  basicSetup: { kind: 'basicSetup' }
-}))
-
-vi.mock('@codemirror/lang-javascript', () => ({
-  javascript: vi.fn(() => ({ kind: 'javascript' }))
-}))
-
-vi.mock('@codemirror/theme-one-dark', () => ({
-  oneDark: { kind: 'oneDark' }
-}))
-
-// Import AFTER the mocks are registered.
 const { default: CodeEditor } = await import('~/components/code/CodeEditor.vue')
 
+function editorView(wrapper: Awaited<ReturnType<typeof mountSuspended>>): EditorView {
+  const el = wrapper.find('.cm-editor').element as HTMLElement
+  const view = EditorView.findFromDOM(el)
+  if (!view) throw new Error('CodeMirror editor not mounted')
+  return view
+}
+
 describe('CodeEditor', () => {
-  it('mounts without error and renders its host container', async () => {
+  it('mounts a CodeMirror editor with the current document', async () => {
     const wrapper = await mountSuspended(CodeEditor, {
       props: { modelValue: 'const a = 1' }
     })
-    // The template root is the editor host div.
-    expect(wrapper.find('div').exists()).toBe(true)
-    expect(wrapper.html()).toContain('rounded-lg')
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(editorView(wrapper).state.doc.toString()).toBe('const a = 1')
   })
 
-  it('does not throw when the modelValue prop changes', async () => {
+  it('emits updates from the editor', async () => {
     const wrapper = await mountSuspended(CodeEditor, {
       props: { modelValue: 'const a = 1' }
     })
-    await expect(
-      wrapper.setProps({ modelValue: 'const a = 2' })
-    ).resolves.not.toThrow()
-    // Still mounted and rendering after the update.
-    expect(wrapper.find('div').exists()).toBe(true)
+    const view = editorView(wrapper)
+    view.dispatch({ changes: { from: 10, to: 11, insert: '2' } })
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['const a = 2'])
+  })
+
+  it('seeds initialDoc on focus when modelValue is empty', async () => {
+    const wrapper = await mountSuspended(CodeEditor, {
+      props: { modelValue: '', initialDoc: 'const seeded = 1' }
+    })
+    await wrapper.find('.cm-content').trigger('focus')
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['const seeded = 1'])
+  })
+
+  it('selects all text with the native shortcut inside the editor', async () => {
+    const wrapper = await mountSuspended(CodeEditor, {
+      props: { modelValue: 'line 1\nline 2\nline 3' }
+    })
+    const view = editorView(wrapper)
+    view.dispatch({ selection: { anchor: 0, head: 0 } })
+    view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true, cancelable: true }))
+    expect(view.state.selection.main.from).toBe(0)
+    expect(view.state.selection.main.to).toBe(view.state.doc.length)
   })
 })

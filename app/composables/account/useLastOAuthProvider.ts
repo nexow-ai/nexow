@@ -1,6 +1,8 @@
 export type OAuthProviderId = 'google' | 'apple' | 'github'
+export type AuthMethodId = OAuthProviderId | 'email'
 
-const VALID: OAuthProviderId[] = ['google', 'apple', 'github']
+const VALID_OAUTH: OAuthProviderId[] = ['google', 'apple', 'github']
+const VALID_AUTH: AuthMethodId[] = [...VALID_OAUTH, 'email']
 
 /** Ctrl/Cmd + letter shortcuts shown on the auth modal OAuth buttons. */
 export const OAUTH_PROVIDER_SHORTCUTS: Record<OAuthProviderId, string> = {
@@ -14,18 +16,22 @@ export function oauthShortcutKey(provider: OAuthProviderId): string {
 }
 
 export function isOAuthProviderId(value: string): value is OAuthProviderId {
-  return VALID.includes(value as OAuthProviderId)
+  return VALID_OAUTH.includes(value as OAuthProviderId)
+}
+
+export function isAuthMethodId(value: string): value is AuthMethodId {
+  return VALID_AUTH.includes(value as AuthMethodId)
 }
 
 export function useLastOAuthProvider() {
   const raw = usePersistedNullableStringState('nexow-last-oauth-provider')
-  const lastUsed = computed<OAuthProviderId | null>(() => {
+  const lastUsed = computed<AuthMethodId | null>(() => {
     const v = raw.value
-    return v && isOAuthProviderId(v) ? v : null
+    return v && isAuthMethodId(v) ? v : null
   })
 
-  function markUsed(provider: OAuthProviderId) {
-    raw.value = provider
+  function markUsed(method: AuthMethodId) {
+    raw.value = method
   }
 
   return { lastUsed, markUsed }

@@ -9,7 +9,12 @@ function message(error: { message?: string } | null | undefined, fallback: strin
 }
 
 function sortPosts(rows: ProfileFeedPost[]): ProfileFeedPost[] {
-  return [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  return [...rows].sort((a, b) => {
+    const ap = a.pinned_at ? Date.parse(a.pinned_at) : 0
+    const bp = b.pinned_at ? Date.parse(b.pinned_at) : 0
+    if (ap !== bp) return bp - ap
+    return Date.parse(b.created_at) - Date.parse(a.created_at)
+  })
 }
 
 function sortMedia(rows: ProfileFeedMedia[]): ProfileFeedMedia[] {
@@ -25,6 +30,7 @@ function toPost(row: ProfileFeedPostRow, media: ProfileFeedMedia[]): ProfileFeed
     artifact: row.artifact,
     like_count: row.like_count,
     comment_count: row.comment_count,
+    pinned_at: row.pinned_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
     media: sortMedia(media)
@@ -39,8 +45,9 @@ async function fetchPostsForProfile(
 ): Promise<ProfileFeedPostRow[]> {
   const result = await supabase
     .from('profile_posts')
-    .select('id, profile_id, body, kind, artifact, like_count, comment_count, created_at, updated_at')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, pinned_at, created_at, updated_at')
     .eq('profile_id', profileId)
+    .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
     .limit(50)
   const { data, error: err } = result as unknown as { data: ProfileFeedPostRow[] | null; error: PostgrestError }
@@ -54,7 +61,7 @@ async function fetchPostById(
 ): Promise<ProfileFeedPostRow | null> {
   const result = await supabase
     .from('profile_posts')
-    .select('id, profile_id, body, kind, artifact, like_count, comment_count, created_at, updated_at')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, pinned_at, created_at, updated_at')
     .eq('id', postId)
     .maybeSingle()
   const { data, error: err } = result as unknown as { data: ProfileFeedPostRow | null; error: PostgrestError }
@@ -152,6 +159,13 @@ export function useProfileFeed() {
       .subscribe((status) => {
         live.value = status === 'SUBSCRIBED'
       })
+  }
+
+  /** Patch profile metadata in place (avatar, banner, bio, theme, ...) without
+   *  touching posts or the realtime subscription — used when a live `profiles`
+   *  UPDATE arrives for the profile already being shown. */
+  function patchProfile(next: PublicProfile) {
+    profile.value = { ...(profile.value ?? {} as PublicProfile), ...next }
   }
 
   function setInitialProfile(target: PublicProfile | null, initialPosts: ProfileFeedPost[] = []) {
@@ -256,6 +270,18 @@ export function useProfileFeed() {
     }
   }
 
+  async function setPinned(post: ProfileFeedPost, pinned: boolean): Promise<{ error?: string }> {
+    const { error: err } = await supabase.rpc('set_post_pinned', {
+      p_post_id: post.id,
+      p_pinned: pinned
+    })
+    if (err) return { error: message(err, 'Could not update pin') }
+    // Reflect immediately; realtime UPDATE will reconcile too.
+    post.pinned_at = pinned ? new Date().toISOString() : null
+    posts.value = sortPosts(posts.value)
+    return {}
+  }
+
   async function deletePost(post: ProfileFeedPost): Promise<{ error?: string }> {
     const paths = post.media.map((item) => item.storage_path).filter(Boolean)
     const { error: err } = await supabase.from('profile_posts').delete().eq('id', post.id)
@@ -277,8 +303,10 @@ export function useProfileFeed() {
     loadByUsername,
     loadProfile,
     setInitialProfile,
+    patchProfile,
     startRealtime,
     createPost,
+    setPinned,
     deletePost,
     stopRealtime
   }

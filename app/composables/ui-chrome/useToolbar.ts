@@ -1,11 +1,16 @@
-// Header toolbar: the configurable strip of fast actions that sits between the
-// screen tabs and the sidebar panel buttons (add widget, undo/redo, lock, clean,
-// color mode). Each action can be hidden/shown from the toolbar's right-click
-// menu; the wiring (handlers, dynamic icons, disabled state) lives in AppHeader,
-// while this composable owns only the action catalogue + per-action visibility.
+// Header toolbar: the configurable strip of fast actions that hangs under the
+// header in its own tray, docked left or right (add widget, undo/redo, lock,
+// clean, color mode). Each action can be hidden/shown from the toolbar's
+// right-click menu; the wiring (handlers, dynamic icons, disabled state) lives in
+// HeaderToolbar, while this composable owns only the action catalogue +
+// per-action visibility. The tray's dock side lives in useToolbarPosition.
 //
 // Persistence mirrors useShortcutConfig: useState + a module-level guard +
 // localStorage load on the client + a deep watch that writes back.
+
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
+
+const TRAY_VISIBLE_KEY = 'nexow-toolbar-tray-visible'
 
 export interface ToolbarActionDef {
   id: string
@@ -20,16 +25,22 @@ export interface ToolbarActionDef {
 // show/hide menu, so the menu always reads top-to-bottom like the toolbar.
 export const TOOLBAR_ACTIONS: ToolbarActionDef[] = [
   { id: 'add-widget', labelKey: 'addWidget', icon: 'i-lucide-plus' },
+  { id: 'screenshot', labelKey: 'screenshot', icon: 'i-lucide-camera' },
   { id: 'undo', labelKey: 'undo', icon: 'i-lucide-undo-2' },
   { id: 'redo', labelKey: 'redo', icon: 'i-lucide-redo-2' },
   { id: 'toggle-lock', labelKey: 'lock', icon: 'i-lucide-lock' },
-  { id: 'toggle-color-mode', labelKey: 'colorMode', icon: 'i-lucide-sun-moon' }
+  { id: 'toggle-color-mode', labelKey: 'colorMode', icon: 'i-lucide-sun-moon' },
+  { id: 'credits', labelKey: 'credits', icon: 'i-lucide-coins' },
+  { id: 'cloud-sync', labelKey: 'cloudSync', icon: 'i-lucide-cloud' }
 ]
 
 const STORAGE_KEY = 'nexow-toolbar-hidden'
 let _initialized = false
 
 export function useToolbar() {
+  // Whole tray under the header — toggled from the header context menu.
+  const trayVisible = usePersistedBooleanState(TRAY_VISIBLE_KEY, true)
+
   // Map of hidden action ids → true. Default empty = every action visible, so a
   // fresh install shows the full toolbar.
   const hidden = useState<Record<string, boolean>>(STORAGE_KEY, () => ({}))
@@ -64,5 +75,9 @@ export function useToolbar() {
   /** Action defs currently visible, in toolbar order. */
   const visibleActions = computed(() => TOOLBAR_ACTIONS.filter(a => isVisible(a.id)))
 
-  return { hidden, isVisible, toggle, visibleActions }
+  function toggleTray() {
+    trayVisible.value = !trayVisible.value
+  }
+
+  return { hidden, isVisible, toggle, visibleActions, trayVisible, toggleTray }
 }

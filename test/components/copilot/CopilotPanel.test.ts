@@ -6,6 +6,7 @@ import { useCopilotPanel } from '~/composables/ui-chrome/useCopilotPanel'
 
 const stubs = {
   CopilotChatTab: { template: '<div data-testid="chat-tab" />' },
+  CopilotHistoryTab: { template: '<div data-testid="history-tab" />' },
   CopilotPlaceholderTab: {
     props: ['icon', 'titleKey', 'bodyKey'],
     template: '<div data-testid="placeholder-tab" :data-title-key="titleKey" />'
@@ -38,7 +39,7 @@ describe('CopilotPanel', () => {
     await nextTick()
     expect(copilotTab.value).toBe('history')
     expect(wrapper.find('[data-testid="chat-tab"]').exists()).toBe(false)
-    expect(wrapper.find('[data-title-key="copilot.tabHistoryComingSoon"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="history-tab"]').exists()).toBe(true)
 
     await tabButton(wrapper, 'Prompts').trigger('click')
     await nextTick()

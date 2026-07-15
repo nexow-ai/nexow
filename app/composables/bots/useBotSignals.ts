@@ -13,6 +13,11 @@ import type { Database } from '~/types/database.types'
 type SignalRow = Database['public']['Tables']['bot_signals']['Row']
 
 let channel: RealtimeChannel | null = null
+// Which user the live channel is FILTERED on. An account switch moves the user straight
+// from A to B without passing through null, so a bare `if (channel) return` would leave the
+// channel bound to `user_id=eq.<A>` and the account you switched INTO would never receive
+// its bot signals. Track the identity and re-subscribe when it changes.
+let channelUserId: string | null = null
 
 export function useBotSignals() {
   const supabase = useSupabaseClient<Database>()
@@ -20,9 +25,11 @@ export function useBotSignals() {
   const inbox = useBotInbox()
 
   function start(userId: string) {
-    if (channel) return
+    if (channel && channelUserId === userId) return
+    if (channel) stop() // switching accounts — the old channel is filtered on the old user
+    channelUserId = userId
     channel = supabase
-      .channel('bot-signals')
+      .channel(`bot-signals:${userId}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'bot_signals', filter: `user_id=eq.${userId}` },
@@ -50,6 +57,7 @@ export function useBotSignals() {
     if (channel) {
       void supabase.removeChannel(channel)
       channel = null
+      channelUserId = null
     }
   }
 

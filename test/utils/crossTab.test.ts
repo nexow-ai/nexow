@@ -11,7 +11,14 @@
 // file passes in isolation). The fake gives correct semantics regardless of run order.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { broadcastStoreChange, onStoreChange, __resetCrossTabChannel } from '~/utils/persistence/crossTab'
+import {
+  broadcastStoreChange,
+  notifyLocalChange,
+  onStoreChange,
+  onLocalStoreChange,
+  __resetCrossTabChannel
+} from '~/utils/persistence/crossTab'
+import { setRealtimeSyncEnabled } from '~/sync/realtimePref'
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -51,9 +58,11 @@ describe('crossTab', () => {
     FakeBroadcastChannel.groups.clear()
     vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
     __resetCrossTabChannel() // adopt the fake on next use, dropping any real channel
+    setRealtimeSyncEnabled(true) // default; some tests flip it off
   })
   afterEach(() => {
     __resetCrossTabChannel()
+    setRealtimeSyncEnabled(true)
     vi.unstubAllGlobals()
   })
 
@@ -86,5 +95,80 @@ describe('crossTab', () => {
     await tick()
     expect(cb).not.toHaveBeenCalled()
     off()
+  })
+
+  it('passes the item id through so per-item receivers can filter', async () => {
+    const cb = vi.fn()
+    const off = onStoreChange('widgets', cb)
+    const otherTab = new BroadcastChannel('nexow-crosstab')
+
+    otherTab.postMessage({ store: 'widgets', id: 'w-1' })
+    await tick()
+    expect(cb).toHaveBeenCalledWith('w-1')
+
+    // A whole-store ping (no id) still fires, with id undefined.
+    otherTab.postMessage({ store: 'widgets' })
+    await tick()
+    expect(cb).toHaveBeenLastCalledWith(undefined)
+
+    off()
+    otherTab.close()
+  })
+
+  it('routes each library store independently (library vs groups)', async () => {
+    const onLibrary = vi.fn()
+    const onGroups = vi.fn()
+    const offL = onStoreChange('library', onLibrary)
+    const offG = onStoreChange('groups', onGroups)
+    const otherTab = new BroadcastChannel('nexow-crosstab')
+
+    otherTab.postMessage({ store: 'groups' })
+    await tick()
+    expect(onGroups).toHaveBeenCalledTimes(1)
+    expect(onLibrary).not.toHaveBeenCalled()
+
+    otherTab.postMessage({ store: 'library' })
+    await tick()
+    expect(onLibrary).toHaveBeenCalledTimes(1)
+    expect(onGroups).toHaveBeenCalledTimes(1)
+
+    offL()
+    offG()
+    otherTab.close()
+  })
+
+  it('fans a local broadcast out to same-tab subscribers (BroadcastChannel does not self-deliver)', async () => {
+    const local = vi.fn()
+    const off = onLocalStoreChange(local)
+    broadcastStoreChange('widgets', 'w-9')
+    // Fan-out is synchronous; the same-tab subscriber gets no args (id is for peers).
+    expect(local).toHaveBeenCalledTimes(1)
+    notifyLocalChange()
+    expect(local).toHaveBeenCalledTimes(2)
+    off()
+    broadcastStoreChange('links')
+    expect(local).toHaveBeenCalledTimes(2) // unsubscribed
+  })
+
+  it('suppresses cross-tab delivery when Realtime sync is off, but still fans out locally', async () => {
+    setRealtimeSyncEnabled(false)
+    const peer = vi.fn()
+    const local = vi.fn()
+    const offPeer = onStoreChange('library', peer)
+    const offLocal = onLocalStoreChange(local)
+    const otherTab = new BroadcastChannel('nexow-crosstab')
+
+    broadcastStoreChange('library')
+    notifyLocalChange()
+    expect(local).toHaveBeenCalledTimes(2)
+
+    // An incoming message from another tab is suppressed at the receiver.
+    otherTab.postMessage({ store: 'library' })
+    await tick()
+    expect(peer).not.toHaveBeenCalled()
+
+    offPeer()
+    offLocal()
+    otherTab.close()
   })
 })

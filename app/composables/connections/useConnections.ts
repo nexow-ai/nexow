@@ -14,7 +14,8 @@ import {
   type ConnectionEnv,
   type ConnectionScope
 } from '~/connections/connectionTypes'
-import { deleteConnectionById, listConnections, saveConnection } from '~/connections/connectionDb'
+import { deleteConnectionById, listConnections, saveConnection, resetConnectionSecretsCache } from '~/connections/connectionDb'
+import { isCloudMode } from '~/sync/mode'
 import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
 import { listDocs, loadBrief } from '~/connections/connectionDocs'
 import type { GenProvider } from '~/codegen/widgetPrompt'
@@ -25,6 +26,40 @@ export interface AddConnectionInput {
   environment?: ConnectionEnv
   scope?: ConnectionScope
   label?: string
+}
+
+type AddConnectionErrorCode = 'duplicateLabel' | 'duplicateApiKey'
+
+export class AddConnectionError extends Error {
+  code: AddConnectionErrorCode
+  params: Record<string, string>
+
+  constructor(code: AddConnectionErrorCode, message: string, params: Record<string, string>) {
+    super(message)
+    this.name = 'AddConnectionError'
+    this.code = code
+    this.params = params
+  }
+}
+
+export function isAddConnectionError(error: unknown): error is AddConnectionError {
+  return (
+    error instanceof AddConnectionError
+    || (
+      !!error
+      && typeof error === 'object'
+      && (error as { name?: unknown }).name === 'AddConnectionError'
+      && typeof (error as { code?: unknown }).code === 'string'
+    )
+  )
+}
+
+function normalizedConnectionLabel(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+function normalizedCredential(value: string | undefined): string {
+  return (value ?? '').trim()
 }
 
 export function useConnections() {
@@ -104,11 +139,36 @@ export function useConnections() {
   async function addConnection(venueId: string, input: AddConnectionInput): Promise<Connection> {
     const provider = PROVIDERS[venueId]
     if (!provider) throw new Error(`Venue not available yet: ${venueId}`)
+    await ensureLoaded()
 
     const credentials: Record<string, string> = { ...input.credentials }
     // Trim at the persistence boundary so stray whitespace from a paste never
     // reaches validation or storage — a trailing space silently breaks the key.
     if (credentials.apiKey != null) credentials.apiKey = credentials.apiKey.trim()
+    const venueName = getVenue(venueId)?.name ?? provider.name ?? venueId
+    const existing = connectionsForVenue(venueId)
+    const apiKey = normalizedCredential(credentials.apiKey)
+    if (apiKey && existing.some((c) => normalizedCredential(c.credentials.apiKey) === apiKey)) {
+      throw new AddConnectionError(
+        'duplicateApiKey',
+        `This API key is already saved for ${venueName}.`,
+        { venue: venueName }
+      )
+    }
+
+    const requestedLabel = input.label?.trim() ?? ''
+    function assertUniqueLabel(candidate: string) {
+      const normalized = normalizedConnectionLabel(candidate)
+      if (!normalized) return
+      if (existing.some((c) => normalizedConnectionLabel(c.label) === normalized)) {
+        throw new AddConnectionError(
+          'duplicateLabel',
+          `A connection named "${candidate}" already exists for ${venueName}.`,
+          { label: candidate, venue: venueName }
+        )
+      }
+    }
+    assertUniqueLabel(requestedLabel)
 
     let environment: ConnectionEnv = input.environment ?? null
     let accounts: ConnectionAccount[] | undefined
@@ -128,11 +188,13 @@ export function useConnections() {
     }
     // accountId is structured (lives on accounts[]); never a stored credential.
     delete credentials.accountId
+    const connectionLabel = requestedLabel || defaultConnectionLabel(venueId, environment)
+    assertUniqueLabel(connectionLabel)
 
     const conn: Connection = {
       id: crypto.randomUUID(),
       venueId,
-      label: input.label?.trim() || defaultConnectionLabel(venueId, environment),
+      label: connectionLabel,
       environment,
       scope: input.scope ?? provider.scopes?.[0] ?? 'both',
       credentials,
@@ -160,6 +222,15 @@ export function useConnections() {
     const next = { ...connections.value }
     delete next[id]
     connections.value = next
+  }
+
+  /** Re-read connections from storage after an account switch or a remote
+   *  'connection' doc change. In cloud mode this also drops the tab's vault
+   *  cache so credentials re-fetch for the (possibly new) account. */
+  async function reloadFromStorage(): Promise<void> {
+    if (isCloudMode()) resetConnectionSecretsCache()
+    loaded.value = false
+    await ensureLoaded()
   }
 
   /**
@@ -257,6 +328,7 @@ export function useConnections() {
     removeConnection,
     providerInfo,
     connectedVenueBriefs,
-    connectedVenueDocs
+    connectedVenueDocs,
+    reloadFromStorage
   }
 }

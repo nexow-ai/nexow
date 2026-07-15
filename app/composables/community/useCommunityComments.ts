@@ -1,9 +1,8 @@
-// Flat comment thread for one post. Loads comments (oldest-first) joined to their
-// authors, supports add / delete of your own, and stays live over Realtime. The
+// Comment thread for one post. Loads comments (oldest-first) joined to their
+// authors, supports parent replies / delete of your own, and stays live over Realtime. The
 // post's comment_count is maintained by the DB trigger and reconciled through the
 // feed's profile_posts subscription — not here.
 
-import type { RealtimeChannel } from '@supabase/supabase-js'
 import { onBeforeUnmount, ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommentAuthor, CommunityComment } from '~/types/profileFeed'
@@ -18,7 +17,7 @@ export function useCommunityComments(postId: string) {
   const loading = ref(false)
   const posting = ref(false)
 
-  let channel: RealtimeChannel | null = null
+  let channel: ReturnType<typeof supabase.channel> | null = null
   let reloading = false
 
   async function fetchAuthors(ids: string[]): Promise<Map<string, CommentAuthor>> {
@@ -64,7 +63,7 @@ export function useCommunityComments(postId: string) {
   }
 
   /** Add a comment. Returns an i18n error code, or {} on success. */
-  async function add(text: string): Promise<{ error?: string }> {
+  async function add(text: string, parentId: string | null = null): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
     const body = text.trim()
@@ -73,7 +72,7 @@ export function useCommunityComments(postId: string) {
     try {
       const { error } = await supabase
         .from('profile_post_comments')
-        .insert({ post_id: postId, profile_id: uid, body })
+        .insert({ post_id: postId, profile_id: uid, parent_id: parentId, body })
       if (error) return { error: 'failed' }
       await reload()
       return {}

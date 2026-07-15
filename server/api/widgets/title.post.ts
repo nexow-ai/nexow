@@ -4,9 +4,10 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/codegen/titleContract'
-import { usageFromMessage } from '../../../app/codegen/usage'
+import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
 interface TitleBody {
   prompt?: string
@@ -33,13 +34,34 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
   }
 
-  const client = new Anthropic({ apiKey })
-  const message = await client.messages.create({
+  // Reserve credits before spending the operator's key. Tiny (Haiku, ≤32 tokens), but
+  // still metered so platform-mode usage is fully accounted. Settle the real usage
+  // after the call; release (full refund) if the call fails.
+  const gate = await openCreditGate(event, {
     model: TITLE_MODEL,
-    max_tokens: 32,
-    system: TITLE_SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: prompt }]
+    maxTokens: 32,
+    inputCap: estimateTokens(prompt.length + TITLE_SYSTEM_PROMPT.length),
+    rounds: 1,
+    kind: 'title',
+    route: '/api/widgets/title'
   })
+
+  const client = new Anthropic({ apiKey })
+  let message: Anthropic.Message
+  try {
+    message = await client.messages.create({
+      model: TITLE_MODEL,
+      max_tokens: gate.cappedMaxTokens,
+      system: TITLE_SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  } catch (err) {
+    await gate.finish({ usage: zeroUsage() }) // nothing spent → full refund
+    throw err
+  }
+
+  const usage = usageFromMessage(message) ?? zeroUsage()
+  await gate.finish({ usage, label: prompt })
 
   const text = message.content
     .filter((block): block is Anthropic.TextBlock => block.type === 'text')

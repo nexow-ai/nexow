@@ -5,10 +5,13 @@ import { defineComponent, nextTick } from 'vue'
 describe('usePersistedBooleanState', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
   })
 
-  it('loads a saved open flag from localStorage on mount', async () => {
-    localStorage.setItem('nexow-library-open', 'true')
+  // A `-open` key is per-WINDOW view state → backed by sessionStorage (see windowScope.ts),
+  // so three windows on one profile keep their own panels and it never enters the bundle.
+  it('loads a per-window open flag from sessionStorage on mount', async () => {
+    sessionStorage.setItem('nexow-library-open', 'true')
 
     const Probe = defineComponent({
       setup() {
@@ -22,7 +25,7 @@ describe('usePersistedBooleanState', () => {
     expect(wrapper.text()).toBe('true')
   })
 
-  it('writes changes back to localStorage', async () => {
+  it('writes a per-window open flag to sessionStorage, not localStorage', async () => {
     const Probe = defineComponent({
       setup() {
         const open = usePersistedBooleanState('nexow-test-panel-open')
@@ -37,7 +40,28 @@ describe('usePersistedBooleanState', () => {
     const wrapper = await mountSuspended(Probe)
     await wrapper.find('button').trigger('click')
     await nextTick()
-    expect(localStorage.getItem('nexow-test-panel-open')).toBe('true')
+    expect(sessionStorage.getItem('nexow-test-panel-open')).toBe('true')
+    expect(localStorage.getItem('nexow-test-panel-open')).toBeNull()
+  })
+
+  // A non-view pref (doesn't end in -open) stays in localStorage and syncs per account.
+  it('writes a synced pref to localStorage', async () => {
+    const Probe = defineComponent({
+      setup() {
+        const crt = usePersistedBooleanState('nexow-copilot-crt')
+        function enable() {
+          crt.value = true
+        }
+        return { crt, enable }
+      },
+      template: '<button @click="enable">crt</button>'
+    })
+
+    const wrapper = await mountSuspended(Probe)
+    await wrapper.find('button').trigger('click')
+    await nextTick()
+    expect(localStorage.getItem('nexow-copilot-crt')).toBe('true')
+    expect(sessionStorage.getItem('nexow-copilot-crt')).toBeNull()
   })
 })
 

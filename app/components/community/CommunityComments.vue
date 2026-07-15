@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Inline flat comment thread under a post. Reading is public; adding is auth-gated
-// (a signed-out send opens the auth modal). Owners can delete their own comments.
+// Inline threaded comment worktree under a post. Reading is public; adding is
+// auth-gated (a signed-out send opens the auth modal). Owners can delete their own comments.
 import { notify } from '~/utils/notify'
 import type { CommunityComment } from '~/types/profileFeed'
 
@@ -12,6 +12,30 @@ const { openAuth } = useAuthModal()
 const { comments, loading, posting, load, add, remove, startRealtime } = useCommunityComments(props.postId)
 
 const draft = ref('')
+const replyingTo = ref<CommunityComment | null>(null)
+
+interface CommentBranch extends CommunityComment {
+  children: CommentBranch[]
+}
+
+const commentBranches = computed<CommentBranch[]>(() => {
+  const byId = new Map<string, CommentBranch>()
+  const roots: CommentBranch[] = []
+
+  for (const comment of comments.value) {
+    byId.set(comment.id, { ...comment, children: [] })
+  }
+
+  for (const comment of byId.values()) {
+    if (comment.parent_id && byId.has(comment.parent_id)) {
+      byId.get(comment.parent_id)?.children.push(comment)
+    } else {
+      roots.push(comment)
+    }
+  }
+
+  return roots
+})
 
 onMounted(() => {
   void load()
@@ -22,26 +46,27 @@ function authorName(comment: CommunityComment): string {
   return comment.author?.display_name || comment.author?.username || t('community.post.unnamed')
 }
 
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  return new Date(then).toLocaleDateString()
+function startReply(comment: CommunityComment) {
+  if (!auth.userId.value) return openAuth('email')
+  replyingTo.value = comment
+  const username = comment.author?.username
+  draft.value = username ? `@${username} ` : ''
+}
+
+function cancelReply() {
+  replyingTo.value = null
+  draft.value = ''
 }
 
 async function send() {
   if (!auth.userId.value) return openAuth('email')
-  const { error } = await add(draft.value)
+  const { error } = await add(draft.value, replyingTo.value?.id ?? null)
   if (error) {
     if (error !== 'empty') notify({ level: 'error', title: t(`community.comments.errors.${error}`) })
     return
   }
   draft.value = ''
+  replyingTo.value = null
 }
 
 async function onDelete(comment: CommunityComment) {
@@ -51,42 +76,44 @@ async function onDelete(comment: CommunityComment) {
 </script>
 
 <template>
-  <div class="mt-2 border-t border-default pt-2">
+  <div class="mt-3 border-t border-default pt-3">
     <div v-if="loading && !comments.length" class="flex justify-center py-3">
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
     </div>
 
-    <ul v-else-if="comments.length" class="flex flex-col gap-2.5">
-      <li v-for="comment in comments" :key="comment.id" class="flex items-start gap-2">
-        <UAvatar :src="comment.author?.avatar_url ?? undefined" :alt="authorName(comment)" size="2xs" class="mt-0.5 shrink-0" />
-        <div class="min-w-0 flex-1">
-          <p class="flex items-baseline gap-1.5">
-            <span class="truncate text-xs font-medium text-highlighted">{{ authorName(comment) }}</span>
-            <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
-          </p>
-          <p class="whitespace-pre-wrap break-words text-xs leading-5 text-default">{{ comment.body }}</p>
-        </div>
-        <UButton
-          v-if="auth.userId.value === comment.profile_id"
-          icon="i-lucide-trash-2"
-          color="neutral"
-          variant="ghost"
-          size="3xs"
-          square
-          :aria-label="$t('community.comments.delete')"
-          @click="onDelete(comment)"
-        />
-      </li>
-    </ul>
+    <TransitionGroup v-else-if="commentBranches.length" tag="ul" name="comment-branch" class="flex flex-col gap-3">
+      <CommunityCommentNode
+        v-for="comment in commentBranches"
+        :key="comment.id"
+        :comment="comment"
+        :viewer-id="auth.userId.value"
+        @reply="startReply"
+        @delete="onDelete"
+      />
+    </TransitionGroup>
 
-    <p v-else class="py-1 text-center text-[11px] text-dimmed">{{ $t('community.comments.empty') }}</p>
+    <p v-else class="py-1 text-center text-[11px] text-dimmed">{{ t('community.comments.empty') }}</p>
+
+    <div v-if="replyingTo" class="mt-3 flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-2 py-1.5 text-[11px] text-primary">
+      <UIcon name="i-lucide-git-branch" class="size-3.5 shrink-0" />
+      <span class="min-w-0 flex-1 truncate">{{ t('community.comments.replyingTo', { name: authorName(replyingTo) }) }}</span>
+      <UButton
+        icon="i-lucide-x"
+        color="primary"
+        variant="ghost"
+        size="3xs"
+        square
+        :aria-label="t('community.comments.cancelReply')"
+        @click="cancelReply"
+      />
+    </div>
 
     <div class="mt-2 flex items-center gap-1.5">
       <UInput
         v-model="draft"
         size="xs"
         class="flex-1"
-        :placeholder="$t('community.comments.placeholder')"
+        :placeholder="replyingTo ? t('community.comments.replyPlaceholder') : t('community.comments.placeholder')"
         :disabled="posting"
         @keydown.enter="send"
       />
@@ -97,9 +124,23 @@ async function onDelete(comment: CommunityComment) {
         size="xs"
         square
         :loading="posting"
-        :aria-label="$t('community.comments.add')"
+        :aria-label="t('community.comments.add')"
         @click="send"
       />
     </div>
+    <p class="mt-1.5 text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
   </div>
 </template>
+
+<style scoped>
+.comment-branch-enter-active,
+.comment-branch-leave-active {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.comment-branch-enter-from,
+.comment-branch-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+}
+</style>

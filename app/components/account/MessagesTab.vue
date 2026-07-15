@@ -1,0 +1,105 @@
+<script setup lang="ts">
+// Account → Messages: the DM home. A "secure terminal" surface with four sub-
+// views — Conversations (the inbox), Contacts, Followers, Following — plus a
+// Blocked view, and the 1:1 chat that opens over them. A CRT skin toggle (scan-
+// lines / phosphor glow / type-in) mirrors the Copilot look and persists.
+//
+// The relation lists and unread badges come from the useCommunityContacts
+// singleton and the inbox from useDirectConversations; both are loaded + kept
+// live by AccountPanel (so the Messages tab's unread chip stays fresh across
+// tabs). Presence likewise. This component just consumes and routes.
+import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { Conversation } from '~/composables/community/useDirectConversations'
+import { useDirectConversations } from '~/composables/community/useDirectConversations'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
+
+const { t } = useI18n()
+const contacts = useCommunityContacts()
+const { load: loadConversations } = useDirectConversations()
+const crt = usePersistedBooleanState('nexow-dm-crt', true)
+
+type SubTab = 'conversations' | 'contacts' | 'followers' | 'following'
+const subtab = ref<SubTab>('conversations')
+const showBlocked = ref(false)
+const activeChat = ref<RelationPerson | null>(null)
+
+const subtabItems = computed(() => [
+  { value: 'conversations', label: t('account.messages.tabs.conversations'), icon: 'i-lucide-messages-square' },
+  { value: 'contacts', label: t('account.messages.tabs.contacts'), icon: 'i-lucide-contact' },
+  { value: 'followers', label: t('account.messages.tabs.followers'), icon: 'i-lucide-user-check' },
+  { value: 'following', label: t('account.messages.tabs.following'), icon: 'i-lucide-user-round-plus' }
+])
+
+/** Map an inbox peer (bare profile) to a full relation so the chat knows whether
+ *  the viewer may still send — falls back to a no-follow relation (read-only). */
+function resolvePerson(peer: Conversation['peer']): RelationPerson {
+  const known = [...contacts.contacts.value, ...contacts.followers.value, ...contacts.following.value]
+    .find((p) => p.id === peer.id)
+  if (known) return known
+  return { ...peer, followedByViewer: false, followsViewer: false }
+}
+
+function openChat(person: RelationPerson) {
+  contacts.markPeerRead(person.id)
+  activeChat.value = person
+}
+
+function openFromInbox(peer: Conversation['peer']) {
+  openChat(resolvePerson(peer))
+}
+
+function closeChat() {
+  activeChat.value = null
+  void contacts.loadUnread()
+  void loadConversations()
+}
+</script>
+
+<template>
+  <div class="dm-surface flex h-full flex-col" :class="{ 'dm-crt': crt }">
+    <!-- 1:1 thread takes over the whole surface -->
+    <AccountMessagesChat v-if="activeChat" :peer="activeChat" :crt="crt" @back="closeChat" />
+
+    <template v-else>
+      <!-- Sub-tabs + blocked / CRT toggles -->
+      <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
+        <div class="min-w-0 flex-1" :class="showBlocked ? 'pointer-events-none opacity-40' : ''">
+          <UiSegmentedControl
+            fill
+            :model-value="subtab"
+            :items="subtabItems"
+            @update:model-value="subtab = $event as SubTab"
+          />
+        </div>
+        <UTooltip :text="t('account.messages.blocked')">
+          <UButton
+            icon="i-lucide-shield"
+            :color="showBlocked ? 'primary' : 'neutral'"
+            :variant="showBlocked ? 'soft' : 'ghost'"
+            size="xs"
+            square
+            :aria-label="t('account.messages.blocked')"
+            @click="showBlocked = !showBlocked"
+          />
+        </UTooltip>
+        <UTooltip :text="crt ? t('account.messages.crtOn') : t('account.messages.crtOff')">
+          <UButton
+            icon="i-lucide-scan-line"
+            :color="crt ? 'primary' : 'neutral'"
+            :variant="crt ? 'soft' : 'ghost'"
+            size="xs"
+            square
+            class="dm-glow"
+            :aria-label="t('account.messages.crt')"
+            @click="crt = !crt"
+          />
+        </UTooltip>
+      </div>
+
+      <!-- Body -->
+      <AccountMessagesRelations v-if="showBlocked" kind="blocked" @open="openChat" />
+      <AccountMessagesConversations v-else-if="subtab === 'conversations'" @open="openFromInbox" />
+      <AccountMessagesRelations v-else :kind="subtab" @open="openChat" />
+    </template>
+  </div>
+</template>

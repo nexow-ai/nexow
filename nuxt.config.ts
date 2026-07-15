@@ -15,6 +15,30 @@ export default defineNuxtConfig({
     '@nuxtjs/i18n',
     '@vite-pwa/nuxt',
     '@nuxtjs/supabase',
+    // @nuxtjs/supabase copies module clientOptions into public runtimeConfig.
+    // Nuxt can hand those options over as proxies; in Vitest's Nuxt environment
+    // the Vite builder also re-proxies runtimeConfig before @nuxt/test-utils
+    // clones it with structuredClone(), which rejects proxies before tests run.
+    (_inlineOptions, nuxt) => {
+      type SupabasePublicConfig = { clientOptions?: { auth?: unknown } }
+
+      function normalizeSupabaseRuntimeConfig() {
+        const supabase = (nuxt.options.runtimeConfig.public as Record<string, unknown>).supabase as SupabasePublicConfig | undefined
+        const auth = supabase?.clientOptions?.auth
+
+        if (!auth || typeof auth !== 'object' || Array.isArray(auth)) return
+
+        supabase.clientOptions!.auth = JSON.parse(JSON.stringify(auth)) as Record<string, unknown>
+      }
+
+      nuxt.hook('modules:done', normalizeSupabaseRuntimeConfig)
+      nuxt.hook('vite:configResolved', () => {
+        if (!nuxt.options.test) return
+
+        normalizeSupabaseRuntimeConfig()
+        nuxt.options.runtimeConfig = JSON.parse(JSON.stringify(nuxt.options.runtimeConfig))
+      })
+    },
     // Fail a production build LOUDLY when the Supabase client config is empty.
     // Because ssr:false inlines runtimeConfig.public at BUILD time, an empty
     // url/key ships a bundle where @nuxtjs/supabase's enforce:'pre' client plugin
@@ -120,7 +144,10 @@ export default defineNuxtConfig({
       tasks: true
     },
     scheduledTasks: {
-      '* * * * *': ['bots:tick']
+      '* * * * *': ['bots:tick'],
+      // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
+      // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
+      '*/5 * * * *': ['billing:sweep']
     },
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
     // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
@@ -189,14 +216,39 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
+    // Stripe (prepaid credits / plan subscriptions). Server-only. On Workers set these
+    // via `wrangler secret put STRIPE_SECRET_KEY` etc. (raw names, read by
+    // server/utils/billing/stripe.ts); these NUXT_STRIPE_* runtimeConfig keys are the
+    // fallback. Price IDs come from the Stripe Dashboard (Products → Prices). When the
+    // secret/webhook secret are empty, the billing routes fail closed (503).
+    stripe: {
+      secretKey: '',
+      webhookSecret: '',
+      priceSupporterMonthly: '',
+      priceSupporterYearly: '',
+      priceSponsorMonthly: '',
+      priceSponsorYearly: ''
+    },
     public: {
+      // Profit margin (%) on AI credits over real provider cost. Override with
+      // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)
+      // on both the client (Plans/Buy-credits UI) and the server (grant routes), so the
+      // advertised credit amounts and the amounts actually granted always agree. Number
+      // type so the env override is coerced; inlined at build (ssr:false) → redeploy to
+      // change. Kept in lockstep with DEFAULT_CREDIT_MARGIN_PCT in pricing.ts.
+      creditMarginPct: 480,
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
       // in the UI always matches the released build — nothing to bump by hand.
       appVersion: pkg.version,
       // Release-banner bullets for the current version, parsed from CHANGELOG.md
       // at build/dev-server start — no hand-maintained releaseNotes.ts per deploy.
-      releaseHighlights
+      releaseHighlights,
+      // Canonical origin for public profile links (share links + og:url), e.g.
+      // https://x.nexow.ai once that custom domain is bound to the production
+      // worker in Cloudflare. Override with NUXT_PUBLIC_PUBLIC_PROFILE_ORIGIN;
+      // empty = current origin. Inlined at build (ssr:false) → redeploy to change.
+      publicProfileOrigin: ''
     }
   },
   compatibilityDate: '2025-07-15',
@@ -262,15 +314,16 @@ export default defineNuxtConfig({
         '@anthropic-ai/sdk',
         '@codemirror/commands',
         '@codemirror/lang-javascript',
+        '@codemirror/language',
         '@codemirror/state',
         '@codemirror/theme-one-dark',
         '@codemirror/view',
+        '@lezer/highlight',
         '@vue/devtools-core',
         '@vue/devtools-kit',
         'codemirror',
         'idb',
-        'marked',
-        'shiki'
+        'marked'
       ]
     }
   }

@@ -11,9 +11,13 @@ import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
+const { show: showReportBugModal } = useReportBugModal()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
 
 const props = defineProps<{
   widget: Widget
@@ -69,6 +73,8 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   siblings: () => canvas.topLevelItems.value,
   locked: () => isLocked.value,
   pushNeighbors: () => resizeNeighbors.value,
+  allowXScroll: () => canvas.allowXScroll.value,
+  allowYScroll: () => canvas.allowYScroll.value,
   reflow: () => canvas.reflow.value,
   reflowRect: () => canvas.reflowRects.value.get(props.widget.id) ?? null,
   onUpdate: (patch) => emit('update', patch),
@@ -192,6 +198,45 @@ function sendDataToCopilot() {
   void copilot.sendWidgetData({ id: props.widget.id, title: props.widget.title })
 }
 
+// "Send image / data to new post": forward a screenshot or the widget's host-visible
+// state into the Community composer (see useCommunityCompose). Opens the panel,
+// stages the draft and toasts the result.
+const compose = useCommunityCompose()
+const widgetLibrary = useWidgetLibrary()
+
+async function shareToMarketplace() {
+  if (!auth.userId.value) {
+    openAuth('email')
+    return
+  }
+
+  try {
+    const entry = await widgetLibrary.saveWidgetToLibrary(props.widget.id, props.widget.title)
+    if (!entry) {
+      notify({ level: 'error', title: t('widget.shareToMarketplaceNoCode') })
+      return
+    }
+
+    const title = props.widget.title.trim() || entry.title
+    compose.attachWidget({ ...entry, title })
+    compose.open()
+    notify({
+      level: 'success',
+      title: t('widget.shareToMarketplaceStaged', { name: props.widget.title || t('community.compose.widget') }),
+      force: true
+    })
+  } catch {
+    notify({ level: 'error', title: t('widget.shareToMarketplaceError') })
+  }
+}
+
+function sendImageToPost() {
+  void compose.sendWidgetImage({ id: props.widget.id, title: props.widget.title })
+}
+function sendDataToPost() {
+  void compose.sendWidgetData({ id: props.widget.id, title: props.widget.title })
+}
+
 // Grouped together in the menu; the screenshot item needs a running iframe (dropped
 // in prompt mode, like Download image), while data reads persisted state and works
 // either way.
@@ -206,6 +251,20 @@ const copilotGroup = computed<ContextMenuItem[]>(() => [
     label: t('widget.sendDataToCopilot'),
     icon: 'i-lucide-braces',
     onSelect: sendDataToCopilot
+  }
+])
+
+const postGroup = computed<ContextMenuItem[]>(() => [
+  {
+    label: t('widget.sendImageToPost'),
+    icon: COMMUNITY_ICON,
+    disabled: isPrompt.value,
+    onSelect: sendImageToPost
+  },
+  {
+    label: t('widget.sendDataToPost'),
+    icon: 'i-lucide-braces',
+    onSelect: sendDataToPost
   }
 ])
 
@@ -304,7 +363,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   // Copilot send stays available — it doesn't mutate the widget.
   if (isLocked.value) {
     if (lockMenuItem.value) main.unshift(lockMenuItem.value)
-    return [main, zoomGroup.value, copilotGroup.value]
+    return [
+      main,
+      zoomGroup.value,
+      copilotGroup.value,
+      postGroup.value,
+      [
+        {
+          label: t('common.reportBug'),
+          icon: 'i-lucide-bug',
+          onSelect: () => showReportBugModal()
+        }
+      ]
+    ]
   }
 
   main.unshift({
@@ -326,7 +397,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     main,
     zoomGroup.value,
     copilotGroup.value,
+    postGroup.value,
     [
+      {
+        label: t('common.reportBug'),
+        icon: 'i-lucide-bug',
+        onSelect: () => showReportBugModal()
+      },
       {
         label: t('widget.removeWidget'),
         icon: 'i-lucide-x',
@@ -366,11 +443,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           : isPickSource
             ? 'border-primary ring-2 ring-primary'
             : selected
-              ? 'border-primary ring-2 ring-primary/70'
+              ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
               : highlighting
                 ? 'border-primary ring-2 ring-primary shadow-lg'
                 : active
-                  ? 'border-primary/60 shadow-lg ring-1 ring-primary/30'
+                  ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
                   : 'border-default hover:shadow-md'
       "
     >
@@ -388,6 +465,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @rename="emit('update', { title: $event })"
       @toggle-view="view.toggle(widget.id)"
       @toggle-maximize="toggleMaximize"
+      @share="shareToMarketplace"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
     />
@@ -489,7 +567,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @click.stop
     />
 
-    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />
+    <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
 
     <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
          widget iframe keeps pointer events flowing to `window`, so the move never

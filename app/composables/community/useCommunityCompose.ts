@@ -3,10 +3,16 @@
 // profile_post_media rows + storage layout as useProfileFeed.createPost, but
 // standalone (no owner-feed load / realtime side effects) since the Community
 // panel only needs to publish and then refresh the aggregated feed.
+//
+// Draft state is shared via useState so the widget context menu ("Send image /
+// data to new post") and CommunityComposer talk to one draft.
 
 import type { Database, Json } from '~/types/database.types'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
+import { getWidgetState } from '~/widgets/db'
+import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { notify } from '~/utils/notify'
 
 type MediaKind = 'image' | 'video'
 
@@ -18,13 +24,27 @@ function mediaKind(file: File): MediaKind | null {
   return null
 }
 
+function slug(title: string | undefined, fallback: string): string {
+  const base = (title ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
+  return base || fallback
+}
+
+async function dataUrlToFile(dataUrl: string, filename: string): Promise<File> {
+  const res = await fetch(dataUrl)
+  const blob = await res.blob()
+  return new File([blob], filename, { type: blob.type || 'image/png' })
+}
+
 export function useCommunityCompose() {
+  const { t } = useI18n()
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
+  const { requestCompose } = useCommunity()
+  const capture = useWidgetCapture()
 
-  const body = ref('')
-  const files = ref<File[]>([])
-  const artifact = ref<PostArtifact | null>(null)
+  const body = useState('nexow-community-compose-body', () => '')
+  const files = useState<File[]>('nexow-community-compose-files', () => [])
+  const artifact = useState<PostArtifact | null>('nexow-community-compose-artifact', () => null)
   const posting = ref(false)
 
   const canPost = computed(() =>
@@ -57,6 +77,45 @@ export function useCommunityCompose() {
     body.value = ''
     files.value = []
     artifact.value = null
+  }
+
+  function open() {
+    requestCompose()
+  }
+
+  /** Stage an already-rasterized PNG in the composer (shared by widget + group sends). */
+  async function stageImage(opts: { dataUrl: string, title?: string, fallback?: string }) {
+    open()
+    const file = await dataUrlToFile(opts.dataUrl, `${slug(opts.title, opts.fallback ?? 'widget')}.png`)
+    addFiles([file])
+    notify({ level: 'success', title: t('community.compose.stagedImage', { name: opts.title || t('community.compose.widget') }) })
+  }
+
+  /** "Send image to new post": rasterize the widget and stage it as media. */
+  async function sendWidgetImage(widget: { id: string, title?: string }) {
+    try {
+      const { dataUrl } = await capture.snapshotWidget({ id: widget.id })
+      await stageImage({ dataUrl, title: widget.title })
+    }
+    catch {
+      notify({ level: 'error', title: t('community.compose.sendError') })
+    }
+  }
+
+  /** "Send data to new post": read the widget's host-visible state and stage it as JSON text. */
+  async function sendWidgetData(widget: { id: string, title?: string }) {
+    open()
+    try {
+      const state = await getWidgetState(widget.id).catch(() => ({}))
+      const payload = { widget: { id: widget.id, title: widget.title ?? '' }, state }
+      const json = JSON.stringify(payload, null, 2)
+      const block = widget.title ? `${widget.title}\n\n${json}` : json
+      body.value = body.value.trim() ? `${body.value.trim()}\n\n---\n\n${block}` : block
+      notify({ level: 'success', title: t('community.compose.stagedData', { name: widget.title || t('community.compose.widget') }) })
+    }
+    catch {
+      notify({ level: 'error', title: t('community.compose.sendError') })
+    }
   }
 
   /** Publish. Returns an i18n-key error code, or {} on success. */
@@ -116,5 +175,21 @@ export function useCommunityCompose() {
     }
   }
 
-  return { body, files, artifact, posting, canPost, addFiles, removeFile, attachWidget, clearArtifact, reset, submit }
+  return {
+    body,
+    files,
+    artifact,
+    posting,
+    canPost,
+    addFiles,
+    removeFile,
+    attachWidget,
+    clearArtifact,
+    reset,
+    submit,
+    open,
+    stageImage,
+    sendWidgetImage,
+    sendWidgetData
+  }
 }

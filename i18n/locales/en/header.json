@@ -4,11 +4,14 @@
     "toggleColorMode": "Toggle color mode",
     "autohideHeader": "Autohide the header",
     "autohideWorkspace": "Autohide the workspace sidebar",
+    "showToolbar": "Show toolbar",
+    "fullscreen": "Full screen",
     "connectors": "Connectors",
     "library": "Widgets",
     "bots": "Bots",
-    "agents": "Agents",
+    "themes": "Themes",
     "copilot": "Copilot",
+    "agents": "Agents",
     "account": "Account",
     "community": "Community",
     "settings": "Settings",
@@ -21,8 +24,9 @@
       "connectors": "Connect exchanges, brokers and data providers, then manage your accounts and API keys.",
       "library": "Browse widgets, groups and links to add to your dashboard.",
       "bots": "Cloud automations that watch your data and send signals and alerts to your widgets.",
+      "themes": "Create and share appearance themes — colors, fonts, radius, density and more.",
+      "copilot": "AI assistant that searches the web, reads your connections and widgets, and builds new ones — privately in your browser.",
       "agents": "AI agents with a harness — memory, skills, tools and a model — running in the cloud. Deploy coming soon.",
-      "copilot": "AI assistant for building and understanding your workspace. Coming soon.",
       "account": "Your profile, plan, token usage and cloud sync.",
       "community": "Explore and share dashboards and widgets from the community.",
       "settings": "Appearance, language, keyboard shortcuts and privacy."
@@ -34,13 +38,126 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
+      "screenshot": "Screenshot dashboard",
       "undo": "Undo",
       "redo": "Redo",
       "lock": "Lock dashboard",
       "clean": "Clean dashboard",
       "colorMode": "Color mode",
+      "credits": "AI credits",
+      "cloudSync": "Cloud sync",
       "workspaceSidebar": "Workspace sidebar",
-      "empty": "Toolbar — right-click to show actions"
+      "empty": "Toolbar — right-click to show actions",
+      "dockLeft": "Dock left",
+      "dockRight": "Dock right"
+    },
+    "credits": {
+      "title": "AI credits",
+      "topUp": "Add credits",
+      "lowBalance": "Running low — top up to keep generating.",
+      "tip": "{n} credits available"
+    },
+    "sync": {
+      "title": "Cloud sync",
+      "state": {
+        "live": "Live",
+        "liveTip": "Cloud sync: live",
+        "liveBody": "Changes on this device sync to your account in real time.",
+        "syncing": "Syncing…",
+        "syncingBody": "Delivering your latest changes…",
+        "offline": "Offline",
+        "offlineTip": "Cloud sync: offline — click for details",
+        "offlineBody": "Changes are kept on this device and will sync once the connection returns.",
+        "off": "Not connected",
+        "offTip": "Cloud sync: not connected",
+        "offBody": "Cloud sync has not started yet."
+      },
+      "retry": "Retry now",
+      "local": {
+        "title": "Local-only",
+        "badge": "Local-only",
+        "tip": "Privacy mode: your data stays on this device",
+        "body": "Privacy mode is on — your data lives only on this device and never syncs to the cloud."
+      },
+      "save": "Save to cloud",
+      "pull": "Pull updates",
+      "review": "Review changes",
+      "allSaved": "Everything is saved.",
+      "updatesBody": "Another device saved newer changes.",
+      "divergedBody": "This device and the cloud both changed — review before saving.",
+      "never": "Never saved",
+      "savedAt": "Saved {time}",
+      "saving": "Saving…",
+      "unsavedChanges": "Unsaved changes",
+      "realtimePending": "Syncing automatically…",
+      "chip": {
+        "live": "LIVE"
+      },
+      "updatesAvailable": "Updates available",
+      "revert": "Revert changes",
+      "revertConfirm": {
+        "title": "Revert local changes?",
+        "description": "This discards unsaved edits on this device and restores the last cloud snapshot. You can undo this from Account → Security.",
+        "confirm": "Revert changes",
+        "cancel": "Keep editing"
+      },
+      "mode": {
+        "realtime": "Realtime sync",
+        "realtimeHint": "Changes save automatically across devices.",
+        "manual": "Review & confirm",
+        "manualHint": "You choose when to save to the cloud."
+      },
+      "tip": {
+        "clean": "All changes saved",
+        "realtimePending": "Syncing automatically",
+        "unsaved": "{n} unsaved change | {n} unsaved changes",
+        "updates": "Updates available from another device",
+        "diverged": "Changes on both sides — review",
+        "syncing": "Syncing…",
+        "error": "Sync failed — click for details"
+      },
+      "domains": {
+        "widgets": "Widgets",
+        "layout": "Layout",
+        "settings": "Settings",
+        "connections": "Connections"
+      },
+      "count": {
+        "added": "{n} added",
+        "modified": "{n} changed",
+        "removed": "{n} removed",
+        "updated": "updated"
+      },
+      "rel": {
+        "now": "just now",
+        "min": "{n}m ago",
+        "hour": "{n}h ago",
+        "day": "{n}d ago"
+      },
+      "toast": {
+        "savedTitle": "Saved to cloud",
+        "savedBody": "Your changes are synced."
+      }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "Screenshot captured",
+      "description": "{name} is ready.",
+      "save": "Save",
+      "publish": "Publish",
+      "cancel": "Cancel"
+    },
+    "crop": {
+      "title": "Crop screenshot",
+      "hint": "Drag to select an area of the dashboard, or use the full capture.",
+      "full": "Use full screenshot",
+      "useSelection": "Use selection",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "unsupported": "Screen capture is not supported on this device or browser.",
+      "failed": "Could not capture the screen."
     }
   }
 }

@@ -9,14 +9,52 @@
 /** Token cap for a widget/link generation, shared by every call site. */
 export const CODEGEN_MAX_TOKENS = 64000
 
+/** Models that predate adaptive thinking and `output_config.effort`: they take the
+ *  older fixed `budget_tokens` form and REJECT `effort` outright (a hard 400, not a
+ *  silent downgrade). Verified against GET /v1/models/<id> → capabilities. */
+const PRE_ADAPTIVE_MODELS = new Set(['claude-haiku-4-5'])
+
+/** Whether the model takes adaptive thinking + effort. Unknown ids are assumed to be
+ *  current-generation, which is the safe default as the lineup moves forward. */
+export function isAdaptiveCodegenModel(model: string): boolean {
+  return !PRE_ADAPTIVE_MODELS.has(model)
+}
+
+/** Thinking budget for the pre-adaptive models, which need an explicit token count.
+ *  Sits well under CODEGEN_MAX_TOKENS, as the API requires. */
+export const CODEGEN_THINKING_BUDGET = 8000
+
+export type ThinkingConfig =
+  | { type: 'adaptive'; display: 'summarized' }
+  | { type: 'enabled'; budget_tokens: number }
+
 /**
- * Canonical Anthropic `thinking` config from a boolean flag. The boolean→adaptive
- * mapping lives here only — it was duplicated in widgetToolLoop and
- * useAnthropicStream and could drift (one passed `thinking: true`, another
- * `{ type: 'adaptive' }`).
+ * Canonical Anthropic `thinking` config from a boolean flag + the chosen model. The
+ * mapping lives here only — it was duplicated in widgetToolLoop and useAnthropicStream
+ * and could drift (one passed `thinking: true`, another `{ type: 'adaptive' }`).
+ *
+ * `display: 'summarized'` is deliberate: on the adaptive models the default is
+ * 'omitted', which streams EMPTY thinking blocks — so the model can reason for many
+ * seconds with nothing to show, and the widget creator looks frozen. Summarized
+ * reasoning lets the UI surface a live "what it's thinking" feed (codegen/activity.ts).
+ *
+ * The pre-adaptive models take the fixed-budget form instead and have no `display`
+ * field; they stream their thinking in full, which the same feed renders fine.
  */
-export function normalizeThinking(flag?: boolean): { type: 'adaptive' } | undefined {
-  return flag ? { type: 'adaptive' } : undefined
+export function normalizeThinking(flag?: boolean, model?: string): ThinkingConfig | undefined {
+  if (!flag) return undefined
+  if (model && !isAdaptiveCodegenModel(model)) {
+    return { type: 'enabled', budget_tokens: CODEGEN_THINKING_BUDGET }
+  }
+  return { type: 'adaptive', display: 'summarized' }
+}
+
+/** Gate `output_config.effort` on the model: the pre-adaptive ones reject it. Generic
+ *  so the caller's literal union (the SDK's effort type) survives the round trip. */
+export function normalizeEffort<T extends string>(effort?: T, model?: string): T | undefined {
+  if (!effort) return undefined
+  if (model && !isAdaptiveCodegenModel(model)) return undefined
+  return effort
 }
 
 /**

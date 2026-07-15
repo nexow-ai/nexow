@@ -9,7 +9,11 @@
 //                 like the header's auto-hide. Only meaningful while railOpen.
 //
 // Persistence mirrors useToolbar/useHeaderChrome: useState + a module-level guard
-// + a localStorage load on the client + watches that write back.
+// + a storage load on the client + watches that write back. `railOpen` ends in
+// `-open`, so backingStore routes it to per-window sessionStorage (each monitor keeps
+// its own rail visibility); `railAutoHide` is a synced pref in localStorage.
+
+import { backingStore } from '~/utils/persistence/windowScope'
 
 const OPEN_KEY = 'nexow-workspace-rail-open'
 const AUTOHIDE_KEY = 'nexow-workspace-rail-autohide'
@@ -22,19 +26,19 @@ export function useWorkspaceRail() {
   if (import.meta.client && !_initialized) {
     _initialized = true
     try {
-      const savedOpen = localStorage.getItem(OPEN_KEY)
+      const savedOpen = backingStore(OPEN_KEY)?.getItem(OPEN_KEY)
       if (savedOpen != null) railOpen.value = savedOpen === 'true'
-      const savedAuto = localStorage.getItem(AUTOHIDE_KEY)
+      const savedAuto = backingStore(AUTOHIDE_KEY)?.getItem(AUTOHIDE_KEY)
       if (savedAuto != null) railAutoHide.value = savedAuto === 'true'
     }
     catch {}
 
     watch(railOpen, (v) => {
-      try { localStorage.setItem(OPEN_KEY, String(v)) }
+      try { backingStore(OPEN_KEY)?.setItem(OPEN_KEY, String(v)) }
       catch {}
     })
     watch(railAutoHide, (v) => {
-      try { localStorage.setItem(AUTOHIDE_KEY, String(v)) }
+      try { backingStore(AUTOHIDE_KEY)?.setItem(AUTOHIDE_KEY, String(v)) }
       catch {}
     })
   }

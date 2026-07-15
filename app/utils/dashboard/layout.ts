@@ -27,6 +27,39 @@ export interface FracGeom {
   fh: number
 }
 
+/** Upper bound for drag/resize/cascade on a scroll-enabled axis (fractions still
+ *  use the live viewport as their unit, so this is a generous pixel ceiling). */
+export const SCROLL_AXIS_MAX = 1_000_000
+
+/** Pixel size of the scrollable content layer: at least the viewport, growing on
+ *  enabled axes when widgets extend past the initial bounds. */
+export function contentExtents(
+  items: FracGeom[],
+  viewport: Bounds,
+  opts: { allowX?: boolean; allowY?: boolean }
+): Bounds {
+  let w = viewport.w
+  let h = viewport.h
+  if (opts.allowX || opts.allowY) {
+    for (const it of items) {
+      if (opts.allowX) w = Math.max(w, (it.fx + it.fw) * viewport.w)
+      if (opts.allowY) h = Math.max(h, (it.fy + it.fh) * viewport.h)
+    }
+  }
+  return { w, h }
+}
+
+/** Screen bounds passed to the cascade resize engine for a dashboard. */
+export function resizeScreenBounds(
+  viewport: Bounds,
+  opts: { allowX?: boolean; allowY?: boolean }
+): Bounds {
+  return {
+    w: opts.allowX ? SCROLL_AXIS_MAX : viewport.w,
+    h: opts.allowY ? SCROLL_AXIS_MAX : viewport.h
+  }
+}
+
 /** Minimal mutable widget shape the placement helpers need. */
 export interface LayoutItem extends FracGeom {}
 
@@ -40,6 +73,25 @@ export interface Bounds {
 // the live canvas when a widget is created.
 export const DEFAULT_PX = { w: 280, h: 200 }
 export const MIN_PX = { w: 140, h: 100 }
+
+/** Fraction of the live canvas every brand-new widget aims for (scales with screen). */
+export const NEW_WIDGET_FRAC = { w: 0.62, h: 0.65 }
+const NEW_WIDGET_MARGIN = 32
+
+/** Pixel size for a new widget — large enough for the empty-state hero on any canvas. */
+export function newWidgetPx(b: Bounds): { w: number; h: number } {
+  const w = Math.max(MIN_PX.w, Math.round(Math.min(b.w * NEW_WIDGET_FRAC.w, b.w - NEW_WIDGET_MARGIN * 2)))
+  const h = Math.max(MIN_PX.h, Math.round(Math.min(b.h * NEW_WIDGET_FRAC.h, b.h - NEW_WIDGET_MARGIN * 2)))
+  return { w, h }
+}
+
+/** Centered hero geometry for the lone widget on an empty canvas. */
+export function heroGeometry(b: Bounds): FracGeom {
+  const { w, h } = newWidgetPx(b)
+  const x = (b.w - w) / 2
+  const y = (b.h - h) / 2
+  return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }
+}
 
 // How many pixels adjacent boxes overlap so their 1px borders merge into a single
 // seamless seam instead of reading as a doubled 2px divider. Shared by the drag
@@ -80,13 +132,26 @@ export function findFreeSlot(rects: Rect[], size: { w: number; h: number }, boun
 }
 
 /**
- * Pick where a new widget should go among `widgets`: prefer an empty slot
- * (default then minimum size); if the board is full, make room by splitting the
+ * Pick where a new widget should go among `widgets`: prefer a large hero-sized
+ * slot, then default, then minimum; if the board is full, make room by splitting the
  * largest widget in half — so placement never fails. Returns the fractional
  * geometry and, in the split case, shrinks the largest widget in place.
  */
 export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
+  if (!widgets.length) return heroGeometry(b)
+
   const rects = toPxRects(widgets, b)
+  const ideal = newWidgetPx(b)
+  const scales = [1, 0.85, 0.7, 0.55]
+  for (const scale of scales) {
+    const size = {
+      w: Math.max(MIN_PX.w, Math.round(ideal.w * scale)),
+      h: Math.max(MIN_PX.h, Math.round(ideal.h * scale))
+    }
+    const slot = findFreeSlot(rects, size, b)
+    if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+  }
+
   let size = { ...DEFAULT_PX }
   let slot = findFreeSlot(rects, size, b)
   if (!slot) {
@@ -94,8 +159,6 @@ export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
     slot = findFreeSlot(rects, size, b)
   }
   if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
-
-  if (!widgets.length) return { fx: 0.04, fy: 0.06, fw: DEFAULT_PX.w / b.w, fh: DEFAULT_PX.h / b.h }
 
   let largest = widgets[0]!
   for (const w of widgets) if (w.fw * w.fh > largest.fw * largest.fh) largest = w

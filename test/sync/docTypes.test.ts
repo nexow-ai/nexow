@@ -1,0 +1,70 @@
+// @vitest-environment node
+// The durable settings-key inventory (ported from the retired domains.test.ts
+// classifyLocalKey cases): which localStorage keys replicate as `settings` docs.
+// This line is load-bearing in both directions — a genuine preference missing here
+// stops following the account; window-scoped chrome added here would yank sibling
+// windows around.
+import { describe, it, expect } from 'vitest'
+import { SETTINGS_DOC_KEYS, isSettingsDocKey } from '~/sync/docTypes'
+
+describe('isSettingsDocKey', () => {
+  it('replicates the durable user settings (incl. copilot prefs + AI mode)', () => {
+    for (const k of [
+      'nexow-locale',
+      'nexow-appearance',
+      'nexow-appearance-themes',
+      'nexow-shortcut-overrides',
+      'nexow-toolbar-hidden',
+      'nexow-toolbar-tray-visible',
+      'nexow-toolbar-offset',
+      'nexow-header-autohide',
+      'nexow-resize-neighbors',
+      'nexow-widget-chat-prefs',
+      'nexow-ai-mode',
+      'nexow-ai-model',
+      'nexow-copilot-model',
+      'nexow-copilot-prefs',
+      'nexow-copilot-crt',
+      'nexow-copilot-active'
+    ]) {
+      expect(isSettingsDocKey(k), k).toBe(true)
+      expect(SETTINGS_DOC_KEYS.has(k), k).toBe(true)
+    }
+  })
+
+  it('replicates per-theme records and per-venue browser-direct flags by prefix', () => {
+    expect(isSettingsDocKey('nexow-appearance-theme-abc123')).toBe(true)
+    expect(isSettingsDocKey('nexow:polygon-direct')).toBe(true)
+    expect(isSettingsDocKey('nexow:trading-economics-direct')).toBe(true)
+  })
+
+  it('keeps window-scoped view state and ephemeral chrome device-local', () => {
+    for (const k of [
+      // window-scoped (the windowScope lesson)
+      'nexow-account-open',
+      'nexow-workspace-rail-open',
+      'nexow-panels-width',
+      'nexow-window-view',
+      'nexow-toolbar-pos',
+      // ephemeral chrome / bookkeeping
+      'nexow-splash',
+      'nexow-library-dragging',
+      'nexow-widget-selection',
+      'nexow-inbox-seen',
+      'nexow-undo-len',
+      // device bookkeeping is excluded by prefix everywhere
+      'nexow-sync-device',
+      'nexow-sync-watermark',
+      // layout rides the workspaces/screen collections, not settings docs
+      'nexow-workspaces',
+      'nexow:workspaces:v1'
+    ]) {
+      expect(isSettingsDocKey(k), k).toBe(false)
+    }
+  })
+
+  it('does not misfile secret-bearing or connection keys as settings', () => {
+    expect(isSettingsDocKey('nexow-connectors-selected')).toBe(false)
+    expect(isSettingsDocKey('nexow-api-key')).toBe(false)
+  })
+})

@@ -9,9 +9,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <!-- Signed out: the full sign-in pitch -->
-  <AccountSignInBenefits v-if="!auth.isAuthenticated.value" compact class="p-1" />
+  <div class="flex min-h-0 flex-col">
+    <AccountProfileSearch class="shrink-0" />
+    <!-- Signed out: the full sign-in pitch -->
+    <AccountSignInBenefits v-if="!auth.isAuthenticated.value" compact class="p-1" />
 
-  <!-- Signed in: public profile surface with owner edit controls. -->
-  <AccountPublicProfile v-else editable panel />
+    <!-- Signed in: public profile surface with owner edit controls. -->
+    <AccountPublicProfile v-else editable panel />
+  </div>
 </template>

@@ -1,33 +1,43 @@
 <script setup lang="ts">
 // Account → Usage: the AI accounting history, grouped by feature area. A sub-tab
-// bar splits the history into Widgets / Bots / Copilot / Community; each area
-// shows its own lifetime totals then one row per generation, newest first.
+// bar splits the history into Widgets / Bots / Agents / Copilot; each area shows
+// its own lifetime totals then one row per generation, newest first.
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
 import type { UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/codegen/usage'
+import { creditsFor } from '~/codegen/credits'
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { useCredits } from '~/composables/account/useCredits'
 
 const { t } = useI18n()
 const { events, loaded, load } = useUsage()
-onMounted(() => { void load() })
+const credits = useCredits()
+onMounted(() => { void load(); void credits.load() })
 
-// Feature areas. Each rolls up one or more accounting `kind`s; Copilot and
-// Community have no kinds recorded yet, so they render as empty scaffolds until
-// their AI paths start calling recordUsage().
-type UsageArea = 'widgets' | 'bots' | 'copilot' | 'community'
+// Buy-credits modal (one-time top-up).
+const buyOpen = ref(false)
+
+/** Credits a recorded generation cost (same peg the server charged with). */
+function eventCredits(e: UsageEvent): number {
+  return creditsFor(e.usage, e.model)
+}
+
+// Feature areas. Each rolls up one or more accounting `kind`s.
+type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot'
 
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
   bots: ['bot'],
-  copilot: [],
-  community: []
+  agents: ['agent'],
+  copilot: ['copilot']
 }
 
 const AREA_EMPTY: Record<UsageArea, string> = {
   widgets: 'account.usage.emptyWidgets',
   bots: 'account.usage.emptyBots',
-  copilot: 'account.usage.emptyCopilot',
-  community: 'account.usage.emptyCommunity'
+  agents: 'account.usage.emptyAgents',
+  copilot: 'account.usage.emptyCopilot'
 }
 
 const area = ref<UsageArea>('widgets')
@@ -35,26 +45,31 @@ const area = ref<UsageArea>('widgets')
 const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
   { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
-  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON },
-  { value: 'community', label: t('account.usage.areaCommunity'), icon: 'i-lucide-users' }
+  { value: 'agents', label: t('account.usage.areaAgents'), icon: AGENTS_ICON },
+  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON }
 ])
 
 // The events + lifetime totals for the active area only.
 const areaEvents = computed(() => events.value.filter(e => AREA_KINDS[area.value].includes(e.kind)))
 const areaTotals = computed(() => areaEvents.value.reduce((acc, e) => addUsage(acc, e.usage), zeroUsage()))
+const areaCredits = computed(() => areaEvents.value.reduce((sum, e) => sum + eventCredits(e), 0))
 
 const KIND_ICON: Record<UsageEvent['kind'], string> = {
   widget: 'i-lucide-box',
   link: 'i-lucide-link',
   title: 'i-lucide-type',
-  bot: 'i-lucide-bot'
+  bot: 'i-lucide-bot',
+  agent: AGENTS_ICON,
+  copilot: COPILOT_ICON
 }
 
 const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   widget: 'account.usage.kindWidget',
   link: 'account.usage.kindLink',
   title: 'account.usage.kindTitle',
-  bot: 'account.usage.kindBot'
+  bot: 'account.usage.kindBot',
+  agent: 'account.usage.kindAgent',
+  copilot: 'account.usage.areaCopilot'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {
@@ -74,8 +89,44 @@ function shortTime(ts: number): string {
 <template>
   <!-- The panel body (AccountPanel) owns scrolling; this tab is plain flow content. -->
   <div class="flex flex-col gap-2">
+    <!-- Live credit balance (platform mode). Hidden until loaded so anonymous /
+         BYOK users, who never spend credits, don't see a scary 0. -->
+    <div v-if="credits.loaded.value" class="credits-card rounded-md border border-default p-2">
+      <div class="flex items-center gap-2">
+        <span class="credits-ico flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <UIcon name="i-lucide-coins" class="size-4" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline gap-1.5">
+            <span class="text-lg font-bold leading-none text-highlighted">{{ formatTokens(credits.available.value) }}</span>
+            <span class="text-[11px] text-muted">{{ $t('account.usage.creditsAvailable') }}</span>
+          </div>
+          <div class="mt-0.5 text-[10px] text-dimmed">
+            {{ $t('account.usage.creditsTitle') }}
+            <template v-if="credits.held.value > 0">
+              · {{ $t('account.usage.creditsReserved', { n: formatTokens(credits.held.value) }) }}
+            </template>
+          </div>
+        </div>
+        <div class="flex shrink-0 flex-col items-end gap-1">
+          <span class="credits-plan rounded-full px-2 py-0.5 text-[10px] font-semibold">
+            {{ $t(`account.plans.items.${credits.plan.value}.name`) }}
+          </span>
+          <UButton
+            :label="$t('account.credits.buyCredits')"
+            icon="i-lucide-plus"
+            color="primary"
+            variant="soft"
+            size="xs"
+            @click="buyOpen = true"
+          />
+        </div>
+      </div>
+    </div>
+
     <!-- Sub-tabs: split the accounting history by feature area. -->
     <UiSegmentedControl
+      fill
       :model-value="area"
       :items="areaItems"
       @update:model-value="area = $event as UsageArea"
@@ -83,9 +134,12 @@ function shortTime(ts: number): string {
 
     <!-- Lifetime totals across the active area's retained history. -->
     <div class="rounded-md border border-default p-2">
-      <div class="mb-1">
+      <div class="mb-1 flex items-center justify-between gap-2">
         <span class="text-xs font-medium text-muted">
           {{ $t('account.usage.generations', areaEvents.length) }}
+        </span>
+        <span v-if="areaCredits > 0" class="text-xs font-semibold text-highlighted">
+          {{ $t('account.usage.creditsUsed', { n: formatTokens(areaCredits) }) }}
         </span>
       </div>
       <div class="grid grid-cols-3 gap-2 text-center">
@@ -119,8 +173,8 @@ function shortTime(ts: number): string {
           <UTooltip :text="e.label" class="min-w-0 flex-1">
             <span class="block truncate text-xs text-highlighted">{{ e.label }}</span>
           </UTooltip>
-          <span class="shrink-0 text-[10px] font-medium text-muted">
-            {{ $t('account.usage.tokens', { tokens: formatTokens(totalTokens(e.usage)) }) }}
+          <span class="credit-pill shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+            {{ $t('account.usage.creditsShort', { n: formatTokens(eventCredits(e)) }) }}
           </span>
         </div>
         <div class="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-dimmed">
@@ -136,5 +190,30 @@ function shortTime(ts: number): string {
         </div>
       </div>
     </div>
+
+    <AccountBuyCreditsModal v-model:open="buyOpen" />
   </div>
 </template>
+
+<style scoped>
+.credit-pill {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 22%, transparent);
+}
+.credits-card {
+  background:
+    linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 6%, transparent), transparent 70%),
+    color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+.credits-ico {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 26%, transparent);
+}
+.credits-plan {
+  color: var(--ui-text-muted);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
+  border: 1px solid color-mix(in oklch, var(--ui-border) 90%, transparent);
+}
+</style>

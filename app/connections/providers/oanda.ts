@@ -84,6 +84,18 @@ const OANDA_HOSTS: Record<'practice' | 'live', string> = {
   live: 'https://api-fxtrade.oanda.com'
 }
 
+function fetchStatus(err: unknown): number | undefined {
+  const e = err as { status?: number; statusCode?: number; response?: { status?: number } }
+  return e?.status ?? e?.statusCode ?? e?.response?.status
+}
+
+function readableOandaAuthError(environment: 'practice' | 'live'): Error {
+  const label = environment === 'live' ? 'live (fxtrade)' : 'practice (fxpractice)'
+  return new Error(
+    `OANDA rejected these ${label} credentials (401). Check that the token was created for the same environment, then reconnect OANDA so the account list is refreshed.`
+  )
+}
+
 /** Reach OANDA either browser-direct (flag on) or via the Nitro proxy (default).
  *  Both modes resolve to the SAME OANDA JSON, so every caller stays unchanged. */
 async function oandaFetch(
@@ -91,25 +103,30 @@ async function oandaFetch(
   opts: { method?: 'GET' | 'POST' | 'PUT'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
   const method = opts.method ?? 'GET'
-  if (connectionDirectEnabled('oanda')) {
-    const qs = new URLSearchParams()
-    for (const [k, v] of Object.entries(opts.query ?? {})) qs.set(k, String(v))
-    const url = `${OANDA_HOSTS[auth.environment]}${opts.path}${qs.toString() ? `?${qs}` : ''}`
-    return $fetch(url, {
-      method,
-      headers: {
-        Authorization: `Bearer ${auth.apiKey}`,
-        'Content-Type': 'application/json',
-        'Accept-Datetime-Format': 'RFC3339'
-      },
-      body: method === 'GET' ? undefined : (opts.body ?? {})
+  try {
+    if (connectionDirectEnabled('oanda')) {
+      const qs = new URLSearchParams()
+      for (const [k, v] of Object.entries(opts.query ?? {})) qs.set(k, String(v))
+      const url = `${OANDA_HOSTS[auth.environment]}${opts.path}${qs.toString() ? `?${qs}` : ''}`
+      return await $fetch(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${auth.apiKey}`,
+          'Content-Type': 'application/json',
+          'Accept-Datetime-Format': 'RFC3339'
+        },
+        body: method === 'GET' ? undefined : (opts.body ?? {})
+      })
+    }
+    // Default: forward through the stateless Nitro proxy (it adds the headers).
+    return await $fetch('/api/connections/oanda', {
+      method: 'POST',
+      body: { apiKey: auth.apiKey, environment: auth.environment, path: opts.path, query: opts.query, method, body: opts.body }
     })
+  } catch (err) {
+    if (fetchStatus(err) === 401) throw readableOandaAuthError(auth.environment)
+    throw err
   }
-  // Default: forward through the stateless Nitro proxy (it adds the headers).
-  return $fetch('/api/connections/oanda', {
-    method: 'POST',
-    body: { apiKey: auth.apiKey, environment: auth.environment, path: opts.path, query: opts.query, method, body: opts.body }
-  })
 }
 
 /** A connection's OANDA auth (env already normalized to practice/live upstream). */

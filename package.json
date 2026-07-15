@@ -17,6 +17,7 @@
     "nuxt": "^4.4.8",
     "pg": "^8",
     "shiki": "^4.2.0",
+    "stripe": "^22.3.0",
     "tailwindcss": "^4.3.1",
     "vue": "^3.5.35",
     "vue-router": "^5.1.0"
@@ -31,6 +32,8 @@
     "test": "vitest",
     "test:ci": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "stripe:push": "jiti scripts/sync-stripe-products.ts",
+    "sync:stripe": "pnpm stripe:push",
     "typecheck": "nuxt typecheck",
     "release": "semantic-release",
     "prepare": "husky"
@@ -44,9 +47,11 @@
   "devDependencies": {
     "@commitlint/cli": "^21.0.2",
     "@commitlint/config-conventional": "^21.0.2",
+    "@iconify-json/lucide": "^1.2.116",
     "@nuxt/fonts": "^0.14.0",
     "@nuxt/test-utils": "^4.0.3",
     "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^10.0.1",
     "@types/pg": "^8.20.0",
     "@vite-pwa/nuxt": "^1.1.1",

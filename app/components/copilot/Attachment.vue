@@ -4,6 +4,7 @@
 // collapsible JSON/CSV preview). Shared by CopilotPanel so both surfaces stay
 // visually in sync.
 import type { CopilotAttachment } from '~/composables/copilot/useCopilot'
+import { guessCodeLanguage } from '~/components/code/codeLang'
 
 const props = withDefaults(defineProps<{
   attachment: CopilotAttachment
@@ -31,6 +32,7 @@ const sizeLabel = computed(() => formatBytes(props.attachment.size))
 
 // Card-only: collapsible raw preview for data attachments.
 const showData = ref(false)
+const dataLang = computed(() => guessCodeLanguage(props.attachment.text ?? ''))
 </script>
 
 <template>
@@ -74,9 +76,8 @@ const showData = ref(false)
         @click="showData = !showData"
       />
     </div>
-    <pre
-      v-if="!isImage && attachment.text && showData"
-      class="max-h-48 overflow-auto border-t border-default bg-elevated/40 px-2 py-1.5 text-[11px] leading-relaxed text-muted"
-    ><code>{{ attachment.text }}</code></pre>
+    <div v-if="!isImage && attachment.text && showData" class="border-t border-default">
+      <CodeBlock :code="attachment.text" :language="dataLang" />
+    </div>
   </div>
 </template>

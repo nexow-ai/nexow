@@ -13,6 +13,10 @@ import {
   type HarnessKey
 } from '~/agents/contract'
 import { listAgents, putAgent, deleteAgent } from '~/agents/agentDb'
+import { registerCollectionApplier } from '~/sync/replicator'
+
+// One registration per tab (the replicator keeps a single applier per collection).
+let remoteApplierRegistered = false
 
 export function useAgents() {
   const agents = useState<Agent[]>('agents', () => [])
@@ -21,6 +25,16 @@ export function useAgents() {
   async function load() {
     agents.value = await listAgents()
     loaded.value = true
+  }
+
+  // Cloud mode: another device's agent edits land in the doc cache via the realtime
+  // feed; re-read the (already warm) cache so an open panel updates live. When the
+  // list was never loaded, the next panel-open load() reads the fresh cache anyway.
+  if (import.meta.client && !remoteApplierRegistered) {
+    remoteApplierRegistered = true
+    registerCollectionApplier('agent', () => {
+      if (loaded.value) void load()
+    })
   }
 
   async function create(name = ''): Promise<Agent> {
@@ -54,10 +68,20 @@ export function useAgents() {
     await update(id, { spec })
   }
 
+  /** Set the agent-level instructions (its system prompt / persona) and persist.
+   *  Separate from the harness — it's the free-form brief the run composes into the
+   *  system prompt (see runContract.composeSystemPrompt). */
+  async function setInstructions(id: string, instructions: string): Promise<void> {
+    const cur = agents.value.find((a) => a.id === id)
+    if (!cur) return
+    const spec: AgentSpec = { ...cur.spec, instructions }
+    await update(id, { spec })
+  }
+
   async function remove(id: string): Promise<void> {
     await deleteAgent(id)
     agents.value = agents.value.filter((a) => a.id !== id)
   }
 
-  return { agents, loaded, load, create, update, setHarness, remove, configuredCount }
+  return { agents, loaded, load, create, update, setHarness, setInstructions, remove, configuredCount }
 }

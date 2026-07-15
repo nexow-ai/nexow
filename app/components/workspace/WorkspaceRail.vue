@@ -2,10 +2,16 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Workspace } from '~/composables/widgets/useDashboards'
 
-// Compact icon rail under the header (its width matches the header height). Each
-// workspace is a square showing its letter (full name on hover); the active one
-// is highlighted. The + sits right after the last workspace. Adding or renaming
-// opens a small popover next to the square to set the name + letter.
+// Compact icon rail under the header. Each workspace is a square showing its letter
+// (full name on hover); the active one is highlighted. The + sits right after the
+// last workspace. Adding or renaming opens a small popover next to the square to set
+// the name + letter.
+//
+// Width is load-bearing twice over. The squares are `w-full`, so it sets their width
+// — and they have to run flush to the rail's trailing edge, or the accent rule can't
+// edge, or the accent rule can't break around the active one and boxes it instead
+// (see UiChromeAccent). HeaderBar's brand column mirrors this width so the screen
+// tabs start exactly on that edge; change one and change the other.
 const {
   workspaces,
   activeWorkspaceId,
@@ -19,7 +25,9 @@ const {
 } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
-const { t } = useI18n()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
+const { kbdsFor } = useShortcutConfig()
+const { t } = useI18n({ useScope: 'global' })
 
 function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?'
@@ -27,6 +35,18 @@ function initial(name: string): string {
 
 function letter(ws: Workspace): string {
   return ws.icon || initial(ws.name)
+}
+
+/** Rail letter / tooltip while editing reflect the in-progress draft. */
+function displayLetter(ws: Workspace): string {
+  if (editingId.value !== ws.id) return letter(ws)
+  return editIcon.value || initial(editName.value)
+}
+
+function displayName(ws: Workspace): string {
+  if (editingId.value !== ws.id) return ws.name
+  const draft = editName.value.trim()
+  return draft || ws.name
 }
 
 function widgetCount(ws: Workspace): number {
@@ -114,7 +134,7 @@ function cancelEdit() {
 // footer, which shrinks the flex-1 list area we measure — a feedback path, but a
 // convergent one: fitCount is monotonic in the list height and overflow only ever
 // shrinks it, so the fixed points are self-consistent (no oscillation; a ~one-item
-// hysteresis band at the boundary). The squares are uniform size-8, so no per-item
+// hysteresis band at the boundary). The squares are uniform h-8, so no per-item
 // mirror is needed; one measured item height + gap drives the fit.
 const listEl = ref<HTMLElement | null>(null)
 const addBtnEl = ref<HTMLElement | null>(null)
@@ -246,7 +266,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   if (!ws) return []
   return [
     [
-      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => openEditor(ws) },
+      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },
       {
         label: t('workspaces.remove'),
         icon: 'i-lucide-trash-2',
@@ -276,13 +296,24 @@ const {
 } = useScopedOverlayContextMenu('workspace-rail')
 
 const railMenuItems = computed<ContextMenuItem[][]>(() => [
-  [{
-    label: t('header.autohideWorkspace'),
-    icon: 'i-lucide-panel-left-dashed',
-    type: 'checkbox' as const,
-    checked: railAutoHide.value,
-    onSelect: () => toggleAutoHide()
-  }]
+  [
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: [...FULLSCREEN_KBDS],
+      onSelect: () => { void toggleFullscreen() }
+    }
+  ]
 ])
 
 function onRailContextMenu(e: MouseEvent) {
@@ -330,19 +361,27 @@ const railVisible = computed(
        absolute overlay, so revealing it on hover never reflows the canvas. -->
   <div
     class="h-full shrink-0 transition-[width] duration-200 ease-out"
-    :class="docked ? 'w-9' : 'w-0'"
+    :class="docked ? 'w-(--nexow-chrome-bar-size)' : 'w-0'"
   />
 
   <aside
-    class="absolute inset-y-0 left-0 z-40 w-9 overflow-hidden border-r border-default bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="chrome-rail absolute inset-y-0 left-0 z-40 w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
     @contextmenu.prevent.stop="onRailContextMenu"
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
   >
-    <div class="flex h-full w-9 flex-col">
-      <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit). -->
-      <div ref="listEl" class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-hidden py-1.5">
+    <div class="flex h-full w-(--nexow-chrome-bar-size) flex-col">
+      <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit).
+           Left inset matches the header tab row's top gap (`--nexow-chrome-inset`);
+           no right or top padding: the squares run flush to the rail's trailing edge
+           so the accent rule can break around the active one instead of boxing it,
+           and the first square meets the header, so the rule flows straight out of
+           its top edge with no stub of line to wiggle around (see UiChromeAccent). -->
+      <div
+        ref="listEl"
+        class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5 pl-[var(--nexow-chrome-inset)]"
+      >
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
@@ -351,26 +390,25 @@ const railVisible = computed(
         @update:open="(v: boolean) => { if (!v) cancelEdit() }"
       >
         <template #anchor>
-          <UTooltip :text="ws.name" :content="{ side: 'right' }" :disabled="editingId === ws.id">
+          <UTooltip :text="displayName(ws)" :content="{ side: 'right' }" :disabled="editingId === ws.id">
             <button
               type="button"
               draggable="true"
-              class="flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md border text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
+              class="chrome-tab-rail shrink-0 cursor-grab text-xs font-semibold uppercase active:cursor-grabbing"
               :class="[
-                ws.id === activeWorkspaceId
-                  ? 'border-primary/50 bg-primary/10 text-highlighted'
-                  : 'border-transparent text-muted hover:bg-elevated hover:text-default',
+                ws.id === activeWorkspaceId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : ''
               ]"
-              :aria-label="ws.name"
+              :aria-label="displayName(ws)"
               @click="setActiveWorkspace(ws.id)"
+              @dblclick.stop="openEditor(ws)"
               @contextmenu.prevent.stop="onContextMenu($event, ws)"
               @dragstart="onDragStart(ws.id, $event)"
               @dragenter.prevent="onDragEnter(ws.id)"
               @dragover.prevent
               @dragend="onDragEnd"
             >
-              {{ letter(ws) }}
+              {{ displayLetter(ws) }}
             </button>
           </UTooltip>
         </template>
@@ -410,7 +448,7 @@ const railVisible = computed(
         <button
           ref="addBtnEl"
           type="button"
-          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
           :aria-label="$t('workspaces.add')"
           @click="onAdd"
         >
@@ -420,7 +458,10 @@ const railVisible = computed(
       </div>
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
-      <div v-if="overflowWorkspaces.length" class="flex shrink-0 flex-col items-center gap-1.5 pb-1.5">
+      <div
+        v-if="overflowWorkspaces.length"
+        class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5 pl-[var(--nexow-chrome-inset)]"
+      >
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
           v-model:open="overflowOpen"
@@ -432,7 +473,7 @@ const railVisible = computed(
           >
             <button
               type="button"
-              class="flex size-8 shrink-0 items-center justify-center rounded-md border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-default"
+              class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
               :class="overflowOpen ? 'bg-elevated text-highlighted' : ''"
               :aria-label="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
             >

@@ -3,9 +3,11 @@
 // Highlights are parsed from CHANGELOG.md at build time; dismiss is per-version.
 const { visible, highlights, dismiss, appVersion } = useReleaseBanner()
 
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+
 const SCOPE_ICONS: Record<string, string> = {
   account: 'i-lucide-user-circle',
-  agents: 'i-lucide-brain-circuit',
+  agents: AGENTS_ICON,
   app: 'i-lucide-layout-dashboard',
   appearance: 'i-lucide-palette',
   backup: 'i-lucide-archive',
@@ -50,7 +52,7 @@ const parsed = computed(() =>
         v-if="visible && parsed.length"
         role="status"
         aria-live="polite"
-        class="release-banner pointer-events-auto fixed bottom-5 left-16 z-[60] w-[min(calc(100vw-3rem),26rem)]"
+        class="release-banner pointer-events-auto fixed bottom-5 left-5 sm:left-16 z-[60] w-[min(calc(100vw-2.5rem),26rem)] sm:w-[min(calc(100vw-3rem),26rem)]"
       >
         <div class="release-aurora" aria-hidden="true">
           <i class="orb orb-a" />

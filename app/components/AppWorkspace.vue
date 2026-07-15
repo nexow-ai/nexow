@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useWorkspaceSession } from '~/composables/account/rehydrateWorkspace'
+
 const { workspaces, activeWorkspaceIndex } = useDashboards()
+const { revision: workspaceSession } = useWorkspaceSession()
 
 const wsCount = computed(() => workspaces.value.length)
 // Only the visible workspace mounts its widgets' live iframes; off-screen panes
@@ -37,7 +40,7 @@ watch(overlayActive, (on) => {
          pre-overlay behavior). `relative` anchors the header's top-edge reveal
          strip in auto-hide mode. -->
     <div
-      class="relative flex min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-out"
+      class="chrome-app-column relative flex min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-out"
       :style="overlayActive ? { marginRight: `${overlayMargin}px` } : undefined"
     >
       <HeaderBar />
@@ -50,8 +53,10 @@ watch(overlayActive, (on) => {
 
         <main class="relative min-w-0 flex-1 overflow-hidden">
           <!-- Vertical track of workspaces; slides between them. Each workspace
-               pane is itself a horizontal track of its screens. -->
+               pane is itself a horizontal track of its screens. Keyed by session
+               revision so account switches remount widget runtimes without reload. -->
           <div
+            :key="workspaceSession"
             class="flex h-full w-full flex-col transition-transform duration-500 ease-out"
             :style="{
               height: `${wsCount * 100}%`,
@@ -69,19 +74,24 @@ watch(overlayActive, (on) => {
           </div>
         </main>
       </div>
+
     </div>
 
     <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
     <UiPanelStack :overlay="overlayActive" />
 
-    <!-- First-run welcome (teleports to <body>). -->
-    <AccountWelcomeModal />
+    <!-- The chrome's accent rule: rail, header, and (in push mode) open panel title
+         bars — one path so the comet never hand-offs between segments. -->
+    <UiChromeAccent />
 
     <!-- First-sign-in AI provider choice when a local key already exists. -->
     <SettingsAiProviderChoiceModal />
 
     <!-- Release highlights — static toast, once per version (teleports to <body>). -->
     <UiReleaseBanner />
+
+    <!-- Post-Stripe-checkout return: celebrate the upgrade / top-up, refresh balance. -->
+    <AccountBillingReturn />
   </div>
 
   <!-- Host-side consent gate for broker actions requested by untrusted widget code

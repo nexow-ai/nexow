@@ -23,7 +23,8 @@ vi.mock('~/widgets/db', () => ({
     db.entries = db.entries.filter((x) => x.id !== id)
   }),
   getWidgetRecord: vi.fn(async (id: string) => db.records[id]),
-  deleteWidgetRecord: vi.fn(async () => {})
+  deleteWidgetRecord: vi.fn(async () => {}),
+  copyThumbnail: vi.fn(async () => {})
 }))
 
 import { deleteWidgetRecord, saveToLibrary } from '~/widgets/db'

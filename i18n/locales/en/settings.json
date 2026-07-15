@@ -4,8 +4,9 @@
     "close": "Close settings",
     "tabs": {
       "general": "General",
-      "appearance": "Appearance",
-      "shortcuts": "Shortcuts"
+      "shortcuts": "Shortcuts",
+      "usage": "Usage",
+      "security": "Security"
     },
     "reset": {
       "shortcuts": "Reset shortcuts",
@@ -34,91 +35,16 @@
         "resizeNeighborsHint": "Resizing a widget pushes adjacent widgets instead of stopping at them."
       },
       "mode": "Mode",
-      "theme": "Theme",
       "light": "Light",
       "dark": "Dark",
       "system": "System",
-      "editingTheme": "Editing the {theme} theme.",
-      "custom": "Custom",
-      "deleteSavedTheme": "Delete saved theme {name}",
-      "importExportTheme": "Import / export theme",
-      "accent": "Accent",
-      "customColor": "Custom color",
-      "customAccentColor": "Custom accent color",
-      "neutral": "Neutral",
-      "customNeutral": "Custom neutral",
-      "neutralHint": "Sets the page background, panels, borders and text tone. Override the background explicitly in {target}.",
-      "neutralHintTarget": "Surfaces → Background",
-      "radius": "Radius",
-      "app": "App",
-      "widgetsLabel": "Widgets",
-      "densityTitle": "Density",
-      "logoTitle": "Logo",
-      "internalWidgets": "Internal Widgets",
-      "minWidthTitle": "Minimum widget width",
-      "minWidthHint": "On small screens, widgets stop shrinking at this width and wrap onto the next row.",
-      "nameToSave": "Name to save this theme (optional)",
-      "copied": "Copied",
-      "copyJson": "Copy JSON",
-      "downloadJson": "Download JSON file",
-      "appliedNote": "Applied — {note}",
-      "importFile": "Import file",
-      "close": "Close",
-      "save": "Save",
-      "apply": "Apply",
-      "clipboardUnavailable": "Clipboard unavailable",
-      "invalidJson": "Invalid JSON",
-      "couldNotReadFile": "Could not read file",
-      "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default.",
       "resetToDefault": "Reset to default",
       "auto": "Auto",
       "changeColor": "Change color",
       "setColor": "Set color",
       "resetToAuto": "Reset to auto",
-      "density": {
-        "comfortable": "Comfortable",
-        "compact": "Compact",
-        "spacious": "Spacious"
-      },
-      "logo": {
-        "full": "Full",
-        "short": "Icon",
-        "none": "None"
-      },
-      "splashLoaderTitle": "Loader",
-      "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
-      "splashLoader": {
-        "rounded": "Circular",
-        "horizontal": "Horizontal",
-        "fill": "Progress",
-        "background": "Background"
-      },
-      "minWidth": {
-        "off": "Off"
-      },
-      "surfaces": {
-        "title": "Surfaces",
-        "background": "Background",
-        "elevated": "Elevated",
-        "border": "Border"
-      },
-      "text": {
-        "title": "Text",
-        "heading": "Heading",
-        "body": "Body",
-        "muted": "Muted"
-      },
-      "widgets": {
-        "up": "Up / bullish",
-        "down": "Down / bearish",
-        "grid": "Grid",
-        "accent": "Accent"
-      },
-      "fonts": {
-        "title": "Fonts",
-        "sans": "Sans",
-        "mono": "Mono"
-      }
+      "themesMoved": "Colors, fonts, radius, density and more are managed as themes.",
+      "openThemesPanel": "Open Themes"
     },
     "shortcuts": {
       "pressKeys": "Press keys…",
@@ -128,13 +54,17 @@
         "General": "General",
         "Widgets": "Widgets",
         "Screens": "Screens",
-        "Panels": "Panels"
+        "Panels": "Panels",
+        "Copilot": "Copilot"
       },
       "defs": {
         "undo": "Undo",
         "redo": "Redo",
         "toggle-color-mode": "Toggle color mode",
         "toggle-lock": "Lock / unlock dashboard",
+        "toggle-header-autohide": "Autohide the header",
+        "toggle-workspace-autohide": "Autohide the workspace sidebar",
+        "toggle-toolbar": "Show toolbar",
         "add-widget": "Add widget",
         "toggle-edit": "Toggle prompt editor",
         "toggle-widget-lock": "Lock / unlock widget",
@@ -148,13 +78,26 @@
         "toggle-connectors": "Connectors",
         "toggle-library": "Widgets",
         "toggle-bots": "Bots",
+        "toggle-mission-control": "Mission Control",
         "toggle-agents": "Agents",
         "toggle-copilot": "Copilot",
         "toggle-account": "Account",
         "toggle-community": "Community",
-        "toggle-settings": "Settings"
+        "toggle-themes": "Themes",
+        "toggle-settings": "Settings",
+        "copilot-new-chat": "New Copilot chat",
+        "copilot-toggle-controls": "Toggle chat settings",
+        "copilot-toggle-connectors": "Toggle connectors",
+        "copilot-toggle-widgets": "Toggle widgets",
+        "copilot-toggle-web": "Toggle web search",
+        "copilot-toggle-trading": "Toggle trading",
+        "copilot-toggle-crt": "Toggle CRT mode",
+        "copilot-reasoning-fast": "Reasoning: fast",
+        "copilot-reasoning-balanced": "Reasoning: balanced",
+        "copilot-reasoning-deep": "Reasoning: deep"
       },
       "fixed": {
+        "toggle-fullscreen": "Full screen",
         "screen-1-9": "Go to screen 1–9",
         "submit-prompt": "Submit prompt"
       }
@@ -218,7 +161,8 @@
         "importPassphrasePlaceholder": "Backup passphrase",
         "wrongPassphrase": "Wrong passphrase — check it and try again.",
         "cancel": "Cancel",
-        "replaceConfirm": "Replace & restore"
+        "replaceConfirm": "Replace & restore",
+        "noRecoveryRoom": "There isn’t room to save an undo copy of your current data, so the backup was not restored. Free up some storage and try again."
       },
       "about": {
         "beta": "Beta"

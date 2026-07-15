@@ -14,7 +14,10 @@ export interface WidgetCaptureResult {
 }
 
 interface CaptureEntry {
-  capture: (opts?: { backgroundColor?: string }) => Promise<WidgetCaptureResult>
+  // `pixelRatio` overrides the default (devicePixelRatio × zoom) — thumbnails ask
+  // for a small ratio so the iframe never rasterizes a huge canvas (which runs on
+  // the shared main thread and can freeze the tab).
+  capture: (opts?: { backgroundColor?: string; pixelRatio?: number }) => Promise<WidgetCaptureResult>
   iframe: () => HTMLIFrameElement | null
 }
 
@@ -60,6 +63,119 @@ function toFilename(title: string | undefined): string {
   return `${base || 'widget'}.png`
 }
 
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const radius = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + w, y, x + w, y + h, radius)
+  ctx.arcTo(x + w, y + h, x, y + h, radius)
+  ctx.arcTo(x, y + h, x, y, radius)
+  ctx.arcTo(x, y, x + w, y, radius)
+  ctx.closePath()
+}
+
+/** Dot grid matching `.canvas-grid` when DOM rasterization is unavailable. */
+function paintCanvasGrid(ctx: CanvasRenderingContext2D, w: number, h: number, bg: string) {
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = 'rgba(128,128,128,0.35)'
+  const step = 22
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      ctx.fillRect(x, y, 1, 1)
+    }
+  }
+}
+
+function rectOnCanvas(el: Element, rect0: DOMRect, scale: number) {
+  const r = el.getBoundingClientRect()
+  return {
+    x: (r.left - rect0.left) * scale,
+    y: (r.top - rect0.top) * scale,
+    w: r.width * scale,
+    h: r.height * scale
+  }
+}
+
+/** Draw widget/group chrome from live DOM boxes (headers + borders). */
+function paintDashboardChrome(
+  ctx: CanvasRenderingContext2D,
+  container: HTMLElement,
+  rect0: DOMRect,
+  scale: number
+) {
+  paintCanvasGrid(ctx, ctx.canvas.width, ctx.canvas.height, pageBackground())
+
+  const shells = [
+    ...container.querySelectorAll<HTMLElement>('[data-group-id]'),
+    ...container.querySelectorAll<HTMLElement>('[data-widget-id]')
+  ]
+  for (const shell of shells) {
+    const inner = shell.querySelector<HTMLElement>('.border') ?? shell
+    const styles = getComputedStyle(inner)
+    const { x, y, w, h } = rectOnCanvas(shell, rect0, scale)
+    if (w < 2 || h < 2) continue
+    const fill = styles.backgroundColor
+    ctx.fillStyle = isTransparent(fill) ? 'rgba(128,128,128,0.18)' : fill
+    roundRectPath(ctx, x, y, w, h, 10 * scale)
+    ctx.fill()
+    const border = styles.borderColor
+    if (!isTransparent(border)) {
+      ctx.strokeStyle = border
+      ctx.lineWidth = Math.max(1, scale)
+      ctx.stroke()
+    }
+    const title = shell.querySelector<HTMLElement>('.truncate')?.textContent?.trim()
+    if (title) {
+      ctx.fillStyle = styles.color || '#eee'
+      ctx.font = `${Math.max(10, 11 * scale)}px system-ui, sans-serif`
+      ctx.fillText(title, x + 8 * scale, y + 16 * scale, w - 16 * scale)
+    }
+  }
+}
+
+/** Rasterize dashboard HTML (grid, widget frames, headers). Iframes are skipped. */
+async function rasterizeDashboardDom(
+  container: HTMLElement,
+  outW: number,
+  outH: number
+): Promise<HTMLCanvasElement | null> {
+  try {
+    const htmlToImageUrl = 'https://esm.sh/html-to-image@1'
+    const mod = await import(/* @vite-ignore */ htmlToImageUrl) as {
+      toCanvas?: (node: HTMLElement, options?: Record<string, unknown>) => Promise<HTMLCanvasElement>
+      default?: { toCanvas?: (node: HTMLElement, options?: Record<string, unknown>) => Promise<HTMLCanvasElement> }
+    }
+    const toCanvas = mod.toCanvas || mod.default?.toCanvas
+    if (typeof toCanvas !== 'function') return null
+
+    const pixelRatio = outW / Math.max(1, container.clientWidth)
+    const src = await toCanvas(container, {
+      pixelRatio,
+      skipFonts: true,
+      cacheBust: false,
+      backgroundColor: pageBackground(),
+      filter: (node: Node) => !(node instanceof HTMLIFrameElement),
+      onClone: (doc: Document) => {
+        // backdrop-blur renders black in html-to-image — strip it on the clone.
+        doc.querySelectorAll<HTMLElement>('*').forEach((el) => {
+          el.style.backdropFilter = 'none'
+          el.style.setProperty('-webkit-backdrop-filter', 'none')
+        })
+      }
+    })
+
+    if (src.width === outW && src.height === outH) return src
+    const out = document.createElement('canvas')
+    out.width = outW
+    out.height = outH
+    out.getContext('2d')!.drawImage(src, 0, 0, outW, outH)
+    return out
+  } catch {
+    return null
+  }
+}
+
 export function useWidgetCapture() {
   function register(widgetId: string, entry: CaptureEntry) {
     registry.set(widgetId, entry)
@@ -76,7 +192,18 @@ export function useWidgetCapture() {
     return registry.has(widgetId)
   }
 
-  function captureWidget(widgetId: string, opts?: { backgroundColor?: string }): Promise<WidgetCaptureResult> {
+  /** The live on-screen size of a widget's iframe, or null if not running. */
+  function widgetSize(widgetId: string): { width: number; height: number } | null {
+    const el = registry.get(widgetId)?.iframe()
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return r.width && r.height ? { width: r.width, height: r.height } : null
+  }
+
+  function captureWidget(
+    widgetId: string,
+    opts?: { backgroundColor?: string; pixelRatio?: number }
+  ): Promise<WidgetCaptureResult> {
     const entry = registry.get(widgetId)
     if (!entry) return Promise.reject(new Error(`Widget ${widgetId} is not running`))
     return entry.capture(opts)
@@ -92,8 +219,10 @@ export function useWidgetCapture() {
   // Same rasterize as downloadWidget (opaque page background baked in), but returns
   // the PNG instead of saving it — for callers that forward the image elsewhere
   // (e.g. "Send image to Copilot" attaches it to the chat rather than downloading).
-  async function snapshotWidget(widget: { id: string }): Promise<WidgetCaptureResult> {
-    const shot = await captureWidget(widget.id, { backgroundColor: pageBackground() })
+  // `pixelRatio` lets low-stakes callers (thumbnails) request a small raster so the
+  // iframe never builds a full-DPR canvas.
+  async function snapshotWidget(widget: { id: string }, opts?: { pixelRatio?: number }): Promise<WidgetCaptureResult> {
+    const shot = await captureWidget(widget.id, { backgroundColor: pageBackground(), pixelRatio: opts?.pixelRatio })
     if (!shot.dataUrl) throw new Error('Empty capture')
     return shot
   }
@@ -185,14 +314,73 @@ export function useWidgetCapture() {
     return { dataUrl: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height }
   }
 
+  /**
+   * Composite the active dashboard: DOM chrome (grid, headers, borders) plus each
+   * live widget's sandbox PNG at its iframe rect. No getDisplayMedia.
+   */
+  async function renderDashboardShot(container: HTMLElement, maxEdge = 1280): Promise<HTMLCanvasElement> {
+    const rect0 = container.getBoundingClientRect()
+    const longest = Math.max(rect0.width, rect0.height, 1)
+    const scale = Math.min(1, maxEdge / longest)
+    const outW = Math.max(1, Math.round(rect0.width * scale))
+    const outH = Math.max(1, Math.round(rect0.height * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = outW
+    canvas.height = outH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas unavailable')
+
+    const domLayer = await rasterizeDashboardDom(container, outW, outH)
+    if (domLayer) {
+      ctx.drawImage(domLayer, 0, 0)
+    } else {
+      paintDashboardChrome(ctx, container, rect0, scale)
+    }
+
+    const pixelRatio = Math.max(0.5, Math.min(1.25, scale * (window.devicePixelRatio || 1)))
+
+    const jobs: { entry: CaptureEntry; r: DOMRect }[] = []
+    for (const entry of registry.values()) {
+      const iframe = entry.iframe()
+      if (!iframe || !container.contains(iframe)) continue
+      const r = iframe.getBoundingClientRect()
+      if (r.width < 1 || r.height < 1) continue
+      jobs.push({ entry, r })
+    }
+
+    // One widget at a time — parallel sandbox captures spike memory on large dashboards.
+    for (const job of jobs) {
+      try {
+        const shot = await job.entry.capture({ backgroundColor: pageBackground(), pixelRatio })
+        if (!shot.dataUrl) continue
+        const img = await loadImage(shot.dataUrl)
+        ctx.drawImage(
+          img,
+          (job.r.left - rect0.left) * scale,
+          (job.r.top - rect0.top) * scale,
+          job.r.width * scale,
+          job.r.height * scale
+        )
+      } catch {
+        // skip widgets that fail to rasterize
+      }
+      await new Promise((r) => setTimeout(r, 0))
+    }
+
+    return canvas
+  }
+
   return {
     register,
     unregister,
     isCapturable,
+    widgetSize,
     captureWidget,
     snapshotWidget,
     snapshotComposite,
     downloadWidget,
-    downloadComposite
+    downloadComposite,
+    renderDashboardShot
   }
 }

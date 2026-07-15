@@ -17,6 +17,17 @@ export default defineNuxtPlugin(() => {
       title: n.title,
       description: n.description,
       color: COLOR[n.level],
+      ...(n.duration != null ? { duration: n.duration } : {}),
+      ...(n.actions?.length
+        ? {
+            actions: n.actions.map((a) => ({
+              label: a.label,
+              color: 'neutral' as const,
+              variant: 'outline' as const,
+              onClick: a.onClick
+            }))
+          }
+        : {}),
       icon:
         n.level === 'error'
           ? 'i-lucide-circle-alert'

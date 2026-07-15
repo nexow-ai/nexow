@@ -6,6 +6,7 @@
     "tabs": {
       "discover": "Descubrir",
       "following": "Siguiendo",
+      "contacts": "Contactos",
       "people": "Personas",
       "marketplace": "Mercado"
     },
@@ -13,7 +14,16 @@
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
       "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
       "emptyMarketplace": "Aún no hay widgets compartidos. Adjunta un widget a una publicación para compartir uno.",
+      "emptyImages": "Aún no hay publicaciones con imágenes.",
+      "emptyVideos": "Aún no hay publicaciones con vídeos.",
+      "emptyWidgets": "Aún no hay publicaciones con widgets.",
       "end": "Estás al día."
+    },
+    "filters": {
+      "all": "Todo",
+      "images": "Imágenes",
+      "videos": "Vídeos",
+      "widgets": "Widgets"
     },
     "time": {
       "now": "ahora"
@@ -21,15 +31,28 @@
     "post": {
       "unnamed": "Usuario de Nexow",
       "likes": "Me gusta",
-      "comments": "Comentarios"
+      "comments": "Comentarios",
+      "edit": "Editar publicación",
+      "editTooltip": "Editable durante {time}",
+      "editSave": "Guardar",
+      "editCancel": "Cancelar",
+      "editErrors": {
+        "expired": "Las publicaciones solo se pueden editar durante 1 hora tras publicarlas.",
+        "failed": "No se pudo actualizar la publicación."
+      }
     },
     "compose": {
-      "placeholder": "Comparte algo con la comunidad…",
-      "addMedia": "Añadir medios",
-      "attachWidget": "Adjuntar un widget",
+    "placeholder": "Comparte algo con la comunidad…",
+    "addMedia": "Añadir medios",
+    "dropMedia": "Suelta medios para adjuntarlos",
+    "attachWidget": "Adjuntar un widget",
       "removeWidget": "Quitar widget",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
+      "stagedImage": "Se añadió una captura de {name} a tu publicación",
+      "stagedData": "Se añadieron datos de {name} a tu publicación",
+      "sendError": "No se pudo enviar a la publicación",
+      "widget": "widget",
       "errors": {
         "empty": "Escribe algo, añade medios o adjunta un widget primero.",
         "unsupported": "Solo se admiten archivos de imagen y vídeo.",
@@ -40,21 +63,32 @@
     "artifact": {
       "widget": "Widget",
       "versions": "{n} versiones",
+      "installs": "{n} instalaciones",
       "add": "Añadir",
       "addedShort": "Añadido",
       "added": "Widget guardado en tu biblioteca.",
-      "addFailed": "No se pudo añadir el widget."
+      "addFailed": "No se pudo añadir el widget.",
+      "addToCanvas": "Añadir al lienzo",
+      "deployed": "Widget añadido a tu lienzo.",
+      "deployFailed": "No se pudo añadir el widget al lienzo.",
+      "previewUnavailable": "La vista previa de este widget no está disponible."
     },
     "actions": {
       "like": "Me gusta",
       "unlike": "Ya no me gusta",
       "follow": "Seguir",
       "following": "Siguiendo",
+      "unfollow": "Dejar de seguir",
       "likeFailed": "No se pudo actualizar el me gusta.",
       "followFailed": "No se pudo actualizar el seguimiento."
     },
     "comments": {
-      "placeholder": "Escribe un comentario…",
+      "placeholder": "Escribe un comentario con {'@'}amigos y #hashtags…",
+      "replyPlaceholder": "Escribe una respuesta…",
+      "reply": "Responder",
+      "replyingTo": "Respondiendo a {name}",
+      "cancelReply": "Cancelar respuesta",
+      "syntaxHint": "Usa {'@'}usuario para mencionar amigos y #hashtags para etiquetar ideas.",
       "add": "Añadir comentario",
       "delete": "Eliminar comentario",
       "empty": "Aún no hay comentarios.",
@@ -68,6 +102,34 @@
       "hint": "Busca personas para seguir.",
       "empty": "No se encontraron personas.",
       "followFailed": "No se pudo actualizar el seguimiento."
+    },
+    "contacts": {
+      "tabs": {
+        "contacts": "Contactos",
+        "followers": "Seguidores",
+        "following": "Siguiendo"
+      },
+      "emptyContacts": "Aún no tienes contactos. Cuando tú y otra persona se sigan mutuamente, se convertirá en un contacto con quien podrás chatear.",
+      "emptyFollowers": "Aún no tienes seguidores.",
+      "emptyFollowing": "Aún no sigues a nadie.",
+      "emptyBlocked": "No has bloqueado a nadie.",
+      "remove": "Eliminar contacto",
+      "block": "Bloquear",
+      "unblock": "Desbloquear",
+      "blocked": "Bloqueados",
+      "moreActions": "Más acciones para {name}",
+      "actionFailed": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "messages": {
+      "placeholder": "Escribe un mensaje…",
+      "send": "Enviar",
+      "open": "Abrir chat",
+      "back": "Volver a contactos",
+      "empty": "Aún no hay mensajes. ¡Saluda!",
+      "sendFailed": "No se pudo enviar tu mensaje.",
+      "unavailable": "Mensajes directos no disponibles",
+      "needsMutual": "Podrás enviar mensajes a {name} cuando te siga de vuelta.",
+      "needsMutualShort": "Debe seguirte de vuelta para chatear."
     },
     "notifications": {
       "title": "Notificaciones",

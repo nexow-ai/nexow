@@ -1,0 +1,188 @@
+{
+  "themes": {
+    "title": "Temas",
+    "close": "Cerrar panel de Temas",
+    "tabs": {
+      "myThemes": "Mis Temas",
+      "discover": "Descubrir"
+    },
+    "empty": {
+      "title": "Crea tu Primer Tema",
+      "subtitle": "Guarda presets de apariencia con colores, fuentes, bordes y más para cambiar rápidamente entre experiencias.",
+      "cta": "Crear"
+    },
+    "namePlaceholder": "Nombre del tema",
+    "descriptionPlaceholder": "Describe este tema (opcional)",
+    "name": "Nombre del Tema",
+    "description": "Descripción",
+    "preview": "Vista Previa",
+    "shared": "Publicado en la comunidad",
+    "apply": "Aplicar",
+    "duplicate": "Duplicar",
+    "delete": "Eliminar",
+    "addTheme": "Crear nuevo tema",
+    "publish": "Publicar en Comunidad",
+    "publishHint": "Comparte este tema con otros usuarios para que lo puedan instalar y usar.",
+    "published": "Tema Publicado",
+    "publishedDescription": "'{name}' ha sido publicado en el marketplace de la comunidad.",
+    "discoverComingSoon": "Descubrimiento de temas próximamente",
+    "install": "Instalar",
+    "uninstall": "Eliminar",
+    "installing": "Instalando...",
+    "deleteConfirm": "¿Eliminar '{name}'?",
+    "deleteConfirmDescription": "Este tema será eliminado permanentemente. Esta acción no se puede deshacer.",
+    "myThemes": "Mis temas",
+    "newTheme": "Nuevo tema",
+    "saveChanges": "Guardar cambios",
+    "revert": "Descartar",
+    "unsavedChanges": "{name} — cambios sin guardar",
+    "unsavedShort": "Cambios sin guardar",
+    "rename": "Renombrar",
+    "export": "Exportar",
+    "saveAsNew": "Guardar como nuevo tema",
+    "customUnsaved": "Personalizado — sin guardar",
+    "duplicateSuffix": "{name} copia",
+    "themeActions": "Acciones para {name}",
+    "startingPoints": "Puntos de partida",
+    "cap": "{n} / {max}",
+    "capReached": "Límite de temas alcanzado",
+    "capReachedHint": "Puedes guardar hasta {max} temas. Elimina uno para hacer sitio.",
+    "customize": "Personalizar",
+    "discoverEmpty": "Aún no hay temas de la comunidad.",
+    "byAuthor": "por {name}",
+    "installCount": "{count} instalación | {count} instalaciones",
+    "installed": "Tema instalado",
+    "installedDescription": "'{name}' se añadió a tus temas.",
+    "unsaved": {
+      "title": "Cambios sin guardar",
+      "body": "«{name}» tiene cambios sin guardar. ¿Guardarlos antes de cambiar?",
+      "saveContinue": "Guardar y continuar",
+      "discard": "Descartar",
+      "cancel": "Cancelar"
+    },
+    "editor": {
+      "switchMode": "Cambiar modo de color",
+      "editingTheme": "Editando el tema {theme}.",
+      "accent": "Acento",
+      "gradientAccents": "Degradados",
+      "customColor": "Color personalizado",
+      "customAccentColor": "Color de acento personalizado",
+      "neutral": "Neutro",
+      "customNeutral": "Neutro personalizado",
+      "neutralHint": "Define el fondo de la página, los paneles, los bordes y el tono del texto. Anula el fondo explícitamente en {target}.",
+      "neutralHintTarget": "Superficies → Fondo",
+      "radius": "Radio",
+      "app": "Aplicación",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Densidad",
+      "density": {
+        "comfortable": "Cómoda",
+        "compact": "Compacta",
+        "spacious": "Espaciosa"
+      },
+      "logoTitle": "Logotipo",
+      "logo": {
+        "full": "Completo",
+        "short": "Icono",
+        "none": "Ninguno"
+      },
+      "splashLoaderTitle": "Cargador",
+      "splashLoaderHint": "Se muestra mientras la app carga en la primera visita. El estilo y los colores surten efecto en la próxima recarga.",
+      "splashLoader": {
+        "rounded": "Circular",
+        "horizontal": "Horizontal",
+        "fill": "Progreso",
+        "background": "Fondo"
+      },
+      "fonts": {
+        "title": "Fuentes",
+        "sans": "Sans",
+        "mono": "Mono"
+      },
+      "internalWidgets": "Widgets internos",
+      "widgets": {
+        "up": "Subida / alcista",
+        "down": "Bajada / bajista",
+        "grid": "Cuadrícula",
+        "accent": "Acento"
+      },
+      "minWidthTitle": "Ancho mínimo de widget",
+      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente.",
+      "minWidth": {
+        "off": "Desactivado"
+      },
+      "surfaces": {
+        "title": "Superficies",
+        "background": "Fondo",
+        "elevated": "Elevado",
+        "border": "Borde"
+      },
+      "text": {
+        "title": "Texto",
+        "heading": "Encabezado",
+        "body": "Cuerpo",
+        "muted": "Atenuado"
+      },
+      "tabs": {
+        "general": "General",
+        "canvas": "Lienzo",
+        "widgets": "Widgets",
+        "panels": "Paneles",
+        "loader": "Cargador",
+        "modal": "Modal",
+        "profile": "Perfil"
+      },
+      "widgetRadius": "Bordes",
+      "canvas": {
+        "title": "Lienzo",
+        "background": "Fondo",
+        "grid": "Puntos de la cuadrícula",
+        "hint": "El lienzo del dashboard detrás de tus widgets."
+      },
+      "panels": {
+        "title": "Paneles",
+        "background": "Fondo",
+        "border": "Borde",
+        "header": "Barra de título",
+        "hint": "Paneles laterales — Biblioteca, Bots, Comunidad, este mismo."
+      },
+      "modal": {
+        "title": "Modales",
+        "background": "Fondo",
+        "border": "Borde",
+        "overlay": "Superposición",
+        "hint": "Un fondo definido reemplaza el efecto de cristal."
+      },
+      "toast": {
+        "title": "Notificaciones",
+        "background": "Fondo",
+        "border": "Borde",
+        "text": "Texto"
+      },
+      "profile": {
+        "title": "Perfil público",
+        "background": "Fondo de página",
+        "cardBg": "Fondo de tarjeta",
+        "cardBorder": "Borde de tarjeta",
+        "accent": "Acento",
+        "hint": "Cómo se muestran tu perfil público y tus publicaciones en la comunidad cuando este tema es tu tema de perfil."
+      }
+    },
+    "io": {
+      "importExportTheme": "Importar / exportar tema",
+      "nameToSave": "Nombre para guardar este tema (opcional)",
+      "copied": "Copiado",
+      "copyJson": "Copiar JSON",
+      "downloadJson": "Descargar archivo JSON",
+      "appliedNote": "Aplicado — {note}",
+      "importFile": "Importar archivo",
+      "close": "Cerrar",
+      "save": "Guardar",
+      "apply": "Aplicar",
+      "clipboardUnavailable": "Portapapeles no disponible",
+      "invalidJson": "JSON no válido",
+      "couldNotReadFile": "No se pudo leer el archivo",
+      "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado."
+    }
+  }
+}

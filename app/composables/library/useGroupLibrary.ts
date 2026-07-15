@@ -12,12 +12,26 @@ import {
   type GroupLibraryEntry,
   type GroupLibraryMember
 } from '~/widgets/db'
+import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+
+// Registers the cross-tab group-library subscriber only once, however many
+// components use the composable (mirrors useLinks / useWidgetLibrary).
+let _groupsCrossTabBound = false
 
 export function useGroupLibrary() {
   const groupLibrary = useState<GroupLibraryEntry[]>('nexow-group-library', () => [])
 
   async function loadGroupLibrary() {
     if (import.meta.client) groupLibrary.value = await getGroupLibrary()
+  }
+
+  // Another tab mutated the group library → reload ours from IndexedDB. Bound once;
+  // the plain loadGroupLibrary() (no re-broadcast) keeps it loop-free.
+  if (import.meta.client && !_groupsCrossTabBound) {
+    _groupsCrossTabBound = true
+    onStoreChange('groups', () => {
+      void loadGroupLibrary()
+    })
   }
 
   /**
@@ -50,6 +64,7 @@ export function useGroupLibrary() {
     if (!members.length) return
     await saveGroupToLibrary({ title: input.title, layout: input.layout, members })
     groupLibrary.value = await getGroupLibrary()
+    broadcastStoreChange('groups')
   }
 
   async function renameGroupLibrary(id: string, title: string) {
@@ -58,12 +73,14 @@ export function useGroupLibrary() {
     await renameGroupLibraryEntry(id, next)
     const e = groupLibrary.value.find((x) => x.id === id)
     if (e) e.title = next
+    broadcastStoreChange('groups')
   }
 
   async function removeFromGroupLibrary(id: string) {
     await deleteGroupLibraryEntry(id)
     const idx = groupLibrary.value.findIndex((x) => x.id === id)
     if (idx !== -1) groupLibrary.value.splice(idx, 1)
+    broadcastStoreChange('groups')
   }
 
   return {

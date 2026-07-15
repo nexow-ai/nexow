@@ -22,6 +22,12 @@
     "downloadImageError": "Couldn't create the image",
     "sendImageToCopilot": "Send image to Copilot",
     "sendDataToCopilot": "Send data to Copilot",
+    "sendImageToPost": "Send image to new post",
+    "sendDataToPost": "Send data to new post",
+    "shareToMarketplace": "Share to marketplace",
+    "shareToMarketplaceStaged": "{name} is ready to post to the marketplace",
+    "shareToMarketplaceNoCode": "Generate this widget before sharing it",
+    "shareToMarketplaceError": "Couldn't prepare this widget for the marketplace",
     "showWidget": "Show widget",
     "showWidgets": "Show widgets",
     "showAllWidgets": "Show all widgets",
@@ -41,6 +47,11 @@
     "switchToMosaicLayout": "Switch to mosaic layout",
     "addWidget": "Add widget",
     "addAWidget": "Add a widget",
+    "allowXScroll": "Allow horizontal scroll",
+    "allowYScroll": "Allow vertical scroll",
+    "imageDropSignIn": "Sign in to add images to the dashboard",
+    "imageDropUnsupported": "Only image files can be dropped onto the dashboard",
+    "imageDropUploadError": "Couldn't add one or more images",
     "lockDashboard": "Lock dashboard",
     "unlockDashboard": "Unlock dashboard",
     "cleanDashboard": "Clean dashboard",
@@ -55,6 +66,9 @@
     "close": "Close",
     "unlock": "Unlock",
     "locked": "Locked",
+    "emptyHeroTitle": "Build anything you imagine!",
+    "emptyHeroSubtitle": "Describe what you want to see — charts, dashboards, tools — and we'll build the first version for you.",
+    "emptyHeroCta": "Click to describe your widget",
     "describeThisWidget": "Describe this widget",
     "iframeTitle": "widget",
     "connections": {
@@ -70,18 +84,78 @@
     "generate": "Generate",
     "stop": "Stop",
     "generatingComment": "// Generating…",
+    "activity": {
+      "thinking": "Thinking…",
+      "reading": "Reading {venue} reference…",
+      "readingGeneric": "Reading reference docs…",
+      "searching": "Searching the web…",
+      "writing": "Writing the widget…",
+      "repairing": "Fixing up the code…",
+      "reasoning": "Reasoning",
+      "done": "Ready",
+      "error": "Generation failed"
+    },
+    "chat": {
+      "emptyTitle": "Describe your widget",
+      "emptyBody": "Tell me what you want to see. I know your connected data connections and will ask if anything's unclear, then build it.",
+      "placeholder": "Describe the widget you want…",
+      "followUpPlaceholder": "Ask for a change, or answer above…",
+      "send": "Send",
+      "built": "Widget updated",
+      "versions": "Versions ({count})",
+      "resizeComposer": "Resize prompt input",
+      "errorTitle": "Couldn't reach the AI",
+      "aiUnavailableTitle": "AI service unavailable",
+      "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
+      "retry": "Retry",
+      "showReasoning": "Show reasoning",
+      "hideReasoning": "Hide reasoning",
+      "tokensUsed": "{count} tokens",
+      "viewVersion": "Show this version in the widget panel",
+      "contextMenu": {
+        "copy": "Copy",
+        "edit": "Edit",
+        "copied": "Copied to clipboard"
+      },
+      "reasoning": {
+        "fast": "Fast",
+        "fastHint": "Skip extended thinking — the quickest build",
+        "balanced": "Balanced",
+        "balancedHint": "Think before building, at the model's default effort",
+        "deep": "Deep",
+        "deepHint": "Reason harder — best for complex widgets"
+      },
+      "toggles": {
+        "web": "Web",
+        "webHint": "Search the web for current API details"
+      },
+      "action": {
+        "connector": "Read {venue} reference",
+        "connectorGeneric": "Read connector reference",
+        "webSearch": "Searched the web",
+        "webSearchQuery": "Searched: {query}",
+        "writing": "Wrote the widget",
+        "thinking": "Reasoning",
+        "results": "{count} results"
+      }
+    },
     "needKey": {
       "title": "Set up AI to generate",
       "body": "Choose how you want to power widget generation.",
       "optionKeyTitle": "Add your Anthropic API key",
       "optionKeyHint": "Runs in your browser with your own key — nothing is sent to our servers.",
-      "cta": "Add key in Settings",
+      "cta": "Add API key",
       "optionAuthTitle": "Sign in to Nexow",
       "optionAuthHint": "Use free platform AI credits — no API key needed.",
       "authCta": "Sign in / Sign up",
       "optionPlatformTitle": "Use platform AI",
       "optionPlatformHint": "Switch to Nexow's free credits — no API key needed.",
-      "platformCta": "Use platform keys"
+      "platformCta": "Use Nexow AI"
+    },
+    "keyModal": {
+      "title": "Add your Anthropic key",
+      "description": "Runs privately in your browser — your key never leaves this device.",
+      "save": "Save & generate"
     },
     "tabs": {
       "prompt": "Prompt",

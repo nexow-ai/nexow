@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { rampFromHex, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/appearance/colorRamp'
+import { rampFromHex, rampFromGradient, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/appearance/colorRamp'
 
 describe('paletteRamp', () => {
   it('maps every shade to the Tailwind color variable', () => {
@@ -44,6 +44,21 @@ describe('rampFromHex', () => {
       expect(JSON.stringify(ramp)).not.toContain('NaN')
       for (const s of SHADES) expect(ramp[s]).toMatch(/^oklch\([\d.]+ [\d.]+ [\d.]+\)$/)
     }
+  })
+})
+
+describe('rampFromGradient', () => {
+  it('produces an oklch() string for all 11 stops', () => {
+    const ramp = rampFromGradient('#22d3ee', '#b072ff')
+    expect(Object.keys(ramp)).toHaveLength(11)
+    for (const s of SHADES) expect(ramp[s]).toMatch(/^oklch\([\d.]+ [\d.]+ [\d.]+\)$/)
+  })
+
+  it('shifts hue from the first stop toward the second', () => {
+    const ramp = rampFromGradient('#22d3ee', '#b072ff')
+    const hue = (v: string) => Number(v.split(' ')[2]!.replace(')', ''))
+    expect(hue(ramp[50])).toBeCloseTo(hexToChromaHue('#22d3ee').h, 1)
+    expect(hue(ramp[950])).toBeCloseTo(hexToChromaHue('#b072ff').h, 1)
   })
 })
 

@@ -2,7 +2,7 @@
   "connections": {
     "title": "Conectores",
     "close": "Cerrar conectores",
-    "tabFinance": "Finanzas",
+    "tabMarkets": "Mercados",
     "tabSocials": "Redes",
     "tabData": "Datos",
     "tabServices": "Servicios",
@@ -14,7 +14,8 @@
     "connect": "Conectar",
     "apiKeyRequired": "Se requiere clave API",
     "catalog": {
-      "search": "Buscar plataformas",
+      "search": "Buscar conectores",
+      "clearSearch": "Limpiar búsqueda",
       "capability": "Capacidad",
       "assetClass": "Clase de activo",
       "instrumentType": "Tipo de instrumento",
@@ -123,6 +124,10 @@
       "scope": "Usar para",
       "remove": "Eliminar",
       "default": "Predeterminada",
+      "errors": {
+        "duplicateLabel": "Ya existe una conexión llamada \"{label}\" para {venue}.",
+        "duplicateApiKey": "Esta clave API ya está guardada para {venue}."
+      },
       "scopeData": "Datos",
       "scopeTrading": "Trading",
       "scopeBoth": "Datos y trading",

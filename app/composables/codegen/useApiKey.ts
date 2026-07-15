@@ -5,9 +5,10 @@
 //     key; codegen runs directly in the browser (see useAnthropicStream) and the
 //     key never touches our server. This is the fully-local, no-auth path.
 //   - 'platform': codegen goes through the Nitro proxy routes, which spend the
-//     deployment's server-side key. Default for first sign-in when no local key
-//     exists (see useAiProviderPrompt). Additionally hard-off on the server unless
-//     explicitly enabled (NEXOW_PLATFORM_CODEGEN — see server/middleware/0.guard.ts).
+//     deployment's server-side key (metered by credits). Default for first sign-in
+//     when no local key exists (see useAiProviderPrompt). Enabled on the server by
+//     default; an operator can opt out with NEXOW_PLATFORM_CODEGEN=0 (see
+//     server/middleware/0.guard.ts).
 //
 // The mode is a non-secret preference (localStorage). The key is a secret and
 // lives in IndexedDB via settingsDb. Module-level refs make this a singleton so
@@ -17,6 +18,8 @@ import { ref, computed } from 'vue'
 import { TITLE_MODEL } from '~/codegen/titleContract'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/codegen/config'
 import { getSecret, setSecret, deleteSecret } from '~/utils/persistence/settingsDb'
+import { isCloudMode } from '~/sync/mode'
+import { resetVaultSecretsCache } from '~/sync/vaultCache'
 
 export type AiMode = 'platform' | 'private'
 
@@ -93,5 +96,23 @@ export function useApiKey() {
     })
   }
 
-  return { mode: _mode, model: _model, apiKey: _apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey, whenHydrated }
+  /** Re-read AI mode/model/key after an account switch (or a remote settings
+   *  change). In cloud mode the key lives in the account vault: drop the tab's
+   *  vault cache first so the re-read fetches the CURRENT account's secrets
+   *  instead of serving the previous one's from memory. */
+  function reloadFromStorage(): void {
+    if (!import.meta.client) return
+    const savedMode = localStorage.getItem(MODE_KEY)
+    _mode.value = savedMode === 'platform' ? 'platform' : 'private'
+    const savedModel = localStorage.getItem(MODEL_KEY)
+    _model.value = savedModel && isCodegenModel(savedModel) ? savedModel : DEFAULT_CODEGEN_MODEL
+    _apiKey.value = ''
+    if (isCloudMode()) resetVaultSecretsCache()
+    _secretLoad = getSecret(SECRET_NAME)
+      .then((v) => { if (v) _apiKey.value = v })
+      .catch((err) => console.warn('[nexow] could not load saved API key from storage', err))
+      .then(() => {})
+  }
+
+  return { mode: _mode, model: _model, apiKey: _apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey, whenHydrated, reloadFromStorage }
 }

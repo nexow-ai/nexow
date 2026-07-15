@@ -31,6 +31,7 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     .from('profile_posts')
     .select('*')
     .eq('profile_id', profile.id)
+    .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
     .limit(50)
 

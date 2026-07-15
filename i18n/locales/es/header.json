@@ -4,11 +4,14 @@
     "toggleColorMode": "Cambiar modo de color",
     "autohideHeader": "Ocultar cabecera automáticamente",
     "autohideWorkspace": "Ocultar barra de espacios automáticamente",
+    "showToolbar": "Mostrar barra de herramientas",
+    "fullscreen": "Pantalla completa",
     "connectors": "Conectores",
     "library": "Widgets",
     "bots": "Bots",
-    "agents": "Agentes",
+    "themes": "Temas",
     "copilot": "Copilot",
+    "agents": "Agentes",
     "account": "Cuenta",
     "community": "Comunidad",
     "settings": "Ajustes",
@@ -21,8 +24,9 @@
       "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
       "library": "Explora widgets, grupos y enlaces para añadir a tu panel.",
       "bots": "Automatizaciones en la nube que vigilan tus datos y envían señales y alertas a tus widgets.",
+      "themes": "Crea y comparte temas de apariencia — colores, fuentes, bordes, densidad y más.",
+      "copilot": "Asistente de IA que busca en la web, lee tus conexiones y widgets, y crea otros nuevos — de forma privada en tu navegador.",
       "agents": "Agentes de IA con un arnés —memoria, habilidades, herramientas y un modelo— en la nube. El despliegue llegará pronto.",
-      "copilot": "Asistente de IA para crear y entender tu espacio de trabajo. Próximamente.",
       "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
       "community": "Explora y comparte paneles y widgets de la comunidad.",
       "settings": "Apariencia, idioma, atajos de teclado y privacidad."
@@ -34,13 +38,126 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
+      "screenshot": "Capturar panel",
       "undo": "Deshacer",
       "redo": "Rehacer",
       "lock": "Bloquear panel",
       "clean": "Limpiar panel",
       "colorMode": "Modo de color",
+      "credits": "Créditos de IA",
+      "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
-      "empty": "Barra de herramientas — clic derecho para mostrar acciones"
+      "empty": "Barra de herramientas — clic derecho para mostrar acciones",
+      "dockLeft": "Anclar a la izquierda",
+      "dockRight": "Anclar a la derecha"
+    },
+    "credits": {
+      "title": "Créditos de IA",
+      "topUp": "Añadir créditos",
+      "lowBalance": "Quedan pocos — recarga para seguir generando.",
+      "tip": "{n} créditos disponibles"
+    },
+    "sync": {
+      "title": "Sincronización",
+      "state": {
+        "live": "En vivo",
+        "liveTip": "Sincronización: en vivo",
+        "liveBody": "Los cambios de este dispositivo se sincronizan con tu cuenta en tiempo real.",
+        "syncing": "Sincronizando…",
+        "syncingBody": "Entregando tus últimos cambios…",
+        "offline": "Sin conexión",
+        "offlineTip": "Sincronización: sin conexión — haz clic para ver detalles",
+        "offlineBody": "Los cambios se guardan en este dispositivo y se sincronizarán cuando vuelva la conexión.",
+        "off": "No conectado",
+        "offTip": "Sincronización: no conectada",
+        "offBody": "La sincronización en la nube aún no ha comenzado."
+      },
+      "retry": "Reintentar ahora",
+      "local": {
+        "title": "Solo local",
+        "badge": "Solo local",
+        "tip": "Modo privado: tus datos se quedan en este dispositivo",
+        "body": "El modo privado está activo — tus datos viven solo en este dispositivo y nunca se sincronizan con la nube."
+      },
+      "save": "Guardar en la nube",
+      "pull": "Traer cambios",
+      "review": "Revisar cambios",
+      "allSaved": "Todo está guardado.",
+      "updatesBody": "Otro dispositivo guardó cambios más recientes.",
+      "divergedBody": "Este dispositivo y la nube cambiaron — revisa antes de guardar.",
+      "never": "Nunca guardado",
+      "savedAt": "Guardado {time}",
+      "saving": "Guardando…",
+      "unsavedChanges": "Cambios sin guardar",
+      "realtimePending": "Sincronizando automáticamente…",
+      "chip": {
+        "live": "LIVE"
+      },
+      "updatesAvailable": "Hay novedades",
+      "revert": "Descartar cambios",
+      "revertConfirm": {
+        "title": "¿Descartar cambios locales?",
+        "description": "Se descartan los cambios sin guardar en este dispositivo y se restaura la última copia en la nube. Puedes deshacerlo en Cuenta → Seguridad.",
+        "confirm": "Descartar cambios",
+        "cancel": "Seguir editando"
+      },
+      "mode": {
+        "realtime": "Sincronización en tiempo real",
+        "realtimeHint": "Los cambios se guardan automáticamente en todos los dispositivos.",
+        "manual": "Revisar y confirmar",
+        "manualHint": "Tú eliges cuándo guardar en la nube."
+      },
+      "tip": {
+        "clean": "Todos los cambios guardados",
+        "realtimePending": "Sincronizando automáticamente",
+        "unsaved": "{n} cambio sin guardar | {n} cambios sin guardar",
+        "updates": "Hay novedades de otro dispositivo",
+        "diverged": "Cambios en ambos lados — revisa",
+        "syncing": "Sincronizando…",
+        "error": "Fallo al sincronizar — haz clic para ver detalles"
+      },
+      "domains": {
+        "widgets": "Widgets",
+        "layout": "Diseño",
+        "settings": "Ajustes",
+        "connections": "Conexiones"
+      },
+      "count": {
+        "added": "{n} añadido | {n} añadidos",
+        "modified": "{n} cambiado | {n} cambiados",
+        "removed": "{n} eliminado | {n} eliminados",
+        "updated": "actualizado"
+      },
+      "rel": {
+        "now": "ahora mismo",
+        "min": "hace {n} min",
+        "hour": "hace {n} h",
+        "day": "hace {n} d"
+      },
+      "toast": {
+        "savedTitle": "Guardado en la nube",
+        "savedBody": "Tus cambios están sincronizados."
+      }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "Captura realizada",
+      "description": "{name} está lista.",
+      "save": "Guardar",
+      "publish": "Publicar",
+      "cancel": "Cancelar"
+    },
+    "crop": {
+      "title": "Recortar captura",
+      "hint": "Arrastra para seleccionar un área del panel, o usa la captura completa.",
+      "full": "Usar captura completa",
+      "useSelection": "Usar selección",
+      "cancel": "Cancelar"
+    },
+    "errors": {
+      "unsupported": "La captura de pantalla no es compatible con este dispositivo o navegador.",
+      "failed": "No se pudo capturar la pantalla."
     }
   }
 }

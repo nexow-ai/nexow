@@ -8,7 +8,7 @@ import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const props = withDefaults(
   defineProps<{
@@ -61,6 +61,8 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   siblings: () => canvas.topLevelItems.value,
   locked: () => isLocked.value,
   pushNeighbors: () => resizeNeighbors.value,
+  allowXScroll: () => canvas.allowXScroll.value,
+  allowYScroll: () => canvas.allowYScroll.value,
   reflow: () => canvas.reflow.value,
   reflowRect: () => canvas.reflowRects.value.get(props.group.id) ?? null,
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
@@ -151,14 +153,22 @@ async function sendImageToCopilot() {
       const m = activeMember.value
       if (!m) throw new Error('No active tab')
       const shot = await capture.snapshotWidget({ id: m.id })
-      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title || m.title, fallback: 'group' })
+      copilot.stageImage({
+        dataUrl: shot.dataUrl,
+        title: props.group.title || m.title,
+        fallback: 'group'
+      })
     } else {
       if (!bodyEl.value) throw new Error('Group body not mounted')
       const shot = await capture.snapshotComposite({
         container: bodyEl.value,
         memberIds: props.members.map((m) => m.id)
       })
-      copilot.stageImage({ dataUrl: shot.dataUrl, title: props.group.title, fallback: 'group' })
+      copilot.stageImage({
+        dataUrl: shot.dataUrl,
+        title: props.group.title,
+        fallback: 'group'
+      })
     }
   } catch {
     notify({ level: 'error', title: t('copilot.sendError') })
@@ -246,7 +256,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     style="border-radius: var(--ui-radius)"
     class="group/box absolute flex flex-col overflow-hidden border bg-elevated/40 shadow-sm backdrop-blur-sm"
     :class="[
-      active ? 'border-primary/60 shadow-lg ring-1 ring-primary/30' : 'border-default hover:shadow-md',
+      active
+        ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
+        : 'border-default hover:shadow-md',
       interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
     ]"
     :style="{

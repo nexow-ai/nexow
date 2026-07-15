@@ -25,6 +25,16 @@ export interface Database {
           avatar_url: string | null
           banner_url: string | null
           username: string | null
+          country_code: string | null
+          accent_color: string | null
+          show_country_on_posts: boolean
+          show_accent_on_posts: boolean
+          profile_theme_preset: string | null
+          // `unknown`, not Json, on the read side: the recursive Json type
+          // makes ref/spread instantiation over profile rows explode (TS2589),
+          // and readers sanitize the snapshot anyway. Insert/Update keep Json.
+          profile_theme: unknown
+          storage_mode: string
           updated_at: string
         }
         Insert: {
@@ -34,6 +44,13 @@ export interface Database {
           avatar_url?: string | null
           banner_url?: string | null
           username?: string | null
+          country_code?: string | null
+          accent_color?: string | null
+          show_country_on_posts?: boolean
+          show_accent_on_posts?: boolean
+          profile_theme_preset?: string | null
+          profile_theme?: Json | null
+          storage_mode?: string
           updated_at?: string
         }
         Update: {
@@ -43,6 +60,13 @@ export interface Database {
           avatar_url?: string | null
           banner_url?: string | null
           username?: string | null
+          country_code?: string | null
+          accent_color?: string | null
+          show_country_on_posts?: boolean
+          show_accent_on_posts?: boolean
+          profile_theme_preset?: string | null
+          profile_theme?: Json | null
+          storage_mode?: string
           updated_at?: string
         }
         Relationships: []
@@ -56,6 +80,7 @@ export interface Database {
           artifact: Json | null
           like_count: number
           comment_count: number
+          pinned_at: string | null
           created_at: string
           updated_at: string
         }
@@ -67,6 +92,7 @@ export interface Database {
           artifact?: Json | null
           like_count?: number
           comment_count?: number
+          pinned_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -78,6 +104,7 @@ export interface Database {
           artifact?: Json | null
           like_count?: number
           comment_count?: number
+          pinned_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -115,6 +142,27 @@ export interface Database {
         Update: {
           post_id?: string
           profile_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      profile_post_reactions: {
+        Row: {
+          post_id: string
+          profile_id: string
+          emoji: string
+          created_at: string
+        }
+        Insert: {
+          post_id: string
+          profile_id: string
+          emoji: string
+          created_at?: string
+        }
+        Update: {
+          post_id?: string
+          profile_id?: string
+          emoji?: string
           created_at?: string
         }
         Relationships: []
@@ -269,6 +317,63 @@ export interface Database {
           ciphertext?: string
           iv?: string
           created_at?: string
+        }
+        Relationships: []
+      }
+      user_docs: {
+        Row: {
+          user_id: string
+          collection: string
+          doc_id: string
+          data: Json | null
+          deleted: boolean
+          origin: string | null
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          collection: string
+          doc_id: string
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          collection?: string
+          doc_id?: string
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_secrets: {
+        Row: {
+          user_id: string
+          name: string
+          ciphertext: string
+          iv: string
+          key_version: number
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          name: string
+          ciphertext: string
+          iv: string
+          key_version?: number
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          name?: string
+          ciphertext?: string
+          iv?: string
+          key_version?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -446,6 +551,453 @@ export interface Database {
         }
         Relationships: []
       }
+      billing_transactions: {
+        Row: {
+          id: string
+          user_id: string
+          kind: string
+          status: string
+          amount_cents: number
+          currency: string
+          credits: number
+          description: string | null
+          plan_key: string | null
+          invoice_url: string | null
+          stripe_ref: string | null
+          created_at: string
+        }
+        Insert: {
+          id: string
+          user_id: string
+          kind: string
+          status?: string
+          amount_cents?: number
+          currency?: string
+          credits?: number
+          description?: string | null
+          plan_key?: string | null
+          invoice_url?: string | null
+          stripe_ref?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          kind?: string
+          status?: string
+          amount_cents?: number
+          currency?: string
+          credits?: number
+          description?: string | null
+          plan_key?: string | null
+          invoice_url?: string | null
+          stripe_ref?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      credit_accounts: {
+        Row: {
+          user_id: string
+          balance: number
+          held: number
+          stripe_customer_id: string | null
+          plan_key: string
+          subscription_status: string | null
+          current_period_end: string | null
+          cancel_at_period_end: boolean
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          balance?: number
+          held?: number
+          stripe_customer_id?: string | null
+          plan_key?: string
+          subscription_status?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          balance?: number
+          held?: number
+          stripe_customer_id?: string | null
+          plan_key?: string
+          subscription_status?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      credit_lots: {
+        Row: {
+          id: string
+          user_id: string
+          source: string
+          amount: number
+          remaining: number
+          priority: number
+          granted_at: string
+          expires_at: string | null
+          stripe_ref: string | null
+          idempotency_key: string
+          meta: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          source: string
+          amount: number
+          remaining: number
+          priority?: number
+          granted_at?: string
+          expires_at?: string | null
+          stripe_ref?: string | null
+          idempotency_key: string
+          meta?: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          source?: string
+          amount?: number
+          remaining?: number
+          priority?: number
+          granted_at?: string
+          expires_at?: string | null
+          stripe_ref?: string | null
+          idempotency_key?: string
+          meta?: Json
+        }
+        Relationships: []
+      }
+      credit_holds: {
+        Row: {
+          id: string
+          user_id: string
+          amount: number
+          status: string
+          route: string
+          created_at: string
+          expires_at: string
+          pending_actual: number | null
+          pending_usage: Json | null
+          settled_amount: number | null
+          settled_at: string | null
+          idempotency_key: string
+          meta: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          amount: number
+          status?: string
+          route: string
+          created_at?: string
+          expires_at: string
+          pending_actual?: number | null
+          pending_usage?: Json | null
+          settled_amount?: number | null
+          settled_at?: string | null
+          idempotency_key: string
+          meta?: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          amount?: number
+          status?: string
+          route?: string
+          created_at?: string
+          expires_at?: string
+          pending_actual?: number | null
+          pending_usage?: Json | null
+          settled_amount?: number | null
+          settled_at?: string | null
+          idempotency_key?: string
+          meta?: Json
+        }
+        Relationships: []
+      }
+      credit_ledger: {
+        Row: {
+          id: string
+          user_id: string
+          type: string
+          amount: number
+          hold_id: string | null
+          lot_id: string | null
+          balance_after: number
+          usage: Json | null
+          idempotency_key: string | null
+          created_at: string
+          meta: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          type: string
+          amount: number
+          hold_id?: string | null
+          lot_id?: string | null
+          balance_after: number
+          usage?: Json | null
+          idempotency_key?: string | null
+          created_at?: string
+          meta?: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          type?: string
+          amount?: number
+          hold_id?: string | null
+          lot_id?: string | null
+          balance_after?: number
+          usage?: Json | null
+          idempotency_key?: string | null
+          created_at?: string
+          meta?: Json
+        }
+        Relationships: []
+      }
+      ai_usage_events: {
+        Row: {
+          id: string
+          user_id: string
+          kind: string
+          mode: string
+          model: string
+          label: string | null
+          usage: Json
+          credits: number
+          hold_id: string | null
+          ledger_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          kind: string
+          mode?: string
+          model: string
+          label?: string | null
+          usage: Json
+          credits: number
+          hold_id?: string | null
+          ledger_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          kind?: string
+          mode?: string
+          model?: string
+          label?: string | null
+          usage?: Json
+          credits?: number
+          hold_id?: string | null
+          ledger_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      stripe_events: {
+        Row: {
+          id: string
+          type: string
+          received_at: string
+          processed_at: string | null
+        }
+        Insert: {
+          id: string
+          type: string
+          received_at?: string
+          processed_at?: string | null
+        }
+        Update: {
+          id?: string
+          type?: string
+          received_at?: string
+          processed_at?: string | null
+        }
+        Relationships: []
+      }
+      profile_contacts: {
+        Row: {
+          profile_a: string
+          profile_b: string
+          created_at: string
+        }
+        Insert: {
+          profile_a: string
+          profile_b: string
+          created_at?: string
+        }
+        Update: {
+          profile_a?: string
+          profile_b?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      profile_blocks: {
+        Row: {
+          blocker_id: string
+          blocked_id: string
+          created_at: string
+        }
+        Insert: {
+          blocker_id: string
+          blocked_id: string
+          created_at?: string
+        }
+        Update: {
+          blocker_id?: string
+          blocked_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      dm_conversations: {
+        Row: {
+          id: string
+          profile_a: string
+          profile_b: string
+          last_message_at: string | null
+          last_message_body: string | null
+          last_message_sender_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          profile_a: string
+          profile_b: string
+          last_message_at?: string | null
+          last_message_body?: string | null
+          last_message_sender_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          profile_a?: string
+          profile_b?: string
+          last_message_at?: string | null
+          last_message_body?: string | null
+          last_message_sender_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      dm_messages: {
+        Row: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          read_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          read_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          conversation_id?: string
+          sender_id?: string
+          recipient_id?: string
+          body?: string
+          read_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      dm_message_reactions: {
+        Row: {
+          message_id: string
+          user_id: string
+          emoji: string
+          created_at: string
+        }
+        Insert: {
+          message_id: string
+          user_id: string
+          emoji: string
+          created_at?: string
+        }
+        Update: {
+          message_id?: string
+          user_id?: string
+          emoji?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      shared_themes: {
+        Row: {
+          id: string
+          profile_id: string
+          name: string
+          description: string | null
+          prefs: Json
+          install_count: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          name: string
+          description?: string | null
+          prefs: Json
+          install_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          name?: string
+          description?: string | null
+          prefs?: Json
+          install_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_theme_installs: {
+        Row: {
+          id: string
+          user_id: string
+          theme_id: string
+          installed_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          theme_id: string
+          installed_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          theme_id?: string
+          installed_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -459,6 +1011,10 @@ export interface Database {
         Args: { p_username: string }
         Returns: boolean
       }
+      set_post_pinned: {
+        Args: { p_post_id: string; p_pinned: boolean }
+        Returns: undefined
+      }
       sync_push: {
         Args: {
           p_expected: number
@@ -470,12 +1026,17 @@ export interface Database {
         }
         Returns: number
       }
+      user_docs_wipe: {
+        Args: Record<string, never>
+        Returns: undefined
+      }
       community_feed: {
         Args: {
           p_mode?: string
           p_before?: string | null
           p_limit?: number
           p_kind?: string | null
+          p_media_type?: string | null
         }
         Returns: {
           id: string
@@ -487,13 +1048,187 @@ export interface Database {
           updated_at: string
           like_count: number
           comment_count: number
+          install_count: number
           author_username: string | null
           author_display_name: string | null
           author_avatar_url: string | null
+          author_country_code: string | null
+          author_accent_color: string | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          author_profile_theme: unknown
           liked_by_viewer: boolean
           following_author: boolean
           media: Json
         }[]
+      }
+      community_widget_import: {
+        Args: {
+          p_post_id: string
+        }
+        Returns: Json
+      }
+      profile_activity: {
+        Args: {
+          p_profile_id: string
+          p_before?: string | null
+          p_limit?: number
+          p_type?: string | null
+        }
+        Returns: {
+          activity_type: string
+          activity_at: string
+          activity_id: string
+          comment_body: string | null
+          post_id: string
+          post_body: string | null
+          post_kind: string
+          post_created_at: string
+          like_count: number
+          comment_count: number
+          is_own_post: boolean
+          author_id: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_country_code: string | null
+          author_accent_color: string | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          author_profile_theme: unknown
+          media: Json
+        }[]
+      }
+      search_profiles: {
+        Args: {
+          p_query: string
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          following: boolean
+          relation: string | null
+        }[]
+      }
+      shared_themes_feed: {
+        Args: {
+          p_before?: string | null
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          profile_id: string
+          name: string
+          description: string | null
+          prefs: Json
+          install_count: number
+          created_at: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          is_installed: boolean
+        }[]
+      }
+      install_shared_theme: {
+        Args: { p_theme_id: string }
+        Returns: Json
+      }
+      uninstall_shared_theme: {
+        Args: { p_theme_id: string }
+        Returns: boolean
+      }
+      get_user_installed_themes: {
+        Args: Record<string, never>
+        Returns: {
+          id: string
+          profile_id: string
+          name: string
+          description: string | null
+          prefs: Json
+          install_count: number
+          created_at: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+        }[]
+      }
+      reserve_credits: {
+        Args: {
+          p_user_id: string
+          p_estimate: number
+          p_min: number
+          p_idempotency_key: string
+          p_route: string
+          p_ttl_seconds?: number
+        }
+        Returns: { hold_id: string | null; granted: number }[]
+      }
+      record_pending: {
+        Args: {
+          p_hold_id: string
+          p_actual: number
+          p_usage: Json
+          p_model: string
+          p_kind: string
+          p_label: string
+        }
+        Returns: undefined
+      }
+      settle_credits: {
+        Args: { p_hold_id: string }
+        Returns: number
+      }
+      release_hold: {
+        Args: { p_hold_id: string }
+        Returns: number
+      }
+      grant_credits: {
+        Args: {
+          p_user_id: string
+          p_amount: number
+          p_source: string
+          p_priority: number
+          p_expires_at: string | null
+          p_idempotency_key: string
+          p_stripe_ref?: string | null
+          p_meta?: Json
+        }
+        Returns: string
+      }
+      reset_plan_credits: {
+        Args: {
+          p_user_id: string
+          p_amount: number
+          p_expires_at: string | null
+          p_idempotency_key: string
+          p_stripe_ref?: string | null
+        }
+        Returns: string
+      }
+      expire_lots: {
+        Args: { p_now?: string }
+        Returns: number
+      }
+      release_stale_holds: {
+        Args: { p_now?: string }
+        Returns: number
+      }
+      can_dm: {
+        Args: { p_sender: string; p_recipient: string }
+        Returns: boolean
+      }
+      send_direct_message: {
+        Args: { p_recipient: string; p_body: string }
+        Returns: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          read_at: string | null
+          created_at: string
+        }
       }
     }
     Enums: {

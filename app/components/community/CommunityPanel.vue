@@ -1,19 +1,23 @@
 <script setup lang="ts">
 // The Community side panel: a tabbed social surface.
 //  - Discover:    global latest feed (public, browsable signed-out)
-//  - Following:   posts from people you follow (auth-gated)
 //  - People:      user discovery / search + follow
 //  - Marketplace: Discover restricted to shared widget/artifact posts
-// Discover/Following/Marketplace share one useCommunityFeed instance; switching
-// reloads with the matching mode. Per-action auth: reads are public, actions call
-// openAuth. (Your own profile lives in Account → Profile, not here.)
+// Discover/Marketplace share one useCommunityFeed instance; switching reloads
+// with the matching mode. Per-action auth: reads are public, actions call
+// openAuth. (Your own profile lives in Account → Profile; private DMs and social
+// relations — contacts/followers/following — live in Account → Messages.)
+//
+// Note: useCommunityFeed still supports a 'following' post-feed mode; we removed
+// its tab in favour of the Contacts relations surface, but left the mode intact
+// to keep the blast radius small (it's simply no longer reachable from here).
 import { notify } from '~/utils/notify'
-import type { FeedMode } from '~/composables/community/useCommunityFeed'
+import type { FeedFilter, FeedMode } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'following' | 'people' | 'marketplace' | 'inbox'
+type CommunityTab = 'discover' | 'people' | 'marketplace' | 'inbox'
 
-const { communityOpen } = useCommunity()
+const { communityOpen, composeRequested } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
@@ -40,20 +44,28 @@ async function onFollow(post: CommunityFeedItem) {
 
 const tab = ref<CommunityTab>('discover')
 
+watch(composeRequested, () => {
+  tab.value = 'discover'
+})
+
 const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
-  { value: 'following' as const, label: t('community.tabs.following'), icon: 'i-lucide-users' },
   { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' },
   { value: 'marketplace' as const, label: t('community.tabs.marketplace'), icon: 'i-lucide-store' }
 ])
 
-const followingReady = computed(() => tab.value !== 'following' || auth.isAuthenticated.value)
-
 const emptyText = computed(() => {
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.mode.value === 'marketplace') return t('community.feed.emptyMarketplace')
+  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
+  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
+  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
   return t('community.feed.emptyDiscover')
 })
+
+function onFilterChange(next: FeedFilter) {
+  void feed.setFilter(next)
+}
 
 // Load / refresh the shared feed as the panel opens, the tab changes, or auth
 // flips (so signing in on Following pulls the timeline in). Client-only so SSR
@@ -62,8 +74,8 @@ watch(
   () => [communityOpen.value, tab.value, auth.isAuthenticated.value] as const,
   ([open, current]) => {
     if (!import.meta.client) return
-    const feedTab = current === 'discover' || current === 'following' || current === 'marketplace'
-    if (!open || !feedTab || (current === 'following' && !auth.isAuthenticated.value)) {
+    const feedTab = current === 'discover' || current === 'marketplace'
+    if (!open || !feedTab) {
       feed.stopRealtime()
       return
     }
@@ -73,7 +85,8 @@ watch(
   { immediate: true }
 )
 
-// Notifications inbox (singleton store) follows panel-open + auth.
+// Notifications inbox (singleton store) follows panel-open + auth. (DM relations
+// and unread badges now live under Account → Messages, wired by AccountPanel.)
 watch(
   () => [communityOpen.value, auth.isAuthenticated.value] as const,
   ([open, authed]) => {
@@ -94,8 +107,8 @@ watch(
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       communityOpen ? 'border-l border-default' : '',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: communityOpen ? widthFor('community') + 'px' : '0px' }"
@@ -104,7 +117,7 @@ watch(
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'community'" />
     <UiPanelInfoMenu :panel-id="'community'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('community') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
@@ -141,19 +154,22 @@ watch(
       </header>
 
       <!-- Tabs -->
-      <div class="shrink-0 border-b border-default px-2 py-1.5">
-        <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
-      </div>
+      <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- Active tab body. Each tab manages its own scrolling. -->
       <div class="min-h-0 flex-1 overflow-hidden">
         <div
-          v-if="(tab === 'discover' || tab === 'following' || tab === 'marketplace') && followingReady"
+          v-if="tab === 'discover' || tab === 'marketplace'"
           class="flex h-full flex-col"
         >
           <CommunityComposer
             v-if="auth.isAuthenticated.value && tab !== 'marketplace'"
             @posted="feed.refreshNewest()"
+          />
+          <CommunityFeedFilters
+            v-if="tab !== 'marketplace'"
+            :model-value="feed.filter.value"
+            @update:model-value="onFilterChange"
           />
           <div class="min-h-0 flex-1">
             <CommunityFeed
@@ -169,10 +185,6 @@ watch(
               @follow="onFollow"
             />
           </div>
-        </div>
-
-        <div v-else-if="tab === 'following'" class="h-full overflow-y-auto">
-          <AccountSignInBenefits :compact="true" />
         </div>
 
         <CommunityPeople v-else-if="tab === 'people'" />

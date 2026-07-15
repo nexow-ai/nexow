@@ -28,15 +28,32 @@ export default defineAppConfig({
       variants: {
         position: {
           'bottom-left': {
-            viewport: 'left-15'
+            viewport: 'left-5 sm:left-15'
           }
+        }
+      }
+    },
+    // Glassy toasts — translucent panel matching modal-glass (see main.css).
+    toast: {
+      slots: {
+        root: 'toast-glass nexow-toast-root relative group overflow-hidden bg-transparent shadow-none ring-0 rounded-xl p-4 flex gap-2.5'
+      },
+      variants: {
+        color: {
+          primary: { icon: 'text-primary' },
+          secondary: { icon: 'text-secondary' },
+          success: { icon: 'text-success' },
+          info: { icon: 'text-info' },
+          warning: { icon: 'text-warning' },
+          error: { icon: 'text-error' },
+          neutral: { icon: 'text-highlighted' }
         }
       }
     },
     // Glassy modals — translucent panel + soft blurred backdrop, matching AuthModal.
     modal: {
       slots: {
-        overlay: 'fixed inset-0',
+        overlay: 'nexow-modal-overlay fixed inset-0',
         content: 'modal-glass bg-transparent divide-y divide-default/50 flex flex-col focus:outline-none',
         header: 'flex items-center gap-1.5 p-4 sm:px-6 min-h-(--ui-header-height)',
         wrapper: '',
@@ -63,7 +80,7 @@ export default defineAppConfig({
         },
         overlay: {
           true: {
-            overlay: 'bg-black/25 backdrop-blur-[2px]'
+            overlay: 'bg-black/80 sm:bg-black/25 backdrop-blur-[2px]'
           }
         },
         scrollable: {

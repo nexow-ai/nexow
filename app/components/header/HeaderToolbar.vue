@@ -16,14 +16,20 @@ const {
   canRedo
 } = useDashboards()
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
+const toast = useToast()
+const screenCapture = useScreenCapture()
+const communityCompose = useCommunityCompose()
 
 const colorMode = useColorMode()
 const { toggleMode } = useAppearance()
 const isDark = computed(() => colorMode.value === 'dark')
+const capturingScreenshot = ref(false)
+const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, toggle, visibleActions } = useToolbar()
-const { toolbarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
+const { toolbarCollapsed, lock, unlock } = useHeaderResponsive()
+const { pos: toolbarPos, setPos: setToolbarPos } = useToolbarPosition()
 
 interface ToolbarButton {
   id: string
@@ -34,7 +40,78 @@ interface ToolbarButton {
   variant: 'solid' | 'ghost'
   disabled?: boolean
   active?: boolean
-  onClick: () => void
+  onClick: () => unknown
+}
+
+function screenshotErrorKey(error: unknown): 'unsupported' | 'failed' | 'cancelled' {
+  if (error instanceof Error && (error.message === 'unsupported' || error.message === 'cancelled')) {
+    return error.message
+  }
+  return 'failed'
+}
+
+async function takeScreenshot() {
+  if (capturingScreenshot.value) return
+  capturingScreenshot.value = true
+  try {
+    const { file } = await screenCapture.startCapture()
+    if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+
+    const added = toast.add({
+      title: t('screenshot.toast.title'),
+      description: t('screenshot.toast.description', { name: file.name }),
+      icon: 'i-lucide-camera',
+      color: 'info',
+      duration: 0,
+      actions: [
+        {
+          label: t('screenshot.toast.save'),
+          icon: 'i-lucide-download',
+          color: 'primary',
+          onClick: () => {
+            screenCapture.download(file)
+            if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+            screenshotToastId.value = null
+          }
+        },
+        {
+          label: t('screenshot.toast.publish'),
+          icon: 'i-lucide-send',
+          color: 'neutral',
+          variant: 'subtle',
+          onClick: () => {
+            communityCompose.open()
+            communityCompose.addFiles([file])
+            if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+            screenshotToastId.value = null
+          }
+        },
+        {
+          label: t('screenshot.toast.cancel'),
+          color: 'neutral',
+          variant: 'ghost',
+          onClick: () => {
+            if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
+            screenshotToastId.value = null
+          }
+        }
+      ]
+    })
+    screenshotToastId.value = added.id
+  }
+  catch (error) {
+    const key = screenshotErrorKey(error)
+    if (key !== 'cancelled') {
+      toast.add({
+        title: t(`screenshot.errors.${key}`),
+        color: 'error',
+        icon: 'i-lucide-circle-alert'
+      })
+    }
+  }
+  finally {
+    capturingScreenshot.value = false
+  }
 }
 
 // Resolve one action id into a fully-evaluated button descriptor. Reads reactive
@@ -51,6 +128,17 @@ function toolbarButton(id: string): ToolbarButton | null {
         color: 'neutral',
         variant: 'ghost',
         onClick: () => addWidget()
+      }
+    case 'screenshot':
+      return {
+        id,
+        icon: 'i-lucide-camera',
+        tooltip: t('header.toolbar.screenshot'),
+        kbds: kbdsFor('screenshot'),
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: capturingScreenshot.value,
+        onClick: () => takeScreenshot()
       }
     case 'undo':
       return {
@@ -121,8 +209,9 @@ const toolbarEmpty = computed(() => toolbarButtons.value.length === 0)
 // would save no width). 0/1 actions keep their inline look.
 const merged = computed(() => toolbarCollapsed.value && toolbarButtons.value.length >= 2)
 
-// Right-click menu: a checkbox per action that hides or shows it. Uses the
-// shared single-overlay menu system so it also closes any other open context menu.
+// Right-click menu: a checkbox per action that hides or shows it, plus the tray's
+// dock side (also settable by dragging the tray itself). Uses the shared
+// single-overlay menu system so it also closes any other open context menu.
 const {
   open: toolbarMenuOpen,
   x: toolbarMenuX,
@@ -138,7 +227,23 @@ const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
     type: 'checkbox' as const,
     checked: isVisible(a.id),
     onSelect: () => toggle(a.id)
-  }))
+  })),
+  [
+    {
+      label: t('header.toolbar.dockLeft'),
+      icon: 'i-lucide-arrow-left-to-line',
+      type: 'checkbox' as const,
+      checked: toolbarPos.value === 0,
+      onSelect: () => setToolbarPos(0)
+    },
+    {
+      label: t('header.toolbar.dockRight'),
+      icon: 'i-lucide-arrow-right-to-line',
+      type: 'checkbox' as const,
+      checked: toolbarPos.value === 1,
+      onSelect: () => setToolbarPos(1)
+    }
+  ]
 ])
 
 function onToolbarContextMenu(e: MouseEvent) {
@@ -156,17 +261,12 @@ function runAction(btn: ToolbarButton) {
   popoverOpen.value = false
 }
 
-// Report the group root so the composable can measure its natural (expanded) width
-// for the staged collapse decision.
-const rootEl = ref<HTMLElement | null>(null)
-onMounted(() => reportChromeEls({ toolbar: rootEl.value }))
 onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 </script>
 
 <template>
   <div
-    ref="rootEl"
-    class="flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
+    class="toolbar-grid flex h-6 shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
     :class="toolbarEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onToolbarContextMenu"
   >
@@ -176,9 +276,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         icon="i-lucide-sliders-horizontal"
         color="neutral"
         variant="ghost"
-        size="sm"
+        size="xs"
         square
-        :aria-label="$t('header.moreActions')"
+        :aria-label="t('header.moreActions')"
         :class="popoverOpen ? 'bg-elevated' : ''"
       />
 
@@ -217,12 +317,12 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
           :icon="btn.icon"
           :color="btn.color"
           :variant="btn.variant"
-          size="sm"
+          size="xs"
           square
           :disabled="btn.disabled"
           :aria-label="btn.tooltip"
           :class="btn.active ? 'bg-elevated' : ''"
-          @click="btn.onClick"
+          @click="runAction(btn)"
         />
       </UTooltip>
     </template>
@@ -234,10 +334,10 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         icon="i-lucide-sliders-horizontal"
         color="neutral"
         variant="ghost"
-        size="sm"
+        size="xs"
         square
         class="opacity-40"
-        :aria-label="$t('header.toolbar.empty')"
+        :aria-label="t('header.toolbar.empty')"
         :class="popoverOpen ? 'bg-elevated' : ''"
       />
 
@@ -263,6 +363,14 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         </div>
       </template>
     </UPopover>
+
+    <!-- Platform credits — balance + top-up popover; also hidden when signed out or
+         billing is off. Sits before cloud sync at the toolbar's trailing edge. -->
+    <HeaderCreditsButton v-if="isVisible('credits')" />
+
+    <!-- Cloud-sync Save button — standalone (own state + popover). Sits at the
+         toolbar's trailing edge in every collapse state. -->
+    <HeaderSyncButton v-if="isVisible('cloud-sync')" />
 
     <!-- Toolbar show/hide menu -->
     <UiContextMenu

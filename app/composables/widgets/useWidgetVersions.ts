@@ -10,9 +10,10 @@
 
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
-import { totalTokens } from '~/codegen/usage'
+import { totalTokens, type TokenUsage } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useApiKey } from '~/composables/codegen/useApiKey'
+import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useConnections } from '~/composables/connections/useConnections'
@@ -24,6 +25,7 @@ import {
   type WidgetRecord,
   type WidgetVersion
 } from '~/widgets/db'
+import { broadcastStoreChange } from '~/utils/persistence/crossTab'
 
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */
@@ -46,6 +48,10 @@ export interface UseWidgetVersions {
   refresh(): Promise<string>
   /** Generate a new version from a prompt; resolves to a result flag or null on failure. */
   generate(promptText: string): Promise<{ savedVersion: boolean } | null>
+  /** Persist code produced OUT OF BAND (the chat's write_widget tool) as a new
+   *  version, then commit (bumps revision → the running widget reloads + snapshots).
+   *  The AI turn already streamed/accounted itself; this only writes the result. */
+  commitGeneratedCode(args: { prompt: string; code: string; usage?: TokenUsage | null }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
   /** Roll back to a previous version (sets it active). */
@@ -91,7 +97,11 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   // The editor has unsaved changes vs. the active version's stored code.
   function isModified(codeDraft: string): boolean {
-    return codeDraft !== (activeVersion.value?.code ?? '')
+    const stored = activeVersion.value?.code ?? ''
+    if (codeDraft === stored) return false
+    // Pristine starter skeleton before the first version exists — nothing to save yet.
+    if (!activeVersion.value && codeDraft === WIDGET_STARTER_TEMPLATE) return false
+    return true
   }
 
   async function refresh(): Promise<string> {
@@ -106,6 +116,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function commit(): Promise<void> {
     await refresh()
     revision.value++
+    // Tell other tabs this widget's code changed so their mounted runtime reloads
+    // it from IndexedDB (reload / last-writer-wins, not a merge).
+    broadcastStoreChange('widgets', widgetId())
   }
 
   async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
@@ -159,9 +172,41 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     }
   }
 
+  // Chat-driven build: the write_widget tool already produced (and the AI turn
+  // already accounted) the code. Persist it as a new version off the active one,
+  // commit, and record the spend against the version it created — the same tail as
+  // generate(), minus the prompt→model round-trip which the chat turn owns.
+  async function commitGeneratedCode(
+    args: { prompt: string; code: string; usage?: TokenUsage | null }
+  ): Promise<{ savedVersion: boolean } | null> {
+    const code = args.code.trim()
+    if (!code) return null
+    const prompt = args.prompt.trim() || '(chat edit)'
+    const version = await addVersion(widgetId(), {
+      prompt,
+      code,
+      parentId: record.value?.activeVersionId ?? undefined,
+      usage: args.usage ?? undefined
+    })
+    await commit()
+    if (args.usage && totalTokens(args.usage) > 0) {
+      void recordUsage({
+        kind: 'widget',
+        mode: mode.value,
+        model: model.value,
+        label: prompt,
+        widgetId: widgetId(),
+        versionId: version.id,
+        usage: args.usage
+      })
+    }
+    return { savedVersion: true }
+  }
+
   async function restore(versionId: string): Promise<void> {
     await setActiveVersion(widgetId(), versionId)
     await refresh()
+    broadcastStoreChange('widgets', widgetId())
   }
 
   async function saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
@@ -172,6 +217,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       parentId: record.value?.activeVersionId ?? undefined
     })
     await refresh()
+    broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
   }
 
@@ -181,6 +227,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
     await updateVersionCode(widgetId(), versionId, codeDraft)
     await refresh()
+    broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
   }
 
@@ -195,6 +242,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     isModified,
     refresh,
     generate,
+    commitGeneratedCode,
     generateTitle,
     restore,
     saveCode,

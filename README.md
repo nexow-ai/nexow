@@ -26,14 +26,16 @@ adds their own Anthropic key in Settings → General ("private" mode) and widget
 codegen runs in their browser — nothing is sent to the server, so an
 unauthenticated user costs the operator nothing.
 
-The server-side (platform) codegen path is **off by default** while sign-in is
-still pending — the codegen routes return `503` until you opt in. To enable it
-(e.g. for trusted testing), provide a server key and turn the gate on:
+The server-side (platform) codegen path is **on by default**: signed-in users can
+spend credits instead of bringing a key. It's safe because those routes are
+credit-gated — they authenticate the user and reserve credits before any spend, so
+an anonymous caller gets `401` and a user with no credits `402`, never an un-metered
+drain. Provide a server key so platform mode has something to spend:
 
 ```bash
 # .env
 NUXT_ANTHROPIC_API_KEY=sk-ant-...   # operator key, only spent in platform mode
-NEXOW_PLATFORM_CODEGEN=1            # enable the server-side codegen routes
+# NEXOW_PLATFORM_CODEGEN=0          # opt OUT: BYOK-only deployment (routes return 503)
 # NUXT_CODEGEN_SECRET=…             # optional: also require this header on those routes
 ```
 
@@ -73,7 +75,15 @@ changelog or version bump. Commit messages follow
 
 1. determines the next version from the commits since the last release,
 2. regenerates `CHANGELOG.md`,
-3. updates `package.json`, tags, and creates a GitHub Release.
+3. updates `package.json`, tags, and creates a GitHub Release,
+4. back-merges `main` into `dev` and cuts the next `dev` prerelease so both
+   branches stay on the same version baseline (e.g. `0.6.0` on `main` →
+   `0.6.0-dev.1` on `dev`).
+
+Pushes to `dev` continue to cut integration prereleases (`0.6.0-dev.2`, …)
+between main promotions. `package.json` / `CHANGELOG.md` conflicts during the
+automatic back-merge are resolved in CI by keeping dev's package contents while
+adopting main's released version.
 
 So the changelog always reflects the commit history — never edit `CHANGELOG.md`
 by hand. `feat:` → minor, `fix:` → patch, `feat!:` / `BREAKING CHANGE:` → major.

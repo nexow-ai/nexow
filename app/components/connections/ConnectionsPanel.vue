@@ -8,7 +8,7 @@ const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n()
 
 const tabItems = computed(() => [
-  { value: 'finance', label: t('connections.tabFinance'), icon: 'i-lucide-landmark' },
+  { value: 'finance', label: t('connections.tabMarkets'), icon: 'i-lucide-landmark' },
   { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
   { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' },
   { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' }
@@ -24,8 +24,8 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       connectionsOpen ? 'border-l border-default' : '',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
@@ -34,7 +34,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'connectors'" />
     <UiPanelInfoMenu :panel-id="'connectors'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('connectors') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-plug" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('connections.title') }}</span>
@@ -50,15 +50,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
         />
       </header>
 
-      <!-- Tabs -->
-      <div class="shrink-0 border-b border-default px-3 py-1.5">
-        <UiSegmentedControl
-          fill
-          :model-value="connectionsTab"
-          :items="tabItems"
-          @update:model-value="connectionsTab = $event as typeof connectionsTab"
-        />
-      </div>
+      <UiPanelTabs v-model="connectionsTab" :items="tabItems" />
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <div

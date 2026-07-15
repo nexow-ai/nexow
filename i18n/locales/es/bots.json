@@ -6,16 +6,40 @@
     "tabInbox": "Bandeja",
     "tabBuild": "Crear",
     "inboxEmpty": "Aún no hay alertas. Crea un bot y actívalo para empezar a recibirlas.",
+    "inboxWelcome": {
+      "title": "Tu bandeja de alertas",
+      "subtitle": "Cuando se cumple la condición de un bot, su alerta llega aquí. Crea un bot para empezar a recibirlas.",
+      "cta": "Crea un bot"
+    },
+    "buildWelcome": {
+      "title": "Tus bots viven aquí",
+      "subtitle": "Crea uno con el gráfico de arriba, o descríbelo con IA y se completará solo."
+    },
+    "monitor": {
+      "title": "Monitor de flota",
+      "expand": "Abrir Centro de control",
+      "emptyTitle": "Aún no hay bots desplegados",
+      "emptySubtitle": "Despliega tu primer bot y míralo cobrar vida aquí.",
+      "emptyCta": "Crea tu primer bot",
+      "active": "Activos",
+      "runs": "Ejecuc.",
+      "signals": "Señales",
+      "errors": "Errores",
+      "nextHeartbeat": "Próximo latido"
+    },
     "delivery": "Entrega",
     "deliveryNotify": "Avisarme",
     "deliveryBus": "Enviar a widgets",
     "cloudBrokers": "Brókers en la nube",
     "cloudExplainer": "Guarda las credenciales de un bróker (cifradas) para que un bot vigile tu cuenta real sin pestaña abierta.",
     "enableCloud": "Activar",
-    "cloudConsent": "¿Guardar tus credenciales de {venue} en los servidores de Nexow, cifradas, para que los bots vigilen esta cuenta sin pestaña abierta?",
+    "cloudConsentTitle": "¿Activar {venue} en la nube?",
+    "cloudConsent": "Guarda tus credenciales de {venue} en los servidores de Nexow, cifradas, para que los bots vigilen esta cuenta sin pestaña abierta.",
+    "cloudConsentCancel": "Cancelar",
     "disconnect": "Desconectar",
     "noEligible": "Conecta un bróker (p. ej. OANDA) en Conexiones y luego actívalo aquí para la nube.",
     "promptPlaceholder": "Describe una alerta, p. ej. \"avísame cuando BTC caiga un 5% en una hora\"",
+    "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir creando bots, o añade tu propia clave de Anthropic en Ajustes → General.",
     "generate": "Generar",
     "generating": "Generando…",
     "titlePlaceholder": "Nombre del bot",
@@ -32,6 +56,43 @@
     "describeTitle": "Descríbelo con IA",
     "selectNode": "Toca un nodo para configurarlo.",
     "workflow": "Flujo",
+    "seq": {
+      "ariaLabel": "Diagrama de secuencia del flujo de creación del bot",
+      "hint": "Toca un nodo abajo para configurar cada paso.",
+      "user": "Usuario",
+      "source": "Fuente",
+      "trigger": "Disparador",
+      "processor": "Bot",
+      "delivery": "Entrega",
+      "ai": "IA",
+      "cloud": "Nube",
+      "configureSource": "Configurar fuente de datos",
+      "wireSource": "Conectar feed de datos",
+      "configureTrigger": "Definir latido",
+      "wireTrigger": "Programar cada {schedule}",
+      "configureProcessor": "Definir lógica de alerta",
+      "wireDelivery": "Conectar salidas",
+      "readyToSave": "Listo para desplegar",
+      "persistCreate": "Crear bot",
+      "persistUpdate": "Guardar cambios",
+      "savedCreate": "Bot desplegado",
+      "savedUpdate": "Cambios guardados",
+      "aiPrompt": "Describir alerta",
+      "aiThinking": "Analizando descripción",
+      "aiWriting": "Generando especificación",
+      "validate": "Validar especificación",
+      "specReady": "Especificación lista — {processor}",
+      "progress": "{done} / {total} pasos",
+      "phase": {
+        "idle": "Empezar a crear",
+        "configuring": "Configurando",
+        "generating": "Generando con IA",
+        "validating": "Validando especificación",
+        "saving": "Desplegando",
+        "done": "Completado",
+        "error": "Error"
+      }
+    },
     "expand": "Ampliar",
     "builderTitle": "Crear bot",
     "inputs": "Ent",
@@ -92,6 +153,68 @@
       "direction": "Dirección",
       "fast": "Periodo rápido",
       "slow": "Periodo lento"
+    },
+    "mc": {
+      "launch": "Centro de control",
+      "fleetSummary": "{active} de {total} activos",
+      "title": "Centro de control",
+      "subtitle": "Tu flota, en vivo",
+      "close": "Cerrar",
+      "due": "pendiente",
+      "timeline": "Línea de ejecuciones",
+      "runsLoaded": "ejecuciones",
+      "timelineEmpty": "Aún no hay ejecuciones: activa un bot o ejecútalo ahora para verlo aquí.",
+      "inspectorHint": "Selecciona un bot para inspeccionarlo.",
+      "constellationSoon": "Cargando la flota…",
+      "kpi": {
+        "activeBots": "Activos",
+        "runs24h": "Ejecuciones · 24h",
+        "signals24h": "Señales · 24h",
+        "errorRate": "Tasa de error",
+        "nextRun": "Próximo latido"
+      },
+      "empty": {
+        "noBots": "Aún no hay bots. Crea uno para verlo cobrar vida aquí.",
+        "cta": "Crea tu primer bot",
+        "noRuns": "Aún no hay ejecuciones.",
+        "noSelection": "Selecciona un bot en la constelación para ver su configuración, registros y controles."
+      },
+      "status": {
+        "ok": "Sano",
+        "error": "Error",
+        "skipped": "Omitido",
+        "paused": "Pausado",
+        "idle": "Inactivo"
+      },
+      "controls": {
+        "run": "Ejecutar ya",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "edit": "Editar",
+        "delete": "Eliminar"
+      },
+      "inspector": {
+        "source": "Origen",
+        "schedule": "Latido",
+        "outputs": "Salidas",
+        "recentRuns": "Ejecuciones recientes",
+        "lastRun": "Última ejecución",
+        "neverRun": "Sin ejecutar",
+        "running": "Ejecutando…",
+        "selectRun": "Selecciona una ejecución para ver sus registros."
+      },
+      "logs": {
+        "title": "Registros",
+        "empty": "No hay líneas de registro para esta ejecución.",
+        "noRun": "Ejecuta este bot para ver registros en vivo."
+      },
+      "outputs": {
+        "inbox": "Bandeja",
+        "widgets": "Widgets",
+        "telegram": "Telegram",
+        "webhook": "Webhook",
+        "database": "Base de datos"
+      }
     }
   }
 }

@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
+import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
-// turns. Each turn = { text: string[], content: ContentBlock[] }; text deltas are
+// turns. Each turn = { text: string[], inputJson?: { partial: string; snapshot: unknown }[], content: ContentBlock[] }; text deltas are
 // emitted synchronously during on('text'), then finalMessage() resolves with the
 // turn's content (which may include a tool_use block to drive another round).
-function fakeClient(turns: { text: string[]; content?: unknown[]; usage?: unknown }[]) {
+function fakeClient(turns: { text: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[]; usage?: unknown }[]) {
   const streamArgs: unknown[] = []
   let i = 0
   const client = {
@@ -15,8 +15,9 @@ function fakeClient(turns: { text: string[]; content?: unknown[]; usage?: unknow
         streamArgs.push(args)
         const turn = turns[i++] ?? { text: [], content: [] }
         return {
-          on(event: 'text', cb: (d: string) => void) {
+          on(event: string, cb: (...args: unknown[]) => void) {
             if (event === 'text') for (const d of turn.text) cb(d)
+            if (event === 'inputJson') for (const j of turn.inputJson ?? []) cb(j.partial, j.snapshot)
             return this
           },
           finalMessage: async () => ({ content: turn.content ?? [], usage: turn.usage })
@@ -159,9 +160,69 @@ describe('runWidgetToolLoop', () => {
   })
 })
 
+describe('runWidgetToolLoop chat mode', () => {
+  const chatBase = { model: 'm', maxTokens: 100, system: 'sys', userContent: '', tools: WIDGET_CHAT_TOOLS }
+
+  it('seeds the loop from history instead of userContent', async () => {
+    const { client, streamArgs } = fakeClient([{ text: ['Sure — which venue?'], content: [] }])
+    const history = [
+      { role: 'user' as const, content: 'a forex chart' },
+      { role: 'assistant' as const, content: 'OANDA or Binance?' },
+      { role: 'user' as const, content: 'OANDA' }
+    ]
+    const out = await runWidgetToolLoop({ ...chatBase, client, history, executeTool: async () => '', onDelta: () => {} })
+    expect(out).toBe('Sure — which venue?')
+    // The conversation the client sent is the loop's starting messages, verbatim.
+    expect(streamArgs[0]!.messages).toEqual(history)
+  })
+
+  it('captures write_widget code via the executor and returns the confirmation turn', async () => {
+    const code = 'export async function render(ctx){ ctx.mount.textContent = "hi" }'
+    const { client } = fakeClient([
+      // Turn 1: the model calls write_widget (no prose on a tool turn).
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }] },
+      // Turn 2: it confirms in natural language.
+      { text: ['Built a live price widget.'], content: [] }
+    ])
+    let captured = ''
+    const executeTool = async (name: string, input: Record<string, unknown>) => {
+      if (name === 'write_widget') { captured = String(input.code); return 'saved' }
+      return 'doc'
+    }
+    const out = await runWidgetToolLoop({ ...chatBase, client, executeTool, onDelta: () => {} })
+    expect(captured).toBe(code)
+    expect(out).toBe('Built a live price widget.')
+  })
+
+  it('streams write_widget code incrementally via inputJson', async () => {
+    const code = 'export async function render(ctx){}\n'
+    const { client } = fakeClient([
+      {
+        text: [''],
+        inputJson: [
+          { partial: '{"code":"export ', snapshot: { code: 'export ' } },
+          { partial: '{"code":"export async function render(ctx){}\\n"}', snapshot: { code } }
+        ],
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    const deltas: string[] = []
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      executeTool: async () => 'saved',
+      onDelta: () => {},
+      onWidgetCodeDelta: (c) => deltas.push(c)
+    })
+    expect(deltas).toEqual(['export ', code])
+    expect(out).toBe('Done.')
+  })
+})
+
 // A fake client that also records the second (options) argument, so we can assert
 // the AbortSignal the server route threads in reaches messages.stream().
-function fakeClientWithOpts(turns: { text: string[]; content?: unknown[] }[]) {
+function fakeClientWithOpts(turns: { text: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[] }[]) {
   const optsSeen: ({ signal?: AbortSignal } | undefined)[] = []
   let i = 0
   const client = {
@@ -170,8 +231,9 @@ function fakeClientWithOpts(turns: { text: string[]; content?: unknown[] }[]) {
         optsSeen.push(options)
         const turn = turns[i++] ?? { text: [], content: [] }
         return {
-          on(event: 'text', cb: (d: string) => void) {
+          on(event: string, cb: (...args: unknown[]) => void) {
             if (event === 'text') for (const d of turn.text) cb(d)
+            if (event === 'inputJson') for (const j of turn.inputJson ?? []) cb(j.partial, j.snapshot)
             return this
           },
           finalMessage: async () => ({ content: turn.content ?? [] })

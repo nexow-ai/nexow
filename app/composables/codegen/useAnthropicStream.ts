@@ -11,8 +11,9 @@
 
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
-import { runWidgetToolLoop, type ToolDef } from '~/codegen/widgetToolLoop'
-import { cachedSystem, normalizeThinking } from '~/codegen/config'
+import { runWidgetToolLoop, type ToolDef, type ServerToolSpec, type WidgetSearchResult } from '~/codegen/widgetToolLoop'
+import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
+import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
   coerceUsage,
@@ -22,6 +23,8 @@ import {
   type TokenUsage
 } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
+import { useCredits } from '~/composables/account/useCredits'
+import { AuthRequiredError, InsufficientCreditsError, aiTransportError } from '~/codegen/credits'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -33,15 +36,41 @@ export interface StreamOptions {
   /** Direct-mode request (private). */
   model: string
   system: string
-  /** The single user message content built client-side from the contract helpers. */
+  /** The single user message content built client-side from the contract helpers.
+   *  Ignored when `history` is supplied (chat mode). */
   userContent: string
+  /** Full prior conversation (chat mode). When set, the private tool loop is seeded
+   *  with it instead of `userContent`; platform mode carries it inside `body`. */
+  history?: { role: 'user' | 'assistant'; content: string }[]
   maxTokens: number
   thinking?: boolean
+  /** Anthropic output effort (output_config.effort) — 'high' for deep-think. */
+  effort?: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
   /** Proxy-mode request (platform). */
   endpoint: string
   body: unknown
   /** Called with the full accumulated text each time more arrives. */
   onText: (full: string) => void
+  /** Live activity, so the UI shows what the model is doing instead of a blank
+   *  pause. Wired identically in both modes: direct SDK events (private) or decoded
+   *  from the platform stream's activity records (see codegen/activity.ts). */
+  onThinking?: (delta: string) => void
+  onPhase?: (phase: ActivityLoopPhase) => void
+  onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
+  onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
+  /** A web_search server-tool call started (query known) / returned (results).
+   *  Wired identically in both modes: SDK message content (private) or decoded from
+   *  the platform stream's `search` activity records. */
+  onSearchStart?: (info: { toolUseId: string; query?: string }) => void
+  onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
+  /** The chat's write_widget tool produced a complete module (chat mode). Fired in
+   *  platform mode from the stream's `widget` activity record; in private mode the
+   *  caller's `executeTool` captures the code directly, so this stays unused there. */
+  onWidgetCode?: (code: string) => void
+  /** Incremental write_widget tool input as the model streams the module source
+   *  (chat mode). Wired from the tool loop's inputJson events / `widget-delta`
+   *  activity records so the Code tab can render live. */
+  onWidgetCodeDelta?: (code: string) => void
   /** Token-usage deltas as they become known: per turn in the private tool loop,
    *  once per single-turn request, once (the run's total) per platform stream.
    *  Callers accumulate with addUsage(). */
@@ -49,6 +78,9 @@ export interface StreamOptions {
   /** Retrieval tools. When present (and an executor is given), private mode runs a
    *  client-side tool loop; platform mode runs the same loop server-side. */
   tools?: ToolDef[]
+  /** Anthropic server tools (web_search) — passed to the private tool loop; platform
+   *  mode gets them from the request body server-side. */
+  serverTools?: ServerToolSpec[]
   /** Resolves a tool call client-side (private mode only — platform reads docs on
    *  the server). */
   executeTool?: (name: string, input: Record<string, unknown>) => Promise<string>
@@ -76,8 +108,11 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         model: opts.model,
         maxTokens: opts.maxTokens,
         thinking: opts.thinking,
+        effort: opts.effort,
+        serverTools: opts.serverTools,
         system: opts.system,
         userContent: opts.userContent,
+        history: opts.history,
         tools: opts.tools,
         executeTool: opts.executeTool,
         signal: opts.signal,
@@ -89,20 +124,36 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
           turnBuf += delta
           opts.onText(turnBuf)
         },
+        onThinking: opts.onThinking,
+        onPhase: opts.onPhase,
+        onToolStart: opts.onToolStart,
+        onToolEnd: opts.onToolEnd,
+        onSearchStart: opts.onSearchStart,
+        onSearchResult: opts.onSearchResult,
+        onWidgetCodeDelta: opts.onWidgetCodeDelta,
         onUsage: opts.onUsage
       })
     }
 
     let buffer = ''
-    const thinking = normalizeThinking(opts.thinking)
+    let sawText = false
+    // Model-aware: Haiku 4.5 takes a fixed thinking budget and rejects `effort`.
+    const thinking = normalizeThinking(opts.thinking, opts.model)
+    const effort = normalizeEffort(opts.effort, opts.model)
     const stream = client.messages.stream({
       model: opts.model,
       max_tokens: opts.maxTokens,
       ...(thinking ? { thinking } : {}),
+      ...(effort ? { output_config: { effort } } : {}),
       system: cachedSystem(opts.system),
       messages: [{ role: 'user', content: opts.userContent }]
     }, opts.signal ? { signal: opts.signal } : undefined)
+    stream.on('thinking', (delta) => {
+      opts.onPhase?.('thinking')
+      opts.onThinking?.(delta)
+    })
     stream.on('text', (delta) => {
+      if (!sawText) { sawText = true; opts.onPhase?.('writing') }
       buffer += delta
       opts.onText(buffer)
     })
@@ -122,36 +173,82 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     signal: opts.signal
   })
   if (!res.ok || !res.body) {
-    const text = await res.text().catch(() => '')
-    throw new Error(text || `Generation failed (${res.status})`)
+    // Out of credits: the server reserved nothing and spent nothing. Surface a typed
+    // error the UI catches to show the top-up / upgrade (and "switch to your own key")
+    // prompt, and sync the displayed balance to reality.
+    if (res.status === 402) {
+      const payload = await res.json().catch(() => ({}) as Record<string, unknown>)
+      const data = (payload as { data?: { balance?: number }; balance?: number })
+      const balance = Number(data?.data?.balance ?? data?.balance ?? 0)
+      useCredits().refresh()
+      throw new InsufficientCreditsError(balance)
+    }
+    if (res.status === 401) {
+      throw new AuthRequiredError()
+    }
+    throw await aiTransportError(res, 'Generation failed')
   }
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  // The platform stream interleaves activity records (ACTIVITY_MARKER + JSON + '\n')
+  // with the code text, plus TURN_RESET between turns and a USAGE_MARKER trailer at
+  // the end. Drain and dispatch the activity records first, then apply the existing
+  // turn-reset + usage-trailer stripping to the remaining code text. A server that
+  // emits no records leaves the code text untouched (backward compatible).
+  let codeBuffer = '' // code text, records stripped (still carries \f and the \x1f trailer)
+  let pending = '' // trailing bytes holding a not-yet-complete activity record
+  const dispatch = (ev: ActivityEvent) => {
+    if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
+    else if (ev.t === 'phase') opts.onPhase?.(ev.phase as ActivityLoopPhase)
+    else if (ev.t === 'tool') {
+      const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown> }
+      if (ev.done) opts.onToolEnd?.(info)
+      else opts.onToolStart?.(info)
+    }
+    else if (ev.t === 'search') {
+      // The platform proxy has no tool_use_id vocabulary on the wire; the query is a
+      // stable enough key to pair a start with its result within one turn.
+      const toolUseId = ev.query ?? 'web-search'
+      if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error })
+      else opts.onSearchStart?.({ toolUseId, query: ev.query })
+    }
+    else if (ev.t === 'widget-delta') opts.onWidgetCodeDelta?.(ev.code)
+    else if (ev.t === 'widget') opts.onWidgetCode?.(ev.code)
+  }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.
   const keepLastTurn = () => {
-    const i = buffer.lastIndexOf(TURN_RESET)
-    if (i >= 0) buffer = buffer.slice(i + 1)
+    const i = codeBuffer.lastIndexOf(TURN_RESET)
+    if (i >= 0) codeBuffer = codeBuffer.slice(i + 1)
   }
   // The usage trailer (marker + JSON, possibly split across chunks) is transport
   // metadata — never show it as text.
   const visible = () => {
-    const i = buffer.indexOf(USAGE_MARKER)
-    return i >= 0 ? buffer.slice(0, i) : buffer
+    const i = codeBuffer.indexOf(USAGE_MARKER)
+    return i >= 0 ? codeBuffer.slice(0, i) : codeBuffer
   }
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
-    buffer += decoder.decode(value, { stream: true })
+    pending += decoder.decode(value, { stream: true })
+    const drained = drainActivity(pending)
+    pending = drained.rest
+    drained.events.forEach(dispatch)
+    codeBuffer += drained.text
     keepLastTurn()
     opts.onText(visible())
   }
-  buffer += decoder.decode()
+  pending += decoder.decode()
+  const final = drainActivity(pending)
+  final.events.forEach(dispatch)
+  codeBuffer += final.text
+  // final.rest (an unterminated activity record, if any) is junk — drop it.
   keepLastTurn()
-  const { text, usage } = splitUsageTrailer(buffer)
+  const { text, usage } = splitUsageTrailer(codeBuffer)
   if (usage) opts.onUsage?.(usage)
   opts.onText(text)
+  // The server just settled this generation's credit spend — sync the balance.
+  useCredits().refresh()
   return text
 }
 

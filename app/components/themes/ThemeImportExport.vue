@@ -1,0 +1,208 @@
+<script setup lang="ts">
+// Theme import/export: a trigger button that opens a modal to copy / download
+// the current look as JSON, or paste / upload one to apply (and optionally save
+// it as a named theme, cap permitting). A theme's JSON is one self-contained
+// config — both light + dark ThemeDefs plus the structural settings.
+import {
+  useAppearance, canonicalLook, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS
+} from '~/composables/settings/useAppearance'
+import { MAX_THEMES } from '~/themes/contract'
+import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
+import { isHex } from '~/utils/appearance/colorRamp'
+
+const { prefs, userThemes, editingThemeId, applyUserTheme, addUserTheme } = useAppearance()
+const { t } = useI18n()
+
+const activeUserTheme = computed(() => userThemes.value.find(ut => ut.id === prefs.value.activePreset) ?? null)
+
+const ioOpen = ref(false)
+const ioText = ref('')
+const ioName = ref('')
+const ioError = ref('')
+const ioNote = ref('')
+const copied = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
+
+function openExport() {
+  // Export the canonical look — `mode` and `activePreset` are per-device state,
+  // not part of a theme.
+  ioText.value = exportAppearance(canonicalLook(prefs.value))
+  ioName.value = activeUserTheme.value?.name ?? ''
+  ioError.value = ''
+  ioNote.value = ''
+  copied.value = false
+  ioOpen.value = true
+}
+async function copyJson() {
+  try {
+    await navigator.clipboard.writeText(ioText.value)
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 1500)
+  }
+  catch { ioError.value = t('themes.io.clipboardUnavailable') }
+}
+function downloadJson() {
+  const safe = (ioName.value.trim() || 'nexow-theme').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+  const url = URL.createObjectURL(new Blob([ioText.value], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${safe}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+// Parse + sanitise the JSON in the box. Sets ioError on failure, and ioNote with
+// the count of fields the importer had to repair (so nothing is dropped silently).
+function parseText() {
+  let parsed: unknown
+  try { parsed = JSON.parse(ioText.value) }
+  catch { ioError.value = t('themes.io.invalidJson'); ioNote.value = ''; return null }
+  const next = importAppearance(ioText.value)
+  if (!next) { ioError.value = t('themes.io.invalidJson'); ioNote.value = ''; return null }
+  ioError.value = ''
+  const bad = countInvalid(parsed)
+  ioNote.value = bad > 0 ? t('themes.io.invalidSettingsReset', { count: bad }, bad) : ''
+  return next
+}
+// Commit the JSON in the box: with a name, save it as a named theme (shown in the
+// library) and apply it; without one, just apply it as "Custom". Either way the
+// current light/dark mode is kept — a theme is a look, not a mode preference.
+function saveOrApply() {
+  const next = parseText()
+  if (!next) return
+  const name = ioName.value.trim()
+  if (name) {
+    const added = addUserTheme(name, next)
+    if (!added) { ioError.value = t('themes.capReachedHint', { max: MAX_THEMES }); return }
+    applyUserTheme(added.id)
+  }
+  else { next.mode = prefs.value.mode; prefs.value = next; editingThemeId.value = null }
+  if (!ioNote.value) ioOpen.value = false
+}
+function pickFile() { fileInput.value?.click() }
+// Import a .json from the filesystem: load it into the editor and apply it. Give
+// it a name and hit Save to keep it in the library.
+async function importFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // let the same file be re-picked later
+  if (!file) return
+  let text: string
+  try { text = await file.text() }
+  catch { ioError.value = t('themes.io.couldNotReadFile'); return }
+  ioText.value = text
+  if (!ioName.value.trim()) ioName.value = file.name.replace(/\.json$/i, '')
+  const next = parseText()
+  if (!next) return
+  next.mode = prefs.value.mode
+  prefs.value = next // applied live; stays open so it can be named + saved
+  editingThemeId.value = null
+}
+
+function isValidAccent(a: any): boolean {
+  return !!a && typeof a === 'object'
+    && ((a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name))
+      || (a.type === 'custom' && isHex(a.hex))
+      || (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name)))
+}
+// Count fields present in the file but not a legal value (what the importer had
+// to drop), so the note above is honest about what changed.
+function countInvalid(parsed: any): number {
+  if (!parsed || typeof parsed !== 'object') return 0
+  let n = 0
+  const bad = (v: any, members: object) => v !== undefined && !(typeof v === 'string' && v in members)
+  if (parsed.mode !== undefined && !['light', 'dark', 'system'].includes(parsed.mode)) n++
+  if (bad(parsed.radius, RADII)) n++
+  if (bad(parsed.widgetRadius, WIDGET_RADII)) n++
+  if (bad(parsed.density, DENSITIES)) n++
+  if (bad(parsed.logo, LOGOS)) n++
+  if (bad(parsed.fonts?.sans, SANS_FONTS)) n++
+  if (bad(parsed.fonts?.mono, MONO_FONTS)) n++
+  for (const k of ['light', 'dark'] as const) {
+    const t = parsed.themes?.[k]
+    if (!t || typeof t !== 'object') continue
+    if (t.accent !== undefined && !isValidAccent(t.accent)) n++
+    if (t.neutral !== undefined && !(NEUTRALS as readonly string[]).includes(t.neutral)) n++
+    if (t.neutralCustom != null && !isHex(t.neutralCustom)) n++
+  }
+  return n
+}
+</script>
+
+<template>
+  <UButton
+    icon="i-lucide-arrow-down-up"
+    size="xs"
+    color="neutral"
+    variant="subtle"
+    square
+    :aria-label="t('themes.io.importExportTheme')"
+    @click="openExport()"
+  />
+
+  <UiModal v-model:open="ioOpen" :title="t('themes.io.importExportTheme')">
+    <template #body>
+      <div class="flex flex-col gap-2">
+        <UInput
+          v-model="ioName"
+          size="sm"
+          icon="i-lucide-tag"
+          :placeholder="t('themes.io.nameToSave')"
+        />
+        <div class="relative">
+          <UTextarea
+            v-model="ioText"
+            :rows="12"
+            class="w-full font-mono text-xs"
+            autoresize
+          />
+          <!-- Export actions sit with the JSON they act on. -->
+          <div class="absolute right-1.5 top-1.5 flex gap-1">
+            <UButton
+              :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+              size="xs"
+              color="neutral"
+              variant="subtle"
+              square
+              :aria-label="copied ? t('themes.io.copied') : t('themes.io.copyJson')"
+              @click="copyJson()"
+            />
+            <UButton
+              icon="i-lucide-download"
+              size="xs"
+              color="neutral"
+              variant="subtle"
+              square
+              :aria-label="t('themes.io.downloadJson')"
+              @click="downloadJson()"
+            />
+          </div>
+        </div>
+        <p v-if="ioError" class="text-xs text-error">{{ ioError }}</p>
+        <p v-else-if="ioNote" class="text-xs text-warning">{{ t('themes.io.appliedNote', { note: ioNote }) }}</p>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full items-center justify-between gap-2">
+        <UButton
+          :label="t('themes.io.importFile')"
+          icon="i-lucide-upload"
+          color="neutral"
+          variant="subtle"
+          size="sm"
+          @click="pickFile()"
+        />
+        <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" @change="importFile">
+        <div class="flex gap-2">
+          <UButton :label="t('themes.io.close')" color="neutral" variant="ghost" size="sm" @click="ioOpen = false" />
+          <UButton
+            :label="ioName.trim() ? t('themes.io.save') : t('themes.io.apply')"
+            :icon="ioName.trim() ? 'i-lucide-save' : 'i-lucide-check'"
+            color="primary"
+            size="sm"
+            @click="saveOrApply()"
+          />
+        </div>
+      </div>
+    </template>
+  </UiModal>
+</template>

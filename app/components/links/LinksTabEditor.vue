@@ -42,7 +42,6 @@ function arrow(link: Link): string {
 const promptText = ref('')
 // The edit screen shows either the link's code (+ history) or its runtime logs.
 const editTab = ref<'code' | 'logs'>('code')
-const codeMode = ref<'view' | 'edit'>('view')
 const codeDraft = ref('')
 
 // Runtime console output / errors captured from this link's hidden iframe
@@ -86,7 +85,6 @@ async function checkEndpoints(link: Link) {
 watch(() => props.linkId, () => {
   promptText.value = ''
   editTab.value = 'code'
-  codeMode.value = 'view'
   syncDraft()
   const l = editing.value
   if (l) void checkEndpoints(l)
@@ -168,12 +166,19 @@ async function onUpdateCurrent() {
       <UButton
         size="xs"
         color="primary"
+        icon="i-lucide-wand-sparkles"
         :loading="busy"
         :disabled="!promptText.trim()"
-        :label="activeVersion ? $t('links.regenerate') : $t('links.generate')"
-        icon="i-lucide-wand-sparkles"
         @click="onGenerate"
-      />
+      >
+        <span class="flex items-center gap-1.5">
+          {{ activeVersion ? $t('links.regenerate') : $t('links.generate') }}
+          <span v-if="!generating" class="flex items-center gap-0.5 opacity-75">
+            <UKbd value="meta" size="sm" />
+            <UKbd value="enter" size="sm" />
+          </span>
+        </span>
+      </UButton>
       <UButton
         v-if="generating"
         size="xs"
@@ -231,7 +236,6 @@ async function onUpdateCurrent() {
       <template v-if="editTab === 'code'">
         <CodeTab
           v-model="codeDraft"
-          v-model:code-mode="codeMode"
           :active-version="activeVersion"
           :is-modified="isModified"
           @save="onSaveCode"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// The General tab body: app language (i18n) and the AI provider mode.
+// The General tab body: app language (i18n), color mode + canvas/panel behavior
+// (the theme LOOK itself lives in the Themes panel) and the AI provider mode.
 //
 // "Private" mode lets the user run codegen with their own Anthropic key, straight
 // from the browser (see useApiKey / useAnthropicStream). "Platform" mode uses
@@ -7,9 +8,20 @@
 
 import { CODEGEN_MODELS } from '~/codegen/config'
 
-const { locale, locales, setLocale } = useI18n()
+const { t, locale, locales, setLocale } = useI18n()
 const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
+const { prefs, setMode: setColorMode } = useAppearance()
+const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
+const { resizeNeighbors } = useWidgetBehavior()
+const { themesOpen } = useThemesPanel()
+
+// --- color mode ---
+const colorModeItems = computed(() => [
+  { value: 'light', label: t('settings.appearance.light'), icon: 'i-lucide-sun' },
+  { value: 'dark', label: t('settings.appearance.dark'), icon: 'i-lucide-moon' },
+  { value: 'system', label: t('settings.appearance.system'), icon: 'i-lucide-monitor' }
+])
 
 // --- language ---
 const localeItems = computed(() =>
@@ -97,6 +109,99 @@ async function test() {
       <div class="px-1">
         <USelect v-model="selectedLocale" :items="localeItems" size="xs" class="w-full" />
         <p class="pt-1.5 text-xs text-dimmed">{{ $t('settings.general.language.hint') }}</p>
+      </div>
+    </section>
+
+    <!-- Color mode; the full look (colors, fonts, radius, …) is themed in the Themes panel -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.mode') }}</div>
+      <div class="px-1">
+        <UiSegmentedControl
+          :model-value="prefs.mode"
+          :items="colorModeItems"
+          @update:model-value="setColorMode($event as 'light' | 'dark' | 'system')"
+        />
+        <div class="flex items-start justify-between gap-2 pt-2">
+          <p class="min-w-0 text-xs text-dimmed">{{ t('settings.appearance.themesMoved') }}</p>
+          <UButton
+            :label="t('settings.appearance.openThemesPanel')"
+            icon="i-lucide-swatch-book"
+            size="xs"
+            color="neutral"
+            variant="subtle"
+            class="shrink-0"
+            @click="themesOpen = true"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- Canvas (widget interaction behavior) -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.canvas.title') }}</div>
+      <div class="flex flex-col gap-2 px-1">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('settings.appearance.canvas.resizeNeighbors') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.canvas.resizeNeighborsHint') }}</p>
+          </div>
+          <USwitch v-model="resizeNeighbors" size="sm" class="mt-0.5 shrink-0" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Panels (behavior: one-at-a-time / overlay / resizable) -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.panels.title') }}</div>
+      <div class="flex flex-col gap-2 px-1">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.switcher') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.switcherHint') }}</p>
+          </div>
+          <!-- Forced on + locked on small screens; the tooltip explains why. -->
+          <UTooltip
+            :text="t('settings.appearance.panels.switcherLocked')"
+            :disabled="!switcherLocked"
+            :content="{ side: 'left' }"
+          >
+            <span class="mt-0.5 inline-flex shrink-0">
+              <USwitch
+                :model-value="switcherActive"
+                :disabled="switcherLocked"
+                size="sm"
+                @update:model-value="panelSwitcher = $event"
+              />
+            </span>
+          </UTooltip>
+        </div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.overlay') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.overlayHint') }}</p>
+          </div>
+          <UTooltip
+            :text="t('settings.appearance.panels.overlayLocked')"
+            :disabled="!overlayLocked"
+            :content="{ side: 'left' }"
+          >
+            <span class="mt-0.5 inline-flex shrink-0">
+              <USwitch
+                :model-value="overlayActive"
+                :disabled="overlayLocked"
+                size="sm"
+                @update:model-value="panelOverlay = $event"
+              />
+            </span>
+          </UTooltip>
+        </div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.resizable') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.resizableHint') }}</p>
+          </div>
+          <USwitch v-model="panelResizable" size="sm" class="mt-0.5 shrink-0" />
+        </div>
       </div>
     </section>
 

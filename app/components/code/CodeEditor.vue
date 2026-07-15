@@ -1,71 +1,157 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { EditorView, keymap } from '@codemirror/view'
-import { EditorState, Compartment } from '@codemirror/state'
-import { indentWithTab } from '@codemirror/commands'
-import { basicSetup } from 'codemirror'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { javascript } from '@codemirror/lang-javascript'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { EditorState } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
+import { tags as t } from '@lezer/highlight'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
-// A real code editor for the widget source: CodeMirror 6 gives syntax
-// highlighting, undo/redo (Ctrl+Z / Ctrl+Y), a search panel (Ctrl+F), line
-// numbers and bracket matching out of the box via `basicSetup`. Theme follows
-// the app's colour mode.
-const props = defineProps<{ modelValue: string }>()
+// CodeMirror gives us one real editable surface, so syntax colours don't depend
+// on a separate Shiki backdrop that can drift from the textarea scroll height.
+const props = defineProps<{
+  modelValue: string
+  /** Shown when `modelValue` is empty — display-only until the user focuses/edits. */
+  initialDoc?: string
+}>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
-const host = ref<HTMLElement | null>(null)
-const view = shallowRef<EditorView | null>(null)
-const themeCompartment = new Compartment()
-const colorMode = useColorMode()
+const editorHost = ref<HTMLElement | null>(null)
+const editorView = shallowRef<EditorView | null>(null)
+let applyingExternalChange = false
 
-function themeExtension() {
-  // Light mode uses CodeMirror's default highlight style; dark uses One Dark.
-  return colorMode.value === 'dark' ? oneDark : []
-}
+const editorValue = computed(() => props.modelValue || props.initialDoc || '')
 
-onMounted(() => {
-  const state = EditorState.create({
-    doc: props.modelValue,
-    extensions: [
-      basicSetup,
-      keymap.of([indentWithTab]),
-      javascript(),
-      themeCompartment.of(themeExtension()),
-      EditorView.theme({
-        '&': { height: '100%', fontSize: '12px' },
-        '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, monospace' }
-      }),
-      EditorView.updateListener.of((u) => {
-        if (u.docChanged) emit('update:modelValue', u.state.doc.toString())
-      })
-    ]
-  })
-  view.value = new EditorView({ state, parent: host.value! })
+const codeHighlightStyle = HighlightStyle.define([
+  { tag: [t.keyword, t.operatorKeyword], color: '#9d6bff' },
+  { tag: [t.name, t.variableName], color: '#7aa2f7' },
+  { tag: [t.definition(t.variableName), t.function(t.variableName), t.function(t.propertyName)], color: '#20b8b4' },
+  { tag: [t.propertyName, t.attributeName], color: '#46a5d9' },
+  { tag: [t.string, t.special(t.string)], color: '#45a36f' },
+  { tag: [t.number, t.bool, t.null], color: '#d38b2f' },
+  { tag: [t.comment], color: '#8aa0b5', fontStyle: 'italic' },
+  { tag: [t.operator, t.punctuation, t.separator], color: '#7c8797' },
+  { tag: [t.className, t.typeName], color: '#c17fe0' },
+  { tag: [t.invalid], color: '#d94f68' }
+])
+
+const editorTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    minHeight: '0',
+    background: 'transparent',
+    color: 'var(--ui-text-highlighted)'
+  },
+  '&.cm-focused': {
+    outline: 'none'
+  },
+  '.cm-scroller': {
+    overflow: 'auto',
+    fontFamily: 'ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+    fontSize: '11px',
+    lineHeight: '1.625'
+  },
+  '.cm-content': {
+    minHeight: '100%',
+    padding: '8px 8px 40px 8px',
+    caretColor: 'var(--ui-primary)'
+  },
+  '.cm-line': {
+    padding: '0'
+  },
+  '.cm-cursor': {
+    borderLeftColor: 'var(--ui-primary)'
+  },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
+    backgroundColor: 'color-mix(in oklch, var(--ui-primary) 28%, transparent)'
+  },
+  '.cm-panels, .cm-searchMatch, .cm-searchMatch-selected': {
+    backgroundColor: 'var(--ui-bg-elevated)'
+  }
 })
 
-// Sync external doc changes (restore a version, regenerate) into the editor,
-// but skip when the value already matches so we don't clobber the cursor.
-watch(
-  () => props.modelValue,
-  (val) => {
-    const v = view.value
-    if (!v || val === v.state.doc.toString()) return
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: val } })
+function selectAll(view: EditorView) {
+  view.dispatch({
+    selection: { anchor: 0, head: view.state.doc.length },
+    scrollIntoView: false
+  })
+  return true
+}
+
+function seedIfNeeded() {
+  if (!props.modelValue.trim() && props.initialDoc) {
+    emit('update:modelValue', props.initialDoc)
   }
-)
+}
 
-watch(
-  () => colorMode.value,
-  () => view.value?.dispatch({ effects: themeCompartment.reconfigure(themeExtension()) })
-)
+const extensions = [
+  history(),
+  bracketMatching(),
+  javascript({ jsx: true, typescript: true }),
+  syntaxHighlighting(codeHighlightStyle),
+  EditorState.tabSize.of(2),
+  EditorView.domEventHandlers({
+    focus: () => {
+      seedIfNeeded()
+    }
+  }),
+  EditorView.updateListener.of((update) => {
+    if (!update.docChanged || applyingExternalChange) return
+    emit('update:modelValue', update.state.doc.toString())
+  }),
+  keymap.of([
+    {
+      key: 'Ctrl-a',
+      mac: 'Cmd-a',
+      run: selectAll
+    },
+    {
+      key: 'Meta-a',
+      run: selectAll
+    },
+    indentWithTab,
+    ...defaultKeymap,
+    ...historyKeymap
+  ]),
+  editorTheme
+]
 
-onBeforeUnmount(() => view.value?.destroy())
+onMounted(() => {
+  if (!editorHost.value) return
+  editorView.value = new EditorView({
+    parent: editorHost.value,
+    state: EditorState.create({
+      doc: editorValue.value,
+      extensions
+    })
+  })
+})
+
+onBeforeUnmount(() => {
+  editorView.value?.destroy()
+  editorView.value = null
+})
+
+watch(editorValue, (value) => {
+  const view = editorView.value
+  if (!view || view.state.doc.toString() === value) return
+  applyingExternalChange = true
+  view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: value }
+  })
+  applyingExternalChange = false
+})
 </script>
 
 <template>
-  <div
-    ref="host"
-    class="min-h-48 flex-1 overflow-hidden rounded-lg border border-default bg-default/40"
-  />
+  <div class="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+    <div ref="editorHost" class="code-editor-host h-full min-h-0 w-full" />
+  </div>
 </template>
+
+<style scoped>
+.code-editor-host :deep(.cm-editor) {
+  height: 100%;
+  min-height: 0;
+}
+</style>

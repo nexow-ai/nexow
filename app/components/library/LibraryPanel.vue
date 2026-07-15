@@ -6,6 +6,7 @@ const { libraryOpen, loadLibrary } = useWidgetLibrary()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
+const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n()
 
@@ -22,6 +23,7 @@ watch(libraryOpen, (v) => {
   if (v) {
     void loadLibrary()
     void loadGroupLibrary()
+    void loadThumbnails()
     void loadLinks()
   }
 })
@@ -32,8 +34,8 @@ watch(libraryOpen, (v) => {
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       libraryOpen ? 'border-l border-default' : '',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: libraryOpen ? widthFor('library') + 'px' : '0px' }"
@@ -42,7 +44,7 @@ watch(libraryOpen, (v) => {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'library'" />
     <UiPanelInfoMenu :panel-id="'library'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('library') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-box" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>
@@ -59,9 +61,7 @@ watch(libraryOpen, (v) => {
       </header>
 
       <!-- Tabs -->
-      <div class="shrink-0 border-b border-default px-3 py-1.5">
-        <UiSegmentedControl fill :model-value="tab" :items="tabItems" @update:model-value="tab = $event as typeof tab" />
-      </div>
+      <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div class="min-h-0 flex-1 overflow-y-auto p-2">

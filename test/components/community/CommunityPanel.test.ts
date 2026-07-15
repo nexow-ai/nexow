@@ -11,10 +11,12 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community')
-    // The four social tabs (icon-only buttons carry their label as aria-label).
-    for (const label of ['Discover', 'Following', 'People', 'Marketplace']) {
+    // The social tabs (icon-only buttons carry their label as aria-label).
+    for (const label of ['Discover', 'People', 'Marketplace']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
+    // Contacts + DMs moved to Account → Messages, so there's no Contacts tab here.
+    expect(wrapper.find('button[aria-label="Contacts"]').exists()).toBe(false)
   })
 
   it('the close button collapses the panel', async () => {

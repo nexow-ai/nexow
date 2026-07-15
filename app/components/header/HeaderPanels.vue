@@ -1,25 +1,31 @@
 <script setup lang="ts">
-// The header's sidebar panel toggles (Connectors / Library / Account / Community /
-// Settings), moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
+// The header's sidebar panel toggles (Account / Community / Copilot / Widgets / …),
+// moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
 // the visible buttons merge into a single trigger + popover; the trigger carries an
 // active dot when any panel is open. Each button can be hidden/shown from the strip's
 // right-click menu (all shown by default). Selecting a panel from the popover toggles
 // it and closes the popover (a panel toggle resizes the app column, header included,
 // unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
+// Pulses the Library toggle when a widget's thumbnail lands in it (ghost fly / a
+// re-generated preview while the panel is closed).
+const { landing: libraryLanding } = useWidgetFly()
 const { botsOpen } = useBotsPanel()
+const { themesOpen } = useThemesPanel()
 const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const auth = useAuth()
+const accounts = useAccounts()
 const { communityOpen } = useCommunity()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const { isVisible, toggle, visiblePanels } = usePanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()
@@ -63,10 +69,19 @@ function panelButton(id: string): PanelDesc | null {
         isOpen: () => botsOpen.value,
         toggle: () => { botsOpen.value = !botsOpen.value }
       }
+    case 'themes':
+      return {
+        id,
+        icon: 'i-lucide-swatch-book',
+        label: t('header.themes'),
+        kbds: kbdsFor('toggle-themes'),
+        isOpen: () => themesOpen.value,
+        toggle: () => { themesOpen.value = !themesOpen.value }
+      }
     case 'agents':
       return {
         id,
-        icon: 'i-lucide-orbit',
+        icon: AGENTS_ICON,
         label: t('header.agents'),
         kbds: kbdsFor('toggle-agents'),
         isOpen: () => agentsOpen.value,
@@ -118,6 +133,25 @@ const panels = computed(() =>
     .filter((p): p is PanelDesc => p !== null)
 )
 
+type StripItem =
+  | { kind: 'panel', panel: PanelDesc }
+  | { kind: 'divider', key: string }
+
+/** Inline strip: panel toggles interleaved with group dividers. */
+const stripItems = computed(() => {
+  const items: StripItem[] = []
+  let prevGroup = -1
+  for (const p of panels.value) {
+    const group = panelGroupIndex(p.id)
+    if (prevGroup >= 0 && group > prevGroup) {
+      items.push({ kind: 'divider', key: `div-${prevGroup}-${group}` })
+    }
+    items.push({ kind: 'panel', panel: p })
+    prevGroup = group
+  }
+  return items
+})
+
 // Every panel toggle, including hidden ones — used by the empty-state popover.
 const allPanels = computed(() =>
   PANEL_ACTIONS
@@ -160,7 +194,9 @@ function onPanelsContextMenu(e: MouseEvent) {
 // Popover open state drives the interaction lock so a resize can't un-merge the
 // anchor while its popover is open.
 const popoverOpen = ref(false)
+const accountSwitchOpen = ref(false)
 watch(popoverOpen, (open) => { open ? lock() : unlock() })
+watch(accountSwitchOpen, (open) => { open ? lock() : unlock() })
 
 function selectPanel(p: PanelDesc) {
   p.toggle()
@@ -171,27 +207,35 @@ function selectPanel(p: PanelDesc) {
 // for the staged collapse decision.
 const rootEl = ref<HTMLElement | null>(null)
 onMounted(() => reportChromeEls({ sidebar: rootEl.value }))
-onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
+onBeforeUnmount(() => {
+  if (popoverOpen.value) unlock()
+  if (accountSwitchOpen.value) unlock()
+})
 </script>
 
 <template>
+  <!-- `items-center` keeps panel toggles vertically centred in the header, like the toolbar. -->
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
+    class="flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out"
     :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
     <!-- Merged: one trigger (active dot when any panel is open) + popover. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
-      <div class="relative">
+      <div
+        class="chrome-tab-panel"
+        data-panel-toggle="panels"
+        :class="[anyOpen ? 'chrome-tab-panel--active' : '', libraryLanding ? 'panel-toggle-pulse' : '']"
+      >
         <UButton
           icon="i-lucide-panel-right"
           color="neutral"
           variant="ghost"
-          size="sm"
+          size="xs"
           square
           :aria-label="$t('header.panels')"
-          :class="popoverOpen || anyOpen ? 'bg-elevated' : ''"
+          :class="popoverOpen && !anyOpen ? 'bg-elevated' : ''"
         />
         <span
           v-if="anyOpen"
@@ -207,8 +251,8 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
             type="button"
             class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="p.isOpen()
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated'"
+              ? 'border border-primary/50 bg-elevated text-highlighted'
+              : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
             <div class="relative shrink-0">
@@ -228,27 +272,74 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </template>
     </UPopover>
 
-    <!-- Inline: the visible panel toggles. -->
+    <!-- Inline: the visible panel toggles, grouped by vertical dividers. -->
     <template v-else-if="panels.length">
-      <UTooltip v-for="p in panels" :key="p.id" :text="p.label" :kbds="p.kbds">
-        <div class="relative">
-          <UButton
-            :icon="p.icon"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            square
-            :aria-label="p.label"
-            :class="p.isOpen() ? 'bg-elevated' : ''"
-            @click="p.toggle()"
-          />
-          <span
-            v-if="p.id === 'account'"
-            class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
-            :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-          />
-        </div>
-      </UTooltip>
+      <template v-for="item in stripItems" :key="item.kind === 'panel' ? item.panel.id : item.key">
+        <div
+          v-if="item.kind === 'divider'"
+          class="mx-1 h-6 w-px shrink-0 bg-border"
+          aria-hidden="true"
+        />
+
+        <template v-else>
+          <UPopover
+            v-if="item.panel.id === 'account' && auth.isAuthenticated.value && accounts.hasOtherAccounts.value"
+            v-model:open="accountSwitchOpen"
+            mode="hover"
+            enable-touch
+            :open-delay="200"
+            :close-delay="200"
+            :content="{ side: 'bottom', align: 'end' }"
+          >
+            <div class="chrome-tab-panel" :class="item.panel.isOpen() ? 'chrome-tab-panel--active' : ''">
+              <UButton
+                :icon="item.panel.icon"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="item.panel.label"
+                :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
+                @click="item.panel.toggle()"
+              />
+              <span
+                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+              />
+            </div>
+            <template #content>
+              <div class="w-56 p-2">
+                <AccountSwitcher />
+              </div>
+            </template>
+          </UPopover>
+
+          <UTooltip v-else :text="item.panel.label" :kbds="item.panel.kbds">
+            <div
+              class="chrome-tab-panel"
+              :data-panel-toggle="item.panel.id"
+              :class="[
+                item.panel.isOpen() ? 'chrome-tab-panel--active' : '',
+                item.panel.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''
+              ]"
+            >
+              <UButton
+                :icon="item.panel.icon"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="item.panel.label"
+                @click="item.panel.toggle()"
+              />
+              <span
+                v-if="item.panel.id === 'account'"
+                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
+                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+              />
+            </div>
+          </UTooltip>
+        </template>
+      </template>
     </template>
 
     <!-- Every button hidden: popover lists all panels (click), right-click toggles
@@ -258,11 +349,11 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         icon="i-lucide-panel-right"
         color="neutral"
         variant="ghost"
-        size="sm"
+        size="xs"
         square
         class="opacity-40"
         :aria-label="$t('header.panelButtons.empty')"
-        :class="popoverOpen ? 'bg-elevated' : ''"
+        :class="popoverOpen ? 'bg-elevated ring-1 ring-inset ring-primary/50' : ''"
       />
 
       <template #content>
@@ -273,8 +364,8 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
             type="button"
             class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="p.isOpen()
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated'"
+              ? 'border border-primary/50 bg-elevated text-highlighted'
+              : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
             <div class="relative shrink-0">
@@ -304,3 +395,30 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
     />
   </div>
 </template>
+
+<style scoped>
+/* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a
+   re-generated preview while the panel is closed), so the update is noticeable.
+   The radius comes from the tab it pulses on, so the halo follows its shape. */
+.panel-toggle-pulse {
+  animation: panel-toggle-pulse 1.3s ease-out 2;
+}
+
+@keyframes panel-toggle-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 60%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-toggle-pulse {
+    animation: none;
+  }
+}
+</style>

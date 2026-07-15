@@ -1,12 +1,13 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Connectors / Library / Account / Community / Settings). Each button can be
-// hidden/shown from the panel strip's right-click menu; open/close state lives in
+// (Account / Community / Copilot | Widgets / Bots / Agents | Connectors / Themes /
+// Settings). Each button can be hidden/shown from the panel strip's right-click menu; open/close state lives in
 // the individual panel composables, while this owns only the button catalogue +
 // per-button visibility.
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
 
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 export interface PanelActionDef {
@@ -16,23 +17,37 @@ export interface PanelActionDef {
   icon: string
 }
 
-// Order here is the order the buttons appear in the strip AND in the show/hide
-// menu, so the menu always reads top-to-bottom like the strip.
+// Order here is the order the buttons appear in the strip, the show/hide menu, and
+// the side-panel stack (left → right when several are open).
 export const PANEL_ACTIONS: PanelActionDef[] = [
-  { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
+  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
+  { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
+  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
+  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
   // Bots sits right after Library. Signed-out users see the sign-in pitch inside
   // the panel (same as Account → Profile).
   { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },
   // Agents: richer AI entities carrying a harness (memory/skills/model/…), shown as
   // a radial. Local-first config for now; the Cloudflare Worker runtime is deferred.
-  { id: 'agents', labelKey: 'agents', icon: 'i-lucide-orbit' },
-  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
-  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
-  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
-  { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
+  { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON },
+  { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
+  // Themes: user-created appearance themes (colors, fonts, radius, density, etc.)
+  // that can be published to and installed from the community marketplace.
+  { id: 'themes', labelKey: 'themes', icon: 'i-lucide-swatch-book' },
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
 ]
+
+/** Panel ids in each header group, in strip order. */
+export const PANEL_GROUPS: string[][] = [
+  ['account', 'community', 'copilot'],
+  ['library', 'bots', 'agents'],
+  ['connectors', 'themes', 'settings']
+]
+
+export function panelGroupIndex(id: string): number {
+  return PANEL_GROUPS.findIndex(g => g.includes(id))
+}
 
 const STORAGE_KEY = 'nexow-panels-hidden'
 let _initialized = false

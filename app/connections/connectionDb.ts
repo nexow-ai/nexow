@@ -15,11 +15,33 @@
 // (sealLegacyConnections() migrates those in the background). Export/import cross
 // the boundary in PLAINTEXT — the device key can't restore a value elsewhere, so
 // backups/sync re-protect it (passphrase or server vault).
+//
+// DUAL-BACKEND DISPATCH (cloud mode): metadata lives as 'connection' docs in the
+// replicated cache/outbox (credentials STRIPPED, plus a `hasCredentials` flag);
+// the credentials map itself lives in the server-encrypted vault under
+// 'connection:<id>' and, for this tab, in the in-memory vaultCache plaintext map.
+// A vault write failure fails the save loudly — a connection whose credentials
+// exist only in tab memory would silently die on reload. In privacy/local mode
+// the IndexedDB code below runs byte-identically to before.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { defaultConnectionLabel, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 import { sealSecret, openSecret, isSealed, type SealedValue } from '~/utils/security/deviceVault'
+import { isCloudMode } from '~/sync/mode'
+import { cacheGet, cacheGetAll } from '~/sync/cache'
+import { enqueueDoc } from '~/sync/outbox'
+import { connectionSecretName, parseConnectionCredentials } from '~/sync/vault'
+import {
+  hydrateVaultCache,
+  vaultCachePeek,
+  vaultCacheSet,
+  vaultCacheDelete,
+  surfaceVaultError
+} from '~/sync/vaultCache'
+
+/** Account switches re-fetch the vault through this (see useConnections.reloadFromStorage). */
+export { resetVaultSecretsCache as resetConnectionSecretsCache } from '~/sync/vaultCache'
 
 const DB_NAME = 'nexow-connectors'
 const DB_VERSION = 2
@@ -63,6 +85,80 @@ async function openConnection(rec: StoredConnection): Promise<Connection> {
 async function sealConnection(conn: Connection): Promise<StoredConnection> {
   const credentials = await sealSecret(JSON.stringify(conn.credentials ?? {}))
   return { ...conn, credentials }
+}
+
+// ---------------------------------------------------------------------------------
+// Cloud driver — metadata docs in the replicated cache, credentials in the vault.
+// ---------------------------------------------------------------------------------
+
+/** The replicated 'connection' doc: a Connection with credentials stripped and a
+ *  flag recording whether the vault holds a credentials map for it (so a device
+ *  whose vault fetch failed still knows credentials EXIST and must not clobber). */
+type ConnectionMetaDoc = Omit<Connection, 'credentials'> & { hasCredentials: boolean }
+
+/** Rejoin one metadata doc with its vault credentials (empty when the vault is
+ *  unreachable or holds nothing — the connection stays listed either way). */
+function openCloudConnection(doc: ConnectionMetaDoc): Connection {
+  // Clone: the cache holds the canonical objects; callers/Vue must not mutate them.
+  const { hasCredentials: _has, ...meta } = structuredClone(doc)
+  const raw = vaultCachePeek(connectionSecretName(doc.id))
+  const credentials = (raw != null ? parseConnectionCredentials(raw) : null) ?? {}
+  return normalizeConnection({ ...meta, credentials } as Connection)
+}
+
+/** Best-effort vault hydration for list reads: a dead vault degrades to
+ *  metadata-with-empty-credentials (and warns), never to a missing/wiped list. */
+async function hydrateVaultForListing(): Promise<void> {
+  try {
+    await hydrateVaultCache()
+  } catch (err) {
+    console.warn('[nexow] cloud vault unavailable — listing connections without credentials', err)
+  }
+}
+
+async function cloudListConnections(): Promise<Connection[]> {
+  await hydrateVaultForListing()
+  return cacheGetAll<ConnectionMetaDoc>('connection').map(openCloudConnection)
+}
+
+async function cloudSaveConnection(conn: Connection): Promise<Connection> {
+  const secretName = connectionSecretName(conn.id)
+  const credentials = conn.credentials ?? {}
+  let hasCredentials = Object.keys(credentials).length > 0
+  if (!hasCredentials && cacheGet<ConnectionMetaDoc>('connection', conn.id)?.hasCredentials
+    && vaultCachePeek(secretName) == null) {
+    // Degraded-hydration guard: this tab holds empty credentials only because it
+    // couldn't READ the vault (e.g. a relabel while offline-to-vault). Keep the
+    // stored secret and its flag rather than overwriting them with nothing.
+    hasCredentials = true
+  } else {
+    try {
+      // Vault FIRST, metadata second: if this throws, nothing was half-saved.
+      await vaultCacheSet(secretName, JSON.stringify(credentials))
+    } catch (err) {
+      surfaceVaultError('save this connection', err)
+      throw err
+    }
+  }
+  // JSON-snapshot before it enters the cache/outbox: `conn` may be (or contain)
+  // a reactive proxy from useConnections' state, and the cache must hold plain
+  // structured-cloneable objects.
+  const { credentials: _creds, ...meta } = conn
+  const doc = JSON.parse(JSON.stringify({ ...meta, hasCredentials })) as ConnectionMetaDoc
+  enqueueDoc('connection', conn.id, doc)
+  return conn
+}
+
+async function cloudDeleteConnection(id: string): Promise<void> {
+  try {
+    // Vault first: tombstoning the metadata before the secret delete succeeds
+    // would orphan ciphertext in the cloud with no UI handle left to remove it.
+    await vaultCacheDelete([connectionSecretName(id)])
+  } catch (err) {
+    surfaceVaultError('remove this connection', err)
+    throw err
+  }
+  enqueueDoc('connection', id, null)
 }
 
 /** The v1 record shape: one connection per venue, keyed by providerId. */
@@ -146,6 +242,7 @@ function db(): Promise<IDBPDatabase<ConnectionDBSchema>> {
 }
 
 export async function listConnections(): Promise<Connection[]> {
+  if (isCloudMode()) return cloudListConnections()
   // First touch of this store also kicks off the plaintext->ciphertext sweep.
   // Decrypt + normalize on read: v2 records persisted before the accounts[] model
   // carried a single `accountId`; openConnection folds it into accounts[] so every
@@ -156,20 +253,25 @@ export async function listConnections(): Promise<Connection[]> {
 }
 
 export async function getConnectionsByVenue(venueId: string): Promise<Connection[]> {
+  if (isCloudMode()) return (await cloudListConnections()).filter((c) => c.venueId === venueId)
   autoSealLegacy()
   const recs = await (await db()).getAllFromIndex(STORE, 'venueId', venueId)
   return Promise.all(recs.map(openConnection))
 }
 
 /** Insert or update a connection (id is the key, already set on the record). The
- *  credentials are sealed before they hit disk. */
+ *  credentials are sealed before they hit disk (device key locally, server vault
+ *  in cloud mode). Cloud mode THROWS when the vault write fails — the save must
+ *  not "succeed" with credentials that exist only in this tab's memory. */
 export async function saveConnection(conn: Connection): Promise<Connection> {
+  if (isCloudMode()) return cloudSaveConnection(conn)
   const rec = await sealConnection(conn)
   await safeIdbWrite((await db()).put(STORE, rec), 'this connection')
   return conn
 }
 
 export async function deleteConnectionById(id: string): Promise<void> {
+  if (isCloudMode()) return cloudDeleteConnection(id)
   await (await db()).delete(STORE, id)
 }
 
@@ -178,13 +280,26 @@ export async function deleteConnectionById(id: string): Promise<void> {
 // decrypts to plaintext Connections (see the module header for why the boundary is
 // plaintext); import re-seals under this device's key.
 export async function exportConnections(): Promise<Connection[]> {
+  if (isCloudMode()) {
+    // Unlike listing, an export THROWS on a dead vault: a backup / privacy-mode
+    // move that silently dropped every credential must abort, not masquerade as
+    // a complete safety copy.
+    await hydrateVaultCache()
+    return cacheGetAll<ConnectionMetaDoc>('connection').map(openCloudConnection)
+  }
   const recs = await (await db()).getAll(STORE)
   return Promise.all(recs.map(openConnection))
 }
 
 /** Replace all connections with the given (plaintext) records, re-sealing each
- *  record's credentials, in one transaction. */
+ *  record's credentials, in one transaction. Cloud mode upserts per connection
+ *  (vault row + metadata doc); a vault failure aborts mid-import with everything
+ *  already imported still consistent (each row saved atomically). */
 export async function importConnections(rows: Connection[]): Promise<void> {
+  if (isCloudMode()) {
+    for (const row of rows) await cloudSaveConnection(normalizeConnection(row))
+    return
+  }
   const sealed = await Promise.all(rows.map(sealConnection))
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')

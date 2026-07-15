@@ -5,13 +5,16 @@ export interface ShortcutDef {
   defaultCombo: string
 }
 
-export const SHORTCUT_GROUPS = ['General', 'Widgets', 'Screens', 'Panels'] as const
+export const SHORTCUT_GROUPS = ['General', 'Widgets', 'Screens', 'Panels', 'Copilot'] as const
 
 export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'undo', label: 'Undo', group: 'General', defaultCombo: 'meta_z' },
   { id: 'redo', label: 'Redo', group: 'General', defaultCombo: 'meta_shift_z' },
   { id: 'toggle-color-mode', label: 'Toggle color mode', group: 'General', defaultCombo: 'meta_shift_d' },
   { id: 'toggle-lock', label: 'Lock / unlock dashboard', group: 'General', defaultCombo: 'shift_l' },
+  { id: 'toggle-header-autohide', label: 'Autohide the header', group: 'General', defaultCombo: 'shift_h' },
+  { id: 'toggle-workspace-autohide', label: 'Autohide the workspace sidebar', group: 'General', defaultCombo: 'shift_w' },
+  { id: 'toggle-toolbar', label: 'Show toolbar', group: 'General', defaultCombo: 'shift_u' },
 
   { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
   { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
@@ -28,19 +31,36 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'p' },
   { id: 'toggle-library', label: 'Widgets', group: 'Panels', defaultCombo: 'b' },
   { id: 'toggle-bots', label: 'Bots', group: 'Panels', defaultCombo: 'o' },
+  { id: 'toggle-mission-control', label: 'Mission Control', group: 'Panels', defaultCombo: 'shift_o' },
   { id: 'toggle-agents', label: 'Agents', group: 'Panels', defaultCombo: 'g' },
   { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'i' },
   { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
   { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
+  { id: 'toggle-themes', label: 'Themes', group: 'Panels', defaultCombo: 'shift_t' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
+
+  { id: 'copilot-new-chat', label: 'New Copilot chat', group: 'Copilot', defaultCombo: 'meta_shift_n' },
+  { id: 'copilot-toggle-controls', label: 'Toggle chat settings', group: 'Copilot', defaultCombo: 'meta_alt_s' },
+  { id: 'copilot-toggle-connectors', label: 'Toggle connectors', group: 'Copilot', defaultCombo: 'meta_alt_1' },
+  { id: 'copilot-toggle-widgets', label: 'Toggle widgets', group: 'Copilot', defaultCombo: 'meta_alt_2' },
+  { id: 'copilot-toggle-web', label: 'Toggle web search', group: 'Copilot', defaultCombo: 'meta_alt_3' },
+  { id: 'copilot-toggle-trading', label: 'Toggle trading', group: 'Copilot', defaultCombo: 'meta_alt_4' },
+  { id: 'copilot-toggle-crt', label: 'Toggle CRT mode', group: 'Copilot', defaultCombo: 'meta_alt_5' },
+  { id: 'copilot-reasoning-fast', label: 'Reasoning: fast', group: 'Copilot', defaultCombo: 'alt_f' },
+  { id: 'copilot-reasoning-balanced', label: 'Reasoning: balanced', group: 'Copilot', defaultCombo: 'alt_b' },
+  { id: 'copilot-reasoning-deep', label: 'Reasoning: deep', group: 'Copilot', defaultCombo: 'alt_d' },
 ]
 
 // `key` is a stable i18n lookup id (settings.shortcuts.fixed.<key>); `label` is
 // the English fallback / inline doc. SettingsPanel renders the translated label.
 export const FIXED_SHORTCUTS = [
+  { key: 'toggle-fullscreen', label: 'Full screen', group: 'General', kbds: ['F11'] },
   { key: 'screen-1-9', label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
   { key: 'submit-prompt', label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
 ] as const
+
+/** Browser-native fullscreen hint for context menus (not app-recordable). */
+export const FULLSCREEN_KBDS = ['F11'] as const
 
 const KEY_DISPLAY: Record<string, string> = {
   arrowright: '→',
@@ -48,6 +68,7 @@ const KEY_DISPLAY: Record<string, string> = {
   arrowup: '↑',
   arrowdown: '↓',
   backspace: '⌫',
+  f11: 'F11',
 }
 
 let _initialized = false
@@ -60,7 +81,17 @@ export function useShortcutConfig() {
     _initialized = true
     try {
       const saved = localStorage.getItem('nexow-shortcut-overrides')
-      if (saved) overrides.value = JSON.parse(saved)
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, string>
+        // Fullscreen is browser-native F11 — drop any legacy app binding (e.g. Ctrl+H).
+        if ('toggle-fullscreen' in parsed) {
+          delete parsed['toggle-fullscreen']
+          localStorage.setItem('nexow-shortcut-overrides', JSON.stringify(parsed))
+          // The old Ctrl+H fullscreen binding often left users stuck in header autohide.
+          localStorage.setItem('nexow-reset-header-autohide', '1')
+        }
+        overrides.value = parsed
+      }
     }
     catch {}
 
@@ -122,7 +153,17 @@ export function useShortcutConfig() {
     return comboToKbds(getCombo(id))
   }
 
-  return { overrides, recording, getCombo, setCombo, resetOne, resetAll, isCustomized, comboToKbds, kbdsFor }
+  function reloadFromStorage() {
+    if (!import.meta.client) return
+    try {
+      const saved = localStorage.getItem('nexow-shortcut-overrides')
+      overrides.value = saved ? (JSON.parse(saved) as Record<string, string>) : {}
+    } catch {
+      overrides.value = {}
+    }
+  }
+
+  return { overrides, recording, getCombo, setCombo, resetOne, resetAll, isCustomized, comboToKbds, kbdsFor, reloadFromStorage }
 }
 
 // ---- Event ↔ combo conversion (client-only) ----

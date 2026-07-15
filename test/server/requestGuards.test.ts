@@ -6,6 +6,7 @@ import {
   MAX_BODY_BYTES,
   guardScope,
   validateWidgetGenerateBody,
+  validateWidgetChatBody,
   validateLinkGenerateBody,
   validateTitleBody,
   validateReportBody
@@ -87,6 +88,39 @@ describe('validateWidgetGenerateBody', () => {
     const docIndex = [{ id: 'x', name: 'X', paths: new Array(FIELD_CAPS.docPaths + 1).fill('p') }]
     const v = validateWidgetGenerateBody({ prompt: 'ok', docIndex })
     expect(v!.message).toContain('docIndex.paths')
+  })
+})
+
+describe('validateWidgetChatBody', () => {
+  it('passes a normal chat body', () => {
+    expect(
+      validateWidgetChatBody({
+        messages: [
+          { role: 'user', content: 'a chart' },
+          { role: 'assistant', content: 'which venue?' }
+        ],
+        label: 'a chart'
+      })
+    ).toBeNull()
+  })
+  it('rejects too many conversation turns with 413', () => {
+    const messages = Array.from({ length: FIELD_CAPS.historyItems + 1 }, () => ({ role: 'user', content: 'h' }))
+    expect(validateWidgetChatBody({ messages })).toMatchObject({ statusCode: 413 })
+  })
+  it('rejects an oversized message content', () => {
+    const messages = [{ role: 'user', content: 'x'.repeat(FIELD_CAPS.code + 1) }]
+    const v = validateWidgetChatBody({ messages })
+    expect(v).toMatchObject({ statusCode: 413 })
+    expect(v!.message).toContain('messages.content')
+  })
+  it('rejects an oversized label and too many docIndex paths', () => {
+    expect(
+      validateWidgetChatBody({ messages: [{ role: 'user', content: 'ok' }], label: 'x'.repeat(FIELD_CAPS.reportTitle + 1) })
+    ).toMatchObject({ statusCode: 413 })
+    const docIndex = [{ id: 'x', name: 'X', paths: new Array(FIELD_CAPS.docPaths + 1).fill('p') }]
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'ok' }], docIndex })).toMatchObject({
+      statusCode: 413
+    })
   })
 })
 

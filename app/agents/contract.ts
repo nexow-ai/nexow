@@ -66,6 +66,12 @@ export const AGENT_MODELS = [
 ] as const
 export type AgentModel = (typeof AGENT_MODELS)[number]
 
+/** Whether an id is a model the Agents runner offers — guards a body-supplied model on the
+ *  platform run route so a caller can't pin an arbitrary/expensive model. */
+export function isAgentModel(id: string): id is AgentModel {
+  return (AGENT_MODELS as readonly string[]).includes(id)
+}
+
 /** Trigger cadences the Triggers harness can pick (mirrors bot schedules + manual). */
 export const AGENT_TRIGGERS = ['manual', '15m', '1h', '4h', '1d'] as const
 export type AgentTrigger = (typeof AGENT_TRIGGERS)[number]
@@ -77,6 +83,21 @@ export const AGENT_ACCENTS = [
 
 /** Default center glyph for a new agent. */
 export const DEFAULT_AGENT_ICON = 'i-lucide-brain-circuit'
+
+/** Center-glyph choices offered in the builder's identity picker (first = default). */
+export const AGENT_ICONS = [
+  'i-lucide-brain-circuit',
+  'i-lucide-bot',
+  'i-lucide-sparkles',
+  'i-lucide-orbit',
+  'i-lucide-atom',
+  'i-lucide-radar',
+  'i-lucide-compass',
+  'i-lucide-rocket',
+  'i-lucide-shield',
+  'i-lucide-gem'
+] as const
+export type AgentIcon = (typeof AGENT_ICONS)[number]
 
 /** A fresh spec: every harness present but disabled. */
 export function emptyAgentSpec(): AgentSpec {

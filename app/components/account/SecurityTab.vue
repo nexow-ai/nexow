@@ -1,123 +1,192 @@
 <script setup lang="ts">
-// Account → Security. Signed out: a prompt to sign in. Signed in: account email,
-// change/set password, and the cloud-sync controls.
+// Account → Security. The panel lives behind the auth wall, so a session always
+// exists here: storage mode (privacy section), account identity + change-password,
+// and the recovery history (undo for anything that replaced this device's data).
+// The old snapshot-sync controls (auto-sync / realtime / secret-sync toggles) are
+// gone — replication is continuous and credentialed via the vault.
+import { onMounted, ref } from 'vue'
+import { importBundle, exportBundle, wasImportTorn, clearImportTornMarker } from '~/backup'
+import { isCloudMode } from '~/sync/mode'
+import { flushOutbox } from '~/sync/outbox'
+import {
+  listRecoverySnapshots,
+  openRecoveryBundle,
+  saveRecoverySnapshot,
+  clearRecoverySnapshot,
+  type RecoverySnapshot
+} from '~/backup/recovery'
+import { bundleHasContent } from '~/sync'
+import { notify } from '~/utils/notify'
+
 const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const sync = useSync()
 
-// Turning credential sync on/off is consequential — ON uploads the user's API keys and
-// connector credentials to the cloud; OFF stops future snapshots from carrying them —
-// so gate the toggle behind an explicit confirmation with a warning rather than a bare
-// switch. The switch stays controlled by the ref, so cancelling leaves it untouched.
-const secretsConfirmOpen = ref(false)
-const pendingSecrets = ref(false)
+// ---- recovery history (reads app/backup/recovery.ts directly) ---------------
 
-function requestSecretsToggle(next: boolean) {
-  pendingSecrets.value = next
-  secretsConfirmOpen.value = true
-}
-function confirmSecretsToggle() {
-  sync.syncSecrets.value = pendingSecrets.value
+const recoveries = ref<RecoverySnapshot[]>([])
+const importTorn = ref(false)
+const restoring = ref<string | null>(null)
+
+async function refreshRecoveries(): Promise<void> {
+  recoveries.value = await listRecoverySnapshots()
 }
 
-const secretsConfirm = computed(() =>
-  pendingSecrets.value
-    ? {
-        title: t('account.security.sync.secretsConfirm.onTitle'),
-        description: t('account.security.sync.secretsConfirm.onBody'),
-        confirmLabel: t('account.security.sync.secretsConfirm.onConfirm'),
-        confirmColor: 'warning' as const,
-        confirmIcon: 'i-lucide-cloud-upload'
-      }
-    : {
-        title: t('account.security.sync.secretsConfirm.offTitle'),
-        description: t('account.security.sync.secretsConfirm.offBody'),
-        confirmLabel: t('account.security.sync.secretsConfirm.offConfirm'),
-        confirmColor: 'neutral' as const,
-        confirmIcon: 'i-lucide-cloud-off'
-      }
-)
-
-// Reversible-adopt: if the last pull replaced this device's data, offer to restore it.
-const restoring = ref(false)
-const recoveryTime = computed(() =>
-  sync.recovery.value ? new Date(sync.recovery.value.savedAt).toLocaleString() : ''
-)
-async function restorePrevious() {
-  restoring.value = true
-  await sync.restoreRecovery() // reloads on success
-  restoring.value = false
-}
-
-const lastSyncedLabel = computed(() => {
-  if (sync.status.value === 'syncing') return t('account.security.sync.syncing')
-  if (sync.status.value === 'error') return t('account.security.sync.error')
-  if (sync.hasPendingChanges.value) return t('account.security.sync.pending')
-  if (!sync.lastSyncedAt.value) return t('account.security.sync.neverSynced')
-  return t('account.security.sync.lastSynced', { time: new Date(sync.lastSyncedAt.value).toLocaleString() })
+onMounted(async () => {
+  importTorn.value = wasImportTorn()
+  await refreshRecoveries()
 })
 
-// Explicit "Save to cloud" with a small confirm popover before pushing. Shown whenever
-// this device has un-synced local changes — the primary way to push when auto-sync is
-// off, and a one-click "save now" shortcut when it's on.
-const saveOpen = ref(false)
-async function confirmSave() {
-  saveOpen.value = false
-  await sync.pushNow()
+function snapshotTime(savedAt: number): string {
+  return new Date(savedAt).toLocaleString()
+}
+
+/** "3 widgets · 1 connection" — what you'd actually get back. */
+function snapshotContents(s: RecoverySnapshot): string {
+  const parts: string[] = []
+  const { widgets, library, groups, connections } = s.summary
+  if (widgets) parts.push(t('account.security.recovery.counts.widgets', widgets))
+  if (library) parts.push(t('account.security.recovery.counts.library', library))
+  if (groups) parts.push(t('account.security.recovery.counts.groups', groups))
+  if (connections) parts.push(t('account.security.recovery.counts.connections', connections))
+  return parts.join(' · ')
+}
+
+/**
+ * Undo something that replaced this device's data: restore the chosen snapshot over
+ * local state, then reload so the in-memory singletons re-read storage. What gets
+ * replaced is itself stashed first ('revert'), so a wrong restore stays undoable.
+ * Only the restored snapshot is consumed; the rest of the history stays.
+ */
+async function restoreSnapshot(id: string): Promise<void> {
+  const snap = recoveries.value.find((s) => s.id === id)
+  if (!snap || restoring.value) return
+  restoring.value = id
+  try {
+    const current = await exportBundle({ includeSecrets: true })
+    if (bundleHasContent(current)) {
+      // A failed safety copy aborts the destructive restore (invariant).
+      if (!(await saveRecoverySnapshot(current, 'revert'))) {
+        throw new Error(t('account.security.recovery.stashFailed'))
+      }
+    }
+    await importBundle(await openRecoveryBundle(snap))
+    if (isCloudMode()) {
+      // The cloud-mode import only QUEUED upserts; the reload below would abort the
+      // debounce timers and re-hydrate the pre-restore rows, silently losing the
+      // restore (with the snapshot already consumed). Deliver first; a failed
+      // delivery aborts with the snapshot kept.
+      if (!(await flushOutbox())) {
+        throw new Error(t('account.security.recovery.flushFailed'))
+      }
+    }
+    await clearRecoverySnapshot(snap.id)
+    clearImportTornMarker()
+    importTorn.value = false
+    if (import.meta.client) window.location.reload()
+  } catch (e) {
+    notify({
+      level: 'error',
+      title: t('account.security.recovery.restore'),
+      description: e instanceof Error ? e.message : String(e)
+    })
+    restoring.value = null
+  }
+}
+
+/** Discard one snapshot by id, or the whole history when called with none. */
+async function dismissRecovery(id?: string): Promise<void> {
+  await clearRecoverySnapshot(id)
+  await refreshRecoveries()
+  if (!recoveries.value.length) {
+    clearImportTornMarker()
+    importTorn.value = false
+  }
 }
 </script>
 
 <template>
-  <!-- Signed out -->
-  <div v-if="!auth.isAuthenticated.value" class="flex flex-col items-center justify-center gap-3 p-6 text-center">
-    <UIcon name="i-lucide-shield" class="size-8 text-dimmed" />
-    <p class="text-sm text-muted">{{ $t('account.security.signInPrompt') }}</p>
-    <UButton :label="$t('account.signIn')" icon="i-lucide-log-in" color="primary" size="sm" @click="openAuth('email')" />
-  </div>
+  <div class="flex flex-col gap-4">
+    <!-- Storage mode: cloud (default) vs privacy/local, with the two move flows. -->
+    <AccountPrivacySection />
 
-  <!-- Signed in -->
-  <div v-else class="flex flex-col gap-4">
-    <!-- Reversible-adopt banner: the last pull replaced this device's data → offer undo -->
+    <!-- A previous restore started and never finished — this device may be half-replaced. -->
     <div
-      v-if="sync.recovery.value"
+      v-if="importTorn"
+      class="flex items-start gap-2 rounded-md border border-error/40 bg-error/5 p-3"
+    >
+      <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0 text-error" />
+      <div class="min-w-0">
+        <p class="text-xs font-medium text-highlighted">{{ t('account.security.recovery.tornTitle') }}</p>
+        <p class="text-[11px] text-dimmed">{{ t('account.security.recovery.tornBody') }}</p>
+      </div>
+    </div>
+
+    <!-- Undo history: everything that replaced this device's data, newest first. -->
+    <div
+      v-if="recoveries.length"
       class="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3"
     >
       <div class="flex items-start gap-2">
         <UIcon name="i-lucide-history" class="mt-0.5 size-4 shrink-0 text-warning" />
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-highlighted">{{ $t('account.security.recovery.title') }}</p>
-          <p class="text-[11px] text-dimmed">{{ $t('account.security.recovery.body', { time: recoveryTime }) }}</p>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-medium text-highlighted">{{ t('account.security.recovery.title') }}</p>
+          <p class="text-[11px] text-dimmed">{{ t('account.security.recovery.intro') }}</p>
         </div>
-      </div>
-      <div class="flex items-center justify-end gap-2">
         <UButton
-          :label="$t('account.security.recovery.dismiss')"
+          :label="t('account.security.recovery.dismissAll')"
           color="neutral"
           variant="ghost"
           size="3xs"
-          :disabled="restoring"
-          @click="sync.dismissRecovery()"
-        />
-        <UButton
-          :label="restoring ? $t('account.security.recovery.restoring') : $t('account.security.recovery.restore')"
-          icon="i-lucide-rotate-ccw"
-          color="warning"
-          variant="subtle"
-          size="3xs"
-          :loading="restoring"
-          @click="restorePrevious"
+          :disabled="!!restoring"
+          @click="dismissRecovery()"
         />
       </div>
+
+      <ul class="flex flex-col gap-1.5">
+        <li
+          v-for="s in recoveries"
+          :key="s.id"
+          class="flex items-center gap-2 rounded-md border border-default bg-default/50 p-2"
+        >
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[11px] font-medium text-highlighted">
+              {{ t(`account.security.recovery.reason.${s.reason}`) }}
+            </p>
+            <p class="truncate text-[11px] text-dimmed">
+              {{ snapshotTime(s.savedAt) }}<template v-if="snapshotContents(s)"> · {{ snapshotContents(s) }}</template>
+            </p>
+          </div>
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :disabled="!!restoring"
+            :aria-label="t('account.security.recovery.dismiss')"
+            @click="dismissRecovery(s.id)"
+          />
+          <UButton
+            :label="restoring === s.id ? t('account.security.recovery.restoring') : t('account.security.recovery.restore')"
+            icon="i-lucide-rotate-ccw"
+            color="warning"
+            variant="subtle"
+            size="3xs"
+            :loading="restoring === s.id"
+            :disabled="!!restoring && restoring !== s.id"
+            @click="restoreSnapshot(s.id)"
+          />
+        </li>
+      </ul>
     </div>
 
     <!-- Identity -->
     <section class="flex flex-col gap-2">
-      <UFormField :label="$t('account.security.emailLabel')">
+      <UFormField :label="t('account.security.emailLabel')">
         <UInput :model-value="auth.email.value ?? ''" readonly size="sm" class="w-full" />
       </UFormField>
       <UButton
-        :label="$t('account.security.changePassword')"
+        :label="t('account.security.changePassword')"
         icon="i-lucide-key-round"
         color="neutral"
         variant="subtle"
@@ -125,104 +194,5 @@ async function confirmSave() {
         @click="openAuth('set-password')"
       />
     </section>
-
-    <!-- Cloud sync -->
-    <section class="flex flex-col gap-2 border-t border-default pt-3">
-      <div class="flex items-center gap-1.5">
-        <UIcon name="i-lucide-refresh-cw" class="size-3.5 text-muted" />
-        <span class="text-xs font-medium text-muted">{{ $t('account.security.sync.title') }}</span>
-      </div>
-      <p class="text-xs text-dimmed">{{ $t('account.security.sync.description') }}</p>
-
-      <div class="flex items-center justify-between gap-2 pt-1">
-        <span class="text-xs text-highlighted">{{ $t('account.security.sync.auto') }}</span>
-        <USwitch v-model="sync.autoSync.value" size="sm" />
-      </div>
-
-      <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0">
-          <span class="text-xs text-highlighted">{{ $t('account.security.sync.secrets') }}</span>
-          <p class="text-[11px] text-dimmed">{{ $t('account.security.sync.secretsHint') }}</p>
-        </div>
-        <USwitch
-          :model-value="sync.syncSecrets.value"
-          size="sm"
-          class="mt-0.5 shrink-0"
-          @update:model-value="requestSecretsToggle"
-        />
-      </div>
-
-      <div class="flex items-center justify-between gap-2 pt-1">
-        <span
-          class="flex items-center gap-1 text-[11px]"
-          :class="sync.hasPendingChanges.value ? 'text-warning' : 'text-dimmed'"
-        >
-          <UIcon
-            v-if="sync.hasPendingChanges.value"
-            name="i-lucide-cloud-alert"
-            class="size-3"
-          />
-          {{ lastSyncedLabel }}
-        </span>
-        <div class="flex items-center gap-1.5">
-          <!-- Save to cloud: a small confirmation popover before pushing this device's
-               changes. Only offered when there's actually something un-synced to save. -->
-          <UPopover v-if="sync.hasPendingChanges.value" v-model:open="saveOpen" :content="{ side: 'top', align: 'end' }">
-            <UButton
-              :label="$t('account.security.sync.save')"
-              icon="i-lucide-cloud-upload"
-              color="primary"
-              variant="subtle"
-              size="3xs"
-              :loading="sync.status.value === 'syncing'"
-            />
-            <template #content>
-              <div class="flex w-60 flex-col gap-2 p-3">
-                <p class="text-xs font-medium text-highlighted">{{ $t('account.security.sync.saveConfirmTitle') }}</p>
-                <p class="text-[11px] text-dimmed">{{ $t('account.security.sync.saveConfirmBody') }}</p>
-                <div class="flex items-center justify-end gap-2 pt-0.5">
-                  <UButton
-                    :label="$t('account.security.sync.saveCancel')"
-                    color="neutral"
-                    variant="ghost"
-                    size="3xs"
-                    @click="saveOpen = false"
-                  />
-                  <UButton
-                    :label="$t('account.security.sync.saveConfirm')"
-                    icon="i-lucide-cloud-upload"
-                    color="primary"
-                    size="3xs"
-                    @click="confirmSave"
-                  />
-                </div>
-              </div>
-            </template>
-          </UPopover>
-          <UButton
-            :label="$t('account.security.sync.now')"
-            icon="i-lucide-refresh-cw"
-            color="neutral"
-            variant="subtle"
-            size="3xs"
-            :loading="sync.status.value === 'syncing'"
-            @click="sync.syncNow()"
-          />
-        </div>
-      </div>
-    </section>
-
-    <!-- Confirm turning credential sync on/off (uploads / stops uploading keys) -->
-    <UiConfirmModal
-      v-model:open="secretsConfirmOpen"
-      :title="secretsConfirm.title"
-      :description="secretsConfirm.description"
-      :confirm-label="secretsConfirm.confirmLabel"
-      :confirm-color="secretsConfirm.confirmColor"
-      :confirm-icon="secretsConfirm.confirmIcon"
-      :cancel-label="$t('account.security.sync.secretsConfirm.cancel')"
-      @confirm="confirmSecretsToggle"
-    />
-
   </div>
 </template>

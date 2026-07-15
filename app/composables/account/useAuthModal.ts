@@ -17,6 +17,9 @@ export type AuthStep =
 const _open = ref(false)
 const _step = ref<AuthStep>('email')
 const _presetEmail = ref('')
+// Wall mode: the modal is the full-screen auth WALL (signed-out boot) — closing it
+// would leave a dead page, so it is non-dismissible until a session exists.
+const _wall = ref(false)
 
 export function useAuthModal() {
   function openAuth(step: AuthStep = 'email', presetEmail = '') {
@@ -27,5 +30,8 @@ export function useAuthModal() {
   function closeAuth() {
     _open.value = false
   }
-  return { open: _open, step: _step, presetEmail: _presetEmail, openAuth, closeAuth }
+  function setWallMode(on: boolean) {
+    _wall.value = on
+  }
+  return { open: _open, step: _step, presetEmail: _presetEmail, wallMode: _wall, openAuth, closeAuth, setWallMode }
 }

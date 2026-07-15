@@ -6,12 +6,29 @@
 // copy from i18n. Billing (monthly/yearly) toggles the headline price; yearly is
 // "2 months free" (pay for 10). Paid checkout isn't wired yet — the CTA nudges
 // sign-up when signed out and surfaces a "coming soon" notice when signed in.
-import { PLANS, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
+import { YEARLY_MONTHS_PAID } from '~/billing/plans'
+import { buildPlans, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
 import { notify } from '~/utils/notify'
+import { useCredits } from '~/composables/account/useCredits'
+import { useCreditMargin } from '~/composables/account/useCreditMargin'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const credits = useCredits()
+
+// Load the current plan/balance when the tab mounts (no-op / defaults when signed out).
+onMounted(() => { void credits.load() })
+
+// Which plan's checkout is redirecting right now (disables that card's CTA).
+const busy = ref<PlanKey | null>(null)
+
+// Sub-view: the plan cards vs the billing/invoice history.
+const view = ref<'plans' | 'billing'>('plans')
+const viewItems = computed(() => [
+  { value: 'plans', label: t('account.plans.tabPlans'), icon: 'i-lucide-sparkles' },
+  { value: 'billing', label: t('account.plans.tabBilling'), icon: 'i-lucide-receipt' }
+])
 
 const billing = ref<'monthly' | 'yearly'>('yearly')
 const billingItems = computed(() => [
@@ -28,19 +45,23 @@ function priceOf(p: PlanMeta): PriceView {
   if (p.key === 'free') return { big: t('account.plans.free'), sub: t('account.plans.freeForever') }
   if (p.monthly == null) return { big: t('account.plans.custom'), sub: t('account.plans.partnerPrice') }
   if (billing.value === 'yearly') {
-    const annual = p.monthly * 10
+    const annual = p.monthly * YEARLY_MONTHS_PAID
     const eff = Math.round((annual / 12) * 100) / 100
     return { big: fmt(eff), period: t('account.plans.perMonth'), sub: t('account.plans.billedYearly', { total: fmt(annual) }) }
   }
   return { big: fmt(p.monthly), period: t('account.plans.perMonth'), sub: t('account.plans.billedMonthly') }
 }
 
-// meta + resolved price in one pass; recomputes on billing/locale change.
-const cards = computed(() => PLANS.map(p => ({ meta: p, price: priceOf(p) })))
+// Plan cards, with the monthly-credit stat derived at the deployment's margin (matches the
+// amount the invoice grants). buildPlans is pure; the margin is a build-time constant.
+const plans = computed(() => buildPlans(useCreditMargin()))
 
-// Until billing is wired, everyone is on Free.
-const currentPlanKey = computed<PlanKey>(() => 'free')
-const currentPlanMeta = computed(() => PLANS.find(p => p.key === currentPlanKey.value)!)
+// meta + resolved price in one pass; recomputes on billing/locale change.
+const cards = computed(() => plans.value.map(p => ({ meta: p, price: priceOf(p) })))
+
+// The live plan from the credit account (defaults to 'free' when signed out / unloaded).
+const currentPlanKey = computed<PlanKey>(() => (credits.plan.value as PlanKey) || 'free')
+const currentPlanMeta = computed(() => plans.value.find(p => p.key === currentPlanKey.value) ?? plans.value[0]!)
 
 const isCurrent = (p: PlanMeta) => p.key === currentPlanKey.value && auth.isAuthenticated.value
 
@@ -67,8 +88,8 @@ function ctaStyle(p: PlanMeta): Record<string, string> {
   return ctaColor(p) === 'primary' ? { '--ui-primary': p.accent } : {}
 }
 
-function onCta(p: PlanMeta): void {
-  if (isCurrent(p)) return
+async function onCta(p: PlanMeta): Promise<void> {
+  if (isCurrent(p) || busy.value) return
   if (p.cta === 'contact') {
     if (import.meta.client) window.location.href = PARTNER_CONTACT
     return
@@ -77,13 +98,44 @@ function onCta(p: PlanMeta): void {
     openAuth('email')
     return
   }
-  // Signed in + paid tier: billing isn't live yet.
-  notify({ level: 'info', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+  // Signed in + paid tier → start Stripe Checkout and redirect to it.
+  busy.value = p.key
+  try {
+    const { url } = await $fetch<{ url: string | null }>('/api/billing/checkout', {
+      method: 'POST',
+      body: { plan: p.key, interval: billing.value }
+    })
+    if (url && import.meta.client) {
+      window.location.href = url
+      return // navigating away; keep the button disabled through the redirect
+    }
+    throw new Error('no checkout url')
+  } catch (err) {
+    const status = (err as { statusCode?: number; status?: number })?.statusCode
+      ?? (err as { response?: { status?: number } })?.response?.status
+    if (status === 503) {
+      // Billing backend isn't configured on this deploy — keep the friendly nudge.
+      notify({ level: 'info', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+    } else {
+      notify({ level: 'error', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+    }
+  } finally {
+    busy.value = null
+  }
 }
 </script>
 
 <template>
   <div class="plans-tab flex flex-col gap-3 p-2.5">
+    <UiSegmentedControl
+      :model-value="view"
+      :items="viewItems"
+      size="sm"
+      class="mx-auto"
+      @update:model-value="view = ($event as typeof view)"
+    />
+
+    <template v-if="view === 'plans'">
     <!-- Hero + billing toggle -->
     <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3 pt-6">
       <span class="hero-glow hero-glow--cyan" />
@@ -101,7 +153,7 @@ function onCta(p: PlanMeta): void {
         <h3 class="plans-heading text-xl font-bold tracking-tight">{{ t('account.plans.heading') }}</h3>
         <div class="tier-icons flex items-center justify-center gap-1.5">
           <UTooltip
-            v-for="p in PLANS"
+            v-for="p in plans"
             :key="p.key"
             :text="t(`account.plans.items.${p.key}.name`)"
           >
@@ -200,7 +252,8 @@ function onCta(p: PlanMeta): void {
           :icon="ctaIcon(c.meta)"
           :color="ctaColor(c.meta)"
           :variant="ctaVariant(c.meta)"
-          :disabled="isCurrent(c.meta)"
+          :disabled="isCurrent(c.meta) || (!!busy && busy !== c.meta.key)"
+          :loading="busy === c.meta.key"
           :style="ctaStyle(c.meta)"
           size="sm"
           block
@@ -226,6 +279,9 @@ function onCta(p: PlanMeta): void {
         </div>
       </div>
     </div>
+    </template>
+
+    <AccountBillingHistory v-else />
   </div>
 </template>
 

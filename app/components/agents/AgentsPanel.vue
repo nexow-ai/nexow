@@ -9,10 +9,13 @@ import {
   makeAgent,
   configuredCount,
   HARNESSES,
+  AGENT_ACCENTS,
+  AGENT_ICONS,
   type Agent,
   type HarnessConfig,
   type HarnessKey
 } from '~/agents/contract'
+import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n()
@@ -27,6 +30,15 @@ const selectedHarness = ref<HarnessKey | null>(null)
 const newName = ref('')
 const creating = ref(false)
 const renameDraft = ref('')
+const instructionsDraft = ref('')
+
+// Build (configure the harness) vs Test (chat with the agent as configured).
+type AgentTab = 'build' | 'test'
+const tab = ref<AgentTab>('build')
+const tabItems = computed(() => [
+  { value: 'build', label: t('agents.tabs.build'), icon: 'i-lucide-sliders-horizontal' },
+  { value: 'test', label: t('agents.tabs.test'), icon: 'i-lucide-messages-square' }
+])
 
 function refresh() {
   void store.load()
@@ -43,10 +55,11 @@ watch(agents, (list) => {
   if (!list.some((a) => a.id === activeId.value)) activeId.value = list[0]!.id
 }, { immediate: true })
 
-// Switching agents closes the harness drawer and reseeds the rename field.
+// Switching agents closes the harness drawer and reseeds the editable drafts.
 watch(activeAgent, (a) => {
   selectedHarness.value = null
   renameDraft.value = a?.name ?? ''
+  instructionsDraft.value = a?.spec.instructions ?? ''
 }, { immediate: true })
 
 async function createAgent() {
@@ -73,6 +86,25 @@ function commitRename() {
   const a = activeAgent.value
   const name = renameDraft.value.trim()
   if (a && name && name !== a.name) void store.update(a.id, { name })
+}
+
+function commitInstructions() {
+  const a = activeAgent.value
+  if (a && instructionsDraft.value !== (a.spec.instructions ?? '')) {
+    void store.setInstructions(a.id, instructionsDraft.value)
+  }
+}
+
+// Identity pickers — accent tint + center glyph, both persisted immediately.
+const accents = AGENT_ACCENTS
+const icons = AGENT_ICONS
+function setAccent(accent: string) {
+  const a = activeAgent.value
+  if (a && a.accent !== accent) void store.update(a.id, { accent })
+}
+function setIcon(icon: string) {
+  const a = activeAgent.value
+  if (a && a.icon !== icon) void store.update(a.id, { icon })
 }
 
 async function removeActive() {
@@ -107,8 +139,8 @@ const demoAgent = (() => {
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
       overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       agentsOpen ? 'border-l border-default' : '',
+      'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
     :style="{ width: agentsOpen ? widthFor('agents') + 'px' : '0px' }"
@@ -117,9 +149,9 @@ const demoAgent = (() => {
     <UiPanelResizeHandle v-if="panelResizable" :panel-id="'agents'" />
     <UiPanelInfoMenu :panel-id="'agents'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('agents') + 'px' }">
-      <header class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-orbit" class="size-4 text-muted" />
+          <UIcon :name="AGENTS_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
           <UBadge :label="$t('agents.soon')" color="primary" variant="subtle" size="sm" />
         </div>
@@ -167,7 +199,7 @@ const demoAgent = (() => {
       <!-- Agent view. -->
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
-        <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2 py-1.5">
+        <UiPanelSubheader class="gap-1.5">
           <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <button
               v-for="a in agents"
@@ -192,9 +224,12 @@ const demoAgent = (() => {
             :loading="creating"
             @click="createAgent"
           />
-        </div>
+        </UiPanelSubheader>
 
-        <div class="min-h-0 flex-1 overflow-y-auto">
+        <UiPanelTabs v-model="tab" :items="tabItems" />
+
+        <!-- Build: configure identity + harness. -->
+        <div v-if="tab === 'build'" class="min-h-0 flex-1 overflow-y-auto">
           <!-- Name + wired summary -->
           <div class="flex items-center gap-2 px-3 pt-3">
             <span class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: activeAgent.accent }" />
@@ -209,6 +244,61 @@ const demoAgent = (() => {
             <UBadge color="neutral" variant="subtle" size="sm">
               {{ $t('agents.wired', { n: wiredCount, total: HARNESSES.length }) }}
             </UBadge>
+          </div>
+
+          <!-- Identity: accent tint + center glyph -->
+          <div class="flex flex-col gap-1.5 px-3 pt-3">
+            <span class="text-[11px] font-medium text-muted">{{ $t('agents.appearance.label') }}</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                v-for="c in accents"
+                :key="c"
+                type="button"
+                class="size-5 rounded-full border transition"
+                :class="activeAgent.accent === c ? 'scale-110' : 'border-transparent opacity-70 hover:opacity-100'"
+                :style="{
+                  backgroundColor: c,
+                  borderColor: activeAgent.accent === c ? c : 'transparent',
+                  boxShadow: activeAgent.accent === c ? `0 0 0 2px color-mix(in oklch, ${c} 45%, transparent)` : 'none'
+                }"
+                :aria-label="$t('agents.appearance.accent')"
+                :aria-pressed="activeAgent.accent === c"
+                @click="setAccent(c)"
+              />
+            </div>
+            <div class="flex flex-wrap items-center gap-1">
+              <button
+                v-for="ic in icons"
+                :key="ic"
+                type="button"
+                class="flex size-7 items-center justify-center rounded-lg border transition"
+                :class="activeAgent.icon === ic ? '' : 'border-default text-muted hover:text-highlighted'"
+                :style="activeAgent.icon === ic ? {
+                  color: activeAgent.accent,
+                  borderColor: `color-mix(in oklch, ${activeAgent.accent} 55%, transparent)`,
+                  backgroundColor: `color-mix(in oklch, ${activeAgent.accent} 12%, transparent)`
+                } : {}"
+                :aria-label="$t('agents.appearance.icon')"
+                :aria-pressed="activeAgent.icon === ic"
+                @click="setIcon(ic)"
+              >
+                <UIcon :name="ic" class="size-4" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Instructions (the agent's system prompt / persona) -->
+          <div class="flex flex-col gap-1 px-3 pt-3">
+            <span class="text-[11px] font-medium text-muted">{{ $t('agents.instructions.label') }}</span>
+            <UTextarea
+              v-model="instructionsDraft"
+              :rows="3"
+              :maxrows="8"
+              autoresize
+              size="sm"
+              :placeholder="$t('agents.instructions.placeholder')"
+              @blur="commitInstructions"
+            />
           </div>
 
           <!-- The radial -->
@@ -227,6 +317,9 @@ const demoAgent = (() => {
             @close="selectedHarness = null"
           />
         </div>
+
+        <!-- Test: chat with the agent as configured (runs locally, BYOK). -->
+        <AgentsRunChat v-else :agent="activeAgent" class="min-h-0 flex-1" />
 
         <!-- Footer -->
         <div class="flex shrink-0 items-center gap-2 border-t border-default px-3 py-2">

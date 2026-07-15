@@ -1,0 +1,229 @@
+# Cloud storage & sync
+
+How user data is stored, replicated, and moved between the cloud and the device —
+and what changed in the cloud-default rewrite (2026-07).
+
+Nexow is **cloud-default**: the dashboard requires a signed-in account, all durable
+data lives in Supabase as per-entity rows, and every device and tab of the account
+converges in realtime. The old local-first mode survives as an opt-in **privacy
+mode** per account. The previous snapshot-sync machinery (whole-bundle uploads, CAS
+revisions, baseline fingerprints, 3-way merges, the establish modal and merge sheet)
+is retired — cloud mode replicates per entity live, and privacy mode has no cloud
+copy at all, so there is nothing left to reconcile.
+
+---
+
+## The two modes
+
+| | **Cloud mode (default)** | **Privacy mode (opt-in)** |
+|---|---|---|
+| Durable home | Supabase `user_docs` + `user_secrets` | IndexedDB + localStorage on the device |
+| IndexedDB | **not used** | the original local-first stack, unchanged |
+| Multi-device | realtime, all devices + tabs | none — the device is the only copy |
+| Connector keys / BYOK key | server-encrypted vault rows | deviceVault-sealed IndexedDB |
+| Logout | wipes the device (cloud keeps everything) | banks the workspace per-account first |
+| Cloud bots | run normally | paused: specs stashed locally, cloud rows deleted |
+
+The mode is per-account (`profiles.storage_mode`), so any device learns it right
+after sign-in, before any store hydrates. Switching modes is a data MOVE, not a
+copy — see "Privacy mode" below.
+
+## The auth wall
+
+`/` requires a session (`pages/index.vue` gates on `useAppBoot()`; the wall is
+`AccountAuthWall.vue`, a non-dismissible full-screen instance of the ordinary auth
+modal). Public profile pages (`/[username]`) and `/docs/**` stay public. Sessions
+persist in cookies as before — the wall means "no anonymous use", not "re-type your
+password every visit".
+
+Boot sequence (cloud mode): splash → session restore (supabase pre-plugin) →
+`supabase-auth.client.ts` resolves the profile + storage mode → legacy migration if
+needed → `hydrateFromCloud()` (all rows → memory + mirrors) → realtime feed up →
+workspace mounts → splash fades. The splash deliberately outlasts hydration — fading
+into an empty stage reads as a broken app. `'wall'`, `'ready'` and `'error'` are the
+three states with a real surface to fade into.
+
+## The data model
+
+One generic table, `public.user_docs` (migration 0039):
+
+```
+(user_id, collection, doc_id) PK   data jsonb   deleted bool   origin text   updated_at
+```
+
+Every durable client entity is one row. Collections: `workspaces` (the tree meta,
+single doc), `screen` (one per dashboard — widgets geometry + groups, so group
+operations stay atomic and two monitors editing different screens never clobber each
+other), `widget` (full record: versions + chat), `library`, `group`, `link`, `state`
+(ctx.setState), `thumbnail`, `usage`, `settings` (one doc per durable localStorage
+key), `agent`, `copilot` (attachments stripped), `connection` (metadata only, no
+credentials), `bots-stash` (privacy-mode parking). Widget **logs** are deliberately
+not replicated — they are device telemetry (the old checksum-vs-telemetry lesson).
+
+Key properties:
+
+- **`updated_at` is server-clock** (trigger) — the LWW authority and the catch-up
+  watermark. Client clocks cannot push stale writes into the future.
+- **Deletions are tombstones** (`deleted = true`), not row deletes: postgres_changes
+  can't filter DELETE events by user, and watermark catch-up sees deletions as
+  ordinary rows.
+- **RLS owner-only on all verbs**, with explicit grants (the 42501 lesson). The
+  owner-only SELECT policy is also what scopes realtime delivery.
+
+## The client engine (`app/sync/`)
+
+```
+docTypes.ts   collection registry, flush tiers, the settings-key inventory
+cache.ts      in-memory working set (cloud mode's "IndexedDB"), watermark
+outbox.ts     debounced batched upserts; per-write account stamp; retry/backoff
+replicator.ts hydration, the realtime feed, delta pulls, remote-apply fan-out
+localMirror.ts the localStorage interception seam (see below)
+shred.ts      workspaces blob ↔ tree+screen docs; BackupBundle ↔ docs
+cloudDb.ts    the cloud driver behind app/widgets/db's 40-function surface
+mode.ts       'cloud' | 'local' switch (pre-auth/test default: 'local')
+vault.ts      client for /api/vault/* (encrypted connector keys + BYOK key)
+migrateLegacy.ts one-time import of pre-rewrite accounts (see Migration)
+session.ts    uid()/liveUid() — every network call still gates on liveUid()
+```
+
+**Write path.** Store mutations dispatch on `isCloudMode()`: the local branch is the
+untouched IndexedDB code (privacy mode); the cloud branch mutates the cache and
+enqueues docs into the outbox. The outbox coalesces per doc, flushes per-collection
+debounce tiers (layout 400ms … thumbnails 5s), and delivers everything queued as
+**one batched upsert** — so a widget delete's cascade (record + state + thumbnail +
+links) commits atomically, preserving the old single-IDB-transaction semantics. The
+flush deadline is set by the FIRST enqueue of a window (never re-armed), so a doc
+writing faster than its tier cannot starve the collection. Every queued write is
+stamped with the account it belongs to; the flush drops writes whose stamp doesn't
+match the live session — the backstop against a mid-switch tab pushing account A's
+state into account B's rows. Account switches additionally FREEZE the outbox from
+session activation until the target is hydrated+rehydrated: a late persist debounce
+would otherwise carry the outgoing account's data under the target's uid stamp.
+
+**The localStorage seam.** In cloud mode, localStorage is a *mirror* of the cloud —
+the synchronous boot path (splash colors, `useDashboards`' first read, every
+persisted pref) keeps working unchanged. `Storage.prototype.setItem` is patched
+(cloud mode only): a write to the workspaces blob shreds + diffs into tree/screen
+docs; a write to a durable settings key becomes a settings doc. One interception
+point covers every writer — stores, backup restores, future code. The replicator's
+own mirror writes run inside `withMirrorSuppressed()` so remote applies never echo
+back up, and a settings write whose value equals the cached doc enqueues nothing —
+the echo breaker for remote-apply → store reload → identical re-persist loops.
+Device wipes (`wipeLocalData`) force the LOCAL driver under suppression regardless
+of mode: clearing the device must clear its IndexedDB and must never tombstone the
+cloud.
+
+**Read path / realtime.** One channel per user (`user-docs:<uid>`), postgres_changes
+on `user_docs` filtered `user_id=eq.<uid>`, with the bound-uid rebind pattern (A→B
+switches never pass through null). Event payloads are **advisory** — large widget
+records truncate at the realtime record cap — so the handler never consumes them: any
+foreign-origin event schedules a *delta pull* (`updated_at > watermark − 30s`),
+which is also exactly what runs on every (re)SUBSCRIBE — one idempotent path covers
+bursts, dropped websockets and throttled tabs alike. The 30s skew exists because
+`updated_at` is transaction-START time: a slow-committing write can land below a
+watermark a faster concurrent write already advanced; re-applies are cheap because
+rows structurally identical to the cache only advance the watermark (no store
+pings). Pulls and hydration both paginate by KEYSET on `(updated_at, collection,
+doc_id)` — never OFFSET — resuming a full page with `gte(last updated_at)`, so an
+equal-timestamp group (batched upserts share one trigger `now()`) straddling a page
+boundary is re-read whole instead of skipped. A multi-page pull buffers and applies
+ONCE, so a tree doc can never fan out before the screen docs it references. A pull
+requested while one is already in flight re-runs when it settles (trailing edge).
+Own-origin events only advance the watermark. A remote row is skipped while a local
+write for the same doc is queued (pending-writes shadow — typing never loses to an
+echo). Channel status callbacks carry a generation guard: the late `CLOSED` that
+`removeChannel` delivers to a replaced channel must not re-trigger the resubscribe
+loop.
+
+Applied changes fan out through the app's existing invalidation surfaces: the
+workspaces blob adopts in place through the same content-compare + gesture-guard
+path the cross-tab storage listener uses; widget/library/group/link changes emit the
+same store-change pings the stores already listen for (`emitStoreChangeLocally` —
+same-tab delivery, since each tab converges through its own feed); settings docs
+rewrite the mirror and trigger targeted reloads (appearance, shortcuts, AI prefs,
+locale).
+
+**Multi-monitor / multi-tab.** Each tab holds its own cache + channel and converges
+through the feed (~100–300ms). The old same-device fast paths (storage events for
+the layout blob, the `nexow-crosstab` BroadcastChannel) still fire and make it feel
+instant; they are now an optimization, not the mechanism.
+
+## Secrets
+
+Cloud mode: connector credentials (`connection:<id>`) and the BYOK Anthropic key
+(`anthropic`) live in `public.user_secrets`, AES-GCM-encrypted **server-side**
+(`server/utils/secretBox.ts`, key = `NUXT_SECRETS_KEY`, `key_version` column baked in
+for rotation). Writes go only through auth-gated Nitro routes (`/api/vault/set`,
+guard scope `vault`); the owner lists/deletes directly under RLS. Plaintext exists
+only in the owner's browser memory (the adapters and browser-direct venues need it)
+and transits TLS. Privacy mode: the original deviceVault path — non-extractable
+per-device AES key, sealed rows in IndexedDB, nothing in the cloud.
+
+## Account switching
+
+Reload-free and re-login-free in both directions. The sealed-token machinery is
+unchanged (single-use refresh tokens, re-seal only from the event-carried session).
+What changed: in cloud mode there is no workspace banking — a switch is
+
+```
+settle → flush outbox → stop feed → activate target session → teardown cache
+→ hydrate target from cloud → rehydrateWorkspace() (in-place singleton reload)
+→ start feed on the new uid → announce
+```
+
+Sibling tabs no longer hard-reload: they receive the announcement and run the same
+teardown → hydrate → rehydrate in place (falling back to a reload only if that
+fails). Privacy-mode accounts keep the banked-snapshot swap. Logging out drops the
+signing-out account's sealed session + snapshot (that's what logout means) but keeps
+other accounts' sessions and the keyring — switching back to a still-authenticated
+account never asks for credentials.
+
+## Privacy mode
+
+**Activation** (cloud → local) is a verified move, not a copy: flush → fetch + decrypt
+the vault → assemble a full bundle from the doc cache → recovery snapshot (a failed
+safety copy ABORTS) → import into IndexedDB (validates first) → verify read-back →
+stash + delete cloud bots (broker credentials cannot be recovered — they are
+write-only; the UX says so) → flip `profiles.storage_mode` → `user_docs_wipe()` RPC
+(docs + secrets + legacy sync rows) → tear replication down. **Deactivation** is the
+inverse: export everything local → batched upserts + vault writes (a failed upload
+aborts with the local copy untouched) → restore stashed bots (disabled) → wipe the
+device → hydrate from the cloud.
+
+Activation leaves one bookkeeping row behind after the wipe: the `meta/storage-mode`
+sentinel (`{mode:'local'}`). The account's OTHER live devices still run cloud
+replication and would silently re-upload rows into the freshly-wiped cloud; their
+doc feed applies the sentinel (`handleRemoteStorageMode`) and immediately tears down
++ reboots through the profile-driven local path. Deactivation flips the sentinel to
+`{mode:'cloud'}` and re-writes the migration marker (the wipe deleted it).
+
+## Migration of pre-rewrite accounts
+
+`migrateLegacyIfNeeded()` runs on every cloud boot and no-ops once the account
+carries the completion marker (`meta/migrated` — written as the FINAL row of a
+fully-delivered migration, and re-written by privacy-mode deactivation). The skip is
+keyed on the marker, not on row count: a partially-flushed migration leaves rows
+behind, and every boot re-runs the idempotent union until one flush fully succeeds.
+A first cloud boot rescues BOTH legacy copies: the old snapshot (user_sync row
++ `sync` bucket blob, credentials spliced back via the old vault) AND whatever the
+device still holds in the local-first stores — including edits the broken snapshot
+sync never captured. Both are exploded into docs and unioned by id; where a doc
+exists on both sides the device's copy wins (the old per-item tiebreak). The legacy
+tables/bucket stay read-only as rollback insurance until a later retirement
+migration.
+
+## Network cost
+
+Steady state for an idle device: the realtime socket and nothing else — no polling,
+no hashing ticks. An edit costs one batched upsert after its debounce tier; a peer's
+edit costs one notification + one delta pull. Heavy blobs (widget code) never ride
+the realtime channel.
+
+## Tests
+
+The engine's parts are deliberately node-pure or near-pure: shredder round-trips,
+outbox coalescing/stamping, cache/watermark, docTypes inventory, vault routes
+(in-memory service-role mock + real crypto). The flagship end-to-end harness
+(in-memory Supabase + real stores + fake-indexeddb) covers: first login hydrates
+from cloud, legacy data migrates up once, logout wipes the device, privacy-mode
+round-trip, account switch rebinding.

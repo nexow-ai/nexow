@@ -4,11 +4,76 @@
     "close": "Close account",
     "moreActions": "Account options",
     "tabProfile": "Profile",
+    "tabMessages": "Messages",
     "tabUsage": "Usage",
     "tabPlans": "Plans",
     "tabSecurity": "Security",
+    "messages": {
+      "unnamed": "Unnamed",
+      "tabs": {
+        "conversations": "Chats",
+        "contacts": "Contacts",
+        "followers": "Followers",
+        "following": "Following"
+      },
+      "online": "Online",
+      "offline": "Offline",
+      "typing": "typing…",
+      "secureChannel": "> secure channel established · end-to-end relay online",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "now": "now",
+      "seen": "Seen {time}",
+      "delivered": "Delivered",
+      "sent": "Sent",
+      "empty": "No messages yet. Say hello!",
+      "emptyConversations": "No conversations yet",
+      "emptyConversationsHint": "Open Contacts, Followers or Following to start a chat.",
+      "emptyContacts": "No contacts yet. When you and someone follow each other, they become a contact you can chat with.",
+      "emptyFollowers": "No followers yet.",
+      "emptyFollowing": "You're not following anyone yet.",
+      "emptyBlocked": "You haven't blocked anyone.",
+      "youPrefix": "You: {text}",
+      "noPreview": "No messages yet",
+      "placeholder": "Write a message…",
+      "send": "Send",
+      "open": "Open chat",
+      "back": "Back",
+      "viewProfile": "View profile",
+      "unavailable": "Direct messages unavailable",
+      "needsMutual": "You can message {name} once they follow you back.",
+      "needsMutualShort": "They need to follow you back to chat.",
+      "sendFailed": "Could not send your message.",
+      "actionFailed": "Something went wrong. Please try again.",
+      "react": "React with {emoji}",
+      "follow": "Follow",
+      "unfollow": "Unfollow",
+      "removeContact": "Remove contact",
+      "block": "Block",
+      "unblock": "Unblock",
+      "blocked": "Blocked",
+      "moreActions": "More actions for {name}",
+      "crt": "Terminal skin",
+      "crtOn": "Terminal skin on",
+      "crtOff": "Terminal skin off"
+    },
     "signIn": "Sign in",
     "signedInAs": "Signed in as",
+    "switcher": {
+      "title": "Accounts on this device",
+      "expand": "Show accounts on this device",
+      "collapse": "Hide accounts on this device",
+      "addAccount": "Add account",
+      "unnamed": "Account",
+      "switchingTo": "Switching to {account}…",
+      "removeFromDevice": "Remove {account} from this device",
+      "removeTitle": "Remove from this device?",
+      "removeDescription": "Remove {account} from this device. Your cloud data stays safe — sign in again to restore it.",
+      "removeConfirm": "Remove",
+      "removeCancel": "Cancel",
+      "removed": "Account removed from this device",
+      "removeFailed": "Could not remove account"
+    },
     "benefits": {
       "title": "Unlock the full Nexow",
       "subtitle": "Create a free account and get:",
@@ -47,24 +112,13 @@
         }
       }
     },
-    "welcome": {
-      "a11yTitle": "Welcome to Nexow",
-      "eyebrow": "Create your free Nexow account",
-      "headline": "Plug into the",
-      "headlineAccent": "network",
-      "sub": "One free account unlocks AI credits, cross-device sync, a widget marketplace, cloud agents and audited strategy signals — with a world of makers building alongside you.",
-      "creditsLabel": "free AI credits to start — build widgets and agents with no key of your own.",
-      "localNote": "Rather stay fully private? Nexow runs 100% locally with your own API keys — your data never leaves this browser. An account is always optional.",
-      "createAccount": "Create free account",
-      "continueLocal": "Continue locally",
-      "reassure": "No credit card · 30 seconds",
-      "close": "Close"
-    },
     "plans": {
       "comingSoon": "Plans coming soon.",
       "heading": "Choose your plan",
       "subheading": "Start free. Upgrade as you grow.",
       "subheading2": "Cancel anytime.",
+      "tabPlans": "Plans",
+      "tabBilling": "Billing",
       "billing": {
         "monthly": "Monthly",
         "yearly": "Yearly"
@@ -143,15 +197,48 @@
         }
       }
     },
+    "credits": {
+      "buyCredits": "Buy credits",
+      "buyTitle": "Buy AI credits",
+      "buySubtitle": "One-time top-up — credits last about a year. Subscribing is still the best per-credit rate.",
+      "credits": "credits",
+      "bestValue": "Best value",
+      "off": "{pct}% off",
+      "buyFootnote": "You'll be redirected to Stripe to pay securely. Credits appear in your balance as soon as payment completes.",
+      "checkoutError": "Could not start checkout — try again in a moment."
+    },
+    "billing": {
+      "empty": "No payments yet — subscription renewals and credit purchases will appear here.",
+      "invoice": "Invoice",
+      "kind": {
+        "subscription": "Subscription",
+        "purchase": "Credit purchase",
+        "refund": "Refund",
+        "adjustment": "Adjustment"
+      },
+      "cancelledTitle": "Checkout cancelled",
+      "cancelledBody": "No charge was made.",
+      "upgradedTitle": "Welcome to {plan}!",
+      "upgradedBody": "Your plan is active and this month’s credits have been added.",
+      "creditsAddedTitle": "Credits added!",
+      "creditsAddedBody": "Your top-up is complete and ready to use.",
+      "creditsAddedAmount": "+{n} AI credits",
+      "creditsNewBalance": "New balance: {n}",
+      "creditsPendingTitle": "Payment received",
+      "creditsPendingBody": "Your credits are still processing — refresh in a moment or check Account → Plans → Billing.",
+      "done": "Done"
+    },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
+      "areaAgents": "Agents",
       "areaCopilot": "Copilot",
       "areaCommunity": "Community",
       "emptyWidgets": "No AI usage yet — token spend from widget, link and title generations will appear here.",
       "emptyBots": "No bot usage yet — token spend from your cloud bots will appear here.",
-      "emptyCopilot": "Copilot usage tracking is coming soon.",
+      "emptyAgents": "No agent usage yet — token spend from testing your agents will appear here.",
+      "emptyCopilot": "No Copilot usage yet — token spend from your Copilot chats will appear here.",
       "emptyCommunity": "Community usage tracking is coming soon.",
       "generations": "{count} generation | {count} generations",
       "input": "Input",
@@ -161,7 +248,14 @@
       "kindWidget": "Widget",
       "kindLink": "Link",
       "kindTitle": "Title",
-      "kindBot": "Bot"
+      "kindBot": "Bot",
+      "kindAgent": "Agent",
+      "creditsTitle": "AI credits",
+      "creditsAvailable": "available",
+      "creditsReserved": "{n} reserved",
+      "creditsPlan": "Plan",
+      "creditsUsed": "{n} credits used",
+      "creditsShort": "{n} cr"
     },
     "auth": {
       "emailTitle": "Sign in or create an account",
@@ -244,6 +338,15 @@
       "displayNamePlaceholder": "Your name",
       "description": "Description",
       "descriptionPlaceholder": "A short bio",
+      "country": "Country",
+      "countryOnPosts": "Show country on posts",
+      "countryWorld": "World",
+      "countrySearchPlaceholder": "Search countries…",
+      "color": "Color",
+      "colorOnPosts": "Show color on posts",
+      "theme": "Profile theme",
+      "themeHint": "Applied on your public profile page",
+      "themePreview": "Live preview",
       "avatar": "Profile picture",
       "banner": "Banner",
       "change": "Change",
@@ -260,6 +363,31 @@
       "copyPublicLink": "Copy public profile link",
       "publicLinkCopied": "Profile link copied.",
       "openApp": "Open app",
+      "signUp": "Sign up",
+      "myProfile": "My profile",
+      "search": {
+        "placeholder": "Search profiles by name or {'@'}handle",
+        "hint": "Find people you know or discover new profiles.",
+        "empty": "No profiles found.",
+        "clear": "Clear search",
+        "searching": "Searching…",
+        "followFailed": "Could not update follow.",
+        "relation": {
+          "contact": "Contact",
+          "follower": "Follower",
+          "following": "Following"
+        }
+      },
+      "react": "React",
+      "reactWith": "React with {emoji}",
+      "reactFailed": "Could not update reaction",
+      "comment": "Comment",
+      "sendSticker": "Send {name} sticker",
+      "viewersOnline": "{count} online | {count} online",
+      "contextMenu": {
+        "title": "Leave your mark",
+        "copyLink": "Copy profile link"
+      },
       "notFound": "Profile not found",
       "notFoundHint": "That Nexow username does not exist yet.",
       "feed": {
@@ -273,7 +401,41 @@
         "emptyPublic": "No public posts yet.",
         "postFailed": "Could not publish post",
         "delete": "Delete post",
-        "deleteFailed": "Could not delete post"
+        "deleteConfirmTitle": "Delete post?",
+        "deleteConfirmDesc": "This permanently removes the post from your public feed. This can't be undone.",
+        "deleteFailed": "Could not delete post",
+        "pinnedTitle": "Pinned",
+        "pinned": "Pinned",
+        "pin": "Pin post",
+        "unpin": "Unpin post",
+        "pinFailed": "Could not update pin"
+      },
+      "community": {
+        "title": "Community",
+        "subtitle": "{name}'s activity across Nexow",
+        "tabProfile": "Profile",
+        "tabCommunity": "Community",
+        "empty": "No community activity yet",
+        "emptyHint": "Posts, comments and likes will show up here.",
+        "error": "Could not load activity.",
+        "end": "You're all caught up.",
+        "widget": "Widget",
+        "someone": "someone",
+        "filters": {
+          "all": "All",
+          "posts": "Posts",
+          "comments": "Comments",
+          "likes": "Likes"
+        },
+        "action": {
+          "post": "shared a post",
+          "commentOwn": "commented on their own post",
+          "commentOn": "commented on {name}'s post",
+          "commentPrefix": "commented on",
+          "likeOwn": "liked their own post",
+          "like": "liked {name}'s post",
+          "likePrefix": "liked"
+        }
       }
     },
     "security": {
@@ -284,6 +446,8 @@
       "sync": {
         "title": "Cloud sync",
         "description": "Keep your workspaces, widgets and settings in sync across your devices.",
+        "realtime": "Realtime sync",
+        "realtimeHint": "Update every open tab and device live as you edit — screens, widgets and layout. On by default.",
         "auto": "Auto-sync",
         "autoHint": "Sync automatically as you work.",
         "secrets": "Sync credentials",
@@ -306,6 +470,33 @@
         "useCloud": "Use the cloud",
         "useCloudHint": "Replace this device with the cloud version (reloads the app). Your current data is saved first, so you can undo it.",
         "dismiss": "Not now",
+        "headerHint": "Save & pull from the header",
+        "establish": {
+          "title": "Save your work to the cloud?",
+          "description": "You made this before signing in, and your account has nothing stored yet. Save it and it becomes the starting point every device you sign into will pull.",
+          "count": {
+            "widgets": "{n} on canvas",
+            "library": "{n} in library",
+            "groups": "{n} group | {n} groups",
+            "connections": "{n} connection | {n} connections"
+          },
+          "save": "Save to cloud",
+          "keepLocal": "Keep this device local",
+          "keepLocalHint": "Nothing is uploaded and we won't ask again. You can still save any time from the header."
+        },
+        "merge": {
+          "title": "Merge changes",
+          "descConflicts": "{n} area changed on both sides — pick which to keep. | {n} areas changed on both sides — pick which to keep.",
+          "descClean": "Review what will sync between this device and the cloud.",
+          "keptLocal": "kept from this device",
+          "tookCloud": "updated from cloud",
+          "thisDevice": "This device",
+          "cloud": "Cloud",
+          "apply": "Apply merge",
+          "allLocal": "Keep everything on this device",
+          "allCloud": "Take everything from cloud",
+          "autoMerged": "{n} more merged automatically"
+        },
         "secretsConfirm": {
           "onTitle": "Sync your credentials?",
           "onBody": "This encrypts your API keys and connector credentials and stores them in the cloud so they sync to every device where you sign in. They're encrypted at rest, but the operator can technically decrypt them. Only turn this on for devices and an account you trust.",
@@ -318,20 +509,116 @@
       },
       "signOutConfirm": {
         "title": "Sign out",
-        "description": "Keep your widgets and settings on this device, or remove them if this isn't your device.",
-        "keepTitle": "Keep my data on this device",
-        "keepHint": "Sign out but keep your widgets, layouts and settings here. Recommended on your own device.",
-        "clearTitle": "Remove my data from this device",
-        "clearHint": "Sign out and erase all Nexow data from this browser — use on a shared or public computer. Anything you synced stays safe in the cloud.",
+        "description": "Privacy mode keeps your work on this device only. Choose what happens to it before signing out.",
+        "cloudDescription": "Your work stays safe in your account's cloud.",
+        "cloudHint": "Signing out cleans this device — local copies of your workspace are removed. When you come back, sign in with your password and everything loads from the cloud.",
+        "cloudConfirm": "Sign out",
+        "keepTitle": "Sign out",
+        "keepHint": "Your workspace is saved under your account on this device first, then cleared. Sign back in here to pick up where you left off.",
+        "clearTitle": "Sign out and erase from this device",
+        "clearHint": "Nothing is kept — your workspace is permanently erased from this browser. For shared or public computers.",
+        "eraseConfirmTitle": "Erase everything from this device?",
+        "eraseConfirmHint": "In privacy mode this device holds the only copy of your workspace. This cannot be undone.",
+        "eraseConfirm": "Erase and sign out",
+        "back": "Back",
+        "bankFailed": "Could not save a copy of your workspace, so you were not signed out.",
         "cancel": "Cancel"
       },
       "recovery": {
-        "title": "Previous data saved",
-        "body": "A pull replaced this device's data on {time}. Restore it if that was a mistake.",
+        "title": "Restore previous data",
+        "intro": "Anything that replaced this device's data left a copy behind. Restore one if it was a mistake.",
+        "stashFailed": "Could not save a copy of the current data, so nothing was restored. Free up some storage and try again.",
+        "reason": {
+          "pull": "Replaced by the cloud copy",
+          "merge": "Replaced by a merge",
+          "revert": "Replaced by a revert",
+          "switch": "Replaced when you switched account",
+          "import": "Replaced by a backup restore"
+        },
+        "counts": {
+          "widgets": "{n} widget | {n} widgets",
+          "library": "{n} in library | {n} in library",
+          "groups": "{n} group | {n} groups",
+          "connections": "{n} connection | {n} connections"
+        },
         "restore": "Restore",
         "restoring": "Restoring…",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "dismissAll": "Clear all",
+        "tornTitle": "A restore was interrupted",
+        "tornBody": "This device may hold half-replaced data. Restoring a copy below will put it back into a known-good state.",
+        "flushFailed": "The restored data could not reach the cloud, so nothing was restored. Check your connection and try again."
       }
+    },
+    "privacy": {
+      "title": "Privacy",
+      "modeCloud": "Cloud storage",
+      "modeLocal": "This device only",
+      "statusCloud": "Your data lives in Nexow's cloud and follows your account to every device, live.",
+      "statusLocal": "Your data lives only in this browser. Nothing of yours is stored in Nexow's cloud.",
+      "switchLabel": "Privacy mode",
+      "switchHint": "Move everything out of the cloud and keep it on this device only.",
+      "trade": {
+        "cloudTitle": "Cloud (default)",
+        "cloudBody": "Everything syncs in realtime across your devices. Connector keys are encrypted in Nexow's vault and decrypted only for you.",
+        "localTitle": "Privacy mode",
+        "localBody": "Everything stays in this browser. No multi-device sync, cloud bots are paused, and their stored broker credentials are deleted."
+      },
+      "activate": {
+        "title": "Move your data out of the cloud?",
+        "body": "Everything — workspaces, widgets, connections and keys — is copied to this device, then deleted from Nexow's cloud. Your other devices lose access. Cloud bots are paused and their broker credentials are permanently deleted.",
+        "confirmWord": "PRIVATE",
+        "typeToConfirm": "Type {word} to confirm.",
+        "confirm": "Move to this device",
+        "cancel": "Cancel"
+      },
+      "deactivate": {
+        "title": "Move your data back to the cloud?",
+        "body": "Everything on this device is uploaded to your account, your keys move into the encrypted vault, and the local copy is removed. Stashed bots come back paused — re-enter their broker credentials to enable them.",
+        "confirm": "Move to the cloud",
+        "cancel": "Cancel"
+      },
+      "progress": "Moving your data — keep this tab open…",
+      "steps": {
+        "flush": "Delivering your latest changes",
+        "secrets": "Fetching your encrypted keys",
+        "snapshot": "Saving a recovery snapshot",
+        "import": "Copying everything to this device",
+        "verify": "Verifying the device copy",
+        "bots": "Pausing and stashing your bots",
+        "profile": "Updating your account",
+        "wipe-cloud": "Deleting the cloud copy",
+        "export": "Snapshotting this device",
+        "upload": "Uploading to your account",
+        "vault": "Sealing your keys in the vault",
+        "restore-bots": "Re-creating your bots",
+        "wipe-local": "Removing the local copy",
+        "hydrate": "Going live from the cloud"
+      },
+      "done": {
+        "activated": "Privacy mode is on — your data now lives only on this device.",
+        "deactivated": "Cloud storage is on — your data now follows your account.",
+        "undecryptable": "These stored credentials could not be decrypted and need re-entry: {names}",
+        "botsStashed": "{n} bot was paused and stashed on this device. | {n} bots were paused and stashed on this device.",
+        "botsCreds": "Broker credentials cannot be recovered — re-enter them if you return to the cloud.",
+        "botsRestored": "{n} bot was re-created, paused — re-enter its broker credentials to enable it. | {n} bots were re-created, paused — re-enter their broker credentials to enable them.",
+        "botsRestoreFailed": "Your stashed bots could not be re-created. The stash was kept on this device — try again later.",
+        "cloudWipeFailed": "Your data is on this device, but the cloud copy could not be deleted: {message}",
+        "retryWipe": "Retry"
+      },
+      "error": "The move failed: {message}",
+      "errorNothingLost": "Nothing was lost — your data is where it was before.",
+      "errorBotsRemoved": "Your bots were already paused and their broker credentials deleted from the cloud (they cannot be recovered). Everything else is where it was before."
+    },
+    "wall": {
+      "title": "Welcome to Nexow",
+      "subtitle": "Sign in to open your dashboards — your workspaces, widgets and bots follow your account to every device, live."
+    },
+    "boot": {
+      "errorTitle": "Could not load your workspace",
+      "errorSubtitle": "Nexow could not reach the cloud to load your account. Check your connection and try again.",
+      "retry": "Try again",
+      "hydrating": "Loading your workspace…"
     }
   }
 }

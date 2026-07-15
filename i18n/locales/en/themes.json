@@ -1,0 +1,188 @@
+{
+  "themes": {
+    "title": "Themes",
+    "close": "Close Themes panel",
+    "tabs": {
+      "myThemes": "My Themes",
+      "discover": "Discover"
+    },
+    "empty": {
+      "title": "Create Your First Theme",
+      "subtitle": "Save appearance presets with colors, fonts, radius, and more for quick switching between experiences.",
+      "cta": "Create"
+    },
+    "namePlaceholder": "Theme name",
+    "descriptionPlaceholder": "Describe this theme (optional)",
+    "name": "Theme Name",
+    "description": "Description",
+    "preview": "Preview",
+    "shared": "Published to community",
+    "apply": "Apply",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "addTheme": "Create new theme",
+    "publish": "Publish to Community",
+    "publishHint": "Share this theme with other users so they can install and use it.",
+    "published": "Theme Published",
+    "publishedDescription": "'{name}' has been published to the community marketplace.",
+    "discoverComingSoon": "Theme discovery coming soon",
+    "install": "Install",
+    "uninstall": "Remove",
+    "installing": "Installing...",
+    "deleteConfirm": "Delete '{name}'?",
+    "deleteConfirmDescription": "This theme will be permanently deleted. This action cannot be undone.",
+    "myThemes": "My themes",
+    "newTheme": "New theme",
+    "saveChanges": "Save changes",
+    "revert": "Revert",
+    "unsavedChanges": "{name} — unsaved changes",
+    "unsavedShort": "Unsaved changes",
+    "rename": "Rename",
+    "export": "Export",
+    "saveAsNew": "Save as new theme",
+    "customUnsaved": "Custom — unsaved",
+    "duplicateSuffix": "{name} copy",
+    "themeActions": "Actions for {name}",
+    "startingPoints": "Starting points",
+    "cap": "{n} / {max}",
+    "capReached": "Theme limit reached",
+    "capReachedHint": "You can keep up to {max} themes. Delete one to make room.",
+    "customize": "Customize",
+    "discoverEmpty": "No community themes yet.",
+    "byAuthor": "by {name}",
+    "installCount": "{count} install | {count} installs",
+    "installed": "Theme installed",
+    "installedDescription": "'{name}' was added to your themes.",
+    "unsaved": {
+      "title": "Unsaved changes",
+      "body": "“{name}” has unsaved changes. Save them before switching?",
+      "saveContinue": "Save & continue",
+      "discard": "Discard",
+      "cancel": "Cancel"
+    },
+    "editor": {
+      "switchMode": "Switch color mode",
+      "editingTheme": "Editing the {theme} theme.",
+      "accent": "Accent",
+      "gradientAccents": "Gradients",
+      "customColor": "Custom color",
+      "customAccentColor": "Custom accent color",
+      "neutral": "Neutral",
+      "customNeutral": "Custom neutral",
+      "neutralHint": "Sets the page background, panels, borders and text tone. Override the background explicitly in {target}.",
+      "neutralHintTarget": "Surfaces → Background",
+      "radius": "Radius",
+      "app": "App",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Density",
+      "density": {
+        "comfortable": "Comfortable",
+        "compact": "Compact",
+        "spacious": "Spacious"
+      },
+      "logoTitle": "Logo",
+      "logo": {
+        "full": "Full",
+        "short": "Icon",
+        "none": "None"
+      },
+      "splashLoaderTitle": "Loader",
+      "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
+      "splashLoader": {
+        "rounded": "Circular",
+        "horizontal": "Horizontal",
+        "fill": "Progress",
+        "background": "Background"
+      },
+      "fonts": {
+        "title": "Fonts",
+        "sans": "Sans",
+        "mono": "Mono"
+      },
+      "internalWidgets": "Internal Widgets",
+      "widgets": {
+        "up": "Up / bullish",
+        "down": "Down / bearish",
+        "grid": "Grid",
+        "accent": "Accent"
+      },
+      "minWidthTitle": "Minimum widget width",
+      "minWidthHint": "On small screens, widgets stop shrinking at this width and wrap onto the next row.",
+      "minWidth": {
+        "off": "Off"
+      },
+      "surfaces": {
+        "title": "Surfaces",
+        "background": "Background",
+        "elevated": "Elevated",
+        "border": "Border"
+      },
+      "text": {
+        "title": "Text",
+        "heading": "Heading",
+        "body": "Body",
+        "muted": "Muted"
+      },
+      "tabs": {
+        "general": "General",
+        "canvas": "Canvas",
+        "widgets": "Widgets",
+        "panels": "Panels",
+        "loader": "Loader",
+        "modal": "Modal",
+        "profile": "Profile"
+      },
+      "widgetRadius": "Radius",
+      "canvas": {
+        "title": "Canvas",
+        "background": "Background",
+        "grid": "Grid dots",
+        "hint": "The dashboard canvas behind your widgets."
+      },
+      "panels": {
+        "title": "Panels",
+        "background": "Background",
+        "border": "Border",
+        "header": "Title bar",
+        "hint": "Side panels — Library, Bots, Community, this one."
+      },
+      "modal": {
+        "title": "Modals",
+        "background": "Background",
+        "border": "Border",
+        "overlay": "Overlay",
+        "hint": "A set background replaces the glass effect."
+      },
+      "toast": {
+        "title": "Toasts",
+        "background": "Background",
+        "border": "Border",
+        "text": "Text"
+      },
+      "profile": {
+        "title": "Public profile",
+        "background": "Page background",
+        "cardBg": "Card background",
+        "cardBorder": "Card border",
+        "accent": "Accent",
+        "hint": "How your public profile and your posts in the community feed render when this theme is your profile theme."
+      }
+    },
+    "io": {
+      "importExportTheme": "Import / export theme",
+      "nameToSave": "Name to save this theme (optional)",
+      "copied": "Copied",
+      "copyJson": "Copy JSON",
+      "downloadJson": "Download JSON file",
+      "appliedNote": "Applied — {note}",
+      "importFile": "Import file",
+      "close": "Close",
+      "save": "Save",
+      "apply": "Apply",
+      "clipboardUnavailable": "Clipboard unavailable",
+      "invalidJson": "Invalid JSON",
+      "couldNotReadFile": "Could not read file",
+      "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default."
+    }
+  }
+}

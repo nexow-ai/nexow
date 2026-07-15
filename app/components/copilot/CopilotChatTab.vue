@@ -1,26 +1,49 @@
 <script setup lang="ts">
-import type { CopilotPart } from '~/composables/copilot/useCopilot'
-import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
-import { notify } from '~/utils/notify'
+// The Copilot chat surface: a GitHub-thread-style timeline of everything the
+// assistant does (reasoning, web searches, tool/connection calls, the answer) with a
+// futuristic/vintage terminal skin. User turns are bubbles; assistant turns are the
+// event timeline (CopilotEventItem). The CRT skin (scanlines/phosphor/type-in) is
+// toggled from the panel header; a calm theme-following look is the alternative.
+import type { CopilotPart } from '~/copilot/copilotTypes'
+import { mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
+import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
+import { COPILOT_MODELS, copilotContextLimit, copilotReasoningLevelLetter } from '~/copilot/copilotContract'
+import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
+import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const copilot = useCopilot()
-const { messages, status, pending, isEmpty } = copilot
-const { t } = useI18n()
+const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, sessionUsage } = copilot
+const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
+const { kbdsFor } = useShortcutConfig()
+const { copilotCrt } = useCopilotPanel()
+const { t, locale } = useI18n()
 
 const input = ref('')
+const copilotPlaceholders = computed(() => [
+  'Analyze market trends for me',
+  'Help me optimize my portfolio',
+  'What should I trade today?',
+  'Explain this market pattern'
+])
+
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 
 function onSubmit() {
-  copilot.send(input.value)
+  const text = input.value
   input.value = ''
+  void copilot.send(text)
 }
 
-// Decorative model picker — the chat is a mock, so this only dresses the UI.
-const models = [
-  { label: 'Claude Opus 4.8', value: 'claude-opus-4-8' },
-  { label: 'Claude Sonnet 5', value: 'claude-sonnet-5' },
-  { label: 'Claude Haiku 4.5', value: 'claude-haiku-4-5' }
-]
-const model = ref('claude-opus-4-8')
+// The send button goes through the composer so a click dissolves the text the same way
+// Ctrl+Enter does. With no text (attachments only) there is nothing to dissolve.
+function onSubmitClick() {
+  if (status.value !== 'ready') return
+  if (input.value.trim()) composer.value?.vanishAndSubmit()
+  else if (pending.value.length) onSubmit()
+}
+
+const models = computed(() => COPILOT_MODELS.map((m) => ({ label: m.label, value: m.id })))
 
 // Manual attach: a hidden file input driven by the paperclip button.
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -33,134 +56,348 @@ async function onFilesPicked(e: Event) {
   el.value = ''
 }
 
-async function copyMessage(_e: MouseEvent, message: any) {
-  const text = ((message?.parts ?? []) as CopilotPart[])
-    .filter((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')
-    .map(p => p.text)
-    .join('\n\n')
-  if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
-    notify({ level: 'success', title: t('copilot.copied') })
-  }
-  catch {
-    notify({ level: 'error', title: t('copilot.copyError') })
-  }
-}
-
-const assistantOptions = computed(() => ({
-  avatar: { icon: COPILOT_ICON },
-  actions: [{ label: t('copilot.copy'), icon: 'i-lucide-copy', onClick: copyMessage }]
-}))
-
-const examples = computed(() => [
-  t('copilot.example1'),
-  t('copilot.example2'),
-  t('copilot.example3')
-])
+const examples = computed(() => [t('copilot.example1'), t('copilot.example2'), t('copilot.example3'), t('copilot.example4')])
 function useExample(text: string) {
   input.value = text
 }
+
+// The streaming tail's text event (gets the blinking caret).
+const activeEventId = computed(() => {
+  if (!isStreaming.value) return ''
+  const last = messages.value[messages.value.length - 1]
+  if (last?.role !== 'assistant') return ''
+  const evs = last.events ?? []
+  const lastEv = evs[evs.length - 1]
+  if (!lastEv || lastEv.type !== 'text') return ''
+  let id = lastEv.id
+  for (let i = evs.length - 2; i >= 0; i--) {
+    if (evs[i]?.type === 'text') id = evs[i]!.id
+    else break
+  }
+  return id
+})
+
+function userText(part: CopilotPart): string {
+  return part.type === 'text' ? part.text : ''
+}
+
+// ── Auto-scroll: stick to the bottom unless the user has scrolled up ──
+const scrollEl = ref<HTMLElement | null>(null)
+let stick = true
+function onScroll() {
+  const el = scrollEl.value
+  if (!el) return
+  stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+}
+function scrollToBottom() {
+  const el = scrollEl.value
+  if (el) el.scrollTop = el.scrollHeight
+}
+// A cheap signal that changes on every new message/step/token.
+const scrollSignal = computed(() => {
+  const last = messages.value[messages.value.length - 1]
+  const evs = last?.events ?? []
+  const lastEv = evs[evs.length - 1]
+  const tail = lastEv && 'text' in lastEv ? (lastEv.text?.length ?? 0) : 0
+  return `${messages.value.length}:${evs.length}:${tail}`
+})
+watch(scrollSignal, () => {
+  if (stick) nextTick(scrollToBottom)
+})
+
+// Composer height — drag the top edge up/down to give the prompt more room.
+const COMPOSER_MIN = 56
+const COMPOSER_MAX = 280
+const composerHeight = ref(112)
+const composerResizing = ref(false)
+let resizeStartY = 0
+let resizeStartHeight = 0
+
+function onComposerResizeMove(e: PointerEvent) {
+  composerHeight.value = Math.min(
+    COMPOSER_MAX,
+    Math.max(COMPOSER_MIN, resizeStartHeight + (resizeStartY - e.clientY))
+  )
+}
+
+function stopComposerResize() {
+  if (!composerResizing.value) return
+  composerResizing.value = false
+  window.removeEventListener('pointermove', onComposerResizeMove)
+  window.removeEventListener('pointerup', stopComposerResize)
+  window.removeEventListener('pointercancel', stopComposerResize)
+}
+
+function onComposerResizeStart(e: PointerEvent) {
+  e.preventDefault()
+  resizeStartY = e.clientY
+  resizeStartHeight = composerHeight.value
+  composerResizing.value = true
+  window.addEventListener('pointermove', onComposerResizeMove)
+  window.addEventListener('pointerup', stopComposerResize)
+  window.addEventListener('pointercancel', stopComposerResize)
+}
+
+const toolToggles = computed(() => [
+  { key: 'connectorsEnabled' as const, icon: 'i-lucide-plug', on: copilotPrefs.value.connectorsEnabled, label: t('copilot.controls.connectors'), hint: t('copilot.controls.connectorsHint') },
+  { key: 'widgetsEnabled' as const, icon: 'i-lucide-layout-dashboard', on: copilotPrefs.value.widgetsEnabled, label: t('copilot.controls.widgets'), hint: t('copilot.controls.widgetsHint') },
+  { key: 'webSearch' as const, icon: 'i-lucide-globe', on: copilotPrefs.value.webSearch, label: t('copilot.controls.web'), hint: t('copilot.controls.webHint') },
+  { key: 'tradingEnabled' as const, icon: 'i-lucide-trending-up', on: copilotPrefs.value.tradingEnabled, label: t('copilot.controls.trading'), hint: t('copilot.controls.tradingHint') }
+])
+
+const reasoningLevels = computed(() => [
+  { value: 'fast' as CopilotReasoningLevel, label: t('copilot.controls.reasoningFast'), hint: t('copilot.controls.reasoningFastHint'), kbds: kbdsFor('copilot-reasoning-fast') },
+  { value: 'balanced' as CopilotReasoningLevel, label: t('copilot.controls.reasoningBalanced'), hint: t('copilot.controls.reasoningBalancedHint'), kbds: kbdsFor('copilot-reasoning-balanced') },
+  { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint'), kbds: kbdsFor('copilot-reasoning-deep') }
+])
+
+/** The "12.4s · 3.2k tokens" line under each settled assistant turn — what the reply
+ *  cost in time and tokens. Keyed by message id; turns still running (and turns from
+ *  before this accounting existed) simply have no entry. */
+const turnMetaById = computed(() => {
+  const out: Record<string, string> = {}
+  for (const m of messages.value) {
+    if (m.role !== 'assistant' || m.status === 'running') continue
+    const total = m.usage ? totalTokens(m.usage) : 0
+    const parts: string[] = []
+    if (m.durationMs != null) parts.push(formatDuration(m.durationMs))
+    if (total > 0) parts.push(t('copilot.tokensUsed', { count: formatTokens(total) }))
+    if (parts.length) out[m.id] = parts.join(' · ')
+  }
+  return out
+})
+
+const CONTEXT_RING_R = 8
+const CONTEXT_RING_C = 2 * Math.PI * CONTEXT_RING_R
+
+const contextConsumed = computed(() => totalTokens(sessionUsage.value))
+const contextLimit = computed(() => copilotContextLimit(model.value))
+const contextFill = computed(() => Math.min(1, contextConsumed.value / contextLimit.value))
+const contextRingDash = computed(() => {
+  const filled = CONTEXT_RING_C * contextFill.value
+  return `${filled} ${CONTEXT_RING_C - filled}`
+})
+const contextLevelLetter = computed(() => copilotReasoningLevelLetter(copilotPrefs.value.reasoningLevel))
+const contextLevelLabel = computed(() =>
+  reasoningLevels.value.find((l) => l.value === copilotPrefs.value.reasoningLevel)?.label ?? copilotPrefs.value.reasoningLevel
+)
+const contextBadgeTip = computed(() =>
+  t('copilot.controls.contextTip', {
+    level: contextLevelLabel.value,
+    used: formatTokens(contextConsumed.value),
+    limit: formatTokens(contextLimit.value),
+    pct: Math.round(contextFill.value * 100)
+  })
+)
+
+function beforeControlsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = '0'
+  node.style.opacity = '0'
+}
+
+function controlsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = `${node.scrollHeight}px`
+  node.style.opacity = '1'
+}
+
+function afterControlsEnter(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = 'auto'
+}
+
+function beforeControlsLeave(el: Element) {
+  const node = el as HTMLElement
+  node.style.height = `${node.scrollHeight}px`
+  node.style.opacity = '1'
+}
+
+function controlsLeave(el: Element) {
+  const node = el as HTMLElement
+  requestAnimationFrame(() => {
+    node.style.height = '0'
+    node.style.opacity = '0'
+  })
+}
+
+const now = ref(Date.now())
+let clockTimer: ReturnType<typeof setInterval> | undefined
+
+onMounted(() => {
+  clockTimer = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  if (clockTimer) clearInterval(clockTimer)
+  stopComposerResize()
+})
+
+const localClock = computed(() =>
+  new Intl.DateTimeFormat(locale.value, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  }).format(now.value)
+)
+
+const localClockIso = computed(() => new Date(now.value).toISOString())
 </script>
 
 <template>
-  <UChatPalette class="h-full">
-    <div v-if="isEmpty" class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-      <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
-        <UIcon :name="COPILOT_ICON" class="size-6 text-primary" />
+  <div class="copilot-chat flex h-full flex-col" :class="{ 'copilot-crt': copilotCrt }">
+    <div ref="scrollEl" class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto px-3 py-3" @scroll="onScroll">
+      <!-- Empty state -->
+      <div v-if="isEmpty" class="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
+        <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
+          <UIcon :name="COPILOT_CHAT_ICON" class="copilot-glow size-6 text-primary" />
+        </div>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
+          <p class="text-xs text-muted">{{ $t('copilot.emptyBody') }}</p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-1.5">
+          <UButton
+            v-for="(ex, i) in examples"
+            :key="i"
+            :label="ex"
+            color="neutral"
+            variant="subtle"
+            size="xs"
+            @click="useExample(ex)"
+          />
+        </div>
       </div>
-      <div class="space-y-1">
-        <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
-        <p class="text-xs text-muted">{{ $t('copilot.emptyBody') }}</p>
-      </div>
-      <div class="flex flex-wrap justify-center gap-1.5">
-        <UButton
-          v-for="(ex, i) in examples"
-          :key="i"
-          :label="ex"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          @click="useExample(ex)"
-        />
+
+      <!-- Transcript -->
+      <div v-else class="space-y-3">
+        <p v-if="copilotCrt" class="copilot-boot font-mono text-[10px] text-dimmed">{{ $t('copilot.boot') }}</p>
+
+        <template v-for="m in messages" :key="m.id">
+          <!-- User turn -->
+          <div v-if="m.role === 'user'" class="flex justify-end">
+            <div class="max-w-[85%] space-y-1.5">
+              <div v-for="(part, i) in (m.parts ?? [])" :key="i">
+                <CopilotAttachment v-if="part.type === 'attachment'" :attachment="part.attachment" variant="card" />
+                <div v-else class="rounded-lg bg-primary/10 px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">{{ userText(part) }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Assistant turn: the timeline -->
+          <div v-else class="copilot-turn">
+            <div class="mb-1 flex items-center gap-1.5">
+              <UIcon :name="COPILOT_CHAT_ICON" class="copilot-glow size-3.5 text-primary" />
+              <span class="font-mono text-[10px] uppercase tracking-wide text-dimmed">{{ $t('copilot.title') }}</span>
+            </div>
+            <div>
+              <CopilotEventItem
+                v-for="ev in mergeCopilotEventsForDisplay(m.events ?? [])"
+                :key="ev.id"
+                :event="ev"
+                :active="ev.id === activeEventId"
+              />
+              <!-- Booting/working placeholder before the first event arrives -->
+              <div v-if="m.status === 'running' && !(m.events?.length)" class="flex items-center gap-2 pl-7 text-xs text-muted">
+                <UIcon name="i-lucide-loader-2" class="size-3.5 animate-spin text-primary" />
+                <span class="font-mono">{{ $t('copilot.working') }}<span class="copilot-caret">▋</span></span>
+              </div>
+              <!-- What this turn cost: wall-clock + tokens across every loop round -->
+              <p
+                v-if="turnMetaById[m.id]"
+                class="mt-1 inline-flex items-center gap-1 pl-7 font-mono text-[10px] tabular-nums text-dimmed"
+              >
+                <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
+                {{ turnMetaById[m.id] }}
+              </p>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
 
-    <UChatMessages
-      v-else
-      :messages="(messages as any)"
-      :status="status"
-      :assistant="assistantOptions"
-      :user="{ variant: 'soft' }"
-      should-auto-scroll
-    >
-      <template #content="{ message }">
-        <template v-for="(part, i) in (message.parts as CopilotPart[])" :key="i">
-          <p v-if="part.type === 'text'" class="whitespace-pre-wrap">{{ part.text }}</p>
-          <CopilotAttachment v-else class="my-1" :attachment="part.attachment" variant="card" />
-        </template>
-      </template>
-    </UChatMessages>
-
-    <template #prompt>
-      <div v-if="pending.length" class="flex flex-wrap gap-1.5 px-1 pb-1.5">
-        <CopilotAttachment
-          v-for="att in pending"
-          :key="att.id"
-          :attachment="att"
-          variant="chip"
-          removable
-          @remove="copilot.removeAttachment(att.id)"
+    <!-- Composer — drag the top edge to resize vertically -->
+    <div class="group/composer relative shrink-0 border-t border-default px-3 pb-3 pt-3">
+      <div
+        class="absolute inset-x-3 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        :aria-label="$t('copilot.resizeComposer')"
+        @pointerdown="onComposerResizeStart"
+      >
+        <UIcon
+          name="i-lucide-ellipsis"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/composer:opacity-100"
+          :class="composerResizing ? 'opacity-100 text-muted' : ''"
         />
       </div>
 
-      <UChatPrompt
-        v-model="input"
-        variant="subtle"
-        :autofocus="false"
-        :submit-on-enter="false"
-        :placeholder="$t('copilot.placeholder')"
-        class="px-4"
-        @submit="onSubmit"
+      <div
+        class="flex min-h-0 flex-col gap-1.5 overflow-hidden"
+        :style="{ height: `${composerHeight}px` }"
       >
-        <template #footer>
-          <div class="flex items-center gap-1">
-            <UTooltip :text="$t('copilot.attach')">
-              <UButton
-                icon="i-lucide-paperclip"
-                color="neutral"
+        <div v-if="pending.length" class="flex shrink-0 flex-wrap gap-1.5">
+          <CopilotAttachment
+            v-for="att in pending"
+            :key="att.id"
+            :attachment="att"
+            variant="chip"
+            removable
+            @remove="copilot.removeAttachment(att.id)"
+          />
+        </div>
+
+        <div class="min-h-0 flex-1 flex flex-col gap-1.5 overflow-hidden">
+          <CommonPlaceholdersAndVanishInput
+            ref="composer"
+            v-model="input"
+            :placeholders="copilotPlaceholders"
+            multiline
+            :rows="3"
+            @vanish="onSubmit"
+          />
+          <div class="flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-1">
+              <UTooltip :text="$t('copilot.attach')">
+                <UButton
+                  icon="i-lucide-paperclip"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :aria-label="$t('copilot.attach')"
+                  @click="pickFiles"
+                />
+              </UTooltip>
+              <USelect
+                v-model="model"
+                :items="models"
+                value-key="value"
                 variant="ghost"
                 size="xs"
-                square
-                :aria-label="$t('copilot.attach')"
-                @click="pickFiles"
+                icon="i-lucide-sparkles"
               />
-            </UTooltip>
-            <USelect
-              v-model="model"
-              :items="models"
-              value-key="value"
-              variant="ghost"
+            </div>
+            <UChatPromptSubmit
+              :status="status"
+              color="neutral"
               size="xs"
-              icon="i-lucide-sparkles"
-            />
+              :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
+              @click="onSubmitClick"
+              @stop="copilot.stop()"
+              @reload="copilot.regenerate()"
+            >
+              <template v-if="status === 'ready'" #leading />
+              <span v-if="status === 'ready'" class="flex items-center gap-0.5">
+                <UKbd value="ctrl" size="sm" />
+                <UKbd value="enter" size="sm" />
+              </span>
+            </UChatPromptSubmit>
           </div>
-          <UChatPromptSubmit
-            :status="status"
-            color="neutral"
-            size="xs"
-            :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
-            @stop="copilot.stop()"
-            @reload="copilot.regenerate()"
-          >
-            <template v-if="status === 'ready'" #leading />
-            <span v-if="status === 'ready'" class="flex items-center gap-0.5">
-              <UKbd value="ctrl" size="sm" />
-              <UKbd value="enter" size="sm" />
-            </span>
-          </UChatPromptSubmit>
-        </template>
-      </UChatPrompt>
+        </div>
+      </div>
 
       <input
         ref="fileInput"
@@ -170,6 +407,361 @@ function useExample(text: string) {
         accept="image/*,.json,.csv,.txt,application/json,text/csv,text/plain"
         @change="onFilesPicked"
       >
-    </template>
-  </UChatPalette>
+
+      <!-- Tool / reasoning controls -->
+      <div class="mt-2">
+        <button
+          type="button"
+          class="controls-bar w-full"
+          :aria-expanded="copilotPrefs.controlsOpen"
+          @click="toggleControlsOpen()"
+        >
+          <span class="controls-bar-start">
+            <UIcon
+              name="i-lucide-chevron-down"
+              class="controls-chevron size-3.5 shrink-0 text-dimmed"
+              :class="{ 'controls-chevron-open': copilotPrefs.controlsOpen }"
+            />
+            <span>{{ $t('copilot.controls.label') }}</span>
+          </span>
+          <time
+            class="controls-bar-clock font-mono tabular-nums"
+            :datetime="localClockIso"
+          >{{ localClock }}</time>
+          <UTooltip class="controls-bar-end" :text="contextBadgeTip">
+            <span class="context-badge" :aria-label="contextBadgeTip">
+              <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
+                <circle
+                  class="context-badge-track"
+                  cx="10"
+                  cy="10"
+                  :r="CONTEXT_RING_R"
+                  fill="none"
+                  stroke-width="2"
+                />
+                <circle
+                  class="context-badge-fill"
+                  cx="10"
+                  cy="10"
+                  :r="CONTEXT_RING_R"
+                  fill="none"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  :stroke-dasharray="contextRingDash"
+                  transform="rotate(-90 10 10)"
+                />
+              </svg>
+              <span class="context-badge-level font-mono">{{ contextLevelLetter }}</span>
+            </span>
+          </UTooltip>
+        </button>
+
+        <Transition
+          name="controls-panel"
+          @before-enter="beforeControlsEnter"
+          @enter="controlsEnter"
+          @after-enter="afterControlsEnter"
+          @before-leave="beforeControlsLeave"
+          @leave="controlsLeave"
+        >
+          <div v-if="copilotPrefs.controlsOpen" class="controls-panel flex flex-col gap-2 pt-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                v-for="b in toolToggles"
+                :key="b.key"
+                type="button"
+                class="composer-toggle"
+                :class="{ 'composer-toggle-on': b.on }"
+                :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
+                :aria-pressed="b.on"
+                :aria-label="b.label"
+                :title="`${b.label} — ${b.hint}`"
+                @click="toggle(b.key)"
+              >
+                <UIcon :name="b.icon" class="size-3.5" />
+                <span class="composer-toggle-label">{{ b.label }}</span>
+              </button>
+              <button
+                type="button"
+                class="composer-toggle"
+                :class="{ 'composer-toggle-on': copilotCrt }"
+                :aria-pressed="copilotCrt"
+                :aria-label="$t('copilot.crtMode')"
+                :title="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')"
+                @click="copilotCrt = !copilotCrt"
+              >
+                <UIcon name="i-lucide-scan-line" class="size-3.5" />
+                <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+              <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.reasoning') }}</span>
+              <UTooltip
+                v-for="level in reasoningLevels"
+                :key="level.value"
+                :text="level.hint"
+                :kbds="level.kbds"
+              >
+                <button
+                  type="button"
+                  class="composer-toggle"
+                  :class="{ 'composer-toggle-on': copilotPrefs.reasoningLevel === level.value }"
+                  :aria-pressed="copilotPrefs.reasoningLevel === level.value"
+                  :aria-label="level.label"
+                  @click="setReasoning(level.value)"
+                >
+                  {{ level.label }}
+                  <span v-if="level.kbds.length" class="composer-toggle-kbds">
+                    <UKbd v-for="(k, i) in level.kbds" :key="i" :value="k" size="sm" />
+                  </span>
+                </button>
+              </UTooltip>
+            </div>
+          </div>
+        </Transition>
+      </div>
+
+      <Teleport to="body">
+        <div v-if="composerResizing" class="fixed inset-0 z-[100] cursor-row-resize" />
+      </Teleport>
+    </div>
+  </div>
 </template>
+
+<style scoped>
+/* Blinking terminal caret (used on the streaming text tail + working line). */
+.copilot-caret {
+  display: inline-block;
+  margin-inline-start: 1px;
+  color: var(--ui-primary);
+  animation: copilot-blink 1s step-end infinite;
+}
+@keyframes copilot-blink {
+  50% { opacity: 0; }
+}
+
+/* Reasoning "…" shimmer while thinking streams. */
+:deep(.copilot-shimmer) {
+  animation: copilot-pulse 1.2s ease-in-out infinite;
+}
+@keyframes copilot-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* Node dots animate in as steps appear. */
+:deep(.copilot-dot) {
+  animation: copilot-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes copilot-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* ── CRT / vintage terminal skin (signature look) ── */
+.copilot-crt .copilot-scroll {
+  background-image:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in oklch, var(--ui-primary) 5%, transparent), transparent 60%);
+}
+/* Scanline overlay — very subtle, theme-aware, non-interactive. */
+.copilot-crt .copilot-scroll::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--ui-text) 5%, transparent) 0px,
+    color-mix(in oklch, var(--ui-text) 5%, transparent) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.35;
+  mix-blend-mode: overlay;
+}
+/* Phosphor glow on the accent icons. */
+.copilot-crt .copilot-glow {
+  filter: drop-shadow(0 0 4px color-mix(in oklch, var(--ui-primary) 55%, transparent));
+}
+.copilot-crt :deep(.copilot-answer) {
+  text-shadow: 0 0 6px color-mix(in oklch, var(--ui-primary) 12%, transparent);
+}
+.copilot-boot {
+  animation: copilot-type 0.5s steps(24) 1;
+}
+@keyframes copilot-type {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copilot-caret,
+  :deep(.copilot-shimmer),
+  :deep(.copilot-dot),
+  .copilot-boot {
+    animation: none;
+  }
+  .copilot-caret { opacity: 1; }
+
+  .controls-chevron,
+  .controls-panel-enter-active,
+  .controls-panel-leave-active {
+    transition: none;
+  }
+}
+
+/* Composer quick-toggle pills (mirrors widget PromptChat) */
+.composer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  background: transparent;
+  padding: 0.15rem 0.5rem;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.composer-toggle:hover {
+  color: var(--ui-text-muted);
+  border-color: var(--ui-border-accented);
+}
+
+.composer-toggle-on {
+  border-color: var(--ui-text-highlighted);
+  background: var(--ui-text-highlighted);
+  color: var(--ui-bg);
+}
+
+.composer-toggle-on:hover {
+  color: var(--ui-bg);
+  border-color: var(--ui-text-highlighted);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  width: 100%;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.375rem;
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0.25rem;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.controls-bar-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  min-width: 0;
+}
+
+.controls-bar-clock {
+  justify-self: center;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--ui-text-muted);
+  pointer-events: none;
+  user-select: none;
+}
+
+.controls-bar-end {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+}
+
+.context-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 9999px;
+  color: var(--ui-text-muted);
+  flex-shrink: 0;
+}
+
+.context-badge-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.context-badge-track {
+  stroke: color-mix(in oklch, var(--ui-text-dimmed) 35%, transparent);
+}
+
+.context-badge-fill {
+  stroke: var(--ui-primary);
+  transition: stroke-dasharray 240ms ease;
+}
+
+.context-badge-level {
+  position: relative;
+  z-index: 1;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ui-text-highlighted);
+}
+
+.controls-bar:hover {
+  color: var(--ui-text-muted);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 65%, transparent);
+}
+
+.controls-chevron {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.controls-chevron-open {
+  transform: rotate(180deg);
+}
+
+.controls-panel {
+  overflow: hidden;
+}
+
+.controls-panel-enter-active,
+.controls-panel-leave-active {
+  transition:
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.composer-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.composer-toggle-kbds {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin-inline-start: 0.1rem;
+  opacity: 0.6;
+}
+
+.composer-toggle-kbds :deep(kbd) {
+  min-width: 0;
+  padding-inline: 0.2rem;
+  font-size: 8px;
+  line-height: 1.15;
+}
+</style>

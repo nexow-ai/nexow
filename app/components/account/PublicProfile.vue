@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
-import type { ProfileFeedMedia, ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
+import { countryFlagEmoji, countryName, countrySelectOptions } from '~/utils/profile/country'
+import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
+import { hasProfileThemeSnapshot, type ProfileThemeSelection } from '~/utils/profile/theme'
+import { useAppearance, canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
+import type { Json } from '~/types/database.types'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
+import type { ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
   username?: string
@@ -20,29 +31,150 @@ const { t } = useI18n()
 const auth = useAuth()
 const feed = useProfileFeed()
 
+const postIds = computed(() =>
+  props.editable ? [] : feed.posts.value.map((post) => post.id)
+)
+const postInteractions = useProfilePostInteractions(postIds)
+provide(PROFILE_POST_INTERACTIONS_KEY, postInteractions)
+
 const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
 const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 
 const editingProfile = ref(false)
 const savingProfile = ref(false)
-const uploadingAvatar = ref(false)
-const uploadingBanner = ref(false)
+const pendingAvatarFile = ref<File | null>(null)
+const pendingBannerFile = ref<File | null>(null)
+const pendingAvatarPreview = ref<string | null>(null)
+const pendingBannerPreview = ref<string | null>(null)
 const postBody = ref('')
+// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
+const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
+
+const feedPlaceholders = computed(() => [
+  'Share your market insights...',
+  'What trading strategies are you using?',
+  'Discuss portfolio performance...',
+  'Ask the community for advice...'
+])
 const selectedFiles = ref<File[]>([])
 const name = ref('')
 const description = ref('')
 const username = ref('')
+const countryCode = ref<string | null>(null)
+const accentColor = ref<string | null>(null)
+const showCountryOnPosts = ref(true)
+const showAccentOnPosts = ref(true)
+const profileThemePreset = ref<string | null>(null)
+// Full theme snapshot (canonical) — preferred over the preset id everywhere.
+const profileTheme = ref<AppearancePrefs | null>(null)
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
-const profile = computed(() => feed.profile.value)
-const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
-const publicPath = computed(() => profile.value?.username ? `/${profile.value.username}` : '')
-const publicUrl = computed(() => {
-  if (!publicPath.value) return ''
-  return import.meta.client ? `${window.location.origin}${publicPath.value}` : publicPath.value
+// Bridges the two theme refs to the picker's selection object.
+const themeSelection = computed<ProfileThemeSelection>({
+  get: () => ({ preset: profileThemePreset.value, snapshot: profileTheme.value }),
+  set: (v) => {
+    profileThemePreset.value = v.preset
+    profileTheme.value = v.snapshot
+  }
 })
+
+function profileThemeFromRow(p: PublicProfile | null | undefined): AppearancePrefs | null {
+  return hasProfileThemeSnapshot(p?.profile_theme) ? (p!.profile_theme as unknown as AppearancePrefs) : null
+}
+
+interface ProfileFormSnapshot {
+  displayName: string
+  description: string
+  username: string
+  countryCode: string | null
+  accentColor: string | null
+  showCountryOnPosts: boolean
+  showAccentOnPosts: boolean
+  profileThemePreset: string | null
+  profileTheme: string | null
+  pendingAvatar: boolean
+  pendingBanner: boolean
+}
+
+function snapshotFromProfile(p: PublicProfile | null | undefined): ProfileFormSnapshot {
+  const theme = profileThemeFromRow(p)
+  return {
+    displayName: p?.display_name?.trim() ?? '',
+    description: p?.description?.trim() ?? '',
+    username: normalizeUsername(p?.username ?? ''),
+    countryCode: p?.country_code ?? null,
+    accentColor: p?.accent_color ?? null,
+    showCountryOnPosts: p?.show_country_on_posts ?? true,
+    showAccentOnPosts: p?.show_accent_on_posts ?? true,
+    profileThemePreset: p?.profile_theme_preset ?? null,
+    profileTheme: theme ? JSON.stringify(theme) : null,
+    pendingAvatar: false,
+    pendingBanner: false
+  }
+}
+
+function snapshotFromForm(): ProfileFormSnapshot {
+  return {
+    displayName: name.value.trim(),
+    description: description.value.trim(),
+    username: normalizeUsername(username.value),
+    countryCode: countryCode.value,
+    accentColor: accentColor.value,
+    showCountryOnPosts: showCountryOnPosts.value,
+    showAccentOnPosts: showAccentOnPosts.value,
+    profileThemePreset: profileThemePreset.value,
+    profileTheme: profileTheme.value ? JSON.stringify(profileTheme.value) : null,
+    pendingAvatar: !!pendingAvatarFile.value,
+    pendingBanner: !!pendingBannerFile.value
+  }
+}
+
+const editBaseline = ref<ProfileFormSnapshot | null>(null)
+
+const profileDirty = computed(() => {
+  if (!editingProfile.value || !editBaseline.value) return false
+  return JSON.stringify(snapshotFromForm()) !== JSON.stringify(editBaseline.value)
+})
+
+if (props.editable) {
+  useProfilePageTheme(
+    () => ({ profile_theme: profileTheme.value, profile_theme_preset: profileThemePreset.value }),
+    () => editingProfile.value
+  )
+}
+
+// Viewing someone's profile inside a panel: theme the profile REGION only via
+// scoped vars — a panel must never retheme the whole app (that's the public
+// page's job, via useProfilePageTheme). Own editable profile keeps the viewer's
+// theme; the full-page preview while editing runs through the global override.
+const { activeKey } = useAppearance()
+const rootThemeVars = computed(() =>
+  props.editable ? undefined : scopedThemeVarsFromSnapshot(profile.value?.profile_theme, activeKey.value, { surface: 'profile' })
+)
+
+const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
+const profileCountryEmoji = computed(() => countryFlagEmoji(profile.value?.country_code))
+const profileAccentStyle = computed(() =>
+  profileAccentRingStyle(editingProfile.value ? accentColor.value : profile.value?.accent_color)
+)
+const postCountryCode = computed(() =>
+  profile.value?.show_country_on_posts ? profile.value.country_code : null
+)
+const postAccentColor = computed(() =>
+  profile.value?.show_accent_on_posts ? profile.value.accent_color : null
+)
+
+const profile = computed(() => feed.profile.value)
+const displayAvatarUrl = computed(() => pendingAvatarPreview.value ?? profile.value?.avatar_url ?? undefined)
+const displayBannerUrl = computed(() => pendingBannerPreview.value ?? profile.value?.banner_url ?? undefined)
+const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
+const publicPath = computed(() => profile.value?.username ? publicProfilePath(profile.value.username) : '')
+const publicUrl = computed(() => profile.value?.username ? publicProfileUrl(profile.value.username) : '')
 const canPost = computed(() => props.editable && (!!postBody.value.trim() || selectedFiles.value.length > 0))
+
+const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned_at))
+const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
 
 watch(
   () => [props.username, auth.profile.value, props.editable, props.initialProfile] as const,
@@ -53,7 +185,13 @@ watch(
       return
     }
     if (props.initialProfile) {
-      feed.setInitialProfile(props.initialProfile, props.initialPosts)
+      // Same profile, live metadata update (theme/avatar/bio): patch in place so
+      // realtime post updates aren't wiped by a re-seed.
+      if (feed.profile.value?.id === props.initialProfile.id) {
+        feed.patchProfile(props.initialProfile)
+      } else {
+        feed.setInitialProfile(props.initialProfile, props.initialPosts)
+      }
       return
     }
     if (routeUsername) await feed.loadByUsername(routeUsername)
@@ -66,18 +204,57 @@ onMounted(() => {
 })
 
 watch(profile, (p) => {
+  if (editingProfile.value) return
   name.value = p?.display_name ?? ''
   description.value = p?.description ?? ''
   username.value = p?.username ?? ''
+  countryCode.value = p?.country_code ?? null
+  accentColor.value = p?.accent_color ?? null
+  showCountryOnPosts.value = p?.show_country_on_posts ?? true
+  showAccentOnPosts.value = p?.show_accent_on_posts ?? true
+  profileThemePreset.value = p?.profile_theme_preset ?? null
+  profileTheme.value = profileThemeFromRow(p)
 }, { immediate: true })
 
-function formatTime(value: string): string {
-  return new Date(value).toLocaleString()
+function clearPendingImages() {
+  if (pendingAvatarPreview.value) URL.revokeObjectURL(pendingAvatarPreview.value)
+  if (pendingBannerPreview.value) URL.revokeObjectURL(pendingBannerPreview.value)
+  pendingAvatarFile.value = null
+  pendingBannerFile.value = null
+  pendingAvatarPreview.value = null
+  pendingBannerPreview.value = null
+}
+
+function resetProfileForm() {
+  const p = profile.value
+  name.value = p?.display_name ?? ''
+  description.value = p?.description ?? ''
+  username.value = p?.username ?? ''
+  countryCode.value = p?.country_code ?? null
+  accentColor.value = p?.accent_color ?? null
+  showCountryOnPosts.value = p?.show_country_on_posts ?? true
+  showAccentOnPosts.value = p?.show_accent_on_posts ?? true
+  profileThemePreset.value = p?.profile_theme_preset ?? null
+  profileTheme.value = profileThemeFromRow(p)
+  clearPendingImages()
 }
 
 function startEditing() {
   editingProfile.value = true
+  editBaseline.value = snapshotFromForm()
 }
+
+function cancelEditing() {
+  resetProfileForm()
+  editingProfile.value = false
+  editBaseline.value = null
+}
+
+function onSaveShortcut() {
+  if (profileDirty.value && !savingProfile.value) void saveProfile()
+}
+
+onUnmounted(clearPendingImages)
 
 async function saveProfile() {
   const current = normalizeUsername(auth.profile.value?.username ?? '')
@@ -99,10 +276,32 @@ async function saveProfile() {
   }
 
   savingProfile.value = true
+  if (pendingAvatarFile.value) {
+    const avatarResult = await auth.uploadImage(pendingAvatarFile.value, 'avatars')
+    if (avatarResult.error) {
+      savingProfile.value = false
+      notify({ level: 'error', title: t('account.profile.uploadFailed'), description: avatarResult.error })
+      return
+    }
+  }
+  if (pendingBannerFile.value) {
+    const bannerResult = await auth.uploadImage(pendingBannerFile.value, 'banners')
+    if (bannerResult.error) {
+      savingProfile.value = false
+      notify({ level: 'error', title: t('account.profile.uploadFailed'), description: bannerResult.error })
+      return
+    }
+  }
   const { error } = await auth.updateProfile({
     display_name: name.value.trim() || null,
     description: description.value.trim() || null,
-    username: nextUsername || null
+    username: nextUsername || null,
+    country_code: countryCode.value ? countryCode.value.toUpperCase() : null,
+    accent_color: accentColor.value,
+    show_country_on_posts: showCountryOnPosts.value,
+    show_accent_on_posts: showAccentOnPosts.value,
+    profile_theme_preset: profileThemePreset.value,
+    profile_theme: profileTheme.value ? (canonicalLook(profileTheme.value) as unknown as Json) : null
   })
   savingProfile.value = false
   if (error) {
@@ -110,24 +309,26 @@ async function saveProfile() {
     return
   }
   if (auth.profile.value) await feed.loadProfile(auth.profile.value)
+  clearPendingImages()
+  editBaseline.value = null
   editingProfile.value = false
   notify({ level: 'success', title: t('account.profile.saved') })
 }
 
-async function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
+function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  const flag = bucket === 'avatars' ? uploadingAvatar : uploadingBanner
-  flag.value = true
-  const { error } = await auth.uploadImage(file, bucket)
-  flag.value = false
-  if (error) {
-    notify({ level: 'error', title: t('account.profile.uploadFailed'), description: error })
+  if (bucket === 'avatars') {
+    if (pendingAvatarPreview.value) URL.revokeObjectURL(pendingAvatarPreview.value)
+    pendingAvatarFile.value = file
+    pendingAvatarPreview.value = URL.createObjectURL(file)
     return
   }
-  if (auth.profile.value) await feed.loadProfile(auth.profile.value)
+  if (pendingBannerPreview.value) URL.revokeObjectURL(pendingBannerPreview.value)
+  pendingBannerFile.value = file
+  pendingBannerPreview.value = URL.createObjectURL(file)
 }
 
 function onMediaPicked(e: Event) {
@@ -152,9 +353,24 @@ async function publishPost() {
   selectedFiles.value = []
 }
 
-async function deletePost(post: ProfileFeedPost) {
-  const { error } = await feed.deletePost(post)
+// Post button routes through the composer so the body dissolves on click, like
+// Cmd/Ctrl+Enter does. A media-only post has no text to dissolve.
+function onPost() {
+  if (postBody.value.trim()) composer.value?.vanishAndSubmit()
+  else void publishPost()
+}
+
+const pendingDeletePost = ref<ProfileFeedPost | null>(null)
+
+async function confirmDeletePost() {
+  if (!pendingDeletePost.value) return
+  const { error } = await feed.deletePost(pendingDeletePost.value)
   if (error) notify({ level: 'error', title: t('account.profile.feed.deleteFailed'), description: error })
+}
+
+async function setPinned(post: ProfileFeedPost, pinned: boolean) {
+  const { error } = await feed.setPinned(post, pinned)
+  if (error) notify({ level: 'error', title: t('account.profile.feed.pinFailed'), description: error })
 }
 
 async function copyProfileLink() {
@@ -162,42 +378,42 @@ async function copyProfileLink() {
   await navigator.clipboard.writeText(publicUrl.value)
   notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
 }
-
-function mediaAlt(item: ProfileFeedMedia, index: number): string {
-  return `${displayName.value} media ${index + 1}: ${item.media_type}`
-}
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" :class="panel ? '' : 'mx-auto w-full max-w-3xl'">
+  <div class="flex flex-col gap-3" :class="panel ? '' : 'mx-auto w-full max-w-3xl'" :style="rootThemeVars">
     <div v-if="feed.loading.value" class="flex flex-col gap-3">
-      <USkeleton class="h-40 w-full rounded-xl" />
-      <USkeleton class="h-24 w-full rounded-xl" />
-      <USkeleton class="h-28 w-full rounded-xl" />
+      <USkeleton class="h-40 w-full rounded-lg" />
+      <USkeleton class="h-24 w-full rounded-lg" />
+      <USkeleton class="h-28 w-full rounded-lg" />
     </div>
 
-    <div v-else-if="!profile" class="rounded-xl border border-default bg-elevated/35 p-6 text-center">
+    <div v-else-if="!profile" class="rounded-lg border border-default bg-elevated/35 p-6 text-center">
       <UIcon name="i-lucide-user-x" class="mx-auto mb-2 size-8 text-dimmed" />
       <p class="text-sm font-medium text-highlighted">{{ $t('account.profile.notFound') }}</p>
       <p class="mt-1 text-xs text-dimmed">{{ $t('account.profile.notFoundHint') }}</p>
     </div>
 
     <template v-else>
-      <section class="overflow-hidden rounded-xl border border-default bg-elevated/30">
+      <section
+        class="overflow-hidden rounded-lg border bg-elevated/30 transition-[border-color,box-shadow] duration-300"
+        :class="profileDirty
+          ? 'border-primary/45 shadow-[0_0_0_1px_color-mix(in_oklch,var(--ui-primary)_30%,transparent),0_0_28px_color-mix(in_oklch,var(--ui-primary)_16%,transparent)]'
+          : 'border-default'"
+      >
         <div
           class="relative h-36 bg-elevated bg-cover bg-center sm:h-44"
-          :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : undefined"
+          :style="displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})` } : undefined"
         >
           <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
           <UButton
-            v-if="editable"
+            v-if="editable && editingProfile"
             icon="i-lucide-image"
             color="neutral"
             variant="solid"
             size="xs"
             square
             class="absolute right-2 top-2 opacity-90"
-            :loading="uploadingBanner"
             :aria-label="$t('account.profile.banner')"
             @click="bannerInput?.click()"
           />
@@ -207,20 +423,20 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
           <div class="-mt-10 flex items-end justify-between gap-3">
             <div class="relative">
               <UAvatar
-                :src="profile.avatar_url ?? undefined"
+                :src="displayAvatarUrl"
                 :alt="displayName"
                 size="3xl"
-                class="ring-4 ring-default"
+                class="rounded-full ring-4 ring-default"
+                :style="profileAccentStyle"
               />
               <UButton
-                v-if="editable"
+                v-if="editable && editingProfile"
                 icon="i-lucide-camera"
                 color="neutral"
                 variant="solid"
                 size="3xs"
                 square
                 class="absolute bottom-0 right-0"
-                :loading="uploadingAvatar"
                 :aria-label="$t('account.profile.change')"
                 @click="avatarInput?.click()"
               />
@@ -259,7 +475,7 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
 
           <div class="mt-3">
             <template v-if="editable && editingProfile">
-              <div class="flex flex-col gap-2">
+              <div class="flex flex-col gap-2" @keydown.ctrl.enter.prevent="onSaveShortcut">
                 <UFormField :label="$t('account.auth.username.label')" :hint="$t('account.profile.usernameHint')">
                   <AccountUsernameField
                     v-model="username"
@@ -282,23 +498,66 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
                     class="w-full"
                   />
                 </UFormField>
-                <div class="flex justify-end gap-2">
+                <UFormField :label="$t('account.profile.country')">
+                  <template #hint>
+                    <USwitch
+                      v-model="showCountryOnPosts"
+                      size="xs"
+                      :aria-label="$t('account.profile.countryOnPosts')"
+                    />
+                  </template>
+                  <USelectMenu
+                    v-model="countryCode"
+                    :items="countryItems"
+                    value-key="value"
+                    label-key="label"
+                    :filter-fields="['label', 'value']"
+                    :search-input="{ placeholder: $t('account.profile.countrySearchPlaceholder'), icon: 'i-lucide-search' }"
+                    virtualize
+                    size="sm"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField :label="$t('account.profile.color')">
+                  <template #hint>
+                    <USwitch
+                      v-model="showAccentOnPosts"
+                      size="xs"
+                      :aria-label="$t('account.profile.colorOnPosts')"
+                    />
+                  </template>
+                  <AccountProfileAccentPicker v-model="accentColor" />
+                </UFormField>
+                <UFormField :label="$t('account.profile.theme')" :hint="$t('account.profile.themePreview')">
+                  <AccountProfileThemePicker v-model="themeSelection" />
+                </UFormField>
+                <div class="flex min-h-8 items-center justify-end gap-2">
                   <UButton
                     :label="$t('account.profile.cancel')"
                     color="neutral"
                     variant="ghost"
                     size="xs"
                     :disabled="savingProfile"
-                    @click="editingProfile = false"
+                    @click="cancelEditing"
                   />
-                  <UButton
-                    :label="$t('account.profile.save')"
-                    icon="i-lucide-check"
-                    color="primary"
-                    size="xs"
-                    :loading="savingProfile"
-                    @click="saveProfile"
-                  />
+                  <Transition name="profile-save">
+                    <UButton
+                      v-if="profileDirty"
+                      icon="i-lucide-check"
+                      color="primary"
+                      size="xs"
+                      :loading="savingProfile"
+                      @click="saveProfile"
+                    >
+                      <span class="flex items-center gap-1.5">
+                        {{ $t('account.profile.save') }}
+                        <span class="inline-flex items-center gap-0.5 opacity-75">
+                          <UKbd value="ctrl" size="sm" />
+                          <UKbd value="enter" size="sm" />
+                        </span>
+                      </span>
+                    </UButton>
+                  </Transition>
                 </div>
               </div>
             </template>
@@ -306,7 +565,18 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
             <template v-else>
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <h1 class="truncate text-lg font-semibold text-highlighted">{{ displayName }}</h1>
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    <h1 class="truncate text-lg font-semibold text-highlighted">{{ displayName }}</h1>
+                    <span class="shrink-0 text-base leading-none" :title="countryName(profile.country_code) ?? $t('account.profile.countryWorld')">
+                      {{ profileCountryEmoji }}
+                    </span>
+                    <span
+                      v-if="profile.accent_color"
+                      class="size-2.5 shrink-0 rounded-full"
+                      :style="{ backgroundColor: profile.accent_color }"
+                      :title="$t('account.profile.color')"
+                    />
+                  </div>
                   <p v-if="profile.username" class="text-sm text-primary">@{{ profile.username }}</p>
                   <p v-if="profile.description" class="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">
                     {{ profile.description }}
@@ -329,14 +599,15 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
         </div>
       </section>
 
-      <section v-if="editable" class="rounded-xl border border-default bg-elevated/30 p-3">
-        <UTextarea
+      <section v-if="editable" class="rounded-lg border border-default bg-elevated/30 p-3">
+        <CommonPlaceholdersAndVanishInput
+          ref="composer"
           v-model="postBody"
+          :placeholders="feedPlaceholders"
+          multiline
           :rows="3"
-          autoresize
-          :placeholder="$t('account.profile.feed.placeholder')"
-          variant="none"
-          class="w-full"
+          :disabled="feed.posting.value"
+          @vanish="publishPost"
         />
         <div v-if="selectedFiles.length" class="mt-2 flex flex-wrap gap-1.5">
           <button
@@ -368,9 +639,31 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
             size="xs"
             :disabled="!canPost"
             :loading="feed.posting.value"
-            @click="publishPost"
+            @click="onPost"
           />
         </div>
+      </section>
+
+      <section v-if="pinnedPosts.length" class="flex flex-col gap-2">
+        <div class="flex items-center gap-1.5">
+          <UIcon name="i-lucide-pin" class="size-3.5 text-primary" />
+          <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.feed.pinnedTitle') }}</h2>
+        </div>
+        <AccountProfilePostCard
+          v-for="post in pinnedPosts"
+          :key="post.id"
+          :post="post"
+          :author-name="displayName"
+          :author-username="profile.username"
+          :author-avatar="profile.avatar_url"
+          :author-country-code="postCountryCode"
+          :author-accent-color="postAccentColor"
+          :author-profile-theme="profile.profile_theme"
+          :editable="editable"
+          :interactive="!editable"
+          @pin="setPinned(post, $event)"
+          @delete="pendingDeletePost = post"
+        />
       </section>
 
       <section class="flex flex-col gap-2">
@@ -379,68 +672,48 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
           <span class="text-[11px] text-dimmed">{{ $t('account.profile.feed.count', feed.posts.value.length) }}</span>
         </div>
 
-        <p v-if="!feed.posts.value.length" class="rounded-xl border border-dashed border-default p-5 text-center text-sm text-dimmed">
+        <p v-if="!feed.posts.value.length" class="rounded-lg border border-dashed border-default p-5 text-center text-sm text-dimmed">
           {{ editable ? $t('account.profile.feed.emptyOwner') : $t('account.profile.feed.emptyPublic') }}
         </p>
 
-        <article
-          v-for="post in feed.posts.value"
+        <AccountProfilePostCard
+          v-for="post in regularPosts"
           :key="post.id"
-          class="rounded-xl border border-default bg-elevated/25 p-3"
-        >
-          <div class="mb-2 flex items-start justify-between gap-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <UAvatar :src="profile.avatar_url ?? undefined" :alt="displayName" size="sm" />
-              <div class="min-w-0">
-                <p class="truncate text-sm font-medium text-highlighted">{{ displayName }}</p>
-                <p class="text-[11px] text-dimmed">
-                  <span v-if="profile.username">@{{ profile.username }} · </span>{{ formatTime(post.created_at) }}
-                </p>
-              </div>
-            </div>
-            <UButton
-              v-if="editable"
-              icon="i-lucide-trash-2"
-              color="error"
-              variant="ghost"
-              size="3xs"
-              square
-              :aria-label="$t('account.profile.feed.delete')"
-              @click="deletePost(post)"
-            />
-          </div>
-
-          <p v-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default">{{ post.body }}</p>
-
-          <div
-            v-if="post.media.length"
-            class="mt-3 flex snap-x gap-2 overflow-x-auto pb-1"
-            :class="post.media.length === 1 ? '' : 'scroll-px-1'"
-          >
-            <figure
-              v-for="(item, index) in post.media"
-              :key="item.id"
-              class="min-w-full snap-start overflow-hidden rounded-lg border border-default bg-default"
-              :class="post.media.length === 1 ? '' : 'sm:min-w-[82%]'"
-            >
-              <img
-                v-if="item.media_type === 'image'"
-                :src="item.url"
-                :alt="mediaAlt(item, index)"
-                class="max-h-[520px] w-full object-cover"
-                loading="lazy"
-              >
-              <video
-                v-else
-                :src="item.url"
-                class="max-h-[520px] w-full bg-black"
-                controls
-                playsinline
-              />
-            </figure>
-          </div>
-        </article>
+          :post="post"
+          :author-name="displayName"
+          :author-username="profile.username"
+          :author-avatar="profile.avatar_url"
+          :author-country-code="postCountryCode"
+          :author-accent-color="postAccentColor"
+          :author-profile-theme="profile.profile_theme"
+          :editable="editable"
+          :interactive="!editable"
+          @pin="setPinned(post, $event)"
+          @delete="pendingDeletePost = post"
+        />
       </section>
     </template>
+
+    <UiConfirmModal
+      :open="!!pendingDeletePost"
+      :title="$t('account.profile.feed.deleteConfirmTitle')"
+      :description="$t('account.profile.feed.deleteConfirmDesc')"
+      :confirm-label="$t('account.profile.feed.delete')"
+      @update:open="(v) => { if (!v) pendingDeletePost = null }"
+      @confirm="confirmDeletePost"
+    />
   </div>
 </template>
+
+<style scoped>
+.profile-save-enter-active,
+.profile-save-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.profile-save-enter-from,
+.profile-save-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+</style>

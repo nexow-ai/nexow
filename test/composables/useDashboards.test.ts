@@ -15,6 +15,7 @@ vi.mock('~/widgets/db', () => ({
 }))
 
 import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, type PersistedState } from '~/composables/widgets/useDashboards'
+import { createWidgetRecord } from '~/widgets/db'
 
 // useState is module-global within this file, so tests assert deltas / target a
 // freshly-added screen rather than relying on a pristine global store.
@@ -62,6 +63,29 @@ describe('useDashboards', () => {
     expect(w.title).toBe('Widget 1')
   })
 
+  it('addImageWidget creates a widget record backed by the image URL', async () => {
+    vi.mocked(createWidgetRecord).mockClear()
+    const { addDashboard, addImageWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+
+    const ok = await addImageWidget({
+      title: 'Mood board.png',
+      url: 'https://example.supabase.co/storage/v1/object/public/profile-posts/u/dashboard-media/mood.png',
+      at: { x: 500, y: 400 }
+    }, d.id)
+
+    expect(ok).toBe(true)
+    expect(d.widgets).toHaveLength(1)
+    expect(d.widgets[0]!.title).toBe('Mood board')
+    expect(createWidgetRecord).toHaveBeenCalledTimes(1)
+    const [, versions, activeVersionId] = vi.mocked(createWidgetRecord).mock.calls[0]!
+    expect(versions).toHaveLength(1)
+    expect(activeVersionId).toBe(versions[0]!.id)
+    expect(versions[0]!.code).toContain('https://example.supabase.co/storage/v1/object/public/profile-posts/u/dashboard-media/mood.png')
+    expect(versions[0]!.code).not.toContain('data:image/')
+  })
+
   it('updateWidget merges a patch onto the targeted widget', () => {
     const { addDashboard, addWidget, setCanvasSize, updateWidget } = useDashboards()
     setCanvasSize(1000, 800)
@@ -100,6 +124,23 @@ describe('useDashboards', () => {
 
     toggleLock(d.id)
     expect(d.locked).toBe(false)
+  })
+
+  it('toggleAllowXScroll and toggleAllowYScroll flip per-screen scroll flags', () => {
+    const { addDashboard, toggleAllowXScroll, toggleAllowYScroll } = useDashboards()
+    const d = addDashboard()
+    expect(d.allowXScroll).toBeUndefined()
+    expect(d.allowYScroll).toBeUndefined()
+
+    toggleAllowXScroll(d.id)
+    expect(d.allowXScroll).toBe(true)
+    toggleAllowXScroll(d.id)
+    expect(d.allowXScroll).toBe(false)
+
+    toggleAllowYScroll(d.id)
+    expect(d.allowYScroll).toBe(true)
+    toggleAllowYScroll(d.id)
+    expect(d.allowYScroll).toBe(false)
   })
 
   it('clearWidgets empties an unlocked screen', () => {

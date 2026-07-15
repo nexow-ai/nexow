@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
+import type { Database } from '~/types/database.types'
 import { activeLinkCode } from '~/widgets/db/linkDb'
-import { DEFAULT_PX, computeFlowLayout, type FlowItem } from '~/utils/dashboard/layout'
+import { DEFAULT_PX, computeFlowLayout, contentExtents, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
+import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { notify } from '~/utils/notify'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -18,7 +21,7 @@ const workspaceActive = useWidgetsActive()
 const screenVisible = computed(() => workspaceActive.value && props.active)
 provideWidgetVisible(screenVisible)
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const {
   updateWidget,
@@ -29,15 +32,21 @@ const {
   endResize,
   setCanvasSize,
   toggleLock,
+  toggleAllowXScroll,
+  toggleAllowYScroll,
   toggleWidgetLock,
   toggleWidgetHeader,
   clearWidgets,
+  addImageWidget,
   deployFromLibrary,
   deployFromWidget,
   beginGesture,
   endGesture
 } = useDashboards()
 
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+const supabase = useSupabaseClient<Database>()
 const { library } = useWidgetLibrary()
 const { readDrop, libraryDragging, endLibraryDrag } = useWidgetDnD()
 const { links } = useLinks()
@@ -45,6 +54,11 @@ const linkPick = useLinkPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
 const { kbdsFor } = useShortcutConfig()
+const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
+const { autoHide, toggleAutoHide } = useHeaderChrome()
+const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { trayVisible, toggleTray } = useToolbar()
+const { show: showReportBugModal } = useReportBugModal()
 
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
 // INSIDE their GroupBox (so they're excluded from the flat loop below).
@@ -95,11 +109,20 @@ const picking = computed(() => linkPicking.value || selection.selecting.value)
 const linkDragging = computed(() => linkPick.dragging.value)
 
 // The canvas point as fractions (0..1), or null when unmeasured / off-canvas.
-function pointFrac(clientX: number, clientY: number): { fx: number; fy: number } | null {
+function canvasPoint(clientX: number, clientY: number): { x: number; y: number } | null {
   const el = canvasEl.value
-  if (!el || !size.value.w || !size.value.h) return null
+  if (!el) return null
   const rect = el.getBoundingClientRect()
-  return { fx: (clientX - rect.left) / size.value.w, fy: (clientY - rect.top) / size.value.h }
+  return {
+    x: clientX - rect.left + el.scrollLeft,
+    y: clientY - rect.top + el.scrollTop
+  }
+}
+
+function pointFrac(clientX: number, clientY: number): { fx: number; fy: number } | null {
+  const pt = canvasPoint(clientX, clientY)
+  if (!pt || !size.value.w || !size.value.h) return null
+  return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
 }
 
 // Free widget under the pointer (members live inside groups, not on the canvas,
@@ -223,9 +246,38 @@ const flow = computed(() => {
 })
 const reflowRects = computed(() => flow.value.rects)
 
+const allowXScroll = computed(() => !!props.dashboard.allowXScroll)
+const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
+
+const contentSize = computed(() =>
+  contentExtents(topLevelItems.value, size.value, {
+    allowX: allowXScroll.value,
+    allowY: allowYScroll.value
+  })
+)
+
+const canvasOverflowClass = computed(() => {
+  if (reflow.value) return 'overflow-y-auto overflow-x-hidden'
+  if (allowXScroll.value && allowYScroll.value) return 'overflow-auto'
+  if (allowXScroll.value) return 'overflow-x-auto overflow-y-hidden'
+  if (allowYScroll.value) return 'overflow-y-auto overflow-x-hidden'
+  return 'overflow-hidden'
+})
+
+const scrollContentStyle = computed(() => {
+  if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
+  const cs = contentSize.value
+  return {
+    width: allowXScroll.value ? `${cs.w}px` : undefined,
+    height: allowYScroll.value ? `${cs.h}px` : undefined,
+    minWidth: '100%',
+    minHeight: '100%'
+  }
+})
+
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
 // instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
-provideCanvasContext({ size, topLevelItems, reflow, reflowRects })
+provideCanvasContext({ size, contentSize, allowXScroll, allowYScroll, topLevelItems, reflow, reflowRects })
 
 function measure() {
   const el = canvasEl.value
@@ -243,21 +295,31 @@ onMounted(() => {
     observer.observe(canvasEl.value)
   }
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('dragenter', onGlobalDragEnter)
+  window.addEventListener('dragover', onGlobalDragOver)
+  window.addEventListener('dragleave', onGlobalDragLeave)
+  window.addEventListener('drop', onGlobalDrop)
 })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('dragenter', onGlobalDragEnter)
+  window.removeEventListener('dragover', onGlobalDragOver)
+  window.removeEventListener('dragleave', onGlobalDragLeave)
+  window.removeEventListener('drop', onGlobalDrop)
   clearDropPreview()
 })
 
 const locked = computed(() => !!props.dashboard.locked)
+const fileDragging = ref(false)
+const imageDropUploading = ref(false)
 
 // Drop shield: while a library row is being dragged onto the active screen, a
 // full-canvas overlay captures drag events above widget iframes. HTML5 DnD over
 // sandboxed iframes forces expensive cross-process compositing and feels laggy.
-const showDropShield = computed(() => libraryDragging.value && props.active)
+const showDropShield = computed(() => props.active && (libraryDragging.value || fileDragging.value))
 
 // Drop-preview ghost — positioned via direct DOM writes (rAF-coalesced) so
 // dragover doesn't tick Vue's reactivity every pointer event.
@@ -271,9 +333,10 @@ function paintDropPreview() {
   const host = canvasEl.value
   const at = pendingDrop
   if (!el || !host || !at) return
-  const rect = host.getBoundingClientRect()
-  const x = Math.max(0, Math.min(at.x - rect.left - DEFAULT_PX.w / 2, rect.width - DEFAULT_PX.w))
-  const y = Math.max(0, Math.min(at.y - rect.top - DEFAULT_PX.h / 2, rect.height - DEFAULT_PX.h))
+  const pt = canvasPoint(at.x, at.y)
+  if (!pt) return
+  const x = Math.max(0, Math.min(pt.x - DEFAULT_PX.w / 2, contentSize.value.w - DEFAULT_PX.w))
+  const y = Math.max(0, Math.min(pt.y - DEFAULT_PX.h / 2, contentSize.value.h - DEFAULT_PX.h))
   el.style.transform = `translate(${x}px, ${y}px)`
 }
 
@@ -290,24 +353,162 @@ function clearDropPreview() {
   }
 }
 
+const IMAGE_MIME_EXT: Record<string, string> = {
+  'image/avif': 'avif',
+  'image/bmp': 'bmp',
+  'image/gif': 'gif',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/svg+xml': 'svg',
+  'image/webp': 'webp'
+}
+const IMAGE_EXTS = new Set([...Object.values(IMAGE_MIME_EXT), 'jpeg'])
+
+function randomPathId(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function fileExtension(file: File): string {
+  const fromType = IMAGE_MIME_EXT[file.type]
+  if (fromType) return fromType
+  const fromName = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (fromName && fromName.length <= 12) return fromName
+  return 'png'
+}
+
+function isImageFile(file: File): boolean {
+  if (file.type.startsWith('image/')) return true
+  return IMAGE_EXTS.has(fileExtension(file))
+}
+
+function hasFileDrag(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes('Files')
+}
+
+function droppedFiles(e: DragEvent): File[] {
+  return Array.from(e.dataTransfer?.files ?? [])
+}
+
+function isPointInsideCanvas(e: DragEvent): boolean {
+  const el = canvasEl.value
+  if (!el) return false
+  const rect = el.getBoundingClientRect()
+  return e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom
+}
+
+function onDragEnter(e: DragEvent) {
+  if (hasFileDrag(e)) fileDragging.value = true
+}
+
+function onDragLeave(e: DragEvent) {
+  clearDropPreview()
+  if (!isPointInsideCanvas(e)) fileDragging.value = false
+}
+
+function onGlobalDragEnter(e: DragEvent) {
+  if (props.active && hasFileDrag(e)) fileDragging.value = true
+}
+
+function onGlobalDragOver(e: DragEvent) {
+  if (props.active && hasFileDrag(e)) fileDragging.value = true
+}
+
+function onGlobalDragLeave(e: DragEvent) {
+  const outsideWindow =
+    e.clientX <= 0 ||
+    e.clientY <= 0 ||
+    e.clientX >= window.innerWidth ||
+    e.clientY >= window.innerHeight
+  if (outsideWindow) fileDragging.value = false
+}
+
+function onGlobalDrop() {
+  fileDragging.value = false
+}
+
+async function uploadDashboardImage(file: File, userId: string, index: number): Promise<string> {
+  const ext = fileExtension(file)
+  const path = `${userId}/dashboard-media/${Date.now()}-${index}-${randomPathId()}.${ext}`
+  const { error } = await supabase.storage
+    .from('profile-posts')
+    .upload(path, file, { cacheControl: '3600', contentType: file.type || undefined })
+  if (error) throw error
+  const { data } = supabase.storage.from('profile-posts').getPublicUrl(path)
+  if (!data.publicUrl) throw new Error('Missing public URL for uploaded dashboard image')
+  return data.publicUrl
+}
+
+async function handleImageDrop(files: File[], at: { x: number; y: number }) {
+  const images = files.filter(isImageFile)
+  if (!images.length) {
+    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
+    return
+  }
+
+  const userId = auth.userId.value
+  if (!userId) {
+    openAuth('email')
+    notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    return
+  }
+
+  if (imageDropUploading.value) return
+  imageDropUploading.value = true
+  let failed = 0
+  try {
+    for (const [index, file] of images.entries()) {
+      try {
+        const url = await uploadDashboardImage(file, userId, index)
+        const offset = index * 28
+        const ok = await addImageWidget({
+          url,
+          title: imageWidgetTitle(file.name),
+          at: { x: at.x + offset, y: at.y + offset }
+        }, props.dashboard.id)
+        if (!ok) failed++
+      } catch {
+        failed++
+      }
+    }
+  } finally {
+    imageDropUploading.value = false
+  }
+  if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+}
+
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
 // preventDefault, mark the canvas as a valid drop target).
 function onDragOver(e: DragEvent) {
   if (e.dataTransfer) e.dataTransfer.dropEffect = locked.value ? 'none' : 'copy'
+  if (hasFileDrag(e)) {
+    fileDragging.value = true
+    return
+  }
   if (!locked.value && libraryDragging.value && props.active) scheduleDropPreview(e.clientX, e.clientY)
 }
 
-// Drop a widget dragged from the library panel — a saved entry (`library:<id>`)
-// or an open widget (`open:<id>`) — deploying a copy centred on the drop point.
+// Drop a dashboard file (image -> Supabase-backed image widget) or a widget dragged
+// from the library panel/open widget list, deploying a copy centred on the drop point.
 function onDrop(e: DragEvent) {
   endLibraryDrag()
   clearDropPreview()
+  fileDragging.value = false
   if (locked.value) return
-  const payload = readDrop(e)
   const el = canvasEl.value
-  if (!payload || !el) return
-  const rect = el.getBoundingClientRect()
-  const at = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  if (!el) return
+  const pt = canvasPoint(e.clientX, e.clientY)
+  if (!pt) return
+  const at = { x: pt.x, y: pt.y }
+
+  const files = droppedFiles(e)
+  if (files.length || hasFileDrag(e)) {
+    void handleImageDrop(files, at)
+    return
+  }
+
+  const payload = readDrop(e)
+  if (!payload) return
   if (payload.kind === 'library') {
     const entry = library.value.find((x) => x.id === payload.id)
     if (entry) void deployFromLibrary(entry, at)
@@ -334,6 +535,63 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     }
   ],
   [
+    {
+      label: t('widget.allowXScroll'),
+      icon: 'i-lucide-unfold-horizontal',
+      type: 'checkbox' as const,
+      checked: allowXScroll.value,
+      disabled: reflow.value,
+      onSelect: () => toggleAllowXScroll(props.dashboard.id)
+    },
+    {
+      label: t('widget.allowYScroll'),
+      icon: 'i-lucide-unfold-vertical',
+      type: 'checkbox' as const,
+      checked: allowYScroll.value,
+      disabled: reflow.value,
+      onSelect: () => toggleAllowYScroll(props.dashboard.id)
+    }
+  ],
+  [
+    {
+      label: t('header.fullscreen'),
+      icon: 'i-lucide-maximize',
+      type: 'checkbox' as const,
+      checked: fullscreen.value,
+      kbds: [...FULLSCREEN_KBDS],
+      onSelect: () => { void toggleFullscreen() }
+    },
+    {
+      label: t('header.autohideHeader'),
+      icon: 'i-lucide-panel-top-dashed',
+      type: 'checkbox' as const,
+      checked: autoHide.value,
+      kbds: kbdsFor('toggle-header-autohide'),
+      onSelect: () => toggleAutoHide()
+    },
+    {
+      label: t('header.autohideWorkspace'),
+      icon: 'i-lucide-panel-left-dashed',
+      type: 'checkbox' as const,
+      checked: railAutoHide.value,
+      kbds: kbdsFor('toggle-workspace-autohide'),
+      onSelect: () => toggleRailAutoHide()
+    },
+    {
+      label: t('header.showToolbar'),
+      icon: 'i-lucide-sliders-horizontal',
+      type: 'checkbox' as const,
+      checked: trayVisible.value,
+      kbds: kbdsFor('toggle-toolbar'),
+      onSelect: () => toggleTray()
+    }
+  ],
+  [
+    {
+      label: t('common.reportBug'),
+      icon: 'i-lucide-bug',
+      onSelect: () => showReportBugModal()
+    },
     {
       label: t('widget.cleanDashboard'),
       icon: 'i-lucide-trash-2',
@@ -369,14 +627,21 @@ function confirmClear() {
 <template>
   <div
     ref="canvasEl"
+    data-nexow-dashboard-canvas
+    :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
-    :class="reflow ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'"
-    @pointerdown.self="onCanvasPointerDown"
-    @contextmenu.self.prevent="onCanvasContextMenu"
-    @dragenter.prevent
+    :class="canvasOverflowClass"
+    @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
+    @dragleave="onDragLeave"
     @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
+    <div
+      class="relative"
+      :style="scrollContentStyle"
+      @pointerdown.self="onCanvasPointerDown"
+      @contextmenu.self.prevent="onCanvasContextMenu"
+    >
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content. -->
       <div
@@ -453,15 +718,15 @@ function confirmClear() {
         @pointerup="onPickUp"
       />
 
-      <!-- Drop shield + preview while dragging a library widget onto this screen.
-           Sits above widget iframes so dragover/drop stay smooth. -->
+      <!-- Drop shield + preview while dragging a library widget or image file onto
+           this screen. Sits above widget iframes so dragover/drop stay smooth. -->
       <div
         v-if="showDropShield"
         class="absolute inset-0 z-40"
         :class="locked ? 'cursor-not-allowed' : 'cursor-copy'"
         @dragenter.prevent
         @dragover.prevent="onDragOver"
-        @dragleave="clearDropPreview"
+        @dragleave="onDragLeave"
         @drop.prevent.stop="onDrop"
       >
         <div
@@ -472,12 +737,14 @@ function confirmClear() {
         />
       </div>
     </div>
+  </div>
 
   <UiContextMenu
     :open="canvasMenuOpen"
     :x="canvasMenuX"
     :y="canvasMenuY"
     :items="menuItems"
+    :show-report-bug="false"
     @close="closeCanvasMenu"
   />
 

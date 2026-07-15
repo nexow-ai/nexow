@@ -1,11 +1,19 @@
 import { describe, it, expect } from 'vitest'
+import { mockComponent } from '@nuxt/test-utils/runtime'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import BotBuilderStage from '~/components/bots/BotBuilderStage.vue'
 import { emptyBuilder } from '~/bots/builder'
 
-// The stage composes BotHub + BotNodeDrawer (each covered by its own test) around
-// the action row. These assertions target the stage's OWN surface: the
-// select-a-node hint and the save/reset controls it emits back to the panel.
+mockComponent('UButton', {
+  props: ['label', 'loading'],
+  emits: ['click'],
+  template: '<button type="button" :disabled="loading" @click="$emit(\'click\')">{{ label }}</button>'
+})
+
+const stubs = {
+  BotNodeDrawer: { template: '<div data-testid="node-drawer" />' }
+}
+
 const base = {
   builder: emptyBuilder(),
   selected: null,
@@ -16,18 +24,22 @@ const base = {
 }
 
 describe('BotBuilderStage', () => {
-  it('shows the select-a-node hint when nothing is selected', async () => {
-    const wrapper = await mountSuspended(BotBuilderStage, { props: base })
-    expect(wrapper.text()).toContain('Tap a node to configure it')
+  it('renders the sequence diagram and node picker', async () => {
+    const wrapper = await mountSuspended(BotBuilderStage, { props: base, global: { stubs } })
+    expect(wrapper.text()).toContain('User')
+    expect(wrapper.text()).toContain('Source')
+    expect(wrapper.text()).toContain('Tap a node below to configure each step')
+    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(5)
   })
 
-  it('hides the hint once a node is selected', async () => {
-    const wrapper = await mountSuspended(BotBuilderStage, { props: { ...base, selected: 'processor' } })
-    expect(wrapper.text()).not.toContain('Tap a node to configure it')
+  it('emits select when a node chip is clicked', async () => {
+    const wrapper = await mountSuspended(BotBuilderStage, { props: base, global: { stubs } })
+    await wrapper.get('button[aria-label="Source"]').trigger('click')
+    expect(wrapper.emitted('select')?.[0]).toEqual(['source'])
   })
 
   it('emits save and newBot from the action row', async () => {
-    const wrapper = await mountSuspended(BotBuilderStage, { props: base })
+    const wrapper = await mountSuspended(BotBuilderStage, { props: base, global: { stubs } })
     const save = wrapper.findAll('button').find((b) => b.text().includes('Create bot'))
     await save!.trigger('click')
     expect(wrapper.emitted('save')).toBeTruthy()
@@ -37,7 +49,16 @@ describe('BotBuilderStage', () => {
   })
 
   it('surfaces a save error when one is passed', async () => {
-    const wrapper = await mountSuspended(BotBuilderStage, { props: { ...base, saveError: 'Something broke' } })
+    const wrapper = await mountSuspended(BotBuilderStage, { props: { ...base, saveError: 'Something broke' }, global: { stubs } })
     expect(wrapper.text()).toContain('Something broke')
+  })
+
+  it('highlights visited nodes in the picker', async () => {
+    const wrapper = await mountSuspended(BotBuilderStage, {
+      props: { ...base, visitedNodes: ['source', 'trigger'] },
+      global: { stubs }
+    })
+    const source = wrapper.get('button[aria-label="Source"]')
+    expect(source.classes()).toContain('ring-success/30')
   })
 })

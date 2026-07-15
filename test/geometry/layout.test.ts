@@ -4,14 +4,18 @@ import {
   cascadeResize,
   cascadeResizeEdge,
   computeFlowLayout,
+  contentExtents,
   dropGeometry,
   findFreeSlot,
   nextSlotGeometry,
   fillGaps,
   overlapEps,
   rectsOverlap,
+  resizeScreenBounds,
   tileMembers,
   toPxRects,
+  newWidgetPx,
+  heroGeometry,
   DEFAULT_PX,
   MIN_PX,
   type FlowItem,
@@ -40,6 +44,36 @@ describe('tileMembers', () => {
 
   it('a single member fills the whole content area', () => {
     expect(tileMembers(1)).toEqual([{ fx: 0, fy: 0, fw: 1, fh: 1 }])
+  })
+})
+
+describe('contentExtents', () => {
+  const viewport = { w: 1000, h: 800 }
+
+  it('returns the viewport when scroll is disabled', () => {
+    expect(contentExtents([{ fx: 0.5, fy: 0, fw: 0.8, fh: 0.5 }], viewport, {})).toEqual(viewport)
+  })
+
+  it('grows width when X scroll is enabled and a widget extends past the viewport', () => {
+    expect(
+      contentExtents([{ fx: 0.5, fy: 0, fw: 0.8, fh: 0.5 }], viewport, { allowX: true })
+    ).toEqual({ w: 1300, h: 800 })
+  })
+
+  it('grows height when Y scroll is enabled and a widget extends past the viewport', () => {
+    const out = contentExtents([{ fx: 0, fy: 0.6, fw: 0.5, fh: 0.7 }], viewport, { allowY: true })
+    expect(out.w).toBe(1000)
+    expect(out.h).toBeCloseTo(1040)
+  })
+})
+
+describe('resizeScreenBounds', () => {
+  it('expands only the enabled scroll axes for cascade resize', () => {
+    const viewport = { w: 1000, h: 800 }
+    expect(resizeScreenBounds(viewport, {})).toEqual(viewport)
+    expect(resizeScreenBounds(viewport, { allowX: true }).w).toBeGreaterThan(1000)
+    expect(resizeScreenBounds(viewport, { allowY: true }).h).toBeGreaterThan(800)
+    expect(resizeScreenBounds(viewport, { allowX: true }).h).toBe(800)
   })
 })
 
@@ -149,11 +183,25 @@ describe('dropGeometry', () => {
 describe('nextSlotGeometry', () => {
   const bounds = { w: 1000, h: 800 }
 
-  it('places a default-sized widget in the first free slot', () => {
+  it('places a hero-sized centered widget on an empty board', () => {
     const g = nextSlotGeometry([], bounds)
-    expect(g.fx * bounds.w).toBeCloseTo(24)
-    expect(g.fw * bounds.w).toBeCloseTo(DEFAULT_PX.w)
-    expect(g.fh * bounds.h).toBeCloseTo(DEFAULT_PX.h)
+    const size = newWidgetPx(bounds)
+    expect(g.fw * bounds.w).toBeCloseTo(size.w)
+    expect(g.fh * bounds.h).toBeCloseTo(size.h)
+    expect(g.fx * bounds.w + (g.fw * bounds.w) / 2).toBeCloseTo(bounds.w / 2)
+    expect(g.fy * bounds.h + (g.fh * bounds.h) / 2).toBeCloseTo(bounds.h / 2)
+  })
+
+  it('places a second widget as large as possible when there is partial room', () => {
+    // Left portion occupied — mirrors a manually enlarged first widget with space on the right.
+    const first = { fx: 0, fy: 0, fw: 0.42, fh: 0.7 }
+    const g = nextSlotGeometry([first], bounds)
+    const ideal = newWidgetPx(bounds)
+    // Full hero width cannot fit beside a 42% neighbour on a 1000px canvas; expect a scaled slot.
+    expect(g.fw * bounds.w).toBeGreaterThan(DEFAULT_PX.w)
+    expect(g.fh * bounds.h).toBeGreaterThan(DEFAULT_PX.h)
+    expect(g.fw * bounds.w).toBeLessThanOrEqual(ideal.w)
+    expect(g.fh * bounds.h).toBeLessThanOrEqual(ideal.h)
   })
 
   it('splits the largest widget in half horizontally when the board is full', () => {

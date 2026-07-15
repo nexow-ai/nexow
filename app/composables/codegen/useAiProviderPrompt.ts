@@ -4,11 +4,12 @@
 // session in this browser, we default to platform keys unless the user already has a
 // local Anthropic key — then a required choice modal asks which provider to use.
 //
-// Waits until blocking auth/sync modals (claim-username, reconcile) close before
-// opening the choice modal.
+// Waits until the blocking auth modal (claim-username) closes before opening the
+// choice modal.
 
 import { ref, watch } from 'vue'
 import { useApiKey, type AiMode } from '~/composables/codegen/useApiKey'
+import { isCloudMode } from '~/sync/mode'
 
 const RESOLVED_KEY = 'nexow-ai-provider-resolved'
 const MODE_KEY = 'nexow-ai-mode'
@@ -31,6 +32,29 @@ function markResolved() {
   _open.value = false
 }
 
+/** Signed-in users without a local Anthropic key should run on platform credits,
+ *  even if anonymous browsing left `nexow-ai-mode=private` in localStorage. */
+export async function ensurePlatformAiWhenSignedIn(): Promise<boolean> {
+  if (!import.meta.client) return false
+
+  const auth = useAuth()
+  if (!auth.isAuthenticated.value) return false
+
+  const { hasKey, mode, setMode, whenHydrated, reloadFromStorage } = useApiKey()
+  // The module may have initialized before the account's storage mode resolved
+  // (plugins run before profiles.storage_mode is read), i.e. against an empty
+  // IndexedDB. In cloud mode the key lives in the account vault — re-read once
+  // before deciding the default so an existing BYOK key is honoured.
+  if (isCloudMode() && !hasKey.value) reloadFromStorage()
+  await whenHydrated()
+
+  if (mode.value === 'private' && !hasKey.value) {
+    setMode('platform')
+    return true
+  }
+  return mode.value === 'platform'
+}
+
 async function tryOpen() {
   if (!import.meta.client || !_pending.value || _open.value || _trying) return
 
@@ -38,23 +62,27 @@ async function tryOpen() {
   if (!auth.isAuthenticated.value) return
 
   const authModal = useAuthModal()
-  const sync = useSync()
-  if (authModal.open.value || sync.reconcile.value) return
-
-  if (!shouldResolve()) {
-    _pending.value = false
-    return
-  }
+  if (authModal.open.value) return
 
   _trying = true
   try {
-    const { hasKey, setMode, whenHydrated } = useApiKey()
+    const { hasKey, whenHydrated } = useApiKey()
     await whenHydrated()
+
+    if (await ensurePlatformAiWhenSignedIn()) {
+      markResolved()
+      _pending.value = false
+      return
+    }
+
+    if (!shouldResolve()) {
+      _pending.value = false
+      return
+    }
 
     if (hasKey.value) {
       _open.value = true
     } else {
-      setMode('platform')
       markResolved()
     }
   } finally {
@@ -64,7 +92,6 @@ async function tryOpen() {
 
 export function useAiProviderPrompt() {
   function queueOnSignIn() {
-    if (!shouldResolve()) return
     _pending.value = true
     void tryOpen()
   }
@@ -77,17 +104,16 @@ export function useAiProviderPrompt() {
   return { open: _open, choose, queueOnSignIn, markResolved }
 }
 
-/** Watch auth/sync gates and retry opening when they clear. */
+/** Watch the auth gates and retry opening when they clear. */
 export function initAiProviderPrompt() {
   if (!import.meta.client || _initDone) return
   _initDone = true
 
   const auth = useAuth()
   const authModal = useAuthModal()
-  const sync = useSync()
 
   watch(
-    () => [auth.isAuthenticated.value, authModal.open.value, sync.reconcile.value, _pending.value] as const,
+    () => [auth.isAuthenticated.value, authModal.open.value, _pending.value] as const,
     () => { void tryOpen() }
   )
 }

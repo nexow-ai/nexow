@@ -9,6 +9,8 @@
 // back.
 
 const STORAGE_KEY = 'nexow-header-autohide'
+const RECOVERY_KEY = 'nexow-reset-header-autohide'
+const STUCK_RECOVERY_KEY = 'nexow-header-chrome-recovery-v1'
 let _initialized = false
 
 export function useHeaderChrome() {
@@ -20,6 +22,18 @@ export function useHeaderChrome() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved != null) autoHide.value = saved === 'true'
+      // Recover users stuck in autohide after the mistaken Ctrl+H fullscreen binding.
+      if (localStorage.getItem(RECOVERY_KEY) === '1') {
+        autoHide.value = false
+        localStorage.removeItem(RECOVERY_KEY)
+      }
+      // One-time: undo autohide left on by the old fullscreen control.
+      else if (!localStorage.getItem(STUCK_RECOVERY_KEY) && autoHide.value) {
+        autoHide.value = false
+      }
+      if (!localStorage.getItem(STUCK_RECOVERY_KEY)) {
+        localStorage.setItem(STUCK_RECOVERY_KEY, '1')
+      }
     }
     catch {}
 
@@ -33,5 +47,9 @@ export function useHeaderChrome() {
     autoHide.value = !autoHide.value
   }
 
-  return { autoHide, toggleAutoHide }
+  function setAutoHide(value: boolean) {
+    autoHide.value = value
+  }
+
+  return { autoHide, toggleAutoHide, setAutoHide }
 }

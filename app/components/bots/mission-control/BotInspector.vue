@@ -1,0 +1,280 @@
+<script setup lang="ts">
+// The right rail of Mission Control: everything about the selected bot. Reads its
+// config (source · heartbeat · outputs), exposes the fleet controls (run now / pause
+// / edit / delete), and shows its live run history — a clickable sparkline that
+// drives the logs viewer below. Editing reuses the EXISTING builder (BotBuilderStage
+// + the pure app/bots/builder helpers) inside a nested modal, so there's no second
+// bot editor to keep in sync. When nothing is selected it shows a gentle hint.
+import type { BotRow, RunResult } from '~/composables/bots/useBots'
+import type { RunRow } from '~/composables/bots/useBotRuns'
+import type { Json } from '~/types/database.types'
+import type { BotSpec, Delivery, ProcessorKind } from '~/bots/contract'
+import { validateSpec, normalizeDeliveries, scheduleToMs } from '~/bots/contract'
+import {
+  emptyBuilder,
+  rowToBuilder,
+  builderToSpec,
+  withProcessor,
+  toggleDelivery,
+  sourceSummary,
+  isAccountProcessor,
+  type BotBuilder,
+  type BotNodeId
+} from '~/bots/builder'
+import BotRunSparkline from './BotRunSparkline.vue'
+import BotLogsViewer from './BotLogsViewer.vue'
+import BotBuilderStage from '../BotBuilderStage.vue'
+
+const props = defineProps<{
+  bot: BotRow | null
+  selectedRunId: string | null
+}>()
+const emit = defineEmits<{
+  'update:selectedRunId': [id: string | null]
+  deleted: [id: string]
+}>()
+
+const { t } = useI18n()
+const store = useBots()
+const runsStore = useBotRuns()
+const cloud = useBotConnections()
+
+const spec = computed(() => (props.bot?.spec as unknown as BotSpec | null) ?? null)
+const deliveries = computed<Delivery[]>(() => (props.bot ? normalizeDeliveries(props.bot.delivery) : []))
+const DELIVERY_ICON: Record<Delivery, string> = { notify: 'i-lucide-bell', bus: 'i-lucide-layout-dashboard' }
+const DELIVERY_LABEL: Record<Delivery, string> = { notify: 'bots.mc.outputs.inbox', bus: 'bots.mc.outputs.widgets' }
+
+// Runs for this bot (the shared store filters cheaply), newest first.
+const botRuns = computed<RunRow[]>(() =>
+  props.bot ? runsStore.runs.value.filter((r) => r.bot_id === props.bot!.id) : []
+)
+// The run whose logs we show: the explicit selection if it belongs to this bot, else
+// the most recent one.
+const activeRun = computed<RunRow | null>(() => {
+  if (!props.bot) return null
+  return botRuns.value.find((r) => r.id === props.selectedRunId) ?? botRuns.value[0] ?? null
+})
+const activeLogs = computed(() => (activeRun.value?.logs as { level?: string; message: string; time?: number }[]) ?? [])
+
+const statusColor = (s: string | null) => (s === 'ok' ? 'success' : s === 'error' ? 'error' : 'neutral')
+const relTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '')
+
+const heartbeatLabel = computed(() => {
+  if (!props.bot || !spec.value) return ''
+  if (isAccountProcessor(spec.value.processor)) return t('bots.eventDriven')
+  return `${t('bots.every')} ${props.bot.schedule}`
+})
+
+// ── controls ─────────────────────────────────────────────────────────────────
+const busy = ref(false)
+const runError = ref('')
+
+async function toggleEnabled() {
+  if (!props.bot) return
+  try { await store.setEnabled(props.bot.id, !props.bot.enabled) } catch { /* refetch surfaces state */ }
+}
+
+async function runNow() {
+  const bot = props.bot
+  if (!bot || busy.value) return
+  busy.value = true
+  runError.value = ''
+  try {
+    const res: RunResult = await store.runNow(bot.id)
+    // Optimistically thread the run into the shared store so the timeline + sparkline
+    // update instantly; the Realtime INSERT that follows dedupes by id.
+    if (res.runId) {
+      const now = new Date().toISOString()
+      runsStore.add({
+        id: res.runId,
+        bot_id: bot.id,
+        user_id: bot.user_id,
+        started_at: now,
+        finished_at: now,
+        status: res.status,
+        duration_ms: res.durationMs ?? null,
+        logs: (res.logs ?? []) as unknown as Json,
+        usage: null,
+        error: res.error
+      })
+      emit('update:selectedRunId', res.runId)
+    }
+    if (res.status === 'error' && res.error) runError.value = res.error
+  } catch (e) {
+    runError.value = e instanceof Error ? e.message : 'Run failed'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function remove() {
+  const bot = props.bot
+  if (!bot) return
+  try {
+    await store.remove(bot.id)
+    emit('deleted', bot.id)
+  } catch { /* refetch surfaces state */ }
+}
+
+// ── edit (reuses the existing visual builder) ────────────────────────────────
+const editOpen = ref(false)
+const builder = reactive<BotBuilder>(emptyBuilder())
+const selectedNode = ref<BotNodeId | null>('processor')
+const saving = ref(false)
+const saveError = ref('')
+
+function openEdit() {
+  if (!props.bot) return
+  Object.assign(builder, rowToBuilder(props.bot))
+  selectedNode.value = 'processor'
+  saveError.value = ''
+  void cloud.load()
+  editOpen.value = true
+}
+function onPatch(patch: Partial<BotBuilder>) { Object.assign(builder, patch) }
+function onPickProcessor(kind: ProcessorKind) { Object.assign(builder, withProcessor(builder, kind)) }
+function onToggleDelivery(d: Delivery) { builder.delivery = toggleDelivery(builder.delivery, d) }
+
+async function saveEdit() {
+  if (!props.bot || saving.value) return
+  const check = validateSpec(builderToSpec(builder))
+  if (!check.ok) { saveError.value = check.error; return }
+  saving.value = true
+  saveError.value = ''
+  try {
+    await store.update(props.bot.id, {
+      title: builder.title || 'Untitled bot',
+      spec: check.spec,
+      schedule: builder.schedule,
+      delivery: builder.delivery
+    })
+    editOpen.value = false
+  } catch (e) {
+    saveError.value = e instanceof Error ? e.message : 'Could not save'
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <!-- Empty state -->
+  <div v-if="!bot" class="flex h-full items-center justify-center p-6 text-center">
+    <p class="max-w-[15rem] text-xs text-dimmed">{{ t('bots.mc.empty.noSelection') }}</p>
+  </div>
+
+  <div v-else class="flex h-full flex-col">
+    <!-- Header: title + status + enable switch -->
+    <div class="flex items-start gap-2 border-b border-default px-3 py-2.5">
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-semibold text-highlighted">{{ bot.title }}</p>
+        <div class="mt-1 flex items-center gap-1.5">
+          <UBadge :color="statusColor(bot.last_status)" variant="subtle" size="sm">
+            {{ bot.last_status ?? t('bots.neverRun') }}
+          </UBadge>
+          <span v-if="bot.last_run_at" class="truncate text-[10px] text-dimmed">{{ relTime(bot.last_run_at) }}</span>
+        </div>
+      </div>
+      <USwitch :model-value="bot.enabled" size="sm" @update:model-value="toggleEnabled" />
+    </div>
+
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <!-- Config summary -->
+      <dl class="flex flex-col gap-2 px-3 py-3 text-[11px]">
+        <div class="flex items-center justify-between gap-2">
+          <dt class="text-dimmed">{{ t('bots.mc.inspector.source') }}</dt>
+          <dd class="truncate font-mono text-muted">{{ spec ? sourceSummary(spec.source) : '—' }}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <dt class="text-dimmed">{{ t('bots.mc.inspector.schedule') }}</dt>
+          <dd class="text-muted">{{ heartbeatLabel }}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <dt class="text-dimmed">{{ t('bots.mc.inspector.outputs') }}</dt>
+          <dd class="flex items-center gap-2">
+            <span v-for="d in deliveries" :key="d" class="flex items-center gap-1 text-muted">
+              <UIcon :name="DELIVERY_ICON[d]" class="size-3.5" />
+              <span class="text-[10px]">{{ t(DELIVERY_LABEL[d]) }}</span>
+            </span>
+          </dd>
+        </div>
+      </dl>
+
+      <!-- Controls -->
+      <div class="flex items-center gap-1.5 px-3 pb-3">
+        <UButton
+          :label="t('bots.mc.controls.run')"
+          icon="i-lucide-play"
+          color="primary"
+          variant="subtle"
+          size="xs"
+          :loading="busy"
+          @click="runNow"
+        />
+        <UButton
+          :label="bot.enabled ? t('bots.mc.controls.pause') : t('bots.mc.controls.resume')"
+          :icon="bot.enabled ? 'i-lucide-pause' : 'i-lucide-play-circle'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          @click="toggleEnabled"
+        />
+        <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" square :aria-label="t('bots.mc.controls.edit')" @click="openEdit" />
+        <UButton class="ml-auto" icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" square :aria-label="t('bots.mc.controls.delete')" @click="remove" />
+      </div>
+
+      <p v-if="runError" class="mx-3 mb-2 truncate text-[11px] text-error" :title="runError">{{ runError }}</p>
+
+      <!-- Run history -->
+      <div class="border-t border-default px-3 py-3">
+        <div class="mb-1.5 flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('bots.mc.inspector.recentRuns') }}</span>
+          <span class="text-[10px] text-dimmed">{{ botRuns.length }}</span>
+        </div>
+        <BotRunSparkline
+          v-if="botRuns.length"
+          :runs="botRuns"
+          :selected-run-id="activeRun?.id ?? null"
+          @select="emit('update:selectedRunId', $event)"
+        />
+        <p v-else class="text-[11px] text-dimmed">{{ t('bots.mc.logs.noRun') }}</p>
+      </div>
+
+      <!-- Logs -->
+      <div class="flex min-h-0 flex-col gap-1.5 border-t border-default px-3 py-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('bots.mc.logs.title') }}</span>
+          <span v-if="activeRun" class="text-[10px] text-dimmed tabular-nums">{{ activeRun.duration_ms ?? 0 }}ms</span>
+        </div>
+        <BotLogsViewer :logs="activeLogs" :error="activeRun?.error" class="max-h-56" />
+      </div>
+    </div>
+
+    <!-- Edit modal — reuses the existing builder stage. -->
+    <UiModal
+      v-model:open="editOpen"
+      :title="bot.title"
+      :description="t('bots.builderTitle')"
+      :ui="{ content: 'max-w-3xl' }"
+    >
+      <template #body>
+        <BotBuilderStage
+          expanded
+          editing
+          :builder="builder"
+          :selected="selectedNode"
+          :connections="cloud.connections.value"
+          :saving="saving"
+          :save-error="saveError"
+          @select="selectedNode = selectedNode === $event ? null : $event"
+          @patch="onPatch"
+          @pick-processor="onPickProcessor"
+          @toggle-delivery="onToggleDelivery"
+          @close-drawer="selectedNode = null"
+          @save="saveEdit"
+          @new-bot="() => {}"
+        />
+      </template>
+    </UiModal>
+  </div>
+</template>

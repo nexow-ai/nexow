@@ -1,6 +1,12 @@
-// Persist a useState value to localStorage on the client. Mirrors the pattern in
+// Persist a useState value to storage on the client. Mirrors the pattern in
 // useToolbar / useWorkspaceRail / useHeaderChrome: useState + a per-key init
 // guard + load on first call + watch writes back.
+//
+// The backend is chosen per key by `backingStore`: per-window view keys (open panels,
+// panel widths — see windowScope.ts) go to sessionStorage so each window/monitor keeps
+// its own; everything else stays in localStorage and syncs.
+
+import { backingStore } from '~/utils/persistence/windowScope'
 
 const initializedKeys = new Set<string>()
 
@@ -14,14 +20,15 @@ function bindPersistence<T>(
 ) {
   if (import.meta.client && !initializedKeys.has(key)) {
     initializedKeys.add(key)
+    const store = backingStore(key)
     try {
-      const saved = localStorage.getItem(key)
+      const saved = store?.getItem(key)
       if (saved != null) state.value = deserialize(saved)
     }
     catch {}
 
     watch(state, (v) => {
-      try { localStorage.setItem(key, serialize(v)) }
+      try { store?.setItem(key, serialize(v)) }
       catch {}
     })
   }
@@ -59,4 +66,28 @@ export function usePersistedStringState<T extends string>(
     deserialize: (s) => (valid ? (valid(s) ? s : defaultValue) : s as T)
   })
   return state
+}
+
+/** Re-read a boolean pref from its backing store (after importBundle on account switch). */
+export function reloadPersistedBooleanState(key: string, defaultValue = false) {
+  const state = useState<boolean>(key, () => defaultValue)
+  if (!import.meta.client) return
+  try {
+    const saved = backingStore(key)?.getItem(key)
+    state.value = saved != null ? saved === 'true' : defaultValue
+  } catch {
+    state.value = defaultValue
+  }
+}
+
+/** Re-read a nullable string pref from its backing store (after importBundle on account switch). */
+export function reloadPersistedNullableStringState(key: string) {
+  const state = useState<string | null>(key, () => null)
+  if (!import.meta.client) return
+  try {
+    const saved = backingStore(key)?.getItem(key)
+    state.value = saved ? saved : null
+  } catch {
+    state.value = null
+  }
 }
