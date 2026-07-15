@@ -4,8 +4,9 @@
     "close": "Close settings",
     "tabs": {
       "general": "General",
-      "appearance": "Appearance",
-      "shortcuts": "Shortcuts"
+      "shortcuts": "Shortcuts",
+      "usage": "Usage",
+      "security": "Security"
     },
     "reset": {
       "shortcuts": "Reset shortcuts",
@@ -34,12 +35,9 @@
         "resizeNeighborsHint": "Resizing a widget pushes adjacent widgets instead of stopping at them."
       },
       "mode": "Mode",
-      "theme": "Theme",
       "light": "Light",
       "dark": "Dark",
       "system": "System",
-      "editingTheme": "Editing the {theme} theme.",
-      "themesTitle": "Themes",
       "resetToDefault": "Reset to default",
       "auto": "Auto",
       "changeColor": "Change color",

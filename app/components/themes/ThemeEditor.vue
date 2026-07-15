@@ -223,7 +223,7 @@ function customized(section: ResettableSection): boolean {
     <!-- ======================= General (base look) ======================= -->
     <div v-if="tab === 'general'" class="p-2">
       <!-- Accent -->
-      <SettingsAppearanceSection :title="t('themes.editor.accent')" icon="i-lucide-droplet" :customized="customized('accent')" @reset="resetSection('accent')">
+      <ThemesEditorSection :title="t('themes.editor.accent')" icon="i-lucide-droplet" :customized="customized('accent')" @reset="resetSection('accent')">
         <div class="flex flex-wrap gap-1.5 px-1">
           <UTooltip v-for="name in PALETTES" :key="name" :text="name">
             <button
@@ -271,10 +271,10 @@ function customized(section: ResettableSection): boolean {
             />
           </UTooltip>
         </div>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Neutral (page background, surfaces, borders and text tone) -->
-      <SettingsAppearanceSection :title="t('themes.editor.neutral')" icon="i-lucide-blend" :customized="customized('neutral')" @reset="resetSection('neutral')">
+      <ThemesEditorSection :title="t('themes.editor.neutral')" icon="i-lucide-blend" :customized="customized('neutral')" @reset="resetSection('neutral')">
         <div class="flex gap-1.5 px-1">
           <UTooltip v-for="name in NEUTRALS" :key="name" :text="name">
             <button
@@ -315,44 +315,44 @@ function customized(section: ResettableSection): boolean {
             </template>
           </i18n-t>
         </p>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Surfaces -->
-      <SettingsAppearanceSection :title="t('themes.editor.surfaces.title')" icon="i-lucide-layers" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
+      <ThemesEditorSection :title="t('themes.editor.surfaces.title')" icon="i-lucide-layers" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
         <div
           v-for="f in surfaceFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.surfaces[f.key]"
             :fallback="modeFallback(f)"
             clearable
             @update:model-value="setColor(activeTheme.surfaces, f.key, $event)"
           />
         </div>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Text (Heading / Body / Muted → Nuxt UI's text scale) -->
-      <SettingsAppearanceSection :title="t('themes.editor.text.title')" icon="i-lucide-type" :customized="customized('text')" @reset="resetSection('text')">
+      <ThemesEditorSection :title="t('themes.editor.text.title')" icon="i-lucide-type" :customized="customized('text')" @reset="resetSection('text')">
         <div
           v-for="f in textFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.text[f.key]"
             :fallback="modeFallback(f)"
             clearable
             @update:model-value="setColor(activeTheme.text, f.key, $event)"
           />
         </div>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Radius (app chrome; widget radius lives in the Widgets tab) -->
-      <SettingsAppearanceSection :title="t('themes.editor.radius')" icon="i-lucide-square-round-corner" :customized="customized('radius')" @reset="resetSection('radius')">
+      <ThemesEditorSection :title="t('themes.editor.radius')" icon="i-lucide-square-round-corner" :customized="customized('radius')" @reset="resetSection('radius')">
         <div class="flex items-center justify-between gap-2 px-1">
           <span class="text-xs text-muted">{{ t('themes.editor.app') }}</span>
           <div class="flex items-center gap-2">
@@ -364,28 +364,28 @@ function customized(section: ResettableSection): boolean {
             <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: RADII[prefs.radius] }" />
           </div>
         </div>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Density -->
-      <SettingsAppearanceSection :title="t('themes.editor.densityTitle')" icon="i-lucide-rows-3" :customized="customized('density')" @reset="resetSection('density')">
+      <ThemesEditorSection :title="t('themes.editor.densityTitle')" icon="i-lucide-rows-3" :customized="customized('density')" @reset="resetSection('density')">
         <UiSegmentedControl
           :model-value="prefs.density"
           :items="densityItems"
           @update:model-value="prefs.density = $event as keyof typeof DENSITIES; touched()"
         />
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Logo (header brand: full wordmark / square icon / hidden) -->
-      <SettingsAppearanceSection :title="t('themes.editor.logoTitle')" icon="i-lucide-badge" :customized="customized('logo')" @reset="resetSection('logo')">
+      <ThemesEditorSection :title="t('themes.editor.logoTitle')" icon="i-lucide-badge" :customized="customized('logo')" @reset="resetSection('logo')">
         <UiSegmentedControl
           :model-value="prefs.logo"
           :items="logoItems"
           @update:model-value="prefs.logo = $event as keyof typeof LOGOS; touched()"
         />
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). -->
-      <SettingsAppearanceSection :title="t('themes.editor.fonts.title')" icon="i-lucide-a-large-small" :customized="customized('fonts')" @reset="resetSection('fonts')">
+      <ThemesEditorSection :title="t('themes.editor.fonts.title')" icon="i-lucide-a-large-small" :customized="customized('fonts')" @reset="resetSection('fonts')">
         <div class="flex flex-col gap-2.5 px-1">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs text-muted">{{ t('themes.editor.fonts.sans') }}</span>
@@ -404,19 +404,19 @@ function customized(section: ResettableSection): boolean {
             </USelect>
           </div>
         </div>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Canvas ======================= -->
     <div v-else-if="tab === 'canvas'" class="p-2">
-      <SettingsAppearanceSection :title="t('themes.editor.canvas.title')" icon="i-lucide-layout-dashboard" :customized="customized('canvas')" @reset="resetSection('canvas')">
+      <ThemesEditorSection :title="t('themes.editor.canvas.title')" icon="i-lucide-layout-dashboard" :customized="customized('canvas')" @reset="resetSection('canvas')">
         <div
           v-for="f in canvasFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.canvas[f.key]"
             :fallback="modeFallback(f)"
             clearable
@@ -424,29 +424,29 @@ function customized(section: ResettableSection): boolean {
           />
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.canvas.hint') }}</p>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
       <!-- Minimum widget width (small-screen reflow) -->
-      <SettingsAppearanceSection :title="t('themes.editor.minWidthTitle')" icon="i-lucide-move-horizontal" :customized="customized('minWidgetWidth')" @reset="resetSection('minWidgetWidth')">
+      <ThemesEditorSection :title="t('themes.editor.minWidthTitle')" icon="i-lucide-move-horizontal" :customized="customized('minWidgetWidth')" @reset="resetSection('minWidgetWidth')">
         <UiSegmentedControl
           :model-value="prefs.minWidgetWidth"
           :items="minWidgetWidthItems"
           @update:model-value="prefs.minWidgetWidth = $event as keyof typeof MIN_WIDGET_WIDTHS; touched()"
         />
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.minWidthHint') }}</p>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Widgets ======================= -->
     <div v-else-if="tab === 'widgets'" class="p-2">
-      <SettingsAppearanceSection :title="t('themes.editor.internalWidgets')" icon="i-lucide-layout-grid" :customized="customized('widgets')" @reset="resetSection('widgets')">
+      <ThemesEditorSection :title="t('themes.editor.internalWidgets')" icon="i-lucide-layout-grid" :customized="customized('widgets')" @reset="resetSection('widgets')">
         <div
           v-for="f in widgetFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.widgets[f.key]"
             :fallback="widgetFallback(f.key)"
             clearable
@@ -464,19 +464,19 @@ function customized(section: ResettableSection): boolean {
             <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: WIDGET_RADII[prefs.widgetRadius] }" />
           </div>
         </div>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Panels ======================= -->
     <div v-else-if="tab === 'panels'" class="p-2">
-      <SettingsAppearanceSection :title="t('themes.editor.panels.title')" icon="i-lucide-panel-right" :customized="customized('panels')" @reset="resetSection('panels')">
+      <ThemesEditorSection :title="t('themes.editor.panels.title')" icon="i-lucide-panel-right" :customized="customized('panels')" @reset="resetSection('panels')">
         <div
           v-for="f in panelFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.panels[f.key]"
             :fallback="modeFallback(f)"
             clearable
@@ -484,12 +484,12 @@ function customized(section: ResettableSection): boolean {
           />
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.panels.hint') }}</p>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Loader ======================= -->
     <div v-else-if="tab === 'loader'" class="p-2">
-      <SettingsAppearanceSection :title="t('themes.editor.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
+      <ThemesEditorSection :title="t('themes.editor.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
         <UiSegmentedControl
           :model-value="prefs.splashLoader"
           :items="splashLoaderItems"
@@ -501,7 +501,7 @@ function customized(section: ResettableSection): boolean {
           class="mt-2 flex items-center justify-between px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="prefs.splashLoaderColors[activeKey][f.key]"
             :fallback="modeFallback(f)"
             clearable
@@ -509,19 +509,19 @@ function customized(section: ResettableSection): boolean {
           />
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.splashLoaderHint') }}</p>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Modal (+ toasts) ======================= -->
     <div v-else-if="tab === 'modal'" class="p-2">
-      <SettingsAppearanceSection :title="t('themes.editor.modal.title')" icon="i-lucide-app-window" :customized="customized('modal')" @reset="resetSection('modal')">
+      <ThemesEditorSection :title="t('themes.editor.modal.title')" icon="i-lucide-app-window" :customized="customized('modal')" @reset="resetSection('modal')">
         <div
           v-for="f in modalFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.modal[f.key]"
             :fallback="modeFallback(f)"
             clearable
@@ -529,35 +529,35 @@ function customized(section: ResettableSection): boolean {
           />
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.modal.hint') }}</p>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
 
-      <SettingsAppearanceSection :title="t('themes.editor.toast.title')" icon="i-lucide-bell" :customized="customized('toast')" @reset="resetSection('toast')">
+      <ThemesEditorSection :title="t('themes.editor.toast.title')" icon="i-lucide-bell" :customized="customized('toast')" @reset="resetSection('toast')">
         <div
           v-for="f in toastFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.toast[f.key]"
             :fallback="modeFallback(f)"
             clearable
             @update:model-value="setColor(activeTheme.toast, f.key, $event)"
           />
         </div>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Profile ======================= -->
     <div v-else class="p-2">
-      <SettingsAppearanceSection :title="t('themes.editor.profile.title')" icon="i-lucide-user-round" :customized="customized('profile')" @reset="resetSection('profile')">
+      <ThemesEditorSection :title="t('themes.editor.profile.title')" icon="i-lucide-user-round" :customized="customized('profile')" @reset="resetSection('profile')">
         <div
           v-for="f in profileFields"
           :key="f.key"
           class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
         >
           <span>{{ f.label }}</span>
-          <SettingsAppearanceColorPopover
+          <ThemesColorPopover
             :model-value="activeTheme.profile[f.key]"
             :fallback="modeFallback(f)"
             clearable
@@ -565,7 +565,7 @@ function customized(section: ResettableSection): boolean {
           />
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.profile.hint') }}</p>
-      </SettingsAppearanceSection>
+      </ThemesEditorSection>
     </div>
   </div>
 </template>

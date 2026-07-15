@@ -4,8 +4,9 @@
     "close": "Cerrar ajustes",
     "tabs": {
       "general": "General",
-      "appearance": "Apariencia",
-      "shortcuts": "Atajos"
+      "shortcuts": "Atajos",
+      "usage": "Uso",
+      "security": "Seguridad"
     },
     "reset": {
       "shortcuts": "Restablecer atajos",
@@ -34,12 +35,9 @@
         "resizeNeighborsHint": "Al redimensionar un widget, empuja los widgets adyacentes en lugar de detenerse en ellos."
       },
       "mode": "Modo",
-      "theme": "Tema",
       "light": "Claro",
       "dark": "Oscuro",
       "system": "Sistema",
-      "editingTheme": "Editando el tema {theme}.",
-      "themesTitle": "Temas",
       "resetToDefault": "Restablecer al valor predeterminado",
       "auto": "Automático",
       "changeColor": "Cambiar color",

@@ -3,7 +3,7 @@
 // ProfileThemeSelection — presets carry their id (back-compat column) AND a
 // resolved snapshot; user themes carry a canonical snapshot only, frozen at
 // save time (later edits to the source theme don't retro-change the profile).
-import ThemeSwatch from '~/components/settings/appearance/ThemeSwatch.vue'
+import ThemeSwatch from '~/components/themes/ThemeSwatch.vue'
 import {
   useAppearance, defaultAppearance, canonicalLook, sanitizePrefs, sameLook,
   type UserTheme

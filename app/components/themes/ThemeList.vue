@@ -207,7 +207,7 @@ function themeMenu(theme: UserTheme) {
           :aria-pressed="isPresetActive(preset.id)"
           @click="applyPresetRow(preset.id)"
         >
-          <SettingsAppearanceThemeSwatch :light="preset.themes.light" :dark="preset.themes.dark" />
+          <ThemesThemeSwatch :light="preset.themes.light" :dark="preset.themes.dark" />
           <span class="truncate text-sm text-default">{{ preset.label }}</span>
           <UIcon v-if="isPresetActive(preset.id)" name="i-lucide-check" class="size-4 shrink-0 text-primary" />
         </button>
@@ -262,7 +262,7 @@ function themeMenu(theme: UserTheme) {
           :aria-pressed="isThemeActive(theme.id)"
           @click="selectTheme(theme.id)"
         >
-          <SettingsAppearanceThemeSwatch :light="theme.prefs.themes.light" :dark="theme.prefs.themes.dark" />
+          <ThemesThemeSwatch :light="theme.prefs.themes.light" :dark="theme.prefs.themes.dark" />
           <span class="truncate text-sm text-default">{{ theme.name }}</span>
           <span v-if="theme.isShared" class="size-1.5 shrink-0 rounded-full bg-primary" :title="t('themes.shared')" />
           <span

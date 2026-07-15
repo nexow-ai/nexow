@@ -6,12 +6,12 @@ const { settingsOpen, settingsTab: tab } = useSettings()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('settings')
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
-const { resetAll: resetAppearance, isDefault: appearanceIsDefault } = useAppearance()
 
 const tabItems = computed(() => [
   { value: 'general', label: t('settings.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
-  { value: 'appearance', label: t('settings.tabs.appearance'), icon: 'i-lucide-palette' },
-  { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' }
+  { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' },
+  { value: 'usage', label: t('settings.tabs.usage'), icon: 'i-lucide-coins' },
+  { value: 'security', label: t('settings.tabs.security'), icon: 'i-lucide-shield' }
 ])
 
 interface ShortcutRow {
@@ -52,23 +52,13 @@ const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
 
 const hasAnyOverride = computed(() => SHORTCUT_DEFS.some(d => isCustomized(d.id)))
 
-// The reset control lives in the header (not floating over the scroll area) and
-// acts on whichever tab is active, behind a confirmation modal.
-const canReset = computed(() =>
-  (tab.value === 'shortcuts' && hasAnyOverride.value)
-  || (tab.value === 'appearance' && !appearanceIsDefault.value)
-)
-const resetLabel = computed(() => (tab.value === 'shortcuts' ? t('settings.reset.shortcuts') : t('settings.reset.appearance')))
-const resetTitle = computed(() => (tab.value === 'shortcuts' ? t('settings.reset.shortcutsTitle') : t('settings.reset.appearanceTitle')))
-const resetDescription = computed(() =>
-  tab.value === 'shortcuts'
-    ? t('settings.reset.shortcutsDescription')
-    : t('settings.reset.appearanceDescription')
-)
+// The reset control lives in the header (not floating over the scroll area),
+// behind a confirmation modal. Only Shortcuts has one; resetting the appearance
+// lives with the rest of theming in the Themes panel.
+const canReset = computed(() => tab.value === 'shortcuts' && hasAnyOverride.value)
 const resetOpen = ref(false)
 function resetActiveTab() {
   if (tab.value === 'shortcuts') resetShortcuts()
-  else if (tab.value === 'appearance') resetAppearance()
 }
 
 watch(settingsOpen, (v) => { if (!v) recording.value = null })
@@ -98,7 +88,7 @@ watch(tab, () => { recording.value = null })
         <div class="flex items-center gap-1">
           <UButton
             v-if="canReset"
-            :label="resetLabel"
+            :label="t('settings.reset.shortcuts')"
             icon="i-lucide-rotate-ccw"
             color="neutral"
             variant="ghost"
@@ -122,14 +112,21 @@ watch(tab, () => { recording.value = null })
 
       <!-- Tab content -->
       <div class="min-h-0 flex-1 overflow-y-auto">
-        <!-- Tabs stay mounted and toggle with v-show: the Appearance tab hosts a
-             UModal (Teleport) whose unmount mid-switch crashes Vue, and keeping
-             them mounted also preserves scroll position. -->
+        <!-- Tabs stay mounted and toggle with v-show: tab bodies host UModals
+             (Teleport) whose unmount mid-switch crashes Vue, and keeping them
+             mounted also preserves scroll position. -->
         <!-- General -->
         <SettingsGeneral v-show="tab === 'general'" />
 
-        <!-- Appearance -->
-        <SettingsAppearance v-show="tab === 'appearance'" />
+        <!-- Usage -->
+        <div v-show="tab === 'usage'" class="p-2">
+          <AccountUsageTab />
+        </div>
+
+        <!-- Security -->
+        <div v-show="tab === 'security'" class="p-2">
+          <AccountSecurityTab />
+        </div>
 
         <!-- Shortcuts -->
         <div v-show="tab === 'shortcuts'" class="p-2">
@@ -189,8 +186,8 @@ watch(tab, () => { recording.value = null })
 
     <UiConfirmModal
       v-model:open="resetOpen"
-      :title="resetTitle"
-      :description="resetDescription"
+      :title="t('settings.reset.shortcutsTitle')"
+      :description="t('settings.reset.shortcutsDescription')"
       :confirm-label="$t('settings.reset.confirm')"
       confirm-icon="i-lucide-rotate-ccw"
       @confirm="resetActiveTab()"

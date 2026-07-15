@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import AppearanceSection from '~/components/settings/appearance/AppearanceSection.vue'
+import EditorSection from '~/components/themes/EditorSection.vue'
 
-describe('AppearanceSection', () => {
+describe('EditorSection', () => {
   it('renders its title and default slot, with no reset control by default', async () => {
-    const wrapper = await mountSuspended(AppearanceSection, {
+    const wrapper = await mountSuspended(EditorSection, {
       props: { title: 'Accent' },
       slots: { default: () => 'inner content' }
     })
@@ -14,7 +14,7 @@ describe('AppearanceSection', () => {
   })
 
   it('shows a reset control when customized and emits reset on click', async () => {
-    const wrapper = await mountSuspended(AppearanceSection, {
+    const wrapper = await mountSuspended(EditorSection, {
       props: { title: 'Accent', customized: true }
     })
     const btn = wrapper.find('button[aria-label="Reset to default"]')

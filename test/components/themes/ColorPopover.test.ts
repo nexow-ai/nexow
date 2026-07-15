@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import ColorPopover from '~/components/settings/appearance/ColorPopover.vue'
+import ColorPopover from '~/components/themes/ColorPopover.vue'
 
 // Render only the popover trigger (the swatch); the picker/hex field live in the
 // teleported content slot, which isn't under test here.

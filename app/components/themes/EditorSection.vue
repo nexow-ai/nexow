@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// A labelled settings group for the Appearance tab. Section titles are
-// prominent with an icon; row labels inside the slot stay smaller via
-// `text-xs text-muted` in SettingsAppearance.
+// A labelled section of the theme editor. Section titles are prominent with an
+// icon; row labels inside the slot stay smaller via `text-xs text-muted` in
+// ThemeEditor.
 defineProps<{
   title: string
   icon?: string

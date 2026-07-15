@@ -18,8 +18,13 @@ const { openAuth } = useAuthModal()
 
 const {
   prefs, editingTheme, isEditingDirty,
-  updateUserTheme, revertActiveTheme, patchUserTheme
+  updateUserTheme, revertActiveTheme, patchUserTheme,
+  resetAll, isDefault
 } = useAppearance()
+
+// Reset the whole appearance to defaults — this panel owns the look, so the
+// reset affordance (formerly on the Settings → Appearance tab) lives here.
+const resetOpen = ref(false)
 
 // Tabs: My themes (library + editor), Discover (marketplace)
 type ThemesTab = 'my' | 'discover'
@@ -104,15 +109,27 @@ watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
           <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ t('themes.title') }}</span>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="t('themes.close')"
-          @click="themesOpen = false"
-        />
+        <div class="flex items-center gap-1">
+          <UButton
+            v-if="!isDefault"
+            :label="t('settings.reset.appearance')"
+            icon="i-lucide-rotate-ccw"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            :ui="{ leadingIcon: 'size-3' }"
+            @click="resetOpen = true"
+          />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="t('themes.close')"
+            @click="themesOpen = false"
+          />
+        </div>
       </header>
 
       <UiPanelTabs v-model="tab" :items="tabItems" />
@@ -168,7 +185,7 @@ watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
             class="flex flex-col gap-2 rounded-lg border border-default p-2.5"
           >
             <div class="flex items-center gap-2">
-              <SettingsAppearanceThemeSwatch :light="shared.prefs.themes.light" :dark="shared.prefs.themes.dark" />
+              <ThemesThemeSwatch :light="shared.prefs.themes.light" :dark="shared.prefs.themes.dark" />
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-medium text-default">{{ shared.name }}</p>
                 <p class="truncate text-[11px] text-dimmed">
@@ -219,5 +236,14 @@ watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
         </div>
       </div>
     </div>
+
+    <UiConfirmModal
+      v-model:open="resetOpen"
+      :title="t('settings.reset.appearanceTitle')"
+      :description="t('settings.reset.appearanceDescription')"
+      :confirm-label="t('settings.reset.confirm')"
+      confirm-icon="i-lucide-rotate-ccw"
+      @confirm="resetAll()"
+    />
   </aside>
 </template>
