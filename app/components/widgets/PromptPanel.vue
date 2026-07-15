@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
-import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { type WidgetLogEntry } from '~/widgets/db'
@@ -49,7 +48,6 @@ const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 // and the tab-visibility gate.
 const versions = useWidgetVersions(() => props.widgetId)
 const { activeVersion, generating, streamedCode } = versions
-const { phase } = useWidgetGeneration(props.widgetId)
 const view = useWidgetView()
 const { kbdsFor } = useShortcutConfig()
 
@@ -115,9 +113,15 @@ watch(
   }
 )
 
-// Jump to the Code tab once write_widget starts streaming so the live preview is visible.
-watch(phase, (current) => {
-  if (current === 'writing' && generating.value) tab.value = 'code'
+// Auto-switch to Code once the first line of widget source streams in — stay on
+// Prompt while the assistant's chat reply (and thinking / doc reads) play out.
+const autoSwitchedToCode = ref(false)
+watch(generating, (busy) => { if (busy) autoSwitchedToCode.value = false })
+watch(streamedCode, (code) => {
+  if (autoSwitchedToCode.value || !generating.value || tab.value !== 'prompt') return
+  if (!code.trim()) return
+  autoSwitchedToCode.value = true
+  tab.value = 'code'
 })
 
 async function refresh() {
@@ -168,53 +172,92 @@ async function onUpdateCurrent() {
       </UTooltip>
     </div>
 
-    <!-- Prompt tab -->
-    <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-      <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
-           platform mode needs sign-in for credits. Offer both paths instead of a
-           dead-end. -->
-      <WidgetsAiGateBanner v-if="needsAiGate" />
+    <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
+    <div class="relative min-h-0 flex-1 overflow-hidden">
+      <Transition name="widget-panel-tab" mode="out-in">
+        <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
+          <!-- Prompt tab -->
+          <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+            <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
+                 platform mode needs sign-in for credits. Offer both paths instead of a
+                 dead-end. -->
+            <WidgetsAiGateBanner v-if="needsAiGate" />
 
-      <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
-           activity, builds the widget via write_widget (each build = a new version).
-           Disabled (thread stays visible) until the user has a key / session. -->
-      <WidgetsPromptChat
-        :widget-id="widgetId"
-        :widget-title="widgetTitle"
-        :disabled="needsAiGate"
-        class="min-h-0 flex-1"
-        @rename="emit('rename', $event)"
-      />
-    </div>
+            <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
+                 activity, builds the widget via write_widget (each build = a new version).
+                 Disabled (thread stays visible) until the user has a key / session. -->
+            <WidgetsPromptChat
+              :widget-id="widgetId"
+              :widget-title="widgetTitle"
+              :disabled="needsAiGate"
+              class="min-h-0 flex-1"
+              @rename="emit('rename', $event)"
+            />
+          </div>
 
-    <!-- Code tab -->
-    <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
-      <CodeTab
-        v-model="codeDraft"
-        :active-version="activeVersion"
-        :is-modified="isModified"
-        :generating="generating"
-        :streamed-code="streamedCode"
-        @save="onSaveCode"
-        @update-current="onUpdateCurrent"
-      />
-    </div>
+          <!-- Code tab -->
+          <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
+            <CodeTab
+              v-model="codeDraft"
+              :active-version="activeVersion"
+              :is-modified="isModified"
+              :generating="generating"
+              :streamed-code="streamedCode"
+              @save="onSaveCode"
+              @update-current="onUpdateCurrent"
+            />
+          </div>
 
-    <!-- Links tab -->
-    <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
-      <LinksTab
-        :widget-id="widgetId"
-        :widget-title="widgetTitle"
-        :siblings="siblings"
-        :prefill-target-id="linkTargetId"
-        @consumed="emit('linkConsumed')"
-        @generated="emit('linkGenerated')"
-      />
-    </div>
+          <!-- Links tab -->
+          <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
+            <LinksTab
+              :widget-id="widgetId"
+              :widget-title="widgetTitle"
+              :siblings="siblings"
+              :prefill-target-id="linkTargetId"
+              @consumed="emit('linkConsumed')"
+              @generated="emit('linkGenerated')"
+            />
+          </div>
 
-    <!-- Logs tab -->
-    <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-      <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
+          <!-- Logs tab -->
+          <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+            <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
+          </div>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>
+
+<style scoped>
+.widget-panel-tab-enter-active,
+.widget-panel-tab-leave-active {
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+
+.widget-panel-tab-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.widget-panel-tab-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-panel-tab-enter-active,
+  .widget-panel-tab-leave-active {
+    transition: none;
+  }
+
+  .widget-panel-tab-enter-from,
+  .widget-panel-tab-leave-to {
+    opacity: 1;
+    transform: none;
+  }
+}
+</style>
