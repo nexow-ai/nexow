@@ -35,7 +35,3 @@ export interface SharedTheme {
   isInstalled: boolean
 }
 
-/** Check if a theme name is valid (non-empty after trim). */
-export function isValidThemeName(name: string): boolean {
-  return name.trim().length > 0
-}
