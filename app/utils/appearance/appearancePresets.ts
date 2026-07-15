@@ -1,12 +1,13 @@
 // Built-in appearance presets + import/export helpers.
 //
-// A preset is a deep-partial patch merged onto the current prefs (see
-// mergePrefs in useAppearance). Selecting one stamps `activePreset`; any manual
-// edit clears it back to null ("Custom"). Export/import round-trips the full,
-// resolved prefs as JSON so a user can share a theme.
+// A preset is a deep-partial patch resolved over the DEFAULTS (see applyPreset)
+// so applying one always produces exactly the look its swatch previews.
+// Selecting one stamps `activePreset`; any manual edit clears it back to null
+// ("Custom"). Export/import round-trips the full, resolved prefs as JSON so a
+// user can share a theme.
 
 import {
-  mergePrefs, sanitizePrefs, type AppearancePrefs, type ThemeDef
+  mergePrefs, sanitizePrefs, defaultAppearance, type AppearancePrefs, type ThemeDef
 } from '~/composables/settings/useAppearance'
 
 export interface AppearancePreset {
@@ -35,7 +36,7 @@ export const PRESETS: AppearancePreset[] = [
         dark: theme({ type: 'palette', name: 'green' }, 'zinc')
       } as AppearancePrefs['themes'],
       radius: 'md',
-      widgetRadius: 'md',
+      widgetRadius: 'lg',
       density: 'comfortable'
     })
   },
@@ -81,10 +82,16 @@ export const PRESETS: AppearancePreset[] = [
   }
 ]
 
-export function applyPreset(current: AppearancePrefs, id: string): AppearancePrefs {
+/** Resolve a preset to the full prefs it represents: its patch over the
+ *  DEFAULTS — never over the live prefs, so stale customizations (domain
+ *  colors, logo, splash, …) can't bleed through into the applied look. An
+ *  unknown id resolves to the plain defaults. Callers that must keep the
+ *  current light/dark mode reassign `mode` on the result. */
+export function applyPreset(id: string): AppearancePrefs {
+  const base = defaultAppearance()
   const preset = PRESETS.find(p => p.id === id)
-  if (!preset) return current
-  const next = mergePrefs(current, preset.patch())
+  if (!preset) return base
+  const next = mergePrefs(base, preset.patch())
   next.activePreset = id
   return next
 }
