@@ -86,4 +86,7 @@ automatic back-merge are resolved in CI by keeping dev's package contents while
 adopting main's released version.
 
 So the changelog always reflects the commit history — never edit `CHANGELOG.md`
-by hand. `feat:` → minor, `fix:` → patch, `feat!:` / `BREAKING CHANGE:` → major.
+by hand. While the product is pre-1.0, `feat:` and `feat!:` / `BREAKING CHANGE:`
+both cut a **minor** (`0.5.0` → `0.6.0`); `fix:` cuts a **patch**. Reserve
+`1.0.0` for the deliberate stable launch — remove the `breaking → minor` rule in
+`.releaserc.json` when you are ready to promote majors again.
