@@ -20,6 +20,8 @@ import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
@@ -105,6 +107,7 @@ export function useCopilot() {
   const credits = useCredits()
   const capture = useWidgetCapture()
   const dashboards = useDashboards()
+  const widgetView = useWidgetView()
   const orderConfirm = useOrderConfirm()
   const conns = useConnections()
   const { prefs: copilotPrefs, setReasoning } = useCopilotPrefs()
@@ -327,18 +330,36 @@ export function useCopilot() {
       listWidgets: () => (dashboards.activeDashboard.value?.widgets ?? []).map((w) => ({ id: w.id, title: w.title })),
       getWidgetState,
       createWidget: async (prompt, title) => {
+        const text = prompt.trim()
+        if (!text) throw new Error('A widget prompt is required')
         const d = dashboards.activeDashboard.value
         if (!d) throw new Error('No active dashboard to add a widget to')
-        dashboards.addWidget(d.id)
-        const created = d.widgets[d.widgets.length - 1]
+        const before = new Set(d.widgets.map((w) => w.id))
+        const added = dashboards.addWidget(d.id)
+        if (!added) throw new Error('Could not add a widget to the current dashboard')
+        const created = [...d.widgets].reverse().find((w) => !before.has(w.id))
         if (!created) throw new Error('Could not create the widget')
         createWidgetId.value = created.id
+        await widgetVersions.refresh()
         if (title) dashboards.updateWidget(d.id, created.id, { title })
         else {
-          const auto = await widgetVersions.generateTitle(prompt).catch(() => '')
+          const auto = await widgetVersions.generateTitle(text).catch(() => '')
           if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
         }
-        await widgetVersions.generate(prompt)
+        const generated = await widgetVersions.generate(text)
+        if (!generated?.savedVersion) {
+          const reason = widgetVersions.error.value?.trim()
+          dashboards.removeWidget(d.id, created.id)
+          createWidgetId.value = ''
+          await widgetVersions.refresh().catch(() => '')
+          throw new Error(reason ? `Widget generation failed: ${reason}` : 'Widget generation did not produce code')
+        }
+        // The shared widgetVersions instance is bound to Copilot's dynamic ref. Its
+        // DB writes use the current id, but its generation signal was created before
+        // that id existed. Bump the real widget's signal so WidgetView reloads and
+        // flips from the empty shell to the rendered result.
+        useWidgetGeneration(created.id).revision.value++
+        widgetView.set(created.id, 'ui')
         return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
       },
       requestOrderConfirm: (req) => orderConfirm.requestOrderConfirm(req)
