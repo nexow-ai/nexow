@@ -52,7 +52,10 @@ export function useWidgetChat(widgetId: () => string) {
         delete copy.retryable
         return copy
       })
-    void setWidgetChat(widgetId(), durable)
+    void setWidgetChat(widgetId(), durable).catch(() => {
+      // setWidgetChat already surfaces storage failures; keep fire-and-forget
+      // persistence from becoming an unhandled promise rejection in the console.
+    })
   }
 
   /** Hydrate the thread from IndexedDB on a fresh load (empty in-memory thread).

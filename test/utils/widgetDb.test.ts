@@ -26,6 +26,8 @@ import {
   pruneVersions,
   snapshotWidgetForRecycle,
   restoreWidgetFromRecycle,
+  setWidgetChat,
+  type WidgetChatMessage,
   type WidgetVersion
 } from '~/widgets/db'
 import { addLink, getLink, addLinkVersion } from '~/widgets/db/linkDb'
@@ -172,6 +174,55 @@ describe('widgetDb — logs', () => {
     expect(await getVersionLogs(vId)).toEqual([
       { level: 'error', message: 'bluewin failed', time: 1 }
     ])
+  })
+})
+
+describe('widgetDb — chat', () => {
+  it('saves reactive Vue chat messages as plain IndexedDB data', async () => {
+    const id = wid()
+    const messages = reactive([
+      {
+        id: 'm1',
+        role: 'assistant',
+        content: 'Built it.',
+        actions: reactive([
+          {
+            kind: 'web-search',
+            detail: 'widgets',
+            done: true,
+            results: reactive([{ title: 'Result', url: 'https://example.com' }])
+          }
+        ]),
+        options: reactive(['Try a chart']),
+        usage: reactive({ inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }),
+        durationMs: 1234,
+        pending: false,
+        retryable: false
+      }
+    ]) as unknown as WidgetChatMessage[]
+
+    await setWidgetChat(id, messages)
+
+    const chat = (await getWidgetRecord(id))?.chat
+    expect(chat).toEqual([
+      {
+        id: 'm1',
+        role: 'assistant',
+        content: 'Built it.',
+        actions: [
+          {
+            kind: 'web-search',
+            detail: 'widgets',
+            done: true,
+            results: [{ title: 'Result', url: 'https://example.com' }]
+          }
+        ],
+        options: ['Try a chart'],
+        usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        durationMs: 1234
+      }
+    ])
+    expect(() => structuredClone(chat)).not.toThrow()
   })
 })
 
