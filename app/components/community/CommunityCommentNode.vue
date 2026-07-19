@@ -22,7 +22,7 @@ const emit = defineEmits<{
   (e: 'delete', comment: CommunityComment): void
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 function authorName(comment: CommunityComment): string {
   return comment.author?.display_name || comment.author?.username || t('community.post.unnamed')
@@ -74,26 +74,43 @@ function bodyTokens(body: string): CommentToken[] {
 
 <template>
   <li class="comment-node">
-    <div class="comment-card flex items-start gap-2 rounded-xl border border-default p-2.5" :class="depth ? 'bg-default/70' : 'bg-elevated/35'">
-      <component :is="profilePath(comment) ? 'NuxtLink' : 'span'" :to="profilePath(comment) || undefined" class="shrink-0">
-        <UAvatar
-          :src="comment.author?.avatar_url ?? undefined"
-          :alt="authorName(comment)"
-          size="2xs"
-          class="mt-0.5"
-        />
-      </component>
-      <div class="min-w-0 flex-1">
-        <p class="flex items-baseline gap-1.5">
-          <component
-            :is="profilePath(comment) ? 'NuxtLink' : 'span'"
-            :to="profilePath(comment) || undefined"
-            class="truncate text-xs font-semibold text-highlighted hover:underline"
-          >
+    <div
+      class="comment-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-default p-2.5"
+      :class="depth ? 'bg-default/70' : 'bg-elevated/35'"
+    >
+      <NuxtLink v-if="profilePath(comment)" :to="profilePath(comment)" class="group/profile contents">
+        <span class="shrink-0">
+          <UAvatar
+            :src="comment.author?.avatar_url ?? undefined"
+            :alt="authorName(comment)"
+            size="2xs"
+            class="mt-0.5"
+          />
+        </span>
+        <p class="flex min-w-0 items-baseline gap-1.5">
+          <span class="truncate text-xs font-semibold text-highlighted group-hover/profile:underline">
             {{ authorName(comment) }}
-          </component>
+          </span>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
         </p>
+      </NuxtLink>
+      <template v-else>
+        <span class="shrink-0">
+          <UAvatar
+            :src="comment.author?.avatar_url ?? undefined"
+            :alt="authorName(comment)"
+            size="2xs"
+            class="mt-0.5"
+          />
+        </span>
+        <p class="flex min-w-0 items-baseline gap-1.5">
+          <span class="truncate text-xs font-semibold text-highlighted">
+            {{ authorName(comment) }}
+          </span>
+          <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
+        </p>
+      </template>
+      <div class="col-start-2 min-w-0">
         <p class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
           <template v-for="token in bodyTokens(comment.body)" :key="token.key">
             <NuxtLink

@@ -3,7 +3,7 @@
 // owns loading + realtime. Shows who did what, with unread dots and mark-all-read.
 import type { CommunityNotification } from '~/types/profileFeed'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { items, loading, unreadCount, markAllRead } = useCommunityNotifications()
 
 function actorName(n: CommunityNotification): string {
@@ -68,26 +68,34 @@ function relativeTime(value: string): string {
           class="flex items-center gap-2 border-b border-default px-3 py-2.5"
           :class="n.read ? '' : 'bg-primary/5'"
         >
-          <component
-            :is="actorPath(n) ? 'NuxtLink' : 'span'"
-            :to="actorPath(n) || undefined"
-            class="relative shrink-0 rounded-full"
+          <NuxtLink
+            v-if="actorPath(n)"
+            :to="actorPath(n)"
+            class="group/profile flex min-w-0 flex-1 items-center gap-2 rounded-md"
           >
-            <UAvatar :src="n.actor?.avatar_url ?? undefined" :alt="actorName(n)" size="sm" />
-            <span class="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-default">
-              <UIcon :name="iconFor(n.type)" class="size-3 text-muted" />
+            <span class="relative shrink-0 rounded-full">
+              <UAvatar :src="n.actor?.avatar_url ?? undefined" :alt="actorName(n)" size="sm" />
+              <span class="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-default">
+                <UIcon :name="iconFor(n.type)" class="size-3 text-muted" />
+              </span>
             </span>
-          </component>
-          <p class="min-w-0 flex-1 text-xs leading-5 text-default">
-            <component
-              :is="actorPath(n) ? 'NuxtLink' : 'span'"
-              :to="actorPath(n) || undefined"
-              class="font-medium text-highlighted hover:underline"
-            >
-              {{ actorName(n) }}
-            </component>
-            {{ ' ' + actionText(n) }}
-          </p>
+            <p class="min-w-0 flex-1 text-xs leading-5 text-default">
+              <span class="font-medium text-highlighted group-hover/profile:underline">{{ actorName(n) }}</span>
+              {{ ' ' + actionText(n) }}
+            </p>
+          </NuxtLink>
+          <div v-else class="flex min-w-0 flex-1 items-center gap-2">
+            <span class="relative shrink-0 rounded-full">
+              <UAvatar :src="n.actor?.avatar_url ?? undefined" :alt="actorName(n)" size="sm" />
+              <span class="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-default">
+                <UIcon :name="iconFor(n.type)" class="size-3 text-muted" />
+              </span>
+            </span>
+            <p class="min-w-0 flex-1 text-xs leading-5 text-default">
+              <span class="font-medium text-highlighted">{{ actorName(n) }}</span>
+              {{ ' ' + actionText(n) }}
+            </p>
+          </div>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(n.created_at) }}</span>
           <span v-if="!n.read" class="size-1.5 shrink-0 rounded-full bg-primary" />
         </li>
