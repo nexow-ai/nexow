@@ -120,6 +120,7 @@ export function copilotKindIcon(kind: string): string {
     case 'vector': return 'i-lucide-network'
     case 'account': return 'i-lucide-wallet'
     case 'widget': return 'i-lucide-layout-dashboard'
+    case 'link': return 'i-lucide-link'
     case 'build': return 'i-lucide-sparkles'
     case 'trade': return 'i-lucide-arrow-left-right'
     case 'plug': return 'i-lucide-plug'

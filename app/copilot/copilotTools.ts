@@ -45,7 +45,33 @@ export interface CopilotWidgetInfo {
   id: string
   title: string
   kind?: string
+  /** Canvas geometry as fractions (0..1) — absent for group members. */
+  geom?: { fx: number, fy: number, fw: number, fh: number }
 }
+
+/** A dashboard screen as seen by the screen tools. */
+export interface CopilotScreenInfo {
+  id: string
+  name: string
+  active: boolean
+  widgetCount: number
+}
+
+/** An inter-widget Link as seen by the link tools. */
+export interface CopilotLinkInfo {
+  id: string
+  title: string
+  sourceWidgetId: string
+  targetWidgetId: string
+  bidirectional: boolean
+  enabled: boolean
+  /** A link only routes events once its code is generated. */
+  hasCode: boolean
+}
+
+/** Content-shaped size intents accepted by create_widget. */
+export const WIDGET_SIZE_PRESETS = ['hero', 'wide', 'tall', 'card'] as const
+export type CopilotSizePreset = (typeof WIDGET_SIZE_PRESETS)[number]
 
 /** The order-confirmation request shape (matches useOrderConfirm.requestOrderConfirm). */
 export interface OrderConfirmRequest {
@@ -72,7 +98,25 @@ export interface CopilotToolDeps {
   listWidgets: () => CopilotWidgetInfo[]
   getWidgetState: (id: string) => Promise<unknown>
   /** Generate a widget from a prompt and add it to the dashboard. */
-  createWidget: (prompt: string, title?: string) => Promise<{ id: string, title: string }>
+  createWidget: (prompt: string, title?: string, size?: CopilotSizePreset) => Promise<{ id: string, title: string }>
+  /** Regenerate an existing widget from a refine prompt (previous code is kept as context). */
+  refineWidget: (widgetId: string, prompt: string) => Promise<{ id: string, title: string }>
+  /** Apply a declarative fractional layout to free widgets; returns how many moved. */
+  arrangeWidgets: (items: { id: string, fx: number, fy: number, fw: number, fh: number }[]) => number
+  /** List existing inter-widget Links. */
+  listLinks: () => Promise<CopilotLinkInfo[]>
+  /** Create a Link between two widgets and generate its routing code. */
+  linkWidgets: (
+    sourceWidgetId: string,
+    targetWidgetId: string,
+    opts: { prompt: string, bidirectional?: boolean, title?: string }
+  ) => Promise<{ id: string, title: string }>
+  /** List the screens (dashboards) of the active workspace. */
+  listScreens: () => CopilotScreenInfo[]
+  /** Create a screen (optionally named) and make it active. */
+  createScreen: (name?: string) => { id: string, name: string }
+  /** Switch to a screen by id or (case-insensitive) name. */
+  switchScreen: (idOrName: string) => { id: string, name: string }
   /** Host-side trade confirmation dialog — returns true only if the user approves. */
   requestOrderConfirm: (req: OrderConfirmRequest) => Promise<boolean>
 }
@@ -191,14 +235,98 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
       },
       {
         name: 'create_widget',
-        description: 'Generate a new widget from a natural-language description and add it to the dashboard. Use when the user asks to build, chart, or visualize something.',
+        description: 'Generate a new widget from a natural-language description and add it to the ACTIVE screen. Use when the user asks to build, chart, or visualize something.',
         input_schema: {
           type: 'object',
           properties: {
             prompt: { type: 'string', description: 'What the widget should show/do — be specific about data, venue, and layout.' },
-            title: { type: 'string', description: 'Optional widget title.' }
+            title: { type: 'string', description: 'Optional widget title.' },
+            size: {
+              type: 'string',
+              enum: [...WIDGET_SIZE_PRESETS],
+              description: 'Content-shaped size: "hero" for boards/charts that carry the screen, "wide" for tables/timelines, "tall" for feeds/lists, "card" for KPIs/notes. Omit for the default.'
+            }
           },
           required: ['prompt']
+        }
+      },
+      {
+        name: 'arrange_widgets',
+        description: 'Move/resize several widgets of the active screen at once into a deliberate grid. Coordinates are fractions of the canvas (0..1): x/y is the top-left corner, w/h the size. Call it after creating multiple widgets so the screen reads as a composed dashboard, not a pile of slots.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            layout: {
+              type: 'array',
+              description: 'One entry per widget to place. Cover the canvas without overlaps; leave a small gap (~0.01) between items.',
+              items: {
+                type: 'object',
+                properties: {
+                  widgetId: { type: 'string', description: 'The widget id (from list_widgets or create_widget).' },
+                  x: { type: 'number', description: 'Left edge, fraction of canvas width (0..1).' },
+                  y: { type: 'number', description: 'Top edge, fraction of canvas height (0..1).' },
+                  w: { type: 'number', description: 'Width fraction (0..1).' },
+                  h: { type: 'number', description: 'Height fraction (0..1).' }
+                },
+                required: ['widgetId', 'x', 'y', 'w', 'h']
+              }
+            }
+          },
+          required: ['layout']
+        }
+      },
+      {
+        name: 'refine_widget',
+        description: "Modify an EXISTING widget by describing the change ('add an EMA 200', 'emit the symbol on row click', 'connect it to binance instead of sample data'). The generator sees the widget's current code and rewrites it. Use for fixes and upgrades instead of creating a duplicate widget.",
+        input_schema: {
+          type: 'object',
+          properties: {
+            widgetId: { type: 'string', description: 'The widget to change (from list_widgets).' },
+            prompt: { type: 'string', description: 'The change to make, in natural language.' }
+          },
+          required: ['widgetId', 'prompt']
+        }
+      },
+      {
+        name: 'link_widgets',
+        description: "Wire two widgets together so an interaction in one drives the other (e.g. clicking a row in a watchlist changes the chart's symbol). Generates the routing code and enables it immediately. Widgets emit/listen on standard topics ('symbol', 'timeframe', 'selection') — describe the behavior you want in `behavior`.",
+        input_schema: {
+          type: 'object',
+          properties: {
+            sourceWidgetId: { type: 'string', description: 'The widget whose events drive the other (from list_widgets or create_widget).' },
+            targetWidgetId: { type: 'string', description: 'The widget that reacts.' },
+            behavior: { type: 'string', description: 'What the link should do, e.g. "when the user clicks a symbol in the watchlist, set the chart symbol". Defaults to mirroring the standard symbol/timeframe topics.' },
+            bidirectional: { type: 'boolean', description: 'True when both widgets should drive each other (default false).' },
+            title: { type: 'string', description: 'Optional short link name.' }
+          },
+          required: ['sourceWidgetId', 'targetWidgetId']
+        }
+      },
+      {
+        name: 'list_links',
+        description: 'List the existing inter-widget Links (source, target, direction, enabled, and whether routing code exists). Call before link_widgets to avoid duplicates.',
+        input_schema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'list_screens',
+        description: "List the workspace's screens (dashboards): id, name, widget count, and which one is active. Widgets are always created on the ACTIVE screen.",
+        input_schema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_screen',
+        description: 'Create a new empty screen (dashboard tab) and switch to it. Use when the user asks to build on a new/other screen.',
+        input_schema: {
+          type: 'object',
+          properties: { name: { type: 'string', description: 'Optional screen name (e.g. "Founder HQ").' } }
+        }
+      },
+      {
+        name: 'switch_screen',
+        description: 'Make another screen active (by id or name). Widgets created afterwards land on it.',
+        input_schema: {
+          type: 'object',
+          properties: { screen: { type: 'string', description: 'Screen id or name (case-insensitive).' } },
+          required: ['screen']
         }
       }
     )
@@ -355,7 +483,12 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
 
         case 'list_widgets': {
           const widgets = deps.listWidgets()
-          return { content: widgets.length ? `Widgets on the dashboard:\n${widgets.map((w) => `- ${w.id}: ${w.title}`).join('\n')}` : 'No widgets on the dashboard yet.', meta: { widgets } }
+          const pct = (v: number) => `${Math.round(v * 100)}%`
+          const line = (w: CopilotWidgetInfo) =>
+            w.geom
+              ? `- ${w.id}: ${w.title} — at ${pct(w.geom.fx)},${pct(w.geom.fy)} size ${pct(w.geom.fw)}×${pct(w.geom.fh)}`
+              : `- ${w.id}: ${w.title}`
+          return { content: widgets.length ? `Widgets on the active screen (positions/sizes as % of canvas):\n${widgets.map(line).join('\n')}` : 'No widgets on this screen yet.', meta: { widgets } }
         }
 
         case 'read_widget': {
@@ -367,8 +500,84 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
           const prompt = String(input.prompt ?? '').trim()
           if (!prompt) throw new Error('create_widget requires a prompt')
           const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
-          const created = await deps.createWidget(prompt, title)
-          return { content: `Created and added the widget "${created.title}" to the dashboard.`, meta: created }
+          const size = WIDGET_SIZE_PRESETS.includes(input.size as CopilotSizePreset) ? (input.size as CopilotSizePreset) : undefined
+          const created = await deps.createWidget(prompt, title, size)
+          return { content: `Created the widget "${created.title}" (id ${created.id}) on the active screen.`, meta: created }
+        }
+
+        case 'arrange_widgets': {
+          const raw = Array.isArray(input.layout) ? input.layout : []
+          const items = raw
+            .map((r) => {
+              const o = r as Record<string, unknown>
+              // Tolerate percentages: any coordinate > 1 is read as a percent.
+              const frac = (v: unknown) => {
+                const n = Number(v)
+                if (!Number.isFinite(n)) return NaN
+                return n > 1 ? n / 100 : n
+              }
+              return { id: String(o.widgetId ?? ''), fx: frac(o.x), fy: frac(o.y), fw: frac(o.w), fh: frac(o.h) }
+            })
+            .filter((it) => it.id && [it.fx, it.fy, it.fw, it.fh].every(Number.isFinite))
+          if (!items.length) throw new Error('arrange_widgets requires a layout array of { widgetId, x, y, w, h }')
+          const moved = deps.arrangeWidgets(items)
+          if (!moved) throw new Error('No widgets matched — check the ids with list_widgets (group members cannot be arranged).')
+          return { content: `Arranged ${moved} widget(s) on the active screen.`, meta: { moved } }
+        }
+
+        case 'refine_widget': {
+          const widgetId = String(input.widgetId ?? '').trim()
+          const prompt = String(input.prompt ?? '').trim()
+          if (!widgetId || !prompt) throw new Error('refine_widget requires widgetId and prompt')
+          const refined = await deps.refineWidget(widgetId, prompt)
+          return { content: `Updated the widget "${refined.title}" (id ${refined.id}) — the new version is live.`, meta: refined }
+        }
+
+        case 'link_widgets': {
+          const source = String(input.sourceWidgetId ?? '').trim()
+          const target = String(input.targetWidgetId ?? '').trim()
+          if (!source || !target) throw new Error('link_widgets requires sourceWidgetId and targetWidgetId')
+          if (source === target) throw new Error('link_widgets needs two DIFFERENT widgets')
+          const behavior = typeof input.behavior === 'string' && input.behavior.trim()
+            ? input.behavior.trim()
+            : "Mirror the standard topics: forward 'symbol' and 'timeframe' events from the source widget to the target widget."
+          const link = await deps.linkWidgets(source, target, {
+            prompt: behavior,
+            bidirectional: input.bidirectional === true,
+            title: typeof input.title === 'string' ? input.title.trim() || undefined : undefined
+          })
+          return { content: `Linked the widgets: "${link.title}" (id ${link.id}) is live — ${behavior}`, meta: link }
+        }
+
+        case 'list_links': {
+          const links = await deps.listLinks()
+          return {
+            content: links.length
+              ? `Inter-widget links:\n${links.map((l) => `- ${l.id}: "${l.title}" ${l.sourceWidgetId} ${l.bidirectional ? '<->' : '->'} ${l.targetWidgetId}${l.enabled ? '' : ' (disabled)'}${l.hasCode ? '' : ' (NO CODE — routes nothing)'}`).join('\n')}`
+              : 'No links exist yet.',
+            meta: { links }
+          }
+        }
+
+        case 'list_screens': {
+          const screens = deps.listScreens()
+          return {
+            content: `Screens in this workspace:\n${screens.map((s) => `- ${s.id}: "${s.name}" (${s.widgetCount} widget${s.widgetCount === 1 ? '' : 's'})${s.active ? ' — ACTIVE' : ''}`).join('\n')}`,
+            meta: { screens }
+          }
+        }
+
+        case 'create_screen': {
+          const name = typeof input.name === 'string' ? input.name.trim() || undefined : undefined
+          const screen = deps.createScreen(name)
+          return { content: `Created screen "${screen.name}" (id ${screen.id}) and switched to it. New widgets land here.`, meta: screen }
+        }
+
+        case 'switch_screen': {
+          const target = String(input.screen ?? '').trim()
+          if (!target) throw new Error('switch_screen requires a screen id or name')
+          const screen = deps.switchScreen(target)
+          return { content: `Switched to screen "${screen.name}" (id ${screen.id}). New widgets land here.`, meta: screen }
         }
 
         case 'place_order': {
@@ -420,6 +629,13 @@ export function copilotToolTitle(name: string): string {
     case 'list_widgets': return 'widgets.list'
     case 'read_widget': return 'widget.read'
     case 'create_widget': return 'widget.create'
+    case 'refine_widget': return 'widget.refine'
+    case 'arrange_widgets': return 'widgets.arrange'
+    case 'link_widgets': return 'widgets.link'
+    case 'list_links': return 'links.list'
+    case 'list_screens': return 'screens.list'
+    case 'create_screen': return 'screen.create'
+    case 'switch_screen': return 'screen.switch'
     case 'place_order': return 'broker.order'
     case 'close_position': return 'broker.close'
     default: return name
@@ -436,8 +652,15 @@ export function copilotToolKind(name: string): string {
     case 'vector_search': return 'vector'
     case 'account_snapshot': return 'account'
     case 'list_widgets':
-    case 'read_widget': return 'widget'
-    case 'create_widget': return 'build'
+    case 'read_widget':
+    case 'arrange_widgets':
+    case 'list_screens':
+    case 'create_screen':
+    case 'switch_screen': return 'widget'
+    case 'link_widgets':
+    case 'list_links': return 'link'
+    case 'create_widget':
+    case 'refine_widget': return 'build'
     case 'place_order':
     case 'close_position': return 'trade'
     case 'list_connections': return 'plug'

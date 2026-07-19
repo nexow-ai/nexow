@@ -10,11 +10,14 @@ import {
   contentExtents,
   dropGeometry,
   fillGaps,
+  MIN_PX,
   nextSlotGeometry,
+  presetSlotGeometry,
   resizeScreenBounds,
   tileMembers,
   type FracGeom,
-  type PxRect
+  type PxRect,
+  type SizePreset
 } from '~/utils/dashboard/layout'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
@@ -734,15 +737,52 @@ export function useDashboards() {
 
   /**
    * Add a widget. Prefers an empty slot; if the board is full, it makes room by
-   * splitting the largest widget in half — so adding never fails.
+   * splitting the largest widget in half — so adding never fails. An optional
+   * size preset (Copilot) aims for a content-shaped slot instead of the default.
    */
-  function addWidget(dashboardId?: string): boolean {
+  function addWidget(dashboardId?: string, opts?: { size?: SizePreset }): boolean {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return false
     snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
-    d.widgets.push({ id: uid(), title, ...nextSlotGeometry(occupancy(d), bounds()) })
+    const geom = opts?.size
+      ? presetSlotGeometry(occupancy(d), bounds(), opts.size)
+      : nextSlotGeometry(occupancy(d), bounds())
+    d.widgets.push({ id: uid(), title, ...geom })
     return true
+  }
+
+  /**
+   * Apply a declarative layout (fractions of the canvas) to several free widgets
+   * at once — one undo step, no cascade. Group members are skipped (their
+   * fractions are group-relative). Sizes are clamped to the widget minimum and,
+   * unless the matching scroll axis is enabled, positions are clamped to the
+   * viewport. Returns how many widgets were actually moved.
+   */
+  function arrangeWidgets(
+    items: { id: string; fx: number; fy: number; fw: number; fh: number }[],
+    dashboardId?: string
+  ): number {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked || !items.length) return 0
+    const b = bounds()
+    const minW = MIN_PX.w / b.w
+    const minH = MIN_PX.h / b.h
+    const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
+    const targets = items
+      .map((it) => ({ it, w: d.widgets.find((w) => w.id === it.id && !w.groupId) }))
+      .filter((t): t is { it: (typeof items)[number]; w: Widget } => !!t.w)
+    if (!targets.length) return 0
+    snapshot()
+    for (const { it, w } of targets) {
+      const fw = clamp(it.fw, minW, 1)
+      const fh = clamp(it.fh, minH, 1)
+      w.fw = fw
+      w.fh = fh
+      w.fx = d.allowXScroll ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
+      w.fy = d.allowYScroll ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
+    }
+    return targets.length
   }
 
   async function addImageWidget(
@@ -1291,6 +1331,7 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
+    arrangeWidgets,
     removeWidget,
     toggleLock,
     toggleAllowXScroll,

@@ -27,9 +27,21 @@ function makeDeps(over: Partial<CopilotToolDeps> = {}) {
     providers,
     connectedVenueIds: () => ['clickhouse', 'oanda'],
     defaultProviderFor: () => 'binance',
-    listWidgets: () => [{ id: 'w1', title: 'BTC chart' }],
+    listWidgets: () => [{ id: 'w1', title: 'BTC chart', geom: { fx: 0.01, fy: 0.02, fw: 0.6, fh: 0.54 } }],
     getWidgetState: async () => ({ symbol: 'BTCUSDT' }),
     createWidget: async (_p, title) => ({ id: 'w2', title: title ?? 'New widget' }),
+    refineWidget: vi.fn(async (widgetId: string) => ({ id: widgetId, title: 'BTC chart' })),
+    arrangeWidgets: vi.fn(() => 1),
+    listLinks: vi.fn(async () => [
+      { id: 'l1', title: 'Watchlist → chart', sourceWidgetId: 'w1', targetWidgetId: 'w2', bidirectional: false, enabled: true, hasCode: true }
+    ]),
+    linkWidgets: vi.fn(async (_s: string, _t: string, opts: { title?: string }) => ({ id: 'l2', title: opts.title ?? 'New link' })),
+    listScreens: () => [
+      { id: 's1', name: 'Screen 1', active: true, widgetCount: 2 },
+      { id: 's2', name: 'Founder HQ', active: false, widgetCount: 0 }
+    ],
+    createScreen: vi.fn((name?: string) => ({ id: 's3', name: name ?? 'Screen 3' })),
+    switchScreen: vi.fn(() => ({ id: 's2', name: 'Founder HQ' })),
     requestOrderConfirm: vi.fn(async () => false),
     ...over
   }
@@ -56,6 +68,15 @@ describe('copilotClientTools', () => {
     const connectorsOnly = copilotClientTools({ connectors: true, widgets: false }).map((t) => t.name)
     expect(connectorsOnly).toContain('query_database')
     expect(connectorsOnly).not.toContain('create_widget')
+    expect(connectorsOnly).not.toContain('arrange_widgets')
+    expect(connectorsOnly).not.toContain('create_screen')
+  })
+
+  it('ships the layout, link and screen tools in the widgets group', () => {
+    const names = copilotClientTools({ connectors: false, widgets: true }).map((t) => t.name)
+    for (const n of ['arrange_widgets', 'link_widgets', 'list_links', 'list_screens', 'create_screen', 'switch_screen']) {
+      expect(names).toContain(n)
+    }
   })
 })
 
@@ -100,7 +121,7 @@ describe('makeCopilotExecutor dispatch', () => {
     const { deps } = makeDeps({ createWidget })
     const exec = makeCopilotExecutor(deps)
     const res = await exec('create_widget', { prompt: '  chart BTC vs ETH  ', title: '  BTC board  ' }, 'u1')
-    expect(createWidget).toHaveBeenCalledWith('chart BTC vs ETH', 'BTC board')
+    expect(createWidget).toHaveBeenCalledWith('chart BTC vs ETH', 'BTC board', undefined)
     expect(res.content).toContain('BTC vs ETH')
   })
 
@@ -112,6 +133,115 @@ describe('makeCopilotExecutor dispatch', () => {
     expect(createWidget).not.toHaveBeenCalled()
     expect(res.isError).toBe(true)
     expect(res.content).toContain('requires a prompt')
+  })
+
+  it('create_widget forwards a valid size preset and drops an unknown one', async () => {
+    const createWidget = vi.fn(async () => ({ id: 'w9', title: 'Kanban' }))
+    const { deps } = makeDeps({ createWidget })
+    const exec = makeCopilotExecutor(deps)
+    await exec('create_widget', { prompt: 'a kanban board', size: 'hero' }, 'u1')
+    expect(createWidget).toHaveBeenCalledWith('a kanban board', undefined, 'hero')
+    await exec('create_widget', { prompt: 'a kanban board', size: 'gigantic' }, 'u2')
+    expect(createWidget).toHaveBeenLastCalledWith('a kanban board', undefined, undefined)
+  })
+
+  it('list_widgets renders geometry as canvas percentages', async () => {
+    const exec = makeCopilotExecutor(makeDeps().deps)
+    const res = await exec('list_widgets', {}, 'u1')
+    expect(res.content).toContain('at 1%,2% size 60%×54%')
+  })
+
+  it('arrange_widgets normalizes percent coordinates and delegates', async () => {
+    const arrangeWidgets = vi.fn(() => 2)
+    const { deps } = makeDeps({ arrangeWidgets })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('arrange_widgets', {
+      layout: [
+        { widgetId: 'w1', x: 0.01, y: 0.02, w: 0.6, h: 0.6 },
+        { widgetId: 'w2', x: 62, y: 2, w: 36, h: 60 } // percent form
+      ]
+    }, 'u1')
+    expect(arrangeWidgets).toHaveBeenCalledWith([
+      { id: 'w1', fx: 0.01, fy: 0.02, fw: 0.6, fh: 0.6 },
+      { id: 'w2', fx: 0.62, fy: 0.02, fw: 0.36, fh: 0.6 }
+    ])
+    expect(res.content).toContain('Arranged 2')
+  })
+
+  it('arrange_widgets errors on an empty or unmatched layout', async () => {
+    const { deps } = makeDeps({ arrangeWidgets: vi.fn(() => 0) })
+    const exec = makeCopilotExecutor(deps)
+    expect((await exec('arrange_widgets', { layout: [] }, 'u1')).isError).toBe(true)
+    const unmatched = await exec('arrange_widgets', { layout: [{ widgetId: 'nope', x: 0, y: 0, w: 0.5, h: 0.5 }] }, 'u2')
+    expect(unmatched.isError).toBe(true)
+    expect(unmatched.content).toContain('list_widgets')
+  })
+
+  it('refine_widget delegates and validates its inputs', async () => {
+    const { deps } = makeDeps()
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('refine_widget', { widgetId: 'w1', prompt: ' emit the symbol on row click ' }, 'u1')
+    expect(deps.refineWidget).toHaveBeenCalledWith('w1', 'emit the symbol on row click')
+    expect(res.content).toContain('new version is live')
+    expect((await exec('refine_widget', { widgetId: 'w1' }, 'u2')).isError).toBe(true)
+    expect((await exec('refine_widget', { prompt: 'x' }, 'u3')).isError).toBe(true)
+  })
+
+  it('link_widgets validates endpoints and defaults the behavior prompt', async () => {
+    const { deps } = makeDeps()
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('link_widgets', { sourceWidgetId: 'w1', targetWidgetId: 'w2' }, 'u1')
+    expect(deps.linkWidgets).toHaveBeenCalledWith('w1', 'w2', {
+      prompt: "Mirror the standard topics: forward 'symbol' and 'timeframe' events from the source widget to the target widget.",
+      bidirectional: false,
+      title: undefined
+    })
+    expect(res.content).toContain('is live')
+    expect((await exec('link_widgets', { sourceWidgetId: 'w1', targetWidgetId: 'w1' }, 'u2')).isError).toBe(true)
+    expect((await exec('link_widgets', { sourceWidgetId: 'w1' }, 'u3')).isError).toBe(true)
+  })
+
+  it('link_widgets forwards a custom behavior and direction', async () => {
+    const { deps } = makeDeps()
+    const exec = makeCopilotExecutor(deps)
+    await exec('link_widgets', {
+      sourceWidgetId: 'w1',
+      targetWidgetId: 'w2',
+      behavior: 'clicking a row sets the chart symbol',
+      bidirectional: true,
+      title: ' Sync '
+    }, 'u1')
+    expect(deps.linkWidgets).toHaveBeenCalledWith('w1', 'w2', {
+      prompt: 'clicking a row sets the chart symbol',
+      bidirectional: true,
+      title: 'Sync'
+    })
+  })
+
+  it('list_links flags a code-less link as routing nothing', async () => {
+    const listLinks = vi.fn(async () => [
+      { id: 'l1', title: 'Dead link', sourceWidgetId: 'a', targetWidgetId: 'b', bidirectional: true, enabled: true, hasCode: false }
+    ])
+    const { deps } = makeDeps({ listLinks })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('list_links', {}, 'u1')
+    expect(res.content).toContain('<->')
+    expect(res.content).toContain('NO CODE')
+  })
+
+  it('screen tools list, create and switch screens', async () => {
+    const { deps } = makeDeps()
+    const exec = makeCopilotExecutor(deps)
+    const list = await exec('list_screens', {}, 'u1')
+    expect(list.content).toContain('Screen 1')
+    expect(list.content).toContain('ACTIVE')
+    const created = await exec('create_screen', { name: '  Trading  ' }, 'u2')
+    expect(deps.createScreen).toHaveBeenCalledWith('Trading')
+    expect(created.content).toContain('switched to it')
+    const switched = await exec('switch_screen', { screen: 'Founder HQ' }, 'u3')
+    expect(deps.switchScreen).toHaveBeenCalledWith('Founder HQ')
+    expect(switched.content).toContain('Founder HQ')
+    expect((await exec('switch_screen', { screen: '  ' }, 'u4')).isError).toBe(true)
   })
 })
 

@@ -8,6 +8,7 @@ import {
   dropGeometry,
   findFreeSlot,
   nextSlotGeometry,
+  presetSlotGeometry,
   fillGaps,
   overlapEps,
   rectsOverlap,
@@ -222,6 +223,37 @@ describe('nextSlotGeometry', () => {
     const g = nextSlotGeometry(widgets, portrait)
     expect(g).toEqual({ fx: 0, fy: 0.5, fw: 1, fh: 0.5 })
     expect(widgets[0]!.fh).toBe(0.5)
+  })
+})
+
+describe('presetSlotGeometry', () => {
+  const bounds = { w: 1000, h: 800 }
+
+  it('shapes the slot to the preset on an empty board', () => {
+    const card = presetSlotGeometry([], bounds, 'card')
+    expect(card.fw).toBeCloseTo(0.28)
+    expect(card.fh).toBeCloseTo(0.32)
+    const hero = presetSlotGeometry([], bounds, 'hero')
+    expect(hero.fw).toBeGreaterThan(card.fw)
+    expect(hero.fh).toBeGreaterThan(card.fh)
+  })
+
+  it('finds a free slot at (possibly scaled) preset size on a busy board', () => {
+    // Left 62% occupied → a "tall" widget should land on the right at ~30% width.
+    const busy = [{ fx: 0, fy: 0, fw: 0.62, fh: 1 }]
+    const g = presetSlotGeometry(busy, bounds, 'tall')
+    expect(g.fx).toBeGreaterThanOrEqual(0.62)
+    expect(g.fw * bounds.w).toBeGreaterThanOrEqual(MIN_PX.w)
+    expect(g.fw).toBeLessThanOrEqual(0.31)
+    expect(g.fh).toBeGreaterThan(g.fw) // still tall-shaped
+  })
+
+  it('falls back to nextSlotGeometry when the board is full', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    const g = presetSlotGeometry(full, bounds, 'wide')
+    // The split fallback halves the full widget — same as nextSlotGeometry.
+    expect(g).toEqual({ fx: 0.5, fy: 0, fw: 0.5, fh: 1 })
+    expect(full[0]!.fw).toBe(0.5)
   })
 })
 

@@ -23,6 +23,8 @@ import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import { useLinks } from '~/composables/links/useLinks'
+import { activeLinkCode } from '~/widgets/db/linkDb'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
@@ -109,6 +111,7 @@ export function useCopilot() {
   const dashboards = useDashboards()
   const widgetView = useWidgetView()
   const orderConfirm = useOrderConfirm()
+  const linksStore = useLinks()
   const conns = useConnections()
   const { prefs: copilotPrefs, setReasoning } = useCopilotPrefs()
 
@@ -327,15 +330,79 @@ export function useCopilot() {
       providers: PROVIDERS,
       connectedVenueIds: () => Array.from(new Set(Object.values(conns.connections.value).map((c) => c.venueId))),
       defaultProviderFor,
-      listWidgets: () => (dashboards.activeDashboard.value?.widgets ?? []).map((w) => ({ id: w.id, title: w.title })),
+      listWidgets: () => (dashboards.activeDashboard.value?.widgets ?? []).map((w) => ({
+        id: w.id,
+        title: w.title,
+        geom: w.groupId ? undefined : { fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh }
+      })),
       getWidgetState,
-      createWidget: async (prompt, title) => {
+      arrangeWidgets: (items) => dashboards.arrangeWidgets(items, dashboards.activeDashboard.value?.id),
+      listLinks: async () => {
+        await linksStore.load()
+        return linksStore.links.value.map((l) => ({
+          id: l.id,
+          title: l.title,
+          sourceWidgetId: l.sourceWidgetId,
+          targetWidgetId: l.targetWidgetId,
+          bidirectional: l.bidirectional,
+          enabled: l.enabled,
+          hasCode: !!activeLinkCode(l)
+        }))
+      },
+      linkWidgets: async (sourceWidgetId, targetWidgetId, opts) => {
+        // Links may span screens: validate against every screen's widgets.
+        const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
+        for (const id of [sourceWidgetId, targetWidgetId]) {
+          if (!all.some((w) => w.id === id)) throw new Error(`No widget with id ${id} — check the ids with list_widgets.`)
+        }
+        const link = await linksStore.create({
+          sourceWidgetId,
+          targetWidgetId,
+          bidirectional: opts.bidirectional,
+          title: opts.title
+        })
+        // A link without generated code routes nothing — generation is the point.
+        const generated = await linksStore.generate(link.id, opts.prompt)
+        if (!generated?.savedVersion) {
+          const reason = linksStore.error.value?.trim()
+          await linksStore.remove(link.id).catch(() => {})
+          throw new Error(reason ? `Link generation failed: ${reason}` : 'Link generation did not produce code')
+        }
+        if (!opts.title) {
+          const auto = await linksStore.generateTitle(opts.prompt).catch(() => '')
+          if (auto) await linksStore.rename(link.id, auto)
+        }
+        return { id: link.id, title: linksStore.get(link.id)?.title ?? link.title }
+      },
+      listScreens: () => {
+        const activeId = dashboards.activeDashboard.value?.id
+        return dashboards.dashboards.value.map((d) => ({
+          id: d.id,
+          name: d.name,
+          active: d.id === activeId,
+          widgetCount: d.widgets.length
+        }))
+      },
+      createScreen: (name) => {
+        const d = dashboards.addDashboard()
+        if (name) dashboards.renameDashboard(d.id, name)
+        return { id: d.id, name: name || d.name }
+      },
+      switchScreen: (idOrName) => {
+        const list = dashboards.dashboards.value
+        const needle = idOrName.trim().toLowerCase()
+        const d = list.find((d) => d.id === idOrName) ?? list.find((d) => d.name.trim().toLowerCase() === needle)
+        if (!d) throw new Error(`No screen "${idOrName}". Screens: ${list.map((s) => `"${s.name}"`).join(', ')}.`)
+        dashboards.setActive(d.id)
+        return { id: d.id, name: d.name }
+      },
+      createWidget: async (prompt, title, size) => {
         const text = prompt.trim()
         if (!text) throw new Error('A widget prompt is required')
         const d = dashboards.activeDashboard.value
         if (!d) throw new Error('No active dashboard to add a widget to')
         const before = new Set(d.widgets.map((w) => w.id))
-        const added = dashboards.addWidget(d.id)
+        const added = dashboards.addWidget(d.id, { size })
         if (!added) throw new Error('Could not add a widget to the current dashboard')
         const created = [...d.widgets].reverse().find((w) => !before.has(w.id))
         if (!created) throw new Error('Could not create the widget')
@@ -361,6 +428,25 @@ export function useCopilot() {
         useWidgetGeneration(created.id).revision.value++
         widgetView.set(created.id, 'ui')
         return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
+      },
+      refineWidget: async (widgetId, prompt) => {
+        const text = prompt.trim()
+        if (!text) throw new Error('A refine prompt is required')
+        const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
+        const target = all.find((w) => w.id === widgetId)
+        if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
+        // Rebind the shared generation instance to this widget so generate() sees
+        // its active version as previousCode (the regular refine path).
+        createWidgetId.value = widgetId
+        await widgetVersions.refresh()
+        const generated = await widgetVersions.generate(text)
+        if (!generated?.savedVersion) {
+          const reason = widgetVersions.error.value?.trim()
+          throw new Error(reason ? `Widget refine failed: ${reason}` : 'Widget refine did not produce code')
+        }
+        useWidgetGeneration(widgetId).revision.value++
+        widgetView.set(widgetId, 'ui')
+        return { id: widgetId, title: target.title }
       },
       requestOrderConfirm: (req) => orderConfirm.requestOrderConfirm(req)
     }
