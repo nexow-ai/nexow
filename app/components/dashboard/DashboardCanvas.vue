@@ -6,6 +6,7 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { claimDashboardImagePasteEvent, clipboardImageFiles, dashboardImageFileExtension, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
@@ -299,6 +300,7 @@ onMounted(() => {
   window.addEventListener('dragover', onGlobalDragOver)
   window.addEventListener('dragleave', onGlobalDragLeave)
   window.addEventListener('drop', onGlobalDrop)
+  window.addEventListener('paste', onGlobalPaste)
 })
 
 onBeforeUnmount(() => {
@@ -309,6 +311,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('dragover', onGlobalDragOver)
   window.removeEventListener('dragleave', onGlobalDragLeave)
   window.removeEventListener('drop', onGlobalDrop)
+  window.removeEventListener('paste', onGlobalPaste)
   clearDropPreview()
 })
 
@@ -353,33 +356,9 @@ function clearDropPreview() {
   }
 }
 
-const IMAGE_MIME_EXT: Record<string, string> = {
-  'image/avif': 'avif',
-  'image/bmp': 'bmp',
-  'image/gif': 'gif',
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/svg+xml': 'svg',
-  'image/webp': 'webp'
-}
-const IMAGE_EXTS = new Set([...Object.values(IMAGE_MIME_EXT), 'jpeg'])
-
 function randomPathId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function fileExtension(file: File): string {
-  const fromType = IMAGE_MIME_EXT[file.type]
-  if (fromType) return fromType
-  const fromName = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '')
-  if (fromName && fromName.length <= 12) return fromName
-  return 'png'
-}
-
-function isImageFile(file: File): boolean {
-  if (file.type.startsWith('image/')) return true
-  return IMAGE_EXTS.has(fileExtension(file))
 }
 
 function hasFileDrag(e: DragEvent): boolean {
@@ -428,7 +407,7 @@ function onGlobalDrop() {
 }
 
 async function uploadDashboardImage(file: File, userId: string, index: number): Promise<string> {
-  const ext = fileExtension(file)
+  const ext = dashboardImageFileExtension(file)
   const path = `${userId}/dashboard-media/${Date.now()}-${index}-${randomPathId()}.${ext}`
   const { error } = await supabase.storage
     .from('profile-posts')
@@ -440,7 +419,7 @@ async function uploadDashboardImage(file: File, userId: string, index: number): 
 }
 
 async function handleImageDrop(files: File[], at: { x: number; y: number }) {
-  const images = files.filter(isImageFile)
+  const images = files.filter(isDashboardImageFile)
   if (!images.length) {
     notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
     return
@@ -475,6 +454,25 @@ async function handleImageDrop(files: File[], at: { x: number; y: number }) {
     imageDropUploading.value = false
   }
   if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+}
+
+function visibleCanvasCenter(): { x: number; y: number } | null {
+  const el = canvasEl.value
+  if (!el) return null
+  return {
+    x: el.scrollLeft + el.clientWidth / 2,
+    y: el.scrollTop + el.clientHeight / 2
+  }
+}
+
+function onGlobalPaste(e: ClipboardEvent) {
+  if (!screenVisible.value || locked.value || isEditablePasteTarget(e.target)) return
+  const files = clipboardImageFiles(e.clipboardData)
+  if (!files.length) return
+  const at = visibleCanvasCenter()
+  if (!at) return
+  if (!claimDashboardImagePasteEvent(e)) return
+  void handleImageDrop(files, at)
 }
 
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
