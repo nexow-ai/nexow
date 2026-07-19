@@ -11,7 +11,7 @@ const props = defineProps<{
   artifact: WidgetArtifact
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const code = computed(() => resolveActiveWidgetCode(props.artifact))
 const widgetId = computed(() => `community:${props.postId}`)

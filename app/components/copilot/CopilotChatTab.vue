@@ -16,7 +16,7 @@ const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, se
 const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
 const { kbdsFor } = useShortcutConfig()
 const { copilotCrt } = useCopilotPanel()
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 
 const input = ref('')
 const copilotPlaceholders = computed(() => [

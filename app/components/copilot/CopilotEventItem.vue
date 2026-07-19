@@ -11,7 +11,7 @@ const props = defineProps<{
   active?: boolean
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { regenerate, isStreaming } = useCopilot()
 
 const nodeIcon = computed(() => {

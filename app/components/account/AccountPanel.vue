@@ -9,7 +9,7 @@ import { storageModeRef } from '~/sync/mode'
 const { accountOpen } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const contacts = useCommunityContacts()
 const conversations = useDirectConversations()

@@ -8,7 +8,7 @@ const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
 const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const tab = ref<'on-canvas' | 'library' | 'groups' | 'links'>('on-canvas')
 const tabItems = computed(() => [

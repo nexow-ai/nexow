@@ -11,7 +11,7 @@ import { exportAppearance, importAppearance } from '~/utils/appearance/appearanc
 import { isHex } from '~/utils/appearance/colorRamp'
 
 const { prefs, userThemes, editingThemeId, applyUserTheme, addUserTheme } = useAppearance()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const activeUserTheme = computed(() => userThemes.value.find(ut => ut.id === prefs.value.activePreset) ?? null)
 

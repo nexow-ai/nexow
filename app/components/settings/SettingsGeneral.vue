@@ -8,7 +8,7 @@
 
 import { CODEGEN_MODELS } from '~/codegen/config'
 
-const { t, locale, locales, setLocale } = useI18n()
+const { t, locale, locales, setLocale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
 const { prefs, setMode: setColorMode } = useAppearance()

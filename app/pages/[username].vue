@@ -4,7 +4,7 @@ import { notify } from '~/utils/notify'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
 
 const route = useRoute()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const username = computed(() => String(route.params.username ?? '').replace(/^@/, '').toLowerCase())

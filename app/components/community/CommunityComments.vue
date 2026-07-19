@@ -6,7 +6,7 @@ import type { CommunityComment } from '~/types/profileFeed'
 
 const props = defineProps<{ postId: string }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { comments, loading, posting, load, add, remove, startRealtime } = useCommunityComments(props.postId)

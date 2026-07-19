@@ -11,7 +11,7 @@ import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { formatTokens } from '~/codegen/usage'
 import { notify } from '~/utils/notify'
 
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 const route = useRoute()
 const router = useRouter()
 const credits = useCredits()

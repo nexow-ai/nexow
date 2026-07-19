@@ -4,7 +4,7 @@
 // the IndexedDB store via useCopilot (conversations / openConversation / …).
 const copilot = useCopilot()
 const { conversations, activeId } = copilot
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 onMounted(() => {
   void copilot.loadConversations()

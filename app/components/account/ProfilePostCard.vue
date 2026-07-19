@@ -34,7 +34,7 @@ const emit = defineEmits<{
   pin: [pinned: boolean]
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { updatePostBody } = usePostEdit()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 

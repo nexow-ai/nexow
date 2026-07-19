@@ -8,7 +8,7 @@ import type { LibraryEntry } from '~/widgets/db'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const {
   body, files, artifact, posting, canPost,
   addFiles, removeFile, attachWidget, clearArtifact, submit

@@ -36,7 +36,7 @@ async function dataUrlToFile(dataUrl: string, filename: string): Promise<File> {
 }
 
 export function useCommunityCompose() {
-  const { t } = useI18n()
+  const { t } = useI18n({ useScope: 'global' })
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
   const { requestCompose } = useCommunity()

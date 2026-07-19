@@ -17,7 +17,7 @@ import {
 const props = defineProps<{ venue: CatalogVenue; connectionCount: number }>()
 defineEmits<{ select: [] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const isConnected = computed(() => props.connectionCount > 0)
 

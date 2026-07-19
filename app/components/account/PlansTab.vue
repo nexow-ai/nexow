@@ -12,7 +12,7 @@ import { notify } from '~/utils/notify'
 import { useCredits } from '~/composables/account/useCredits'
 import { useCreditMargin } from '~/composables/account/useCreditMargin'
 
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const credits = useCredits()

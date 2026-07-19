@@ -6,7 +6,7 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const panelInfo = usePanelInfoMenu('copilot')
 const { isStreaming, newChat } = useCopilot()
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const newChatKbds = computed(() => kbdsFor('copilot-new-chat'))
 

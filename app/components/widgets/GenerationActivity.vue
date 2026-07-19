@@ -17,7 +17,7 @@ const props = withDefaults(
   }>(),
   { hideCode: false }
 )
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const { phase, thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
 

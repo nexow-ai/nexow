@@ -14,7 +14,7 @@ defineProps<{
   error?: string | null
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 function fmtTime(ms?: number): string {
   if (!ms) return ''

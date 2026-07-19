@@ -4,7 +4,7 @@
 import { notify } from '~/utils/notify'
 import type { CommunityPerson, ProfileRelation } from '~/composables/community/useCommunityPeople'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const router = useRouter()
 const auth = useAuth()
 const { openAuth } = useAuthModal()

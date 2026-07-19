@@ -43,7 +43,7 @@ const emit = defineEmits<{
   newBot: []
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const nodeLabel: Record<BotNodeId, () => string> = {
   source: () => t('bots.node.source'),
