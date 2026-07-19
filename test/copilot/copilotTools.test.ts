@@ -99,9 +99,19 @@ describe('makeCopilotExecutor dispatch', () => {
     const createWidget = vi.fn(async () => ({ id: 'w9', title: 'BTC vs ETH' }))
     const { deps } = makeDeps({ createWidget })
     const exec = makeCopilotExecutor(deps)
-    const res = await exec('create_widget', { prompt: 'chart BTC vs ETH' }, 'u1')
-    expect(createWidget).toHaveBeenCalledWith('chart BTC vs ETH', undefined)
+    const res = await exec('create_widget', { prompt: '  chart BTC vs ETH  ', title: '  BTC board  ' }, 'u1')
+    expect(createWidget).toHaveBeenCalledWith('chart BTC vs ETH', 'BTC board')
     expect(res.content).toContain('BTC vs ETH')
+  })
+
+  it('create_widget rejects an empty prompt before adding anything', async () => {
+    const createWidget = vi.fn(async () => ({ id: 'w9', title: 'Should not happen' }))
+    const { deps } = makeDeps({ createWidget })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('create_widget', { prompt: '   ' }, 'u1')
+    expect(createWidget).not.toHaveBeenCalled()
+    expect(res.isError).toBe(true)
+    expect(res.content).toContain('requires a prompt')
   })
 })
 

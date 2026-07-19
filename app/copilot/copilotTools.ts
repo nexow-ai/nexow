@@ -364,7 +364,10 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
         }
 
         case 'create_widget': {
-          const created = await deps.createWidget(String(input.prompt ?? ''), input.title as string | undefined)
+          const prompt = String(input.prompt ?? '').trim()
+          if (!prompt) throw new Error('create_widget requires a prompt')
+          const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
+          const created = await deps.createWidget(prompt, title)
           return { content: `Created and added the widget "${created.title}" to the dashboard.`, meta: created }
         }
 
