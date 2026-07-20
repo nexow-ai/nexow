@@ -15,7 +15,7 @@ const props = defineProps<{
   profile: PublicProfile | null
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const feed = useProfileActivity()
 
 const postIds = computed(() =>

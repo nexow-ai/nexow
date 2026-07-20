@@ -40,7 +40,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ select: [id: BotNodeId] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const steps = computed(() =>
   deriveCreationSteps({

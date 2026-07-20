@@ -21,7 +21,7 @@ const emit = defineEmits<{ create: [] }>()
 
 const { mcOpen } = useBotsMissionControl()
 const user = useSupabaseUser()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const store = useBots()
 const { bots, loaded } = store

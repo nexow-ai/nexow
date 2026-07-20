@@ -17,7 +17,7 @@ const emit = defineEmits<{
   (e: 'follow', post: CommunityFeedItem): void
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // Comment thread expands inline; loading it is public, so no auth gate to open.
 const showComments = ref(false)
@@ -214,43 +214,57 @@ function relativeTime(value: string): string {
     :style="cardThemeVars"
   >
     <div class="mb-2 flex items-center gap-2">
-      <NuxtLink v-if="profilePath" :to="profilePath" class="shrink-0 rounded-full" :style="authorAccentStyle">
-        <UAvatar :src="post.author_avatar_url ?? undefined" :alt="authorName" size="sm" />
+      <NuxtLink
+        v-if="profilePath"
+        :to="profilePath"
+        class="group/profile flex min-w-0 flex-1 items-center gap-2 rounded-md"
+      >
+        <span class="shrink-0 rounded-full" :style="authorAccentStyle">
+          <UAvatar :src="post.author_avatar_url ?? undefined" :alt="authorName" size="sm" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <span class="flex min-w-0 items-center gap-1 truncate text-sm font-medium text-highlighted">
+            <span class="truncate group-hover/profile:underline">{{ authorName }}</span>
+            <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+          </span>
+          <span class="flex min-w-0 items-center gap-1 truncate text-[11px] text-dimmed">
+            <span
+              v-if="post.author_accent_color"
+              class="size-2 shrink-0 rounded-full"
+              :style="{ backgroundColor: post.author_accent_color }"
+            />
+            <span v-if="post.author_username" class="group-hover/profile:text-muted group-hover/profile:underline">
+              @{{ post.author_username }}
+            </span>
+            <span v-if="post.author_username">·</span>
+            <span>{{ relativeTime(post.created_at) }}</span>
+          </span>
+        </div>
       </NuxtLink>
-      <UAvatar
-        v-else
-        :src="post.author_avatar_url ?? undefined"
-        :alt="authorName"
-        size="sm"
-        class="shrink-0 rounded-full"
-        :style="authorAccentStyle"
-      />
-      <div class="min-w-0 flex-1">
-        <component
-          :is="profilePath ? 'NuxtLink' : 'span'"
-          :to="profilePath || undefined"
-          class="flex min-w-0 items-center gap-1 truncate text-sm font-medium text-highlighted hover:underline"
-        >
-          <span class="truncate">{{ authorName }}</span>
-          <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
-        </component>
-        <p class="flex min-w-0 items-center gap-1 truncate text-[11px] text-dimmed">
-          <span
-            v-if="post.author_accent_color"
-            class="size-2 shrink-0 rounded-full"
-            :style="{ backgroundColor: post.author_accent_color }"
-          />
-          <NuxtLink
-            v-if="profilePath"
-            :to="profilePath"
-            class="hover:text-muted hover:underline"
-          >
-            @{{ post.author_username }}
-          </NuxtLink>
-          <span v-else-if="post.author_username">@{{ post.author_username }}</span>
-          <span v-if="post.author_username">·</span>
-          <span>{{ relativeTime(post.created_at) }}</span>
-        </p>
+      <div v-else class="flex min-w-0 flex-1 items-center gap-2">
+        <UAvatar
+          :src="post.author_avatar_url ?? undefined"
+          :alt="authorName"
+          size="sm"
+          class="shrink-0 rounded-full"
+          :style="authorAccentStyle"
+        />
+        <div class="min-w-0 flex-1">
+          <span class="flex min-w-0 items-center gap-1 truncate text-sm font-medium text-highlighted">
+            <span class="truncate">{{ authorName }}</span>
+            <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+          </span>
+          <p class="flex min-w-0 items-center gap-1 truncate text-[11px] text-dimmed">
+            <span
+              v-if="post.author_accent_color"
+              class="size-2 shrink-0 rounded-full"
+              :style="{ backgroundColor: post.author_accent_color }"
+            />
+            <span v-if="post.author_username">@{{ post.author_username }}</span>
+            <span v-if="post.author_username">·</span>
+            <span>{{ relativeTime(post.created_at) }}</span>
+          </p>
+        </div>
       </div>
       <UButton
         v-if="!isSelf"

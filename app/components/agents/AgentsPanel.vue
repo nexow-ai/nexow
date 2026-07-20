@@ -18,7 +18,7 @@ import {
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { agentsOpen } = useAgentsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('agents')

@@ -6,7 +6,7 @@ import { formatPostEditRemaining, isPostEditable, postEditRemainingMs } from '~/
 const props = defineProps<{ createdAt: string }>()
 const emit = defineEmits<{ click: [] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const tick = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | null = null

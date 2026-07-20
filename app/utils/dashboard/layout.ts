@@ -174,6 +174,43 @@ export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
   return geom
 }
 
+/** Content-shaped size intents for programmatic widget creation (Copilot). */
+export type SizePreset = 'hero' | 'wide' | 'tall' | 'card'
+
+// Target canvas fractions per preset: hero = boards/charts that carry a screen,
+// wide = tables/timelines, tall = feeds/lists, card = KPIs/notes.
+const PRESET_FRACS: Record<SizePreset, { w: number; h: number }> = {
+  hero: { w: 0.6, h: 0.62 },
+  wide: { w: 0.58, h: 0.4 },
+  tall: { w: 0.3, h: 0.62 },
+  card: { w: 0.28, h: 0.32 }
+}
+
+/**
+ * Like {@link nextSlotGeometry} but aiming for a content-shaped preset size
+ * instead of the one-size hero default. Shrinks in steps to fit a crowded
+ * canvas and falls back to nextSlotGeometry (which never fails) when no slot
+ * takes the preset's shape.
+ */
+export function presetSlotGeometry(widgets: LayoutItem[], b: Bounds, preset: SizePreset): FracGeom {
+  const target = PRESET_FRACS[preset]
+  const ideal = { w: Math.round(b.w * target.w), h: Math.round(b.h * target.h) }
+  if (!widgets.length) {
+    const margin = 24
+    return { fx: margin / b.w, fy: margin / b.h, fw: ideal.w / b.w, fh: ideal.h / b.h }
+  }
+  const rects = toPxRects(widgets, b)
+  for (const scale of [1, 0.85, 0.7]) {
+    const size = {
+      w: Math.max(MIN_PX.w, Math.round(ideal.w * scale)),
+      h: Math.max(MIN_PX.h, Math.round(ideal.h * scale))
+    }
+    const slot = findFreeSlot(rects, size, b)
+    if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+  }
+  return nextSlotGeometry(widgets, b)
+}
+
 /**
  * Lay `count` group members out as a proportional grid, returning each tile's
  * geometry as fractions of the GROUP'S content area (0..1) — independent of any

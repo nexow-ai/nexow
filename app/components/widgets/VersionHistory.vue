@@ -13,7 +13,7 @@ defineProps<{
 
 const emit = defineEmits<{ restore: [versionId: string] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 function shortTime(ts: number): string {
   return new Date(ts).toLocaleString()

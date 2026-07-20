@@ -7,7 +7,7 @@ defineProps<{
 
 const emit = defineEmits<{ 'update:modelValue': [value: FeedFilter] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const items = computed(() => [
   { value: 'all' as const, label: t('community.filters.all'), icon: 'i-lucide-layout-list' },

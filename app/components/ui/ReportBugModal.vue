@@ -4,7 +4,7 @@
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { public: { appVersion } } = useRuntimeConfig()
 const { open } = useReportBugModal()
 

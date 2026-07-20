@@ -37,7 +37,7 @@ const emit = defineEmits<{
   unlock: []
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const closeAria = computed(() => props.closeLabel ?? t('widget.close'))
 const unlockAria = computed(() => props.unlockLabel ?? t('widget.unlock'))

@@ -36,7 +36,7 @@ const OUTPUTS = [
 const { mcOpen } = useBotsMissionControl()
 const auth = useAuth()
 const user = useSupabaseUser()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const store = useBots()
 const { bots, loaded } = store

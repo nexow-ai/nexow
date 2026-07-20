@@ -24,7 +24,7 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
 const notifications = useCommunityNotifications()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // Like / follow are gated per-action: signed-out taps open the auth modal instead
 // of erroring. Feed reads stay public.

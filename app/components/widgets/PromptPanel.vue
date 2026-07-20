@@ -19,7 +19,7 @@ const props = withDefaults(
   { logs: () => [], siblings: () => [] }
 )
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 // `savedVersion` distinguishes a real code change (new version) from a plain
 // restore, so the host only snapshots the widget to the library when it changed.
 // `rename` carries an auto-generated title back to the host on the first prompt.

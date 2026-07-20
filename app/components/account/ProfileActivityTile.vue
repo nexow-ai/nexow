@@ -28,7 +28,7 @@ const props = withDefaults(defineProps<{
   interactive: false
 })
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const showComments = ref(false)

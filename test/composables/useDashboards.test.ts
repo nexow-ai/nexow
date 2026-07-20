@@ -63,6 +63,44 @@ describe('useDashboards', () => {
     expect(w.title).toBe('Widget 1')
   })
 
+  it('addWidget honors a size preset for content-shaped slots', () => {
+    const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    expect(activeDashboard.value.id).toBe(d.id)
+    expect(addWidget(d.id, { size: 'card' })).toBe(true)
+    const w = d.widgets[0]!
+    expect(w.fw).toBeCloseTo(0.28)
+    expect(w.fh).toBeCloseTo(0.32)
+  })
+
+  it('arrangeWidgets applies a fractional layout, clamps, and skips group members', () => {
+    const { addDashboard, addWidget, arrangeWidgets, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b, c] = d.widgets
+    c!.groupId = 'g1' // member fractions are group-relative → must be skipped
+    const cBefore = { fx: c!.fx, fy: c!.fy, fw: c!.fw, fh: c!.fh }
+    const moved = arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.01, fy: 0.02, fw: 0.6, fh: 0.6 },
+        { id: b!.id, fx: 0.9, fy: 0, fw: 0.5, fh: 2 }, // oversized + out of bounds → clamped
+        { id: c!.id, fx: 0, fy: 0, fw: 0.5, fh: 0.5 },
+        { id: 'missing', fx: 0, fy: 0, fw: 0.5, fh: 0.5 }
+      ],
+      d.id
+    )
+    expect(moved).toBe(2)
+    expect(a).toMatchObject({ fx: 0.01, fy: 0.02, fw: 0.6, fh: 0.6 })
+    expect(b!.fh).toBe(1)
+    expect(b!.fx).toBeCloseTo(0.5) // pulled back inside the viewport
+    expect(b!.fy).toBe(0)
+    expect(c).toMatchObject(cBefore) // untouched
+  })
+
   it('addImageWidget creates a widget record backed by the image URL', async () => {
     vi.mocked(createWidgetRecord).mockClear()
     const { addDashboard, addImageWidget, setCanvasSize } = useDashboards()

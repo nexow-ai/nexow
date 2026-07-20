@@ -7,7 +7,7 @@
 import { MAX_THEMES } from '~/themes/contract'
 import { notify } from '~/utils/notify'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { themesOpen } = useThemesPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('themes')

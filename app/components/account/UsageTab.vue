@@ -10,7 +10,7 @@ import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { useCredits } from '~/composables/account/useCredits'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { events, loaded, load } = useUsage()
 const credits = useCredits()
 onMounted(() => { void load(); void credits.load() })

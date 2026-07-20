@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
   initialPosts: () => []
 })
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const feed = useProfileFeed()
 

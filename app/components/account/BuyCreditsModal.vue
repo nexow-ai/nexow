@@ -11,7 +11,7 @@ import { notify } from '~/utils/notify'
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 const margin = useCreditMargin()
 
 // Which pack's checkout is redirecting (disables the whole list).

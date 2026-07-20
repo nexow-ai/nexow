@@ -3,7 +3,7 @@
 // one-time credit purchases), read from /api/billing/transactions (RLS-scoped). Each
 // row shows what was bought, the credits it granted, the amount, the date, and a link
 // to the Stripe invoice/receipt when available.
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 
 interface Transaction {
   id: string

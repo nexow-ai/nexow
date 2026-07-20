@@ -62,7 +62,10 @@ export function useWidgetChat(widgetId: () => string) {
         delete copy.retryable
         return copy
       })
-    void setWidgetChat(widgetId(), durable)
+    void setWidgetChat(widgetId(), durable).catch(() => {
+      // setWidgetChat already surfaces storage failures; keep fire-and-forget
+      // persistence from becoming an unhandled promise rejection in the console.
+    })
   }
 
   /** Decorate a persisted thread for display: settle flags, then synthesize the

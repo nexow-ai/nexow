@@ -16,7 +16,7 @@ import { matchesEvent } from '~/composables/shortcuts/useShortcutConfig'
 import { isOAuthProviderId, OAUTH_PROVIDER_SHORTCUTS, type OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
 import type { AuthStep } from '~/composables/account/useAuthModal'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { open, step, presetEmail, wallMode, closeAuth } = useAuthModal()
 const auth = useAuth()
 const { lastUsed: lastUsedAuth, markUsed: markLastAuth } = useLastOAuthProvider()

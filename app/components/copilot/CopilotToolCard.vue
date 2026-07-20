@@ -10,7 +10,7 @@ import { guessCodeLanguage } from '~/components/code/codeLang'
 type ToolEvent = Extract<CopilotEvent, { type: 'tool' }>
 
 const props = defineProps<{ event: ToolEvent }>()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const open = ref(false)
 

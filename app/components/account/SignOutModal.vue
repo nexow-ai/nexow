@@ -9,7 +9,7 @@
 //
 // Dumb component: parents own the flows; this only emits `confirm` (cloud),
 // `bank` and `erase` (privacy). Driven via v-model:open.
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const props = defineProps<{ open: boolean; mode: 'cloud' | 'local'; busy?: boolean }>()
 const emit = defineEmits<{ 'update:open': [boolean]; confirm: []; bank: []; erase: [] }>()

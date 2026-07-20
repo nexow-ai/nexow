@@ -32,7 +32,7 @@ import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 
 const auth = useAuth()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { botsOpen } = useBotsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('bots')

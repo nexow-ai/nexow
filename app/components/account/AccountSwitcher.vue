@@ -12,7 +12,7 @@ withDefaults(
   { embedded: false }
 )
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const {
   accounts,

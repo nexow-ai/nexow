@@ -5,7 +5,7 @@ import { getVenue } from '~/connections/connectionCatalog'
 const { connectionsOpen, selectedVenueId, connectionsTab } = useConnectionsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('connectors')
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const tabItems = computed(() => [
   { value: 'finance', label: t('connections.tabMarkets'), icon: 'i-lucide-landmark' },

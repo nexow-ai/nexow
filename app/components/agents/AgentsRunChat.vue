@@ -11,7 +11,7 @@ import { useSettings } from '~/composables/settings/useSettings'
 
 const props = defineProps<{ agent: Agent }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const run = useAgentRun()
 const { openSettings } = useSettings()
 

@@ -39,7 +39,7 @@ function uid(): string {
 }
 
 export function useAgentRun() {
-  const { t } = useI18n()
+  const { t } = useI18n({ useScope: 'global' })
   const { mode, apiKey, hasKey, whenHydrated } = useApiKey()
   const credits = useCredits()
 
