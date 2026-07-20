@@ -10,6 +10,7 @@ import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
 
 const messages = ref<any[]>([])
 const sending = ref(false)
+const backgroundBuilding = ref(false)
 const error = ref<string | null>(null)
 const history = ref<any[]>([])
 const record = ref<any>(null)
@@ -24,6 +25,7 @@ const editLastPrompt = vi.fn(() => 'edited prompt')
 const hydrate = vi.fn(async () => {})
 
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
+  BACKGROUND_BUILD_MSG_ID: 'background-build',
   useWidgetChat: vi.fn(() => ({
     messages,
     send,
@@ -31,6 +33,7 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
     editLastPrompt,
     hydrate,
     sending,
+    backgroundBuilding,
     stop,
     error,
     history,
@@ -59,6 +62,7 @@ const stubs = {
 beforeEach(() => {
   messages.value = []
   sending.value = false
+  backgroundBuilding.value = false
   error.value = null
   history.value = []
   record.value = null

@@ -64,46 +64,10 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
   }
 }
 
-/** Strip an accidental wrapping markdown fence the model might add despite
- *  instructions. Tolerates an optional language tag, trailing spaces after it,
- *  CRLF, and a missing newline before the closing fence (common LLM output);
- *  leaves un-fenced code untouched.
- *
- *  Some models occasionally wrap the module in prose despite the contract:
- *  "I don't ..." followed by a ```js block. If that whole response reaches the
- *  sandbox, the browser imports the prose as JavaScript and throws errors like
- *  "Unexpected identifier 'don'". Prefer an explicit fenced code block when one
- *  exists, then fall back to trimming obvious prose before the module start. */
-export function sanitizeCode(raw: string): string {
-  let code = raw.trim()
-  const fullFence = /^```[a-zA-Z0-9_-]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/
-  const fullMatch = code.match(fullFence)
-  if (fullMatch && fullMatch[1] !== undefined) return fullMatch[1].trim()
-
-  const fences = [...code.matchAll(/(?:^|\r?\n)```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)\r?\n?```/g)]
-    .map((m) => ({ lang: (m[1] || '').toLowerCase(), body: (m[2] || '').trim() }))
-    .filter((m) => m.body)
-  if (fences.length) {
-    const renderExport = /export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/
-    const jsLangs = new Set(['', 'js', 'jsx', 'javascript', 'mjs', 'ts', 'tsx', 'typescript'])
-    const selected = fences.find((m) => renderExport.test(m.body))
-      ?? fences.find((m) => jsLangs.has(m.lang))
-      ?? fences[0]!
-    code = selected.body
-  } else {
-    const lines = code.split(/\r?\n/)
-    const firstModuleLine = lines.findIndex((line) =>
-      /^\s*(?:import\s|export\s|const\s|let\s|var\s|async\s+function\s|function\s|class\s)/.test(line)
-    )
-    if (firstModuleLine > 0) {
-      const candidate = lines.slice(firstModuleLine).join('\n').trim()
-      if (/export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/.test(candidate)) {
-        code = candidate
-      }
-    }
-  }
-  return code.trim()
-}
+// sanitizeCode moved to ~/codegen/sanitize (Nuxt-free) so the widgets:build sweep
+// can strip model artifacts identically; re-exported here for existing importers.
+export { sanitizeCode } from '~/codegen/sanitize'
+import { sanitizeCode } from '~/codegen/sanitize'
 
 export function useWidgetAI(widgetId: string) {
   const { model } = useApiKey()
@@ -232,6 +196,10 @@ export function useWidgetAI(widgetId: string) {
     /** Prior turns as plain text + the current user turn already built with context. */
     apiMessages: { role: 'user' | 'assistant'; content: string }[]
     docIndex?: GenerateInput['docIndex']
+    /** The raw user message of this turn — platform mode sends it with the widget id
+     *  so the server can record a durable build job (a disconnect mid-build then
+     *  finishes in the background instead of losing the turn). */
+    userText?: string
     onText?: (full: string) => void
     /** Composer toggles (see useWidgetChatPrefs). */
     fast?: boolean
@@ -294,7 +262,18 @@ export function useWidgetAI(widgetId: string) {
         userContent: '',
         history: input.apiMessages,
         endpoint: '/api/widgets/generate',
-        body: { messages: input.apiMessages, docIndex: input.docIndex, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch },
+        body: {
+          messages: input.apiMessages,
+          docIndex: input.docIndex,
+          fast: input.fast,
+          deep: input.deepThink,
+          webSearch: input.webSearch,
+          // Durable-build job fields (platform mode): bind the turn to this widget so
+          // a disconnect requeues it for the server-side sweep instead of losing it.
+          widgetId,
+          label: input.userText?.slice(0, 200),
+          userText: input.userText?.slice(0, 8000)
+        },
         tools: WIDGET_CHAT_TOOLS,
         executeTool,
         signal: controller.signal,

@@ -10,10 +10,12 @@
 // running-widget view and the user later toggles back to keep iterating.
 
 import { computed } from 'vue'
+import type { WidgetChatMessage } from '~/widgets/db'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useConnections } from '~/composables/connections/useConnections'
 import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
@@ -26,15 +28,23 @@ function uid(): string {
   return c?.randomUUID ? c.randomUUID() : `m-${Date.now()}-${++_uidCounter}`
 }
 
+/** The synthetic in-memory bubble shown while a DETACHED build (background job) is
+ *  running for the widget. Pending, so persist() never stores it. */
+export const BACKGROUND_BUILD_MSG_ID = 'background-build'
+
 export function useWidgetChat(widgetId: () => string) {
   const { chatMessages, generating } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
+  const builds = useWidgetBuildState()
   const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
 
   const messages = chatMessages
   const sending = computed(() => generating.value)
+  /** A detached (server-side) build is running for this widget — started here before
+   *  a disconnect, or on another device entirely. */
+  const backgroundBuilding = computed(() => !!builds.value[widgetId()] && !generating.value)
 
   function patch(id: string, changes: Partial<(typeof chatMessages.value)[number]>): void {
     chatMessages.value = chatMessages.value.map((m) => (m.id === id ? { ...m, ...changes } : m))
@@ -55,13 +65,64 @@ export function useWidgetChat(widgetId: () => string) {
     void setWidgetChat(widgetId(), durable)
   }
 
-  /** Hydrate the thread from IndexedDB on a fresh load (empty in-memory thread).
-   *  A no-op once the shared per-widget state already holds turns. */
+  /** Decorate a persisted thread for display: settle flags, then synthesize the
+   *  tail. A thread ending on a user turn either has a DETACHED build still running
+   *  (→ a pending "building in the background" bubble) or was cut off before the
+   *  turn settled (→ a retryable "interrupted" card — never a silently unanswered
+   *  question). */
+  function decorate(stored: WidgetChatMessage[]): WidgetChatMessage[] {
+    const thread = stored.map((m) => ({ ...m, pending: false }))
+    const last = thread[thread.length - 1]
+    if (last?.role !== 'user' || generating.value) return thread
+    if (builds.value[widgetId()]) {
+      thread.push({ id: BACKGROUND_BUILD_MSG_ID, role: 'assistant', content: '', pending: true })
+    } else {
+      thread.push({ id: uid(), role: 'assistant', content: '', pending: false, error: true, retryable: true, interrupted: true })
+    }
+    return thread
+  }
+
+  /** Identity of the settled conversation, ignoring transients (pending bubbles,
+   *  synthesized interrupted cards) — the signal for "did someone else settle a
+   *  turn we haven't seen?". */
+  function settledIds(msgs: WidgetChatMessage[]): string {
+    return msgs
+      .filter((m) => !m.pending && !m.interrupted)
+      .map((m) => m.id)
+      .join('|')
+  }
+
+  /**
+   * Hydrate the thread from the store — and RECONCILE when it's already in memory.
+   * A background build finishing (or another device settling a turn) rewrites the
+   * persisted record while this tab holds a stale copy; adopting the stored thread
+   * whenever its settled turns differ keeps every device converged. Skipped while a
+   * LOCAL turn is live (it owns the thread and persists on settle). Idempotent and
+   * cheap — callers ping it freely (mount, job transitions, store-change pings).
+   */
   async function hydrate(): Promise<void> {
-    if (chatMessages.value.length) return
+    if (generating.value) return
     const rec = await getWidgetRecord(widgetId())
-    if (rec?.chat?.length && !chatMessages.value.length) {
-      chatMessages.value = rec.chat.map((m) => ({ ...m, pending: false }))
+    const stored = rec?.chat ?? []
+    if (!chatMessages.value.length) {
+      if (stored.length) chatMessages.value = decorate(stored)
+      return
+    }
+    // A real local pending turn (not our synthetic background bubble) owns the thread.
+    if (chatMessages.value.some((m) => m.pending && m.id !== BACKGROUND_BUILD_MSG_ID)) return
+    if (stored.length && settledIds(stored) !== settledIds(chatMessages.value)) {
+      chatMessages.value = decorate(stored)
+      return
+    }
+    // Same settled turns — but the TAIL may need to flip (job appeared → pending
+    // bubble; job settled with no result → interrupted card; and vice versa).
+    const decorated = decorate(stored.length ? stored : chatMessages.value.filter((m) => !m.pending && !m.interrupted))
+    if (settledIds(decorated) === settledIds(chatMessages.value)) {
+      const lastNow = chatMessages.value[chatMessages.value.length - 1]
+      const lastNext = decorated[decorated.length - 1]
+      const nowTail = lastNow?.id === BACKGROUND_BUILD_MSG_ID ? 'building' : lastNow?.interrupted ? 'interrupted' : 'settled'
+      const nextTail = lastNext?.id === BACKGROUND_BUILD_MSG_ID ? 'building' : lastNext?.interrupted ? 'interrupted' : 'settled'
+      if (nowTail !== nextTail) chatMessages.value = decorated
     }
   }
 
@@ -70,7 +131,8 @@ export function useWidgetChat(widgetId: () => string) {
    *  version was written (so the host can react, e.g. auto-title on the first build). */
   async function send(text: string): Promise<{ builtVersion: boolean } | null> {
     const t = text.trim()
-    if (!t || generating.value) return null
+    // One turn at a time — including a detached background build for this widget.
+    if (!t || generating.value || builds.value[widgetId()]) return null
 
     const userMsg = { id: uid(), role: 'user' as const, content: t }
     const asstId = uid()
@@ -79,6 +141,10 @@ export function useWidgetChat(widgetId: () => string) {
       userMsg,
       { id: asstId, role: 'assistant', content: '', pending: true }
     ]
+    // Persist the user turn NOW (persist drops the pending placeholder): if the
+    // tab/device dies mid-build, the conversation survives the reload — hydrate()
+    // then offers an "interrupted, retry" card instead of a blank widget.
+    persist()
 
     // Build the model context exactly like one-shot generation: capability cards for
     // every venue + authoritative briefs and reference-doc index for the venues this
@@ -112,6 +178,9 @@ export function useWidgetChat(widgetId: () => string) {
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
         docIndex,
+        // Platform mode records a durable build job under this widget: a disconnect
+        // mid-build requeues the turn server-side instead of losing it.
+        userText: t,
         // The dial maps onto the AI layer's two flags: fast skips extended thinking,
         // deep raises the output effort, balanced is thinking at the model's default.
         fast: prefs.value.reasoningLevel === 'fast',
@@ -157,9 +226,11 @@ export function useWidgetChat(widgetId: () => string) {
       return { builtVersion: false }
     } catch (e) {
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
-      // turn so the thread doesn't strand a blank bubble.
+      // turn so the thread doesn't strand a blank bubble. The user turn was already
+      // persisted at send time — retract it from the stored copy too.
       if (generating.value === false && ai.error.value == null) {
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
+        persist()
         return null
       }
       if (e instanceof AuthRequiredError) {
@@ -186,7 +257,7 @@ export function useWidgetChat(widgetId: () => string) {
   /** Retry the last turn (after a transient failure): drop the failed assistant
    *  reply and its user message, then resend that message so a fresh turn runs. */
   async function retry(): Promise<{ builtVersion: boolean } | null> {
-    if (generating.value) return null
+    if (generating.value || builds.value[widgetId()]) return null
     // Walk back to the most recent user message (the turn that failed is last).
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
@@ -228,6 +299,7 @@ export function useWidgetChat(widgetId: () => string) {
     editLastPrompt,
     hydrate,
     sending,
+    backgroundBuilding,
     stop: ai.abort,
     reset,
     // Version read/actions the chat panel surfaces (compact history + restore), plus

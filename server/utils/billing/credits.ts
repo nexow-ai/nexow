@@ -87,10 +87,21 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
   if (!user) {
     throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
   }
-  const userId = authUserId(user)
+  return openCreditGateForUser(authUserId(user), {
+    ...opts,
+    strict: opts.strict ?? readBoolEnv(event, 'NEXOW_STRICT_RESERVE')
+  })
+}
 
+/**
+ * The event-free core of openCreditGate, for contexts that already know the user —
+ * the widgets:build sweep re-running a detached job under the job's owner. Same
+ * lifecycle contract; throws 402/503 exactly like the request variant.
+ */
+export async function openCreditGateForUser(userId: string, opts: CreditGateOptions): Promise<CreditGate> {
   const rounds = opts.rounds ?? 1
-  const strict = opts.strict ?? readBoolEnv(event, 'NEXOW_STRICT_RESERVE')
+  const strict =
+    opts.strict ?? ['1', 'true', 'yes'].includes((process.env.NEXOW_STRICT_RESERVE || '').trim().toLowerCase())
   const estimate = reserveEstimate({ model: opts.model, maxTokens: opts.maxTokens, inputCap: opts.inputCap, rounds, strict })
   const min = minReserve(opts.model, opts.inputCap)
 

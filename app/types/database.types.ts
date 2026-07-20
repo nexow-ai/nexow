@@ -377,6 +377,51 @@ export interface Database {
         }
         Relationships: []
       }
+      widget_build_jobs: {
+        Row: {
+          id: string
+          user_id: string
+          widget_id: string
+          status: string
+          payload: Json
+          phase: string | null
+          error: string | null
+          attempts: number
+          lease_until: string | null
+          version_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          widget_id: string
+          status?: string
+          payload: Json
+          phase?: string | null
+          error?: string | null
+          attempts?: number
+          lease_until?: string | null
+          version_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          widget_id?: string
+          status?: string
+          payload?: Json
+          phase?: string | null
+          error?: string | null
+          attempts?: number
+          lease_until?: string | null
+          version_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       bots: {
         Row: {
           id: string

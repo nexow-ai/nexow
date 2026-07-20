@@ -85,6 +85,10 @@ export interface WidgetChatMessage {
   error?: boolean
   /** A transient/transport failure (network, timeout) — show a Retry affordance. */
   retryable?: boolean
+  /** The turn never settled — the page/device closed mid-build. Synthesized on
+   *  hydrate when the stored thread ends on a user message; shown as a retryable
+   *  "build interrupted" card so the conversation is never silently truncated. */
+  interrupted?: boolean
   /** Platform mode without a session — show the sign-in / add-key gate instead of text. */
   authRequired?: boolean
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing

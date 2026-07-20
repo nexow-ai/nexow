@@ -19,6 +19,8 @@ import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody, validateWidgetChatBody 
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { upstreamAiError } from '../../utils/aiProviderError'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { serviceRoleClient } from '../../utils/supabaseService'
+import { createBuildJob, markJobDone, markJobError, requeueJob } from '../../utils/widgetBuildJobs'
 
 interface GenerateBody {
   prompt?: string
@@ -39,6 +41,13 @@ interface GenerateBody {
   deep?: boolean
   /** Web-search toggle: expose Anthropic's web_search server tool (chat mode). */
   webSearch?: boolean
+  /** The widget this chat turn builds — enables the durable background-build job
+   *  (a disconnect requeues the turn for the widgets:build sweep instead of losing
+   *  it). Absent on one-shot generation and on older clients. */
+  widgetId?: string
+  /** The raw user message of this turn, uncapped (version prompt / detached chat
+   *  turn); `label` stays the capped ledger copy. */
+  userText?: string
 }
 
 // Mirror of the client cap (useWidgetAI) so a doc reads the same length whichever
@@ -116,6 +125,35 @@ export default defineEventHandler(async (event) => {
     kind: 'widget',
     route: '/api/widgets/generate'
   })
+
+  // Durable-build bookkeeping: a chat turn bound to a widget is recorded as a job
+  // BEFORE streaming. Attached completion just marks it done (the client commits the
+  // result as always); a disconnect REQUEUES it for the widgets:build sweep, which
+  // re-runs the turn detached and persists the outcome server-side — so closing the
+  // app mid-build no longer loses the widget. Best-effort: a jobs outage degrades to
+  // the old (connection-bound) behavior, never blocks the generation.
+  const widgetId =
+    isChat && typeof body.widgetId === 'string' && body.widgetId.length > 0 && body.widgetId.length <= 128
+      ? body.widgetId
+      : null
+  const jobDb = widgetId ? serviceRoleClient() : null
+  let jobId: string | null = null
+  if (jobDb && widgetId) {
+    jobId = await createBuildJob(jobDb, {
+      userId: gate.userId,
+      widgetId,
+      payload: {
+        messages: body.messages ?? [],
+        docIndex: body.docIndex,
+        fast: body.fast,
+        deep: body.deep,
+        webSearch: body.webSearch,
+        model,
+        label,
+        userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined
+      }
+    })
+  }
 
   // The chat's write_widget tool streams its module source back to the browser as a
   // `widget` activity record (see codegen/activity.ts); wired once the stream opens.
@@ -196,6 +234,9 @@ export default defineEventHandler(async (event) => {
         // Settle the real usage BEFORE closing the stream so the Worker stays alive
         // through the ledger write (post-close async work can be dropped on Workers).
         await gate.finish({ usage, outChars, label })
+        // Attached completion: the connected client commits the result itself, so the
+        // job is simply settled (no server-side persist — that's the detached path).
+        if (jobDb && jobId) await markJobDone(jobDb, jobId)
         // Total spend (all turns) rides at the end of the stream behind the usage
         // marker — the client transport strips it and records the accounting event.
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
@@ -205,6 +246,14 @@ export default defineEventHandler(async (event) => {
         // settles); only settle + surface here for a timeout / upstream failure.
         if (!cancelled) {
           await gate.finish({ usage, outChars, label })
+          if (jobDb && jobId) {
+            // Our own timeout abort means the run STALLED, not that it's invalid —
+            // hand it to the sweep for a detached retry (attempt-capped there). A
+            // genuine upstream failure is terminal for the job; the client's error
+            // card offers the manual Retry.
+            if (ac.signal.aborted) await requeueJob(jobDb, jobId)
+            else await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
+          }
           controller.error(upstreamAiError(err, '/api/widgets/generate'))
         }
       } finally {
@@ -216,8 +265,12 @@ export default defineEventHandler(async (event) => {
       clearTimeout(timeout)
       ac.abort()
       // Client went away mid-generation — settle whatever was already spent (finish
-      // is idempotent and never throws). waitUntil keeps the Worker alive for it.
-      const p = gate.finish({ usage, outChars, label })
+      // is idempotent and never throws), then REQUEUE the job so the widgets:build
+      // sweep re-runs the turn detached and the closed app still gets its widget.
+      // waitUntil keeps the Worker alive for both writes.
+      const p = gate.finish({ usage, outChars, label }).then(() => {
+        if (jobDb && jobId) return requeueJob(jobDb, jobId)
+      })
       event.waitUntil?.(p)
     }
   })
