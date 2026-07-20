@@ -2,13 +2,16 @@
   "community": {
     "title": "Community",
     "close": "Close community",
+    "expand": "Expand community",
+    "collapse": "Collapse to sidebar",
     "live": "Live",
     "tabs": {
       "discover": "Discover",
       "following": "Following",
       "contacts": "Contacts",
       "people": "People",
-      "marketplace": "Marketplace"
+      "marketplace": "Marketplace",
+      "messages": "Messages"
     },
     "feed": {
       "emptyDiscover": "No posts yet. Be the first to share something.",
@@ -17,6 +20,8 @@
       "emptyImages": "No image posts yet.",
       "emptyVideos": "No video posts yet.",
       "emptyWidgets": "No widget posts yet.",
+      "emptyTag": "No posts with this hashtag yet.",
+      "clearTag": "Clear hashtag filter",
       "end": "You're all caught up."
     },
     "filters": {
@@ -28,10 +33,26 @@
     "time": {
       "now": "now"
     },
+    "report": {
+      "post": "Report post",
+      "sent": "Thanks — your report was sent.",
+      "failed": "Could not send your report.",
+      "reasons": {
+        "spam": "Spam",
+        "harassment": "Harassment",
+        "illegal": "Illegal content",
+        "sexual": "Sexual content",
+        "other": "Something else"
+      }
+    },
     "post": {
       "unnamed": "Nexow user",
       "likes": "Likes",
       "comments": "Comments",
+      "moreActions": "More actions",
+      "copyLink": "Copy link",
+      "linkCopied": "Post link copied.",
+      "edited": "edited",
       "edit": "Edit post",
       "editTooltip": "Editable for {time}",
       "editSave": "Save",
@@ -92,6 +113,7 @@
       "add": "Add comment",
       "delete": "Delete comment",
       "empty": "No comments yet.",
+      "showEarlier": "Show earlier comments",
       "errors": {
         "failed": "Could not post your comment.",
         "notSignedIn": "Sign in to comment."
@@ -131,14 +153,24 @@
       "needsMutual": "You can message {name} once they follow you back.",
       "needsMutualShort": "They need to follow you back to chat."
     },
+    "postPage": {
+      "title": "Post by {name} on Nexow",
+      "notFoundTitle": "Post not found",
+      "notFound": "This post doesn't exist or was deleted.",
+      "fallbackDescription": "A post by {name} on the Nexow community.",
+      "viewProfile": "View {name}'s profile",
+      "openApp": "Open Nexow"
+    },
     "notifications": {
       "title": "Notifications",
       "empty": "No notifications yet.",
       "markAllRead": "Mark all read",
+      "loadMore": "Show older notifications",
       "actions": {
         "like": "liked your post",
         "comment": "commented on your post",
-        "follow": "followed you"
+        "follow": "followed you",
+        "mention": "mentioned you"
       }
     }
   }

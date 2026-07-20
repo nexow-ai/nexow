@@ -209,6 +209,10 @@ function commentsLeave(el: Element) {
             <span v-else-if="authorUsername">@{{ authorUsername }}</span>
             <span v-if="authorUsername">·</span>
             <span>{{ formatTime(post.created_at) }}</span>
+            <span
+              v-if="post.updated_at && post.updated_at !== post.created_at"
+              class="shrink-0 italic"
+            >· {{ t('community.post.edited') }}</span>
           </p>
         </div>
       </div>

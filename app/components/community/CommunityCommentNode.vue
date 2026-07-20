@@ -5,12 +5,6 @@ export interface CommunityCommentBranch extends CommunityComment {
   children: CommunityCommentBranch[]
 }
 
-interface CommentToken {
-  key: string
-  text: string
-  type: 'text' | 'mention' | 'hashtag'
-}
-
 const props = defineProps<{
   comment: CommunityCommentBranch
   viewerId: string | null
@@ -44,32 +38,6 @@ function profilePath(comment: CommunityComment): string {
   return comment.author?.username ? `/${comment.author.username}` : ''
 }
 
-function mentionPath(token: CommentToken): string {
-  return `/${token.text.slice(1)}`
-}
-
-function bodyTokens(body: string): CommentToken[] {
-  const parts: CommentToken[] = []
-  const pattern = /([@#][\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu
-  let lastIndex = 0
-  let index = 0
-
-  for (const match of body.matchAll(pattern)) {
-    const start = match.index ?? 0
-    const text = match[0]
-    if (start > lastIndex) {
-      parts.push({ key: `text-${index++}`, text: body.slice(lastIndex, start), type: 'text' })
-    }
-    parts.push({ key: `${text}-${index++}`, text, type: text.startsWith('@') ? 'mention' : 'hashtag' })
-    lastIndex = start + text.length
-  }
-
-  if (lastIndex < body.length) {
-    parts.push({ key: `text-${index++}`, text: body.slice(lastIndex), type: 'text' })
-  }
-
-  return parts.length ? parts : [{ key: 'text-0', text: body, type: 'text' }]
-}
 </script>
 
 <template>
@@ -112,17 +80,7 @@ function bodyTokens(body: string): CommentToken[] {
       </template>
       <div class="col-start-2 min-w-0">
         <p class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
-          <template v-for="token in bodyTokens(comment.body)" :key="token.key">
-            <NuxtLink
-              v-if="token.type === 'mention'"
-              :to="mentionPath(token)"
-              class="font-medium text-primary hover:underline"
-            >
-              {{ token.text }}
-            </NuxtLink>
-            <span v-else-if="token.type === 'hashtag'" class="font-medium text-primary">{{ token.text }}</span>
-            <span v-else>{{ token.text }}</span>
-          </template>
+          <CommunityRichText :body="comment.body" />
         </p>
         <div class="mt-1 flex items-center gap-1">
           <UButton

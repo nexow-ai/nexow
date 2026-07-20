@@ -10,6 +10,8 @@ import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import type { CommunityFeedItem, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
+import type { ReportReason } from '~/composables/community/useCommunityReport'
 
 const props = defineProps<{ post: CommunityFeedItem; viewerId: string | null }>()
 const emit = defineEmits<{
@@ -100,6 +102,45 @@ const profilePath = computed(() =>
   props.post.author_username ? `/${props.post.author_username}` : ''
 )
 const isSelf = computed(() => !!props.viewerId && props.post.profile_id === props.viewerId)
+const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_at !== props.post.created_at)
+
+// Overflow menu: copy the public /p/<id> permalink; report goes to the
+// community_reports triage queue (signed-out viewers get the auth modal, same
+// gate as like/follow).
+const { submitReport } = useCommunityReport()
+const { openAuth } = useAuthModal()
+const REPORT_REASONS: ReportReason[] = ['spam', 'harassment', 'illegal', 'sexual', 'other']
+
+async function copyPostLink() {
+  if (!navigator?.clipboard) return
+  await navigator.clipboard.writeText(publicPostUrl(props.post.id))
+  notify({ level: 'success', title: t('community.post.linkCopied') })
+}
+
+async function reportPost(reason: ReportReason) {
+  if (!props.viewerId) return openAuth('email')
+  const { error } = await submitReport({ kind: 'post', postId: props.post.id }, reason)
+  if (!error || error === 'duplicate') {
+    notify({ level: 'success', title: t('community.report.sent') })
+    return
+  }
+  if (error === 'notSignedIn') return openAuth('email')
+  notify({ level: 'error', title: t('community.report.failed') })
+}
+
+const overflowMenu = computed(() => {
+  const share = [{ label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink }]
+  if (isSelf.value) return [share]
+  const report = [{
+    label: t('community.report.post'),
+    icon: 'i-lucide-flag',
+    children: REPORT_REASONS.map((reason) => ({
+      label: t(`community.report.reasons.${reason}`),
+      onSelect: () => reportPost(reason)
+    }))
+  }]
+  return [share, report]
+})
 const heartBursts = ref<Array<{ id: number, offset: string, delay: string, rotate: string }>>([])
 let heartBurstSeq = 0
 
@@ -237,7 +278,18 @@ function relativeTime(value: string): string {
               @{{ post.author_username }}
             </span>
             <span v-if="post.author_username">·</span>
-            <span>{{ relativeTime(post.created_at) }}</span>
+            <!-- Programmatic nav: this row sits inside the author link, and
+                 anchors can't nest. -->
+            <span
+              class="hover:text-muted hover:underline"
+              role="link"
+              tabindex="0"
+              @click.stop.prevent="navigateTo(publicPostPath(post.id))"
+              @keydown.enter.stop.prevent="navigateTo(publicPostPath(post.id))"
+            >
+              {{ relativeTime(post.created_at) }}
+            </span>
+            <span v-if="wasEdited" class="shrink-0 italic">· {{ t('community.post.edited') }}</span>
           </span>
         </div>
       </NuxtLink>
@@ -262,7 +314,10 @@ function relativeTime(value: string): string {
             />
             <span v-if="post.author_username">@{{ post.author_username }}</span>
             <span v-if="post.author_username">·</span>
-            <span>{{ relativeTime(post.created_at) }}</span>
+            <NuxtLink :to="publicPostPath(post.id)" class="hover:text-muted hover:underline">
+              {{ relativeTime(post.created_at) }}
+            </NuxtLink>
+            <span v-if="wasEdited" class="shrink-0 italic">· {{ t('community.post.edited') }}</span>
           </p>
         </div>
       </div>
@@ -276,6 +331,16 @@ function relativeTime(value: string): string {
         @click="emit('follow', post)"
       />
       <CommunityPostEditButton v-if="isSelf" :created-at="post.created_at" @click="startEdit" />
+      <UDropdownMenu :items="overflowMenu" :content="{ align: 'end' }">
+        <UButton
+          icon="i-lucide-ellipsis"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          :aria-label="t('community.post.moreActions')"
+        />
+      </UDropdownMenu>
     </div>
 
     <CommunityPostEditForm
@@ -285,7 +350,7 @@ function relativeTime(value: string): string {
       @save="saveEdit"
       @cancel="cancelEdit"
     />
-    <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default">{{ post.body }}</p>
+    <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default"><CommunityRichText :body="post.body" /></p>
 
     <div v-if="post.media.length" class="mt-2.5 flex snap-x gap-2 overflow-x-auto pb-1">
       <figure

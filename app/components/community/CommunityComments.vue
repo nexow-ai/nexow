@@ -9,7 +9,18 @@ const props = defineProps<{ postId: string }>()
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const { comments, loading, posting, load, add, remove, startRealtime } = useCommunityComments(props.postId)
+const {
+  comments,
+  loading,
+  loadingEarlier,
+  hasEarlier,
+  posting,
+  load,
+  loadEarlier,
+  add,
+  remove,
+  startRealtime
+} = useCommunityComments(props.postId)
 
 const draft = ref('')
 const replyingTo = ref<CommunityComment | null>(null)
@@ -81,16 +92,29 @@ async function onDelete(comment: CommunityComment) {
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
     </div>
 
-    <TransitionGroup v-else-if="commentBranches.length" tag="ul" name="comment-branch" class="flex flex-col gap-3">
-      <CommunityCommentNode
-        v-for="comment in commentBranches"
-        :key="comment.id"
-        :comment="comment"
-        :viewer-id="auth.userId.value"
-        @reply="startReply"
-        @delete="onDelete"
-      />
-    </TransitionGroup>
+    <template v-else-if="commentBranches.length">
+      <div v-if="hasEarlier" class="mb-2 flex justify-center">
+        <UButton
+          :label="t('community.comments.showEarlier')"
+          icon="i-lucide-history"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          :loading="loadingEarlier"
+          @click="loadEarlier"
+        />
+      </div>
+      <TransitionGroup tag="ul" name="comment-branch" class="flex flex-col gap-3">
+        <CommunityCommentNode
+          v-for="comment in commentBranches"
+          :key="comment.id"
+          :comment="comment"
+          :viewer-id="auth.userId.value"
+          @reply="startReply"
+          @delete="onDelete"
+        />
+      </TransitionGroup>
+    </template>
 
     <p v-else class="py-1 text-center text-[11px] text-dimmed">{{ t('community.comments.empty') }}</p>
 

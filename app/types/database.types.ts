@@ -197,12 +197,51 @@ export interface Database {
         }
         Relationships: []
       }
+      community_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          target_kind: 'post' | 'comment' | 'profile'
+          post_id: string | null
+          comment_id: string | null
+          profile_id: string | null
+          reason: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
+          detail: string | null
+          status: 'open' | 'reviewed' | 'dismissed' | 'actioned'
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          target_kind: 'post' | 'comment' | 'profile'
+          post_id?: string | null
+          comment_id?: string | null
+          profile_id?: string | null
+          reason: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
+          detail?: string | null
+          status?: 'open' | 'reviewed' | 'dismissed' | 'actioned'
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          target_kind?: 'post' | 'comment' | 'profile'
+          post_id?: string | null
+          comment_id?: string | null
+          profile_id?: string | null
+          reason?: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
+          detail?: string | null
+          status?: 'open' | 'reviewed' | 'dismissed' | 'actioned'
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_notifications: {
         Row: {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow'
+          type: 'like' | 'comment' | 'follow' | 'mention'
           post_id: string | null
           comment_id: string | null
           read: boolean
@@ -212,7 +251,7 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow'
+          type: 'like' | 'comment' | 'follow' | 'mention'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -222,7 +261,7 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow'
+          type?: 'like' | 'comment' | 'follow' | 'mention'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -1082,6 +1121,7 @@ export interface Database {
           p_limit?: number
           p_kind?: string | null
           p_media_type?: string | null
+          p_tag?: string | null
         }
         Returns: {
           id: string

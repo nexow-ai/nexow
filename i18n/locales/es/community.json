@@ -2,13 +2,16 @@
   "community": {
     "title": "Comunidad",
     "close": "Cerrar comunidad",
+    "expand": "Expandir comunidad",
+    "collapse": "Contraer a la barra lateral",
     "live": "En vivo",
     "tabs": {
       "discover": "Descubrir",
       "following": "Siguiendo",
       "contacts": "Contactos",
       "people": "Personas",
-      "marketplace": "Mercado"
+      "marketplace": "Mercado",
+      "messages": "Mensajes"
     },
     "feed": {
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
@@ -17,6 +20,8 @@
       "emptyImages": "Aún no hay publicaciones con imágenes.",
       "emptyVideos": "Aún no hay publicaciones con vídeos.",
       "emptyWidgets": "Aún no hay publicaciones con widgets.",
+      "emptyTag": "Aún no hay publicaciones con este hashtag.",
+      "clearTag": "Quitar filtro de hashtag",
       "end": "Estás al día."
     },
     "filters": {
@@ -28,10 +33,26 @@
     "time": {
       "now": "ahora"
     },
+    "report": {
+      "post": "Denunciar publicación",
+      "sent": "Gracias, hemos recibido tu denuncia.",
+      "failed": "No se pudo enviar tu denuncia.",
+      "reasons": {
+        "spam": "Spam",
+        "harassment": "Acoso",
+        "illegal": "Contenido ilegal",
+        "sexual": "Contenido sexual",
+        "other": "Otro motivo"
+      }
+    },
     "post": {
       "unnamed": "Usuario de Nexow",
       "likes": "Me gusta",
       "comments": "Comentarios",
+      "moreActions": "Más acciones",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace de la publicación copiado.",
+      "edited": "editado",
       "edit": "Editar publicación",
       "editTooltip": "Editable durante {time}",
       "editSave": "Guardar",
@@ -92,6 +113,7 @@
       "add": "Añadir comentario",
       "delete": "Eliminar comentario",
       "empty": "Aún no hay comentarios.",
+      "showEarlier": "Ver comentarios anteriores",
       "errors": {
         "failed": "No se pudo publicar tu comentario.",
         "notSignedIn": "Inicia sesión para comentar."
@@ -131,14 +153,24 @@
       "needsMutual": "Podrás enviar mensajes a {name} cuando te siga de vuelta.",
       "needsMutualShort": "Debe seguirte de vuelta para chatear."
     },
+    "postPage": {
+      "title": "Publicación de {name} en Nexow",
+      "notFoundTitle": "Publicación no encontrada",
+      "notFound": "Esta publicación no existe o fue eliminada.",
+      "fallbackDescription": "Una publicación de {name} en la comunidad de Nexow.",
+      "viewProfile": "Ver el perfil de {name}",
+      "openApp": "Abrir Nexow"
+    },
     "notifications": {
       "title": "Notificaciones",
       "empty": "Aún no tienes notificaciones.",
       "markAllRead": "Marcar todas como leídas",
+      "loadMore": "Ver notificaciones anteriores",
       "actions": {
         "like": "le dio me gusta a tu publicación",
         "comment": "comentó tu publicación",
-        "follow": "te siguió"
+        "follow": "te siguió",
+        "mention": "te mencionó"
       }
     }
   }

@@ -4,7 +4,7 @@
 import type { CommunityNotification } from '~/types/profileFeed'
 
 const { t } = useI18n({ useScope: 'global' })
-const { items, loading, unreadCount, markAllRead } = useCommunityNotifications()
+const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead } = useCommunityNotifications()
 
 function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
@@ -19,7 +19,10 @@ function actionText(n: CommunityNotification): string {
 }
 
 function iconFor(type: CommunityNotification['type']): string {
-  return type === 'like' ? 'i-lucide-heart' : type === 'comment' ? 'i-lucide-message-circle' : 'i-lucide-user-plus'
+  if (type === 'like') return 'i-lucide-heart'
+  if (type === 'comment') return 'i-lucide-message-circle'
+  if (type === 'mention') return 'i-lucide-at-sign'
+  return 'i-lucide-user-plus'
 }
 
 function relativeTime(value: string): string {
@@ -98,6 +101,16 @@ function relativeTime(value: string): string {
           </div>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(n.created_at) }}</span>
           <span v-if="!n.read" class="size-1.5 shrink-0 rounded-full bg-primary" />
+        </li>
+        <li v-if="hasMore" class="flex justify-center py-2">
+          <UButton
+            :label="$t('community.notifications.loadMore')"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="loadingMore"
+            @click="loadMore"
+          />
         </li>
       </ul>
     </div>

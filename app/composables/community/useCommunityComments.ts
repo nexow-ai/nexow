@@ -1,11 +1,16 @@
-// Comment thread for one post. Loads comments (oldest-first) joined to their
-// authors, supports parent replies / delete of your own, and stays live over Realtime. The
-// post's comment_count is maintained by the DB trigger and reconciled through the
-// feed's profile_posts subscription — not here.
+// Comment thread for one post. Loads the NEWEST window first (keyset-paginated
+// — "show earlier" walks back), displayed oldest-first, joined to authors, and
+// stays live over Realtime: new comments always land in the newest window, so a
+// reload of that window catches them regardless of how far back the viewer has
+// paged. The post's comment_count is maintained by the DB trigger and reconciled
+// through the feed's profile_posts subscription — not here.
+// The tree builder roots comments whose parent is outside the loaded window.
 
 import { onBeforeUnmount, ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommentAuthor, CommunityComment } from '~/types/profileFeed'
+
+const PAGE_SIZE = 50
 
 let channelSeq = 0
 
@@ -15,6 +20,9 @@ export function useCommunityComments(postId: string) {
 
   const comments = ref<CommunityComment[]>([])
   const loading = ref(false)
+  const loadingEarlier = ref(false)
+  /** Older comments exist beyond the loaded window. */
+  const hasEarlier = ref(false)
   const posting = ref(false)
 
   let channel: ReturnType<typeof supabase.channel> | null = null
@@ -34,29 +42,66 @@ export function useCommunityComments(postId: string) {
     return byId
   }
 
+  /** One newest-first page, hydrated with authors, returned oldest-first. */
+  async function fetchPage(before: string | null): Promise<CommunityComment[] | null> {
+    let query = supabase
+      .from('profile_post_comments')
+      .select('*')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: false })
+      .limit(PAGE_SIZE)
+    if (before) query = query.lt('created_at', before)
+    const { data, error } = await query
+    if (error) return null
+    const rows = data ?? []
+    const authors = await fetchAuthors(rows.map((row) => row.profile_id))
+    return rows
+      .map((row) => ({ ...row, author: authors.get(row.profile_id) ?? null }))
+      .reverse()
+  }
+
   async function load(): Promise<void> {
     loading.value = true
     try {
-      const { data, error } = await supabase
-        .from('profile_post_comments')
-        .select('*')
-        .eq('post_id', postId)
-        .order('created_at', { ascending: true })
-        .limit(200)
-      if (error) return
-      const rows = data ?? []
-      const authors = await fetchAuthors(rows.map((row) => row.profile_id))
-      comments.value = rows.map((row) => ({ ...row, author: authors.get(row.profile_id) ?? null }))
+      const page = await fetchPage(null)
+      if (!page) return
+      comments.value = page
+      hasEarlier.value = page.length === PAGE_SIZE
     } finally {
       loading.value = false
     }
   }
 
+  /** Walk back one page from the oldest loaded comment. */
+  async function loadEarlier(): Promise<void> {
+    const oldest = comments.value[0]
+    if (!oldest || loadingEarlier.value) return
+    loadingEarlier.value = true
+    try {
+      const page = await fetchPage(oldest.created_at)
+      if (!page) return
+      comments.value = [...page, ...comments.value]
+      hasEarlier.value = page.length === PAGE_SIZE
+    } finally {
+      loadingEarlier.value = false
+    }
+  }
+
+  /** Refresh the newest window and merge into the loaded set (keeps pages the
+   *  viewer already walked back to). */
   async function reload(): Promise<void> {
     if (reloading) return
     reloading = true
     try {
-      await load()
+      const page = await fetchPage(null)
+      if (!page) return
+      const byId = new Map(comments.value.map((c) => [c.id, c]))
+      for (const row of page) {
+        byId.set(row.id, { ...row, author: row.author ?? byId.get(row.id)?.author ?? null })
+      }
+      comments.value = [...byId.values()].sort(
+        (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
+      )
     } finally {
       reloading = false
     }
@@ -116,5 +161,17 @@ export function useCommunityComments(postId: string) {
 
   onBeforeUnmount(stopRealtime)
 
-  return { comments, loading, posting, load, add, remove, startRealtime, stopRealtime }
+  return {
+    comments,
+    loading,
+    loadingEarlier,
+    hasEarlier,
+    posting,
+    load,
+    loadEarlier,
+    add,
+    remove,
+    startRealtime,
+    stopRealtime
+  }
 }
