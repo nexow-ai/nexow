@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.6.0-dev.2](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.1...v0.6.0-dev.2) (2026-07-20)
+
+
+### Bug Fixes
+
+* **secrets:** read NUXT_SECRETS_KEY from Cloudflare env binding ([bda0cfc](https://github.com/nexow-ai/nexow/commit/bda0cfc9855a05cb50631a4826e58a92626e1074))
+* **ui:** keep TabSubShell stroke from clipping tab content ([94a7715](https://github.com/nexow-ai/nexow/commit/94a7715ca007d5bf4346ba77daa4e8e0b006e635))
+
+
+### Features
+
+* **widget:** finish builds in the background after disconnect ([2b22ef6](https://github.com/nexow-ai/nexow/commit/2b22ef619595af9d8d657b3a792970a598c9f33e))
+
 # [0.6.0-dev.1](https://github.com/nexow-ai/nexow/compare/v0.5.0...v0.6.0-dev.1) (2026-07-15)
 
 
