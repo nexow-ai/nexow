@@ -23,6 +23,7 @@ const { accountOpen } = useAccount()
 const auth = useAuth()
 const accounts = useAccounts()
 const { communityOpen } = useCommunity()
+const { communityUnread } = useCommunityUnread()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
@@ -238,7 +239,7 @@ onBeforeUnmount(() => {
           :class="popoverOpen && !anyOpen ? 'bg-elevated' : ''"
         />
         <span
-          v-if="anyOpen"
+          v-if="anyOpen || communityUnread > 0"
           class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary"
         />
       </div>
@@ -264,6 +265,12 @@ onBeforeUnmount(() => {
               />
             </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
+            <span
+              v-if="p.id === 'community' && communityUnread > 0"
+              class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-inverted"
+            >
+              {{ communityUnread > 9 ? '9+' : communityUnread }}
+            </span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
             </span>
@@ -336,6 +343,12 @@ onBeforeUnmount(() => {
                 class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
                 :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
               />
+              <span
+                v-else-if="item.panel.id === 'community' && communityUnread > 0 && !item.panel.isOpen()"
+                class="pointer-events-none absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-semibold leading-none text-inverted"
+              >
+                {{ communityUnread > 9 ? '9+' : communityUnread }}
+              </span>
             </div>
           </UTooltip>
         </template>
@@ -377,6 +390,12 @@ onBeforeUnmount(() => {
               />
             </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
+            <span
+              v-if="p.id === 'community' && communityUnread > 0"
+              class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-inverted"
+            >
+              {{ communityUnread > 9 ? '9+' : communityUnread }}
+            </span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
             </span>

@@ -1,29 +1,29 @@
 <script setup lang="ts">
 // The Community side panel: a tabbed social surface.
 //  - Discover:    global latest feed (public, browsable signed-out)
+//  - Following:   posts from people the viewer follows (signed-in only)
 //  - People:      user discovery / search + follow
 //  - Marketplace: Discover restricted to shared widget/artifact posts
-// Discover/Marketplace share one useCommunityFeed instance; switching reloads
-// with the matching mode. Per-action auth: reads are public, actions call
-// openAuth. (Your own profile lives in Account → Profile; private DMs and social
-// relations — contacts/followers/following — live in Account → Messages.)
-//
-// Note: useCommunityFeed still supports a 'following' post-feed mode; we removed
-// its tab in favour of the Contacts relations surface, but left the mode intact
-// to keep the blast radius small (it's simply no longer reachable from here).
+//  - Messages:    private DMs + social relations (contacts/followers/following)
+// Discover/Following/Marketplace share one useCommunityFeed instance; switching
+// reloads with the matching mode. Per-action auth: reads are public, actions
+// call openAuth. (Your own profile lives in Account → Profile.)
 import { notify } from '~/utils/notify'
 import type { FeedFilter, FeedMode } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'people' | 'marketplace' | 'inbox'
+type CommunityTab = 'discover' | 'following' | 'people' | 'marketplace' | 'messages' | 'inbox'
 
-const { communityOpen, composeRequested } = useCommunity()
+const { communityOpen, communityExpanded, composeRequested } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
 const notifications = useCommunityNotifications()
+const contacts = useCommunityContacts()
+const conversations = useDirectConversations()
+const presence = useDmPresence()
 const { t } = useI18n({ useScope: 'global' })
 
 // Like / follow are gated per-action: signed-out taps open the auth modal instead
@@ -44,17 +44,88 @@ async function onFollow(post: CommunityFeedItem) {
 
 const tab = ref<CommunityTab>('discover')
 
+// Immersive mode: the open panel covers the app area (viewport-fixed, above the
+// panel stack's z-40) and the tab surface centers in a readable column.
+const expanded = computed(() => communityOpen.value && communityExpanded.value)
+
+// Deep-link: /?panel=community&tab=<tab> mirrors the open panel + active tab so
+// a refresh (or a shared link) lands on the same view. The URL is read once at
+// setup — before the writer below runs — so a shared link wins over the
+// persisted closed state; afterwards state is the source of truth.
+const route = useRoute()
+const router = useRouter()
+const URL_TABS: readonly CommunityTab[] = ['discover', 'following', 'people', 'marketplace', 'messages', 'inbox']
+
+if (import.meta.client && route.query.panel === 'community') {
+  communityOpen.value = true
+  const requested = String(route.query.tab ?? '')
+  if ((URL_TABS as readonly string[]).includes(requested)) tab.value = requested as CommunityTab
+}
+
+watch(
+  () => [communityOpen.value, tab.value] as const,
+  ([open, current]) => {
+    if (!import.meta.client) return
+    const query = { ...route.query }
+    if (open) {
+      if (query.panel === 'community' && query.tab === current) return
+      query.panel = 'community'
+      query.tab = current
+    } else if (query.panel === 'community') {
+      delete query.panel
+      delete query.tab
+    } else {
+      return
+    }
+    void router.replace({ query })
+  },
+  { immediate: true }
+)
+
 watch(composeRequested, () => {
   tab.value = 'discover'
 })
 
+// Hashtag intent (a #tag clicked in any post/comment): route the feed to the
+// tag. If the current tab isn't a feed tab, setting the ref silently and
+// switching tabs lets the main feed watcher do the (single) reload.
+const { activeTag, clearTag } = useCommunityHashtag()
+watch(activeTag, (next) => {
+  const target = next ?? null
+  if (feed.tag.value === target) return
+  const feedTab = tab.value === 'discover' || tab.value === 'following' || tab.value === 'marketplace'
+  if (target && (!feedTab || tab.value === 'marketplace')) {
+    feed.tag.value = target
+    tab.value = 'discover'
+    return
+  }
+  void feed.setTag(target)
+}, { immediate: true })
+
+function onClearTag() {
+  clearTag()
+  void feed.setTag(null)
+}
+
 const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
+  ...(auth.isAuthenticated.value
+    ? [{ value: 'following' as const, label: t('community.tabs.following'), icon: 'i-lucide-orbit' }]
+    : []),
   { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' },
-  { value: 'marketplace' as const, label: t('community.tabs.marketplace'), icon: 'i-lucide-store' }
+  { value: 'marketplace' as const, label: t('community.tabs.marketplace'), icon: 'i-lucide-store' },
+  ...(auth.isAuthenticated.value
+    ? [{
+        value: 'messages' as const,
+        label: t('community.tabs.messages'),
+        icon: 'i-lucide-mail',
+        chip: { show: contacts.totalUnread.value > 0, color: 'primary' as const }
+      }]
+    : [])
 ])
 
 const emptyText = computed(() => {
+  if (feed.tag.value && feed.mode.value !== 'marketplace') return t('community.feed.emptyTag')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.mode.value === 'marketplace') return t('community.feed.emptyMarketplace')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
@@ -74,7 +145,7 @@ watch(
   () => [communityOpen.value, tab.value, auth.isAuthenticated.value] as const,
   ([open, current]) => {
     if (!import.meta.client) return
-    const feedTab = current === 'discover' || current === 'marketplace'
+    const feedTab = current === 'discover' || current === 'marketplace' || current === 'following'
     if (!open || !feedTab) {
       feed.stopRealtime()
       return
@@ -85,17 +156,42 @@ watch(
   { immediate: true }
 )
 
-// Notifications inbox (singleton store) follows panel-open + auth. (DM relations
-// and unread badges now live under Account → Messages, wired by AccountPanel.)
+// Badge-backing singletons (notifications inbox + DM unread) follow auth, not
+// panel-open: the header toggle shows an unread count while the panel is closed,
+// so their realtime feeds must outlive it. The panel is always mounted in
+// PanelStack, making this the app-wide wiring point.
+watch(
+  () => auth.isAuthenticated.value,
+  (authed) => {
+    if (!import.meta.client) return
+    if (authed) {
+      void notifications.load()
+      notifications.startRealtime()
+      void contacts.loadUnread()
+      contacts.startRealtime()
+    } else {
+      notifications.stopRealtime()
+      contacts.stopRealtime()
+    }
+  },
+  { immediate: true }
+)
+
+// Heavier DM state (full relation lists, conversation inbox, presence) loads
+// when the panel opens signed-in; presence in particular means "reads as online
+// to contacts", so it stays scoped to the panel being open.
 watch(
   () => [communityOpen.value, auth.isAuthenticated.value] as const,
   ([open, authed]) => {
     if (!import.meta.client) return
     if (open && authed) {
-      void notifications.load()
-      notifications.startRealtime()
+      void contacts.loadAll()
+      void conversations.load()
+      conversations.startRealtime()
+      presence.start()
     } else {
-      notifications.stopRealtime()
+      conversations.stopRealtime()
+      presence.stop()
     }
   },
   { immediate: true }
@@ -104,19 +200,25 @@ watch(
 
 <template>
   <aside
-    class="relative h-full shrink-0 overflow-hidden"
+    class="shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
-      communityOpen ? 'border-l border-default' : '',
+      expanded ? 'fixed bottom-0 left-0 right-0 top-7 z-50 bg-default' : 'relative h-full',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : '',
+      !expanded ? 'bg-default' : '',
+      communityOpen && !expanded ? 'border-l border-default' : '',
+      expanded ? 'border-t border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      isResizing ? '' : 'transition-[width] duration-200 ease-out'
+      isResizing || expanded ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="{ width: communityOpen ? widthFor('community') + 'px' : '0px' }"
+    :style="expanded ? {} : { width: communityOpen ? widthFor('community') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'community'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'community'" />
     <UiPanelInfoMenu :panel-id="'community'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('community') + 'px' }">
+    <div
+      class="flex h-full flex-col"
+      :style="expanded ? { width: '100%' } : { width: widthFor('community') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
@@ -126,6 +228,15 @@ watch(
           </UBadge>
         </div>
         <div class="flex items-center gap-1">
+          <UButton
+            :icon="communityExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="communityExpanded ? $t('community.collapse') : $t('community.expand')"
+            @click="communityExpanded = !communityExpanded"
+          />
           <div v-if="auth.isAuthenticated.value" class="relative">
             <UButton
               icon="i-lucide-bell"
@@ -153,19 +264,41 @@ watch(
         </div>
       </header>
 
-      <!-- Tabs -->
+      <!-- Tabs + active tab body, centered into a readable column when expanded.
+           Each tab manages its own scrolling. -->
+      <div
+        class="flex min-h-0 w-full flex-1 flex-col"
+        :class="expanded ? 'mx-auto max-w-2xl border-x border-default' : ''"
+      >
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
-      <!-- Active tab body. Each tab manages its own scrolling. -->
       <div class="min-h-0 flex-1 overflow-hidden">
         <div
-          v-if="tab === 'discover' || tab === 'marketplace'"
+          v-if="tab === 'discover' || tab === 'marketplace' || tab === 'following'"
           class="flex h-full flex-col"
         >
           <CommunityComposer
-            v-if="auth.isAuthenticated.value && tab !== 'marketplace'"
+            v-if="auth.isAuthenticated.value && tab === 'discover'"
             @posted="feed.refreshNewest()"
           />
+          <div
+            v-if="feed.tag.value && tab !== 'marketplace'"
+            class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-1.5"
+          >
+            <UIcon name="i-lucide-hash" class="size-3.5 shrink-0 text-primary" />
+            <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">
+              #{{ feed.tag.value }}
+            </span>
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="t('community.feed.clearTag')"
+              @click="onClearTag"
+            />
+          </div>
           <CommunityFeedFilters
             v-if="tab !== 'marketplace'"
             :model-value="feed.filter.value"
@@ -189,7 +322,10 @@ watch(
 
         <CommunityPeople v-else-if="tab === 'people'" />
 
+        <AccountMessagesTab v-else-if="tab === 'messages'" />
+
         <CommunityNotifications v-else-if="tab === 'inbox'" />
+      </div>
       </div>
     </div>
   </aside>

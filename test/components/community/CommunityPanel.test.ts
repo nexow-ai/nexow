@@ -15,8 +15,11 @@ describe('CommunityPanel', () => {
     for (const label of ['Discover', 'People', 'Marketplace']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
-    // Contacts + DMs moved to Account → Messages, so there's no Contacts tab here.
+    // Following + Messages tabs are signed-in only, and there's no Contacts tab
+    // (relations live under Messages).
     expect(wrapper.find('button[aria-label="Contacts"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Following"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
   })
 
   it('the close button collapses the panel', async () => {
