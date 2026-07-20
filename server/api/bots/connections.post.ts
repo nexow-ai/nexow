@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to connect a cloud broker' })
   const userId = authUserId(user)
 
-  if (!cloudSecretsConfigured()) {
+  if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'Cloud brokers are not available on this deployment' })
   }
 
@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing credentials' })
   }
 
-  const { ciphertext, iv } = await encryptSecret(JSON.stringify(credentials))
+  const { ciphertext, iv } = await encryptSecret(JSON.stringify(credentials), event)
   const environment = body?.environment === 'live' ? 'live' : 'practice'
 
   const supabase = serviceRoleClient()

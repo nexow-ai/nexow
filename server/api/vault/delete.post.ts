@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to delete secrets' })
   const userId = authUserId(user)
 
-  if (!cloudSecretsConfigured()) {
+  if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'The secrets vault is not available on this deployment' })
   }
 

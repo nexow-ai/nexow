@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to restore credentials' })
   const userId = authUserId(user)
 
-  if (!cloudSecretsConfigured()) {
+  if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'Credential sync is not available on this deployment' })
   }
 
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
 
   let payload: unknown
   try {
-    payload = JSON.parse(await decryptSecret(data.ciphertext, data.iv))
+    payload = JSON.parse(await decryptSecret(data.ciphertext, data.iv, event))
   } catch {
     // GCM auth-tag failure (wrong/rotated key) or corrupt row — unusable credential.
     throw createError({ statusCode: 422, statusMessage: 'Synced credentials could not be decrypted' })

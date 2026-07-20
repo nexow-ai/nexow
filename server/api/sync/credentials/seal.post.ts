@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to sync credentials' })
   const userId = authUserId(user)
 
-  if (!cloudSecretsConfigured()) {
+  if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'Credential sync is not available on this deployment' })
   }
 
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing credential payload' })
   }
 
-  const { ciphertext, iv } = await encryptSecret(JSON.stringify(body.payload))
+  const { ciphertext, iv } = await encryptSecret(JSON.stringify(body.payload), event)
 
   const supabase = serviceRoleClient()
   const { data, error } = await supabase

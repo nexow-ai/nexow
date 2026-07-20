@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to read secrets' })
   const userId = authUserId(user)
 
-  if (!cloudSecretsConfigured()) {
+  if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'The secrets vault is not available on this deployment' })
   }
 
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   const undecryptable: string[] = []
   for (const row of data ?? []) {
     try {
-      secrets.push({ name: row.name, value: await decryptSecret(row.ciphertext, row.iv) })
+      secrets.push({ name: row.name, value: await decryptSecret(row.ciphertext, row.iv, event) })
     } catch {
       // GCM auth-tag failure (wrong/rotated key) or corrupt row — unusable secret.
       undecryptable.push(row.name)

@@ -8,19 +8,28 @@
 // The 256-bit key is SHA-256(secret material) so the operator can supply any strong
 // random string. Never log plaintext or the key.
 
+import type { H3Event } from 'h3'
+import { readEventEnv } from './runtimeEnv'
+
 const ALGO = 'AES-GCM'
 const IV_BYTES = 12
 
 let cachedKey: CryptoKey | null = null
 let cachedFrom: string | null = null
 
-/** The configured secret material. Prefer runtimeConfig (the reliable source on
- *  Workers); fall back to process.env for dev/tests where useRuntimeConfig isn't
- *  present. */
-function secretMaterial(): string {
+/** The configured secret material. On Cloudflare Workers, wrangler secrets live in
+ *  the request-scoped binding (event.context.cloudflare.env) and are NOT mirrored
+ *  onto process.env — read that first. Then runtimeConfig (tasks / Nuxt env mapping),
+ *  then process.env for dev/tests. */
+function secretMaterial(event?: H3Event): string {
+  if (event) {
+    const fromCf = readEventEnv(event, 'NUXT_SECRETS_KEY')
+    if (fromCf) return fromCf
+  }
   let fromConfig = ''
   try {
-    fromConfig = ((useRuntimeConfig() as unknown as { secretsKey?: string }).secretsKey) || ''
+    const rc = event ? useRuntimeConfig(event) : useRuntimeConfig()
+    fromConfig = ((rc as unknown as { secretsKey?: string }).secretsKey) || ''
   } catch {
     // useRuntimeConfig is unavailable outside a Nitro/Nuxt context (e.g. node tests)
   }
@@ -29,12 +38,12 @@ function secretMaterial(): string {
 
 /** Whether cloud credential storage is available (the env key is set). Routes gate
  *  on this and fail closed (503) when it isn't configured. */
-export function cloudSecretsConfigured(): boolean {
-  return secretMaterial().length > 0
+export function cloudSecretsConfigured(event?: H3Event): boolean {
+  return secretMaterial(event).length > 0
 }
 
-async function getKey(): Promise<CryptoKey> {
-  const material = secretMaterial()
+async function getKey(event?: H3Event): Promise<CryptoKey> {
+  const material = secretMaterial(event)
   if (!material) throw new Error('Cloud credentials are not configured (set NUXT_SECRETS_KEY)')
   if (cachedKey && cachedFrom === material) return cachedKey
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material))
@@ -57,8 +66,8 @@ function fromB64(s: string): Uint8Array {
 }
 
 /** Encrypt a plaintext string. Returns base64 ciphertext + a fresh random IV. */
-export async function encryptSecret(plaintext: string): Promise<{ ciphertext: string; iv: string }> {
-  const key = await getKey()
+export async function encryptSecret(plaintext: string, event?: H3Event): Promise<{ ciphertext: string; iv: string }> {
+  const key = await getKey(event)
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
   const data = new TextEncoder().encode(plaintext)
   const buf = await crypto.subtle.encrypt({ name: ALGO, iv: iv as BufferSource }, key, data as BufferSource)
@@ -67,8 +76,8 @@ export async function encryptSecret(plaintext: string): Promise<{ ciphertext: st
 
 /** Decrypt what encryptSecret produced. Throws if the ciphertext/IV/key don't
  *  match (GCM auth tag failure) — callers treat that as an unusable credential. */
-export async function decryptSecret(ciphertext: string, iv: string): Promise<string> {
-  const key = await getKey()
+export async function decryptSecret(ciphertext: string, iv: string, event?: H3Event): Promise<string> {
+  const key = await getKey(event)
   const buf = await crypto.subtle.decrypt(
     { name: ALGO, iv: fromB64(iv) as BufferSource },
     key,
