@@ -414,10 +414,11 @@ html.dark .shiki span,
   min-width: 0;
 }
 
+/* Decorative border only — must not wrap tab content (clip would crop icons). */
 .chrome-tab-sub-stroke {
-  display: flex;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   border: 1px solid var(--ui-border);
   border-bottom: none;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
