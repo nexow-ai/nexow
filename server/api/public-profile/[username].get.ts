@@ -63,6 +63,7 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     profile,
     posts: rows.map((post) => ({
       ...post,
+      artifact: sanitizePostArtifact(post.kind, post.artifact),
       media: mediaByPost.get(post.id) ?? []
     }))
   }

@@ -28,6 +28,12 @@ export interface PublicProfileSnapshot {
   posts: ProfileFeedPost[]
 }
 
+// SSR payload of the /p/<id> post permalink page.
+export interface PublicPostSnapshot {
+  post: ProfileFeedPost | null
+  author: PublicProfile | null
+}
+
 // Aggregated Community feed row (from the community_feed RPC): a post enriched
 // with its author, counts, and per-viewer flags. `media` arrives as jsonb and is
 // parsed to ProfileFeedMedia[] client-side.
