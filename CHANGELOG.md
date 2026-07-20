@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.6.0-dev.3](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.2...v0.6.0-dev.3) (2026-07-20)
+
+
+### Bug Fixes
+
+* **community:** improve profile link hit areas ([6570034](https://github.com/nexow-ai/nexow/commit/6570034975be3ca5773942bc9333dbca0db9632c))
+* **copilot:** complete widget creation flow ([4d59922](https://github.com/nexow-ai/nexow/commit/4d59922a30ebefedc25c09eb00df261c46834cef))
+* **i18n:** use global scope in shared UI ([0c2ceea](https://github.com/nexow-ai/nexow/commit/0c2ceea95d8bc37743fe004ef3ee6a67494d6c5b))
+* **persistence:** sanitize widget chat records ([2f350dc](https://github.com/nexow-ai/nexow/commit/2f350dc43f5b79a74c906c58c5da1fa0cba0efd7))
+
+
+### Features
+
+* **copilot:** add workspace layout tools ([2ce1bb6](https://github.com/nexow-ai/nexow/commit/2ce1bb6a7a01b427bb49f62c0f99ef41ffb264f1))
+* **dashboard:** support image paste on canvas ([099397d](https://github.com/nexow-ai/nexow/commit/099397d15121b6020be24965c8a75916cab6e6b7))
+
 # [0.6.0-dev.2](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.1...v0.6.0-dev.2) (2026-07-20)
 
 
