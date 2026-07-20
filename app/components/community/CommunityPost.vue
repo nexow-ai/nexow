@@ -432,8 +432,8 @@ function relativeTime(value: string): string {
           />
         </span>
         <UIcon name="i-lucide-heart" class="like-heart size-4" />
-        <span class="text-xs tabular-nums">{{ post.like_count }}</span>
       </UButton>
+      <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
       <UButton
         icon="i-lucide-message-circle"
         :color="showComments ? 'primary' : 'neutral'"

@@ -275,6 +275,11 @@ export default defineNuxtConfig({
     workbox: {
       // SPA shell + precached build assets; API routes stay network-first.
       navigateFallback: '/',
+      // Never hijack server-rendered public routes with the SPA shell: post
+      // permalinks (/p/…), docs, API calls, and profile pages (any single
+      // segment that isn't the app root) must reach the worker for real SSR —
+      // otherwise a PWA-installed browser opens shared links onto the dashboard.
+      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL

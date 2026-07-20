@@ -331,6 +331,30 @@
       }
     },
     "profile": {
+      "hero": {
+        "posts": "post | posts",
+        "followers": "follower | followers",
+        "following": "following",
+        "message": "Message",
+        "copyLink": "Copy profile link",
+        "report": "Report profile",
+        "block": "Block",
+        "blocked": "User blocked.",
+        "blockFailed": "Could not block this user.",
+        "blockConfirmTitle": "Block this user?",
+        "blockConfirmBody": "You will unfollow each other and stop seeing each other's posts and messages.",
+        "tabs": {
+          "posts": "Posts",
+          "widgets": "Widgets",
+          "replies": "Replies",
+          "likes": "Likes"
+        },
+        "emptyPosts": "No posts yet.",
+        "emptyWidgets": "No shared widgets yet.",
+        "emptyReplies": "No replies yet.",
+        "emptyLikes": "No liked posts yet.",
+        "notFound": "This profile doesn't exist."
+      },
       "signInPrompt": "Sign in to set up your profile.",
       "usernameHint": "Your public community handle",
       "displayName": "Name",

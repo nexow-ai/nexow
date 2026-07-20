@@ -24,6 +24,7 @@ const {
 
 const draft = ref('')
 const replyingTo = ref<CommunityComment | null>(null)
+const mentions = useMentionSuggestions(draft)
 
 interface CommentBranch extends CommunityComment {
   children: CommentBranch[]
@@ -67,6 +68,13 @@ function startReply(comment: CommunityComment) {
 function cancelReply() {
   replyingTo.value = null
   draft.value = ''
+}
+
+// The suggestion list gets first claim on keys (Enter picks the highlighted
+// mention); only an unconsumed Enter submits the comment.
+function onDraftKeydown(e: KeyboardEvent) {
+  if (mentions.handleKeydown(e)) return
+  if (e.key === 'Enter') void send()
 }
 
 async function send() {
@@ -132,6 +140,13 @@ async function onDelete(comment: CommunityComment) {
       />
     </div>
 
+    <CommunityMentionSuggestions
+      v-if="mentions.open.value"
+      class="mt-2"
+      :suggestions="mentions.suggestions.value"
+      :highlighted="mentions.highlighted.value"
+      @pick="mentions.apply"
+    />
     <div class="mt-2 flex items-center gap-1.5">
       <UInput
         v-model="draft"
@@ -139,7 +154,7 @@ async function onDelete(comment: CommunityComment) {
         class="flex-1"
         :placeholder="replyingTo ? t('community.comments.replyPlaceholder') : t('community.comments.placeholder')"
         :disabled="posting"
-        @keydown.enter="send"
+        @keydown="onDraftKeydown"
       />
       <UButton
         icon="i-lucide-send"
@@ -152,6 +167,10 @@ async function onDelete(comment: CommunityComment) {
         @click="send"
       />
     </div>
+    <CommunityMentionChips
+      v-if="mentions.mentionedProfiles.value.length"
+      :profiles="mentions.mentionedProfiles.value"
+    />
     <p class="mt-1.5 text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
   </div>
 </template>

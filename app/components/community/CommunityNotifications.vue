@@ -5,6 +5,7 @@ import type { CommunityNotification } from '~/types/profileFeed'
 
 const { t } = useI18n({ useScope: 'global' })
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead } = useCommunityNotifications()
+const osNotify = useOsNotifications()
 
 function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
@@ -44,14 +45,30 @@ function relativeTime(value: string): string {
   <div class="flex h-full flex-col">
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-default px-3 py-1.5">
       <span class="text-xs font-semibold text-highlighted">{{ $t('community.notifications.title') }}</span>
-      <UButton
-        v-if="unreadCount > 0"
-        :label="$t('community.notifications.markAllRead')"
-        color="neutral"
-        variant="ghost"
-        size="3xs"
-        @click="markAllRead"
-      />
+      <div class="flex items-center gap-1">
+        <UTooltip
+          v-if="osNotify.supported"
+          :text="osNotify.enabled.value ? t('community.notifications.osOn') : t('community.notifications.osOff')"
+        >
+          <UButton
+            :icon="osNotify.enabled.value ? 'i-lucide-bell-ring' : 'i-lucide-bell-off'"
+            :color="osNotify.enabled.value ? 'primary' : 'neutral'"
+            :variant="osNotify.enabled.value ? 'soft' : 'ghost'"
+            size="3xs"
+            square
+            :aria-label="osNotify.enabled.value ? t('community.notifications.osOn') : t('community.notifications.osOff')"
+            @click="osNotify.toggle()"
+          />
+        </UTooltip>
+        <UButton
+          v-if="unreadCount > 0"
+          :label="$t('community.notifications.markAllRead')"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          @click="markAllRead"
+        />
+      </div>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto">

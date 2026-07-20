@@ -7,7 +7,11 @@ import {
   PROFILE_REACTION_EMOJIS
 } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
-import type { ProfileFeedMedia, ProfileFeedPost } from '~/types/profileFeed'
+import { saveToLibrary } from '~/widgets/db'
+import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { publicPostPath } from '~/utils/community/postUrl'
+import type { ProfileFeedMedia, ProfileFeedPost, WidgetArtifact } from '~/types/profileFeed'
+import type { Database } from '~/types/database.types'
 
 const props = withDefaults(defineProps<{
   post: ProfileFeedPost
@@ -51,6 +55,63 @@ const draft = ref('')
 const saving = ref(false)
 
 const isPinned = computed(() => !!props.post.pinned_at)
+
+// Widget posts carry a (sanitized) artifact: live preview + import buttons,
+// same seam as the Community feed cards. Import bumps the install counter and
+// re-resolves the sanitized payload server-side.
+const supabase = useSupabaseClient<Database>()
+const { deployWidgetArtifact } = useDashboards()
+const widgetArtifact = computed(() => props.post.kind === 'widget' ? parseWidgetArtifact(props.post.artifact) : null)
+const widgetVersionCount = computed(() => widgetArtifact.value ? artifactVersionCount(widgetArtifact.value) : 0)
+const installCount = computed(() => props.post.install_count ?? 0)
+const adding = ref(false)
+const added = ref(false)
+const deploying = ref(false)
+
+async function importArtifact(): Promise<WidgetArtifact | null> {
+  try {
+    const { data, error } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
+    if (!error) {
+      props.post.install_count = installCount.value + 1
+      const parsed = parseWidgetArtifact(data)
+      if (parsed) return parsed
+    }
+  } catch {
+    // Counter RPC unavailable — import the artifact already on screen.
+  }
+  return widgetArtifact.value
+}
+
+async function addToLibrary() {
+  if (!widgetArtifact.value || added.value || adding.value) return
+  adding.value = true
+  try {
+    const art = await importArtifact()
+    if (!art) throw new Error('no artifact')
+    await saveToLibrary(libraryInputFromArtifact(art))
+    added.value = true
+    notify({ level: 'success', title: t('community.artifact.added') })
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.addFailed') })
+  } finally {
+    adding.value = false
+  }
+}
+
+async function addToCanvas() {
+  if (!widgetArtifact.value || deploying.value) return
+  deploying.value = true
+  try {
+    const art = await importArtifact()
+    if (!art) throw new Error('no artifact')
+    await deployWidgetArtifact(libraryInputFromArtifact(art))
+    notify({ level: 'success', title: t('community.artifact.deployed') })
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.deployFailed') })
+  } finally {
+    deploying.value = false
+  }
+}
 const authorCountryEmoji = computed(() => countryFlagEmoji(props.authorCountryCode))
 const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAccentColor))
 // The card renders in its author's theme (viewer's light/dark half): scoped
@@ -208,7 +269,9 @@ function commentsLeave(el: Element) {
             </NuxtLink>
             <span v-else-if="authorUsername">@{{ authorUsername }}</span>
             <span v-if="authorUsername">·</span>
-            <span>{{ formatTime(post.created_at) }}</span>
+            <NuxtLink :to="publicPostPath(post.id)" class="hover:text-muted hover:underline">
+              {{ formatTime(post.created_at) }}
+            </NuxtLink>
             <span
               v-if="post.updated_at && post.updated_at !== post.created_at"
               class="shrink-0 italic"
@@ -252,7 +315,7 @@ function commentsLeave(el: Element) {
       @save="saveEdit"
       @cancel="cancelEdit"
     />
-    <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default">{{ post.body }}</p>
+    <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default"><CommunityRichText :body="post.body" /></p>
 
     <div
       v-if="post.media.length"
@@ -282,6 +345,48 @@ function commentsLeave(el: Element) {
       </figure>
     </div>
 
+    <div
+      v-if="widgetArtifact"
+      class="mt-3 overflow-hidden rounded-lg border border-default"
+    >
+      <div class="flex items-center gap-2 border-b border-default bg-elevated/40 px-2.5 py-2">
+        <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
+          <p class="text-[11px] text-dimmed">
+            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template>
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1">
+          <UButton
+            icon="i-lucide-layout-dashboard"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="deploying"
+            :aria-label="t('community.artifact.addToCanvas')"
+            :title="t('community.artifact.addToCanvas')"
+            @click="addToCanvas"
+          />
+          <UButton
+            :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
+            :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+            :color="added ? 'neutral' : 'primary'"
+            :variant="added ? 'subtle' : 'soft'"
+            size="3xs"
+            :loading="adding"
+            :disabled="added"
+            @click="addToLibrary"
+          />
+        </div>
+      </div>
+      <CommunityWidgetPreview
+        :post-id="post.id"
+        :artifact="widgetArtifact"
+        class="h-[min(360px,52vh)]"
+      />
+    </div>
+
     <div v-if="showInteractions" class="mt-2 flex flex-wrap items-center gap-1 text-dimmed">
       <UButton
         :color="likedByViewer ? 'error' : 'neutral'"
@@ -302,8 +407,8 @@ function commentsLeave(el: Element) {
           />
         </span>
         <UIcon name="i-lucide-heart" class="like-heart size-4" />
-        <span class="text-xs tabular-nums">{{ post.like_count }}</span>
       </UButton>
+      <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
       <UButton
         icon="i-lucide-message-circle"
         :color="showComments ? 'primary' : 'neutral'"

@@ -15,6 +15,8 @@ const {
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
 
+const mentions = useMentionSuggestions(body)
+
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
@@ -114,15 +116,30 @@ function onPost() {
       {{ $t('community.compose.dropMedia') }}
     </div>
 
-    <CommonPlaceholdersAndVanishInput
-      ref="composer"
-      v-model="body"
-      :placeholders="communityPlaceholders"
-      multiline
-      :rows="2"
-      :disabled="posting"
-      @vanish="publish"
-    />
+    <!-- keydown.capture: the suggestion list steals ↑/↓/Enter/Tab/Esc before the
+         textarea sees them, so Enter picks the highlighted mention instead of
+         inserting a newline. -->
+    <div @keydown.capture="mentions.handleKeydown($event)">
+      <CommunityMentionSuggestions
+        v-if="mentions.open.value"
+        :suggestions="mentions.suggestions.value"
+        :highlighted="mentions.highlighted.value"
+        @pick="mentions.apply"
+      />
+      <CommonPlaceholdersAndVanishInput
+        ref="composer"
+        v-model="body"
+        :placeholders="communityPlaceholders"
+        multiline
+        :rows="2"
+        :disabled="posting"
+        @vanish="publish"
+      />
+      <CommunityMentionChips
+        v-if="mentions.mentionedProfiles.value.length"
+        :profiles="mentions.mentionedProfiles.value"
+      />
+    </div>
 
     <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5">
       <button

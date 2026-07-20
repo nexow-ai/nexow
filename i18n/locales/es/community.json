@@ -24,6 +24,15 @@
       "clearTag": "Quitar filtro de hashtag",
       "end": "Estás al día."
     },
+    "likers": {
+      "title": "Les gusta a",
+      "more": "y {n} más"
+    },
+    "search": {
+      "placeholder": "Buscar publicaciones…",
+      "clear": "Borrar búsqueda",
+      "empty": "Ninguna publicación coincide con tu búsqueda."
+    },
     "filters": {
       "all": "Todo",
       "images": "Imágenes",
@@ -70,6 +79,7 @@
       "removeWidget": "Quitar widget",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
+      "mentionConfirmed": "{'@'}{name} recibirá una notificación",
       "stagedImage": "Se añadió una captura de {name} a tu publicación",
       "stagedData": "Se añadieron datos de {name} a tu publicación",
       "sendError": "No se pudo enviar a la publicación",
@@ -151,7 +161,30 @@
       "sendFailed": "No se pudo enviar tu mensaje.",
       "unavailable": "Mensajes directos no disponibles",
       "needsMutual": "Podrás enviar mensajes a {name} cuando te siga de vuelta.",
-      "needsMutualShort": "Debe seguirte de vuelta para chatear."
+      "needsMutualShort": "Debe seguirte de vuelta para chatear.",
+      "osNew": "Tienes un mensaje nuevo."
+    },
+    "groups": {
+      "title": "Grupos",
+      "create": "Nuevo grupo",
+      "createConfirm": "Crear grupo",
+      "cancel": "Cancelar",
+      "titlePlaceholder": "Nombre del grupo",
+      "pickContacts": "Añadir contactos",
+      "noContacts": "Necesitas contactos mutuos para crear un grupo.",
+      "empty": "Aún no hay grupos. Crea uno con tus contactos.",
+      "noMessages": "Aún no hay mensajes.",
+      "emptyThread": "Aún no hay mensajes. ¡Saluda!",
+      "messagePlaceholder": "Escribe un mensaje…",
+      "sendFailed": "No se pudo enviar tu mensaje.",
+      "back": "Volver a mensajes",
+      "errors": {
+        "notSignedIn": "Inicia sesión para crear un grupo.",
+        "notAContact": "Los grupos solo pueden incluir contactos mutuos.",
+        "membersRequired": "Elige al menos un contacto.",
+        "tooManyMembers": "Los grupos tienen un límite de 12 miembros.",
+        "failed": "No se pudo crear el grupo."
+      }
     },
     "postPage": {
       "title": "Publicación de {name} en Nexow",
@@ -166,6 +199,8 @@
       "empty": "Aún no tienes notificaciones.",
       "markAllRead": "Marcar todas como leídas",
       "loadMore": "Ver notificaciones anteriores",
+      "osOn": "Notificaciones de escritorio activadas",
+      "osOff": "Activar notificaciones de escritorio",
       "actions": {
         "like": "le dio me gusta a tu publicación",
         "comment": "comentó tu publicación",

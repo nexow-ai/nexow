@@ -10,6 +10,14 @@ export interface SocialToken {
 
 const TOKEN_PATTERN = /([@#][\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu
 
+/** The @mention being typed at the end of the draft (autocomplete trigger), or
+ *  null. Only fires when the token trails the text — the common typing case —
+ *  and is preceded by whitespace or the start of the draft. */
+export function extractMentionQuery(text: string): string | null {
+  const match = /(^|\s)@([\p{L}\p{N}_][\p{L}\p{N}_.-]*)$/u.exec(text)
+  return match?.[2] ?? null
+}
+
 export function tokenizeSocialText(body: string): SocialToken[] {
   const parts: SocialToken[] = []
   let lastIndex = 0

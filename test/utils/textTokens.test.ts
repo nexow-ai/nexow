@@ -1,6 +1,25 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { tokenizeSocialText } from '../../app/utils/community/textTokens'
+import { extractMentionQuery, tokenizeSocialText } from '../../app/utils/community/textTokens'
+
+describe('extractMentionQuery', () => {
+  it('returns the trailing @token being typed', () => {
+    expect(extractMentionQuery('hello @vin')).toBe('vin')
+    expect(extractMentionQuery('@vin')).toBe('vin')
+    expect(extractMentionQuery('reply to @a_b.c')).toBe('a_b.c')
+  })
+
+  it('ignores mentions that are not at the end of the draft', () => {
+    expect(extractMentionQuery('@vin hello')).toBeNull()
+    expect(extractMentionQuery('hello @vin ')).toBeNull()
+    expect(extractMentionQuery('plain text')).toBeNull()
+  })
+
+  it('requires whitespace or start before the sigil', () => {
+    expect(extractMentionQuery('email@example')).toBeNull()
+    expect(extractMentionQuery('a @x')).toBe('x')
+  })
+})
 
 describe('tokenizeSocialText', () => {
   it('splits text, mentions, and hashtags in order', () => {

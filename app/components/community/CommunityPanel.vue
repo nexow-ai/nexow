@@ -20,9 +20,11 @@ const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
+const search = useCommunitySearch()
 const notifications = useCommunityNotifications()
 const contacts = useCommunityContacts()
 const conversations = useDirectConversations()
+const dmGroups = useDmGroups()
 const presence = useDmPresence()
 const { t } = useI18n({ useScope: 'global' })
 
@@ -38,8 +40,16 @@ async function onLike(post: CommunityFeedItem) {
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
   if (!uid) return openAuth('email')
-  const { error } = await feed.toggleFollow(post.profile_id, uid)
-  if (error) notify({ level: 'error', title: t('community.actions.followFailed') })
+  const next = !post.following_author
+  const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
+  if (error) {
+    notify({ level: 'error', title: t('community.actions.followFailed') })
+    return
+  }
+  // Mirror onto search results — the feed's toggle only flips its own window.
+  for (const it of search.results.value) {
+    if (it.profile_id === post.profile_id) it.following_author = next
+  }
 }
 
 const tab = ref<CommunityTab>('discover')
@@ -119,12 +129,16 @@ const tabItems = computed(() => [
         value: 'messages' as const,
         label: t('community.tabs.messages'),
         icon: 'i-lucide-mail',
-        chip: { show: contacts.totalUnread.value > 0, color: 'primary' as const }
+        chip: { show: contacts.totalUnread.value + dmGroups.unreadGroupCount.value > 0, color: 'primary' as const }
       }]
     : [])
 ])
 
+// Post search only drives the Discover view; other tabs keep the plain feed.
+const searchActive = computed(() => tab.value === 'discover' && search.active.value)
+
 const emptyText = computed(() => {
+  if (searchActive.value) return t('community.search.empty')
   if (feed.tag.value && feed.mode.value !== 'marketplace') return t('community.feed.emptyTag')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.mode.value === 'marketplace') return t('community.feed.emptyMarketplace')
@@ -169,12 +183,37 @@ watch(
       notifications.startRealtime()
       void contacts.loadUnread()
       contacts.startRealtime()
+      void dmGroups.load()
+      dmGroups.startRealtime()
     } else {
       notifications.stopRealtime()
       contacts.stopRealtime()
+      dmGroups.stopRealtime()
     }
   },
   { immediate: true }
+)
+
+// Desktop notifications (opt-in, hidden-tab only): a genuinely new inbox item
+// or a rise in DM unread fires an OS toast. Bulk (re)loads are skipped so a
+// boot with existing unread doesn't replay stale items.
+const osNotify = useOsNotifications()
+
+watch(notifications.items, (list, prev) => {
+  const head = list[0]
+  if (!head || head.read) return
+  if (!prev || (prev.length === 0 && list.length > 1)) return
+  if (prev.some((n) => n.id === head.id)) return
+  const actor = head.actor?.display_name || head.actor?.username || t('community.post.unnamed')
+  osNotify.notifyOs(t('community.title'), `${actor} ${t(`community.notifications.actions.${head.type}`)}`)
+})
+
+watch(
+  () => contacts.totalUnread.value + dmGroups.unreadGroupCount.value,
+  (next, prev) => {
+    if (typeof prev !== 'number' || next <= prev) return
+    osNotify.notifyOs(t('community.title'), t('community.messages.osNew'))
+  }
 )
 
 // Heavier DM state (full relation lists, conversation inbox, presence) loads
@@ -281,8 +320,27 @@ watch(
             v-if="auth.isAuthenticated.value && tab === 'discover'"
             @posted="feed.refreshNewest()"
           />
+          <div v-if="tab === 'discover'" class="flex shrink-0 items-center gap-1.5 border-b border-default px-2.5 py-1.5">
+            <UInput
+              v-model="search.query.value"
+              icon="i-lucide-search"
+              size="xs"
+              class="flex-1"
+              :placeholder="t('community.search.placeholder')"
+            />
+            <UButton
+              v-if="search.query.value"
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="t('community.search.clear')"
+              @click="search.clear()"
+            />
+          </div>
           <div
-            v-if="feed.tag.value && tab !== 'marketplace'"
+            v-if="feed.tag.value && tab !== 'marketplace' && !searchActive"
             class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-1.5"
           >
             <UIcon name="i-lucide-hash" class="size-3.5 shrink-0 text-primary" />
@@ -300,20 +358,20 @@ watch(
             />
           </div>
           <CommunityFeedFilters
-            v-if="tab !== 'marketplace'"
+            v-if="tab !== 'marketplace' && !searchActive"
             :model-value="feed.filter.value"
             @update:model-value="onFilterChange"
           />
           <div class="min-h-0 flex-1">
             <CommunityFeed
-              :items="feed.items.value"
-              :loading="feed.loading.value"
-              :loading-more="feed.loadingMore.value"
-              :done="feed.done.value"
-              :error="feed.error.value"
+              :items="searchActive ? search.results.value : feed.items.value"
+              :loading="searchActive ? search.loading.value : feed.loading.value"
+              :loading-more="!searchActive && feed.loadingMore.value"
+              :done="searchActive || feed.done.value"
+              :error="searchActive ? null : feed.error.value"
               :empty-text="emptyText"
               :viewer-id="auth.userId.value"
-              @load-more="feed.loadMore()"
+              @load-more="!searchActive && feed.loadMore()"
               @like="onLike"
               @follow="onFollow"
             />

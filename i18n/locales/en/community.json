@@ -24,6 +24,15 @@
       "clearTag": "Clear hashtag filter",
       "end": "You're all caught up."
     },
+    "likers": {
+      "title": "Liked by",
+      "more": "and {n} more"
+    },
+    "search": {
+      "placeholder": "Search posts…",
+      "clear": "Clear search",
+      "empty": "No posts match your search."
+    },
     "filters": {
       "all": "All",
       "images": "Images",
@@ -70,6 +79,7 @@
       "removeWidget": "Remove widget",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",
+      "mentionConfirmed": "{'@'}{name} will be notified",
       "stagedImage": "Added a screenshot of {name} to your post",
       "stagedData": "Added data from {name} to your post",
       "sendError": "Couldn't send to post",
@@ -151,7 +161,30 @@
       "sendFailed": "Could not send your message.",
       "unavailable": "Direct messages unavailable",
       "needsMutual": "You can message {name} once they follow you back.",
-      "needsMutualShort": "They need to follow you back to chat."
+      "needsMutualShort": "They need to follow you back to chat.",
+      "osNew": "You have a new message."
+    },
+    "groups": {
+      "title": "Groups",
+      "create": "New group",
+      "createConfirm": "Create group",
+      "cancel": "Cancel",
+      "titlePlaceholder": "Group name",
+      "pickContacts": "Add contacts",
+      "noContacts": "You need mutual contacts to start a group.",
+      "empty": "No groups yet. Start one with your contacts.",
+      "noMessages": "No messages yet.",
+      "emptyThread": "No messages yet. Say hello!",
+      "messagePlaceholder": "Write a message…",
+      "sendFailed": "Could not send your message.",
+      "back": "Back to messages",
+      "errors": {
+        "notSignedIn": "Sign in to create a group.",
+        "notAContact": "Groups can only include mutual contacts.",
+        "membersRequired": "Pick at least one contact.",
+        "tooManyMembers": "Groups are limited to 12 members.",
+        "failed": "Could not create the group."
+      }
     },
     "postPage": {
       "title": "Post by {name} on Nexow",
@@ -166,6 +199,8 @@
       "empty": "No notifications yet.",
       "markAllRead": "Mark all read",
       "loadMore": "Show older notifications",
+      "osOn": "Desktop notifications on",
+      "osOff": "Enable desktop notifications",
       "actions": {
         "like": "liked your post",
         "comment": "commented on your post",

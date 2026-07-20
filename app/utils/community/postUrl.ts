@@ -3,12 +3,13 @@
 // canonical domain, empty config falls back to the current origin (path-only on
 // the server so SSR links stay origin-relative).
 
+import { publicShareOrigin } from '~/utils/profile/publicUrl'
+
 export function publicPostPath(postId: string): string {
   return `/p/${postId}`
 }
 
 export function publicPostUrl(postId: string): string {
-  const configured = String(useRuntimeConfig().public.publicProfileOrigin || '').replace(/\/+$/, '')
-  const origin = configured || (import.meta.client ? window.location.origin : '')
+  const origin = publicShareOrigin() || (import.meta.client ? window.location.origin : '')
   return `${origin}${publicPostPath(postId)}`
 }

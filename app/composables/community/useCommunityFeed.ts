@@ -261,8 +261,9 @@ export function useCommunityFeed() {
     return {}
   }
 
-  async function toggleFollow(authorId: string, viewerId: string): Promise<{ error?: string }> {
-    const current = items.value.find((it) => it.profile_id === authorId)?.following_author ?? false
+  async function toggleFollow(authorId: string, viewerId: string, currentOverride?: boolean): Promise<{ error?: string }> {
+    const current = currentOverride
+      ?? (items.value.find((it) => it.profile_id === authorId)?.following_author ?? false)
     const next = !current
     for (const it of items.value) if (it.profile_id === authorId) it.following_author = next
     const { error: err } = next

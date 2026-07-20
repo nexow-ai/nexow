@@ -23,9 +23,16 @@ export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact'> & {
   media: ProfileFeedMedia[]
 }
 
+export interface PublicProfileCounts {
+  posts: number
+  followers: number
+  following: number
+}
+
 export interface PublicProfileSnapshot {
   profile: PublicProfile | null
   posts: ProfileFeedPost[]
+  counts: PublicProfileCounts
 }
 
 // SSR payload of the /p/<id> post permalink page.

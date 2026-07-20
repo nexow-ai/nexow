@@ -4,6 +4,7 @@
 export function useCommunityUnread() {
   const { unreadCount } = useCommunityNotifications()
   const { totalUnread } = useCommunityContacts()
-  const communityUnread = computed(() => unreadCount.value + totalUnread.value)
+  const { unreadGroupCount } = useDmGroups()
+  const communityUnread = computed(() => unreadCount.value + totalUnread.value + unreadGroupCount.value)
   return { communityUnread }
 }
