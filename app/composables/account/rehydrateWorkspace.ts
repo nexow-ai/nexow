@@ -95,6 +95,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   useShortcutConfig().reloadFromStorage()
 
   reloadJsonState('nexow-panels-hidden')
+  reloadPersistedBooleanState('nexow-panel-button-labels', true)
   reloadJsonState('nexow-toolbar-hidden')
   reloadPersistedBooleanState('nexow-toolbar-tray-visible', true)
   reloadToolbarPos()

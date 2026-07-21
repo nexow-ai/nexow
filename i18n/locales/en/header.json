@@ -18,7 +18,8 @@
     "moreActions": "More actions",
     "panels": "Panels",
     "panelButtons": {
-      "empty": "Panels — right-click to show buttons"
+      "empty": "Panels — right-click to show buttons",
+      "showLabels": "Show button labels"
     },
     "descriptions": {
       "connectors": "Connect exchanges, brokers and data providers, then manage your accounts and API keys.",

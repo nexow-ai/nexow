@@ -61,6 +61,7 @@ const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 const { trayVisible, toggleTray } = useToolbar()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
+const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', true)
 
 const {
   open: headerMenuOpen,
@@ -95,6 +96,13 @@ const headerMenuItems = computed<ContextMenuItem[][]>(() => [
       checked: trayVisible.value,
       kbds: kbdsFor('toggle-toolbar'),
       onSelect: () => toggleTray()
+    },
+    {
+      label: t('header.panelButtons.showLabels'),
+      icon: 'i-lucide-text',
+      type: 'checkbox' as const,
+      checked: showPanelLabels.value,
+      onSelect: () => { showPanelLabels.value = !showPanelLabels.value }
     },
     {
       label: t('header.fullscreen'),
