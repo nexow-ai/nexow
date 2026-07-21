@@ -104,7 +104,10 @@
       "deployed": "Widget added to your canvas.",
       "deployFailed": "Could not add the widget to your canvas.",
       "previewUnavailable": "This widget preview is unavailable.",
-      "openDashboard": "Open dashboard"
+      "openDashboard": "Open dashboard",
+      "connect": "Connect",
+      "connectorMissing": "{name} isn't connected — the widget still works, but without live data. Click to connect.",
+      "missingConnections": "Uses {names} — connect to power it with live data."
     },
     "actions": {
       "like": "Like",

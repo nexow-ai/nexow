@@ -104,7 +104,10 @@
       "deployed": "Widget añadido a tu lienzo.",
       "deployFailed": "No se pudo añadir el widget al lienzo.",
       "previewUnavailable": "La vista previa de este widget no está disponible.",
-      "openDashboard": "Abrir el panel"
+      "openDashboard": "Abrir el panel",
+      "connect": "Conectar",
+      "connectorMissing": "{name} no está conectado — el widget funciona igualmente, pero sin datos en vivo. Haz clic para conectarlo.",
+      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo."
     },
     "actions": {
       "like": "Me gusta",

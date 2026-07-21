@@ -18,7 +18,10 @@ import {
 } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { saveToLibrary } from '~/widgets/db'
-import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact, resolveActiveWidgetCode } from '~/utils/community/widgetArtifact'
+import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/useWidgetConnectionRows'
+import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
+import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
@@ -96,11 +99,63 @@ const adding = ref(false)
 const added = ref(false)
 const deploying = ref(false)
 
+// Data sources the widget references: static scan of the published code merged
+// with whatever the live preview's runtime actually resolved (both keyed by the
+// preview's `community:<postId>` widget id). Rendered as chips on the artifact
+// header; venues the viewer hasn't connected are flagged so "why is this widget
+// empty for me" is answered before (and after) importing it.
+const { buildRows } = useWidgetConnectionRows()
+const { openVenueConnector } = useVenueConnectorLink()
+const { ensureLoaded: ensureConnectionsLoaded } = useConnections()
+const connectorRows = computed(() =>
+  widgetArtifact.value
+    ? buildRows(`community:${props.post.id}`, resolveActiveWidgetCode(widgetArtifact.value) ?? '')
+    : null
+)
+const connectorVenues = computed(() => connectorRows.value?.venues ?? [])
+const customSource = computed(() => connectorRows.value?.custom ?? null)
+
+/** Requires an account the viewer hasn't connected (keyless venues never do). */
+function isMissingConnection(row: VenueRow): boolean {
+  return !row.keyless && row.connections.length === 0
+}
+const missingVenues = computed(() => connectorVenues.value.filter(isMissingConnection))
+
+// Connections live in IndexedDB — load them so the chips reflect this browser's
+// real state even on surfaces (public feed) that never opened the dashboard.
+onMounted(() => {
+  if (widgetArtifact.value) void ensureConnectionsLoaded()
+})
+
 /** Away from the dashboard the imported widget is invisible — give the success
  *  toast a jump so "added" never feels like nothing happened. */
 function openDashboardActions() {
   if (route.path === '/') return undefined
   return [{ label: t('community.artifact.openDashboard'), onClick: () => { void navigateTo('/') } }]
+}
+
+/** Success toast for an import. When the widget needs connections the viewer
+ *  doesn't have, say so and lead with a "Connect" action — the widget still
+ *  installs and renders, it just won't have live data until they connect. */
+function notifyInstalled(title: string) {
+  const missing = missingVenues.value
+  const actions = [...(openDashboardActions() ?? [])]
+  if (missing.length) {
+    actions.unshift({
+      label: t('community.artifact.connect'),
+      onClick: () => openVenueConnector(missing[0]!.venueId)
+    })
+  }
+  notify({
+    level: 'success',
+    title,
+    description: missing.length
+      ? t('community.artifact.missingConnections', { names: missing.map((v) => v.name).join(', ') })
+      : undefined,
+    // Give a notice that asks the user to act time to be read.
+    duration: missing.length ? 8000 : undefined,
+    actions: actions.length ? actions : undefined
+  })
 }
 
 async function importArtifact(): Promise<WidgetArtifact | null> {
@@ -125,7 +180,7 @@ async function addToLibrary() {
     if (!art) throw new Error('no artifact')
     await saveToLibrary(libraryInputFromArtifact(art))
     added.value = true
-    notify({ level: 'success', title: t('community.artifact.added'), actions: openDashboardActions() })
+    notifyInstalled(t('community.artifact.added'))
   } catch {
     notify({ level: 'error', title: t('community.artifact.addFailed') })
   } finally {
@@ -140,7 +195,7 @@ async function addToCanvas() {
     const art = await importArtifact()
     if (!art) throw new Error('no artifact')
     await deployWidgetArtifact(libraryInputFromArtifact(art))
-    notify({ level: 'success', title: t('community.artifact.deployed'), actions: openDashboardActions() })
+    notifyInstalled(t('community.artifact.deployed'))
   } catch {
     notify({ level: 'error', title: t('community.artifact.deployFailed') })
   } finally {
@@ -539,6 +594,55 @@ function commentsLeave(el: Element) {
             @click="addToLibrary"
           />
         </div>
+      </div>
+      <div
+        v-if="connectorVenues.length || customSource"
+        class="flex flex-wrap items-center gap-1 border-b border-default bg-elevated/20 px-2.5 py-1.5"
+        :aria-label="t('widget.connections.title')"
+      >
+        <button
+          v-for="row in connectorVenues"
+          :key="row.venueId"
+          type="button"
+          class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
+          :class="isMissingConnection(row)
+            ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
+            : 'border-default bg-elevated/40 text-muted hover:bg-elevated'"
+          :title="isMissingConnection(row)
+            ? t('community.artifact.connectorMissing', { name: row.name })
+            : row.name"
+          @click="openVenueConnector(row.venueId)"
+        >
+          <span
+            class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+            :class="row.venue?.logoUrl
+              ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+              : 'bg-elevated'"
+          >
+            <img
+              v-if="row.venue?.logoUrl"
+              :src="row.venue.logoUrl"
+              :alt="row.name"
+              class="size-full"
+              :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
+            >
+            <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+          </span>
+          <span class="truncate">{{ row.name }}</span>
+          <UIcon
+            v-if="isMissingConnection(row)"
+            name="i-lucide-triangle-alert"
+            class="size-3 shrink-0"
+          />
+        </button>
+        <span
+          v-if="customSource"
+          class="inline-flex max-w-full items-center gap-1 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
+          :title="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
+        >
+          <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
+          <span class="truncate">{{ t('widget.connections.custom') }}</span>
+        </span>
       </div>
       <CommunityWidgetPreview
         :post-id="post.id"
