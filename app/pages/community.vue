@@ -108,32 +108,36 @@ useHead(() => ({
       </div>
     </header>
 
-    <div class="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
-      <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-3 py-1.5 sm:px-4">
-        <UInput
-          v-model="search.query.value"
-          icon="i-lucide-search"
-          size="xs"
-          class="flex-1"
-          :placeholder="t('community.search.placeholder')"
-        />
-        <UButton
-          v-if="search.query.value"
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="3xs"
-          square
-          :aria-label="t('community.search.clear')"
-          @click="search.clear()"
-        />
-      </div>
-      <CommunityFeedFilters
-        v-if="!searchActive"
-        :model-value="view"
-        @update:model-value="onFilterChange"
-      />
-      <div class="min-h-0 flex-1">
+    <!-- One full-width scroller (like the profile page) so the wheel works
+         from the side margins too, with the column centered inside it. -->
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div class="mx-auto w-full max-w-2xl pb-16">
+        <div class="sticky top-0 z-10 bg-default/85 backdrop-blur">
+          <div class="flex items-center gap-1.5 border-b border-default px-3 py-1.5 sm:px-4">
+            <UInput
+              v-model="search.query.value"
+              icon="i-lucide-search"
+              size="xs"
+              class="flex-1"
+              :placeholder="t('community.search.placeholder')"
+            />
+            <UButton
+              v-if="search.query.value"
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="t('community.search.clear')"
+              @click="search.clear()"
+            />
+          </div>
+          <CommunityFeedFilters
+            v-if="!searchActive"
+            :model-value="view"
+            @update:model-value="onFilterChange"
+          />
+        </div>
         <CommunityExploreGrid
           v-if="exploreActive"
           :items="feed.items.value"
