@@ -7,6 +7,7 @@
 // The tree builder roots comments whose parent is outside the loaded window.
 
 import { onBeforeUnmount, ref } from 'vue'
+import { isPostEditable } from '~/utils/postEditWindow'
 import type { Database } from '~/types/database.types'
 import type { CommentAuthor, CommunityComment } from '~/types/profileFeed'
 
@@ -126,6 +127,24 @@ export function useCommunityComments(postId: string) {
     }
   }
 
+  /** Edit an owned comment. Shares the posts' 1-hour edit window (RLS enforces
+   *  the same bound server-side). Returns an i18n error code, or {} on success. */
+  async function edit(comment: CommunityComment, text: string): Promise<{ error?: string }> {
+    const body = text.trim()
+    if (!body) return { error: 'empty' }
+    if (!isPostEditable(comment.created_at)) return { error: 'expired' }
+    const updatedAt = new Date().toISOString()
+    const { error } = await supabase
+      .from('profile_post_comments')
+      .update({ body, updated_at: updatedAt })
+      .eq('id', comment.id)
+    if (error) return { error: 'failed' }
+    comments.value = comments.value.map((c) =>
+      c.id === comment.id ? { ...c, body, updated_at: updatedAt } : c
+    )
+    return {}
+  }
+
   async function remove(comment: CommunityComment): Promise<{ error?: string }> {
     const { error } = await supabase.from('profile_post_comments').delete().eq('id', comment.id)
     if (error) return { error: 'failed' }
@@ -170,6 +189,7 @@ export function useCommunityComments(postId: string) {
     load,
     loadEarlier,
     add,
+    edit,
     remove,
     startRealtime,
     stopRealtime

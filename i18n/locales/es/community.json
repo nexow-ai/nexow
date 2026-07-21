@@ -72,10 +72,10 @@
       }
     },
     "compose": {
-    "placeholder": "Comparte algo con la comunidad…",
-    "addMedia": "Añadir medios",
-    "dropMedia": "Suelta medios para adjuntarlos",
-    "attachWidget": "Adjuntar un widget",
+      "placeholder": "Comparte algo con la comunidad…",
+      "addMedia": "Añadir medios",
+      "dropMedia": "Suelta medios para adjuntarlos",
+      "attachWidget": "Adjuntar un widget",
       "removeWidget": "Quitar widget",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
@@ -122,11 +122,14 @@
       "syntaxHint": "Usa {'@'}usuario para mencionar amigos y #hashtags para etiquetar ideas.",
       "add": "Añadir comentario",
       "delete": "Eliminar comentario",
+      "edit": "Editar comentario",
+      "edited": "editado",
       "empty": "Aún no hay comentarios.",
       "showEarlier": "Ver comentarios anteriores",
       "errors": {
         "failed": "No se pudo publicar tu comentario.",
-        "notSignedIn": "Inicia sesión para comentar."
+        "notSignedIn": "Inicia sesión para comentar.",
+        "expired": "Los comentarios solo se pueden editar durante 1 hora tras publicarlos."
       }
     },
     "people": {

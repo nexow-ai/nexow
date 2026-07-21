@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Inline threaded comment worktree under a post. Reading is public; adding is
-// auth-gated (a signed-out send opens the auth modal). Owners can delete their own comments.
+// auth-gated (a signed-out send opens the auth modal). Owners can edit their
+// own comments for one hour, and delete them anytime.
 import { notify } from '~/utils/notify'
 import type { CommunityComment } from '~/types/profileFeed'
 
@@ -18,6 +19,7 @@ const {
   load,
   loadEarlier,
   add,
+  edit,
   remove,
   startRealtime
 } = useCommunityComments(props.postId)
@@ -92,6 +94,13 @@ async function onDelete(comment: CommunityComment) {
   const { error } = await remove(comment)
   if (error) notify({ level: 'error', title: t('community.comments.errors.failed') })
 }
+
+async function onEdit(comment: CommunityComment, body: string) {
+  const { error } = await edit(comment, body)
+  if (error && error !== 'empty') {
+    notify({ level: 'error', title: t(`community.comments.errors.${error}`) })
+  }
+}
 </script>
 
 <template>
@@ -120,6 +129,7 @@ async function onDelete(comment: CommunityComment) {
           :viewer-id="auth.userId.value"
           @reply="startReply"
           @delete="onDelete"
+          @edit="onEdit"
         />
       </TransitionGroup>
     </template>

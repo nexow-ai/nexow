@@ -72,10 +72,10 @@
       }
     },
     "compose": {
-    "placeholder": "Share something with the community…",
-    "addMedia": "Add media",
-    "dropMedia": "Drop media to attach",
-    "attachWidget": "Attach a widget",
+      "placeholder": "Share something with the community…",
+      "addMedia": "Add media",
+      "dropMedia": "Drop media to attach",
+      "attachWidget": "Attach a widget",
       "removeWidget": "Remove widget",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",
@@ -122,11 +122,14 @@
       "syntaxHint": "Use {'@'}username to mention friends and #hashtags to tag ideas.",
       "add": "Add comment",
       "delete": "Delete comment",
+      "edit": "Edit comment",
+      "edited": "edited",
       "empty": "No comments yet.",
       "showEarlier": "Show earlier comments",
       "errors": {
         "failed": "Could not post your comment.",
-        "notSignedIn": "Sign in to comment."
+        "notSignedIn": "Sign in to comment.",
+        "expired": "Comments can only be edited within 1 hour of posting."
       }
     },
     "people": {
