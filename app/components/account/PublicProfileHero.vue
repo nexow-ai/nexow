@@ -17,6 +17,8 @@ const props = defineProps<{
   following: boolean
   followPending: boolean
   canDm: boolean
+  avatarUploading?: boolean
+  bannerUploading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -25,6 +27,8 @@ const emit = defineEmits<{
   (e: 'copy-link'): void
   (e: 'report', reason: ReportReason): void
   (e: 'block'): void
+  (e: 'edit-avatar'): void
+  (e: 'edit-banner'): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -68,12 +72,36 @@ const stats = computed(() => [
       :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : {}"
     >
       <div class="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+      <UButton
+        v-if="isSelf"
+        icon="i-lucide-image"
+        color="neutral"
+        variant="solid"
+        size="xs"
+        square
+        class="absolute right-2 top-2 opacity-90"
+        :loading="bannerUploading"
+        :aria-label="t('account.profile.banner')"
+        @click="emit('edit-banner')"
+      />
     </div>
 
     <div class="px-4 sm:px-6">
       <div class="flex items-end justify-between gap-3">
-        <span class="-mt-10 inline-block shrink-0 rounded-full ring-4 ring-default" :style="accentStyle">
-          <UAvatar :src="profile.avatar_url ?? undefined" :alt="displayName" size="3xl" />
+        <span class="relative z-10 -mt-10 inline-block shrink-0 rounded-full ring-4 ring-default sm:-mt-12" :style="accentStyle">
+          <UAvatar :src="profile.avatar_url ?? undefined" :alt="displayName" size="3xl" class="size-20 text-2xl sm:size-24" />
+          <UButton
+            v-if="isSelf"
+            icon="i-lucide-camera"
+            color="neutral"
+            variant="solid"
+            size="xs"
+            square
+            class="absolute bottom-0.5 right-0.5"
+            :loading="avatarUploading"
+            :aria-label="t('account.profile.change')"
+            @click="emit('edit-avatar')"
+          />
         </span>
         <div class="flex shrink-0 items-center gap-1.5 pb-1">
           <template v-if="!isSelf">

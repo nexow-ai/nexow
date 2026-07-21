@@ -320,6 +320,9 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
+  // Image buttons are reachable outside edit mode: enter it first so the
+  // pending file flows through the usual dirty-check + save path.
+  if (!editingProfile.value) startEditing()
   if (bucket === 'avatars') {
     if (pendingAvatarPreview.value) URL.revokeObjectURL(pendingAvatarPreview.value)
     pendingAvatarFile.value = file
@@ -407,7 +410,7 @@ async function copyProfileLink() {
         >
           <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
           <UButton
-            v-if="editable && editingProfile"
+            v-if="editable"
             icon="i-lucide-image"
             color="neutral"
             variant="solid"
@@ -420,23 +423,23 @@ async function copyProfileLink() {
         </div>
 
         <div class="relative px-3 pb-4 sm:px-4">
-          <div class="-mt-10 flex items-end justify-between gap-3">
-            <div class="relative">
+          <div class="-mt-10 flex items-end justify-between gap-3 sm:-mt-12">
+            <div class="relative z-10">
               <UAvatar
                 :src="displayAvatarUrl"
                 :alt="displayName"
                 size="3xl"
-                class="rounded-full ring-4 ring-default"
+                class="size-20 rounded-full text-2xl ring-4 ring-default sm:size-24"
                 :style="profileAccentStyle"
               />
               <UButton
-                v-if="editable && editingProfile"
+                v-if="editable"
                 icon="i-lucide-camera"
                 color="neutral"
                 variant="solid"
-                size="3xs"
+                size="xs"
                 square
-                class="absolute bottom-0 right-0"
+                class="absolute bottom-0.5 right-0.5"
                 :aria-label="$t('account.profile.change')"
                 @click="avatarInput?.click()"
               />

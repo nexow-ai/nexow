@@ -67,6 +67,35 @@ async function onReport(reason: ReportReason) {
   notify({ level: 'error', title: t('community.report.failed') })
 }
 
+// --- owner image editing ----------------------------------------------------
+// The hero shows camera buttons when the viewer owns the profile; picking a
+// file uploads straight away and patches the live row so the change is instant
+// (realtime confirms it right after).
+const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
+const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
+const avatarUploading = ref(false)
+const bannerUploading = ref(false)
+
+async function onProfileImagePicked(e: Event, bucket: 'avatars' | 'banners') {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const uploading = bucket === 'avatars' ? avatarUploading : bannerUploading
+  uploading.value = true
+  const { url, error } = await auth.uploadImage(file, bucket)
+  uploading.value = false
+  if (error || !url) {
+    notify({ level: 'error', title: t('account.profile.uploadFailed'), description: error })
+    return
+  }
+  if (liveProfile.value) {
+    const field = bucket === 'avatars' ? 'avatar_url' : 'banner_url'
+    liveProfile.value = { ...liveProfile.value, [field]: url }
+  }
+  notify({ level: 'success', title: t('account.profile.saved') })
+}
+
 const blockConfirmOpen = ref(false)
 
 async function onBlockConfirmed() {
@@ -270,12 +299,21 @@ useHead(() => ({
           :following="social.following.value"
           :follow-pending="social.pending.value"
           :can-dm="social.canDm.value"
+          :avatar-uploading="avatarUploading"
+          :banner-uploading="bannerUploading"
           @follow="onFollow"
           @message="onMessage"
           @copy-link="copyProfileLink"
           @report="onReport"
           @block="blockConfirmOpen = true"
+          @edit-avatar="avatarInput?.click()"
+          @edit-banner="bannerInput?.click()"
         />
+
+        <template v-if="social.isSelf.value">
+          <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onProfileImagePicked($event, 'avatars')">
+          <input ref="bannerInput" type="file" accept="image/*" class="hidden" @change="onProfileImagePicked($event, 'banners')">
+        </template>
 
         <div class="sticky top-0 z-10 mt-4 border-b border-default bg-default/85 px-4 py-1.5 backdrop-blur sm:px-6">
           <UiSegmentedControl
