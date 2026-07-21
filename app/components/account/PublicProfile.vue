@@ -652,7 +652,7 @@ async function copyProfileLink() {
           <UIcon name="i-lucide-pin" class="size-3.5 text-primary" />
           <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.feed.pinnedTitle') }}</h2>
         </div>
-        <AccountProfilePostCard
+        <CommunityPostCard
           v-for="post in pinnedPosts"
           :key="post.id"
           :post="post"
@@ -679,7 +679,7 @@ async function copyProfileLink() {
           {{ editable ? $t('account.profile.feed.emptyOwner') : $t('account.profile.feed.emptyPublic') }}
         </p>
 
-        <AccountProfilePostCard
+        <CommunityPostCard
           v-for="post in regularPosts"
           :key="post.id"
           :post="post"

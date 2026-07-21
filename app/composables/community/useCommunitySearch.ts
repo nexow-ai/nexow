@@ -1,6 +1,6 @@
 // Full-text post search over the search_posts RPC. Debounced on the query ref;
 // rows share the community_feed shape so results render through the same
-// CommunityFeed/CommunityPost components (likes/follows included).
+// CommunityFeed/CommunityPostCard components (likes/follows included).
 
 import { computed, ref, watch } from 'vue'
 import type { Database } from '~/types/database.types'

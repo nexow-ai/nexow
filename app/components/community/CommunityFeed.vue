@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Presentational feed list: renders CommunityPost cards for the given items and
-// auto-loads the next page when a bottom sentinel scrolls into view. The parent
-// (CommunityPanel) owns the useCommunityFeed instance and its mode; this only
-// renders + signals `load-more`.
+// Presentational feed list: renders shared CommunityPostCard rows for the given
+// items and auto-loads the next page when a bottom sentinel scrolls into view.
+// The parent owns the useCommunityFeed instance (and provides the post
+// interactions store); this only renders + signals `load-more`/`follow`.
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 const props = defineProps<{
@@ -12,14 +12,18 @@ const props = defineProps<{
   done: boolean
   error: string | null
   emptyText: string
-  viewerId: string | null
 }>()
 
 const emit = defineEmits<{
   (e: 'load-more'): void
-  (e: 'like', post: CommunityFeedItem): void
   (e: 'follow', post: CommunityFeedItem): void
 }>()
+
+const { t } = useI18n({ useScope: 'global' })
+
+function authorName(post: CommunityFeedItem): string {
+  return post.author_display_name || post.author_username || t('community.post.unnamed')
+}
 
 const sentinel = useTemplateRef<HTMLElement>('sentinel')
 let observer: IntersectionObserver | null = null
@@ -54,13 +58,22 @@ onBeforeUnmount(() => observer?.disconnect())
     </div>
 
     <template v-else>
-      <CommunityPost
+      <CommunityPostCard
         v-for="post in items"
         :key="post.id"
         :post="post"
-        :viewer-id="viewerId"
-        @like="emit('like', $event)"
-        @follow="emit('follow', $event)"
+        :author-name="authorName(post)"
+        :author-username="post.author_username"
+        :author-avatar="post.author_avatar_url"
+        :author-country-code="post.author_country_code"
+        :author-accent-color="post.author_accent_color"
+        :author-profile-theme="post.author_profile_theme"
+        variant="row"
+        time-format="relative"
+        interactive
+        show-follow
+        :following="post.following_author"
+        @follow="emit('follow', post)"
       />
       <div ref="sentinel" class="h-px" />
       <div v-if="loadingMore" class="flex justify-center py-4">

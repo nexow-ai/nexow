@@ -9,6 +9,7 @@
 // reloads with the matching mode. Per-action auth: reads are public, actions
 // call openAuth. (Your own profile lives in Account → Profile.)
 import { notify } from '~/utils/notify'
+import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedFilter, FeedMode } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
@@ -28,15 +29,19 @@ const dmGroups = useDmGroups()
 const presence = useDmPresence()
 const { t } = useI18n({ useScope: 'global' })
 
-// Like / follow are gated per-action: signed-out taps open the auth modal instead
-// of erroring. Feed reads stay public.
-async function onLike(post: CommunityFeedItem) {
-  const uid = auth.userId.value
-  if (!uid) return openAuth('email')
-  const { error } = await feed.toggleLike(post, uid)
-  if (error) notify({ level: 'error', title: t('community.actions.likeFailed') })
-}
+// Likes/reactions/comments run through the shared interactions store the post
+// cards inject — writes are auth-gated there (signed-out taps open the modal).
+const panelPostIds = computed(() => {
+  const ids = feed.items.value.map((item) => item.id)
+  const seen = new Set(ids)
+  for (const item of search.results.value) {
+    if (!seen.has(item.id)) ids.push(item.id)
+  }
+  return ids
+})
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(panelPostIds))
 
+// Follow stays feed-level: it fans out across every post by the author.
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
   if (!uid) return openAuth('email')
@@ -370,9 +375,7 @@ watch(
               :done="searchActive || feed.done.value"
               :error="searchActive ? null : feed.error.value"
               :empty-text="emptyText"
-              :viewer-id="auth.userId.value"
               @load-more="!searchActive && feed.loadMore()"
-              @like="onLike"
               @follow="onFollow"
             />
           </div>

@@ -102,7 +102,8 @@
       "addToCanvas": "Add to canvas",
       "deployed": "Widget added to your canvas.",
       "deployFailed": "Could not add the widget to your canvas.",
-      "previewUnavailable": "This widget preview is unavailable."
+      "previewUnavailable": "This widget preview is unavailable.",
+      "openDashboard": "Open dashboard"
     },
     "actions": {
       "like": "Like",

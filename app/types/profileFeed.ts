@@ -51,6 +51,25 @@ export interface CommunityFeedItem extends Omit<CommunityFeedRow, 'media' | 'art
   artifact: PostArtifact | null
 }
 
+// The structural post shape the shared CommunityPostCard renders. Both
+// ProfileFeedPost (profile surfaces) and CommunityFeedItem (aggregated feed)
+// satisfy it — `pinned_at` is optional because the community_feed RPC doesn't
+// return it, and `artifact` may be raw jsonb or an already-parsed artifact.
+export interface PostCardPost {
+  id: string
+  profile_id: string
+  body: string | null
+  kind: string
+  artifact: unknown
+  like_count: number
+  comment_count: number
+  install_count: number
+  pinned_at?: string | null
+  created_at: string
+  updated_at: string
+  media: ProfileFeedMedia[]
+}
+
 export type ProfileFeedComment = Database['public']['Tables']['profile_post_comments']['Row']
 
 // A comment joined to its author (fetched separately and merged, since the

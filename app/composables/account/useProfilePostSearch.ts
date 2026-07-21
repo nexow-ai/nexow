@@ -1,7 +1,7 @@
 // Debounced search over one profile's posts — trigram-backed ILIKE on the
 // body (same index as search_posts, 0045), scoped to the profile so it also
 // reaches posts beyond the feed's loaded window. Rows are ProfileFeedPost-
-// shaped (media hydrated) so results render through ProfilePostCard.
+// shaped (media hydrated) so results render through CommunityPostCard.
 
 import { computed, ref, watch } from 'vue'
 import type { Database } from '~/types/database.types'

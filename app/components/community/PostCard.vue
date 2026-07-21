@@ -1,4 +1,14 @@
 <script setup lang="ts">
+// THE post card — every surface renders posts through this one component so
+// features can't drift between them:
+//   - Community panel + public /community feed: variant="row", relative time,
+//     follow button, interactions.
+//   - Profile pages (/<username>, in-app profile tab): variant="card", absolute
+//     time, owner controls (pin/delete) behind `editable`.
+//   - Post permalink /p/<id>: variant="card", read-only (no `interactive`).
+// Self-edit (1-hour window) follows the signed-in viewer, likes/reactions/
+// comments come from the injected interactions store, and widget artifacts
+// carry library/canvas imports with a jump back to the dashboard.
 import { notify } from '~/utils/notify'
 import { countryFlagEmoji } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
@@ -11,11 +21,11 @@ import { saveToLibrary } from '~/widgets/db'
 import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
-import type { ProfileFeedMedia, ProfileFeedPost, WidgetArtifact } from '~/types/profileFeed'
+import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 
 const props = withDefaults(defineProps<{
-  post: ProfileFeedPost
+  post: PostCardPost
   authorName: string
   authorUsername?: string | null
   authorAvatar?: string | null
@@ -23,23 +33,38 @@ const props = withDefaults(defineProps<{
   authorAccentColor?: string | null
   /** Author's profile-theme snapshot (untrusted jsonb) — themes this card only. */
   authorProfileTheme?: unknown
-  editable?: boolean
+  /** card = standalone rounded card (profile surfaces); row = feed row. */
+  variant?: 'card' | 'row'
+  timeFormat?: 'absolute' | 'relative'
+  /** Show likes/comments/reactions (needs the injected interactions store). */
   interactive?: boolean
+  /** Owner feed management (pin/delete) — the parent owns the feed store. */
+  editable?: boolean
+  /** Community context: follow button for other authors. */
+  showFollow?: boolean
+  following?: boolean
 }>(), {
   authorUsername: null,
   authorAvatar: null,
   authorCountryCode: null,
   authorAccentColor: null,
+  variant: 'card',
+  timeFormat: 'absolute',
+  interactive: false,
   editable: false,
-  interactive: false
+  showFollow: false,
+  following: false
 })
 
 const emit = defineEmits<{
   delete: []
   pin: [pinned: boolean]
+  follow: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const auth = useAuth()
 const { updatePostBody } = usePostEdit()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
@@ -55,15 +80,116 @@ const reactionChips = computed(() => interactions?.topReactions(props.post.id) ?
 const draft = ref('')
 const saving = ref(false)
 
+const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props.post.profile_id)
 const isPinned = computed(() => !!props.post.pinned_at)
+const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_at !== props.post.created_at)
 
-// Overflow menu — same seam as the Community feed cards: copy the public
-// /p/<id> permalink; report (non-owners) goes to the community_reports queue.
-const auth = useAuth()
+// Widget posts carry a (sanitized) artifact: live preview + import buttons.
+// Import bumps the install counter and re-resolves the sanitized payload
+// server-side; off-dashboard surfaces get a toast action to jump to the canvas.
+const supabase = useSupabaseClient<Database>()
+const { deployWidgetArtifact } = useDashboards()
+const widgetArtifact = computed(() => props.post.kind === 'widget' ? parseWidgetArtifact(props.post.artifact) : null)
+const widgetVersionCount = computed(() => widgetArtifact.value ? artifactVersionCount(widgetArtifact.value) : 0)
+const installCount = computed(() => props.post.install_count ?? 0)
+const adding = ref(false)
+const added = ref(false)
+const deploying = ref(false)
+
+/** Away from the dashboard the imported widget is invisible — give the success
+ *  toast a jump so "added" never feels like nothing happened. */
+function openDashboardActions() {
+  if (route.path === '/') return undefined
+  return [{ label: t('community.artifact.openDashboard'), onClick: () => { void navigateTo('/') } }]
+}
+
+async function importArtifact(): Promise<WidgetArtifact | null> {
+  try {
+    const { data, error } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
+    if (!error) {
+      props.post.install_count = installCount.value + 1
+      const parsed = parseWidgetArtifact(data)
+      if (parsed) return parsed
+    }
+  } catch {
+    // Counter RPC unavailable — import the artifact already on screen.
+  }
+  return widgetArtifact.value
+}
+
+async function addToLibrary() {
+  if (!widgetArtifact.value || added.value || adding.value) return
+  adding.value = true
+  try {
+    const art = await importArtifact()
+    if (!art) throw new Error('no artifact')
+    await saveToLibrary(libraryInputFromArtifact(art))
+    added.value = true
+    notify({ level: 'success', title: t('community.artifact.added'), actions: openDashboardActions() })
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.addFailed') })
+  } finally {
+    adding.value = false
+  }
+}
+
+async function addToCanvas() {
+  if (!widgetArtifact.value || deploying.value) return
+  deploying.value = true
+  try {
+    const art = await importArtifact()
+    if (!art) throw new Error('no artifact')
+    await deployWidgetArtifact(libraryInputFromArtifact(art))
+    notify({ level: 'success', title: t('community.artifact.deployed'), actions: openDashboardActions() })
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.deployFailed') })
+  } finally {
+    deploying.value = false
+  }
+}
+
+const authorCountryEmoji = computed(() => countryFlagEmoji(props.authorCountryCode))
+const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAccentColor))
+// The card renders in its author's theme (viewer's light/dark half): scoped
+// --ui-* vars on the root restyle every token utility inside.
+const { activeKey } = useAppearance()
+const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.authorProfileTheme, activeKey.value, { surface: 'profile' }))
+const authorPath = computed(() => props.authorUsername ? `/${props.authorUsername}` : '')
+
+const rootClass = computed(() => {
+  if (props.variant === 'row') {
+    return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
+  }
+  return [
+    'rounded-lg border bg-elevated/25 p-3',
+    isPinned.value ? 'border-primary/40 bg-primary/5' : 'border-default'
+  ]
+})
+
+// Compact relative time ("5m", "2h", "3d"), falling back to a date past a week.
+function relativeTime(value: string): string {
+  const then = Date.parse(value)
+  if (Number.isNaN(then)) return ''
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
+  if (secs < 60) return t('community.time.now')
+  const mins = Math.floor(secs / 60)
+  if (mins < 60) return `${mins}m`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d`
+  return new Date(then).toLocaleDateString()
+}
+
+function formatTime(value: string): string {
+  return props.timeFormat === 'relative' ? relativeTime(value) : new Date(value).toLocaleString()
+}
+
+// Overflow menu: copy the public /p/<id> permalink; report (non-owners) goes to
+// the community_reports triage queue (signed-out viewers get the auth modal).
 const { openAuth } = useAuthModal()
 const { submitReport } = useCommunityReport()
 const REPORT_REASONS: ReportReason[] = ['spam', 'harassment', 'illegal', 'sexual', 'other']
-const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props.post.profile_id)
 
 async function copyPostLink() {
   if (!navigator?.clipboard) return
@@ -95,74 +221,6 @@ const overflowMenu = computed(() => {
   }]
   return [share, report]
 })
-
-// Widget posts carry a (sanitized) artifact: live preview + import buttons,
-// same seam as the Community feed cards. Import bumps the install counter and
-// re-resolves the sanitized payload server-side.
-const supabase = useSupabaseClient<Database>()
-const { deployWidgetArtifact } = useDashboards()
-const widgetArtifact = computed(() => props.post.kind === 'widget' ? parseWidgetArtifact(props.post.artifact) : null)
-const widgetVersionCount = computed(() => widgetArtifact.value ? artifactVersionCount(widgetArtifact.value) : 0)
-const installCount = computed(() => props.post.install_count ?? 0)
-const adding = ref(false)
-const added = ref(false)
-const deploying = ref(false)
-
-async function importArtifact(): Promise<WidgetArtifact | null> {
-  try {
-    const { data, error } = await supabase.rpc('community_widget_import', { p_post_id: props.post.id })
-    if (!error) {
-      props.post.install_count = installCount.value + 1
-      const parsed = parseWidgetArtifact(data)
-      if (parsed) return parsed
-    }
-  } catch {
-    // Counter RPC unavailable — import the artifact already on screen.
-  }
-  return widgetArtifact.value
-}
-
-async function addToLibrary() {
-  if (!widgetArtifact.value || added.value || adding.value) return
-  adding.value = true
-  try {
-    const art = await importArtifact()
-    if (!art) throw new Error('no artifact')
-    await saveToLibrary(libraryInputFromArtifact(art))
-    added.value = true
-    notify({ level: 'success', title: t('community.artifact.added') })
-  } catch {
-    notify({ level: 'error', title: t('community.artifact.addFailed') })
-  } finally {
-    adding.value = false
-  }
-}
-
-async function addToCanvas() {
-  if (!widgetArtifact.value || deploying.value) return
-  deploying.value = true
-  try {
-    const art = await importArtifact()
-    if (!art) throw new Error('no artifact')
-    await deployWidgetArtifact(libraryInputFromArtifact(art))
-    notify({ level: 'success', title: t('community.artifact.deployed') })
-  } catch {
-    notify({ level: 'error', title: t('community.artifact.deployFailed') })
-  } finally {
-    deploying.value = false
-  }
-}
-const authorCountryEmoji = computed(() => countryFlagEmoji(props.authorCountryCode))
-const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAccentColor))
-// The card renders in its author's theme (viewer's light/dark half): scoped
-// --ui-* vars on the root restyle every token utility inside.
-const { activeKey } = useAppearance()
-const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.authorProfileTheme, activeKey.value, { surface: 'profile' }))
-const authorPath = computed(() => props.authorUsername ? `/${props.authorUsername}` : '')
-
-function formatTime(value: string): string {
-  return new Date(value).toLocaleString()
-}
 
 function startEdit() {
   editing.value = true
@@ -203,7 +261,7 @@ async function onLikeClick() {
     notify({ level: 'error', title: t('community.actions.likeFailed') })
     return
   }
-  if (!willLike) return
+  if (!willLike || error) return
 
   const burst = [
     { id: ++heartBurstSeq, offset: '-0.35rem', delay: '0ms', rotate: '-14deg' },
@@ -255,13 +313,9 @@ function commentsLeave(el: Element) {
 </script>
 
 <template>
-  <article
-    class="rounded-lg border bg-elevated/25 p-3"
-    :class="isPinned ? 'border-primary/40 bg-primary/5' : 'border-default'"
-    :style="cardThemeVars"
-  >
+  <article :class="rootClass" :style="cardThemeVars">
     <div
-      v-if="isPinned"
+      v-if="isPinned && variant === 'card'"
       class="mb-2 flex items-center gap-1 text-[11px] font-medium text-primary"
     >
       <UIcon name="i-lucide-pin" class="size-3" />
@@ -312,14 +366,20 @@ function commentsLeave(el: Element) {
             <NuxtLink :to="publicPostPath(post.id)" class="hover:text-muted hover:underline">
               {{ formatTime(post.created_at) }}
             </NuxtLink>
-            <span
-              v-if="post.updated_at && post.updated_at !== post.created_at"
-              class="shrink-0 italic"
-            >· {{ t('community.post.edited') }}</span>
+            <span v-if="wasEdited" class="shrink-0 italic">· {{ t('community.post.edited') }}</span>
           </p>
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
+        <UButton
+          v-if="showFollow && !isSelf"
+          :label="following ? t('community.actions.following') : t('community.actions.follow')"
+          :icon="following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
+          :color="following ? 'neutral' : 'primary'"
+          :variant="following ? 'subtle' : 'soft'"
+          size="3xs"
+          @click="emit('follow')"
+        />
         <UButton
           v-if="editable"
           :icon="isPinned ? 'i-lucide-pin-off' : 'i-lucide-pin'"
@@ -331,7 +391,7 @@ function commentsLeave(el: Element) {
           @click="emit('pin', !isPinned)"
         />
         <CommunityPostEditButton
-          v-if="editable"
+          v-if="isSelf"
           :created-at="post.created_at"
           @click="startEdit"
         />
@@ -359,7 +419,7 @@ function commentsLeave(el: Element) {
     </div>
 
     <CommunityPostEditForm
-      v-if="editable && editing"
+      v-if="editing"
       v-model="draft"
       :saving="saving"
       @save="saveEdit"

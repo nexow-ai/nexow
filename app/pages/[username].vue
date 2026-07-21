@@ -404,7 +404,7 @@ useHead(() => ({
           </div>
           <template v-if="postSearch.active.value">
             <template v-if="postSearch.results.value.length">
-              <AccountProfilePostCard
+              <CommunityPostCard
                 v-for="post in postSearch.results.value"
                 :key="post.id"
                 :post="post"
@@ -423,7 +423,7 @@ useHead(() => ({
             </p>
           </template>
           <template v-else-if="feed.posts.value.length">
-            <AccountProfilePostCard
+            <CommunityPostCard
               v-for="post in [...pinnedPosts, ...regularPosts]"
               :key="post.id"
               :post="post"
@@ -442,7 +442,7 @@ useHead(() => ({
         <!-- Widgets portfolio -->
         <div v-else-if="tab === 'widgets'" class="flex flex-col gap-3 px-4 py-4 sm:px-6">
           <template v-if="widgetPosts.length">
-            <AccountProfilePostCard
+            <CommunityPostCard
               v-for="post in widgetPosts"
               :key="post.id"
               :post="post"

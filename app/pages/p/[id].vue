@@ -75,7 +75,7 @@ useHead(() => ({
 
     <div class="mx-auto w-full max-w-xl flex-1 px-3 py-6 sm:px-6 sm:py-10">
       <template v-if="post">
-        <AccountProfilePostCard
+        <CommunityPostCard
           :post="post"
           :author-name="authorName"
           :author-username="author?.username"

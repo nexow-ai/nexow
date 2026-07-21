@@ -102,7 +102,8 @@
       "addToCanvas": "Añadir al lienzo",
       "deployed": "Widget añadido a tu lienzo.",
       "deployFailed": "No se pudo añadir el widget al lienzo.",
-      "previewUnavailable": "La vista previa de este widget no está disponible."
+      "previewUnavailable": "La vista previa de este widget no está disponible.",
+      "openDashboard": "Abrir el panel"
     },
     "actions": {
       "like": "Me gusta",
