@@ -282,9 +282,24 @@ function onMediaWheel(event: WheelEvent) {
   if (now < wheelCooldownUntil) return
   wheelAccum += delta
   if (Math.abs(wheelAccum) < 50) return
-  el.scrollBy({ left: el.clientWidth * Math.sign(wheelAccum), behavior: 'smooth' })
+  stepCarousel(el, wheelAccum > 0 ? 1 : -1)
   wheelAccum = 0
   wheelCooldownUntil = now + 350
+}
+
+/** Scroll to the exact offset of the previous/next figure — a snap position,
+ *  so the snap engine agrees with the target instead of springing back. */
+function stepCarousel(el: HTMLElement, dir: 1 | -1) {
+  const children = [...el.children] as HTMLElement[]
+  if (!children.length) return
+  const base = children[0]!.offsetLeft
+  const offsets = children.map((child) => child.offsetLeft - base)
+  let index = 0
+  for (let i = 1; i < offsets.length; i++) {
+    if (Math.abs(offsets[i]! - el.scrollLeft) < Math.abs(offsets[index]! - el.scrollLeft)) index = i
+  }
+  const target = offsets[Math.min(offsets.length - 1, Math.max(0, index + dir))]!
+  el.scrollTo({ left: target, behavior: 'smooth' })
 }
 
 async function onLikeClick() {
