@@ -10,7 +10,7 @@ import { notify } from '~/utils/notify'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
-import type { PublicProfileSnapshot } from '~/types/profileFeed'
+import type { ProfileFeedPost, PublicProfileSnapshot } from '~/types/profileFeed'
 
 const route = useRoute()
 const { t } = useI18n({ useScope: 'global' })
@@ -144,6 +144,22 @@ onMounted(() => {
 watch(profileId, (id, prev) => {
   if (id && id !== prev && import.meta.client) feed.startRealtime(id)
 })
+
+// Owner post management: on their own profile the viewer can pin/unpin,
+// edit (inline, 1-hour window) and delete their posts — same wiring as the
+// in-app profile tab (AccountPublicProfile).
+const pendingDeletePost = ref<ProfileFeedPost | null>(null)
+
+async function confirmDeletePost() {
+  if (!pendingDeletePost.value) return
+  const { error } = await feed.deletePost(pendingDeletePost.value)
+  if (error) notify({ level: 'error', title: t('account.profile.feed.deleteFailed'), description: error })
+}
+
+async function onPinPost(post: ProfileFeedPost, pinned: boolean) {
+  const { error } = await feed.setPinned(post, pinned)
+  if (error) notify({ level: 'error', title: t('account.profile.feed.pinFailed'), description: error })
+}
 
 const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned_at))
 const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
@@ -356,6 +372,9 @@ useHead(() => ({
               :post="post"
               v-bind="authorProps"
               interactive
+              :editable="social.isSelf.value"
+              @pin="onPinPost(post, $event)"
+              @delete="pendingDeletePost = post"
             />
           </template>
           <p v-else class="py-12 text-center text-sm text-muted">
@@ -372,6 +391,9 @@ useHead(() => ({
               :post="post"
               v-bind="authorProps"
               interactive
+              :editable="social.isSelf.value"
+              @pin="onPinPost(post, $event)"
+              @delete="pendingDeletePost = post"
             />
           </template>
           <p v-else class="py-12 text-center text-sm text-muted">
@@ -435,6 +457,15 @@ useHead(() => ({
       :kind="relationsKind"
       :profile-id="profileId"
       @follow-changed="onRelationFollowChanged"
+    />
+
+    <UiConfirmModal
+      :open="!!pendingDeletePost"
+      :title="t('account.profile.feed.deleteConfirmTitle')"
+      :description="t('account.profile.feed.deleteConfirmDesc')"
+      :confirm-label="t('account.profile.feed.delete')"
+      @update:open="(v) => { if (!v) pendingDeletePost = null }"
+      @confirm="confirmDeletePost"
     />
 
     <UiConfirmModal
