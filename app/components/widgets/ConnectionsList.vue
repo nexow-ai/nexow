@@ -4,8 +4,11 @@
 // the hover detail behind each header connection logo (WidgetConnectionsIcons) —
 // a single venue per popover, or the merged remainder behind the "+N" overflow.
 import type { VenueRow, WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
+import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 
 defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
+
+const { openVenueConnector } = useVenueConnectorLink()
 </script>
 
 <template>
@@ -34,8 +37,16 @@ defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
         <div v-if="row.keyless" class="text-[11px] text-dimmed">
           {{ $t('widget.connections.publicData') }}
         </div>
-        <div v-else-if="!row.connections.length" class="text-[11px] text-warning">
-          {{ $t('widget.connections.notConnected') }}
+        <div v-else-if="!row.connections.length" class="flex items-center justify-between gap-2">
+          <span class="text-[11px] text-warning">{{ $t('widget.connections.notConnected') }}</span>
+          <UButton
+            :label="$t('widget.connections.connect')"
+            icon="i-lucide-plug"
+            color="warning"
+            variant="soft"
+            size="3xs"
+            @click="openVenueConnector(row.venueId)"
+          />
         </div>
         <div
           v-for="c in row.connections"
