@@ -35,6 +35,7 @@
     },
     "filters": {
       "all": "Todo",
+      "explore": "Explorar",
       "images": "Imágenes",
       "videos": "Vídeos",
       "widgets": "Widgets"

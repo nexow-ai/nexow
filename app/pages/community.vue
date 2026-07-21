@@ -5,7 +5,7 @@
 // comment, follow, report — stays auth-gated and opens the signup modal.
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
-import type { FeedFilter } from '~/composables/community/useCommunityFeed'
+import type { FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -36,9 +36,20 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
-function onFilterChange(next: FeedFilter) {
+// Explore is a client-side view (mosaic over the unfiltered feed), not a
+// server filter — selecting it resets the RPC filter to 'all'.
+const view = ref<FeedView>('all')
+
+function onFilterChange(next: FeedView) {
+  view.value = next
+  if (next === 'explore') {
+    if (feed.filter.value !== 'all') void feed.setFilter('all')
+    return
+  }
   void feed.setFilter(next)
 }
+
+const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
 
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
@@ -119,11 +130,21 @@ useHead(() => ({
       </div>
       <CommunityFeedFilters
         v-if="!searchActive"
-        :model-value="feed.filter.value"
+        :model-value="view"
         @update:model-value="onFilterChange"
       />
       <div class="min-h-0 flex-1">
+        <CommunityExploreGrid
+          v-if="exploreActive"
+          :items="feed.items.value"
+          :loading="feed.loading.value"
+          :loading-more="feed.loadingMore.value"
+          :done="feed.done.value"
+          :empty-text="emptyText"
+          @load-more="feed.loadMore()"
+        />
         <CommunityFeed
+          v-else
           :items="searchActive ? search.results.value : feed.items.value"
           :loading="searchActive ? search.loading.value : feed.loading.value"
           :loading-more="!searchActive && feed.loadingMore.value"

@@ -20,6 +20,10 @@ export type FeedMode = 'discover' | 'following' | 'marketplace'
 /** Post-type filter for Discover / Following (Marketplace is widget-only). */
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
 
+/** What the filter bar selects: the server-backed filters plus the
+ *  client-side Explore mosaic view (which browses the unfiltered feed). */
+export type FeedView = FeedFilter | 'explore'
+
 const PAGE_SIZE = 20
 
 // Unique channel topic per subscription. A fixed name would make supabase-js hand

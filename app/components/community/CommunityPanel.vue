@@ -10,7 +10,7 @@
 // call openAuth. (Your own profile lives in Account → Profile.)
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
-import type { FeedFilter, FeedMode } from '~/composables/community/useCommunityFeed'
+import type { FeedMode, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 type CommunityTab = 'discover' | 'following' | 'people' | 'marketplace' | 'messages' | 'inbox'
@@ -153,9 +153,20 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
-function onFilterChange(next: FeedFilter) {
+// Explore is a client-side view (mosaic over the unfiltered feed), not a
+// server filter — selecting it resets the RPC filter to 'all'.
+const view = ref<FeedView>('all')
+
+function onFilterChange(next: FeedView) {
+  view.value = next
+  if (next === 'explore') {
+    if (feed.filter.value !== 'all') void feed.setFilter('all')
+    return
+  }
   void feed.setFilter(next)
 }
+
+const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
 
 // Load / refresh the shared feed as the panel opens, the tab changes, or auth
 // flips (so signing in on Following pulls the timeline in). Client-only so SSR
@@ -364,11 +375,21 @@ watch(
           </div>
           <CommunityFeedFilters
             v-if="tab !== 'marketplace' && !searchActive"
-            :model-value="feed.filter.value"
+            :model-value="view"
             @update:model-value="onFilterChange"
           />
           <div class="min-h-0 flex-1">
+            <CommunityExploreGrid
+              v-if="exploreActive && tab !== 'marketplace'"
+              :items="feed.items.value"
+              :loading="feed.loading.value"
+              :loading-more="feed.loadingMore.value"
+              :done="feed.done.value"
+              :empty-text="emptyText"
+              @load-more="feed.loadMore()"
+            />
             <CommunityFeed
+              v-else
               :items="searchActive ? search.results.value : feed.items.value"
               :loading="searchActive ? search.loading.value : feed.loading.value"
               :loading-more="!searchActive && feed.loadingMore.value"
