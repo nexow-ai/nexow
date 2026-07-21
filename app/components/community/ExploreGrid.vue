@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Instagram-Explore-style mosaic over the Discover feed: a dense square grid
 // mixing photos, videos, widgets and text posts, with a large feature tile
-// woven in every few rows. Tiles link to the post permalink; the grid pages
-// through the same feed instance as the list view via a bottom sentinel.
+// woven in every few rows. Clicking a tile opens an endless vertical sub-feed
+// inside Explore, starting at that post (cmd/middle-click still opens the
+// permalink); a back bar returns to the grid. Both views page through the same
+// feed instance via a bottom sentinel.
 // Layout note: every tile is aspect-square, so a 2×2 feature tile's height
 // (2 columns + gap) exactly equals two rows + gap — no explicit row sizing.
 import { publicPostPath } from '~/utils/community/postUrl'
@@ -16,7 +18,14 @@ const props = defineProps<{
   emptyText: string
 }>()
 
-const emit = defineEmits<{ (e: 'load-more'): void }>()
+const emit = defineEmits<{
+  (e: 'load-more'): void
+  (e: 'follow', post: CommunityFeedItem): void
+}>()
+
+/** Id of the post the sub-feed is anchored on; null shows the grid. Exposed as
+ *  a model so the parent can hide its own sticky chrome while it's open. */
+const focused = defineModel<string | null>('focused', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -38,6 +47,22 @@ onMounted(() => {
 
 onBeforeUnmount(() => observer?.disconnect())
 
+function openPost(item: CommunityFeedItem) {
+  focused.value = item.id
+  // Wait for the sub-feed to render, then jump to the clicked post.
+  void nextTick(() => {
+    setTimeout(() => {
+      document.querySelector(`a[href="${publicPostPath(item.id)}"]`)
+        ?.closest('article')
+        ?.scrollIntoView({ block: 'start' })
+    }, 60)
+  })
+}
+
+function backToGrid() {
+  focused.value = null
+}
+
 function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
   return item.media[0] ?? null
 }
@@ -57,7 +82,34 @@ function excerpt(body: string | null): string {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto">
+  <!-- Sub-feed: the clicked post first, endless scroll through the rest -->
+  <div v-if="focused" class="flex h-full min-h-0 flex-col">
+    <div class="sticky top-0 z-20 shrink-0 border-b border-default bg-default/90 px-2 py-1.5 backdrop-blur">
+      <UButton
+        icon="i-lucide-arrow-left"
+        :label="t('community.filters.explore')"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        @click="backToGrid"
+      />
+    </div>
+    <div class="min-h-0 flex-1">
+      <CommunityFeed
+        :items="items"
+        :loading="loading"
+        :loading-more="loadingMore"
+        :done="done"
+        :error="null"
+        :empty-text="emptyText"
+        @load-more="emit('load-more')"
+        @follow="emit('follow', $event)"
+      />
+    </div>
+  </div>
+
+  <!-- Mosaic -->
+  <div v-else class="h-full overflow-y-auto">
     <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
       <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
     </div>
@@ -75,6 +127,7 @@ function excerpt(body: string | null): string {
           :to="publicPostPath(item.id)"
           class="group relative block aspect-square overflow-hidden rounded-sm bg-elevated/40"
           :class="isFeature(index) ? 'col-span-2 row-span-2' : ''"
+          @click.exact.prevent="openPost(item)"
         >
           <!-- Photo / video cover -->
           <template v-if="cover(item)">
@@ -124,13 +177,29 @@ function excerpt(body: string | null): string {
             </div>
           </div>
 
-          <!-- Text tile -->
-          <div v-else class="flex h-full w-full flex-col justify-between p-2.5">
+          <!-- Text tile: quote card -->
+          <div
+            v-else
+            class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
+            :class="isFeature(index) ? 'p-5' : 'p-3'"
+          >
+            <UIcon
+              name="i-lucide-quote"
+              class="mb-1.5 shrink-0 text-primary/60"
+              :class="isFeature(index) ? 'size-5' : 'size-3.5'"
+            />
             <p
-              class="min-h-0 flex-1 overflow-hidden whitespace-pre-wrap text-[11px] leading-4 text-default"
-              :class="isFeature(index) ? 'text-sm leading-5' : ''"
+              class="min-h-0 flex-1 overflow-hidden font-medium text-highlighted"
+              :class="isFeature(index) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
             >{{ excerpt(item.body) }}</p>
-            <p class="mt-1 truncate text-[10px] font-medium text-dimmed">@{{ item.author_username }}</p>
+            <div class="mt-2 flex min-w-0 items-center gap-1.5">
+              <UAvatar
+                :src="item.author_avatar_url ?? undefined"
+                :alt="authorName(item)"
+                size="3xs"
+              />
+              <p class="truncate text-[10px] font-medium text-muted">{{ authorName(item) }}</p>
+            </div>
           </div>
 
           <!-- Hover overlay: counts -->

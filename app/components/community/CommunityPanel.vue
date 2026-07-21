@@ -156,9 +156,12 @@ const emptyText = computed(() => {
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
 // server filter — selecting it resets the RPC filter to 'all'.
 const view = ref<FeedView>('all')
+// Post the Explore sub-feed is anchored on (null = mosaic).
+const exploreFocus = ref<string | null>(null)
 
 function onFilterChange(next: FeedView) {
   view.value = next
+  exploreFocus.value = null
   if (next === 'explore') {
     if (feed.filter.value !== 'all') void feed.setFilter('all')
     return
@@ -381,12 +384,14 @@ watch(
           <div class="min-h-0 flex-1">
             <CommunityExploreGrid
               v-if="exploreActive && tab !== 'marketplace'"
+              v-model:focused="exploreFocus"
               :items="feed.items.value"
               :loading="feed.loading.value"
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"
               :empty-text="emptyText"
               @load-more="feed.loadMore()"
+              @follow="onFollow"
             />
             <CommunityFeed
               v-else

@@ -39,9 +39,13 @@ const emptyText = computed(() => {
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
 // server filter — selecting it resets the RPC filter to 'all'.
 const view = ref<FeedView>('all')
+// Post the Explore sub-feed is anchored on (null = mosaic). While it's open
+// the sticky search/filter chrome hides so the back bar owns the top edge.
+const exploreFocus = ref<string | null>(null)
 
 function onFilterChange(next: FeedView) {
   view.value = next
+  exploreFocus.value = null
   if (next === 'explore') {
     if (feed.filter.value !== 'all') void feed.setFilter('all')
     return
@@ -112,7 +116,7 @@ useHead(() => ({
          from the side margins too, with the column centered inside it. -->
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto w-full max-w-2xl pb-16">
-        <div class="sticky top-0 z-10 bg-default/85 backdrop-blur">
+        <div v-if="!exploreFocus" class="sticky top-0 z-10 bg-default/85 backdrop-blur">
           <div class="flex items-center gap-1.5 border-b border-default px-3 py-1.5 sm:px-4">
             <UInput
               v-model="search.query.value"
@@ -140,12 +144,14 @@ useHead(() => ({
         </div>
         <CommunityExploreGrid
           v-if="exploreActive"
+          v-model:focused="exploreFocus"
           :items="feed.items.value"
           :loading="feed.loading.value"
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"
           :empty-text="emptyText"
           @load-more="feed.loadMore()"
+          @follow="onFollow"
         />
         <CommunityFeed
           v-else

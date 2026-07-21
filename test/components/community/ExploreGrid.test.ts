@@ -60,7 +60,24 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.find('img[src="https://example.test/img.jpg"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('My widget')
     expect(wrapper.text()).toContain('plain text post')
-    expect(wrapper.text()).toContain('@user_c')
+    expect(wrapper.text()).toContain('user_c')
+  })
+
+  it('opens the endless sub-feed on tile click and returns via the back bar', async () => {
+    const items = [item('a'), item('b')]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    await wrapper.find('a[href="/p/a"]').trigger('click')
+    expect(wrapper.emitted('update:focused')?.[0]).toEqual(['a'])
+    // Sub-feed renders full post cards instead of mosaic tiles.
+    expect(wrapper.findAll('article')).toHaveLength(2)
+
+    const back = wrapper.findAll('button').find((b) => b.text().includes('Explore'))
+    expect(back).toBeTruthy()
+    await back!.trigger('click')
+    expect(wrapper.findAll('article')).toHaveLength(0)
+    expect(wrapper.findAll('a[href^="/p/"]').length).toBeGreaterThan(0)
   })
 
   it('shows the empty state when there is nothing to explore', async () => {
