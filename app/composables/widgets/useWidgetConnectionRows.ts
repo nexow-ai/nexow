@@ -33,12 +33,13 @@ export function useWidgetConnectionRows() {
   const { usageFor } = useWidgetConnections()
   const { connectionsForVenue } = useConnections()
 
-  function buildRows(widgetId: string, code: string): WidgetConnectionRows {
+  function buildRows(widgetId: string, code: string, storedVenueIds?: string[]): WidgetConnectionRows {
     const ids = new Set<string>()
     for (const u of usageFor(widgetId)) ids.add(u.venueId)
     const scan = scanWidgetCode(code)
-    // Only trust static provider literals that name a real venue/provider.
-    for (const id of scan.venueIds) {
+    // Only trust static provider literals — or publish-time stored ids from a
+    // shared artifact — that name a real venue/provider.
+    for (const id of [...scan.venueIds, ...(storedVenueIds ?? [])]) {
       if (PROVIDERS[id] || getVenue(id)) ids.add(id)
     }
 

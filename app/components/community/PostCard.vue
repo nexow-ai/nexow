@@ -109,7 +109,11 @@ const { openVenueConnector } = useVenueConnectorLink()
 const { ensureLoaded: ensureConnectionsLoaded } = useConnections()
 const connectorRows = computed(() =>
   widgetArtifact.value
-    ? buildRows(`community:${props.post.id}`, resolveActiveWidgetCode(widgetArtifact.value) ?? '')
+    ? buildRows(
+        `community:${props.post.id}`,
+        resolveActiveWidgetCode(widgetArtifact.value) ?? '',
+        widgetArtifact.value.connectors
+      )
     : null
 )
 const connectorVenues = computed(() => connectorRows.value?.venues ?? [])

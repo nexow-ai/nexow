@@ -13,6 +13,11 @@ export interface WidgetArtifact {
   activeVersionId: string | null
   /** Sanitized community feed payloads carry the count without full history. */
   versionCount?: number
+  /** Venue ids the widget uses, captured author-side at publish time (static
+   *  code scan + real runtime usage — the runtime half sees auto-detected
+   *  providers a viewer-side scan can't). Absent on legacy posts, where the
+   *  viewer's own scan of the active code is the fallback. */
+  connectors?: string[]
 }
 
 export type PostArtifact = WidgetArtifact
