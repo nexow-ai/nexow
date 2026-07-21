@@ -253,6 +253,25 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
   return `${props.authorName} media ${index + 1}: ${item.media_type}`
 }
 
+// Route horizontal mouse/trackpad scrolling to the media carousel explicitly —
+// sideways gestures (trackpad swipe, tilt wheel, shift+wheel) must slide the
+// carousel on every surface, including inside the Community panel's nested
+// scroll containers, instead of bubbling to an ancestor scroller or the
+// browser's back/forward swipe. Vertical wheel keeps scrolling the feed.
+function onMediaWheel(event: WheelEvent) {
+  const el = event.currentTarget as HTMLElement
+  if (el.scrollWidth <= el.clientWidth) return
+  const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+  const delta = horizontal ? event.deltaX : event.shiftKey ? event.deltaY : 0
+  if (!delta) return
+  const atStart = el.scrollLeft <= 0 && delta < 0
+  const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && delta > 0
+  if (atStart || atEnd) return
+  el.scrollLeft += delta
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 async function onLikeClick() {
   if (!interactions) return
   const willLike = !likedByViewer.value
@@ -431,6 +450,7 @@ function commentsLeave(el: Element) {
       v-if="post.media.length"
       class="mt-3 flex snap-x gap-2 overflow-x-auto pb-1"
       :class="post.media.length === 1 ? '' : 'scroll-px-1'"
+      @wheel="onMediaWheel"
     >
       <figure
         v-for="(item, index) in post.media"
