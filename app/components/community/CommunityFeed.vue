@@ -28,14 +28,20 @@ function authorName(post: CommunityFeedItem): string {
 const sentinel = useTemplateRef<HTMLElement>('sentinel')
 let observer: IntersectionObserver | null = null
 
+// The sentinel only exists once items render, which is after the initial load —
+// so observe it reactively rather than once at mount (where it's still null and
+// infinite scroll would never engage).
 onMounted(() => {
-  if (!sentinel.value || typeof IntersectionObserver === 'undefined') return
+  if (typeof IntersectionObserver === 'undefined') return
   observer = new IntersectionObserver((entries) => {
     if (entries.some((e) => e.isIntersecting) && !props.loading && !props.loadingMore && !props.done) {
       emit('load-more')
     }
   }, { rootMargin: '200px' })
-  observer.observe(sentinel.value)
+  watch(sentinel, (el, prev) => {
+    if (prev) observer?.unobserve(prev)
+    if (el) observer?.observe(el)
+  }, { immediate: true })
 })
 
 onBeforeUnmount(() => observer?.disconnect())
