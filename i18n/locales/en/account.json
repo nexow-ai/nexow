@@ -355,6 +355,17 @@
         "emptyLikes": "No liked posts yet.",
         "notFound": "This profile doesn't exist."
       },
+      "relations": {
+        "followers": {
+          "title": "Followers",
+          "empty": "No followers yet."
+        },
+        "following": {
+          "title": "Following",
+          "empty": "Not following anyone yet."
+        },
+        "loadFailed": "Could not load this list."
+      },
       "signInPrompt": "Sign in to set up your profile.",
       "usernameHint": "Your public community handle",
       "displayName": "Name",

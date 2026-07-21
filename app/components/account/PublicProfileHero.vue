@@ -29,6 +29,7 @@ const emit = defineEmits<{
   (e: 'block'): void
   (e: 'edit-avatar'): void
   (e: 'edit-banner'): void
+  (e: 'show-relations', kind: 'followers' | 'following'): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -56,12 +57,6 @@ const overflowMenu = computed(() => [[
     onSelect: () => emit('block')
   }
 ]])
-
-const stats = computed(() => [
-  { key: 'posts', value: props.postsCount, label: t('account.profile.hero.posts', props.postsCount) },
-  { key: 'followers', value: props.followersCount, label: t('account.profile.hero.followers', props.followersCount) },
-  { key: 'following', value: props.followingCount, label: t('account.profile.hero.following') }
-])
 </script>
 
 <template>
@@ -169,10 +164,26 @@ const stats = computed(() => [
       </div>
 
       <div class="mt-3 flex items-center gap-4 text-sm">
-        <span v-for="stat in stats" :key="stat.key" class="text-muted">
-          <span class="font-semibold tabular-nums text-highlighted">{{ stat.value }}</span>
-          {{ ' ' + stat.label }}
+        <span class="text-muted">
+          <span class="font-semibold tabular-nums text-highlighted">{{ postsCount }}</span>
+          {{ ' ' + t('account.profile.hero.posts', postsCount) }}
         </span>
+        <button
+          type="button"
+          class="text-muted underline-offset-2 transition-colors hover:text-default hover:underline"
+          @click="emit('show-relations', 'followers')"
+        >
+          <span class="font-semibold tabular-nums text-highlighted">{{ followersCount }}</span>
+          {{ ' ' + t('account.profile.hero.followers', followersCount) }}
+        </button>
+        <button
+          type="button"
+          class="text-muted underline-offset-2 transition-colors hover:text-default hover:underline"
+          @click="emit('show-relations', 'following')"
+        >
+          <span class="font-semibold tabular-nums text-highlighted">{{ followingCount }}</span>
+          {{ ' ' + t('account.profile.hero.following') }}
+        </button>
       </div>
     </div>
   </section>

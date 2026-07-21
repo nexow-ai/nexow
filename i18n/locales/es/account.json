@@ -355,6 +355,17 @@
         "emptyLikes": "Aún no hay publicaciones con me gusta.",
         "notFound": "Este perfil no existe."
       },
+      "relations": {
+        "followers": {
+          "title": "Seguidores",
+          "empty": "Aún no hay seguidores."
+        },
+        "following": {
+          "title": "Siguiendo",
+          "empty": "Aún no sigue a nadie."
+        },
+        "loadFailed": "No se pudo cargar esta lista."
+      },
       "signInPrompt": "Inicia sesión para configurar tu perfil.",
       "usernameHint": "Tu identificador público en la comunidad",
       "displayName": "Nombre",

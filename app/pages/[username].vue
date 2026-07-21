@@ -36,11 +36,15 @@ useProfilePageTheme(() => profile.value
   : null)
 
 // --- social state ----------------------------------------------------------
-// Follower count is a ref so the follow toggle can adjust it optimistically.
+// Follower/following counts are refs so follow toggles (hero button, relations
+// modal) can adjust them optimistically.
 const followersCount = ref(0)
-watch(() => data.value?.counts, (counts) => { followersCount.value = counts?.followers ?? 0 }, { immediate: true })
+const followingCount = ref(0)
+watch(() => data.value?.counts, (counts) => {
+  followersCount.value = counts?.followers ?? 0
+  followingCount.value = counts?.following ?? 0
+}, { immediate: true })
 const postsCount = computed(() => data.value?.counts.posts ?? 0)
-const followingCount = computed(() => data.value?.counts.following ?? 0)
 
 const social = useProfileFollow(profileId, followersCount)
 const { submitReport } = useCommunityReport()
@@ -94,6 +98,23 @@ async function onProfileImagePicked(e: Event, bucket: 'avatars' | 'banners') {
     liveProfile.value = { ...liveProfile.value, [field]: url }
   }
   notify({ level: 'success', title: t('account.profile.saved') })
+}
+
+// Followers / Following lists behind the hero counts.
+type RelationsKind = 'followers' | 'following'
+const relationsOpen = ref(false)
+const relationsKind = ref<RelationsKind>('followers')
+
+function openRelations(kind: RelationsKind) {
+  relationsKind.value = kind
+  relationsOpen.value = true
+}
+
+// On the viewer's own profile the page shows their counts, so a follow they
+// toggle inside the modal shifts their following count.
+function onRelationFollowChanged({ following }: { personId: string, following: boolean }) {
+  if (!social.isSelf.value) return
+  followingCount.value = Math.max(0, followingCount.value + (following ? 1 : -1))
 }
 
 const blockConfirmOpen = ref(false)
@@ -308,6 +329,7 @@ useHead(() => ({
           @block="blockConfirmOpen = true"
           @edit-avatar="avatarInput?.click()"
           @edit-banner="bannerInput?.click()"
+          @show-relations="openRelations"
         />
 
         <template v-if="social.isSelf.value">
@@ -406,6 +428,13 @@ useHead(() => ({
       @reaction="onMenuReaction"
       @sticker="onMenuSticker"
       @copy-link="copyProfileLink"
+    />
+
+    <AccountProfileRelationsModal
+      v-model:open="relationsOpen"
+      :kind="relationsKind"
+      :profile-id="profileId"
+      @follow-changed="onRelationFollowChanged"
     />
 
     <UiConfirmModal
