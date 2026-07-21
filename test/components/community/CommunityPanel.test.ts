@@ -11,12 +11,12 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community')
-    // The social tabs (icon-only buttons carry their label as aria-label).
-    for (const label of ['Discover', 'People', 'Marketplace']) {
+    // Discover is the panel home button; People stays as the social tab.
+    for (const label of ['Discover', 'People']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
-    // Following + Messages tabs are signed-in only, and there's no Contacts tab
-    // (relations live under Messages).
+    // Marketplace moved to Widgets; Messages moved to the floating dock.
+    expect(wrapper.find('button[aria-label="Marketplace"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Contacts"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Following"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)

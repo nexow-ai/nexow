@@ -393,6 +393,7 @@
       "emptyBio": "Aún no hay biografía.",
       "edit": "Editar perfil",
       "cancel": "Cancelar",
+      "postToCommunity": "Publicar en Comunidad",
       "viewPublic": "Ver perfil público",
       "copyPublicLink": "Copiar enlace del perfil público",
       "publicLinkCopied": "Enlace del perfil copiado.",
@@ -407,6 +408,7 @@
         "searching": "Buscando…",
         "followFailed": "No se pudo actualizar el seguimiento.",
         "relation": {
+          "self": "Tú",
           "contact": "Contacto",
           "follower": "Seguidor",
           "following": "Siguiendo"

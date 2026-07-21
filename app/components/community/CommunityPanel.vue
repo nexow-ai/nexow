@@ -3,19 +3,19 @@
 //  - Discover:    global latest feed (public, browsable signed-out)
 //  - Following:   posts from people the viewer follows (signed-in only)
 //  - People:      user discovery / search + follow
-//  - Marketplace: Discover restricted to shared widget/artifact posts
-//  - Messages:    private DMs + social relations (contacts/followers/following)
-// Discover/Following/Marketplace share one useCommunityFeed instance; switching
-// reloads with the matching mode. Per-action auth: reads are public, actions
-// call openAuth. (Your own profile lives in Account → Profile.)
+//  - Messages:    opened from the floating dock, private DMs + social relations
+// Discover/Following share one useCommunityFeed instance; switching reloads with
+// the matching mode. Per-action auth: reads are public, actions call openAuth.
+// (Your own profile lives in Account → Profile.)
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedView } from '~/composables/community/useCommunityFeed'
+import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'following' | 'people' | 'marketplace' | 'messages' | 'inbox'
+type CommunityTab = 'discover' | 'following' | 'people' | 'messages' | 'inbox'
 
-const { communityOpen, communityExpanded, composeRequested } = useCommunity()
+const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
@@ -57,11 +57,41 @@ async function onFollow(post: CommunityFeedItem) {
   }
 }
 
+async function onFollowPerson(person: CommunityPerson) {
+  if (!auth.userId.value) return openAuth('email')
+  const { error } = await search.togglePersonFollow(person)
+  if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
+}
+
 const tab = ref<CommunityTab>('discover')
+watch(tab, (next) => {
+  communityActiveTab.value = next
+}, { immediate: true })
 
 // Immersive mode: the open panel covers the app area (viewport-fixed, above the
 // panel stack's z-40) and the tab surface centers in a readable column.
 const expanded = computed(() => communityOpen.value && communityExpanded.value)
+const floating = computed(() => overlayActive.value || communityOpen.value)
+const openingVisible = ref(false)
+let openingTimer: ReturnType<typeof setTimeout> | null = null
+
+watch(communityOpen, (open) => {
+  if (openingTimer) clearTimeout(openingTimer)
+  if (!open) {
+    openingVisible.value = false
+    openingTimer = null
+    return
+  }
+  openingVisible.value = true
+  openingTimer = setTimeout(() => {
+    openingVisible.value = false
+    openingTimer = null
+  }, 520)
+})
+
+onBeforeUnmount(() => {
+  if (openingTimer) clearTimeout(openingTimer)
+})
 
 // Deep-link: /?panel=community&tab=<tab> mirrors the open panel + active tab so
 // a refresh (or a shared link) lands on the same view. The URL is read once at
@@ -69,18 +99,28 @@ const expanded = computed(() => communityOpen.value && communityExpanded.value)
 // persisted closed state; afterwards state is the source of truth.
 const route = useRoute()
 const router = useRouter()
-const URL_TABS: readonly CommunityTab[] = ['discover', 'following', 'people', 'marketplace', 'messages', 'inbox']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'following', 'people', 'messages', 'inbox']
 
-if (import.meta.client && route.query.panel === 'community') {
+if (import.meta.client && route.path === '/' && route.query.panel === 'community') {
   communityOpen.value = true
   const requested = String(route.query.tab ?? '')
   if ((URL_TABS as readonly string[]).includes(requested)) tab.value = requested as CommunityTab
+  else if (requested === 'marketplace') tab.value = 'discover'
 }
 
+watch(targetTabRequest, (request) => {
+  if (!request) return
+  if ((URL_TABS as readonly string[]).includes(request.tab)) tab.value = request.tab as CommunityTab
+})
+
 watch(
-  () => [communityOpen.value, tab.value] as const,
-  ([open, current]) => {
+  () => [communityOpen.value, tab.value, route.path] as const,
+  ([open, current, path]) => {
     if (!import.meta.client) return
+    if (path !== '/') {
+      if (open) closeCommunity()
+      return
+    }
     const query = { ...route.query }
     if (open) {
       if (query.panel === 'community' && query.tab === current) return
@@ -108,8 +148,8 @@ const { activeTag, clearTag } = useCommunityHashtag()
 watch(activeTag, (next) => {
   const target = next ?? null
   if (feed.tag.value === target) return
-  const feedTab = tab.value === 'discover' || tab.value === 'following' || tab.value === 'marketplace'
-  if (target && (!feedTab || tab.value === 'marketplace')) {
+  const feedTab = tab.value === 'discover' || tab.value === 'following'
+  if (target && !feedTab) {
     feed.tag.value = target
     tab.value = 'discover'
     return
@@ -123,30 +163,22 @@ function onClearTag() {
 }
 
 const tabItems = computed(() => [
-  { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
   ...(auth.isAuthenticated.value
     ? [{ value: 'following' as const, label: t('community.tabs.following'), icon: 'i-lucide-orbit' }]
     : []),
-  { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' },
-  { value: 'marketplace' as const, label: t('community.tabs.marketplace'), icon: 'i-lucide-store' },
-  ...(auth.isAuthenticated.value
-    ? [{
-        value: 'messages' as const,
-        label: t('community.tabs.messages'),
-        icon: 'i-lucide-mail',
-        chip: { show: contacts.totalUnread.value + dmGroups.unreadGroupCount.value > 0, color: 'primary' as const }
-      }]
-    : [])
+  { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' }
 ])
 
-// Post search only drives the Discover view; other tabs keep the plain feed.
-const searchActive = computed(() => tab.value === 'discover' && search.active.value)
+const isFeedTab = computed(() => tab.value === 'discover' || tab.value === 'following')
+
+// Feed search is global across posts and people; it replaces the current feed tab
+// while the query is active.
+const searchActive = computed(() => isFeedTab.value && search.active.value)
 
 const emptyText = computed(() => {
   if (searchActive.value) return t('community.search.empty')
-  if (feed.tag.value && feed.mode.value !== 'marketplace') return t('community.feed.emptyTag')
+  if (feed.tag.value) return t('community.feed.emptyTag')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (feed.mode.value === 'marketplace') return t('community.feed.emptyMarketplace')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
   if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
@@ -155,7 +187,7 @@ const emptyText = computed(() => {
 
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
 // server filter — selecting it resets the RPC filter to 'all'.
-const view = ref<FeedView>('all')
+const view = ref<FeedView>('explore')
 // Post the Explore sub-feed is anchored on (null = mosaic).
 const exploreFocus = ref<string | null>(null)
 
@@ -178,7 +210,7 @@ watch(
   () => [communityOpen.value, tab.value, auth.isAuthenticated.value] as const,
   ([open, current]) => {
     if (!import.meta.client) return
-    const feedTab = current === 'discover' || current === 'marketplace' || current === 'following'
+    const feedTab = current === 'discover' || current === 'following'
     if (!open || !feedTab) {
       feed.stopRealtime()
       return
@@ -261,7 +293,7 @@ watch(
     class="shrink-0 overflow-hidden"
     :class="[
       expanded ? 'fixed bottom-0 left-0 right-0 top-7 z-50 bg-default' : 'relative h-full',
-      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : '',
+      !expanded && floating ? 'bg-default/80 backdrop-blur shadow-2xl' : '',
       !expanded ? 'bg-default' : '',
       communityOpen && !expanded ? 'border-l border-default' : '',
       expanded ? 'border-t border-default' : '',
@@ -278,13 +310,18 @@ watch(
       :style="expanded ? { width: '100%' } : { width: widthFor('community') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="flex min-w-0 items-center gap-2 rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          :aria-label="t('community.tabs.discover')"
+          @click="tab = 'discover'"
+        >
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
           <UBadge v-if="feed.live.value" color="success" variant="subtle" size="sm">
             {{ $t('community.live') }}
           </UBadge>
-        </div>
+        </button>
         <div class="flex items-center gap-1">
           <UButton
             :icon="communityExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
@@ -295,6 +332,18 @@ watch(
             :aria-label="communityExpanded ? $t('community.collapse') : $t('community.expand')"
             @click="communityExpanded = !communityExpanded"
           />
+          <UTooltip :text="$t('community.navigation.openFullCommunity')">
+            <UButton
+              to="/community"
+              target="_blank"
+              icon="i-lucide-external-link"
+              color="primary"
+              variant="soft"
+              size="xs"
+              square
+              :aria-label="$t('community.navigation.openFullCommunity')"
+            />
+          </UTooltip>
           <div v-if="auth.isAuthenticated.value" class="relative">
             <UButton
               icon="i-lucide-bell"
@@ -328,38 +377,28 @@ watch(
         class="flex min-h-0 w-full flex-1 flex-col"
         :class="expanded ? 'mx-auto max-w-2xl border-x border-default' : ''"
       >
-      <UiPanelTabs v-model="tab" :items="tabItems" />
+      <UiPanelTabs v-model="tab" :items="tabItems" :fill="false" />
 
       <div class="min-h-0 flex-1 overflow-hidden">
         <div
-          v-if="tab === 'discover' || tab === 'marketplace' || tab === 'following'"
+          v-if="tab === 'discover' || tab === 'following'"
           class="flex h-full flex-col"
         >
-          <CommunityComposer
-            v-if="auth.isAuthenticated.value && tab === 'discover'"
-            @posted="feed.refreshNewest()"
-          />
-          <div v-if="tab === 'discover'" class="flex shrink-0 items-center gap-1.5 border-b border-default px-2.5 py-1.5">
-            <UInput
+          <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2.5 py-1.5">
+            <CommunityPublicSearchInput
               v-model="search.query.value"
-              icon="i-lucide-search"
-              size="xs"
-              class="flex-1"
+              input-class="flex-1"
               :placeholder="t('community.search.placeholder')"
-            />
-            <UButton
-              v-if="search.query.value"
-              icon="i-lucide-x"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              square
-              :aria-label="t('community.search.clear')"
-              @click="search.clear()"
+              :clear-label="t('community.search.clear')"
+              @clear="search.clear()"
             />
           </div>
+          <CommunityComposer
+            v-if="auth.isAuthenticated.value && tab === 'discover' && !searchActive"
+            @posted="feed.refreshNewest()"
+          />
           <div
-            v-if="feed.tag.value && tab !== 'marketplace' && !searchActive"
+            v-if="feed.tag.value && !searchActive"
             class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-1.5"
           >
             <UIcon name="i-lucide-hash" class="size-3.5 shrink-0 text-primary" />
@@ -377,13 +416,13 @@ watch(
             />
           </div>
           <CommunityFeedFilters
-            v-if="tab !== 'marketplace' && !searchActive"
+            v-if="!searchActive"
             :model-value="view"
             @update:model-value="onFilterChange"
           />
           <div class="min-h-0 flex-1">
             <CommunityExploreGrid
-              v-if="exploreActive && tab !== 'marketplace'"
+              v-if="exploreActive"
               v-model:focused="exploreFocus"
               :items="feed.items.value"
               :loading="feed.loading.value"
@@ -393,15 +432,24 @@ watch(
               @load-more="feed.loadMore()"
               @follow="onFollow"
             />
+            <CommunitySearchResults
+              v-else-if="searchActive"
+              :people="search.peopleResults.value"
+              :posts="search.results.value"
+              :loading="search.loading.value"
+              :empty-text="emptyText"
+              @follow-post="onFollow"
+              @follow-person="onFollowPerson"
+            />
             <CommunityFeed
               v-else
-              :items="searchActive ? search.results.value : feed.items.value"
-              :loading="searchActive ? search.loading.value : feed.loading.value"
-              :loading-more="!searchActive && feed.loadingMore.value"
-              :done="searchActive || feed.done.value"
-              :error="searchActive ? null : feed.error.value"
+              :items="feed.items.value"
+              :loading="feed.loading.value"
+              :loading-more="feed.loadingMore.value"
+              :done="feed.done.value"
+              :error="feed.error.value"
               :empty-text="emptyText"
-              @load-more="!searchActive && feed.loadMore()"
+              @load-more="feed.loadMore()"
               @follow="onFollow"
             />
           </div>
@@ -415,5 +463,46 @@ watch(
       </div>
       </div>
     </div>
+    <Transition
+      enter-active-class="transition duration-150 ease-out"
+      enter-from-class="opacity-0"
+      enter-to-class="opacity-100"
+      leave-active-class="transition duration-200 ease-in"
+      leave-from-class="opacity-100"
+      leave-to-class="opacity-0"
+    >
+      <div
+        v-if="openingVisible && communityOpen"
+        class="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-default/70 backdrop-blur-[2px]"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="absolute left-0 right-0 top-0 h-1 overflow-hidden bg-primary/10">
+          <div class="community-opening-bar h-full w-1/3 bg-primary" />
+        </div>
+        <div class="flex h-full items-center justify-center px-6">
+          <div class="flex min-w-44 items-center gap-3 rounded-full border border-default bg-default/90 px-4 py-2 shadow-lg">
+            <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-primary" />
+            <span class="text-xs font-medium text-highlighted">{{ t('community.navigation.openingCommunity') }}</span>
+          </div>
+        </div>
+      </div>
+    </Transition>
   </aside>
 </template>
+
+<style scoped>
+.community-opening-bar {
+  animation: community-opening-progress 0.9s ease-in-out infinite;
+}
+
+@keyframes community-opening-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(300%);
+  }
+}
+</style>

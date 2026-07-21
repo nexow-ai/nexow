@@ -11,19 +11,28 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 
 const postId = computed(() => String(route.params.id ?? ''))
-const { data } = await useAsyncData(
-  () => `public-post:${postId.value}`,
-  () => $fetch<PublicPostSnapshot>(`/api/public-post/${postId.value}`),
-  { watch: [postId] }
-)
+const postSnapshot = import.meta.server
+  ? await useAsyncData(
+      () => `public-post:${postId.value}`,
+      () => $fetch<PublicPostSnapshot>(`/api/public-post/${postId.value}`),
+      { watch: [postId] }
+    )
+  : useAsyncData(
+      () => `public-post:${postId.value}`,
+      () => $fetch<PublicPostSnapshot>(`/api/public-post/${postId.value}`),
+      { lazy: true, watch: [postId] }
+    )
+const { data, pending } = postSnapshot
 
 const post = computed(() => data.value?.post ?? null)
 const author = computed(() => data.value?.author ?? null)
+const postLoading = computed(() => pending.value && !data.value)
 
 const authorName = computed(() =>
   author.value?.display_name || author.value?.username || t('community.post.unnamed')
 )
 const authorPath = computed(() => author.value?.username ? `/${author.value.username}` : '')
+const headerTitle = computed(() => post.value ? authorName.value : t('community.postPage.notFoundTitle'))
 
 useProfilePageTheme(() => author.value
   ? { profile_theme: author.value.profile_theme, profile_theme_preset: author.value.profile_theme_preset }
@@ -54,19 +63,34 @@ useHead(() => ({
 
 <template>
   <main class="flex min-h-dvh flex-col bg-default text-default">
-    <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
-      <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
-        <UiNexowMarkIcon size="sm" />
-      </NuxtLink>
+    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <UButton
+          to="/"
+          icon="i-lucide-layout-dashboard"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="shrink-0 font-medium"
+          :aria-label="t('community.publicPage.dashboard')"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
+        </UButton>
+        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
+        <div class="flex min-w-0 items-center gap-2">
+          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
+          <h1 class="truncate text-sm font-semibold text-highlighted">{{ headerTitle }}</h1>
+        </div>
+      </div>
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <UButton
           to="/community"
           icon="i-lucide-users"
           color="neutral"
-          variant="ghost"
+          variant="soft"
           size="xs"
         >
-          {{ t('community.publicPage.title') }}
+          <span class="hidden sm:inline">{{ t('community.publicPage.title') }}</span>
         </UButton>
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
@@ -83,7 +107,14 @@ useHead(() => ({
     </header>
 
     <div class="mx-auto w-full max-w-xl flex-1 px-3 py-6 sm:px-6 sm:py-10">
-      <template v-if="post">
+      <div v-if="postLoading" class="flex flex-col items-center gap-3 py-16 text-center">
+        <div class="flex size-11 items-center justify-center rounded-full border border-default bg-muted/40">
+          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+        </div>
+        <p class="text-sm font-medium text-muted">{{ t('community.navigation.openingPost') }}</p>
+      </div>
+
+      <template v-else-if="post">
         <CommunityPostCard
           :post="post"
           :author-name="authorName"

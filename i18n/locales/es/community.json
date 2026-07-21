@@ -5,6 +5,12 @@
     "expand": "Expandir comunidad",
     "collapse": "Contraer a la barra lateral",
     "live": "En vivo",
+    "navigation": {
+      "openingProfile": "Abriendo perfil...",
+      "openingPost": "Abriendo publicación...",
+      "openingCommunity": "Abriendo Comunidad...",
+      "openFullCommunity": "Abrir comunidad completa"
+    },
     "tabs": {
       "discover": "Descubrir",
       "following": "Siguiendo",
@@ -29,11 +35,15 @@
       "more": "y {n} más"
     },
     "search": {
-      "placeholder": "Buscar publicaciones…",
+      "placeholder": "Buscar publicaciones o personas…",
+      "postsPlaceholder": "Buscar publicaciones de este perfil…",
       "clear": "Borrar búsqueda",
-      "empty": "Ninguna publicación coincide con tu búsqueda."
+      "empty": "Ninguna persona ni publicación coincide con tu búsqueda.",
+      "people": "Personas",
+      "posts": "Publicaciones"
     },
     "filters": {
+      "discover": "Descubrir",
       "all": "Todo",
       "explore": "Explorar",
       "images": "Imágenes",
@@ -217,6 +227,7 @@
       }
     },
     "publicPage": {
+      "dashboard": "Dashboard",
       "title": "Comunidad",
       "description": "Descubre lo que la comunidad de Nexow está creando y compartiendo."
     }

@@ -15,6 +15,11 @@ useAppShortcuts()
 // always live; `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
 const { overlayActive, openPanelsWidth } = usePanelBehavior()
+const route = useRoute()
+const { communityOpen, closeCommunity } = useCommunity()
+const communityOverlaySettling = ref(false)
+let communityOverlayTimer: ReturnType<typeof setTimeout> | null = null
+const panelStackOverlay = computed(() => overlayActive.value || communityOpen.value || communityOverlaySettling.value)
 
 // Ease the app column wider when overlay floats panels so the header's
 // ResizeObserver ramps width instead of jumping (pairs with staged release).
@@ -29,6 +34,28 @@ watch(overlayActive, (on) => {
     overlayMargin.value = 0
   }
 })
+
+watch(communityOpen, (open) => {
+  if (communityOverlayTimer) clearTimeout(communityOverlayTimer)
+  communityOverlaySettling.value = true
+  if (!open) {
+    communityOverlayTimer = setTimeout(() => {
+      communityOverlaySettling.value = false
+      communityOverlayTimer = null
+    }, 220)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (communityOverlayTimer) clearTimeout(communityOverlayTimer)
+})
+
+watch(
+  () => route.path,
+  (path) => {
+    if (path !== '/') closeCommunity()
+  }
+)
 </script>
 
 <template>
@@ -78,7 +105,7 @@ watch(overlayActive, (on) => {
     </div>
 
     <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
-    <UiPanelStack :overlay="overlayActive" />
+    <UiPanelStack :overlay="panelStackOverlay" />
 
     <!-- The chrome's accent rule: rail, header, and (in push mode) open panel title
          bars — one path so the comet never hand-offs between segments. -->
@@ -92,6 +119,7 @@ watch(overlayActive, (on) => {
 
     <!-- Post-Stripe-checkout return: celebrate the upgrade / top-up, refresh balance. -->
     <AccountBillingReturn />
+
   </div>
 
   <!-- Host-side consent gate for broker actions requested by untrusted widget code

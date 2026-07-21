@@ -5,6 +5,12 @@
     "expand": "Expand community",
     "collapse": "Collapse to sidebar",
     "live": "Live",
+    "navigation": {
+      "openingProfile": "Opening profile...",
+      "openingPost": "Opening post...",
+      "openingCommunity": "Opening Community...",
+      "openFullCommunity": "Open full community"
+    },
     "tabs": {
       "discover": "Discover",
       "following": "Following",
@@ -29,11 +35,15 @@
       "more": "and {n} more"
     },
     "search": {
-      "placeholder": "Search posts…",
+      "placeholder": "Search posts or people…",
+      "postsPlaceholder": "Search this profile's posts…",
       "clear": "Clear search",
-      "empty": "No posts match your search."
+      "empty": "No people or posts match your search.",
+      "people": "People",
+      "posts": "Posts"
     },
     "filters": {
+      "discover": "Discover",
       "all": "All",
       "explore": "Explore",
       "images": "Images",
@@ -217,6 +227,7 @@
       }
     },
     "publicPage": {
+      "dashboard": "Dashboard",
       "title": "Community",
       "description": "Discover what the Nexow community is building and sharing."
     }

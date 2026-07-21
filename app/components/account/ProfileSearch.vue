@@ -200,6 +200,7 @@ async function onFollow(person: CommunityPerson, event: Event) {
               <p v-if="person.username" class="truncate text-[11px] text-dimmed">@{{ person.username }}</p>
             </div>
             <UButton
+              v-if="person.relation !== 'self'"
               :label="person.following ? $t('community.actions.following') : $t('community.actions.follow')"
               :icon="person.following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
               :color="person.following ? 'neutral' : 'primary'"

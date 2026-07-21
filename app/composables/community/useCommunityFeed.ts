@@ -21,7 +21,7 @@ export type FeedMode = 'discover' | 'following' | 'marketplace'
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
 
 /** What the filter bar selects: the server-backed filters plus the
- *  client-side Explore mosaic view (which browses the unfiltered feed). */
+ *  client-side Discover mosaic view (which browses the unfiltered feed). */
 export type FeedView = FeedFilter | 'explore'
 
 const PAGE_SIZE = 20

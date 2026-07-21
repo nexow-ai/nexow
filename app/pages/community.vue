@@ -6,6 +6,7 @@
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
 import type { FeedView } from '~/composables/community/useCommunityFeed'
+import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -38,7 +39,7 @@ const emptyText = computed(() => {
 
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
 // server filter — selecting it resets the RPC filter to 'all'.
-const view = ref<FeedView>('all')
+const view = ref<FeedView>('explore')
 // Post the Explore sub-feed is anchored on (null = mosaic). While it's open
 // the sticky search/filter chrome hides so the back bar owns the top edge.
 const exploreFocus = ref<string | null>(null)
@@ -70,6 +71,12 @@ async function onFollow(post: CommunityFeedItem) {
   }
 }
 
+async function onFollowPerson(person: CommunityPerson) {
+  if (!auth.userId.value) return openAuth('email')
+  const { error } = await search.togglePersonFollow(person)
+  if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
+}
+
 onMounted(() => {
   void feed.loadInitial('discover')
   feed.startRealtime()
@@ -92,11 +99,35 @@ useHead(() => ({
 
 <template>
   <main class="flex h-dvh flex-col bg-default text-default">
-    <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
-      <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
-        <UiNexowMarkIcon size="sm" />
-      </NuxtLink>
-      <span class="text-sm font-medium text-highlighted">{{ t('community.publicPage.title') }}</span>
+    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <UButton
+          to="/"
+          icon="i-lucide-layout-dashboard"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="shrink-0 font-medium"
+          :aria-label="t('community.publicPage.dashboard')"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
+        </UButton>
+        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
+        <div class="flex min-w-0 items-center gap-2">
+          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
+          <h1 class="truncate text-sm font-semibold text-highlighted">{{ t('community.publicPage.title') }}</h1>
+        </div>
+      </div>
+
+      <div class="hidden min-w-0 justify-center md:flex">
+        <CommunityPublicSearchInput
+          v-model="search.query.value"
+          :placeholder="t('community.search.placeholder')"
+          :clear-label="t('community.search.clear')"
+          @clear="search.clear()"
+        />
+      </div>
+
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
@@ -116,24 +147,14 @@ useHead(() => ({
          from the side margins too, with the column centered inside it. -->
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto w-full max-w-2xl pb-16">
-        <div v-if="!exploreFocus" class="sticky top-0 z-10 bg-default/85 backdrop-blur">
-          <div class="flex items-center gap-1.5 border-b border-default px-3 py-1.5 sm:px-4">
-            <UInput
+        <div v-if="!exploreFocus" class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
+          <div class="flex items-center gap-1.5 px-3 py-2 md:hidden">
+            <CommunityPublicSearchInput
               v-model="search.query.value"
-              icon="i-lucide-search"
-              size="xs"
-              class="flex-1"
+              input-class="flex-1"
               :placeholder="t('community.search.placeholder')"
-            />
-            <UButton
-              v-if="search.query.value"
-              icon="i-lucide-x"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              square
-              :aria-label="t('community.search.clear')"
-              @click="search.clear()"
+              :clear-label="t('community.search.clear')"
+              @clear="search.clear()"
             />
           </div>
           <CommunityFeedFilters
@@ -153,15 +174,24 @@ useHead(() => ({
           @load-more="feed.loadMore()"
           @follow="onFollow"
         />
+        <CommunitySearchResults
+          v-else-if="searchActive"
+          :people="search.peopleResults.value"
+          :posts="search.results.value"
+          :loading="search.loading.value"
+          :empty-text="emptyText"
+          @follow-post="onFollow"
+          @follow-person="onFollowPerson"
+        />
         <CommunityFeed
           v-else
-          :items="searchActive ? search.results.value : feed.items.value"
-          :loading="searchActive ? search.loading.value : feed.loading.value"
-          :loading-more="!searchActive && feed.loadingMore.value"
-          :done="searchActive || feed.done.value"
-          :error="searchActive ? null : feed.error.value"
+          :items="feed.items.value"
+          :loading="feed.loading.value"
+          :loading-more="feed.loadingMore.value"
+          :done="feed.done.value"
+          :error="feed.error.value"
           :empty-text="emptyText"
-          @load-more="!searchActive && feed.loadMore()"
+          @load-more="feed.loadMore()"
           @follow="onFollow"
         />
       </div>

@@ -22,6 +22,7 @@ const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const attachOpen = ref(false)
 const dropActive = ref(false)
+const collapsed = ref(true)
 let dragDepth = 0
 
 const communityPlaceholders = computed(() => [
@@ -30,6 +31,9 @@ const communityPlaceholders = computed(() => [
   'Discuss portfolio performance...',
   'Ask the community for advice...'
 ])
+
+const hasDraft = computed(() => !!body.value.trim() || files.value.length > 0 || !!artifact.value)
+const expanded = computed(() => !collapsed.value || hasDraft.value || dropActive.value)
 
 onMounted(() => { void loadLibrary() })
 
@@ -52,6 +56,7 @@ function onMediaDragEnter(e: DragEvent) {
   e.preventDefault()
   dragDepth += 1
   dropActive.value = true
+  collapsed.value = false
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
 }
 
@@ -90,6 +95,7 @@ async function publish() {
     notify({ level: 'error', title: t(`community.compose.errors.${error}`) })
     return
   }
+  collapsed.value = true
   emit('posted')
 }
 
@@ -98,6 +104,10 @@ async function publish() {
 function onPost() {
   if (body.value.trim()) composer.value?.vanishAndSubmit()
   else void publish()
+}
+
+function expandComposer() {
+  collapsed.value = false
 }
 </script>
 
@@ -116,10 +126,21 @@ function onPost() {
       {{ $t('community.compose.dropMedia') }}
     </div>
 
+    <button
+      v-if="!expanded"
+      type="button"
+      class="flex h-11 w-full items-center gap-2 rounded-full border border-default bg-default px-3 text-left text-sm text-muted transition-colors hover:border-accented hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+      @click="expandComposer"
+    >
+      <UIcon name="i-lucide-pencil-line" class="size-4 shrink-0 text-dimmed" />
+      <span class="min-w-0 flex-1 truncate">{{ $t('community.compose.placeholder') }}</span>
+      <UIcon name="i-lucide-send" class="size-4 shrink-0 text-primary" />
+    </button>
+
     <!-- keydown.capture: the suggestion list steals ↑/↓/Enter/Tab/Esc before the
          textarea sees them, so Enter picks the highlighted mention instead of
          inserting a newline. -->
-    <div @keydown.capture="mentions.handleKeydown($event)">
+    <div v-else @keydown.capture="mentions.handleKeydown($event)">
       <CommunityMentionSuggestions
         v-if="mentions.open.value"
         :suggestions="mentions.suggestions.value"

@@ -10,20 +10,30 @@ import { notify } from '~/utils/notify'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
+import type { Database } from '~/types/database.types'
 import type { ProfileFeedPost, PublicProfileSnapshot } from '~/types/profileFeed'
 
 const route = useRoute()
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const supabase = useSupabaseClient<Database>()
 const username = computed(() => String(route.params.username ?? '').replace(/^@/, '').toLowerCase())
-const { data } = await useAsyncData(
-  () => `public-profile:${username.value}`,
-  () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
-  { watch: [username] }
-)
+const profileSnapshot = import.meta.server
+  ? await useAsyncData(
+      () => `public-profile:${username.value}`,
+      () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
+      { watch: [username] }
+    )
+  : useAsyncData(
+      () => `public-profile:${username.value}`,
+      () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
+      { lazy: true, watch: [username] }
+    )
+const { data, pending } = profileSnapshot
 
 const ssrProfile = computed(() => data.value?.profile ?? null)
+const profileLoading = computed(() => pending.value && !data.value)
 
 // Live profile row: seeds from SSR, then patches on `profiles` UPDATE so metadata
 // + theme changes stream in without a reload.
@@ -40,11 +50,12 @@ useProfilePageTheme(() => profile.value
 // modal) can adjust them optimistically.
 const followersCount = ref(0)
 const followingCount = ref(0)
+const postsCount = ref(0)
 watch(() => data.value?.counts, (counts) => {
+  postsCount.value = counts?.posts ?? 0
   followersCount.value = counts?.followers ?? 0
   followingCount.value = counts?.following ?? 0
 }, { immediate: true })
-const postsCount = computed(() => data.value?.counts.posts ?? 0)
 
 const social = useProfileFollow(profileId, followersCount)
 const { submitReport } = useCommunityReport()
@@ -129,6 +140,35 @@ async function onBlockConfirmed() {
 
 // --- posts (Posts + Widgets tabs) ------------------------------------------
 const feed = useProfileFeed()
+
+let countsRequestSeq = 0
+async function loadPublicCounts(id: string) {
+  const seq = ++countsRequestSeq
+  try {
+    const [posts, followers, following] = await Promise.all([
+      supabase.from('profile_posts').select('id', { count: 'exact', head: true }).eq('profile_id', id),
+      supabase.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', id),
+      supabase.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('follower_id', id)
+    ])
+    if (seq !== countsRequestSeq) return
+    postsCount.value = posts.count ?? feed.posts.value.length
+    followersCount.value = followers.count ?? 0
+    followingCount.value = following.count ?? 0
+  } catch {
+    // Counts are secondary; keep the SSR seed if an exact refresh fails.
+  }
+}
+
+watch(profileId, (id) => {
+  if (!id) {
+    countsRequestSeq++
+    postsCount.value = 0
+    followersCount.value = 0
+    followingCount.value = 0
+    return
+  }
+  if (import.meta.client) void loadPublicCounts(id)
+}, { immediate: true })
 
 // Post search (same UX as the Community panel): debounced, server-side, scoped
 // to this profile. Active search replaces the Posts list with matches.
@@ -300,6 +340,10 @@ const title = computed(() => {
   const name = profile.value.display_name || profile.value.username
   return `${name} (@${profile.value.username})`
 })
+const headerTitle = computed(() => {
+  if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
+  return profile.value.display_name || `@${profile.value.username}`
+})
 const description = computed(() =>
   profile.value?.description || 'Follow this Nexow user public feed.'
 )
@@ -323,19 +367,41 @@ useHead(() => ({
     @pointermove="onPagePointerMove"
     @contextmenu="onPageContextMenu"
   >
-    <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
-      <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
-        <UiNexowMarkIcon size="sm" />
-      </NuxtLink>
+    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <UButton
+          to="/"
+          icon="i-lucide-layout-dashboard"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="shrink-0 font-medium"
+          :aria-label="t('community.publicPage.dashboard')"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
+        </UButton>
+        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
+        <div class="flex min-w-0 items-center gap-2">
+          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
+          <h1 class="truncate text-sm font-semibold text-highlighted">{{ headerTitle }}</h1>
+        </div>
+      </div>
+
+      <div class="hidden min-w-0 justify-center md:flex">
+        <div class="w-full max-w-2xl">
+          <CommunityPeopleQuickSearch />
+        </div>
+      </div>
+
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <UButton
           to="/community"
           icon="i-lucide-users"
           color="neutral"
-          variant="ghost"
+          variant="soft"
           size="xs"
         >
-          {{ t('community.publicPage.title') }}
+          <span class="hidden sm:inline">{{ t('community.publicPage.title') }}</span>
         </UButton>
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
@@ -352,7 +418,14 @@ useHead(() => ({
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="profile" class="mx-auto w-full max-w-2xl pb-24">
+      <div v-if="profileLoading" class="flex flex-col items-center gap-3 py-24 text-center">
+        <div class="flex size-11 items-center justify-center rounded-full border border-default bg-muted/40">
+          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+        </div>
+        <p class="text-sm font-medium text-muted">{{ t('community.navigation.openingProfile') }}</p>
+      </div>
+
+      <div v-else-if="profile" class="mx-auto w-full max-w-2xl pb-24">
         <AccountPublicProfileHero
           :profile="profile"
           :posts-count="postsCount"
@@ -392,25 +465,13 @@ useHead(() => ({
 
         <!-- Posts -->
         <div v-if="tab === 'posts'" class="flex flex-col gap-3 px-4 py-4 sm:px-6">
-          <div class="flex items-center gap-1.5">
-            <UInput
-              v-model="postSearch.query.value"
-              icon="i-lucide-search"
-              size="xs"
-              class="flex-1"
-              :placeholder="t('community.search.placeholder')"
-            />
-            <UButton
-              v-if="postSearch.query.value"
-              icon="i-lucide-x"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              square
-              :aria-label="t('community.search.clear')"
-              @click="postSearch.clear()"
-            />
-          </div>
+          <CommunityPublicSearchInput
+            v-model="postSearch.query.value"
+            input-class="flex-1"
+            :placeholder="t('community.search.postsPlaceholder')"
+            :clear-label="t('community.search.clear')"
+            @clear="postSearch.clear()"
+          />
           <template v-if="postSearch.active.value">
             <template v-if="postSearch.results.value.length">
               <CommunityPostCard

@@ -68,6 +68,7 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
 const auth = useAuth()
+const { openCommunityProfile } = useCommunity()
 const { updatePostBody } = usePostEdit()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
@@ -214,6 +215,10 @@ const authorAccentStyle = computed(() => profileAccentRingStyle(props.authorAcce
 const { activeKey } = useAppearance()
 const cardThemeVars = computed(() => scopedThemeVarsFromSnapshot(props.authorProfileTheme, activeKey.value, { surface: 'profile' }))
 const authorPath = computed(() => props.authorUsername ? `/${props.authorUsername}` : '')
+
+async function openAuthorProfile() {
+  await openCommunityProfile(props.authorUsername)
+}
 
 const rootClass = computed(() => {
   if (props.variant === 'row') {
@@ -431,52 +436,89 @@ function commentsLeave(el: Element) {
     </div>
 
     <div class="mb-2 flex items-start justify-between gap-2">
-      <div class="flex min-w-0 items-center gap-2">
-        <component
-          :is="authorPath ? 'NuxtLink' : 'span'"
-          :to="authorPath || undefined"
-          class="shrink-0 rounded-full"
-          :style="authorAccentStyle"
+      <div class="flex min-w-0 items-center gap-1.5">
+        <button
+          v-if="authorPath"
+          type="button"
+          class="group/profile flex min-w-0 cursor-pointer items-center gap-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :aria-label="`Open ${authorName} profile`"
+          @click="openAuthorProfile"
         >
-          <UAvatar
-            :src="authorAvatar ?? undefined"
-            :alt="authorName"
-            size="sm"
-            class="rounded-full"
-          />
-        </component>
-        <div class="min-w-0">
-          <div class="flex min-w-0 items-center gap-1">
-            <component
-              :is="authorPath ? 'NuxtLink' : 'span'"
-              :to="authorPath || undefined"
-              class="truncate text-sm font-medium text-highlighted hover:underline"
-            >
-              {{ authorName }}
-            </component>
-            <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
-          </div>
-          <p class="flex min-w-0 items-center gap-1 text-[11px] text-dimmed">
-            <span
-              v-if="authorAccentColor"
-              class="size-2 shrink-0 rounded-full"
-              :style="{ backgroundColor: authorAccentColor }"
+          <span
+            class="shrink-0 rounded-full"
+            :style="authorAccentStyle"
+          >
+            <UAvatar
+              :src="authorAvatar ?? undefined"
+              :alt="authorName"
+              size="sm"
+              class="rounded-full"
             />
-            <NuxtLink
-              v-if="authorPath"
-              :to="authorPath"
-              class="hover:text-muted hover:underline"
+          </span>
+          <span class="min-w-0">
+            <span class="flex min-w-0 items-center gap-1">
+              <span
+                class="truncate text-sm font-medium text-highlighted group-hover/profile:underline"
+              >
+                {{ authorName }}
+              </span>
+              <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+            </span>
+            <span
+              v-if="authorUsername"
+              class="flex min-w-0 items-center gap-1 text-[11px] text-dimmed"
             >
-              @{{ authorUsername }}
-            </NuxtLink>
-            <span v-else-if="authorUsername">@{{ authorUsername }}</span>
-            <span v-if="authorUsername">·</span>
-            <NuxtLink :to="publicPostPath(post.id)" class="hover:text-muted hover:underline">
-              {{ formatTime(post.created_at) }}
-            </NuxtLink>
-            <span v-if="wasEdited" class="shrink-0 italic">· {{ t('community.post.edited') }}</span>
-          </p>
+              <span
+                v-if="authorAccentColor"
+                class="size-2 shrink-0 rounded-full"
+                :style="{ backgroundColor: authorAccentColor }"
+              />
+              <span class="group-hover/profile:text-muted group-hover/profile:underline">
+                @{{ authorUsername }}
+              </span>
+            </span>
+          </span>
+        </button>
+        <div
+          v-else
+          class="group/profile flex min-w-0 items-center gap-2 rounded-md"
+        >
+          <span
+            class="shrink-0 rounded-full"
+            :style="authorAccentStyle"
+          >
+            <UAvatar
+              :src="authorAvatar ?? undefined"
+              :alt="authorName"
+              size="sm"
+              class="rounded-full"
+            />
+          </span>
+          <span class="min-w-0">
+            <span class="flex min-w-0 items-center gap-1">
+              <span class="truncate text-sm font-medium text-highlighted">
+                {{ authorName }}
+              </span>
+              <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+            </span>
+            <span
+              v-if="authorUsername"
+              class="flex min-w-0 items-center gap-1 text-[11px] text-dimmed"
+            >
+              <span
+                v-if="authorAccentColor"
+                class="size-2 shrink-0 rounded-full"
+                :style="{ backgroundColor: authorAccentColor }"
+              />
+              <span>@{{ authorUsername }}</span>
+            </span>
+          </span>
         </div>
+        <span v-if="authorUsername" class="shrink-0 text-[11px] text-dimmed">·</span>
+        <NuxtLink :to="publicPostPath(post.id)" class="shrink-0 text-[11px] text-dimmed hover:text-muted hover:underline">
+          {{ formatTime(post.created_at) }}
+        </NuxtLink>
+        <span v-if="wasEdited" class="shrink-0 text-[11px] italic text-dimmed">· {{ t('community.post.edited') }}</span>
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
         <UButton

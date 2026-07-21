@@ -31,18 +31,13 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
   // shipping the snapshot to the world.
   profile.storage_mode = 'cloud'
 
-  const [{ data: posts, error: postsError }, postsCount, followersCount, followingCount] = await Promise.all([
-    client
-      .from('profile_posts')
-      .select('*')
-      .eq('profile_id', profile.id)
-      .order('pinned_at', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false })
-      .limit(50),
-    client.from('profile_posts').select('id', { count: 'exact', head: true }).eq('profile_id', profile.id),
-    client.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profile.id),
-    client.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('follower_id', profile.id)
-  ])
+  const { data: posts, error: postsError } = await client
+    .from('profile_posts')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
+    .eq('profile_id', profile.id)
+    .order('pinned_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(50)
 
   if (postsError) {
     console.error('[nexow] public profile posts lookup failed', postsError)
@@ -75,10 +70,12 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
       artifact: sanitizePostArtifact(post.kind, post.artifact),
       media: mediaByPost.get(post.id) ?? []
     })),
+    // Keep the public page's SSR path lean: exact social counts are loaded by
+    // the client after the profile is visible.
     counts: {
-      posts: postsCount.count ?? rows.length,
-      followers: followersCount.count ?? 0,
-      following: followingCount.count ?? 0
+      posts: rows.length,
+      followers: 0,
+      following: 0
     }
   }
 })

@@ -13,10 +13,12 @@ const MIN_CHARS = 2
 
 export function useCommunitySearch() {
   const supabase = useSupabaseClient<Database>()
+  const people = useCommunityPeople()
 
   const query = ref('')
   const results = ref<CommunityFeedItem[]>([])
-  const loading = ref(false)
+  const postsLoading = ref(false)
+  const loading = computed(() => postsLoading.value || people.loading.value)
   /** True once the query is long enough to drive the results view. */
   const active = computed(() => query.value.trim().length >= MIN_CHARS)
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -24,21 +26,25 @@ export function useCommunitySearch() {
 
   async function search(text: string) {
     const current = ++seq
-    loading.value = true
+    people.query.value = text
+    postsLoading.value = true
     try {
-      const { data, error } = await supabase.rpc('search_posts', { p_query: text, p_limit: LIMIT })
+      const [posts] = await Promise.all([
+        supabase.rpc('search_posts', { p_query: text, p_limit: LIMIT }),
+        people.search()
+      ])
       if (current !== seq) return
-      if (error) {
+      if (posts.error) {
         results.value = []
         return
       }
-      results.value = (data ?? []).map((row) => ({
+      results.value = (posts.data ?? []).map((row) => ({
         ...row,
         media: Array.isArray(row.media) ? (row.media as unknown as ProfileFeedMedia[]) : [],
         artifact: parseWidgetArtifact(row.artifact)
       }))
     } finally {
-      if (current === seq) loading.value = false
+      if (current === seq) postsLoading.value = false
     }
   }
 
@@ -48,7 +54,9 @@ export function useCommunitySearch() {
     if (text.length < MIN_CHARS) {
       seq++
       results.value = []
-      loading.value = false
+      postsLoading.value = false
+      people.query.value = ''
+      void people.search()
       return
     }
     timer = setTimeout(() => { void search(text) }, DEBOUNCE_MS)
@@ -58,5 +66,14 @@ export function useCommunitySearch() {
     query.value = ''
   }
 
-  return { query, results, loading, active, clear }
+  return {
+    query,
+    results,
+    loading,
+    active,
+    clear,
+    peopleResults: people.results,
+    peopleLoading: people.loading,
+    togglePersonFollow: people.toggleFollow
+  }
 }
