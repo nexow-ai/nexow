@@ -9,7 +9,8 @@ import {
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { saveToLibrary } from '~/widgets/db'
 import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact } from '~/utils/community/widgetArtifact'
-import { publicPostPath } from '~/utils/community/postUrl'
+import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
+import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { ProfileFeedMedia, ProfileFeedPost, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 
@@ -55,6 +56,45 @@ const draft = ref('')
 const saving = ref(false)
 
 const isPinned = computed(() => !!props.post.pinned_at)
+
+// Overflow menu — same seam as the Community feed cards: copy the public
+// /p/<id> permalink; report (non-owners) goes to the community_reports queue.
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+const { submitReport } = useCommunityReport()
+const REPORT_REASONS: ReportReason[] = ['spam', 'harassment', 'illegal', 'sexual', 'other']
+const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props.post.profile_id)
+
+async function copyPostLink() {
+  if (!navigator?.clipboard) return
+  await navigator.clipboard.writeText(publicPostUrl(props.post.id))
+  notify({ level: 'success', title: t('community.post.linkCopied') })
+}
+
+async function reportPost(reason: ReportReason) {
+  if (!auth.userId.value) return openAuth('email')
+  const { error } = await submitReport({ kind: 'post', postId: props.post.id }, reason)
+  if (!error || error === 'duplicate') {
+    notify({ level: 'success', title: t('community.report.sent') })
+    return
+  }
+  if (error === 'notSignedIn') return openAuth('email')
+  notify({ level: 'error', title: t('community.report.failed') })
+}
+
+const overflowMenu = computed(() => {
+  const share = [{ label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink }]
+  if (isSelf.value) return [share]
+  const report = [{
+    label: t('community.report.post'),
+    icon: 'i-lucide-flag',
+    children: REPORT_REASONS.map((reason) => ({
+      label: t(`community.report.reasons.${reason}`),
+      onSelect: () => reportPost(reason)
+    }))
+  }]
+  return [share, report]
+})
 
 // Widget posts carry a (sanitized) artifact: live preview + import buttons,
 // same seam as the Community feed cards. Import bumps the install counter and
@@ -305,6 +345,16 @@ function commentsLeave(el: Element) {
           :aria-label="$t('account.profile.feed.delete')"
           @click="emit('delete')"
         />
+        <UDropdownMenu :items="overflowMenu" :content="{ align: 'end' }">
+          <UButton
+            icon="i-lucide-ellipsis"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            :aria-label="t('community.post.moreActions')"
+          />
+        </UDropdownMenu>
       </div>
     </div>
 
