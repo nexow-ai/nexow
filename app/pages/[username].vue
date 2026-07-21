@@ -129,7 +129,20 @@ async function onBlockConfirmed() {
 
 // --- posts (Posts + Widgets tabs) ------------------------------------------
 const feed = useProfileFeed()
-const postIds = computed(() => feed.posts.value.map((post) => post.id))
+
+// Post search (same UX as the Community panel): debounced, server-side, scoped
+// to this profile. Active search replaces the Posts list with matches.
+const postSearch = useProfilePostSearch(() => profileId.value)
+watch(profileId, () => postSearch.clear())
+
+const postIds = computed(() => {
+  const ids = feed.posts.value.map((post) => post.id)
+  const seen = new Set(ids)
+  for (const post of postSearch.results.value) {
+    if (!seen.has(post.id)) ids.push(post.id)
+  }
+  return ids
+})
 const postInteractions = useProfilePostInteractions(postIds)
 provide(PROFILE_POST_INTERACTIONS_KEY, postInteractions)
 
@@ -151,9 +164,14 @@ watch(profileId, (id, prev) => {
 const pendingDeletePost = ref<ProfileFeedPost | null>(null)
 
 async function confirmDeletePost() {
-  if (!pendingDeletePost.value) return
-  const { error } = await feed.deletePost(pendingDeletePost.value)
-  if (error) notify({ level: 'error', title: t('account.profile.feed.deleteFailed'), description: error })
+  const target = pendingDeletePost.value
+  if (!target) return
+  const { error } = await feed.deletePost(target)
+  if (error) {
+    notify({ level: 'error', title: t('account.profile.feed.deleteFailed'), description: error })
+    return
+  }
+  postSearch.results.value = postSearch.results.value.filter((post) => post.id !== target.id)
 }
 
 async function onPinPost(post: ProfileFeedPost, pinned: boolean) {
@@ -365,7 +383,46 @@ useHead(() => ({
 
         <!-- Posts -->
         <div v-if="tab === 'posts'" class="flex flex-col gap-3 px-4 py-4 sm:px-6">
-          <template v-if="feed.posts.value.length">
+          <div class="flex items-center gap-1.5">
+            <UInput
+              v-model="postSearch.query.value"
+              icon="i-lucide-search"
+              size="xs"
+              class="flex-1"
+              :placeholder="t('community.search.placeholder')"
+            />
+            <UButton
+              v-if="postSearch.query.value"
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="t('community.search.clear')"
+              @click="postSearch.clear()"
+            />
+          </div>
+          <template v-if="postSearch.active.value">
+            <template v-if="postSearch.results.value.length">
+              <AccountProfilePostCard
+                v-for="post in postSearch.results.value"
+                :key="post.id"
+                :post="post"
+                v-bind="authorProps"
+                interactive
+                :editable="social.isSelf.value"
+                @pin="onPinPost(post, $event)"
+                @delete="pendingDeletePost = post"
+              />
+            </template>
+            <div v-else-if="postSearch.loading.value" class="flex justify-center py-10">
+              <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+            </div>
+            <p v-else class="py-12 text-center text-sm text-muted">
+              {{ t('community.search.empty') }}
+            </p>
+          </template>
+          <template v-else-if="feed.posts.value.length">
             <AccountProfilePostCard
               v-for="post in [...pinnedPosts, ...regularPosts]"
               :key="post.id"
