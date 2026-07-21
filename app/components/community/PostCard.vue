@@ -255,9 +255,15 @@ function mediaAlt(item: ProfileFeedMedia, index: number): string {
 
 // Route horizontal mouse/trackpad scrolling to the media carousel explicitly —
 // sideways gestures (trackpad swipe, tilt wheel, shift+wheel) must slide the
-// carousel on every surface, including inside the Community panel's nested
-// scroll containers, instead of bubbling to an ancestor scroller or the
-// browser's back/forward swipe. Vertical wheel keeps scrolling the feed.
+// carousel on every surface instead of bubbling to an ancestor scroller or the
+// browser's back/forward swipe. Deltas are accumulated into one-figure steps:
+// scroll-snap re-snaps programmatic scrolls immediately, so pixel-wise
+// `scrollLeft +=` from a snap point always springs back (a 120px tick can
+// never escape a ~590px-wide figure). Stepping a full figure per gesture works
+// with the snap instead of fighting it. Vertical wheel keeps scrolling the feed.
+let wheelAccum = 0
+let wheelCooldownUntil = 0
+
 function onMediaWheel(event: WheelEvent) {
   const el = event.currentTarget as HTMLElement
   if (el.scrollWidth <= el.clientWidth) return
@@ -266,10 +272,19 @@ function onMediaWheel(event: WheelEvent) {
   if (!delta) return
   const atStart = el.scrollLeft <= 0 && delta < 0
   const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && delta > 0
-  if (atStart || atEnd) return
-  el.scrollLeft += delta
+  if (atStart || atEnd) {
+    wheelAccum = 0
+    return
+  }
   event.preventDefault()
   event.stopPropagation()
+  const now = Date.now()
+  if (now < wheelCooldownUntil) return
+  wheelAccum += delta
+  if (Math.abs(wheelAccum) < 50) return
+  el.scrollBy({ left: el.clientWidth * Math.sign(wheelAccum), behavior: 'smooth' })
+  wheelAccum = 0
+  wheelCooldownUntil = now + 350
 }
 
 async function onLikeClick() {
