@@ -105,16 +105,23 @@ function excerpt(body: string | null): string {
             />
           </template>
 
-          <!-- Widget tile -->
+          <!-- Widget tile: live (non-interactive) preview, title banner on top -->
           <div
             v-else-if="item.kind === 'widget' && item.artifact"
-            class="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-primary/15 via-elevated/60 to-elevated p-2 text-center"
+            class="relative h-full w-full"
           >
-            <UIcon name="i-lucide-box" class="size-5 text-primary" />
-            <p class="line-clamp-2 text-[11px] font-medium leading-4 text-highlighted">{{ item.artifact.title }}</p>
-            <p v-if="item.install_count" class="text-[10px] tabular-nums text-dimmed">
-              {{ t('community.artifact.installs', { n: item.install_count }) }}
-            </p>
+            <CommunityWidgetPreview
+              :post-id="item.id"
+              :artifact="item.artifact"
+              class="pointer-events-none h-full w-full"
+            />
+            <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
+              <UIcon name="i-lucide-box" class="size-3 shrink-0 text-white drop-shadow" />
+              <p class="truncate text-[10px] font-medium text-white drop-shadow">{{ item.artifact.title }}</p>
+              <p v-if="item.install_count" class="ml-auto shrink-0 text-[10px] tabular-nums text-white/80 drop-shadow">
+                {{ t('community.artifact.installs', { n: item.install_count }) }}
+              </p>
+            </div>
           </div>
 
           <!-- Text tile -->
