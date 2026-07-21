@@ -1,9 +1,19 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityPanel from '~/components/community/CommunityPanel.vue'
 import { useCommunity } from '~/composables/ui-chrome/useCommunity'
 
 describe('CommunityPanel', () => {
+  beforeEach(() => {
+    if (typeof globalThis.history === 'undefined') {
+      vi.stubGlobal('history', window.history)
+    }
+    const { communityOpen, communityActiveTab, communityExpanded } = useCommunity()
+    communityOpen.value = false
+    communityActiveTab.value = 'dashboard'
+    communityExpanded.value = false
+  })
+
   it('renders the tabbed community chrome when open', async () => {
     const { communityOpen } = useCommunity()
     communityOpen.value = true
