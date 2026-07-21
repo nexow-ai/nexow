@@ -211,6 +211,10 @@
         "follow": "te siguió",
         "mention": "te mencionó"
       }
+    },
+    "publicPage": {
+      "title": "Comunidad",
+      "description": "Descubre lo que la comunidad de Nexow está creando y compartiendo."
     }
   }
 }

@@ -1,0 +1,141 @@
+<script setup lang="ts">
+// Public Community feed: the same Discover feed as the in-app panel, browsable
+// signed-out at /community. Reads are public (community_feed is security
+// invoker over public SELECT policies); every interaction — like, reaction,
+// comment, follow, report — stays auth-gated and opens the signup modal.
+import { notify } from '~/utils/notify'
+import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
+import type { FeedFilter } from '~/composables/community/useCommunityFeed'
+import type { CommunityFeedItem } from '~/types/profileFeed'
+
+const { t } = useI18n({ useScope: 'global' })
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+
+const feed = useCommunityFeed()
+const search = useCommunitySearch()
+
+// Shared likes/reactions store for every card on the page (feed + search).
+const pagePostIds = computed(() => {
+  const ids = feed.items.value.map((item) => item.id)
+  const seen = new Set(ids)
+  for (const item of search.results.value) {
+    if (!seen.has(item.id)) ids.push(item.id)
+  }
+  return ids
+})
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
+
+const searchActive = computed(() => search.active.value)
+
+const emptyText = computed(() => {
+  if (searchActive.value) return t('community.search.empty')
+  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
+  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
+  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
+  return t('community.feed.emptyDiscover')
+})
+
+function onFilterChange(next: FeedFilter) {
+  void feed.setFilter(next)
+}
+
+async function onFollow(post: CommunityFeedItem) {
+  const uid = auth.userId.value
+  if (!uid) return openAuth('email')
+  const next = !post.following_author
+  const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
+  if (error) {
+    notify({ level: 'error', title: t('community.actions.followFailed') })
+    return
+  }
+  // Mirror onto search results — the feed's toggle only flips its own window.
+  for (const item of search.results.value) {
+    if (item.profile_id === post.profile_id) item.following_author = next
+  }
+}
+
+onMounted(() => {
+  void feed.loadInitial('discover')
+  feed.startRealtime()
+})
+
+// Signing in (or out) changes the per-viewer flags baked into the feed rows.
+watch(() => auth.userId.value, () => {
+  if (import.meta.client) void feed.loadInitial('discover', feed.filter.value)
+})
+
+useHead(() => ({
+  title: t('community.publicPage.title'),
+  meta: [
+    { name: 'description', content: t('community.publicPage.description') },
+    { property: 'og:title', content: t('community.publicPage.title') },
+    { property: 'og:description', content: t('community.publicPage.description') }
+  ]
+}))
+</script>
+
+<template>
+  <main class="flex h-dvh flex-col bg-default text-default">
+    <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
+      <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
+        <UiNexowMarkIcon size="sm" />
+      </NuxtLink>
+      <span class="text-sm font-medium text-highlighted">{{ t('community.publicPage.title') }}</span>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
+        <UButton
+          v-else
+          icon="i-lucide-user-plus"
+          color="primary"
+          variant="solid"
+          size="xs"
+          @click="openAuth('email')"
+        >
+          {{ t('account.profile.signUp') }}
+        </UButton>
+      </div>
+    </header>
+
+    <div class="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
+      <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-3 py-1.5 sm:px-4">
+        <UInput
+          v-model="search.query.value"
+          icon="i-lucide-search"
+          size="xs"
+          class="flex-1"
+          :placeholder="t('community.search.placeholder')"
+        />
+        <UButton
+          v-if="search.query.value"
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          :aria-label="t('community.search.clear')"
+          @click="search.clear()"
+        />
+      </div>
+      <CommunityFeedFilters
+        v-if="!searchActive"
+        :model-value="feed.filter.value"
+        @update:model-value="onFilterChange"
+      />
+      <div class="min-h-0 flex-1">
+        <CommunityFeed
+          :items="searchActive ? search.results.value : feed.items.value"
+          :loading="searchActive ? search.loading.value : feed.loading.value"
+          :loading-more="!searchActive && feed.loadingMore.value"
+          :done="searchActive || feed.done.value"
+          :error="searchActive ? null : feed.error.value"
+          :empty-text="emptyText"
+          @load-more="!searchActive && feed.loadMore()"
+          @follow="onFollow"
+        />
+      </div>
+    </div>
+
+    <AccountAuthModal />
+  </main>
+</template>

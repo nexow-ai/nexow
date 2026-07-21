@@ -328,6 +328,15 @@ useHead(() => ({
         <UiNexowMarkIcon size="sm" />
       </NuxtLink>
       <div class="ml-auto flex shrink-0 items-center gap-2">
+        <UButton
+          to="/community"
+          icon="i-lucide-users"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+        >
+          {{ t('community.publicPage.title') }}
+        </UButton>
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
           v-else

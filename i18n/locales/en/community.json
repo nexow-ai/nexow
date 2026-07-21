@@ -211,6 +211,10 @@
         "follow": "followed you",
         "mention": "mentioned you"
       }
+    },
+    "publicPage": {
+      "title": "Community",
+      "description": "Discover what the Nexow community is building and sharing."
     }
   }
 }
