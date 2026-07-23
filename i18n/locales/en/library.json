@@ -92,6 +92,15 @@
     "deleteSelectedTitle": "Delete selected widgets",
     "deleteSelectedDesc": "Permanently delete {n} saved widget? This cannot be undone. | Permanently delete {n} saved widgets? This cannot be undone.",
     "editedNow": "edited just now",
-    "editedAgo": "edited {time} ago"
+    "editedAgo": "edited {time} ago",
+    "catalogue": {
+      "searchPlaceholder": "Search the marketplace…",
+      "sortLabel": "Sort by",
+      "sortInstalls": "Most installed",
+      "sortRecent": "Recent",
+      "allCategories": "All",
+      "empty": "No widgets match — try another category or search.",
+      "loadMore": "Show more widgets"
+    }
   }
 }

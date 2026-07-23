@@ -92,6 +92,15 @@
     "deleteSelectedTitle": "Eliminar widgets seleccionados",
     "deleteSelectedDesc": "¿Eliminar definitivamente {n} widget guardado? No se puede deshacer. | ¿Eliminar definitivamente {n} widgets guardados? No se puede deshacer.",
     "editedNow": "editado ahora mismo",
-    "editedAgo": "editado hace {time}"
+    "editedAgo": "editado hace {time}",
+    "catalogue": {
+      "searchPlaceholder": "Buscar en el mercado…",
+      "sortLabel": "Ordenar por",
+      "sortInstalls": "Más instalados",
+      "sortRecent": "Recientes",
+      "allCategories": "Todos",
+      "empty": "Ningún widget coincide — prueba otra categoría o búsqueda.",
+      "loadMore": "Ver más widgets"
+    }
   }
 }

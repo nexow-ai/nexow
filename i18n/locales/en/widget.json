@@ -188,6 +188,20 @@
       "hint": "Click one to reuse it as your starting point — or keep typing and generate a new one.",
       "fromLibrary": "From your library",
       "fromMarketplace": "By {name} on the marketplace"
+    },
+    "emptyHeroBrowse": "Browse existing widgets",
+    "categories": {
+      "trading": "Trading",
+      "markets": "Markets",
+      "news": "News",
+      "analytics": "Analytics",
+      "monitoring": "Monitoring",
+      "productivity": "Productivity",
+      "data": "Data",
+      "social": "Social",
+      "utilities": "Utilities",
+      "fun": "Fun",
+      "other": "Other"
     }
   }
 }

@@ -30,11 +30,26 @@ function normalize(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
 
+// Category chips: only categories actually present in the library (plus All).
+const category = ref<string | null>(null)
+const presentCategories = computed<string[]>(() => {
+  const seen = new Set<string>()
+  for (const e of library.value) {
+    const c = e.meta?.category
+    if (c) seen.add(c)
+  }
+  return [...seen].sort()
+})
+
 const entries = computed<LibraryEntry[]>(() => {
   const q = normalize(query.value.trim())
-  const filtered = q
-    ? library.value.filter((e) => normalize(e.title).includes(q))
+  let filtered = q
+    ? library.value.filter((e) => {
+        const hay = normalize([e.title, e.meta?.description ?? '', ...(e.meta?.tags ?? [])].join(' '))
+        return hay.includes(q)
+      })
     : [...library.value]
+  if (category.value) filtered = filtered.filter((e) => e.meta?.category === category.value)
   switch (sort.value) {
     case 'name':
       return filtered.sort((a, b) => a.title.localeCompare(b.title))
@@ -154,6 +169,32 @@ function createWidget() {
           @click="toggleSelecting"
         />
       </UTooltip>
+    </div>
+
+    <!-- Category chips (only when the library actually has categorised entries) -->
+    <div v-if="presentCategories.length" class="flex shrink-0 items-center gap-1 overflow-x-auto pb-2">
+      <button
+        type="button"
+        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+        :class="category === null
+          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
+          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
+        @click="category = null"
+      >
+        {{ $t('library.catalogue.allCategories') }}
+      </button>
+      <button
+        v-for="c in presentCategories"
+        :key="c"
+        type="button"
+        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
+        :class="category === c
+          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
+          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
+        @click="category = category === c ? null : c"
+      >
+        {{ $t(`widget.categories.${c}`, c) }}
+      </button>
     </div>
 
     <!-- Selection bar -->
