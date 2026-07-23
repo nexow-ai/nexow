@@ -13,6 +13,7 @@ import {
   renameLibraryEntry,
   deleteLibraryEntry,
   type LibraryEntry,
+  type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
@@ -71,13 +72,14 @@ export function useWidgetLibrary() {
   async function snapshotToLibrary(
     title: string,
     versions: WidgetVersion[],
-    activeVersionId: string | null
+    activeVersionId: string | null,
+    meta?: WidgetMeta
   ): Promise<LibraryEntry | null> {
     if (!import.meta.client || !versions.length) return null
     const code = activeCodeOf(versions, activeVersionId)
     const current = await getLibrary()
     let entry = current.find((e) => activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
-    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId })
+    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId, meta })
     library.value = await getLibrary()
     broadcastStoreChange('library')
     return entry
@@ -87,7 +89,7 @@ export function useWidgetLibrary() {
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
     if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId)
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta)
   }
 
   /**
@@ -99,7 +101,7 @@ export function useWidgetLibrary() {
   async function archiveWidget(widget: { id: string; title: string }) {
     const rec = await getWidgetRecord(widget.id)
     if (rec && rec.versions.length) {
-      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId)
+      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta)
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
     await deleteWidgetRecord(widget.id)

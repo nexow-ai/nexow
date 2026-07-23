@@ -109,6 +109,16 @@ export interface WidgetRecord {
   /** The creator chat thread (persisted so it survives reloads + rides cloud sync).
    *  Absent on records that predate chat persistence / were never chatted with. */
   chat?: WidgetChatMessage[]
+  /** AI-completed discovery metadata (search-before-create, marketplace cards).
+   *  Absent on records that predate it; backfilled at publication time. */
+  meta?: WidgetMeta
+}
+
+/** Discovery metadata: what a widget does, for humans and search. */
+export interface WidgetMeta {
+  description: string
+  category: string
+  tags: string[]
 }
 
 /**
@@ -124,6 +134,9 @@ export interface LibraryEntry {
   activeVersionId: string | null
   createdAt: number
   updatedAt: number
+  /** Discovery metadata carried over from the source widget (or an installed
+   *  marketplace artifact); powers the search-before-create flow. */
+  meta?: WidgetMeta
 }
 
 /** A single console line / runtime error captured from a widget's sandbox. */
@@ -442,6 +455,19 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
  *  record when the widget has no versions yet (clarifying Q&A before the first
  *  build), preserving any existing versions/active pointer. Runs in one transaction
  *  so it can't clobber a concurrent version write. */
+/** Attach/replace a widget's discovery metadata. */
+export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetMeta(widgetId, meta)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const record: WidgetRecord = existing
+    ? { ...existing, meta }
+    : { widgetId, versions: [], activeVersionId: null, meta }
+  await tx.store.put(record)
+  await tx.done
+}
+
 export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
   if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat)
   const database = await db()
@@ -602,6 +628,7 @@ export async function saveToLibrary(input: {
   title: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  meta?: WidgetMeta
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -613,7 +640,8 @@ export async function saveToLibrary(input: {
     versions: pruneVersions(input.versions, input.activeVersionId),
     activeVersionId: input.activeVersionId,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
+    ...(input.meta ? { meta: input.meta } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry

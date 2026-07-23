@@ -111,10 +111,14 @@ async function loadCode() {
 // library entry (library rows). Guarded so the prompt-panel emit and the
 // revision watcher (which both fire for an AI generation) don't double-capture.
 let capturingPreview = false
+const { ensureWidgetMeta } = useWidgetMeta()
 async function refreshLibraryAndPreview() {
   if (capturingPreview) return
   capturingPreview = true
   try {
+    // Fresh code → fresh discovery metadata, BEFORE the snapshot so the library
+    // entry carries it. Failures fall back quietly (heuristic meta).
+    await ensureWidgetMeta(props.widget.id, props.widget.title, { force: true })
     const entry = await saveWidgetToLibrary(props.widget.id, props.widget.title)
     const thumb = await thumbnails.captureThumbnailFor(props.widget.id)
     if (thumb && entry) await thumbnails.setThumbnail(entry.id, thumb)
