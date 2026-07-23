@@ -167,7 +167,12 @@ watch(() => props.widget.id, loadCodeAndRestoreView)
 // empty prompt-only widgets).
 onMounted(() => {
   if (!import.meta.client) return
-  if (thumbnails.thumbnailFor(props.widget.id)) return
+  if (thumbnails.thumbnailFor(props.widget.id)) {
+    // Already captured — but a library entry sharing this widget's code may
+    // still be preview-less (deployed before propagation existed): fill it.
+    void thumbnails.propagateThumbnail(props.widget.id)
+    return
+  }
   void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
 })
 
