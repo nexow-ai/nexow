@@ -1282,10 +1282,18 @@ export interface Database {
         }
         Returns: Json
       }
+      browse_widget_connectors: {
+        Args: Record<string, never>
+        Returns: {
+          connector: string
+          n: number
+        }[]
+      }
       browse_widget_posts: {
         Args: {
           p_query?: string | null
           p_category?: string | null
+          p_connector?: string | null
           p_sort?: string
           p_limit?: number
           p_offset?: number

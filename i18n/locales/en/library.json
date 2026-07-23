@@ -94,8 +94,12 @@
     "editedNow": "edited just now",
     "editedAgo": "edited {time} ago",
     "catalogue": {
-      "searchPlaceholder": "Search the marketplace…",
+      "searchPlaceholder": "Search widgets, tags, creators…",
       "sortLabel": "Sort by",
+      "connectorLabel": "Connector",
+      "allConnectors": "All connectors",
+      "expandPreview": "Expand preview",
+      "closePreview": "Close preview",
       "sortInstalls": "Most installed",
       "sortRecent": "Recent",
       "allCategories": "All",

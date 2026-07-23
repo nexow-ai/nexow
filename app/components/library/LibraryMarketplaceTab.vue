@@ -9,6 +9,7 @@ import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { parseWidgetArtifact, libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
 import { saveToLibrary } from '~/widgets/db'
+import { PROVIDERS } from '~/connections'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetArtifact } from '~/types/profileFeed'
 
@@ -38,6 +39,8 @@ const PAGE = 24
 
 const query = ref('')
 const category = ref<string | null>(null)
+// 'all' sentinel: Reka UI select items reject an empty-string value.
+const connector = ref<string>('all')
 const sort = ref<'installs' | 'recent'>('installs')
 const rows = ref<CatalogueRow[]>([])
 const loading = ref(false)
@@ -50,6 +53,7 @@ async function fetchPage(reset: boolean) {
     const { data } = await supabase.rpc('browse_widget_posts', {
       p_query: query.value.trim() || null,
       p_category: category.value,
+      p_connector: connector.value === 'all' ? null : connector.value,
       p_sort: sort.value,
       p_limit: PAGE,
       p_offset: reset ? 0 : rows.value.length
@@ -65,15 +69,64 @@ async function fetchPage(reset: boolean) {
   }
 }
 
+/** Connector filter options — distinct connector ids used by published widgets. */
+const connectorItems = ref<{ value: string; label: string }[]>([])
+async function loadConnectors() {
+  try {
+    const { data } = await supabase.rpc('browse_widget_connectors')
+    const found = ((data ?? []) as { connector: string; n: number }[]).map((c) => ({
+      value: c.connector,
+      label: `${(PROVIDERS as Record<string, { name?: string }>)[c.connector]?.name ?? c.connector} (${c.n})`
+    }))
+    connectorItems.value = [{ value: 'all', label: t('library.catalogue.allConnectors') }, ...found]
+  } catch {
+    connectorItems.value = []
+  }
+}
+
 let timer: ReturnType<typeof setTimeout> | null = null
 watch(query, () => {
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => fetchPage(true), 300)
 })
-watch([category, sort], () => fetchPage(true))
-onMounted(() => fetchPage(true))
+watch([category, sort, connector], () => fetchPage(true))
+onMounted(() => {
+  void fetchPage(true)
+  void loadConnectors()
+})
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
+})
+
+/** Parsed artifacts, cached per post so the live preview isn't re-parsed on
+ *  every render. */
+const artifactCache = new Map<string, WidgetArtifact | null>()
+function artifactOf(row: CatalogueRow): WidgetArtifact | null {
+  if (!artifactCache.has(row.post_id)) {
+    artifactCache.set(row.post_id, parseWidgetArtifact(row.artifact as Json))
+  }
+  return artifactCache.get(row.post_id) ?? null
+}
+
+// Click-to-expand: the card strip only shows the top of a widget, so clicking
+// it opens the full, INTERACTIVE live preview in an overlay.
+const expanded = ref<CatalogueRow | null>(null)
+function openPreview(row: CatalogueRow) {
+  if (artifactOf(row)) expanded.value = row
+}
+function onOverlayKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && expanded.value) {
+    e.stopPropagation()
+    expanded.value = null
+  }
+}
+watch(expanded, (open) => {
+  if (!import.meta.client) return
+  if (open) window.addEventListener('keydown', onOverlayKey, true)
+  else window.removeEventListener('keydown', onOverlayKey, true)
+})
+onBeforeUnmount(() => {
+  if (import.meta.client) window.removeEventListener('keydown', onOverlayKey, true)
 })
 
 const sortItems = computed(() => [
@@ -158,11 +211,20 @@ async function addToLibrary(row: CatalogueRow) {
         :placeholder="t('library.catalogue.searchPlaceholder')"
       />
       <USelect
+        v-if="connectorItems.length > 1"
+        v-model="connector"
+        :items="connectorItems"
+        value-key="value"
+        size="xs"
+        class="w-32 shrink-0"
+        :aria-label="t('library.catalogue.connectorLabel')"
+      />
+      <USelect
         v-model="sort"
         :items="sortItems"
         value-key="value"
         size="xs"
-        class="w-32 shrink-0"
+        class="w-28 shrink-0"
         :aria-label="t('library.catalogue.sortLabel')"
       />
     </div>
@@ -208,65 +270,90 @@ async function addToLibrary(row: CatalogueRow) {
         <div
           v-for="row in rows"
           :key="row.post_id"
-          class="rounded-lg border border-default p-2 transition-colors hover:border-accented"
+          class="overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default transition-colors hover:border-accented"
         >
-          <div class="flex items-start gap-2">
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-xs font-semibold text-highlighted">
-                {{ row.title || t('community.artifact.widget') }}
-              </p>
-              <p v-if="row.description" class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
-                {{ row.description }}
-              </p>
-            </div>
+          <!-- Live preview strip — same lazily-mounted sandbox as the feed
+               tiles, so legacy posts without stored metadata still show
+               something real. Click for the full interactive preview. -->
+          <button
+            v-if="artifactOf(row)"
+            type="button"
+            class="group/preview relative block h-28 w-full cursor-zoom-in border-b border-default"
+            :aria-label="t('library.catalogue.expandPreview')"
+            @click="openPreview(row)"
+          >
+            <CommunityWidgetPreview
+              :post-id="row.post_id"
+              :artifact="artifactOf(row)!"
+              compact
+              class="pointer-events-none h-full w-full"
+            />
             <span
-              v-if="row.category"
-              class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
+              class="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full border border-default bg-default/90 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/preview:opacity-100"
             >
-              {{ categoryLabel(row.category) }}
+              <UIcon name="i-lucide-maximize-2" class="size-3 text-muted" />
             </span>
-          </div>
+          </button>
 
-          <div v-if="rowTags(row).length" class="mt-1 flex flex-wrap gap-1">
-            <span
-              v-for="tag in rowTags(row)"
-              :key="tag"
-              class="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted"
-            >#{{ tag }}</span>
-          </div>
+          <div class="p-2">
+            <div class="flex items-start gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-xs font-semibold text-highlighted">
+                  {{ row.title || t('community.artifact.widget') }}
+                </p>
+                <p v-if="row.description" class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
+                  {{ row.description }}
+                </p>
+              </div>
+              <span
+                v-if="row.category"
+                class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
+              >
+                {{ categoryLabel(row.category) }}
+              </span>
+            </div>
 
-          <div class="mt-1.5 flex items-center gap-1.5">
-            <UAvatar :src="row.author_avatar_url ?? undefined" :alt="authorName(row)" size="3xs" />
-            <span class="min-w-0 flex-1 truncate text-[10px] text-dimmed">{{ authorName(row) }}</span>
-            <span v-if="row.install_count" class="shrink-0 text-[10px] tabular-nums text-dimmed">
-              {{ installsLabel(row.install_count) }}
-            </span>
-            <UTooltip :text="t('community.artifact.add')">
-              <UButton
-                icon="i-lucide-library"
-                color="neutral"
-                variant="soft"
-                size="3xs"
-                square
-                :loading="busy === `library:${row.post_id}`"
-                :disabled="!!busy"
-                :aria-label="t('community.artifact.add')"
-                @click="addToLibrary(row)"
-              />
-            </UTooltip>
-            <UTooltip :text="t('community.artifact.addToCanvas')">
-              <UButton
-                icon="i-lucide-plus"
-                color="primary"
-                variant="soft"
-                size="3xs"
-                square
-                :loading="busy === `canvas:${row.post_id}`"
-                :disabled="!!busy"
-                :aria-label="t('community.artifact.addToCanvas')"
-                @click="addToCanvas(row)"
-              />
-            </UTooltip>
+            <div v-if="rowTags(row).length" class="mt-1 flex flex-wrap gap-1">
+              <span
+                v-for="tag in rowTags(row)"
+                :key="tag"
+                class="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted"
+              >#{{ tag }}</span>
+            </div>
+
+            <div class="mt-1.5 flex items-center gap-1.5">
+              <UAvatar :src="row.author_avatar_url ?? undefined" :alt="authorName(row)" size="3xs" />
+              <span class="min-w-0 flex-1 truncate text-[10px] text-dimmed">{{ authorName(row) }}</span>
+              <span v-if="row.install_count" class="shrink-0 text-[10px] tabular-nums text-dimmed">
+                {{ installsLabel(row.install_count) }}
+              </span>
+              <UTooltip :text="t('community.artifact.add')">
+                <UButton
+                  icon="i-lucide-library"
+                  color="neutral"
+                  variant="soft"
+                  size="3xs"
+                  square
+                  :loading="busy === `library:${row.post_id}`"
+                  :disabled="!!busy"
+                  :aria-label="t('community.artifact.add')"
+                  @click="addToLibrary(row)"
+                />
+              </UTooltip>
+              <UTooltip :text="t('community.artifact.addToCanvas')">
+                <UButton
+                  icon="i-lucide-plus"
+                  color="primary"
+                  variant="soft"
+                  size="3xs"
+                  square
+                  :loading="busy === `canvas:${row.post_id}`"
+                  :disabled="!!busy"
+                  :aria-label="t('community.artifact.addToCanvas')"
+                  @click="addToCanvas(row)"
+                />
+              </UTooltip>
+            </div>
           </div>
         </div>
 
@@ -282,5 +369,75 @@ async function addToLibrary(row: CatalogueRow) {
         </div>
       </div>
     </div>
+
+    <!-- Expanded preview: the widget runs full-size and INTERACTIVE here.
+         Fixed corner radius — themed radius must never clip the header. -->
+    <Teleport to="body">
+      <div
+        v-if="expanded"
+        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
+        @click.self="expanded = null"
+      >
+        <div class="flex h-[min(80vh,34rem)] w-[min(46rem,100%)] flex-col overflow-hidden rounded-[0.75rem] border border-default bg-default shadow-2xl">
+          <div class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2">
+            <UIcon name="i-lucide-box" class="size-4 shrink-0 text-muted" />
+            <p class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
+              {{ expanded.title || t('community.artifact.widget') }}
+            </p>
+            <span
+              v-if="expanded.category"
+              class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
+            >
+              {{ categoryLabel(expanded.category) }}
+            </span>
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('library.catalogue.closePreview')"
+              @click="expanded = null"
+            />
+          </div>
+
+          <!-- Distinct post-id suffix: the card strip already runs this post's
+               preview under `community:<id>`, and two runtimes must not share
+               a widget id. -->
+          <CommunityWidgetPreview
+            :post-id="`${expanded.post_id}:zoom`"
+            :artifact="artifactOf(expanded)!"
+            class="min-h-0 flex-1"
+          />
+
+          <div class="flex shrink-0 items-center gap-2 border-t border-default px-3 py-2">
+            <UAvatar :src="expanded.author_avatar_url ?? undefined" :alt="authorName(expanded)" size="3xs" />
+            <p class="min-w-0 flex-1 truncate text-[11px] text-muted">
+              <span class="text-dimmed">{{ authorName(expanded) }}</span>
+              <template v-if="expanded.description"> — {{ expanded.description }}</template>
+            </p>
+            <UButton
+              icon="i-lucide-library"
+              color="neutral"
+              variant="soft"
+              size="xs"
+              :label="t('community.artifact.add')"
+              :loading="busy === `library:${expanded.post_id}`"
+              :disabled="!!busy"
+              @click="addToLibrary(expanded)"
+            />
+            <UButton
+              icon="i-lucide-plus"
+              color="primary"
+              size="xs"
+              :label="t('community.artifact.addToCanvas')"
+              :loading="busy === `canvas:${expanded.post_id}`"
+              :disabled="!!busy"
+              @click="addToCanvas(expanded)"
+            />
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
