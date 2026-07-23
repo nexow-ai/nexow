@@ -95,6 +95,28 @@ export function useCommunityNotifications() {
     await supabase.from('profile_notifications').update({ read: true }).eq('recipient_id', uid).eq('read', false)
   }
 
+  /** Optimistic single-row read flip (fired when a notification is clicked). */
+  async function markOneRead(notification: CommunityNotification): Promise<void> {
+    if (notification.read) return
+    notification.read = true
+    await supabase.from('profile_notifications').update({ read: true }).eq('id', notification.id)
+  }
+
+  /** Optimistic single-row delete (the hover ✕ on a row). */
+  async function removeOne(notification: CommunityNotification): Promise<void> {
+    items.value = items.value.filter((n) => n.id !== notification.id)
+    await supabase.from('profile_notifications').delete().eq('id', notification.id)
+  }
+
+  /** Empty the whole inbox (loaded window and beyond). */
+  async function clearAll(): Promise<void> {
+    const uid = auth.userId.value
+    if (!uid) return
+    items.value = []
+    hasMore.value = false
+    await supabase.from('profile_notifications').delete().eq('recipient_id', uid)
+  }
+
   async function prependOne(id: string): Promise<void> {
     const { data } = await supabase.from('profile_notifications').select('*').eq('id', id).maybeSingle()
     if (!data) return
@@ -125,5 +147,5 @@ export function useCommunityNotifications() {
       .subscribe()
   }
 
-  return { items, loading, loadingMore, hasMore, unreadCount, load, loadMore, markAllRead, startRealtime, stopRealtime }
+  return { items, loading, loadingMore, hasMore, unreadCount, load, loadMore, markAllRead, markOneRead, removeOne, clearAll, startRealtime, stopRealtime }
 }

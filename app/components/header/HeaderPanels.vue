@@ -23,7 +23,6 @@ const { accountOpen } = useAccount()
 const auth = useAuth()
 const accounts = useAccounts()
 const { communityOpen } = useCommunity()
-const { communityUnread } = useCommunityUnread()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
@@ -249,7 +248,7 @@ onBeforeUnmount(() => {
           :class="popoverOpen && !anyOpen ? 'bg-elevated' : ''"
         />
         <span
-          v-if="anyOpen || communityUnread > 0"
+          v-if="anyOpen"
           class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary"
         />
       </div>
@@ -275,12 +274,6 @@ onBeforeUnmount(() => {
               />
             </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
-            <span
-              v-if="p.id === 'community' && communityUnread > 0"
-              class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-inverted"
-            >
-              {{ communityUnread > 9 ? '9+' : communityUnread }}
-            </span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
             </span>
@@ -323,23 +316,29 @@ onBeforeUnmount(() => {
                 :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
                 @click="item.panel.toggle()"
               >
-                <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
+                <!-- Labeled mode: the auth dot anchors to the icon, not the
+                     container corner (which sits far from the icon here). -->
+                <span class="relative shrink-0">
+                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
+                  <span class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success" />
+                </span>
                 <span class="panel-button-label">{{ item.panel.label }}</span>
               </button>
-              <UButton
-                v-else
-                :icon="item.panel.icon"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                :aria-label="item.panel.label"
-                :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
-                @click="item.panel.toggle()"
-              />
-              <span
-                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
-              />
+              <template v-else>
+                <UButton
+                  :icon="item.panel.icon"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :aria-label="item.panel.label"
+                  :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
+                  @click="item.panel.toggle()"
+                />
+                <span
+                  class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+                />
+              </template>
             </div>
             <template #content>
               <div class="w-56 p-2">
@@ -375,20 +374,22 @@ onBeforeUnmount(() => {
                 :aria-label="item.panel.label"
                 @click="item.panel.toggle()"
               >
-                <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
+                <!-- Labeled mode: auth dot anchored to the icon (see above). -->
+                <span class="relative shrink-0">
+                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
+                  <span
+                    v-if="item.panel.id === 'account'"
+                    class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
+                    :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+                  />
+                </span>
                 <span class="panel-button-label">{{ item.panel.label }}</span>
               </button>
               <span
-                v-if="item.panel.id === 'account'"
+                v-if="item.panel.id === 'account' && !showPanelLabels"
                 class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
                 :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
               />
-              <span
-                v-else-if="item.panel.id === 'community' && communityUnread > 0 && !item.panel.isOpen()"
-                class="pointer-events-none absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-semibold leading-none text-inverted"
-              >
-                {{ communityUnread > 9 ? '9+' : communityUnread }}
-              </span>
             </div>
           </UTooltip>
         </template>
@@ -430,12 +431,6 @@ onBeforeUnmount(() => {
               />
             </div>
             <span class="flex-1 truncate">{{ p.label }}</span>
-            <span
-              v-if="p.id === 'community' && communityUnread > 0"
-              class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-inverted"
-            >
-              {{ communityUnread > 9 ? '9+' : communityUnread }}
-            </span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
             </span>
