@@ -28,7 +28,7 @@ const props = withDefaults(
   { disabled: false }
 )
 
-const emit = defineEmits<{ rename: [title: string] }>()
+const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
@@ -38,6 +38,9 @@ const buildState = useWidgetBuildState()
 const view = useWidgetView()
 
 const draft = ref('')
+// The host (PromptPanel) watches the draft to drive search-before-create —
+// matching existing widgets while the user is still describing the new one.
+watch(draft, (v) => emit('update:draft', v))
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)

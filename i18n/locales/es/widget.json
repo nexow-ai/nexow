@@ -182,6 +182,12 @@
       "noCode": "Aún no hay código. Genera un widget o cambia a Editar para escribir el módulo.",
       "updateCurrentVersion": "Actualizar versión actual",
       "saveAsNewVersion": "Guardar como nueva versión"
+    },
+    "matches": {
+      "title": "Widgets existentes coinciden con tu idea",
+      "hint": "Haz clic en uno para reutilizarlo como punto de partida, o sigue escribiendo y genera uno nuevo.",
+      "fromLibrary": "De tu biblioteca",
+      "fromMarketplace": "De {name} en el mercado"
     }
   }
 }

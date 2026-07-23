@@ -1282,6 +1282,26 @@ export interface Database {
         }
         Returns: Json
       }
+      search_widget_posts: {
+        Args: {
+          p_query: string
+          p_limit?: number
+        }
+        Returns: {
+          post_id: string
+          title: string | null
+          description: string | null
+          category: string | null
+          tags: Json
+          connectors: Json
+          install_count: number
+          created_at: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          artifact: Json
+        }[]
+      }
       profile_activity: {
         Args: {
           p_profile_id: string
