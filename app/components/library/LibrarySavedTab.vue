@@ -233,7 +233,7 @@ function createWidget() {
         <div
           v-for="entry in entries"
           :key="entry.id"
-          class="group relative cursor-grab select-none overflow-hidden rounded-lg border border-default active:cursor-grabbing"
+          class="group relative cursor-grab select-none overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default active:cursor-grabbing"
           :class="selecting && selected.has(entry.id) ? 'ring-2 ring-inset ring-primary' : ''"
           :draggable="!selecting"
           @dragstart="startDrag($event, 'library', entry.id, entry.title)"
@@ -244,7 +244,7 @@ function createWidget() {
                must never poke past the card's top corners or bleed over the
                hover actions. -->
           <div
-            class="relative flex h-20 items-center justify-center overflow-hidden rounded-t-lg bg-elevated"
+            class="relative flex h-20 items-center justify-center overflow-hidden rounded-t-[min(var(--radius-lg),0.75rem)] bg-elevated"
             :class="isFresh(entry.id) ? 'lib-thumb-fresh' : ''"
           >
             <img

@@ -150,7 +150,7 @@ function marketSubtitle(match: MarketMatch): string {
 </script>
 
 <template>
-  <div v-if="hasMatches || searching" class="shrink-0 rounded-lg border border-default bg-elevated/30 p-2">
+  <div v-if="hasMatches || searching" class="shrink-0 rounded-[min(var(--radius-lg),0.75rem)] border border-default bg-elevated/30 p-2">
     <div class="mb-1.5 flex items-center gap-1.5">
       <UIcon name="i-lucide-sparkle" class="size-3.5 shrink-0 text-primary" />
       <span class="min-w-0 flex-1 truncate text-[11px] font-semibold text-highlighted">
