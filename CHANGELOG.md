@@ -2,6 +2,46 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.6.0-dev.4](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.3...v0.6.0-dev.4) (2026-07-23)
+
+
+### Bug Fixes
+
+* **account:** stop realtime echo from double-counting post reactions ([8555ea6](https://github.com/nexow-ai/nexow/commit/8555ea612cc3843f741b6711cb3657803f2fe94f))
+* **auth:** resolve user id from JWT claims before starting realtime mirrors ([6e60f00](https://github.com/nexow-ai/nexow/commit/6e60f007a744e3f9ccff0e4cadbb5c1664d0ce34))
+* **community:** engage infinite scroll once the feed sentinel renders ([9cf40b2](https://github.com/nexow-ai/nexow/commit/9cf40b2e8ae6a48faef92e81ae77e3d18aa91891))
+* **community:** let anonymous visitors read the feed past the block filter ([36ef3fb](https://github.com/nexow-ai/nexow/commit/36ef3fb37de96dc73614d01fd2adc49a76c8e938))
+* **community:** route sideways mouse scrolling to the post media carousel ([c42830a](https://github.com/nexow-ai/nexow/commit/c42830a013c8aa6c50de5482acbecdb48e2c5891))
+* **community:** scroll the public feed page from the side margins ([4cc41e6](https://github.com/nexow-ai/nexow/commit/4cc41e65addb32bb6e2661d16c9dad913487e660))
+* **community:** step the media carousel one figure per sideways wheel gesture ([5773940](https://github.com/nexow-ai/nexow/commit/577394054e381cb446d2e6540fc85a4ff2e2c191))
+* **community:** target exact figure offsets when stepping the media carousel ([ed3c36f](https://github.com/nexow-ai/nexow/commit/ed3c36f865d709cf90659d56717ed14de639c621))
+
+
+### Features
+
+* **chrome:** sync panel label preferences ([69a76be](https://github.com/nexow-ai/nexow/commit/69a76be9fc0f8325a81c7dd23a34ad879a595714))
+* **community:** add an Explore mosaic view between All and Images ([84b7034](https://github.com/nexow-ai/nexow/commit/84b70340e24ae7c7f96df3013180af4cfb29ab60))
+* **community:** add content reports and database rate limits ([a70ee42](https://github.com/nexow-ai/nexow/commit/a70ee42abcc8ec980201f0dd0396ed56ab3de5eb))
+* **community:** add copy-link and report menu to profile post cards ([eb09ffb](https://github.com/nexow-ai/nexow/commit/eb09ffbbfe67873ce978bed1ac31fa80b5524ba7))
+* **community:** add post search to the profile posts tab ([b84536a](https://github.com/nexow-ai/nexow/commit/b84536a92a81391bec645fec08f81ee0bc5df921))
+* **community:** add public post permalinks and sanitize public artifacts ([bac445e](https://github.com/nexow-ai/nexow/commit/bac445e328303eafce80fc9c1a84c8f688dd9ee7))
+* **community:** add search groups and profile polish ([c76c537](https://github.com/nexow-ai/nexow/commit/c76c5374f877fbe55714d6ec11a0a165d685beee))
+* **community:** block filtering, mentions, hashtags and pagination ([2db7b23](https://github.com/nexow-ai/nexow/commit/2db7b23277ac8e9f3e5dc510103e86c80ef8f102))
+* **community:** grow profile avatar and let owners edit profile images ([b637167](https://github.com/nexow-ai/nexow/commit/b6371676309de77bd69a843d5f6d563b68d31adf))
+* **community:** let owners edit their comments for one hour ([59fe203](https://github.com/nexow-ai/nexow/commit/59fe20307b833a91ebdc9fc652a749546f95d4a2))
+* **community:** manage own posts from the public profile page ([2ec2fce](https://github.com/nexow-ai/nexow/commit/2ec2fcea7cbbd9d66fff0e86f5925c853a93b21b))
+* **community:** open an endless sub-feed from Explore tiles ([fbd9471](https://github.com/nexow-ai/nexow/commit/fbd9471bdee6656972bfdfcc6a1dc48052007a4d))
+* **community:** open follower and following lists from profile counts ([579b6a3](https://github.com/nexow-ai/nexow/commit/579b6a3290ef4b1b676ce5f0b658d491a2fd9f5b))
+* **community:** open the community feed to signed-out visitors at /community ([3a14cb6](https://github.com/nexow-ai/nexow/commit/3a14cb6710d284eb354dd13b6c6ba02db9a5b43a))
+* **community:** refresh social surfaces ([e8156c2](https://github.com/nexow-ai/nexow/commit/e8156c2d3a99c2d0fc1f38712bf8a9b1b56a2f00))
+* **community:** render live widget previews in Explore tiles ([c1ac07f](https://github.com/nexow-ai/nexow/commit/c1ac07ff200aee171394d214e7ba2e67f5f584b5))
+* **community:** stamp widget posts with their connectors at publish time ([8c07427](https://github.com/nexow-ai/nexow/commit/8c07427f2cdc794ec8da4b26e27c536234e3a733))
+* **community:** surface the data connectors a widget post uses ([2dea1c7](https://github.com/nexow-ai/nexow/commit/2dea1c7854837e30a85ae6aaee7d0a6e3a7add4d))
+* **community:** unify post rendering into one shared card ([5d87f84](https://github.com/nexow-ai/nexow/commit/5d87f8404cf3acd0f46a266a1aea4c516a36fd2a))
+* **community:** unify the social surface in the panel ([95e6421](https://github.com/nexow-ai/nexow/commit/95e642146d8fbe9ee1e89f2e6dd01500157e01e6))
+* **supabase:** add post search and group dm schema ([d976305](https://github.com/nexow-ai/nexow/commit/d976305d14a680d20d08b19b96b2dc5dee04c52e))
+* **widgets:** flag missing connections in the widget header cluster ([fd08fec](https://github.com/nexow-ai/nexow/commit/fd08feccffbec2486efb903c2e04c1cf5b2d79b4))
+
 # [0.6.0-dev.3](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.2...v0.6.0-dev.3) (2026-07-20)
 
 
