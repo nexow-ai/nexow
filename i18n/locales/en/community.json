@@ -11,6 +11,10 @@
       "openingCommunity": "Opening Community...",
       "openFullCommunity": "Open full community"
     },
+    "profilePeek": {
+      "back": "Back",
+      "viewFull": "View profile"
+    },
     "tabs": {
       "discover": "Discover",
       "following": "Following",
@@ -20,6 +24,8 @@
       "messages": "Messages"
     },
     "feed": {
+      "scopeEveryone": "Everyone",
+      "scopeLabel": "Feed scope",
       "emptyDiscover": "No posts yet. Be the first to share something.",
       "emptyFollowing": "Posts from people you follow will show up here.",
       "emptyMarketplace": "No shared widgets yet. Attach a widget to a post to share one.",
@@ -223,8 +229,13 @@
         "like": "liked your post",
         "comment": "commented on your post",
         "follow": "followed you",
-        "mention": "mentioned you"
-      }
+        "mention": "mentioned you",
+        "reply": "replied to your comment"
+      },
+      "clearAll": "Clear all",
+      "clearAllConfirm": "Sure?",
+      "delete": "Delete notification",
+      "close": "Close notifications"
     },
     "publicPage": {
       "dashboard": "Dashboard",

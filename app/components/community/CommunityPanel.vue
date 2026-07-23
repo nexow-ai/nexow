@@ -13,20 +13,25 @@ import type { FeedMode, FeedView } from '~/composables/community/useCommunityFee
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'following' | 'people' | 'messages' | 'inbox'
+type CommunityTab = 'discover' | 'people'
+/** Feed scope inside the Discover tab: everyone vs followed authors only. */
+type FeedScope = 'discover' | 'following'
 
-const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity } = useCommunity()
+const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
+// The Widgets filter chip links out to the Widgets panel's Marketplace tab
+// (the widget ribbon) instead of filtering the feed in place.
+const { openLibraryTab } = useWidgetLibrary()
+// DMs and notifications live in the floating dock popups now — old
+// ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
+// routed there.
+const { openMessages } = useMessagesPopup()
+const { openNotifications } = useNotificationsPopup()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
 const search = useCommunitySearch()
-const notifications = useCommunityNotifications()
-const contacts = useCommunityContacts()
-const conversations = useDirectConversations()
-const dmGroups = useDmGroups()
-const presence = useDmPresence()
 const { t } = useI18n({ useScope: 'global' })
 
 // Likes/reactions/comments run through the shared interactions store the post
@@ -64,8 +69,13 @@ async function onFollowPerson(person: CommunityPerson) {
 }
 
 const tab = ref<CommunityTab>('discover')
+// Everyone vs following-only, a toggle inside the feed (used to be a separate
+// tab). Sticky while the panel lives; signed-out users only get 'discover'.
+const scope = ref<FeedScope>('discover')
 watch(tab, (next) => {
   communityActiveTab.value = next
+  // Picking a tab exits an open profile peek — the tab body takes over.
+  closeProfilePeek()
 }, { immediate: true })
 
 // Immersive mode: the open panel covers the app area (viewport-fixed, above the
@@ -93,52 +103,108 @@ onBeforeUnmount(() => {
   if (openingTimer) clearTimeout(openingTimer)
 })
 
-// Deep-link: /?panel=community&tab=<tab> mirrors the open panel + active tab so
-// a refresh (or a shared link) lands on the same view. The URL is read once at
-// setup — before the writer below runs — so a shared link wins over the
-// persisted closed state; afterwards state is the source of truth.
+// Explore is a client-side view (mosaic over the unfiltered feed), not a
+// server filter — selecting it resets the RPC filter to 'all'. Declared before
+// the deep-link reader below so a shared/returned URL can restore them.
+const view = ref<FeedView>('explore')
+// Post the Explore sub-feed is anchored on (null = mosaic).
+const exploreFocus = ref<string | null>(null)
+
+// Deep-link: /?panel=community&tab=<tab>[&view=<filter>][&post=<id>] mirrors
+// the open panel, active tab, content view and Explore anchor so a refresh, a
+// shared link, or coming BACK from a full profile/post page lands on the same
+// view — without this, leaving the feed for a profile page loses your place.
+// The URL is read once at setup — before the writer below runs — so a shared
+// link wins over the persisted closed state; afterwards state is the source of
+// truth.
 const route = useRoute()
 const router = useRouter()
-const URL_TABS: readonly CommunityTab[] = ['discover', 'following', 'people', 'messages', 'inbox']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'people']
+const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'widget']
+
+// 'following' is no longer a tab — old links (and the URL writer below) encode
+// the following scope of the Discover feed under the same `tab` param.
+function applyRequestedTab(requested: string) {
+  closeProfilePeek()
+  if ((URL_TABS as readonly string[]).includes(requested)) {
+    tab.value = requested as CommunityTab
+  } else if (requested === 'following') {
+    tab.value = 'discover'
+    scope.value = 'following'
+  } else if (requested === 'marketplace') {
+    tab.value = 'discover'
+  } else if (requested === 'messages') {
+    openMessages()
+  } else if (requested === 'inbox') {
+    openNotifications()
+  }
+}
 
 if (import.meta.client && route.path === '/' && route.query.panel === 'community') {
   communityOpen.value = true
-  const requested = String(route.query.tab ?? '')
-  if ((URL_TABS as readonly string[]).includes(requested)) tab.value = requested as CommunityTab
-  else if (requested === 'marketplace') tab.value = 'discover'
+  applyRequestedTab(String(route.query.tab ?? ''))
+  const requestedView = String(route.query.view ?? '')
+  if ((URL_VIEWS as readonly string[]).includes(requestedView)) view.value = requestedView as FeedView
+  const requestedPost = String(route.query.post ?? '')
+  if (requestedPost && view.value === 'explore') exploreFocus.value = requestedPost
 }
 
 watch(targetTabRequest, (request) => {
-  if (!request) return
-  if ((URL_TABS as readonly string[]).includes(request.tab)) tab.value = request.tab as CommunityTab
+  if (request) applyRequestedTab(request.tab)
 })
 
+// What the `tab` query param encodes: the active tab, except the Discover feed
+// in following scope keeps its old 'following' deep-link value.
+const urlTab = computed(() =>
+  tab.value === 'discover' && scope.value === 'following' ? 'following' : tab.value
+)
+
 watch(
-  () => [communityOpen.value, tab.value, route.path] as const,
-  ([open, current, path]) => {
+  () => [communityOpen.value, urlTab.value, route.path, view.value, exploreFocus.value] as const,
+  ([open, current, path, currentView, focusedPost]) => {
     if (!import.meta.client) return
     if (path !== '/') {
       if (open) closeCommunity()
       return
     }
+    const feedTab = tab.value === 'discover'
+    // 'explore' is the default view → only non-default views hit the URL; the
+    // Explore anchor only makes sense while the mosaic view is active.
+    const nextView = feedTab && currentView !== 'explore' ? currentView : undefined
+    const nextPost = feedTab && currentView === 'explore' && focusedPost ? focusedPost : undefined
     const query = { ...route.query }
     if (open) {
-      if (query.panel === 'community' && query.tab === current) return
+      if (
+        query.panel === 'community' && query.tab === current
+        && (query.view ?? undefined) === nextView && (query.post ?? undefined) === nextPost
+      ) return
       query.panel = 'community'
       query.tab = current
+      if (nextView) query.view = nextView
+      else delete query.view
+      if (nextPost) query.post = nextPost
+      else delete query.post
     } else if (query.panel === 'community') {
       delete query.panel
       delete query.tab
+      delete query.view
+      delete query.post
     } else {
       return
     }
-    void router.replace({ query })
+    // The URL is a cosmetic mirror of panel state — a failed/aborted replace
+    // (redundant navigation, torn-down test environment) must never surface
+    // as an unhandled rejection.
+    router.replace({ query }).catch(() => {})
   },
   { immediate: true }
 )
 
 watch(composeRequested, () => {
   tab.value = 'discover'
+  // The composer only shows on the everyone feed.
+  scope.value = 'discover'
+  closeProfilePeek()
 })
 
 // Hashtag intent (a #tag clicked in any post/comment): route the feed to the
@@ -148,7 +214,7 @@ const { activeTag, clearTag } = useCommunityHashtag()
 watch(activeTag, (next) => {
   const target = next ?? null
   if (feed.tag.value === target) return
-  const feedTab = tab.value === 'discover' || tab.value === 'following'
+  const feedTab = tab.value === 'discover'
   if (target && !feedTab) {
     feed.tag.value = target
     tab.value = 'discover'
@@ -163,13 +229,10 @@ function onClearTag() {
 }
 
 const tabItems = computed(() => [
-  ...(auth.isAuthenticated.value
-    ? [{ value: 'following' as const, label: t('community.tabs.following'), icon: 'i-lucide-orbit' }]
-    : []),
   { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' }
 ])
 
-const isFeedTab = computed(() => tab.value === 'discover' || tab.value === 'following')
+const isFeedTab = computed(() => tab.value === 'discover')
 
 // Feed search is global across posts and people; it replaces the current feed tab
 // while the query is active.
@@ -185,12 +248,6 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
-// Explore is a client-side view (mosaic over the unfiltered feed), not a
-// server filter — selecting it resets the RPC filter to 'all'.
-const view = ref<FeedView>('explore')
-// Post the Explore sub-feed is anchored on (null = mosaic).
-const exploreFocus = ref<string | null>(null)
-
 function onFilterChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
@@ -203,86 +260,32 @@ function onFilterChange(next: FeedView) {
 
 const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
 
-// Load / refresh the shared feed as the panel opens, the tab changes, or auth
-// flips (so signing in on Following pulls the timeline in). Client-only so SSR
-// never fires the RPC or opens a Realtime channel.
+// Switching scope reloads the feed — drop an open Explore sub-feed so the
+// mosaic reflects the new window instead of anchoring on a stale post.
+watch(scope, () => {
+  exploreFocus.value = null
+})
+
+// Load / refresh the shared feed as the panel opens, the tab/scope changes, or
+// auth flips (so signing in on the following scope pulls the timeline in).
+// Client-only so SSR never fires the RPC or opens a Realtime channel. Signing
+// out drops the scope back to everyone (the toggle is auth-only).
 watch(
-  () => [communityOpen.value, tab.value, auth.isAuthenticated.value] as const,
-  ([open, current]) => {
+  () => [communityOpen.value, tab.value, scope.value, auth.isAuthenticated.value] as const,
+  ([open, currentTab, currentScope, authed]) => {
     if (!import.meta.client) return
-    const feedTab = current === 'discover' || current === 'following'
-    if (!open || !feedTab) {
+    if (!authed && currentScope === 'following') {
+      scope.value = 'discover'
+      return
+    }
+    if (!open || currentTab !== 'discover') {
       feed.stopRealtime()
       return
     }
-    void feed.loadInitial(current as FeedMode)
+    // Keep the active content view's server filter across reloads (scope
+    // switches, URL-restored views) — loadInitial defaults it back to 'all'.
+    void feed.loadInitial(currentScope as FeedMode, view.value === 'explore' ? 'all' : view.value)
     feed.startRealtime()
-  },
-  { immediate: true }
-)
-
-// Badge-backing singletons (notifications inbox + DM unread) follow auth, not
-// panel-open: the header toggle shows an unread count while the panel is closed,
-// so their realtime feeds must outlive it. The panel is always mounted in
-// PanelStack, making this the app-wide wiring point.
-watch(
-  () => auth.isAuthenticated.value,
-  (authed) => {
-    if (!import.meta.client) return
-    if (authed) {
-      void notifications.load()
-      notifications.startRealtime()
-      void contacts.loadUnread()
-      contacts.startRealtime()
-      void dmGroups.load()
-      dmGroups.startRealtime()
-    } else {
-      notifications.stopRealtime()
-      contacts.stopRealtime()
-      dmGroups.stopRealtime()
-    }
-  },
-  { immediate: true }
-)
-
-// Desktop notifications (opt-in, hidden-tab only): a genuinely new inbox item
-// or a rise in DM unread fires an OS toast. Bulk (re)loads are skipped so a
-// boot with existing unread doesn't replay stale items.
-const osNotify = useOsNotifications()
-
-watch(notifications.items, (list, prev) => {
-  const head = list[0]
-  if (!head || head.read) return
-  if (!prev || (prev.length === 0 && list.length > 1)) return
-  if (prev.some((n) => n.id === head.id)) return
-  const actor = head.actor?.display_name || head.actor?.username || t('community.post.unnamed')
-  osNotify.notifyOs(t('community.title'), `${actor} ${t(`community.notifications.actions.${head.type}`)}`)
-})
-
-watch(
-  () => contacts.totalUnread.value + dmGroups.unreadGroupCount.value,
-  (next, prev) => {
-    if (typeof prev !== 'number' || next <= prev) return
-    osNotify.notifyOs(t('community.title'), t('community.messages.osNew'))
-  }
-)
-
-// Heavier DM state (full relation lists, conversation inbox, presence) loads
-// when the panel opens signed-in; presence in particular means "reads as online
-// to contacts", so it stays scoped to the panel being open.
-watch(
-  () => [communityOpen.value, auth.isAuthenticated.value] as const,
-  ([open, authed]) => {
-    if (!import.meta.client) return
-    if (open && authed) {
-      void contacts.loadAll()
-      void conversations.load()
-      conversations.startRealtime()
-      presence.start()
-    } else {
-      conversations.stopRealtime()
-      presence.stop()
-    }
   },
   { immediate: true }
 )
@@ -344,21 +347,6 @@ watch(
               :aria-label="$t('community.navigation.openFullCommunity')"
             />
           </UTooltip>
-          <div v-if="auth.isAuthenticated.value" class="relative">
-            <UButton
-              icon="i-lucide-bell"
-              :color="tab === 'inbox' ? 'primary' : 'neutral'"
-              :variant="tab === 'inbox' ? 'soft' : 'ghost'"
-              size="xs"
-              square
-              :aria-label="$t('community.notifications.title')"
-              @click="tab = 'inbox'"
-            />
-            <span
-              v-if="notifications.unreadCount.value > 0"
-              class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary"
-            />
-          </div>
           <UButton
             icon="i-lucide-x"
             color="neutral"
@@ -380,8 +368,36 @@ watch(
       <UiPanelTabs v-model="tab" :items="tabItems" :fill="false" />
 
       <div class="min-h-0 flex-1 overflow-hidden">
+        <!-- Profile peek: someone else's profile slid over the active tab, with
+             the feed kept mounted behind. Back returns exactly where you were;
+             the full page stays one click away. -->
+        <div v-if="profilePeekHandle" class="flex h-full min-h-0 flex-col">
+          <div class="flex shrink-0 items-center justify-between gap-2 border-b border-default bg-default/90 px-2 py-1.5 backdrop-blur">
+            <UButton
+              icon="i-lucide-arrow-left"
+              :label="t('community.profilePeek.back')"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              @click="closeProfilePeek()"
+            />
+            <span class="min-w-0 flex-1 truncate text-center text-xs font-medium text-muted">@{{ profilePeekHandle }}</span>
+            <UButton
+              :to="`/${encodeURIComponent(profilePeekHandle)}`"
+              icon="i-lucide-maximize-2"
+              :label="t('community.profilePeek.viewFull')"
+              color="neutral"
+              variant="subtle"
+              size="xs"
+            />
+          </div>
+          <div class="min-h-0 flex-1 overflow-y-auto">
+            <AccountPublicProfile :key="profilePeekHandle" :username="profilePeekHandle" panel />
+          </div>
+        </div>
+
         <div
-          v-if="tab === 'discover' || tab === 'following'"
+          v-else-if="tab === 'discover'"
           class="flex h-full flex-col"
         >
           <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2.5 py-1.5">
@@ -394,7 +410,7 @@ watch(
             />
           </div>
           <CommunityComposer
-            v-if="auth.isAuthenticated.value && tab === 'discover' && !searchActive"
+            v-if="auth.isAuthenticated.value && scope === 'discover' && !searchActive"
             @posted="feed.refreshNewest()"
           />
           <div
@@ -415,10 +431,37 @@ watch(
               @click="onClearTag"
             />
           </div>
+          <!-- Feed scope: everyone vs followed authors (signed-in only), on top
+               of whatever content view is selected below. -->
+          <div
+            v-if="auth.isAuthenticated.value && !searchActive"
+            class="flex shrink-0 justify-center px-3 pt-2"
+            role="group"
+            :aria-label="t('community.feed.scopeLabel')"
+          >
+            <div class="flex items-center gap-0.5 rounded-full bg-elevated/50 p-0.5 ring-1 ring-inset ring-default">
+              <button
+                v-for="s in (['discover', 'following'] as const)"
+                :key="s"
+                type="button"
+                class="flex h-6 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                :class="scope === s
+                  ? 'bg-default text-highlighted shadow-xs'
+                  : 'text-muted hover:text-highlighted'"
+                :aria-pressed="scope === s"
+                @click="scope = s"
+              >
+                <UIcon :name="s === 'discover' ? 'i-lucide-globe' : 'i-lucide-orbit'" class="size-3.5 shrink-0" />
+                <span>{{ s === 'discover' ? t('community.feed.scopeEveryone') : t('community.tabs.following') }}</span>
+              </button>
+            </div>
+          </div>
           <CommunityFeedFilters
             v-if="!searchActive"
             :model-value="view"
+            widgets-link-out
             @update:model-value="onFilterChange"
+            @open-widgets="openLibraryTab('marketplace')"
           />
           <div class="min-h-0 flex-1">
             <CommunityExploreGrid
@@ -456,10 +499,6 @@ watch(
         </div>
 
         <CommunityPeople v-else-if="tab === 'people'" />
-
-        <AccountMessagesTab v-else-if="tab === 'messages'" />
-
-        <CommunityNotifications v-else-if="tab === 'inbox'" />
       </div>
       </div>
     </div>

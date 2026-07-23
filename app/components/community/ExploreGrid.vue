@@ -47,17 +47,46 @@ onMounted(() => {
 
 onBeforeUnmount(() => observer?.disconnect())
 
-function openPost(item: CommunityFeedItem) {
-  focused.value = item.id
-  // Wait for the sub-feed to render, then jump to the clicked post.
+// Plain <a> + manual guard instead of NuxtLink: RouterLink's own click handler
+// runs before fallthrough listeners, so `@click.prevent` can't stop its SPA
+// navigation to the permalink. Modified clicks (cmd/ctrl/shift/alt) fall
+// through to the browser; middle-click opens the href natively via auxclick.
+function onTileClick(event: MouseEvent, item: CommunityFeedItem) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  openPost(item)
+}
+
+function scrollToPost(postId: string) {
+  // Wait for the sub-feed to render, then jump to the anchored post.
   void nextTick(() => {
     setTimeout(() => {
-      document.querySelector(`a[href="${publicPostPath(item.id)}"]`)
+      document.querySelector(`a[href="${publicPostPath(postId)}"]`)
         ?.closest('article')
         ?.scrollIntoView({ block: 'start' })
     }, 60)
   })
 }
+
+function openPost(item: CommunityFeedItem) {
+  focused.value = item.id
+  scrollToPost(item.id)
+}
+
+// Restored anchor (deep link / coming back from a full page): the sub-feed
+// mounts with `focused` already set, before the feed has loaded — scroll once
+// the anchored post is actually in the window.
+let restoredAnchor: string | null = null
+watch(
+  () => [focused.value, props.items] as const,
+  ([id, items]) => {
+    if (!id || restoredAnchor === id) return
+    if (!items.some((item) => item.id === id)) return
+    restoredAnchor = id
+    scrollToPost(id)
+  },
+  { immediate: true }
+)
 
 function backToGrid() {
   focused.value = null
@@ -87,7 +116,7 @@ function excerpt(body: string | null): string {
     <div class="sticky top-0 z-20 shrink-0 border-b border-default bg-default/90 px-2 py-1.5 backdrop-blur">
       <UButton
         icon="i-lucide-arrow-left"
-        :label="t('community.filters.explore')"
+        :label="t('community.filters.discover')"
         color="neutral"
         variant="ghost"
         size="xs"
@@ -121,13 +150,13 @@ function excerpt(body: string | null): string {
 
     <template v-else>
       <div class="grid grid-cols-3 gap-0.5 p-0.5 [grid-auto-flow:dense]">
-        <NuxtLink
+        <a
           v-for="(item, index) in items"
           :key="item.id"
-          :to="publicPostPath(item.id)"
+          :href="publicPostPath(item.id)"
           class="group relative block aspect-square overflow-hidden rounded-sm bg-elevated/40"
           :class="isFeature(index) ? 'col-span-2 row-span-2' : ''"
-          @click.exact.prevent="openPost(item)"
+          @click="onTileClick($event, item)"
         >
           <!-- Photo / video cover -->
           <template v-if="cover(item)">
@@ -213,7 +242,7 @@ function excerpt(body: string | null): string {
               <span class="tabular-nums">{{ item.comment_count }}</span>
             </span>
           </div>
-        </NuxtLink>
+        </a>
       </div>
 
       <div ref="sentinel" class="h-px" />

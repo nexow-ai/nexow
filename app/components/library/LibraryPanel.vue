@@ -2,7 +2,9 @@
 // The widgets side panel shell: header, the On canvas / Library / Groups / Links
 // tab bar, and the active tab body. Each tab owns its own data + actions; this
 // file only loads the persisted stores when the panel opens and switches between them.
-const { libraryOpen, loadLibrary } = useWidgetLibrary()
+import type { LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
+
+const { libraryOpen, loadLibrary, libraryTabRequest } = useWidgetLibrary()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
@@ -10,7 +12,12 @@ const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n({ useScope: 'global' })
 
-const tab = ref<'on-canvas' | 'library' | 'marketplace' | 'groups' | 'links'>('on-canvas')
+const tab = ref<LibraryPanelTab>('on-canvas')
+
+// Outside surfaces can request a specific tab while opening the panel.
+watch(libraryTabRequest, (req) => {
+  if (req) tab.value = req.tab
+}, { immediate: true })
 const tabItems = computed(() => [
   { value: 'on-canvas', label: t('library.tabOnCanvas'), icon: 'i-lucide-crosshair' },
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },

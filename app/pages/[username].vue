@@ -66,8 +66,18 @@ async function onFollow() {
   if (error) notify({ level: 'error', title: t('community.actions.followFailed') })
 }
 
+// Opens the floating Messages popup on this profile's chat, in place — no
+// detour through the dashboard.
+const { openMessagesWith } = useMessagesPopup()
 function onMessage() {
-  void navigateTo('/?panel=community&tab=messages')
+  const p = profile.value
+  if (!p) return
+  openMessagesWith({
+    id: p.id,
+    username: p.username,
+    display_name: p.display_name,
+    avatar_url: p.avatar_url
+  })
 }
 
 async function onReport(reason: ReportReason) {

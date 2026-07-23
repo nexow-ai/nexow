@@ -56,6 +56,16 @@ function openFromInbox(peer: Conversation['peer']) {
   openChat(resolvePerson(peer))
 }
 
+// "Message" buttons elsewhere (e.g. a profile hero) request a chat with a
+// specific person. Relations are awaited first so the chat opens with the real
+// follow flags instead of the read-only fallback.
+const { chatRequest } = useMessagesPopup()
+watch(chatRequest, async (req) => {
+  if (!req) return
+  await contacts.loadAll()
+  openFromInbox(req.peer)
+}, { immediate: true })
+
 function closeChat() {
   activeChat.value = null
   void contacts.loadUnread()

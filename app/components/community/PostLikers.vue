@@ -58,6 +58,17 @@ watch(open, (next) => {
 function name(liker: Liker): string {
   return liker.display_name || liker.username || t('community.post.unnamed')
 }
+
+// Plain <a> + guard (not NuxtLink): plain clicks route through
+// openCommunityProfile (in-panel peek on the dashboard, page elsewhere);
+// modified clicks keep native link behavior (new tab, etc.).
+const { openCommunityProfile } = useCommunity()
+function onLikerClick(event: MouseEvent, liker: Liker) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  open.value = false
+  openCommunityProfile(liker.username)
+}
 </script>
 
 <template>
@@ -79,16 +90,19 @@ function name(liker: Liker): string {
           <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
         </div>
         <template v-else>
-          <NuxtLink
+          <component
+            :is="liker.username ? 'a' : 'div'"
             v-for="liker in likers"
             :key="liker.id"
-            :to="liker.username ? `/${liker.username}` : ''"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-elevated"
+            :href="liker.username ? `/${liker.username}` : undefined"
+            class="flex items-center gap-2 rounded-md px-2 py-1.5"
+            :class="liker.username ? 'hover:bg-elevated' : ''"
+            @click="liker.username && onLikerClick($event, liker)"
           >
             <UAvatar :src="liker.avatar_url ?? undefined" :alt="name(liker)" size="2xs" />
             <span class="min-w-0 flex-1 truncate text-xs text-default">{{ name(liker) }}</span>
             <span v-if="liker.username" class="shrink-0 text-[10px] text-dimmed">@{{ liker.username }}</span>
-          </NuxtLink>
+          </component>
           <p v-if="count > likers.length" class="px-2 py-1 text-[10px] text-dimmed">
             {{ t('community.likers.more', { n: count - likers.length }) }}
           </p>

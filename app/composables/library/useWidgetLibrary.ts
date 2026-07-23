@@ -21,12 +21,26 @@ import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTa
 // use the composable (mirrors useLinks).
 let _libraryCrossTabBound = false
 
+/** Tabs of the widgets side panel (LibraryPanel). */
+export type LibraryPanelTab = 'on-canvas' | 'library' | 'marketplace' | 'groups' | 'links'
+
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */
   const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
   // Whether the side panel is expanded. Shared state so the header button and
   // the in-flow panel (which shrinks the whole app) stay in sync.
   const libraryOpen = usePersistedBooleanState('nexow-library-open')
+  // Outside surfaces (e.g. the Community filter bar) can open the panel on a
+  // specific tab; LibraryPanel watches this (nonce so repeat requests re-fire).
+  const libraryTabRequest = useState<{ tab: LibraryPanelTab, nonce: number } | null>(
+    'nexow-library-tab-request',
+    () => null
+  )
+
+  function openLibraryTab(tab: LibraryPanelTab) {
+    libraryOpen.value = true
+    libraryTabRequest.value = { tab, nonce: Date.now() }
+  }
 
   async function loadLibrary() {
     if (import.meta.client) library.value = await getLibrary()
@@ -110,6 +124,8 @@ export function useWidgetLibrary() {
   return {
     library,
     libraryOpen,
+    libraryTabRequest: readonly(libraryTabRequest),
+    openLibraryTab,
     loadLibrary,
     saveWidgetToLibrary,
     archiveWidget,

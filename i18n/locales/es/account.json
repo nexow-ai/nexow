@@ -8,6 +8,8 @@
     "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
     "messages": {
+      "title": "Mensajes",
+      "close": "Cerrar mensajes",
       "unnamed": "Sin nombre",
       "tabs": {
         "conversations": "Chats",

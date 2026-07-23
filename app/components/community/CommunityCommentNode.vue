@@ -65,6 +65,15 @@ function profilePath(comment: CommunityComment): string {
   return comment.author?.username ? `/${comment.author.username}` : ''
 }
 
+// Plain <a> + guard (not NuxtLink): plain clicks route through
+// openCommunityProfile (in-panel peek on the dashboard, page elsewhere);
+// modified clicks keep native link behavior (new tab, etc.).
+const { openCommunityProfile } = useCommunity()
+function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  openCommunityProfile(comment.author?.username)
+}
 </script>
 
 <template>
@@ -73,7 +82,12 @@ function profilePath(comment: CommunityComment): string {
       class="comment-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-default p-2.5"
       :class="depth ? 'bg-default/70' : 'bg-elevated/35'"
     >
-      <NuxtLink v-if="profilePath(comment)" :to="profilePath(comment)" class="group/profile contents">
+      <a
+        v-if="profilePath(comment)"
+        :href="profilePath(comment)"
+        class="group/profile contents"
+        @click="onAuthorClick($event, comment)"
+      >
         <span class="shrink-0">
           <UAvatar
             :src="comment.author?.avatar_url ?? undefined"
@@ -89,7 +103,7 @@ function profilePath(comment: CommunityComment): string {
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
           <span v-if="edited" class="shrink-0 text-[10px] italic text-dimmed">· {{ t('community.comments.edited') }}</span>
         </p>
-      </NuxtLink>
+      </a>
       <template v-else>
         <span class="shrink-0">
           <UAvatar

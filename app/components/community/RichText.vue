@@ -6,22 +6,33 @@ import { tokenizeSocialText, type SocialToken } from '~/utils/community/textToke
 
 const props = defineProps<{ body: string }>()
 const { openTag } = useCommunityHashtag()
+const { openCommunityProfile } = useCommunity()
 
 const tokens = computed(() => tokenizeSocialText(props.body))
 
 function mentionPath(token: SocialToken): string {
   return `/${token.text.slice(1)}`
 }
+
+// Plain <a> + guard (not NuxtLink): plain clicks route through
+// openCommunityProfile (in-panel peek on the dashboard, page elsewhere);
+// modified clicks keep native link behavior (new tab, etc.).
+function onMentionClick(event: MouseEvent, token: SocialToken) {
+  event.stopPropagation()
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  openCommunityProfile(token.text)
+}
 </script>
 
 <template>
   <template v-for="token in tokens" :key="token.key">
-    <NuxtLink
+    <a
       v-if="token.type === 'mention'"
-      :to="mentionPath(token)"
+      :href="mentionPath(token)"
       class="font-medium text-primary hover:underline"
-      @click.stop
-    >{{ token.text }}</NuxtLink>
+      @click="onMentionClick($event, token)"
+    >{{ token.text }}</a>
     <button
       v-else-if="token.type === 'hashtag'"
       type="button"
