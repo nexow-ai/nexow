@@ -73,7 +73,7 @@ describe('CommunityExploreGrid', () => {
     // Sub-feed renders full post cards instead of mosaic tiles.
     expect(wrapper.findAll('article')).toHaveLength(2)
 
-    const back = wrapper.findAll('button').find((b) => b.text().includes('Explore'))
+    const back = wrapper.findAll('button').find((b) => b.text().includes('Discover'))
     expect(back).toBeTruthy()
     await back!.trigger('click')
     expect(wrapper.findAll('article')).toHaveLength(0)
