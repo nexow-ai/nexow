@@ -11,6 +11,10 @@
       "openingCommunity": "Abriendo Comunidad...",
       "openFullCommunity": "Abrir comunidad completa"
     },
+    "profilePeek": {
+      "back": "Atrás",
+      "viewFull": "Ver perfil"
+    },
     "tabs": {
       "discover": "Descubrir",
       "following": "Siguiendo",
@@ -20,6 +24,8 @@
       "messages": "Mensajes"
     },
     "feed": {
+      "scopeEveryone": "Todos",
+      "scopeLabel": "Alcance del feed",
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
       "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
       "emptyMarketplace": "Aún no hay widgets compartidos. Adjunta un widget a una publicación para compartir uno.",
@@ -223,8 +229,13 @@
         "like": "le dio me gusta a tu publicación",
         "comment": "comentó tu publicación",
         "follow": "te siguió",
-        "mention": "te mencionó"
-      }
+        "mention": "te mencionó",
+        "reply": "respondió a tu comentario"
+      },
+      "clearAll": "Borrar todo",
+      "clearAllConfirm": "¿Seguro?",
+      "delete": "Eliminar notificación",
+      "close": "Cerrar notificaciones"
     },
     "publicPage": {
       "dashboard": "Dashboard",

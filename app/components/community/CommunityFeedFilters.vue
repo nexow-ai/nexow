@@ -3,9 +3,15 @@ import type { FeedView } from '~/composables/community/useCommunityFeed'
 
 const props = defineProps<{
   modelValue: FeedView
+  /** In-app panel context: the Widgets chip stops filtering the feed and instead
+   *  links out to the Widgets panel's Marketplace tab (emits `open-widgets`). */
+  widgetsLinkOut?: boolean
 }>()
 
-const emit = defineEmits<{ 'update:modelValue': [value: FeedView] }>()
+const emit = defineEmits<{
+  'update:modelValue': [value: FeedView]
+  'open-widgets': []
+}>()
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -17,8 +23,20 @@ const items = computed(() => [
   { value: 'widget' as const, label: t('community.filters.widgets'), icon: 'i-lucide-box' }
 ])
 
+function isLinkOut(value: FeedView): boolean {
+  return value === 'widget' && props.widgetsLinkOut === true
+}
+
+function onItemClick(value: FeedView) {
+  if (isLinkOut(value)) {
+    emit('open-widgets')
+    return
+  }
+  emit('update:modelValue', value)
+}
+
 function itemClass(value: FeedView): string {
-  return value === props.modelValue
+  return value === props.modelValue && !isLinkOut(value)
     ? 'bg-elevated text-highlighted shadow-xs ring-1 ring-inset ring-accented'
     : 'text-muted hover:bg-elevated/70 hover:text-highlighted'
 }
@@ -33,11 +51,16 @@ function itemClass(value: FeedView): string {
         type="button"
         class="flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         :class="itemClass(item.value)"
-        :aria-pressed="item.value === modelValue"
-        @click="emit('update:modelValue', item.value)"
+        :aria-pressed="isLinkOut(item.value) ? undefined : item.value === modelValue"
+        @click="onItemClick(item.value)"
       >
         <UIcon :name="item.icon" class="size-3.5 shrink-0" />
         <span>{{ item.label }}</span>
+        <UIcon
+          v-if="isLinkOut(item.value)"
+          name="i-lucide-arrow-up-right"
+          class="size-3 shrink-0 text-dimmed"
+        />
       </button>
     </div>
   </div>
