@@ -8,8 +8,9 @@
 // The reactive map mirrors the persisted store so a preview captured while the
 // panel is open shows up immediately; `loadThumbnails()` hydrates it on open.
 
-import { getAllThumbnails, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail } from '~/widgets/db'
+import { getAllThumbnails, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail, getWidgetRecord, type WidgetVersion } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -66,9 +67,15 @@ function downscale(dataUrl: string, maxEdge = THUMB_MAX_EDGE): Promise<string> {
 // How long a just-updated preview stays "fresh" (pulses in the panel rows).
 const FRESH_MS = 2600
 
+/** A version list's active code (mirrors the library's dedup key). */
+function activeCodeOf(versions: WidgetVersion[], activeVersionId: string | null): string | undefined {
+  return (versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1])?.code
+}
+
 export function useWidgetThumbnails() {
   // Reactive mirror of the persisted previews, keyed by id (widget or entry).
   const thumbnails = useState<Record<string, string>>('nexow-widget-thumbnails', () => ({}))
+  const widgetLibrary = useWidgetLibrary()
   // Ids whose preview was (re)captured very recently, so the library / on-canvas
   // rows can pulse — making a new version's thumbnail update perceptible. Keyed by
   // the same id space as `thumbnails` (widget id or library-entry id).
@@ -135,6 +142,30 @@ export function useWidgetThumbnails() {
   }
 
   /**
+   * Hand a live widget's preview down to library entries that share its ACTIVE
+   * CODE and have no preview of their own — the same content key the library
+   * dedups on. This is what fills the card of an entry whose deployed copy is
+   * happily rendering on a screen: the copy has its own id, so its capture
+   * never reached the entry before. Existing entry previews are never
+   * overwritten (a variant's render shouldn't repaint a curated card).
+   */
+  async function propagateThumbnail(widgetId: string): Promise<void> {
+    if (!import.meta.client) return
+    const thumb = thumbnails.value[widgetId] ?? (await getThumbnail(widgetId))?.dataUrl
+    if (!thumb) return
+    const rec = await getWidgetRecord(widgetId)
+    const code = rec ? activeCodeOf(rec.versions, rec.activeVersionId) : undefined
+    if (!code) return
+    if (!widgetLibrary.library.value.length) await widgetLibrary.loadLibrary()
+    for (const entry of widgetLibrary.library.value) {
+      if (thumbnails.value[entry.id]) continue
+      if (activeCodeOf(entry.versions, entry.activeVersionId) === code) {
+        await setThumbnail(entry.id, thumb)
+      }
+    }
+  }
+
+  /**
    * Capture a fresh preview for a live widget once its runtime has rendered.
    * Waits for the widget's capturable runtime to register (the iframe rebuilds on
    * a code change), lets it settle so data/charts paint, then rasterizes and
@@ -174,6 +205,8 @@ export function useWidgetThumbnails() {
           // The raster is already thumbnail-sized; downscale is a cheap safety cap.
           const thumb = await downscale(shot.dataUrl)
           await setThumbnail(widgetId, thumb)
+          // Same-code library entries without a preview inherit this one.
+          void propagateThumbnail(widgetId)
           return thumb
         }
       } catch {
@@ -192,6 +225,7 @@ export function useWidgetThumbnails() {
     setThumbnail,
     copyThumbnailTo,
     removeThumbnail,
-    captureThumbnailFor
+    captureThumbnailFor,
+    propagateThumbnail
   }
 }

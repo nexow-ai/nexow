@@ -28,7 +28,7 @@ const props = withDefaults(
   { disabled: false }
 )
 
-const emit = defineEmits<{ rename: [title: string] }>()
+const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
@@ -38,6 +38,9 @@ const buildState = useWidgetBuildState()
 const view = useWidgetView()
 
 const draft = ref('')
+// The host (PromptPanel) watches the draft to drive search-before-create —
+// matching existing widgets while the user is still describing the new one.
+watch(draft, (v) => emit('update:draft', v))
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
@@ -608,7 +611,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           multiline
           @vanish="(text: string) => onSend(text)"
         />
-        <div ref="toolbarEl" class="composer-toolbar absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-2.5 pb-2 pt-6">
+        <div ref="toolbarEl" class="composer-toolbar absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 pt-6">
           <div class="composer-toggles flex flex-wrap items-center gap-1">
             <!-- How hard to think: one dial, Fast by default -->
             <button
@@ -770,13 +773,16 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   flex-direction: column;
 }
 
+/* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3,
+   up to 3rem on the 'xl' preset) — insets must scale with them or the text,
+   toggles and send button sink into the curves. Current values are the floor. */
 .composer-input :deep(textarea) {
   height: 100%;
   min-height: 100%;
   border: none;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
   background: transparent;
-  padding: 0.75rem 0.75rem 3.25rem;
+  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2)) 3.25rem;
 }
 
 .composer-input :deep(textarea:focus) {
@@ -784,14 +790,16 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 }
 
 .composer-input :deep(.absolute.inset-0) {
-  padding: 0.75rem 0.75rem 3.25rem;
+  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2)) 3.25rem;
 }
 
 .composer-toolbar {
   z-index: 20;
   pointer-events: none;
-  border-bottom-left-radius: 0.75rem;
-  border-bottom-right-radius: 0.75rem;
+  padding-inline: max(0.625rem, calc(var(--ui-radius) * 1.05));
+  padding-bottom: max(0.5rem, calc(var(--ui-radius) * 0.75));
+  border-bottom-left-radius: var(--radius-xl);
+  border-bottom-right-radius: var(--radius-xl);
   background: linear-gradient(
     to top,
     color-mix(in oklch, var(--ui-bg) 92%, transparent) 55%,

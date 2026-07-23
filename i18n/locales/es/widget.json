@@ -15,6 +15,7 @@
     "ungroup": "Desagrupar",
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
+    "hideFromCanvas": "Ocultar del lienzo",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
@@ -181,6 +182,26 @@
       "noCode": "Aún no hay código. Genera un widget o cambia a Editar para escribir el módulo.",
       "updateCurrentVersion": "Actualizar versión actual",
       "saveAsNewVersion": "Guardar como nueva versión"
+    },
+    "matches": {
+      "title": "Widgets existentes coinciden con tu idea",
+      "hint": "Haz clic en uno para reutilizarlo como punto de partida, o sigue escribiendo y genera uno nuevo.",
+      "fromLibrary": "De tu biblioteca",
+      "fromMarketplace": "De {name} en el mercado"
+    },
+    "emptyHeroBrowse": "Explorar widgets existentes",
+    "categories": {
+      "trading": "Trading",
+      "markets": "Mercados",
+      "news": "Noticias",
+      "analytics": "Analítica",
+      "monitoring": "Monitoreo",
+      "productivity": "Productividad",
+      "data": "Datos",
+      "social": "Social",
+      "utilities": "Utilidades",
+      "fun": "Diversión",
+      "other": "Otros"
     }
   }
 }

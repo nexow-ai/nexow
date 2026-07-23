@@ -239,6 +239,27 @@ export interface Database {
         }
         Relationships: []
       }
+      workspace_layouts: {
+        Row: {
+          user_id: string
+          layout: Json
+          rev: number
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          layout: Json
+          rev?: number
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          layout?: Json
+          rev?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profile_notifications: {
         Row: {
           id: string
@@ -1260,6 +1281,57 @@ export interface Database {
           p_post_id: string
         }
         Returns: Json
+      }
+      browse_widget_connectors: {
+        Args: Record<string, never>
+        Returns: {
+          connector: string
+          n: number
+        }[]
+      }
+      browse_widget_posts: {
+        Args: {
+          p_query?: string | null
+          p_category?: string | null
+          p_connector?: string | null
+          p_sort?: string
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: {
+          post_id: string
+          title: string | null
+          description: string | null
+          category: string | null
+          tags: Json
+          connectors: Json
+          install_count: number
+          created_at: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          artifact: Json
+        }[]
+      }
+      search_widget_posts: {
+        Args: {
+          p_query: string
+          p_limit?: number
+        }
+        Returns: {
+          post_id: string
+          title: string | null
+          description: string | null
+          category: string | null
+          tags: Json
+          connectors: Json
+          install_count: number
+          created_at: string
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          artifact: Json
+        }[]
       }
       profile_activity: {
         Args: {

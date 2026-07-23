@@ -111,10 +111,14 @@ async function loadCode() {
 // library entry (library rows). Guarded so the prompt-panel emit and the
 // revision watcher (which both fire for an AI generation) don't double-capture.
 let capturingPreview = false
+const { ensureWidgetMeta } = useWidgetMeta()
 async function refreshLibraryAndPreview() {
   if (capturingPreview) return
   capturingPreview = true
   try {
+    // Fresh code → fresh discovery metadata, BEFORE the snapshot so the library
+    // entry carries it. Failures fall back quietly (heuristic meta).
+    await ensureWidgetMeta(props.widget.id, props.widget.title, { force: true })
     const entry = await saveWidgetToLibrary(props.widget.id, props.widget.title)
     const thumb = await thumbnails.captureThumbnailFor(props.widget.id)
     if (thumb && entry) await thumbnails.setThumbnail(entry.id, thumb)
@@ -158,6 +162,23 @@ async function loadCodeAndRestoreView() {
 }
 onMounted(loadCodeAndRestoreView)
 watch(() => props.widget.id, loadCodeAndRestoreView)
+
+// Preview backfill: captures only ever ran after a codegen, so widgets that
+// render without one — marketplace installs never edited, archives predating
+// thumbnails — showed placeholder icons in the panel forever. If this widget
+// has no stored preview once mounted, capture one after its first paint
+// (captureThumbnailFor waits for a capturable runtime and gives up quietly on
+// empty prompt-only widgets).
+onMounted(() => {
+  if (!import.meta.client) return
+  if (thumbnails.thumbnailFor(props.widget.id)) {
+    // Already captured — but a library entry sharing this widget's code may
+    // still be preview-less (deployed before propagation existed): fill it.
+    void thumbnails.propagateThumbnail(props.widget.id)
+    return
+  }
+  void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+})
 
 // A generation completing is independent of the prompt panel's lifecycle: if the
 // user toggles to this UI view (or another panel instance) while a modify prompt

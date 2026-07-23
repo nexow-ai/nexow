@@ -20,10 +20,9 @@
 // clearing the DEVICE must never delete the CLOUD.
 
 import { isCloudMode } from '~/sync/mode'
-import { isSettingsDocKey, TREE_DOC_ID } from '~/sync/docTypes'
-import { enqueueDoc, enqueueDocs } from '~/sync/outbox'
-import { cacheEntries, cacheGet, cacheHas } from '~/sync/cache'
-import { diffWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
+import { isSettingsDocKey } from '~/sync/docTypes'
+import { enqueueDoc } from '~/sync/outbox'
+import { cacheGet, cacheHas } from '~/sync/cache'
 
 export const WORKSPACES_KEY = 'nexow:workspaces:v1'
 
@@ -58,29 +57,16 @@ export async function withMirrorSuppressedAsync<T>(fn: () => Promise<T>): Promis
   }
 }
 
-function replicateWorkspacesValue(raw: string): void {
-  let blob: WorkspacesBlob
-  try {
-    blob = JSON.parse(raw) as WorkspacesBlob
-  } catch {
-    return
-  }
-  if (!blob || !Array.isArray(blob.workspaces)) return
-  enqueueDocs(
-    diffWorkspacesBlob(
-      blob,
-      cacheGet<WorkspaceTreeDoc>('workspaces', TREE_DOC_ID),
-      new Map(cacheEntries('screen'))
-    )
-  )
-}
-
 /** Replicate one local write. Exposed for the installer below and for call sites
- *  that write through non-Storage paths. */
+ *  that write through non-Storage paths.
+ *
+ *  The workspaces blob is deliberately NOT handled here anymore: layout
+ *  persistence goes straight to the dedicated `workspace_layouts` row (see
+ *  sync/layoutSync.ts), and the localStorage write is only its warm-boot
+ *  cache. Only durable settings keys still ride the user_docs channel. */
 export function replicateLocalWrite(key: string, value: string): void {
   if (!isCloudMode() || mirrorSuppressed()) return
-  if (key === WORKSPACES_KEY) replicateWorkspacesValue(value)
-  else if (isSettingsDocKey(key)) {
+  if (isSettingsDocKey(key)) {
     // Value-equality guard — the echo breaker. A remote settings apply reloads the
     // store, whose persist watcher re-writes the SAME string ~200ms later (outside
     // any suppression window); enqueueing it would bump the cloud row, ping the

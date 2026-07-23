@@ -25,7 +25,7 @@ import { setStorageMode } from '~/sync/mode'
 import { setSyncSession } from '~/sync/session'
 import { pendingWrites, hasPendingWrite, __resetOutbox } from '~/sync/outbox'
 import { cacheGet, cacheHas, cacheSet, __resetDocCache } from '~/sync/cache'
-import type { WorkspacesBlob, WorkspaceTreeDoc } from '~/sync/shred'
+import type { WorkspacesBlob } from '~/sync/shred'
 import { TREE_DOC_ID } from '~/sync/docTypes'
 
 /** setItem through the patched prototype with a browser-accurate `this`. */
@@ -87,37 +87,14 @@ describe('localMirror replication (cloud mode)', () => {
     expect(cacheGet('settings', 'nexow-locale')).toEqual({ v: 'es' })
   })
 
-  it('setItem on the workspaces blob enqueues shredded tree + screen diffs', () => {
-    const blob = makeBlob()
-    set(window.localStorage, WORKSPACES_KEY, JSON.stringify(blob))
-
-    expect(pendingWrites()).toBe(3) // tree + s1 + s2
-    expect(hasPendingWrite('workspaces', TREE_DOC_ID)).toBe(true)
-    expect(hasPendingWrite('screen', 's1')).toBe(true)
-    expect(hasPendingWrite('screen', 's2')).toBe(true)
-    // each enqueue applied to the cache: the shredded tree doc + one doc per screen
-    expect(cacheGet<WorkspaceTreeDoc>('workspaces', TREE_DOC_ID)?.workspaces[0]?.dashboardIds).toEqual(['s1', 's2'])
-    expect(cacheGet<Dashboard>('screen', 's1')?.widgets[0]?.title).toBe('One')
-    expect(cacheGet<Dashboard>('screen', 's2')?.widgets[0]?.title).toBe('Two')
-  })
-
-  it('diffs against the cache: unchanged blob → nothing; one edited screen → one doc', () => {
-    const blob = makeBlob()
-    set(window.localStorage, WORKSPACES_KEY, JSON.stringify(blob)) // seeds the cache via enqueue
-    __resetOutbox() // drop the queued writes; the cache keeps the docs
-
-    // identical re-persist (the debounced persist fires on unrelated reactivity)
+  it('setItem on the workspaces blob replicates NOTHING (layout rides workspace_layouts, not user_docs)', () => {
     set(window.localStorage, WORKSPACES_KEY, JSON.stringify(makeBlob()))
-    expect(pendingWrites()).toBe(0)
 
-    // move a widget on s2 only
-    const edited = makeBlob()
-    edited.workspaces[0]!.dashboards[1]!.widgets[0]!.fx = 0.42
-    set(window.localStorage, WORKSPACES_KEY, JSON.stringify(edited))
-    expect(pendingWrites()).toBe(1) // ONLY the edited screen — not the tree, not s1
-    expect(hasPendingWrite('screen', 's2')).toBe(true)
-    expect(cacheGet<Dashboard>('screen', 's2')?.widgets[0]?.fx).toBe(0.42)
-    expect(cacheGet<Dashboard>('screen', 's1')?.widgets[0]?.fx).toBe(0.1) // untouched
+    // The write itself lands (warm-boot cache) but nothing is queued for the
+    // doc outbox — layout pushes go through sync/layoutSync's own channel.
+    expect(localStorage.getItem(WORKSPACES_KEY)).not.toBeNull()
+    expect(pendingWrites()).toBe(0)
+    expect(cacheGet('workspaces', TREE_DOC_ID)).toBeUndefined()
   })
 
   it('withMirrorSuppressed writes replicate nothing (remote apply / device wipe)', () => {

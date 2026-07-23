@@ -406,7 +406,8 @@ describe('cloud-default end to end', () => {
     expect(userDocs.size).toBe(0)
 
     // 2. Work happens: a widget through the real store seam, a layout write through
-    //    the mirror seam, a durable settings key.
+    //    the mirror seam (a doc-outbox no-op — layout rides workspace_layouts via
+    //    sync/layoutSync, not user_docs), a durable settings key.
     const version = await addVersion('w-first', { prompt: 'make a ticker', code: '// first widget' })
     const layout = treeJson('s1', 'w-first')
     localStorage.setItem(WORKSPACES_KEY, layout)
@@ -418,22 +419,17 @@ describe('cloud-default end to end', () => {
     await flushOutbox()
     expect(pendingWrites()).toBe(0)
 
-    // 3. The cloud now holds exactly the four docs, in their collections.
+    // 3. The cloud now holds exactly the widget and settings docs — no layout
+    //    docs; the workspaces blob stays out of user_docs entirely.
     expect(cloudCollections()).toEqual([
-      'screen/s1',
       'settings/nexow-locale',
-      'widget/w-first',
-      'workspaces/tree'
+      'widget/w-first'
     ])
     const widgetRow = cloudDoc('widget', 'w-first')!
     expect(widgetRow.deleted).toBe(false)
     expect((widgetRow.data as WidgetRecord).activeVersionId).toBe(version.id)
     expect((widgetRow.data as WidgetRecord).versions[0]!.code).toBe('// first widget')
     expect(widgetRow.origin).toBeTruthy() // stamped for echo suppression
-    expect(cloudDoc('workspaces', 'tree')!.data).toMatchObject({
-      workspaces: [{ id: 'ws1', dashboardIds: ['s1'] }]
-    })
-    expect(cloudDoc('screen', 's1')!.data).toMatchObject({ id: 's1', widgets: [{ id: 'w-first' }] })
     expect(cloudDoc('settings', 'nexow-locale')!.data).toEqual({ v: 'es' })
 
     // 4. A SECOND fresh device signs in and hydrates the same account.
@@ -449,10 +445,10 @@ describe('cloud-default end to end', () => {
     const rec = await getWidgetRecord('w-first')
     expect(rec?.versions[0]?.prompt).toBe('make a ticker')
     expect(rec?.activeVersionId).toBe(version.id)
-    // …and the layout + settings mirrors were rewritten for the synchronous boot path.
-    const blob = parseTree(localStorage.getItem(WORKSPACES_KEY)!)
-    expect(blob.workspaces[0]!.dashboards.map((d) => d.id)).toEqual(['s1'])
-    expect(blob.workspaces[0]!.dashboards[0]!.widgets.map((w) => w.id)).toEqual(['w-first'])
+    // …and the settings mirror was rewritten for the synchronous boot path. The
+    // LAYOUT mirror is not: layout hydration is startLayoutSync's job (from the
+    // workspace_layouts row), outside this doc-replication seam.
+    expect(localStorage.getItem(WORKSPACES_KEY)).toBeNull()
     expect(localStorage.getItem('nexow-locale')).toBe('es')
   })
 

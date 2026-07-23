@@ -43,6 +43,7 @@ import { flushOutbox, clearOutbox, hasPendingWrite, originId, outboxStatus } fro
 import { syncClient, liveUid } from '~/sync/session'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
+import { stopLayoutSync } from '~/sync/layoutSync'
 import { emitStoreChangeLocally, type CrossTabStore } from '~/utils/persistence/crossTab'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 
@@ -95,6 +96,12 @@ let _settingsApplier: ((keys: string[]) => void) | null = null
  *  guard) so remote layout changes land without a reload. */
 export function registerWorkspacesAdopter(fn: (blob: WorkspacesBlob) => void): void {
   _workspacesAdopter = fn
+}
+
+/** Hand a cloud blob to the registered adopter — the layoutSync module's entry
+ *  point into the same in-place adoption path remote doc rows use. */
+export function adoptWorkspacesBlob(blob: WorkspacesBlob): void {
+  _workspacesAdopter?.(blob)
 }
 
 /** A store registers a reload hook for remotely-changed docs of its collection. */
@@ -472,6 +479,7 @@ function bindExitFlush(): void {
  *  writes and the cache. Callers flush BEFORE this when the writes must survive. */
 export function teardownCloudReplication(): void {
   stopDocFeed()
+  stopLayoutSync()
   clearOutbox()
   cacheClear()
   _hydrated.value = false

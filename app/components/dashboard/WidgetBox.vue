@@ -40,6 +40,7 @@ const emit = defineEmits<{
   focus: []
   toggleLock: []
   toggleHeader: []
+  toggleHidden: []
 }>()
 
 // Read-only when either the dashboard or this individual widget is locked.
@@ -357,6 +358,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       onSelect: () => emit('toggleHeader')
     }
   ]
+
+  // Hide from canvas — free widgets only (group members are laid out by their
+  // group; hiding one would leave a hole in its mosaic). Unhide lives on the
+  // library's On-canvas row, since a hidden widget can't be right-clicked.
+  if (!props.widget.groupId) {
+    main.push({
+      label: t('widget.hideFromCanvas'),
+      icon: 'i-lucide-eye-off',
+      onSelect: () => emit('toggleHidden')
+    })
+  }
 
   // A locked widget is read-only: no prompt editing, linking, grouping or removal.
   // Zoom still rides along (empty group filtered out when the dashboard is locked).

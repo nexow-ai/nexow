@@ -4,6 +4,7 @@
 // useCommunityCompose and asks the parent to refresh the aggregated feed. Can also
 // attach a saved library widget as a shareable artifact (marketplace seam).
 import { notify } from '~/utils/notify'
+import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import type { LibraryEntry } from '~/widgets/db'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
@@ -11,9 +12,15 @@ const emit = defineEmits<{ (e: 'posted'): void }>()
 const { t } = useI18n({ useScope: 'global' })
 const {
   body, files, artifact, posting, canPost,
-  addFiles, removeFile, attachWidget, clearArtifact, submit
+  addFiles, removeFile, attachWidget, updateArtifactMeta, metaPending, clearArtifact, submit
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
+
+// Discovery-metadata review fields on the attached widget.
+const categoryItems: { value: string; label: string }[] = WIDGET_CATEGORIES.map((c) => ({ value: c, label: c }))
+function tagListFrom(raw: string): string[] {
+  return [...new Set(raw.split(/[,;]/).map((s) => s.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 8)
+}
 
 const mentions = useMentionSuggestions(body)
 
@@ -178,20 +185,59 @@ function expandComposer() {
 
     <div
       v-if="artifact"
-      class="mt-2 flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-2 py-1.5"
+      class="mt-2 rounded-lg border border-primary/40 bg-primary/5 px-2 py-1.5"
     >
-      <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
-      <span class="min-w-0 flex-1 truncate text-xs text-highlighted">{{ artifact.title }}</span>
-      <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">{{ $t('community.artifact.widget') }}</span>
-      <UButton
-        icon="i-lucide-x"
-        color="neutral"
-        variant="ghost"
-        size="3xs"
-        square
-        :aria-label="$t('community.compose.removeWidget')"
-        @click="clearArtifact"
-      />
+      <div class="flex items-center gap-2">
+        <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+        <span class="min-w-0 flex-1 truncate text-xs text-highlighted">{{ artifact.title }}</span>
+        <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">{{ $t('community.artifact.widget') }}</span>
+        <UButton
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          :aria-label="$t('community.compose.removeWidget')"
+          @click="clearArtifact"
+        />
+      </div>
+      <!-- Discovery metadata review: AI-prefilled, author-editable before the
+           post ships. What's saved here is what search-before-create and the
+           marketplace cards will show. -->
+      <div class="mt-1.5 flex flex-col gap-1.5">
+        <div v-if="metaPending" class="flex items-center gap-1.5 text-[11px] text-muted">
+          <UIcon name="i-lucide-loader-circle" class="size-3 animate-spin" />
+          {{ $t('community.compose.metaGenerating') }}
+        </div>
+        <template v-else>
+          <UTextarea
+            :model-value="artifact.description ?? ''"
+            :rows="2"
+            autoresize
+            size="xs"
+            :placeholder="$t('community.compose.metaDescription')"
+            @update:model-value="updateArtifactMeta({ description: $event })"
+          />
+          <div class="flex items-center gap-1.5">
+            <USelect
+              :model-value="artifact.category || 'other'"
+              :items="categoryItems"
+              value-key="value"
+              size="xs"
+              class="w-32 shrink-0"
+              :aria-label="$t('community.compose.metaCategory')"
+              @update:model-value="updateArtifactMeta({ category: $event })"
+            />
+            <UInput
+              :model-value="(artifact.tags ?? []).join(', ')"
+              size="xs"
+              class="min-w-0 flex-1"
+              :placeholder="$t('community.compose.metaTags')"
+              @update:model-value="updateArtifactMeta({ tags: tagListFrom($event) })"
+            />
+          </div>
+        </template>
+      </div>
     </div>
 
     <div class="mt-1.5 flex items-center justify-between gap-2">

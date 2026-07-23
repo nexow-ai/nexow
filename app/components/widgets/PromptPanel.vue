@@ -67,6 +67,19 @@ watch(
 // hide Links/Logs until there's something to link to or log.
 const hasCode = computed(() => !!activeVersion.value)
 
+// The chat's draft, mirrored up so search-before-create can match existing
+// widgets while the user is still typing their first prompt.
+const promptDraft = ref('')
+
+/** An existing widget was adopted as this one's first version: refresh the
+ *  loaded code, rename the box, and flip to the rendered view. */
+async function onAdopted(title: string) {
+  emit('rename', title)
+  await refresh()
+  emit('generated', { savedVersion: true })
+  view.set(props.widgetId, 'ui')
+}
+
 type PromptTabItem = {
   value: string
   label: string
@@ -183,6 +196,16 @@ async function onUpdateCurrent() {
                  dead-end. -->
             <WidgetsAiGateBanner v-if="needsAiGate" />
 
+            <!-- Search before you create: while the first prompt is being typed
+                 (no code yet), matching widgets from the library/marketplace
+                 offer one-click reuse; the AI below stays the fallback. -->
+            <WidgetsExistingMatches
+              v-if="!hasCode"
+              :widget-id="widgetId"
+              :query="promptDraft"
+              @adopted="onAdopted"
+            />
+
             <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
                  activity, builds the widget via write_widget (each build = a new version).
                  Disabled (thread stays visible) until the user has a key / session. -->
@@ -192,6 +215,7 @@ async function onUpdateCurrent() {
               :disabled="needsAiGate"
               class="min-h-0 flex-1"
               @rename="emit('rename', $event)"
+              @update:draft="promptDraft = $event"
             />
           </div>
 

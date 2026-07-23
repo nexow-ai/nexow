@@ -106,7 +106,11 @@
         "unsupported": "Solo se admiten archivos de imagen y vídeo.",
         "failed": "No se pudo publicar tu publicación.",
         "notSignedIn": "Inicia sesión para publicar."
-      }
+      },
+      "metaGenerating": "Completando los detalles del widget…",
+      "metaDescription": "¿Qué hace este widget? (visible en la búsqueda y el mercado)",
+      "metaCategory": "Categoría",
+      "metaTags": "etiquetas, separadas, por comas"
     },
     "artifact": {
       "widget": "Widget",

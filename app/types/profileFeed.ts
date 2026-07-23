@@ -18,6 +18,11 @@ export interface WidgetArtifact {
    *  providers a viewer-side scan can't). Absent on legacy posts, where the
    *  viewer's own scan of the active code is the fallback. */
   connectors?: string[]
+  /** Discovery metadata (AI-completed, author-reviewed at publication). Absent
+   *  on legacy posts. */
+  description?: string
+  category?: string
+  tags?: string[]
 }
 
 export type PostArtifact = WidgetArtifact

@@ -74,7 +74,11 @@ watch(libraryOpen, (v) => {
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div
         class="min-h-0 flex-1"
-        :class="tab === 'marketplace' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+        :class="tab === 'marketplace'
+          ? 'overflow-hidden'
+          : tab === 'library'
+            ? 'overflow-hidden p-2'
+            : 'overflow-y-auto p-2'"
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
         <LibrarySavedTab v-else-if="tab === 'library'" />

@@ -9,6 +9,8 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 const props = defineProps<{
   postId: string
   artifact: WidgetArtifact
+  /** Drop the 200px floor so the host can render a short preview strip. */
+  compact?: boolean
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -44,7 +46,8 @@ onBeforeUnmount(() => observer?.disconnect())
 <template>
   <div
     ref="root"
-    class="relative min-h-[200px] w-full overflow-hidden bg-default"
+    class="relative w-full overflow-hidden bg-default"
+    :class="compact ? '' : 'min-h-[200px]'"
     :aria-label="artifact.title"
   >
     <WidgetsRuntime
@@ -55,14 +58,16 @@ onBeforeUnmount(() => observer?.disconnect())
     />
     <div
       v-else-if="!code"
-      class="flex h-full min-h-[200px] flex-col items-center justify-center gap-1.5 px-4 text-center text-dimmed"
+      class="flex h-full flex-col items-center justify-center gap-1.5 px-4 text-center text-dimmed"
+      :class="compact ? '' : 'min-h-[200px]'"
     >
       <UIcon name="i-lucide-triangle-alert" class="size-5" />
       <p class="text-xs">{{ t('community.artifact.previewUnavailable') }}</p>
     </div>
     <div
       v-else
-      class="flex h-full min-h-[200px] items-center justify-center text-dimmed"
+      class="flex h-full items-center justify-center text-dimmed"
+      :class="compact ? '' : 'min-h-[200px]'"
     >
       <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin" />
     </div>
