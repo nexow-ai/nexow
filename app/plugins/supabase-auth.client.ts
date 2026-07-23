@@ -202,6 +202,14 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
       if (rebooting) await rehydrate()
       startDocFeed(userId(u) ?? '')
+      // Layout: the dedicated workspace_layouts row is the source of truth for
+      // signed-in cloud users — reconcile (remote wins, absent row seeded from
+      // the device cache) and go live BEFORE the app is declared ready.
+      {
+        const { startLayoutSync } = await import('~/sync/layoutSync')
+        const { adoptWorkspacesBlob } = await import('~/sync/replicator')
+        await startLayoutSync(userId(u) ?? '', adoptWorkspacesBlob)
+      }
       setBootState('ready')
     } catch (err) {
       // An involuntary sign-out mid-hydration must land on the wall (a retry with

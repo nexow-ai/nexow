@@ -239,6 +239,27 @@ export interface Database {
         }
         Relationships: []
       }
+      workspace_layouts: {
+        Row: {
+          user_id: string
+          layout: Json
+          rev: number
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          layout: Json
+          rev?: number
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          layout?: Json
+          rev?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profile_notifications: {
         Row: {
           id: string
