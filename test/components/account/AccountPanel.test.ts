@@ -30,13 +30,9 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).toContain('Choose your plan')
   })
 
-  it('switches to the Messages tab and shows the DM sub-tabs', async () => {
+  it('has no Messages tab — DMs moved to Community → Messages', async () => {
     const wrapper = await openPanel()
-    await tabButton(wrapper, 'Messages').trigger('click')
-    // The DM surface renders its four sub-tabs (icon-only, label as aria-label).
-    for (const label of ['Chats', 'Contacts', 'Followers', 'Following']) {
-      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
-    }
+    expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
   })
 
   it('the close button collapses the panel', async () => {

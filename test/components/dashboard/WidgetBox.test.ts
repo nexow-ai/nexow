@@ -157,7 +157,7 @@ describe('WidgetBox', () => {
 
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
-      expect(attachWidget).toHaveBeenCalledWith(libraryEntry)
+      expect(attachWidget).toHaveBeenCalledWith(libraryEntry, { sourceWidgetId: 'w1' })
       expect(openCompose).toHaveBeenCalled()
     })
     expect(openAuth).not.toHaveBeenCalled()
@@ -174,7 +174,7 @@ describe('WidgetBox', () => {
       expect(attachWidget).toHaveBeenCalledWith(expect.objectContaining({
         id: 'lib-1',
         title: 'Renamed widget'
-      }))
+      }), { sourceWidgetId: 'w1' })
     })
   })
 

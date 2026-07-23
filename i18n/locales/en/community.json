@@ -2,13 +2,22 @@
   "community": {
     "title": "Community",
     "close": "Close community",
+    "expand": "Expand community",
+    "collapse": "Collapse to sidebar",
     "live": "Live",
+    "navigation": {
+      "openingProfile": "Opening profile...",
+      "openingPost": "Opening post...",
+      "openingCommunity": "Opening Community...",
+      "openFullCommunity": "Open full community"
+    },
     "tabs": {
       "discover": "Discover",
       "following": "Following",
       "contacts": "Contacts",
       "people": "People",
-      "marketplace": "Marketplace"
+      "marketplace": "Marketplace",
+      "messages": "Messages"
     },
     "feed": {
       "emptyDiscover": "No posts yet. Be the first to share something.",
@@ -17,10 +26,26 @@
       "emptyImages": "No image posts yet.",
       "emptyVideos": "No video posts yet.",
       "emptyWidgets": "No widget posts yet.",
+      "emptyTag": "No posts with this hashtag yet.",
+      "clearTag": "Clear hashtag filter",
       "end": "You're all caught up."
     },
+    "likers": {
+      "title": "Liked by",
+      "more": "and {n} more"
+    },
+    "search": {
+      "placeholder": "Search posts or people…",
+      "postsPlaceholder": "Search this profile's posts…",
+      "clear": "Clear search",
+      "empty": "No people or posts match your search.",
+      "people": "People",
+      "posts": "Posts"
+    },
     "filters": {
+      "discover": "Discover",
       "all": "All",
+      "explore": "Explore",
       "images": "Images",
       "videos": "Videos",
       "widgets": "Widgets"
@@ -28,10 +53,26 @@
     "time": {
       "now": "now"
     },
+    "report": {
+      "post": "Report post",
+      "sent": "Thanks — your report was sent.",
+      "failed": "Could not send your report.",
+      "reasons": {
+        "spam": "Spam",
+        "harassment": "Harassment",
+        "illegal": "Illegal content",
+        "sexual": "Sexual content",
+        "other": "Something else"
+      }
+    },
     "post": {
       "unnamed": "Nexow user",
       "likes": "Likes",
       "comments": "Comments",
+      "moreActions": "More actions",
+      "copyLink": "Copy link",
+      "linkCopied": "Post link copied.",
+      "edited": "edited",
       "edit": "Edit post",
       "editTooltip": "Editable for {time}",
       "editSave": "Save",
@@ -42,13 +83,14 @@
       }
     },
     "compose": {
-    "placeholder": "Share something with the community…",
-    "addMedia": "Add media",
-    "dropMedia": "Drop media to attach",
-    "attachWidget": "Attach a widget",
+      "placeholder": "Share something with the community…",
+      "addMedia": "Add media",
+      "dropMedia": "Drop media to attach",
+      "attachWidget": "Attach a widget",
       "removeWidget": "Remove widget",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",
+      "mentionConfirmed": "{'@'}{name} will be notified",
       "stagedImage": "Added a screenshot of {name} to your post",
       "stagedData": "Added data from {name} to your post",
       "sendError": "Couldn't send to post",
@@ -71,7 +113,11 @@
       "addToCanvas": "Add to canvas",
       "deployed": "Widget added to your canvas.",
       "deployFailed": "Could not add the widget to your canvas.",
-      "previewUnavailable": "This widget preview is unavailable."
+      "previewUnavailable": "This widget preview is unavailable.",
+      "openDashboard": "Open dashboard",
+      "connect": "Connect",
+      "connectorMissing": "{name} isn't connected — the widget still works, but without live data. Click to connect.",
+      "missingConnections": "Uses {names} — connect to power it with live data."
     },
     "actions": {
       "like": "Like",
@@ -91,10 +137,14 @@
       "syntaxHint": "Use {'@'}username to mention friends and #hashtags to tag ideas.",
       "add": "Add comment",
       "delete": "Delete comment",
+      "edit": "Edit comment",
+      "edited": "edited",
       "empty": "No comments yet.",
+      "showEarlier": "Show earlier comments",
       "errors": {
         "failed": "Could not post your comment.",
-        "notSignedIn": "Sign in to comment."
+        "notSignedIn": "Sign in to comment.",
+        "expired": "Comments can only be edited within 1 hour of posting."
       }
     },
     "people": {
@@ -129,17 +179,57 @@
       "sendFailed": "Could not send your message.",
       "unavailable": "Direct messages unavailable",
       "needsMutual": "You can message {name} once they follow you back.",
-      "needsMutualShort": "They need to follow you back to chat."
+      "needsMutualShort": "They need to follow you back to chat.",
+      "osNew": "You have a new message."
+    },
+    "groups": {
+      "title": "Groups",
+      "create": "New group",
+      "createConfirm": "Create group",
+      "cancel": "Cancel",
+      "titlePlaceholder": "Group name",
+      "pickContacts": "Add contacts",
+      "noContacts": "You need mutual contacts to start a group.",
+      "empty": "No groups yet. Start one with your contacts.",
+      "noMessages": "No messages yet.",
+      "emptyThread": "No messages yet. Say hello!",
+      "messagePlaceholder": "Write a message…",
+      "sendFailed": "Could not send your message.",
+      "back": "Back to messages",
+      "errors": {
+        "notSignedIn": "Sign in to create a group.",
+        "notAContact": "Groups can only include mutual contacts.",
+        "membersRequired": "Pick at least one contact.",
+        "tooManyMembers": "Groups are limited to 12 members.",
+        "failed": "Could not create the group."
+      }
+    },
+    "postPage": {
+      "title": "Post by {name} on Nexow",
+      "notFoundTitle": "Post not found",
+      "notFound": "This post doesn't exist or was deleted.",
+      "fallbackDescription": "A post by {name} on the Nexow community.",
+      "viewProfile": "View {name}'s profile",
+      "openApp": "Open Nexow"
     },
     "notifications": {
       "title": "Notifications",
       "empty": "No notifications yet.",
       "markAllRead": "Mark all read",
+      "loadMore": "Show older notifications",
+      "osOn": "Desktop notifications on",
+      "osOff": "Enable desktop notifications",
       "actions": {
         "like": "liked your post",
         "comment": "commented on your post",
-        "follow": "followed you"
+        "follow": "followed you",
+        "mention": "mentioned you"
       }
+    },
+    "publicPage": {
+      "dashboard": "Dashboard",
+      "title": "Community",
+      "description": "Discover what the Nexow community is building and sharing."
     }
   }
 }

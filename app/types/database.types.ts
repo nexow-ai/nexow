@@ -80,6 +80,7 @@ export interface Database {
           artifact: Json | null
           like_count: number
           comment_count: number
+          install_count: number
           pinned_at: string | null
           created_at: string
           updated_at: string
@@ -92,6 +93,7 @@ export interface Database {
           artifact?: Json | null
           like_count?: number
           comment_count?: number
+          install_count?: number
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
@@ -104,6 +106,7 @@ export interface Database {
           artifact?: Json | null
           like_count?: number
           comment_count?: number
+          install_count?: number
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
@@ -197,12 +200,51 @@ export interface Database {
         }
         Relationships: []
       }
+      community_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          target_kind: 'post' | 'comment' | 'profile'
+          post_id: string | null
+          comment_id: string | null
+          profile_id: string | null
+          reason: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
+          detail: string | null
+          status: 'open' | 'reviewed' | 'dismissed' | 'actioned'
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          target_kind: 'post' | 'comment' | 'profile'
+          post_id?: string | null
+          comment_id?: string | null
+          profile_id?: string | null
+          reason: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
+          detail?: string | null
+          status?: 'open' | 'reviewed' | 'dismissed' | 'actioned'
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          target_kind?: 'post' | 'comment' | 'profile'
+          post_id?: string | null
+          comment_id?: string | null
+          profile_id?: string | null
+          reason?: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
+          detail?: string | null
+          status?: 'open' | 'reviewed' | 'dismissed' | 'actioned'
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_notifications: {
         Row: {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow'
+          type: 'like' | 'comment' | 'follow' | 'mention'
           post_id: string | null
           comment_id: string | null
           read: boolean
@@ -212,7 +254,7 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow'
+          type: 'like' | 'comment' | 'follow' | 'mention'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -222,7 +264,7 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow'
+          type?: 'like' | 'comment' | 'follow' | 'mention'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -989,6 +1031,84 @@ export interface Database {
         }
         Relationships: []
       }
+      dm_groups: {
+        Row: {
+          id: string
+          creator_id: string
+          title: string
+          created_at: string
+          last_message_at: string
+          last_message_preview: string | null
+          last_message_sender_id: string | null
+        }
+        Insert: {
+          id?: string
+          creator_id: string
+          title: string
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Update: {
+          id?: string
+          creator_id?: string
+          title?: string
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Relationships: []
+      }
+      dm_group_members: {
+        Row: {
+          group_id: string
+          profile_id: string
+          added_by: string | null
+          joined_at: string
+          last_read_at: string | null
+        }
+        Insert: {
+          group_id: string
+          profile_id: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Update: {
+          group_id?: string
+          profile_id?: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Relationships: []
+      }
+      dm_group_messages: {
+        Row: {
+          id: string
+          group_id: string
+          sender_id: string
+          body: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          group_id: string
+          sender_id: string
+          body: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          group_id?: string
+          sender_id?: string
+          body?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       shared_themes: {
         Row: {
           id: string
@@ -1082,6 +1202,35 @@ export interface Database {
           p_limit?: number
           p_kind?: string | null
           p_media_type?: string | null
+          p_tag?: string | null
+        }
+        Returns: {
+          id: string
+          profile_id: string
+          body: string | null
+          kind: string
+          artifact: Json | null
+          created_at: string
+          updated_at: string
+          like_count: number
+          comment_count: number
+          install_count: number
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_country_code: string | null
+          author_accent_color: string | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          author_profile_theme: unknown
+          liked_by_viewer: boolean
+          following_author: boolean
+          media: Json
+        }[]
+      }
+      search_posts: {
+        Args: {
+          p_query: string
+          p_limit?: number
         }
         Returns: {
           id: string
@@ -1274,6 +1423,14 @@ export interface Database {
           read_at: string | null
           created_at: string
         }
+      }
+      create_dm_group: {
+        Args: { p_title: string; p_members: string[] }
+        Returns: string
+      }
+      send_dm_group_message: {
+        Args: { p_group: string; p_body: string }
+        Returns: string
       }
     }
     Enums: {

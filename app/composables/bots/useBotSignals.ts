@@ -25,6 +25,8 @@ export function useBotSignals() {
   const inbox = useBotInbox()
 
   function start(userId: string) {
+    // Auth not hydrated yet — the plugin will call again once the id exists.
+    if (!userId) return
     if (channel && channelUserId === userId) return
     if (channel) stop() // switching accounts — the old channel is filtered on the old user
     channelUserId = userId

@@ -1,13 +1,13 @@
 // People discovery: search public profiles by handle / display name and follow
 // them. Uses the search_profiles RPC (one DB round trip, trigram-indexed ILIKE)
-// with contacts → followers → following → public ranking done server-side.
+// with self → contacts → followers → following → public ranking done server-side.
 // While the RPC is in flight, already-loaded graph lists are searched locally
 // for instant feedback.
 
 import type { Database } from '~/types/database.types'
 import type { RelationPerson } from '~/composables/community/useCommunityContacts'
 
-export type ProfileRelation = 'contact' | 'follower' | 'following' | null
+export type ProfileRelation = 'self' | 'contact' | 'follower' | 'following' | null
 
 export interface CommunityPerson {
   id: string
@@ -22,9 +22,10 @@ const MIN_CHARS = 2
 const RPC_LIMIT = 20
 
 const RELATION_RANK: Record<NonNullable<ProfileRelation>, number> = {
-  contact: 0,
-  follower: 1,
-  following: 2
+  self: 0,
+  contact: 1,
+  follower: 2,
+  following: 3
 }
 
 function sanitizeQuery(raw: string): string {
@@ -32,7 +33,7 @@ function sanitizeQuery(raw: string): string {
 }
 
 function relationRank(relation: ProfileRelation): number {
-  return relation ? RELATION_RANK[relation] : 3
+  return relation ? RELATION_RANK[relation] : 4
 }
 
 function matchRank(
@@ -126,7 +127,7 @@ function mapRpcRow(
     display_name: row.display_name,
     avatar_url: row.avatar_url,
     following: row.following,
-    relation: relation === 'contact' || relation === 'follower' || relation === 'following'
+    relation: relation === 'self' || relation === 'contact' || relation === 'follower' || relation === 'following'
       ? relation
       : null
   }
@@ -152,6 +153,20 @@ export function useCommunityPeople() {
     void loadAll()
   }
 
+  function selfProfileMatches(clean: string): CommunityPerson[] {
+    const uid = auth.userId.value
+    const profile = auth.profile.value
+    if (!uid || !profile || !matchesQuery(profile, clean)) return []
+    return [{
+      id: uid,
+      username: profile.username,
+      display_name: profile.display_name,
+      avatar_url: profile.avatar_url,
+      following: false,
+      relation: 'self'
+    }]
+  }
+
   async function search(): Promise<void> {
     const clean = sanitizeQuery(query.value)
     if (clean.length < MIN_CHARS) {
@@ -164,8 +179,9 @@ export function useCommunityPeople() {
     searched.value = true
     loading.value = true
     prefetchGraph()
+    if (auth.userId.value && !auth.profile.value) await auth.loadProfile()
 
-    const local = auth.userId.value ? localGraphMatches(clean) : []
+    const local = auth.userId.value ? [...selfProfileMatches(clean), ...localGraphMatches(clean)] : []
     if (local.length && seq === searchSeq) results.value = local
 
     try {
@@ -188,6 +204,7 @@ export function useCommunityPeople() {
   async function toggleFollow(person: CommunityPerson): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
+    if (person.relation === 'self' || person.id === uid) return {}
     const next = !person.following
     person.following = next
     const { error } = next

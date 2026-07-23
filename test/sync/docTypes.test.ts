@@ -14,6 +14,8 @@ describe('isSettingsDocKey', () => {
       'nexow-appearance',
       'nexow-appearance-themes',
       'nexow-shortcut-overrides',
+      'nexow-panels-hidden',
+      'nexow-panel-button-labels',
       'nexow-toolbar-hidden',
       'nexow-toolbar-tray-visible',
       'nexow-toolbar-offset',

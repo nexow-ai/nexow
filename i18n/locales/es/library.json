@@ -4,6 +4,7 @@
     "close": "Cerrar widgets",
     "tabOnCanvas": "En el lienzo",
     "tabLibrary": "Biblioteca",
+    "tabMarketplace": "Mercado",
     "tabGroups": "Grupos",
     "tabLinks": "Enlaces",
     "welcome": {
@@ -43,6 +44,7 @@
     "locateWidget": "Localizar widget",
     "savedWidgets": "Widgets guardados · {count}",
     "savedWidgetsEmpty": "Edita el código de un widget y se guardará aquí. Arrastra cualquier widget al lienzo para añadir una copia.",
+    "marketplaceEmpty": "Aún no hay widgets compartidos.",
     "versionCount": "{count} versión | {count} versiones",
     "deleteSavedWidget": "Eliminar widget guardado",
     "addCopyToCanvas": "Añadir copia al lienzo",

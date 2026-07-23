@@ -10,10 +10,11 @@ const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n({ useScope: 'global' })
 
-const tab = ref<'on-canvas' | 'library' | 'groups' | 'links'>('on-canvas')
+const tab = ref<'on-canvas' | 'library' | 'marketplace' | 'groups' | 'links'>('on-canvas')
 const tabItems = computed(() => [
   { value: 'on-canvas', label: t('library.tabOnCanvas'), icon: 'i-lucide-crosshair' },
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },
+  { value: 'marketplace', label: t('library.tabMarketplace'), icon: 'i-lucide-store' },
   { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
   { value: 'links', label: t('library.tabLinks'), icon: 'i-lucide-link' }
 ])
@@ -64,9 +65,13 @@ watch(libraryOpen, (v) => {
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
+      <div
+        class="min-h-0 flex-1"
+        :class="tab === 'marketplace' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+      >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
         <LibrarySavedTab v-else-if="tab === 'library'" />
+        <LibraryMarketplaceTab v-else-if="tab === 'marketplace'" />
         <LibraryGroupsTab v-else-if="tab === 'groups'" />
         <LibraryLinksTab v-else />
       </div>

@@ -93,6 +93,8 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // per-key 'nexow-appearance-theme-<id>' (prefix rule in isSettingsDocKey).
   'nexow-appearance-themes',
   'nexow-shortcut-overrides',
+  'nexow-panels-hidden',
+  'nexow-panel-button-labels',
   'nexow-toolbar-hidden',
   'nexow-toolbar-tray-visible',
   'nexow-toolbar-offset',

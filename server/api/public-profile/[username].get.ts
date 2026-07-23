@@ -25,11 +25,15 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     console.error('[nexow] public profile lookup failed', profileError)
     throw createError({ statusCode: 500, statusMessage: 'Could not load profile' })
   }
-  if (!profile) return { profile: null, posts: [] }
+  if (!profile) return { profile: null, posts: [], counts: { posts: 0, followers: 0, following: 0 } }
+
+  // The profiles row carries internal columns (storage mode); normalize before
+  // shipping the snapshot to the world.
+  profile.storage_mode = 'cloud'
 
   const { data: posts, error: postsError } = await client
     .from('profile_posts')
-    .select('*')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
     .eq('profile_id', profile.id)
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
@@ -63,7 +67,15 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     profile,
     posts: rows.map((post) => ({
       ...post,
+      artifact: sanitizePostArtifact(post.kind, post.artifact),
       media: mediaByPost.get(post.id) ?? []
-    }))
+    })),
+    // Keep the public page's SSR path lean: exact social counts are loaded by
+    // the client after the profile is visible.
+    counts: {
+      posts: rows.length,
+      followers: 0,
+      following: 0
+    }
   }
 })

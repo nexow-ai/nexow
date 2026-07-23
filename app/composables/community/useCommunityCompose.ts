@@ -11,7 +11,11 @@ import type { Database, Json } from '~/types/database.types'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
 import { getWidgetState } from '~/widgets/db'
+import { getVenue } from '~/connections/connectionCatalog'
+import { scanWidgetCode } from '~/connections/scanWidgetCode'
+import { PROVIDERS } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { notify } from '~/utils/notify'
 
 type MediaKind = 'image' | 'video'
@@ -59,13 +63,30 @@ export function useCommunityCompose() {
     files.value = files.value.filter((_, i) => i !== index)
   }
 
+  const { usageFor } = useWidgetConnections()
+
+  /** Venue ids the widget uses, stamped on the artifact so viewers don't have to
+   *  rediscover them. Static scan of the active code, plus — when the widget is
+   *  shared from a live dashboard instance — the venues its runtime actually
+   *  resolved to (catches auto-detected providers the scan can't see). */
+  function detectConnectors(entry: LibraryEntry, sourceWidgetId?: string): string[] {
+    const ids = new Set<string>()
+    if (sourceWidgetId) for (const u of usageFor(sourceWidgetId)) ids.add(u.venueId)
+    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+    for (const id of scanWidgetCode(code).venueIds) {
+      if (PROVIDERS[id] || getVenue(id)) ids.add(id)
+    }
+    return [...ids]
+  }
+
   /** Attach a saved library widget as the post's shareable artifact. */
-  function attachWidget(entry: LibraryEntry) {
+  function attachWidget(entry: LibraryEntry, opts?: { sourceWidgetId?: string }) {
     artifact.value = {
       kind: 'widget',
       title: entry.title,
       versions: entry.versions,
-      activeVersionId: entry.activeVersionId
+      activeVersionId: entry.activeVersionId,
+      connectors: detectConnectors(entry, opts?.sourceWidgetId)
     }
   }
 

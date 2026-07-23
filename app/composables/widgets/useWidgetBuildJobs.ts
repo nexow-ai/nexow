@@ -41,6 +41,8 @@ export function useWidgetBuildJobs() {
   const builds = useWidgetBuildState()
 
   async function refresh(userId: string): Promise<void> {
+    // Never hit PostgREST with an unhydrated identity (`user_id=eq.undefined` → 400).
+    if (!userId) return
     const { data, error } = await supabase
       .from('widget_build_jobs')
       .select('id, widget_id, status, phase, updated_at')
@@ -69,6 +71,8 @@ export function useWidgetBuildJobs() {
   }
 
   function start(userId: string): void {
+    // Auth not hydrated yet — the plugin will call again once the id exists.
+    if (!userId) return
     if (channel && channelUserId === userId) return
     if (channel) stop()
     channelUserId = userId

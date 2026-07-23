@@ -13,6 +13,11 @@ export interface WidgetArtifact {
   activeVersionId: string | null
   /** Sanitized community feed payloads carry the count without full history. */
   versionCount?: number
+  /** Venue ids the widget uses, captured author-side at publish time (static
+   *  code scan + real runtime usage — the runtime half sees auto-detected
+   *  providers a viewer-side scan can't). Absent on legacy posts, where the
+   *  viewer's own scan of the active code is the fallback. */
+  connectors?: string[]
 }
 
 export type PostArtifact = WidgetArtifact
@@ -23,9 +28,22 @@ export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact'> & {
   media: ProfileFeedMedia[]
 }
 
+export interface PublicProfileCounts {
+  posts: number
+  followers: number
+  following: number
+}
+
 export interface PublicProfileSnapshot {
   profile: PublicProfile | null
   posts: ProfileFeedPost[]
+  counts: PublicProfileCounts
+}
+
+// SSR payload of the /p/<id> post permalink page.
+export interface PublicPostSnapshot {
+  post: ProfileFeedPost | null
+  author: PublicProfile | null
 }
 
 // Aggregated Community feed row (from the community_feed RPC): a post enriched
@@ -36,6 +54,25 @@ export type CommunityFeedRow = Database['public']['Functions']['community_feed']
 export interface CommunityFeedItem extends Omit<CommunityFeedRow, 'media' | 'artifact'> {
   media: ProfileFeedMedia[]
   artifact: PostArtifact | null
+}
+
+// The structural post shape the shared CommunityPostCard renders. Both
+// ProfileFeedPost (profile surfaces) and CommunityFeedItem (aggregated feed)
+// satisfy it — `pinned_at` is optional because the community_feed RPC doesn't
+// return it, and `artifact` may be raw jsonb or an already-parsed artifact.
+export interface PostCardPost {
+  id: string
+  profile_id: string
+  body: string | null
+  kind: string
+  artifact: unknown
+  like_count: number
+  comment_count: number
+  install_count: number
+  pinned_at?: string | null
+  created_at: string
+  updated_at: string
+  media: ProfileFeedMedia[]
 }
 
 export type ProfileFeedComment = Database['public']['Tables']['profile_post_comments']['Row']

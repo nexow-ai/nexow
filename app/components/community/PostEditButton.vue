@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// Edit affordance for an owned post — visible only inside the 1-hour edit window.
-// The tooltip shows the remaining time before the post locks.
+// Edit affordance for an owned post or comment — visible only inside the
+// 1-hour edit window. The tooltip shows the remaining time before it locks.
 import { formatPostEditRemaining, isPostEditable, postEditRemainingMs } from '~/utils/postEditWindow'
 
-const props = defineProps<{ createdAt: string }>()
+const props = defineProps<{ createdAt: string, ariaLabel?: string }>()
 const emit = defineEmits<{ click: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -35,7 +35,7 @@ const tooltip = computed(() =>
       variant="ghost"
       size="3xs"
       square
-      :aria-label="$t('community.post.edit')"
+      :aria-label="props.ariaLabel ?? $t('community.post.edit')"
       @click="emit('click')"
     />
   </UTooltip>

@@ -11,6 +11,7 @@
 import type { RelationPerson } from '~/composables/community/useCommunityContacts'
 import type { Conversation } from '~/composables/community/useDirectConversations'
 import { useDirectConversations } from '~/composables/community/useDirectConversations'
+import type { DmGroup } from '~/composables/community/useDmGroups'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
 const { t } = useI18n()
@@ -22,6 +23,7 @@ type SubTab = 'conversations' | 'contacts' | 'followers' | 'following'
 const subtab = ref<SubTab>('conversations')
 const showBlocked = ref(false)
 const activeChat = ref<RelationPerson | null>(null)
+const activeGroup = ref<DmGroup | null>(null)
 
 const subtabItems = computed(() => [
   { value: 'conversations', label: t('account.messages.tabs.conversations'), icon: 'i-lucide-messages-square' },
@@ -41,7 +43,13 @@ function resolvePerson(peer: Conversation['peer']): RelationPerson {
 
 function openChat(person: RelationPerson) {
   contacts.markPeerRead(person.id)
+  activeGroup.value = null
   activeChat.value = person
+}
+
+function openGroup(group: DmGroup) {
+  activeChat.value = null
+  activeGroup.value = group
 }
 
 function openFromInbox(peer: Conversation['peer']) {
@@ -57,8 +65,13 @@ function closeChat() {
 
 <template>
   <div class="dm-surface flex h-full flex-col" :class="{ 'dm-crt': crt }">
-    <!-- 1:1 thread takes over the whole surface -->
+    <!-- A 1:1 or group thread takes over the whole surface -->
     <AccountMessagesChat v-if="activeChat" :peer="activeChat" :crt="crt" @back="closeChat" />
+    <AccountMessagesGroupChat
+      v-else-if="activeGroup"
+      :group="activeGroup"
+      @back="activeGroup = null"
+    />
 
     <template v-else>
       <!-- Sub-tabs + blocked / CRT toggles -->
@@ -98,7 +111,10 @@ function closeChat() {
 
       <!-- Body -->
       <AccountMessagesRelations v-if="showBlocked" kind="blocked" @open="openChat" />
-      <AccountMessagesConversations v-else-if="subtab === 'conversations'" @open="openFromInbox" />
+      <template v-else-if="subtab === 'conversations'">
+        <AccountMessagesGroupList @open="openGroup" />
+        <AccountMessagesConversations @open="openFromInbox" />
+      </template>
       <AccountMessagesRelations v-else :kind="subtab" @open="openChat" />
     </template>
   </div>

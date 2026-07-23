@@ -218,7 +218,7 @@ async function shareToMarketplace() {
     }
 
     const title = props.widget.title.trim() || entry.title
-    compose.attachWidget({ ...entry, title })
+    compose.attachWidget({ ...entry, title }, { sourceWidgetId: props.widget.id })
     compose.open()
     notify({
       level: 'success',

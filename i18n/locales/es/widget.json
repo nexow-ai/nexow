@@ -76,6 +76,7 @@
       "empty": "Aún no se usa ninguna conexión de datos.",
       "publicData": "Datos públicos (sin cuenta)",
       "notConnected": "Sin conectar",
+      "connect": "Conectar",
       "custom": "Fuente personalizada",
       "customHint": "Este widget obtiene sus propios datos"
     },

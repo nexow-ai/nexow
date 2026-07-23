@@ -27,6 +27,8 @@ import {
 } from '~/sync/replicator'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
+import { cacheHas } from '~/sync/cache'
+import { flushOutbox } from '~/sync/outbox'
 
 // privacyMode / rehydrateWorkspace / useDashboards are imported DYNAMICALLY below:
 // each statically pulls a huge slice of the app graph (backup → every store;
@@ -38,6 +40,7 @@ import { resetVaultSecretsCache } from '~/sync/vaultCache'
 /** How long the PKCE ?code= exchange may keep the splash up before falling back to
  *  the wall (a dead code param must not brick the boot). */
 const PKCE_SETTLE_TIMEOUT_MS = 8_000
+const PANEL_SETTING_KEYS = ['nexow-panels-hidden', 'nexow-panel-button-labels'] as const
 
 export default defineNuxtPlugin((nuxtApp) => {
   const client = useSupabaseClient()
@@ -69,10 +72,55 @@ export default defineNuxtPlugin((nuxtApp) => {
     }, PKCE_SETTLE_TIMEOUT_MS)
   }
 
+  function reloadJsonLocalState(key: string, fallback: Record<string, boolean> = {}) {
+    const state = useState<Record<string, boolean>>(key, () => fallback)
+    try {
+      const saved = localStorage.getItem(key)
+      state.value = saved ? (JSON.parse(saved) as Record<string, boolean>) : fallback
+    } catch {
+      state.value = fallback
+    }
+  }
+
+  function reloadBooleanLocalState(key: string, fallback = false) {
+    const state = useState<boolean>(key, () => fallback)
+    try {
+      const saved = localStorage.getItem(key)
+      state.value = saved != null ? saved === 'true' : fallback
+    } catch {
+      state.value = fallback
+    }
+  }
+
+  function capturePanelSettings(): [string, string][] {
+    const captured: [string, string][] = []
+    for (const key of PANEL_SETTING_KEYS) {
+      const value = localStorage.getItem(key)
+      if (value != null) captured.push([key, value])
+    }
+    return captured
+  }
+
+  async function backfillMissingPanelSettings(captured: [string, string][]) {
+    let wrote = false
+    for (const [key, value] of captured) {
+      if (cacheHas('settings', key)) continue
+      localStorage.setItem(key, value)
+      wrote = true
+    }
+    if (wrote) await flushOutbox()
+  }
+
   // Remote settings docs applied by the replicator: re-read the stores whose keys
   // changed so another device's theme/shortcut/AI-pref edits land live.
   registerSettingsApplier((keys) => {
     try {
+      if (keys.includes('nexow-panels-hidden')) {
+        reloadJsonLocalState('nexow-panels-hidden')
+      }
+      if (keys.includes('nexow-panel-button-labels')) {
+        reloadBooleanLocalState('nexow-panel-button-labels', true)
+      }
       if (keys.some((k) => k.startsWith('nexow-appearance'))) {
         useAppearance().reloadPrefsFromStorage()
       }
@@ -148,8 +196,10 @@ export default defineNuxtPlugin((nuxtApp) => {
       setStorageMode('local')
       await migrateLegacyIfNeeded()
       setStorageMode('cloud')
+      const panelSettings = !rebooting ? capturePanelSettings() : []
       installLocalMirrorReplication()
       await hydrateFromCloud()
+      if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
       if (rebooting) await rehydrate()
       startDocFeed(userId(u) ?? '')
       setBootState('ready')

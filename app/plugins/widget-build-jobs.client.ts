@@ -4,13 +4,16 @@
 // lifecycle like bot-signals: subscribe while signed in, tear down on sign-out.
 
 export default defineNuxtPlugin(() => {
-  const user = useSupabaseUser()
+  // useSupabaseUser() holds JWT claims (id under `sub`, not `id`) — go through the
+  // canonical useAuth().userId so a truthy-but-unhydrated user never queries with
+  // `user_id=eq.undefined`.
+  const { userId } = useAuth()
   const { start, stop } = useWidgetBuildJobs()
 
   watch(
-    user,
-    (u) => {
-      if (u) start(u.id)
+    userId,
+    (id) => {
+      if (id) start(id)
       else stop()
     },
     { immediate: true }

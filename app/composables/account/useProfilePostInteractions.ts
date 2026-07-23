@@ -26,6 +26,26 @@ export function useProfilePostInteractions(postIds: MaybeRefOrGetter<string[]>) 
   let channel: ReturnType<typeof supabase.channel> | null = null
   let subscribedIds: string[] = []
 
+  // Reaction writes bump the count optimistically, so the Realtime echo of our
+  // own INSERT/DELETE must be swallowed exactly once or the count doubles.
+  const pendingEchoes = new Map<string, number>()
+
+  function echoKey(postId: string, emoji: string, event: 'INSERT' | 'DELETE') {
+    return `${postId}|${emoji}|${event}`
+  }
+
+  function addPendingEcho(key: string) {
+    pendingEchoes.set(key, (pendingEchoes.get(key) ?? 0) + 1)
+  }
+
+  function takePendingEcho(key: string): boolean {
+    const count = pendingEchoes.get(key)
+    if (!count) return false
+    if (count === 1) pendingEchoes.delete(key)
+    else pendingEchoes.set(key, count - 1)
+    return true
+  }
+
   function isLiked(postId: string): boolean {
     return likedByViewer.value.get(postId) ?? false
   }
@@ -152,7 +172,9 @@ export function useProfilePostInteractions(postIds: MaybeRefOrGetter<string[]>) 
         { event: 'INSERT', schema: 'public', table: 'profile_post_reactions', filter },
         (payload) => {
           const row = payload.new as { post_id: string; profile_id: string; emoji: string }
-          bumpReactionCount(row.post_id, row.emoji, 1)
+          const isOwnEcho = row.profile_id === auth.userId.value
+            && takePendingEcho(echoKey(row.post_id, row.emoji, 'INSERT'))
+          if (!isOwnEcho) bumpReactionCount(row.post_id, row.emoji, 1)
           if (row.profile_id === auth.userId.value) {
             const next = new Map(viewerReactions.value)
             const set = new Set(next.get(row.post_id) ?? [])
@@ -167,7 +189,9 @@ export function useProfilePostInteractions(postIds: MaybeRefOrGetter<string[]>) 
         { event: 'DELETE', schema: 'public', table: 'profile_post_reactions', filter },
         (payload) => {
           const row = payload.old as { post_id: string; profile_id: string; emoji: string }
-          bumpReactionCount(row.post_id, row.emoji, -1)
+          const isOwnEcho = row.profile_id === auth.userId.value
+            && takePendingEcho(echoKey(row.post_id, row.emoji, 'DELETE'))
+          if (!isOwnEcho) bumpReactionCount(row.post_id, row.emoji, -1)
           if (row.profile_id === auth.userId.value) {
             const next = new Map(viewerReactions.value)
             const set = next.get(row.post_id)
@@ -240,12 +264,15 @@ export function useProfilePostInteractions(postIds: MaybeRefOrGetter<string[]>) 
     else nextViewer.delete(postId)
     viewerReactions.value = nextViewer
     bumpReactionCount(postId, emoji, active ? -1 : 1)
+    const key = echoKey(postId, emoji, active ? 'DELETE' : 'INSERT')
+    addPendingEcho(key)
 
     const { error: err } = active
       ? await supabase.from('profile_post_reactions').delete().eq('post_id', postId).eq('profile_id', uid).eq('emoji', emoji)
       : await supabase.from('profile_post_reactions').insert({ post_id: postId, profile_id: uid, emoji })
 
     if (err) {
+      takePendingEcho(key)
       const revert = new Map(viewerReactions.value)
       const revertSet = new Set(revert.get(postId) ?? [])
       if (active) revertSet.add(emoji)
