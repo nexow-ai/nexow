@@ -192,7 +192,10 @@ watch(
     } else {
       return
     }
-    void router.replace({ query })
+    // The URL is a cosmetic mirror of panel state — a failed/aborted replace
+    // (redundant navigation, torn-down test environment) must never surface
+    // as an unhandled rejection.
+    router.replace({ query }).catch(() => {})
   },
   { immediate: true }
 )
