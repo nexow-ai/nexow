@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.6.0-dev.5](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.4...v0.6.0-dev.5) (2026-07-23)
+
+
+### Bug Fixes
+
+* **community:** open explore tiles in the sub-feed instead of navigating away ([58fe51e](https://github.com/nexow-ai/nexow/commit/58fe51ef0bb1fdccc502e051c03b28a3e30736a5))
+* **community:** swallow aborted URL-mirror replaces ([99d1dd1](https://github.com/nexow-ai/nexow/commit/99d1dd19341923cee9575d38f02ed6d1012585d2))
+* **types:** add 'reply' to the notification type union, align explore back-bar test ([2b6cdbf](https://github.com/nexow-ai/nexow/commit/2b6cdbf005e6f82baba0e89f836a52090e6ed8c0))
+
+
+### Features
+
+* **account:** open the account panel on a requested tab, view public profile in-tab ([981ecaf](https://github.com/nexow-ai/nexow/commit/981ecaf3084ae273774c7426d03941ece4cd9620))
+* **community:** feed scope toggle, widgets chip link-out, URL-restored browsing state ([3b73594](https://github.com/nexow-ai/nexow/commit/3b73594d88f492854b0d9799e88b2eecc3dac6b5))
+* **community:** in-panel profile peek and context-aware profile links ([a5241a1](https://github.com/nexow-ai/nexow/commit/a5241a1c1433db73968d80ff085c5b3dee311992))
+* **db:** dedupe like/follow notifications, add reply and edited-mention notifications ([2ac7d7e](https://github.com/nexow-ai/nexow/commit/2ac7d7e3e5cd35902799c9c701dd6644dfd086e7))
+* **library:** allow opening the widgets panel on a specific tab from outside ([d31bdc8](https://github.com/nexow-ai/nexow/commit/d31bdc821577c9b909a79e8d09dbed487e754214))
+* **messages:** decouple DMs from the community panel into a floating popup ([d857042](https://github.com/nexow-ai/nexow/commit/d8570421443b455b6a5ee3ea8f8d97211da73a2d))
+* **notifications:** dock bell popup and an actionable inbox ([eec492e](https://github.com/nexow-ai/nexow/commit/eec492ef6d11483c9c4355d0448071b9047c1432))
+
 # [0.6.0-dev.4](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.3...v0.6.0-dev.4) (2026-07-23)
 
 
