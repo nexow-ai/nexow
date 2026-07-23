@@ -8,6 +8,8 @@
     "tabPlans": "Plans",
     "tabSecurity": "Security",
     "messages": {
+      "title": "Messages",
+      "close": "Close messages",
       "unnamed": "Unnamed",
       "tabs": {
         "conversations": "Chats",
