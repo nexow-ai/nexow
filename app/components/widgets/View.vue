@@ -159,6 +159,18 @@ async function loadCodeAndRestoreView() {
 onMounted(loadCodeAndRestoreView)
 watch(() => props.widget.id, loadCodeAndRestoreView)
 
+// Preview backfill: captures only ever ran after a codegen, so widgets that
+// render without one — marketplace installs never edited, archives predating
+// thumbnails — showed placeholder icons in the panel forever. If this widget
+// has no stored preview once mounted, capture one after its first paint
+// (captureThumbnailFor waits for a capturable runtime and gives up quietly on
+// empty prompt-only widgets).
+onMounted(() => {
+  if (!import.meta.client) return
+  if (thumbnails.thumbnailFor(props.widget.id)) return
+  void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+})
+
 // A generation completing is independent of the prompt panel's lifecycle: if the
 // user toggles to this UI view (or another panel instance) while a modify prompt
 // is still streaming, the panel that started it unmounts, so its `generated` emit
