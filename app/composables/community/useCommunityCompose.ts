@@ -79,15 +79,52 @@ export function useCommunityCompose() {
     return [...ids]
   }
 
-  /** Attach a saved library widget as the post's shareable artifact. */
+  const { ensureWidgetMeta } = useWidgetMeta()
+  /** True while discovery metadata is being AI-completed for the attachment. */
+  const metaPending = ref(false)
+
+  /** Attach a saved library widget as the post's shareable artifact. Discovery
+   *  metadata (description/category/tags) prefills from the entry or the source
+   *  widget — AI-completed on the spot when missing — and stays editable in the
+   *  composer until the post ships. */
   function attachWidget(entry: LibraryEntry, opts?: { sourceWidgetId?: string }) {
     artifact.value = {
       kind: 'widget',
       title: entry.title,
       versions: entry.versions,
       activeVersionId: entry.activeVersionId,
-      connectors: detectConnectors(entry, opts?.sourceWidgetId)
+      connectors: detectConnectors(entry, opts?.sourceWidgetId),
+      description: entry.meta?.description ?? '',
+      category: entry.meta?.category ?? 'other',
+      tags: entry.meta?.tags ?? []
     }
+    // Backfill: entries/widgets predating metadata get theirs generated now, so
+    // the author reviews real suggestions instead of empty fields.
+    if (!entry.meta && opts?.sourceWidgetId) {
+      metaPending.value = true
+      void ensureWidgetMeta(opts.sourceWidgetId, entry.title)
+        .then((meta) => {
+          if (!meta) return
+          const current = artifact.value
+          if (current?.kind === 'widget' && current.title === entry.title) {
+            artifact.value = {
+              ...current,
+              description: current.description || meta.description,
+              category: current.category && current.category !== 'other' ? current.category : meta.category,
+              tags: current.tags?.length ? current.tags : meta.tags
+            }
+          }
+        })
+        .finally(() => {
+          metaPending.value = false
+        })
+    }
+  }
+
+  /** Author edits to the attachment's discovery metadata (composer fields). */
+  function updateArtifactMeta(patch: { description?: string; category?: string; tags?: string[] }) {
+    if (artifact.value?.kind !== 'widget') return
+    artifact.value = { ...artifact.value, ...patch }
   }
 
   function clearArtifact() {
@@ -205,6 +242,8 @@ export function useCommunityCompose() {
     addFiles,
     removeFile,
     attachWidget,
+    updateArtifactMeta,
+    metaPending,
     clearArtifact,
     reset,
     submit,

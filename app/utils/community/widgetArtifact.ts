@@ -1,5 +1,5 @@
 import type { WidgetArtifact } from '~/types/profileFeed'
-import type { WidgetVersion } from '~/widgets/db'
+import type { WidgetMeta, WidgetVersion } from '~/widgets/db'
 
 /** Version count for display — sanitized feed payloads may carry `versionCount`
  *  without the full history array. */
@@ -29,11 +29,18 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
   title: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  meta?: WidgetMeta
 } {
+  const description = artifact.description?.trim() ?? ''
+  const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim())
+  const meta: WidgetMeta | undefined = description || tags.length
+    ? { description, category: artifact.category?.trim() || 'other', tags }
+    : undefined
   return {
     title: artifact.title,
     versions: artifact.versions,
-    activeVersionId: artifact.activeVersionId
+    activeVersionId: artifact.activeVersionId,
+    ...(meta ? { meta } : {})
   }
 }
 
