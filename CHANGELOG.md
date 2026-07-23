@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.6.0-dev.6](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.5...v0.6.0-dev.6) (2026-07-23)
+
+
+### Bug Fixes
+
+* **community:** backfill metadata and connectors on legacy widget posts ([a90f8af](https://github.com/nexow-ai/nexow/commit/a90f8afbc1c962af1a3eafe8d8f75391de313ade))
+* **library:** clip grid thumbnails to the card radius, put hover actions on a chip ([6099b8d](https://github.com/nexow-ai/nexow/commit/6099b8dce34d4ea2decd5eb56a64f21783d5e06e))
+* **ui:** keep content clear of themed corner radii ([c2b0f5a](https://github.com/nexow-ai/nexow/commit/c2b0f5a6a78cc4fb032018795548e139c2738e9b))
+* **widgets:** backfill missing previews on first render ([bedf395](https://github.com/nexow-ai/nexow/commit/bedf3952210b9d3ce33373a0f3cb4fe772b189c5))
+
+
+### Features
+
+* **community:** publish widgets with reviewable discovery metadata ([0930e36](https://github.com/nexow-ai/nexow/commit/0930e36cb07dddb9f8d4bd9d591b498e9e1843f1))
+* **library:** browsable marketplace catalogue with category filters ([75070bf](https://github.com/nexow-ai/nexow/commit/75070bf87bccecc6ea39fb0be00ea11fde4d02bc))
+* **library:** live previews, connector filter and creator search in catalogue ([8c4b18f](https://github.com/nexow-ai/nexow/commit/8c4b18f5f7af43705c38c311e87480cda328179b))
+* **library:** search, sort, grid view and bulk deletion for saved widgets ([ed48f23](https://github.com/nexow-ai/nexow/commit/ed48f23d090991500c8255360506720b5f669892))
+* **sync:** persist the workspace layout directly to Supabase ([b0f9305](https://github.com/nexow-ai/nexow/commit/b0f93052ec2445413f9bc7687cffe41b8daa39fb))
+* **widgets:** ai-completed discovery metadata on widget records ([5f2ebe3](https://github.com/nexow-ai/nexow/commit/5f2ebe35d9cb1bd1c2d0affdfdad4e18f75d1255))
+* **widgets:** propagate live previews to same-code library entries ([1a6e73a](https://github.com/nexow-ai/nexow/commit/1a6e73ac83655a207ce3d380ff3d920de8ccf189))
+* **widgets:** search before you create ([5aab863](https://github.com/nexow-ai/nexow/commit/5aab8633576594a26616ad86fd9d36ad6e926407))
+* **widgets:** worksheet/screen tree with hide, cross-screen move and inline rename ([88ff4ff](https://github.com/nexow-ai/nexow/commit/88ff4ff3b1dc0e8ee406c1fda5fdb561d0d8dd73))
+
 # [0.6.0-dev.5](https://github.com/nexow-ai/nexow/compare/v0.6.0-dev.4...v0.6.0-dev.5) (2026-07-23)
 
 
