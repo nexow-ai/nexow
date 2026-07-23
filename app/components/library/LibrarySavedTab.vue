@@ -199,8 +199,11 @@ function createWidget() {
           @dragend="endLibraryDrag"
           @click="selecting && toggleSelected(entry.id)"
         >
+          <!-- rounded-t + overflow here (not just on the card): the cover image
+               must never poke past the card's top corners or bleed over the
+               hover actions. -->
           <div
-            class="relative flex h-20 items-center justify-center bg-elevated"
+            class="relative flex h-20 items-center justify-center overflow-hidden rounded-t-lg bg-elevated"
             :class="isFresh(entry.id) ? 'lib-thumb-fresh' : ''"
           >
             <img
@@ -221,14 +224,16 @@ function createWidget() {
             >
               <UIcon v-if="selected.has(entry.id)" name="i-lucide-check" class="size-3 text-primary" />
             </span>
+            <!-- Actions ride on an opaque chip so they stay legible whatever
+                 the thumbnail underneath looks like. -->
             <div
               v-if="!selecting"
-              class="absolute inset-x-0 top-0 flex justify-end gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100"
+              class="absolute right-1 top-1 flex gap-0.5 rounded-md border border-default bg-default/90 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100"
             >
               <UButton
                 icon="i-lucide-trash-2"
                 color="error"
-                variant="soft"
+                variant="ghost"
                 size="3xs"
                 square
                 :aria-label="$t('library.deleteSavedWidget')"
@@ -237,7 +242,7 @@ function createWidget() {
               <UButton
                 icon="i-lucide-plus"
                 color="neutral"
-                variant="soft"
+                variant="ghost"
                 size="3xs"
                 square
                 :aria-label="$t('library.addCopyToCanvas')"
