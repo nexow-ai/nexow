@@ -6,7 +6,7 @@ import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 
-const { accountOpen } = useAccount()
+const { accountOpen, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n({ useScope: 'global' })
@@ -15,6 +15,11 @@ const auth = useAuth()
 // Messages (DMs + relations) moved to Community → Messages; its singletons are
 // wired by CommunityPanel now.
 const tab = ref<'profile' | 'plans'>('profile')
+
+// Outside surfaces can request a specific tab while opening the panel.
+watch(accountTabRequest, (req) => {
+  if (req) tab.value = req.tab
+}, { immediate: true })
 
 // Sign-out routes through a mode-aware modal. Cloud mode: one action — the cloud
 // keeps the work, the device is cleaned. Privacy mode: bank the workspace under

@@ -603,12 +603,13 @@ async function copyProfileLink() {
                       size="xs"
                       @click="requestCompose"
                     />
+                    <!-- Same-tab SPA navigation: a target="_blank" here cold-boots
+                         the whole app in a new tab, which reads as "very slow"
+                         next to the instant in-panel profile peeks. -->
                     <UButton
                       v-if="publicPath"
                       :to="publicPath"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      icon="i-lucide-external-link"
+                      icon="i-lucide-maximize-2"
                       :label="$t('account.profile.viewPublic')"
                       color="neutral"
                       variant="subtle"
