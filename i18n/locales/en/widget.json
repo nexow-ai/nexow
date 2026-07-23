@@ -15,6 +15,7 @@
     "ungroup": "Ungroup",
     "showHeader": "Show header",
     "hideHeader": "Hide header",
+    "hideFromCanvas": "Hide from canvas",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",

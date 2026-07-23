@@ -37,6 +37,7 @@ const {
   toggleAllowYScroll,
   toggleWidgetLock,
   toggleWidgetHeader,
+  toggleWidgetHidden,
   clearWidgets,
   addImageWidget,
   deployFromLibrary,
@@ -64,6 +65,9 @@ const { show: showReportBugModal } = useReportBugModal()
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
 // INSIDE their GroupBox (so they're excluded from the flat loop below).
 const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.groupId))
+// Hidden widgets skip RENDERING only — they stay in freeWidgets so placement
+// and collision keep reserving their spot (unhiding never overlaps anything).
+const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
 const groups = computed(() => props.dashboard.groups ?? [])
 
 // Drag-collision set for both WidgetBox and GroupBox: every canvas-level box
@@ -669,7 +673,7 @@ function confirmClear() {
       </div>
 
       <DashboardWidgetBox
-        v-for="w in freeWidgets"
+        v-for="w in visibleFreeWidgets"
         :key="w.id"
         :widget="w"
         :active="focusedWidgetId === w.id"
@@ -684,6 +688,7 @@ function confirmClear() {
         @remove="removeWidget(props.dashboard.id, w.id)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
+        @toggle-hidden="toggleWidgetHidden(props.dashboard.id, w.id)"
       />
 
       <!-- Grouped widgets render inside their group container. -->

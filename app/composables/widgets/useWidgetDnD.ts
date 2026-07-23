@@ -65,7 +65,8 @@ export function useWidgetDnD() {
   /** Prime a dragstart event to carry a widget payload. */
   function startDrag(e: DragEvent, kind: WidgetDndKind, id: string, label: string) {
     if (!e.dataTransfer) return
-    e.dataTransfer.effectAllowed = 'copy'
+    // Canvas drops copy; the On-canvas tree's screen/worksheet headers move.
+    e.dataTransfer.effectAllowed = 'copyMove'
     e.dataTransfer.setData(WIDGET_DND_MIME, encodeWidgetDnd(kind, id))
     // Firefox needs data on text/plain for the drag to initiate.
     e.dataTransfer.setData('text/plain', label)
@@ -74,6 +75,11 @@ export function useWidgetDnD() {
       const ghost = dragGhost()
       ghost.textContent = label
       e.dataTransfer.setDragImage(ghost, ghost.offsetWidth / 2, ghost.offsetHeight / 2)
+      // Safety net: `dragend` fires on the SOURCE element, but a drop that
+      // moves the widget unmounts its row before that — the row-level
+      // @dragend never runs and the canvas drop shield/preview stays stuck.
+      // A one-shot window listener catches dragend wherever it lands.
+      window.addEventListener('dragend', () => { libraryDragging.value = false }, { once: true, capture: true })
     }
   }
 

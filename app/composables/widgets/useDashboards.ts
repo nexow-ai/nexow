@@ -1,3 +1,4 @@
+import { effectScope } from 'vue'
 import {
   getWidgetRecord,
   createWidgetRecord,
@@ -24,6 +25,7 @@ import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { registerWorkspacesAdopter } from '~/sync/replicator'
+import { queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
@@ -50,6 +52,10 @@ export interface Widget {
   locked?: boolean
   // Hide the title/drag header to reclaim the space for the widget content.
   headerHidden?: boolean
+  // Hidden widgets stay in the layout (their spot keeps blocking placement so
+  // unhiding never overlaps) but don't render on the canvas. Toggled from the
+  // widget's context menu and the library's On-canvas rows.
+  hidden?: boolean
   // Interior zoom factor for the running widget (1 = 100%). Scales the sandbox
   // content up/down via the context-menu zoom controls; the geometry/box size is
   // unchanged. Stepped + clamped in WidgetBox, applied in WidgetRuntime.
@@ -441,13 +447,20 @@ export function useDashboards() {
   const view = useState<WindowView>(WINDOW_VIEW_KEY, loadWindowView)
   if (import.meta.client && !viewPersistBound) {
     viewPersistBound = true
-    watch(
-      view,
-      (v) => {
-        try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
-      },
-      { deep: true }
-    )
+    // DETACHED effect scope: these once-per-app watchers are registered from
+    // whichever component calls useDashboards() first, and a plain watch()
+    // would die with that component's scope on unmount (navigating to a public
+    // page silently killed persistence, and stale state later clobbered the
+    // live workspace). A detached scope outlives every component.
+    effectScope(true).run(() => {
+      watch(
+        view,
+        (v) => {
+          try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
+        },
+        { deep: true }
+      )
+    })
   }
 
   const workspaces = computed<Workspace[]>({
@@ -527,19 +540,29 @@ export function useDashboards() {
       }
       // Persist CONTENT only — the active workspace/screen pointers are per-window
       // (sessionStorage), so they must not reach localStorage (shared + synced).
-      safeLocalSet(STORAGE_KEY, JSON.stringify(contentBlob(persisted.value)))
+      const blob = contentBlob(persisted.value)
+      safeLocalSet(STORAGE_KEY, JSON.stringify(blob))
+      // Signed-in cloud mode: the DIRECT push to the workspace_layouts row is the
+      // durable write (localStorage above is only the warm-boot cache). No-op when
+      // the sync isn't started (privacy mode / signed out).
+      queueLayoutPush(blob)
       // Other tabs adopt this via the `storage` event below; also nudge the realtime
       // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
       notifyLocalChange()
     }
-    watch(
-      persisted,
-      () => {
-        if (_persistTimer) clearTimeout(_persistTimer)
-        _persistTimer = setTimeout(flushPersist, 200)
-      },
-      { deep: true }
-    )
+    // DETACHED scope — same reason as the view watcher above: this is THE
+    // writer for both localStorage and the cloud push scheduler; it must
+    // survive the unmount of whichever component happened to register it.
+    effectScope(true).run(() => {
+      watch(
+        persisted,
+        () => {
+          if (_persistTimer) clearTimeout(_persistTimer)
+          _persistTimer = setTimeout(flushPersist, 200)
+        },
+        { deep: true }
+      )
+    })
     window.addEventListener('beforeunload', flushPersist)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushPersist()
@@ -717,7 +740,9 @@ export function useDashboards() {
   }
 
   function renameDashboard(id: string, name: string) {
-    const d = dashboards.value.find((d) => d.id === id)
+    // Search every workspace, not just the active one — the widgets panel's
+    // On-canvas tree renames screens across all of them.
+    const d = workspaces.value.flatMap((ws) => ws.dashboards).find((d) => d.id === id)
     if (!d) return
     const trimmed = name.trim() || d.name
     if (trimmed === d.name) return
@@ -874,6 +899,33 @@ export function useDashboards() {
     await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at)
   }
 
+  /**
+   * MOVE a free widget to another screen — possibly in another workspace. The
+   * widget keeps its id, so its record (code/versions/links/state/thumbnail)
+   * travels untouched; only the geometry entry changes owner, re-slotted into
+   * the target's next free spot. Group members don't move (their group owns
+   * their layout), and locked screens refuse on either end.
+   */
+  function moveWidgetToScreen(widgetId: string, targetDashboardId: string) {
+    let source: Dashboard | null = null
+    let target: Dashboard | null = null
+    for (const ws of workspaces.value) {
+      for (const d of ws.dashboards) {
+        if (d.widgets.some((w) => w.id === widgetId)) source = d
+        if (d.id === targetDashboardId) target = d
+      }
+    }
+    if (!source || !target || source.id === target.id) return
+    if (source.locked || target.locked) return
+    const idx = source.widgets.findIndex((w) => w.id === widgetId)
+    const w = source.widgets[idx]
+    if (!w || w.groupId) return
+    snapshot()
+    source.widgets.splice(idx, 1)
+    Object.assign(w, nextSlotGeometry(occupancy(target), bounds()))
+    target.widgets.push(w)
+  }
+
   /** Deploy a copy of an already-open widget (dragged from the panel). */
   async function deployFromWidget(widgetId: string, at?: { x: number; y: number }) {
     const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
@@ -945,6 +997,15 @@ export function useDashboards() {
     if (!w) return
     snapshot()
     w.headerHidden = !w.headerHidden
+  }
+
+  /** Hide/show a widget on the canvas (display-only, allowed on locked
+   *  dashboards — geometry is untouched, so this never reflows anything). */
+  function toggleWidgetHidden(dashboardId: string, widgetId: string) {
+    const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
+    if (!w) return
+    snapshot()
+    w.hidden = !w.hidden
   }
 
   /** Remove every widget (and group) from a dashboard (no-op when locked). */
@@ -1338,6 +1399,8 @@ export function useDashboards() {
     toggleAllowYScroll,
     toggleWidgetLock,
     toggleWidgetHeader,
+    toggleWidgetHidden,
+    moveWidgetToScreen,
     clearWidgets,
     updateWidget,
     startResize,

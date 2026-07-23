@@ -15,6 +15,7 @@
     "ungroup": "Desagrupar",
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
+    "hideFromCanvas": "Ocultar del lienzo",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
