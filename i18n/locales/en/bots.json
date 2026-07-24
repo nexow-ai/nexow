@@ -13,7 +13,7 @@
     },
     "buildWelcome": {
       "title": "Your bots live here",
-      "subtitle": "Build one with the graph above, or describe it with AI — it fills the graph for you."
+      "subtitle": "Describe one with AI above, or wire the workflow by hand — saved bots show up in this list."
     },
     "welcome": {
       "eyebrow": "Cloud bots",
@@ -64,9 +64,10 @@
     "cloudConsentCancel": "Cancel",
     "disconnect": "Disconnect",
     "noEligible": "Connect a broker (e.g. OANDA) in Connections first, then enable it here for cloud use.",
-    "promptPlaceholder": "Describe an alert, e.g. \"tell me when BTC drops 5% in an hour\"",
+    "promptPlaceholder": "tell me when BTC drops 5% in an hour",
+    "describeHint": "AI fills the workflow below — you can tweak any node after.",
     "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep building bots — or add your own Anthropic key in Settings → General.",
-    "generate": "Generate",
+    "generate": "Generate bot",
     "generating": "Generating…",
     "titlePlaceholder": "Bot name",
     "schedule": "Every",

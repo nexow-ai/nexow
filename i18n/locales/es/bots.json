@@ -13,7 +13,7 @@
     },
     "buildWelcome": {
       "title": "Tus bots viven aquí",
-      "subtitle": "Crea uno con el gráfico de arriba, o descríbelo con IA y se completará solo."
+      "subtitle": "Descríbelo con IA arriba, o monta el flujo a mano — los bots guardados aparecen en esta lista."
     },
     "welcome": {
       "eyebrow": "Bots en la nube",
@@ -64,9 +64,10 @@
     "cloudConsentCancel": "Cancelar",
     "disconnect": "Desconectar",
     "noEligible": "Conecta un bróker (p. ej. OANDA) en Conexiones y luego actívalo aquí para la nube.",
-    "promptPlaceholder": "Describe una alerta, p. ej. \"avísame cuando BTC caiga un 5% en una hora\"",
+    "promptPlaceholder": "avísame cuando BTC caiga un 5% en una hora",
+    "describeHint": "La IA rellena el flujo de abajo — luego puedes ajustar cualquier nodo.",
     "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir creando bots, o añade tu propia clave de Anthropic en Ajustes → General.",
-    "generate": "Generar",
+    "generate": "Generar bot",
     "generating": "Generando…",
     "titlePlaceholder": "Nombre del bot",
     "schedule": "Cada",

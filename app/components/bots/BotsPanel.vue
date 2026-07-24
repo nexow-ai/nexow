@@ -135,7 +135,8 @@ function startWithAi() {
   newBot()
   view.value = 'build'
   nextTick(() => {
-    const el = document.querySelector<HTMLInputElement>('[data-bots-ai-prompt]')
+    const el = document.querySelector<HTMLTextAreaElement>('[data-bots-ai-prompt] textarea, textarea[data-bots-ai-prompt]')
+      ?? document.querySelector<HTMLTextAreaElement>('[data-bots-ai-prompt]')
     el?.focus()
   })
 }
@@ -426,13 +427,59 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
               <!-- ============ BUILD ============ -->
               <template v-else>
+                <!-- Primary entry: describe with AI. Sits above the workflow so first
+                     users see a clear, high-contrast prompt before the graph chrome. -->
+                <div class="bots-ai-prompt relative flex flex-col gap-2.5 overflow-hidden rounded-xl border border-primary/35 bg-primary/5 p-3 shadow-sm">
+                  <div class="pointer-events-none absolute -right-6 -top-8 size-28 rounded-full bg-primary/10 blur-2xl" aria-hidden="true" />
+                  <div class="relative flex items-start gap-2.5">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/25">
+                      <UIcon name="i-lucide-wand-sparkles" class="size-4" />
+                    </span>
+                    <div class="min-w-0 flex-1 text-left">
+                      <p class="text-sm font-semibold text-highlighted">{{ $t('bots.describeTitle') }}</p>
+                      <p class="mt-0.5 text-[11px] leading-snug text-muted">{{ $t('bots.describeHint') }}</p>
+                    </div>
+                  </div>
+                  <UTextarea
+                    v-model="prompt"
+                    data-bots-ai-prompt
+                    :rows="3"
+                    autoresize
+                    :maxrows="6"
+                    size="md"
+                    class="relative w-full"
+                    :ui="{
+                      base: 'bg-default text-[13px] leading-relaxed ring-1 ring-primary/25 focus-visible:ring-2 focus-visible:ring-primary/50'
+                    }"
+                    :placeholder="$t('bots.promptPlaceholder')"
+                    :disabled="generating"
+                    @keydown.meta.enter.prevent="generate"
+                    @keydown.ctrl.enter.prevent="generate"
+                  />
+                  <div class="relative flex items-center gap-2">
+                    <UButton
+                      class="flex-1"
+                      :label="generating ? $t('bots.generating') : $t('bots.generate')"
+                      icon="i-lucide-wand-sparkles"
+                      color="primary"
+                      variant="solid"
+                      size="sm"
+                      :loading="generating"
+                      :disabled="!prompt.trim()"
+                      @click="generate"
+                    />
+                  </div>
+                  <p v-if="genError" class="relative truncate text-[11px] text-error" :title="genError">{{ genError }}</p>
+                </div>
+
                 <!-- Workflow header + pop-out to the full-canvas overlay. -->
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between pt-1">
                   <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ $t('bots.workflow') }}</span>
                   <UButton :label="$t('bots.expand')" icon="i-lucide-maximize-2" color="neutral" variant="ghost" size="xs" @click="expanded = true" />
                 </div>
 
-                <!-- The visual workflow (the hero): source + trigger → bot → delivery. -->
+                <!-- The visual workflow: source + trigger → bot → delivery. AI above
+                     fills this graph; nodes stay editable by hand. -->
                 <BotBuilderStage
                   :builder="builder"
                   :selected="selectedNode"
@@ -453,36 +500,6 @@ function fmtPayload(payload: Record<string, unknown>): string {
                   @save="saveBot"
                   @new-bot="newBot"
                 />
-
-                <!-- Or describe it with AI — a shortcut that fills the graph above. -->
-                <div class="flex flex-col gap-1.5 rounded-lg border border-dashed border-default bg-elevated/20 p-2">
-                  <div class="flex items-center gap-1.5">
-                    <UIcon name="i-lucide-sparkles" class="size-3.5 text-primary" />
-                    <span class="text-[11px] font-semibold text-highlighted">{{ $t('bots.describeTitle') }}</span>
-                  </div>
-                  <div class="flex items-start gap-2">
-                    <UInput
-                      v-model="prompt"
-                      data-bots-ai-prompt
-                      size="xs"
-                      class="flex-1"
-                      :placeholder="$t('bots.promptPlaceholder')"
-                      :disabled="generating"
-                      @keydown.enter="generate"
-                    />
-                    <UButton
-                      :label="generating ? $t('bots.generating') : $t('bots.generate')"
-                      icon="i-lucide-wand-sparkles"
-                      color="primary"
-                      variant="subtle"
-                      size="xs"
-                      :loading="generating"
-                      :disabled="!prompt.trim()"
-                      @click="generate"
-                    />
-                  </div>
-                  <p v-if="genError" class="truncate text-[11px] text-error" :title="genError">{{ genError }}</p>
-                </div>
 
                 <!-- Cloud brokers (Tier 2): stored credentials so a bot can watch a real account -->
                 <div class="flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
