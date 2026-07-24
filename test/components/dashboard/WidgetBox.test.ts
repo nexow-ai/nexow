@@ -152,12 +152,14 @@ describe('WidgetBox', () => {
     expect(document.body.textContent).toContain('Edit widget')
   })
 
-  it('minimizes from the header to the canvas minimum size', async () => {
+  it('minimizes from the header to half the current size', async () => {
     const wrapper = await mount()
+    // Stored geom is 300×240 on a 1000×800 canvas → half is 150×120.
     await wrapper.find('[aria-label="Minimize widget"]').trigger('click')
-    const resizes = wrapper.emitted('resize') as Array<[{ w: number; h: number }]> | undefined
-    expect(resizes).toBeTruthy()
-    expect(resizes![0][0]).toEqual({ w: 140, h: 100 })
+    const updates = wrapper.emitted('update') as Array<[Record<string, number>]> | undefined
+    expect(updates).toBeTruthy()
+    const patch = updates!.find(([p]) => 'fw' in p && 'fh' in p)?.[0]
+    expect(patch).toEqual({ fw: 0.15, fh: 0.15 })
   })
 
   it('stages the current widget for marketplace sharing from the header', async () => {

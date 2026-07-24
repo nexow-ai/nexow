@@ -15,7 +15,7 @@ import type { Ref } from 'vue'
 import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
-import { MIN_PX } from '~/utils/dashboard/layout'
+import { MIN_PX, flowRefHeight } from '~/utils/dashboard/layout'
 
 interface FracGeom {
   fx: number
@@ -110,19 +110,48 @@ export function useCanvasBox(opts: {
     }
   }
 
-  // Already as small as the free-canvas floor allows (ignore sub-pixel noise).
-  const isMinimized = computed(() =>
-    px.value.w <= MIN_PX.w + 0.5 && px.value.h <= MIN_PX.h + 0.5
-  )
+  // Size the user currently sees (flow rect while reflowing, else stored px).
+  function visiblePx(wasMaximized = false): PxRect {
+    if (wasMaximized) {
+      return { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
+    }
+    if (opts.reflow?.()) {
+      const r = opts.reflowRect?.()
+      if (r) return r
+    }
+    return px.value
+  }
 
-  // Shrink to MIN_PX (top-left stays put). If the box is maximized, exit that
-  // override first so the resize writes the real stored geometry.
+  // Already as small as minimize will go (ignore sub-pixel noise).
+  const isMinimized = computed(() => {
+    const v = visiblePx()
+    return v.w <= MIN_PX.w + 0.5 && v.h <= MIN_PX.h + 0.5
+  })
+
+  // Shrink width AND height from the visible size (half each click, floored at
+  // MIN_PX). Writes fractions via onUpdate — header clicks never open a resize
+  // gesture, and the cascade path is for edge-drag with neighbour push.
   function minimize() {
     if (opts.locked()) return
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return
+
     const wasMaximized = maximized.value
     if (wasMaximized) maximized.value = false
-    if (!wasMaximized && isMinimized.value) return
-    opts.onResize({ w: MIN_PX.w, h: MIN_PX.h })
+
+    const current = visiblePx(wasMaximized)
+    if (current.w <= MIN_PX.w + 0.5 && current.h <= MIN_PX.h + 0.5) return
+
+    const nextW = Math.max(MIN_PX.w, Math.round(current.w / 2))
+    const nextH = Math.max(MIN_PX.h, Math.round(current.h / 2))
+    const reflowing = !!opts.reflow?.()
+    // While reflowing, height is measured against the shared flow ref height;
+    // width still uses the live canvas so the stored fw round-trips once free.
+    opts.onUpdate({
+      fw: nextW / cw,
+      fh: nextH / (reflowing ? flowRefHeight(ch) : ch)
+    })
   }
 
   // Geometry transition finished — drop the elevation once fully restored.

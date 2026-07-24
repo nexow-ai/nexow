@@ -131,12 +131,26 @@ function pointFrac(clientX: number, clientY: number): { fx: number; fy: number }
   return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
 }
 
-// Free widget under the pointer (members live inside groups, not on the canvas,
-// so they're excluded). Used by the link-pick drop resolution.
+// Free, visible widget under the pointer (members live inside groups, not on
+// the canvas, so they're excluded). Used by link-pick and multi-select.
+// While reflowing, boxes are laid out by pixel rects — fraction geometry would
+// miss/mis-hit, so prefer those rects when present.
 function widgetAt(clientX: number, clientY: number): string | null {
+  const ws = visibleFreeWidgets.value
+  if (reflow.value) {
+    const pt = canvasPoint(clientX, clientY)
+    if (!pt) return null
+    const rects = reflowRects.value
+    for (let i = ws.length - 1; i >= 0; i--) {
+      const w = ws[i]
+      if (!w) continue
+      const r = rects.get(w.id)
+      if (r && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) return w.id
+    }
+    return null
+  }
   const p = pointFrac(clientX, clientY)
   if (!p) return null
-  const ws = freeWidgets.value
   for (let i = ws.length - 1; i >= 0; i--) {
     const w = ws[i]
     if (w && p.fx >= w.fx && p.fx <= w.fx + w.fw && p.fy >= w.fy && p.fy <= w.fy + w.fh) return w.id
@@ -147,15 +161,16 @@ function widgetAt(clientX: number, clientY: number): string | null {
 function onPickMove(e: PointerEvent) {
   if (linkPick.dragging.value) linkPick.movePointer(e.clientX, e.clientY)
 }
+// Multi-select uses click (not pointerup) so the context-menu click that
+// entered the mode — whose pointerup can land on the freshly-mounted shield —
+// does not immediately unselect the seed widget.
+function onSelectionClick(e: MouseEvent) {
+  if (!selection.selecting.value) return
+  const wid = widgetAt(e.clientX, e.clientY)
+  if (wid) selection.toggle(wid)
+}
 function onPickUp(e: PointerEvent) {
-  // Multi-select mode ("Group with…" / "Join with…"): each click toggles a
-  // widget's membership in the pending selection; the bottom-right toast
-  // confirms. Stay in the mode.
-  if (selection.selecting.value) {
-    const wid = widgetAt(e.clientX, e.clientY)
-    if (wid) selection.toggle(wid)
-    return
-  }
+  if (selection.selecting.value) return
   // Link pick.
   const tid = widgetAt(e.clientX, e.clientY)
   if (tid && tid !== linkPick.sourceId.value) linkPick.choose(tid)
@@ -232,12 +247,15 @@ const size = ref({ w: 0, h: 0 })
 const { prefs } = useAppearance()
 const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetWidth] ?? 0)
 
-// Reflow the moment the free-canvas layout would force any box below the minimum
-// width — i.e. exactly when a widget "can't get any smaller". Off (0) never reflows.
+// Reflow only on narrow viewports, when free-canvas boxes would render below the
+// minimum width. On a wide canvas, intentional shrinks (minimize / manual resize)
+// must stay free-form — otherwise flow layout stretches a lone box back to full
+// width and minimize appears to change only height. Off (0) never reflows.
 const reflow = computed(() => {
   const mw = minWidgetWidthPx.value
   const w = size.value.w
   if (!mw || !w) return false
+  if (w >= mw * 2) return false
   return topLevelItems.value.some((it) => it.fw * w < mw)
 })
 
@@ -743,6 +761,7 @@ function confirmClear() {
         :class="linkDragging ? 'cursor-crosshair' : 'cursor-pointer'"
         @pointermove="onPickMove"
         @pointerup="onPickUp"
+        @click="onSelectionClick"
       />
 
       <!-- Drop shield + preview while dragging a library widget or image file onto

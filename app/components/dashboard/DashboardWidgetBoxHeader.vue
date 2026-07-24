@@ -82,7 +82,7 @@ const { kbdsFor } = useShortcutConfig()
       </UTooltip>
       <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
         <UButton
-          icon="i-lucide-minus"
+          icon="i-lucide-minimize-2"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -95,7 +95,7 @@ const { kbdsFor } = useShortcutConfig()
       </UTooltip>
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
         <UButton
-          :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+          :icon="maximized ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2'"
           color="neutral"
           variant="ghost"
           size="xs"

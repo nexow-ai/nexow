@@ -119,7 +119,9 @@ function onLinkPortDown(e: PointerEvent) {
   e.stopPropagation()
   linkPick.startDrag(props.widget.id, e.clientX, e.clientY)
 }
-const selected = computed(() => selection.has(props.widget.id))
+// Depend on selectedIds directly so every box re-renders when the multi-select
+// set changes (has() alone is easy to accidentally call outside a computed).
+const selected = computed(() => selection.selectedIds.value.includes(props.widget.id))
 
 // The gestures are mutually exclusive — starting one clears the others.
 function startLinking() {
@@ -360,13 +362,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       ? []
       : [{
           label: t('widget.minimize'),
-          icon: 'i-lucide-minus',
+          icon: 'i-lucide-minimize-2',
           disabled: !maximized.value && isMinimized.value,
           onSelect: minimize
         }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
     },
@@ -479,7 +481,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           : isPickSource
             ? 'border-primary ring-2 ring-primary'
             : selected
-              ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
+              ? 'border-primary ring-2 ring-primary/70 bg-primary/5'
               : highlighting
                 ? 'border-primary ring-2 ring-primary shadow-lg'
                 : active
