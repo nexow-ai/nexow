@@ -115,19 +115,21 @@ describe('useDock items and popup anchoring', () => {
 
   it('toggles items but refuses to hide the last visible one', async () => {
     const dock = await mountDock(1200)
-    // Panel shortcuts are opt-in: only the core cluster shows by default.
-    expect(dock.visibleItems.value).toEqual(['copilot', 'notifications', 'messages'])
+    // Default cluster: the original three plus Community; the other panel
+    // shortcuts are opt-in.
+    expect(dock.visibleItems.value).toEqual(['copilot', 'community', 'notifications', 'messages'])
 
     dock.toggleItem('copilot')
+    dock.toggleItem('community')
     dock.toggleItem('notifications')
     expect(dock.visibleItems.value).toEqual(['messages'])
 
     dock.toggleItem('messages') // last one — must stay
     expect(dock.isItemVisible('messages')).toBe(true)
 
-    dock.toggleItem('copilot') // re-show
-    dock.toggleItem('community') // opt a panel shortcut in
-    expect(dock.visibleItems.value).toEqual(['copilot', 'community', 'messages'])
+    dock.toggleItem('copilot') // re-show a default item
+    dock.toggleItem('bots') // opt a panel shortcut in
+    expect(dock.visibleItems.value).toEqual(['copilot', 'bots', 'messages'])
   })
 
   it('anchors popups to the pill, clamped fully on-screen', async () => {

@@ -35,12 +35,13 @@ export const DOCK_ITEMS = [
 ] as const
 export type DockItemId = (typeof DOCK_ITEMS)[number]
 
-// Out of the box the pill shows the original bottom-right cluster; the panel
-// shortcuts are opt-in via the right-click menu.
-const DEFAULT_VISIBLE: ReadonlySet<DockItemId> = new Set(['copilot', 'notifications', 'messages'])
+// Out of the box the pill shows the original bottom-right cluster plus the
+// Community shortcut; the other panel shortcuts are opt-in via the right-click
+// menu.
+const DEFAULT_VISIBLE: ReadonlySet<DockItemId> = new Set(['copilot', 'community', 'notifications', 'messages'])
 
 /** Button sizes the pill can render at (picked in the right-click menu). */
-export const DOCK_SIZES = ['sm', 'md', 'lg'] as const
+export const DOCK_SIZES = ['xs', 'sm', 'md', 'lg', 'xl'] as const
 export type DockSize = (typeof DOCK_SIZES)[number]
 
 function isDockSize(s: string): s is DockSize {

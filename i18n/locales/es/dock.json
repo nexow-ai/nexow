@@ -6,9 +6,11 @@
     "panels": "Paneles",
     "size": "Tamaño",
     "sizes": {
+      "xs": "Extra pequeño",
       "sm": "Pequeño",
       "md": "Mediano",
-      "lg": "Grande"
+      "lg": "Grande",
+      "xl": "Extra grande"
     },
     "resetPosition": "Restablecer posición"
   }

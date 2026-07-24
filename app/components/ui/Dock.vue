@@ -23,8 +23,20 @@ const contacts = useCommunityContacts()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
 const dock = useDock()
+const { edge: toolbarEdge } = useToolbarPosition()
+const { trayVisible: toolbarTrayVisible } = useToolbar()
 const { setPanelOpen, isPanelOpen } = usePanelBehavior()
 const menu = useScopedOverlayContextMenu('dock')
+
+// Sit above the fast-action toolbar when it docks to the window floor (same
+// 1.75rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
+const DOCK_BOTTOM_GAP = 12
+const TOOLBAR_BAR_SIZE = 28
+const dockBottom = computed(() =>
+  toolbarEdge.value === 'bottom' && toolbarTrayVisible.value
+    ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP
+    : DOCK_BOTTOM_GAP
+)
 
 const visible = computed(() => auth.isAuthenticated.value)
 const onDashboard = computed(() => route.path === '/')
@@ -107,10 +119,16 @@ function onGripKey(e: KeyboardEvent) {
   dock.nudge(e.key === 'ArrowLeft' ? -24 : 24)
 }
 
-// lg matches the pre-dock fixed cluster (48px); sm is the default pill.
-const BUTTON_CLASSES: Record<DockSize, string> = { sm: 'size-9', md: 'size-11', lg: 'size-12' }
+// lg matches the pre-dock fixed cluster (48px); sm is the default pill. Icons
+// run a step small for their button so the pill reads light, not crowded.
+const BUTTON_CLASSES: Record<DockSize, string> = {
+  xs: 'size-7', sm: 'size-9', md: 'size-11', lg: 'size-12', xl: 'size-14'
+}
+const ICON_CLASSES: Record<DockSize, string> = {
+  xs: 'size-3', sm: 'size-3.5', md: 'size-4', lg: 'size-4.5', xl: 'size-5'
+}
 const buttonSize = computed(() => BUTTON_CLASSES[dock.size.value])
-const iconSize = computed(() => dock.size.value === 'sm' ? 'size-4' : 'size-5')
+const iconSize = computed(() => ICON_CLASSES[dock.size.value])
 
 // Panel-shortcut defs by id (icons + header.<labelKey> labels, same as the
 // header strip) and the ones currently shown in the pill. Panels only render
@@ -182,9 +200,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     v-if="visible"
     ref="dockEl"
     data-testid="dock"
-    class="dock-glass fixed bottom-3 z-[35] flex touch-none select-none items-center gap-1 p-1.5"
-    :class="dock.dragging.value ? 'cursor-grabbing' : 'transition-[left] duration-200 ease-out'"
-    :style="{ left: `${dock.dockLeft.value}px` }"
+    class="dock-glass fixed z-[35] flex touch-none select-none items-center gap-1 p-1.5"
+    :class="dock.dragging.value ? 'cursor-grabbing' : 'transition-[left,bottom] duration-200 ease-out'"
+    :style="{ left: `${dock.dockLeft.value}px`, bottom: `${dockBottom}px` }"
     @pointerdown="dock.onPointerDown"
     @pointermove="dock.onPointerMove"
     @pointerup="dock.onPointerUp"
@@ -235,7 +253,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       <UChip
         :show="notifications.unreadCount.value > 0"
         color="primary"
-        size="lg"
+        size="3xl"
+        inset
         :text="notifications.unreadCount.value > 9 ? '9+' : String(notifications.unreadCount.value)"
       >
         <button
@@ -256,7 +275,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       <UChip
         :show="messagesUnread > 0"
         color="primary"
-        size="lg"
+        size="3xl"
+        inset
         :text="messagesUnread > 9 ? '9+' : String(messagesUnread)"
       >
         <button
