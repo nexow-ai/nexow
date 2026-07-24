@@ -53,7 +53,7 @@ const { kbdsFor } = useShortcutConfig()
 
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
-    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
       <UTooltip :text="$t('widget.shareToMarketplace')">
         <UButton
           icon="i-lucide-store"

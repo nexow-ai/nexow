@@ -74,7 +74,7 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
+    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100">
       <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
         <UButton
           icon="i-lucide-layout-grid"
