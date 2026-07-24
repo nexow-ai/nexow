@@ -58,6 +58,7 @@
     "aiRateLimitedInline": "El servicio de IA está saturado ahora mismo. Espera un momento y vuelve a intentarlo — no se te ha cobrado.",
     "ownKeyOutOfCreditsInline": "Tu cuenta de Anthropic se ha quedado sin créditos. Recárgala en console.anthropic.com (Plans & Billing), o cambia a créditos de Nexow en Ajustes → General.",
     "retry": "Reintentar",
+    "interrupted": "Este chat se interrumpió (la página se recargó antes de terminar). Los widgets que empezó a crear siguen construyéndose en segundo plano y aparecerán en tu panel cuando estén listos.",
     "error": "Algo salió mal: {msg}",
     "untitled": "Chat sin título",
     "newChat": "Nuevo chat",

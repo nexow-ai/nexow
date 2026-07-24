@@ -19,8 +19,7 @@ import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
-import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useLinks } from '~/composables/links/useLinks'
@@ -73,7 +72,6 @@ import {
   markRunning,
   markStopped,
   resetSessions,
-  withWidgetGenLock,
   type CopilotSession
 } from '~/copilot/copilotSessions'
 import { useCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
@@ -128,11 +126,6 @@ export function useCopilot() {
   // The Copilot's own model preference (independent of the codegen model).
   const model = usePersistedStringState<CopilotModelId>('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
 
-  // A ref-driven widget-versions instance so create_widget can generate into a
-  // freshly-added widget without calling a composable outside setup.
-  const createWidgetId = ref('')
-  const widgetVersions = useWidgetVersions(() => createWidgetId.value)
-
   const pending = useState<CopilotAttachment[]>('nexow-copilot-pending', () => [])
   // History: the saved conversation list + the active thread id.
   const conversations = useState<CopilotConversation[]>('nexow-copilot-conversations', () => [])
@@ -181,8 +174,12 @@ export function useCopilot() {
       if (activeId.value && !getSession(activeId.value)) {
         const c = await getConversation(activeId.value)
         if (c) {
-          ensureSession(c.id, { messages: c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
+          // A turn that was streaming when the tab died is stale on reload — settle it
+          // and note it was interrupted (its widgets finish via the build sweep).
+          const decorated = decorateStaleRun(c.messages)
+          const s = ensureSession(c.id, { messages: decorated ?? c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
           if (c.reasoningLevel) setReasoning(c.reasoningLevel)
+          if (decorated) void persistSession(s)
         }
       }
     } catch (err) {
@@ -259,6 +256,23 @@ export function useCopilot() {
     }
     await saveConversation(conv)
     conversations.value = [conv, ...conversations.value.filter((c) => c.id !== conv.id)]
+  }
+
+  /** A conversation loaded from storage whose last assistant turn never settled — the
+   *  tab reloaded while it was streaming — is decorated: its still-running steps are
+   *  closed and an "interrupted" card is appended (any widgets it had started building
+   *  finish server-side via the widgets:build sweep and appear on the canvas). Returns
+   *  the decorated messages, or null when the tail is already settled. */
+  function decorateStaleRun(msgs: CopilotMessage[]): CopilotMessage[] | null {
+    const last = msgs[msgs.length - 1]
+    if (!last || last.role !== 'assistant' || last.status !== 'running') return null
+    const events = (last.events ?? []).map((e) =>
+      (e.type === 'tool' || e.type === 'search') && e.status === 'running' ? { ...e, status: 'error' as const } : e
+    )
+    if (!events.some((e) => e.type === 'interrupted')) {
+      events.push({ id: copilotUid(), type: 'interrupted' })
+    }
+    return msgs.map((m, i) => (i === msgs.length - 1 ? { ...m, status: 'error' as const, events } : m))
   }
 
   // ── Attachments (unchanged behaviour) ────────────────────────────────────
@@ -438,11 +452,12 @@ export function useCopilot() {
         dashboards.setActive(d.id)
         return { id: d.id, name: d.name }
       },
-      // Serialized against every other Copilot run: the shared, ref-bound
-      // widgetVersions instance can only build one widget at a time (see
-      // withWidgetGenLock). Concurrent conversations queue here instead of crossing
-      // their generated code.
-      createWidget: (prompt, title, size) => withWidgetGenLock(async () => {
+      // Build through a widget-CHAT turn bound to the REAL new id. In platform mode
+      // that records a durable widget_build_jobs row: if the browser closes mid-build
+      // the widgets:build sweep finishes it server-side and it lands on the canvas on
+      // reload. Each build is id-isolated (its own useWidgetChat/useWidgetGeneration
+      // state), so parallel conversations build without racing — no shared lock needed.
+      createWidget: async (prompt, title, size) => {
         const text = prompt.trim()
         if (!text) throw new Error('A widget prompt is required')
         const d = dashboards.activeDashboard.value
@@ -452,48 +467,40 @@ export function useCopilot() {
         if (!added) throw new Error('Could not add a widget to the current dashboard')
         const created = [...d.widgets].reverse().find((w) => !before.has(w.id))
         if (!created) throw new Error('Could not create the widget')
-        createWidgetId.value = created.id
-        await widgetVersions.refresh()
+        const chat = useWidgetChat(() => created.id)
+        // Name the box up front so it doesn't read "Untitled" while it builds.
         if (title) dashboards.updateWidget(d.id, created.id, { title })
         else {
-          const auto = await widgetVersions.generateTitle(text).catch(() => '')
+          const auto = await chat.generateTitle(text).catch(() => '')
           if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
         }
-        const generated = await widgetVersions.generate(text)
-        if (!generated?.savedVersion) {
-          const reason = widgetVersions.error.value?.trim()
+        const built = await chat.send(text)
+        if (!built?.builtVersion) {
+          // No code (connected-mode error, or the model asked instead of building):
+          // don't strand an empty shell on the canvas. On a disconnect this line never
+          // runs — the reload path leaves the shell for the sweep to fill.
+          const reason = chat.error.value?.trim()
           dashboards.removeWidget(d.id, created.id)
-          createWidgetId.value = ''
-          await widgetVersions.refresh().catch(() => '')
           throw new Error(reason ? `Widget generation failed: ${reason}` : 'Widget generation did not produce code')
         }
-        // The shared widgetVersions instance is bound to Copilot's dynamic ref. Its
-        // DB writes use the current id, but its generation signal was created before
-        // that id existed. Bump the real widget's signal so WidgetView reloads and
-        // flips from the empty shell to the rendered result.
-        useWidgetGeneration(created.id).revision.value++
         widgetView.set(created.id, 'ui')
         return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
-      }),
-      refineWidget: (widgetId, prompt) => withWidgetGenLock(async () => {
+      },
+      refineWidget: async (widgetId, prompt) => {
         const text = prompt.trim()
         if (!text) throw new Error('A refine prompt is required')
         const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
         const target = all.find((w) => w.id === widgetId)
         if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
-        // Rebind the shared generation instance to this widget so generate() sees
-        // its active version as previousCode (the regular refine path).
-        createWidgetId.value = widgetId
-        await widgetVersions.refresh()
-        const generated = await widgetVersions.generate(text)
-        if (!generated?.savedVersion) {
-          const reason = widgetVersions.error.value?.trim()
+        const chat = useWidgetChat(() => widgetId)
+        const built = await chat.send(text)
+        if (!built?.builtVersion) {
+          const reason = chat.error.value?.trim()
           throw new Error(reason ? `Widget refine failed: ${reason}` : 'Widget refine did not produce code')
         }
-        useWidgetGeneration(widgetId).revision.value++
         widgetView.set(widgetId, 'ui')
         return { id: widgetId, title: target.title }
-      }),
+      },
       requestOrderConfirm: (req) => orderConfirm.requestOrderConfirm(req)
     }
   }
@@ -809,8 +816,11 @@ export function useCopilot() {
     copilotTab.value = 'chat'
     if (!getSession(id)) {
       const c = await getConversation(id)
-      if (c) ensureSession(id, { messages: c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
-      else ensureSession(id)
+      if (c) {
+        const decorated = decorateStaleRun(c.messages)
+        const s = ensureSession(id, { messages: decorated ?? c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
+        if (decorated) void persistSession(s)
+      } else ensureSession(id)
     }
     activeId.value = id
     if (prev && prev !== id) dropSessionIfIdle(prev)

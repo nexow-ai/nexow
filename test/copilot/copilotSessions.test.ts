@@ -11,8 +11,7 @@ import {
   runningIds,
   markRunning,
   markStopped,
-  resetSessions,
-  withWidgetGenLock
+  resetSessions
 } from '~/copilot/copilotSessions'
 
 const msg = (id: string) => ({ id, role: 'user' as const, parts: [{ type: 'text' as const, text: 'hi' }] })
@@ -88,34 +87,5 @@ describe('copilotSessions registry', () => {
     expect(getSession('c1')).toBeUndefined()
     expect(getSession('c2')).toBeUndefined()
     expect(runningIds.size).toBe(0)
-  })
-})
-
-describe('withWidgetGenLock', () => {
-  it('serializes concurrent widget builds in call order', async () => {
-    const order: string[] = []
-    const gate = (label: string) =>
-      withWidgetGenLock(async () => {
-        order.push(`start:${label}`)
-        await new Promise((r) => setTimeout(r, 5))
-        order.push(`end:${label}`)
-        return label
-      })
-
-    const [a, b] = await Promise.all([gate('A'), gate('B')])
-    expect(a).toBe('A')
-    expect(b).toBe('B')
-    // B must not start until A has finished — no interleaving.
-    expect(order).toEqual(['start:A', 'end:A', 'start:B', 'end:B'])
-  })
-
-  it('a failed build does not poison the queue', async () => {
-    const failing = withWidgetGenLock(async () => {
-      throw new Error('build failed')
-    })
-    await expect(failing).rejects.toThrow('build failed')
-
-    const next = await withWidgetGenLock(async () => 'ok')
-    expect(next).toBe('ok')
   })
 })

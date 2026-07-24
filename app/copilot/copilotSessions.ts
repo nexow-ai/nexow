@@ -102,22 +102,4 @@ export function resetSessions(): void {
   for (const s of registry.values()) s.controller?.abort()
   registry.clear()
   runningIds.clear()
-  genChain = Promise.resolve()
-}
-
-// ── Widget-generation serialization ─────────────────────────────────────────────
-// create_widget / refine_widget drive one shared, ref-bound widgetVersions instance
-// (useCopilot deliberately avoids calling composables outside setup). If two
-// conversations built widgets at the same time they'd stomp that binding and cross
-// their code. The agent loops still run concurrently; only the actual generation step
-// is queued, so overlapping builds are serialized instead of corrupted.
-
-let genChain: Promise<unknown> = Promise.resolve()
-
-export function withWidgetGenLock<T>(fn: () => Promise<T>): Promise<T> {
-  // Run fn after whatever is queued, regardless of how the previous one settled.
-  const run = genChain.then(fn, fn)
-  // Keep the chain from ever rejecting (a failed build must not poison the queue).
-  genChain = run.then(() => undefined, () => undefined)
-  return run
 }
