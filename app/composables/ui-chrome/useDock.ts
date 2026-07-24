@@ -1,0 +1,213 @@
+// The bottom dock — the glassy, draggable quick-action pill (Copilot /
+// Notifications / Messages) that replaced the fixed bottom-right button
+// cluster. This composable owns geometry + configuration; ui/Dock.vue renders
+// the pill, forwards the pointer events and hosts the right-click customize
+// menu.
+//
+// Position model mirrors useToolbarPosition: `pos` is the fraction (0..1) of
+// the available travel along the bottom edge, so the pill keeps its relative
+// spot on resize and simply stays where it is dropped. The travel range is
+// where the panel rules live:
+//   - overlay mode: panels float ABOVE the dock (their stack is z-40, the pill
+//     z-[35]), so the pill may slide beneath them — full-width travel;
+//   - push mode: panels are in-flow siblings with no stacking order, so the
+//     travel stops at the open panel strip's left edge instead;
+//   - small screens: centered and drag-disabled (like the forced switcher).
+//
+// Persistence mirrors useToolbarPosition: useState + module guard +
+// localStorage (per-account preference — travels in the sync bundle).
+
+const POS_KEY = 'nexow-dock-pos'
+const HIDDEN_KEY = 'nexow-dock-hidden'
+const COMPACT_KEY = 'nexow-dock-compact'
+
+/** Everything the dock can show, in pill order. */
+export const DOCK_ITEMS = ['copilot', 'notifications', 'messages'] as const
+export type DockItemId = (typeof DOCK_ITEMS)[number]
+
+// Breathing room between the pill and the viewport / panel edges.
+const EDGE_GAP = 12
+// Pre-measure width guess so the first paint lands near the true corner spot
+// (the component's ResizeObserver corrects it right after mount).
+const DEFAULT_WIDTH = 210
+
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n))
+}
+
+// Pill background / grip only — the action buttons keep their clicks.
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return !!target.closest('button:not([data-dock-grip]), a, [role="button"], input')
+}
+
+let _posInitialized = false
+
+export function useDock() {
+  const route = useRoute()
+  const { overlayActive, openPanelsWidth } = usePanelBehavior()
+  // Shared chrome state maintained by usePanelBehavior (same useState keys; its
+  // resize/media listeners are wired once at the app root).
+  const viewportW = useState('nexow-panels-viewport-w', () => 0)
+  const isSmallScreen = useState('nexow-panels-small-screen', () => false)
+
+  /** 0 = docked left, 1 = docked right (default), anything between = free spot. */
+  const pos = useState<number>(POS_KEY, () => 1)
+  const hiddenCsv = usePersistedStringState<string>(HIDDEN_KEY, '')
+  const compact = usePersistedBooleanState(COMPACT_KEY, false)
+
+  if (import.meta.client && !_posInitialized) {
+    _posInitialized = true
+    try {
+      const saved = Number.parseFloat(localStorage.getItem(POS_KEY) ?? '')
+      if (Number.isFinite(saved)) pos.value = clamp01(saved)
+    }
+    catch {}
+
+    // Debounce the write: a drag mutates pos on every pointermove, and a
+    // synchronous setItem per frame is what made panel resizing lag.
+    let writeTimer: ReturnType<typeof setTimeout> | null = null
+    watch(pos, (v) => {
+      if (writeTimer) clearTimeout(writeTimer)
+      writeTimer = setTimeout(() => {
+        try { localStorage.setItem(POS_KEY, String(v)) }
+        catch {}
+      }, 150)
+    })
+
+    // The dock can paint before usePanelBehavior's onMounted viewport sync;
+    // seed it so the pill doesn't flash at the left edge on boot.
+    if (viewportW.value === 0) viewportW.value = window.innerWidth
+  }
+
+  // Measured pill width; the component's ResizeObserver keeps it current as
+  // items toggle and compact flips.
+  const dockWidth = useState('nexow-dock-width', () => DEFAULT_WIDTH)
+  const dragging = useState('nexow-dock-dragging', () => false)
+
+  // ---- travel range ---------------------------------------------------------
+
+  // Panels only render on the dashboard route; elsewhere their open flags must
+  // not constrain the pill.
+  const onDashboard = computed(() => route.path === '/')
+  const reservedRight = computed(() =>
+    onDashboard.value && !overlayActive.value ? openPanelsWidth.value : 0
+  )
+  const travel = computed(() => Math.max(
+    0,
+    viewportW.value - reservedRight.value - dockWidth.value - EDGE_GAP * 2
+  ))
+
+  /** Resolved left offset (px) of the pill. */
+  const dockLeft = computed(() => {
+    if (isSmallScreen.value) {
+      return Math.max(EDGE_GAP, Math.round((viewportW.value - dockWidth.value) / 2))
+    }
+    return Math.round(EDGE_GAP + clamp01(pos.value) * travel.value)
+  })
+  const dockRight = computed(() => dockLeft.value + dockWidth.value)
+
+  function setPos(next: number) {
+    pos.value = clamp01(next)
+  }
+
+  /** Move by px along the travel (arrow-key nudges on the drag grip). */
+  function nudge(deltaPx: number) {
+    if (travel.value <= 0) return
+    setPos(pos.value + deltaPx / travel.value)
+  }
+
+  function resetPosition() {
+    pos.value = 1
+  }
+
+  // ---- drag (pointer capture on the pill, exactly like the toolbar tray) ----
+
+  let startClientX = 0
+  let startLeft = 0
+
+  function onPointerDown(e: PointerEvent) {
+    if (isSmallScreen.value) return
+    if (isInteractiveTarget(e.target)) return
+    e.preventDefault()
+    startClientX = e.clientX
+    startLeft = dockLeft.value
+    dragging.value = true
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) }
+    catch {}
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (!dragging.value || travel.value <= 0) return
+    const nextLeft = startLeft + (e.clientX - startClientX)
+    pos.value = clamp01((nextLeft - EDGE_GAP) / travel.value)
+  }
+
+  function onPointerUp(e: PointerEvent) {
+    if (!dragging.value) return
+    dragging.value = false
+    try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) }
+    catch {}
+  }
+
+  // ---- items ----------------------------------------------------------------
+
+  const hiddenItems = computed<DockItemId[]>(() =>
+    hiddenCsv.value
+      ? hiddenCsv.value.split(',').filter((id): id is DockItemId =>
+          (DOCK_ITEMS as readonly string[]).includes(id))
+      : []
+  )
+  const visibleItems = computed(() => DOCK_ITEMS.filter(id => !hiddenItems.value.includes(id)))
+
+  function isItemVisible(id: DockItemId): boolean {
+    return !hiddenItems.value.includes(id)
+  }
+
+  /** Toggle a shortcut on/off; the last visible one can't be hidden. */
+  function toggleItem(id: DockItemId) {
+    if (hiddenItems.value.includes(id)) {
+      hiddenCsv.value = hiddenItems.value.filter(x => x !== id).join(',')
+    }
+    else if (visibleItems.value.length > 1) {
+      hiddenCsv.value = [...hiddenItems.value, id].join(',')
+    }
+  }
+
+  /** Right inset (px) for a popup anchored to the pill: its right edge tracks
+   *  the dock's, clamped fully on-screen given the popup's CSS width cap. */
+  function popupRight(popupMaxW: number): number {
+    const vw = viewportW.value
+    if (vw <= 0) return 20
+    const w = Math.min(popupMaxW, vw - 40) // mirrors w-[min(Xrem,calc(100vw-2.5rem))]
+    const raw = vw - dockRight.value
+    return Math.round(Math.min(Math.max(raw, EDGE_GAP), Math.max(EDGE_GAP, vw - w - EDGE_GAP)))
+  }
+
+  return {
+    pos, compact, dragging, dockWidth,
+    isSmallScreen, viewportW,
+    travel, dockLeft, dockRight,
+    setPos, nudge, resetPosition,
+    onPointerDown, onPointerMove, onPointerUp,
+    visibleItems, isItemVisible, toggleItem,
+    popupRight
+  }
+}
+
+/** Re-read dock prefs from localStorage (after importBundle on account switch). */
+export function reloadDockPrefs() {
+  if (!import.meta.client) return
+  const pos = useState<number>(POS_KEY, () => 1)
+  try {
+    const saved = Number.parseFloat(localStorage.getItem(POS_KEY) ?? '')
+    pos.value = Number.isFinite(saved) ? clamp01(saved) : 1
+  }
+  catch {
+    pos.value = 1
+  }
+  const hidden = useState<string>(HIDDEN_KEY, () => '')
+  try { hidden.value = localStorage.getItem(HIDDEN_KEY) ?? '' }
+  catch { hidden.value = '' }
+  reloadPersistedBooleanState(COMPACT_KEY, false)
+}

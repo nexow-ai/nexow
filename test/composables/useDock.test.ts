@@ -1,0 +1,139 @@
+import { describe, expect, it, beforeEach } from 'vitest'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { defineComponent, h, nextTick } from 'vue'
+
+// COMPOSABLE tests: assertions read the reactive refs useDock derives, never
+// the DOM (this Nuxt/happy-dom environment doesn't re-render a component after
+// a post-mount state change — see usePanelBehavior.test.ts).
+
+type DockApi = ReturnType<typeof useDock>
+
+function resetChromeState(viewport: number) {
+  useState('nexow-panels-viewport-w').value = viewport
+  useState('nexow-panels-small-screen').value = false
+  useState<string[]>('nexow-panels-open-order').value = []
+  useState('nexow-dock-pos').value = 1
+  useState('nexow-dock-hidden').value = ''
+  useState('nexow-dock-compact').value = false
+  useState('nexow-dock-width').value = 200
+  useState('nexow-dock-dragging').value = false
+}
+
+function resetAllPanels() {
+  useConnectionsPanel().connectionsOpen.value = false
+  useWidgetLibrary().libraryOpen.value = false
+  useBotsPanel().botsOpen.value = false
+  useAgentsPanel().agentsOpen.value = false
+  useCopilotPanel().copilotOpen.value = false
+  useAccount().accountOpen.value = false
+  useCommunity().communityOpen.value = false
+  useThemesPanel().themesOpen.value = false
+  useSettings().settingsOpen.value = false
+}
+
+/** Mount a bare harness so useDock (and the usePanelBehavior it reads) wire
+ *  into a live component scope. `seed` runs inside setup, before assertions. */
+async function mountDock(viewport = 1200, seed?: (dock: DockApi) => void): Promise<DockApi> {
+  let dock!: DockApi
+  const Harness = defineComponent({
+    setup() {
+      resetChromeState(viewport)
+      resetAllPanels()
+      dock = useDock()
+      seed?.(dock)
+      return () => h('div')
+    }
+  })
+  await mountSuspended(Harness)
+  await nextTick()
+  return dock
+}
+
+describe('useDock travel range', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1200 })
+  })
+
+  it('sits at the right corner by default (pos = 1)', async () => {
+    const dock = await mountDock(1200)
+    // travel = 1200 − 200 (pill) − 2×12 (gaps) = 976 → left = 12 + 976 = 988.
+    expect(dock.travel.value).toBe(976)
+    expect(dock.dockLeft.value).toBe(988)
+    expect(dock.dockRight.value).toBe(1188)
+  })
+
+  it('stops the travel at the open panel strip in push mode', async () => {
+    const dock = await mountDock(1200)
+    useWidgetLibrary().libraryOpen.value = true // 320 default width
+    await nextTick()
+
+    // 1200 − 320 (panel) − 200 − 24 = 656 → docked right = 12 + 656 + 200 = 868,
+    // i.e. 12px clear of the panel's left edge at x=880.
+    expect(dock.travel.value).toBe(656)
+    expect(dock.dockRight.value).toBe(868)
+  })
+
+  it('keeps full-width travel in overlay mode (pill slides under the panels)', async () => {
+    const dock = await mountDock(1200, () => {
+      usePanelBehavior().panelOverlay.value = true
+    })
+    useWidgetLibrary().libraryOpen.value = true
+    await nextTick()
+
+    expect(dock.travel.value).toBe(976)
+    expect(dock.dockRight.value).toBe(1188)
+  })
+
+  it('centers the pill on small screens regardless of pos', async () => {
+    const dock = await mountDock(1200, (d) => {
+      d.pos.value = 0
+      useState('nexow-panels-small-screen').value = true
+    })
+    expect(dock.dockLeft.value).toBe(500) // (1200 − 200) / 2
+  })
+
+  it('nudges by px along the travel and clamps at the ends', async () => {
+    const dock = await mountDock(1200)
+    dock.nudge(-244) // 244 / 976 = 0.25 of the travel
+    expect(dock.pos.value).toBeCloseTo(0.75)
+    dock.nudge(2000)
+    expect(dock.pos.value).toBe(1)
+    dock.setPos(-4)
+    expect(dock.pos.value).toBe(0)
+    expect(dock.dockLeft.value).toBe(12)
+  })
+})
+
+describe('useDock items and popup anchoring', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1200 })
+  })
+
+  it('toggles items but refuses to hide the last visible one', async () => {
+    const dock = await mountDock(1200)
+    dock.toggleItem('copilot')
+    dock.toggleItem('notifications')
+    expect(dock.visibleItems.value).toEqual(['messages'])
+
+    dock.toggleItem('messages') // last one — must stay
+    expect(dock.isItemVisible('messages')).toBe(true)
+
+    dock.toggleItem('copilot') // re-show
+    expect(dock.visibleItems.value).toEqual(['copilot', 'messages'])
+  })
+
+  it('anchors popups to the pill, clamped fully on-screen', async () => {
+    const dock = await mountDock(1200)
+    // Docked right: popup right edge tracks the dock's (1200 − 1188 = 12).
+    expect(dock.popupRight(384)).toBe(12)
+
+    // Docked left: raw right inset would be 988, but a 384-wide popup clamps
+    // to 1200 − 384 − 12 so its left edge stays on-screen.
+    dock.setPos(0)
+    expect(dock.popupRight(384)).toBe(804)
+  })
+})
