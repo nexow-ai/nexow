@@ -15,7 +15,7 @@ useAppShortcuts()
 // (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
 // scope that owns them. `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
-const { overlayActive, openPanelsWidth } = usePanelBehavior()
+const { overlayActive, openPanelsWidth, isPhone } = usePanelBehavior()
 const route = useRoute()
 const { communityOpen, closeCommunity } = useCommunity()
 const communityOverlaySettling = ref(false)
@@ -75,9 +75,10 @@ watch(
 
       <!-- Under-header row: the workspace rail sits below the header.
            `relative` anchors the rail's overlay + left-edge reveal strip in
-           auto-hide mode. -->
+           auto-hide mode. On phones the rail is dropped entirely — workspaces are
+           reached from the header logo's popover instead (see HeaderBar). -->
       <div class="relative flex min-h-0 flex-1">
-        <WorkspaceRail />
+        <WorkspaceRail v-if="!isPhone" />
 
         <main class="relative min-w-0 flex-1 overflow-hidden">
           <!-- Vertical track of workspaces; slides between them. Each workspace

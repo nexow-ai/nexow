@@ -1,6 +1,7 @@
 {
   "workspaces": {
     "add": "Add workspace",
+    "switch": "Switch workspace",
     "moreWorkspaces": "{count} more workspaces",
     "rename": "Rename",
     "renameTitle": "Rename workspace",

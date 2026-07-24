@@ -14,6 +14,11 @@ const { t } = useI18n({ useScope: 'global' })
 // is attached to the <header> root.
 const { compact, brandMode, registerHeaderEl, reportChromeEls } = useHeaderResponsive()
 
+// On phones the workspace rail is hidden, so the brand logo doubles as the
+// workspace switcher: tapping it opens a popover listing the workspaces.
+const { isPhone } = usePanelBehavior()
+const workspacesOpen = ref(false)
+
 const headerEl = ref<HTMLElement | null>(null)
 const brandEl = ref<HTMLElement | null>(null)
 let disposeObserver: (() => void) | null = null
@@ -164,18 +169,50 @@ function confirmClear() {
         class="flex h-full shrink-0 items-center justify-center transition-opacity duration-200 ease-out"
         :class="brandMode === 'full' ? 'px-1.5' : 'w-(--nexow-chrome-bar-size)'"
       >
-        <UColorModeImage
-          v-if="brandMode === 'full'"
-          light="/logo-black.png"
-          dark="/logo-white.png"
-          alt="Nexow"
-          class="h-5 w-auto"
-          @load="reportChromeEls({})"
-        />
-        <UiNexowMarkIcon
-          v-else-if="brandMode === 'short'"
-          size="md"
-        />
+        <!-- Phone: the logo is the workspace switcher (the rail is hidden). It always
+             shows at least the mark icon so there's a tap target even if the logo
+             pref is otherwise hidden. -->
+        <UPopover
+          v-if="isPhone"
+          v-model:open="workspacesOpen"
+          :content="{ side: 'bottom', align: 'start' }"
+        >
+          <button
+            type="button"
+            class="flex h-full w-full items-center justify-center rounded-md transition-colors hover:bg-elevated"
+            :class="workspacesOpen ? 'bg-elevated' : ''"
+            :aria-label="t('workspaces.switch')"
+          >
+            <UColorModeImage
+              v-if="brandMode === 'full'"
+              light="/logo-black.png"
+              dark="/logo-white.png"
+              alt="Nexow"
+              class="h-5 w-auto"
+              @load="reportChromeEls({})"
+            />
+            <UiNexowMarkIcon v-else size="md" />
+          </button>
+
+          <template #content>
+            <WorkspaceMenu @select="workspacesOpen = false" />
+          </template>
+        </UPopover>
+
+        <template v-else>
+          <UColorModeImage
+            v-if="brandMode === 'full'"
+            light="/logo-black.png"
+            dark="/logo-white.png"
+            alt="Nexow"
+            class="h-5 w-auto"
+            @load="reportChromeEls({})"
+          />
+          <UiNexowMarkIcon
+            v-else-if="brandMode === 'short'"
+            size="md"
+          />
+        </template>
       </div>
 
       <!-- 2. Screen tabs — `self-stretch` runs the tab row the full height of the
