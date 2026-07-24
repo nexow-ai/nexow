@@ -302,4 +302,73 @@ describe('useWidgetDrag', () => {
 
     expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 301 / 1000 })
   })
+
+  describe('reflow gestures', () => {
+    // Distinct widget id: earlier tests deliberately leave a drag un-released, and
+    // their leaked window listeners would clear the shared swap state for 'w-1'.
+    const reflowOpts = {
+      widgetId: () => 'w-a',
+      reflow: () => true,
+      reflowRect: () => ({ x: 0, y: 0, w: 380, h: 200 }),
+      reflowRects: () =>
+        new Map([
+          ['w-a', { x: 0, y: 0, w: 380, h: 200 }],
+          ['w-b', { x: 0, y: 212, w: 380, h: 200 }]
+        ]),
+      toContentPoint: (x: number, y: number) => ({ x, y })
+    }
+
+    it('drag floats the box, resolves the box under the pointer, and swaps on drop', async () => {
+      const onSwap = vi.fn()
+      const { api, spies } = await mountDrag({ ...reflowOpts, onSwap })
+
+      api().start(pointerDown({ clientX: 100, clientY: 20 }), 'drag')
+      // Move onto the second box's flow rect.
+      fireMove(100, 300)
+      await flushFrame()
+
+      expect(api().dragOffset.value).toEqual({ x: 0, y: 280 })
+      // No free-canvas geometry writes while reflowing.
+      expect(spies.onUpdate).not.toHaveBeenCalled()
+
+      fireUp()
+      expect(onSwap).toHaveBeenCalledWith('w-b')
+      expect(api().dragOffset.value).toBeNull()
+      expect(api().interacting.value).toBe(false)
+    })
+
+    it('drop over empty space (or itself) swaps nothing', async () => {
+      const onSwap = vi.fn()
+      const { api } = await mountDrag({ ...reflowOpts, onSwap })
+
+      api().start(pointerDown({ clientX: 100, clientY: 20 }), 'drag')
+      fireMove(100, 100) // still over w-a itself
+      await flushFrame()
+      fireUp()
+
+      expect(onSwap).not.toHaveBeenCalled()
+    })
+
+    it('bottom edge resize commits fh against the flow reference height', async () => {
+      const { api, spies } = await mountDrag(reflowOpts)
+
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'bottom')
+      expect(spies.onResizeStart).toHaveBeenCalled()
+      fireMove(0, 60)
+      await flushFrame()
+
+      // Flow rect h=200 + 60 = 260, over refH = max(800, 320).
+      expect(spies.onUpdate).toHaveBeenCalledWith({ fh: 260 / 800 })
+      fireUp()
+      expect(spies.onResizeEnd).toHaveBeenCalled()
+    })
+
+    it('refuses every resize edge except bottom while reflowing', async () => {
+      const { api, spies } = await mountDrag(reflowOpts)
+
+      api().start(pointerDown(), 'resize', 'right')
+      expect(api().interacting.value).toBe(false)
+      expect(spies.onResizeStart).not.toHaveBeenCalled()
+    })
+  })
 })

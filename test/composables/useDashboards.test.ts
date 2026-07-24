@@ -101,6 +101,29 @@ describe('useDashboards', () => {
     expect(c).toMatchObject(cBefore) // untouched
   })
 
+  it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
+    const { addDashboard, addWidget, arrangeWidgets, swapBoxes, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.6, fh: 0.5 },
+        { id: b!.id, fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 }
+      ],
+      d.id
+    )
+    swapBoxes(d.id, a!.id, b!.id)
+    expect(a).toMatchObject({ fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 })
+    expect(b).toMatchObject({ fx: 0, fy: 0, fw: 0.6, fh: 0.5 })
+    // An individually locked box refuses the trade.
+    b!.locked = true
+    swapBoxes(d.id, a!.id, b!.id)
+    expect(a).toMatchObject({ fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 })
+  })
+
   it('addImageWidget creates a widget record backed by the image URL', async () => {
     vi.mocked(createWidgetRecord).mockClear()
     const { addDashboard, addImageWidget, setCanvasSize } = useDashboards()
