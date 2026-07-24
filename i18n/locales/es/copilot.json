@@ -63,6 +63,7 @@
     "newChat": "Nuevo chat",
     "historyEmpty": "Aún no hay conversaciones guardadas. Tus chats aparecerán aquí.",
     "deleteConversation": "Eliminar conversación",
+    "running": "en curso",
     "rel": {
       "now": "ahora mismo",
       "min": "hace {n} min",

@@ -63,6 +63,7 @@
     "newChat": "New chat",
     "historyEmpty": "No saved conversations yet. Your chats will appear here.",
     "deleteConversation": "Delete conversation",
+    "running": "running",
     "rel": {
       "now": "just now",
       "min": "{n}m ago",

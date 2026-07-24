@@ -4,7 +4,9 @@ import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('copilot')
-const { isStreaming, newChat } = useCopilot()
+// anyStreaming (not just the visible thread) so the pulse stays lit while a
+// backgrounded conversation is still building.
+const { anyStreaming, newChat } = useCopilot()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
@@ -36,8 +38,8 @@ const tabItems = computed(() => [
         <div class="flex items-center gap-2">
           <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
-          <!-- Live "AI active" pulse while a run is streaming. -->
-          <span v-if="isStreaming" class="relative flex size-2" :aria-label="$t('copilot.active')">
+          <!-- Live "AI active" pulse while any run is streaming (visible or backgrounded). -->
+          <span v-if="anyStreaming" class="relative flex size-2" :aria-label="$t('copilot.active')">
             <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
             <span class="relative inline-flex size-2 rounded-full bg-primary" />
           </span>
