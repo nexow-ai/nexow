@@ -47,8 +47,10 @@ export function defaultAccentPalette(mode: 'light' | 'dark'): Palette {
   return mode === 'light' ? DEFAULT_LIGHT_ACCENT : DEFAULT_DARK_ACCENT
 }
 
+// Base for Nuxt UI's radius scale (--radius-xl = ×3, --radius-2xl = ×4). Keep
+// lg/xl modest so chat bubbles and composer shells don't go pill-shaped.
 export const RADII = {
-  none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.6rem', xl: '1rem'
+  none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.5rem', xl: '0.625rem'
 } as const
 export type RadiusKey = keyof typeof RADII
 

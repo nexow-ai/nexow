@@ -417,7 +417,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         <!-- User bubble -->
         <div v-if="m.role === 'user'" class="flex justify-end">
           <div
-            class="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
+            class="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             {{ m.content }}
@@ -432,7 +432,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           <!-- Friendly error card with a Retry affordance (transient failures) -->
           <div
             v-else-if="m.error && m.retryable"
-            class="w-full rounded-2xl rounded-bl-sm border border-error/40 bg-error/10 px-3 py-2 text-[12.5px] leading-relaxed"
+            class="w-full rounded-xl rounded-bl-sm border border-error/40 bg-error/10 px-3 py-2 text-[12.5px] leading-relaxed"
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             <p class="flex items-center gap-1.5 font-medium text-error">
@@ -456,7 +456,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           <!-- Live activity while this reply is still streaming with no text yet -->
           <div
             v-else-if="m.pending && !m.content"
-            class="w-full rounded-2xl rounded-bl-sm border border-default bg-default/40 p-2.5"
+            class="w-full rounded-xl rounded-bl-sm border border-default bg-default/40 p-2.5"
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             <!-- Detached build: the turn is running server-side (this device may have
@@ -474,7 +474,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           <!-- The reply text (streams in) -->
           <div
             v-else
-            class="max-w-[92%] rounded-2xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
+            class="max-w-[92%] rounded-xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
             :class="m.error
               ? 'border-error/40 bg-error/10 text-error'
               : 'border-default bg-default/50 text-highlighted'"
@@ -773,9 +773,9 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   flex-direction: column;
 }
 
-/* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3,
-   up to 3rem on the 'xl' preset) — insets must scale with them or the text,
-   toggles and send button sink into the curves. Current values are the floor. */
+/* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3)
+   — insets must scale with them or the text, toggles and send button sink
+   into the curves. Current values are the floor. */
 .composer-input :deep(textarea) {
   height: 100%;
   min-height: 100%;
