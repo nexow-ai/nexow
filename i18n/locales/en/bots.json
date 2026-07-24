@@ -15,6 +15,32 @@
       "title": "Your bots live here",
       "subtitle": "Build one with the graph above, or describe it with AI — it fills the graph for you."
     },
+    "welcome": {
+      "eyebrow": "Cloud bots",
+      "title": "Your markets, watched for you",
+      "subtitle": "Bots run in the cloud — they check prices, fire alerts, and feed your widgets while the tab is closed.",
+      "skip": "Skip intro",
+      "cta": "Create your first bot",
+      "ctaAi": "Describe one with AI",
+      "scenes": {
+        "watch": {
+          "title": "Always on watch",
+          "body": "A heartbeat keeps each bot checking your markets — no browser left open."
+        },
+        "build": {
+          "title": "Wire it, or describe it",
+          "body": "Build a visual pipeline, or tell AI what you want — it fills the graph for you."
+        },
+        "deliver": {
+          "title": "Alerts where you need them",
+          "body": "Route signals to your inbox, or push live data straight into dashboard widgets."
+        },
+        "fleet": {
+          "title": "Command the fleet",
+          "body": "Mission Control shows every bot live — health, runs, and the next heartbeat."
+        }
+      }
+    },
     "monitor": {
       "title": "Fleet monitor",
       "expand": "Open Mission Control",

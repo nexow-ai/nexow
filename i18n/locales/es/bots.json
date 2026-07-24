@@ -15,6 +15,32 @@
       "title": "Tus bots viven aquí",
       "subtitle": "Crea uno con el gráfico de arriba, o descríbelo con IA y se completará solo."
     },
+    "welcome": {
+      "eyebrow": "Bots en la nube",
+      "title": "Tus mercados, vigilados para ti",
+      "subtitle": "Los bots corren en la nube: revisan precios, lanzan alertas y alimentan tus widgets aunque cierres la pestaña.",
+      "skip": "Saltar intro",
+      "cta": "Crea tu primer bot",
+      "ctaAi": "Descríbelo con IA",
+      "scenes": {
+        "watch": {
+          "title": "Siempre en vigilancia",
+          "body": "Un latido hace que cada bot revise tus mercados — sin dejar el navegador abierto."
+        },
+        "build": {
+          "title": "Conéctalo, o descríbelo",
+          "body": "Monta un flujo visual, o dile a la IA qué quieres — ella rellena el gráfico."
+        },
+        "deliver": {
+          "title": "Alertas donde las necesitas",
+          "body": "Envía señales a tu bandeja, o empuja datos en vivo a los widgets del panel."
+        },
+        "fleet": {
+          "title": "Dirige la flota",
+          "body": "El Centro de control muestra cada bot en vivo: salud, ejecuciones y el próximo latido."
+        }
+      }
+    },
     "monitor": {
       "title": "Monitor de flota",
       "expand": "Abrir Centro de control",

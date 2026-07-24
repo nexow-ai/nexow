@@ -113,6 +113,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-connectors-open')
   reloadPersistedNullableStringState('nexow-connectors-selected')
   reloadPersistedBooleanState('nexow-bots-open')
+  reloadPersistedBooleanState('nexow-bots-welcome-dismissed')
   reloadPersistedBooleanState('nexow-agents-open')
   reloadPersistedBooleanState('nexow-copilot-open')
   reloadPersistedBooleanState('nexow-copilot-crt', true)
