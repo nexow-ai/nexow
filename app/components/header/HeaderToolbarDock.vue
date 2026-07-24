@@ -93,7 +93,7 @@ onBeforeUnmount(() => reportTrayEl(null))
 <template>
   <div
     ref="trayEl"
-    class="group/toolbar-tray fixed z-30 flex touch-none select-none items-center border border-default bg-default/80 backdrop-blur transition-[left,top,translate,transform] duration-200 ease-out"
+    class="group/toolbar-tray fixed z-30 flex touch-none select-none items-center border border-default bg-default/80 backdrop-blur transition-[left,top,translate,transform,box-shadow] duration-200 ease-out hover:shadow-[0_0_28px_-2px_color-mix(in_oklch,var(--ui-primary)_55%,transparent),0_0_48px_-8px_color-mix(in_oklch,var(--ui-primary)_35%,transparent)]"
     :class="[
       vertical ? 'w-(--nexow-chrome-bar-size) flex-col py-1' : 'h-(--nexow-chrome-bar-size) px-1',
       edgeClass,

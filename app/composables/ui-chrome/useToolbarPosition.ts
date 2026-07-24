@@ -98,7 +98,7 @@ function build(): ToolbarPositionApi {
   const dragging = ref(false)
 
   // Layout inputs — the same refs the chrome already tracks, so the ring stays live.
-  const { openPanelsWidth } = usePanelBehavior()
+  const { openPanelsWidth, isPhone } = usePanelBehavior()
   const { railOpen, railAutoHide } = useWorkspaceRail()
 
   const vw = ref(0)
@@ -152,7 +152,13 @@ function build(): ToolbarPositionApi {
   }
 
   // ---- The perimeter ring (viewport coords) ---------------------------------
-  const railDockedW = computed(() => (railOpen.value && !railAutoHide.value ? barSize.value : 0))
+  // Match usePanelBehavior.dockedRailW: phones unmount the rail entirely
+  // (AppWorkspace), and auto-hide collapses it out of the layout — either way
+  // the left ring edge is the viewport, not a phantom bar-width inset.
+  const railDockedW = computed(() => {
+    if (isPhone.value) return 0
+    return railOpen.value && !railAutoHide.value ? barSize.value : 0
+  })
   const leftX = computed(() => railDockedW.value)
   // Keep at least a two-bar-wide ring so the tray always has somewhere to sit.
   const rightX = computed(() => Math.max(leftX.value + barSize.value * 2, vw.value - openPanelsWidth.value))
