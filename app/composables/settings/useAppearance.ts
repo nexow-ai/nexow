@@ -677,8 +677,16 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
 
 // ---- composable ------------------------------------------------------------
 
+/** The shared appearance prefs state ALONE — no color-mode / appConfig / apply
+ *  machinery. For consumers outside the appearance system that only read a
+ *  pref (e.g. useDashboards reads minWidgetWidth for reflow-aware placement);
+ *  the full useAppearance() (called by the app chrome) owns hydration. */
+export function useAppearancePrefs() {
+  return useState<AppearancePrefs>(STORAGE_KEY, defaultAppearance)
+}
+
 export function useAppearance() {
-  const prefs = useState<AppearancePrefs>(STORAGE_KEY, defaultAppearance)
+  const prefs = useAppearancePrefs()
   const userThemes = useState<UserTheme[]>(THEMES_KEY, () => [])
   // Which saved theme is being edited (drives the "unsaved changes" affordance).
   // Unlike `activePreset` it survives `touched()`, so we never lose track of the

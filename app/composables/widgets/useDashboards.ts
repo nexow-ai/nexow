@@ -32,7 +32,7 @@ import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
+import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 
 export interface Widget {
   id: string
@@ -630,19 +630,16 @@ export function useDashboards() {
     return { w: 1280, h: 720 }
   }
 
-  // Appearance → Minimum widget width, for detecting the small-screen reflow.
-  const { prefs: appearancePrefs } = useAppearance()
+  // Appearance → Minimum widget width (drives the small-screen reflow).
+  const appearancePrefs = useAppearancePrefs()
 
-  /** Mirror of DashboardCanvas's reflow test: true when the free-canvas layout
-   *  would force any top-level box below the minimum width. While reflowing,
-   *  placement avoids the tiny MIN_PX fallback slot — a 140×100 sliver at the top
-   *  of the flow is unusable on a phone; splitting the largest widget instead
-   *  yields a properly sized box. */
-  function reflowing(d: Dashboard): boolean {
-    const mw = MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0
-    const b = bounds()
-    if (!mw || !b.w) return false
-    return occupancy(d).some((it) => it.fw * b.w < mw)
+  /** With a minimum widget width configured, the MIN_PX fallback slot (140px
+   *  wide) would itself violate that minimum and flip the canvas straight into
+   *  the flex-wrap reflow, where it renders as a ~100px sliver — the "tiny
+   *  widget at the top" trap on phones. Placement skips that fallback and
+   *  splits the largest widget instead (see nextSlotGeometry's avoidTiny). */
+  function avoidTinySlot(): boolean {
+    return (MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0) > MIN_PX.w
   }
 
   function getDashboard(id?: string) {
@@ -787,8 +784,8 @@ export function useDashboards() {
     snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
     const geom = opts?.size
-      ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: reflowing(d) })
-      : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: reflowing(d) })
+      ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: avoidTinySlot() })
+      : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
     d.widgets.push({ id: uid(), title, ...geom })
     return true
   }
@@ -865,7 +862,7 @@ export function useDashboards() {
     }
     await createWidgetRecord(widgetId, [version], version.id)
     const b = bounds()
-    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: reflowing(d) })
+    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     d.widgets.push({ id: widgetId, title, ...geom })
     return true
   }
@@ -916,7 +913,7 @@ export function useDashboards() {
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
     const b = bounds()
-    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: reflowing(d) })
+    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     d.widgets.push({ id: newId, title, ...geom })
   }
 
@@ -960,7 +957,7 @@ export function useDashboards() {
     if (!w || w.groupId) return
     snapshot()
     source.widgets.splice(idx, 1)
-    Object.assign(w, nextSlotGeometry(occupancy(target), bounds(), { avoidTiny: reflowing(target) }))
+    Object.assign(w, nextSlotGeometry(occupancy(target), bounds(), { avoidTiny: avoidTinySlot() }))
     target.widgets.push(w)
   }
 
@@ -1385,7 +1382,7 @@ export function useDashboards() {
     beginGesture()
     snapshot()
     const b = bounds()
-    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: reflowing(d) })
+    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     const group: Group = {
       id: uid(),
       ...boxGeom,
