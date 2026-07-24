@@ -271,7 +271,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         : active
           ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
           : 'border-default hover:shadow-md',
-      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
+      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,transform,box-shadow] duration-300 ease-in-out'
     ]"
     :style="{
       left: `${box.x}px`,

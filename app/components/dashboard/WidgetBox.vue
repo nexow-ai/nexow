@@ -443,7 +443,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   <div
     :data-widget-id="widget.id"
     class="group absolute"
-    :class="interacting ? '' : 'transition-[left,top,width,height] duration-300 ease-in-out'"
+    :class="interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out'"
     :style="{
       left: `${box.x}px`,
       top: `${box.y}px`,
