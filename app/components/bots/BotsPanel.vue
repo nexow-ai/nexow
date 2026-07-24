@@ -35,6 +35,8 @@ import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 import BotsWelcomeShowcase from './BotsWelcomeShowcase.vue'
 import BotAiComposer from './BotAiComposer.vue'
 import BotStarterRecipes from './BotStarterRecipes.vue'
+import BotHub from './BotHub.vue'
+import BotBuilderStage from './BotBuilderStage.vue'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
