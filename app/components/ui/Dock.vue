@@ -130,6 +130,12 @@ const ICON_CLASSES: Record<DockSize, string> = {
 const buttonSize = computed(() => BUTTON_CLASSES[dock.size.value])
 const iconSize = computed(() => ICON_CLASSES[dock.size.value])
 
+// UChip size variants tie height == font-size (fine for a bare dot, useless for
+// "9+"). Override the badge so the count stays small and padded inside the pill.
+const dockChipUi = {
+  base: 'h-3.5 min-w-3.5 px-1 text-[8px] leading-none font-semibold ring-1'
+} as const
+
 // Panel-shortcut defs by id (icons + header.<labelKey> labels, same as the
 // header strip) and the ones currently shown in the pill. Panels only render
 // on the dashboard route, so their shortcuts follow suit (like Copilot).
@@ -253,9 +259,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       <UChip
         :show="notifications.unreadCount.value > 0"
         color="primary"
-        size="3xl"
         inset
         :text="notifications.unreadCount.value > 9 ? '9+' : String(notifications.unreadCount.value)"
+        :ui="dockChipUi"
       >
         <button
           type="button"
@@ -275,14 +281,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       <UChip
         :show="messagesUnread > 0"
         color="primary"
-        size="3xl"
         inset
         :text="messagesUnread > 9 ? '9+' : String(messagesUnread)"
+        :ui="dockChipUi"
       >
         <button
           type="button"
-          class="grid place-items-center rounded-full bg-primary text-inverted shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :class="buttonSize"
+          class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :class="[buttonSize, messagesOpen
+            ? 'bg-primary text-inverted hover:bg-primary/90'
+            : 'text-highlighted hover:bg-elevated/70']"
           :aria-label="t('account.messages.title')"
           @click="toggleMessages"
         >
