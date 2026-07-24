@@ -49,8 +49,10 @@
       "cloudSync": "Cloud sync",
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions",
-      "dockLeft": "Dock left",
-      "dockRight": "Dock right"
+      "dockTop": "Dock top",
+      "dockRight": "Dock right",
+      "dockBottom": "Dock bottom",
+      "dockLeft": "Dock left"
     },
     "credits": {
       "title": "AI credits",

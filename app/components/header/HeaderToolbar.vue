@@ -1,10 +1,21 @@
 <script setup lang="ts">
-// The header's configurable fast-action toolbar. Owns the action descriptors and
-// the right-click show/hide menu (moved here from HeaderBar). At the first collapse
-// stage (toolbarCollapsed), with ≥2 actions visible, the buttons merge into a single
-// trigger + popover listing the same descriptors — so there's exactly one source of
-// truth for each action's icon/label/kbd/disabled/active state.
-import type { ContextMenuItem } from '@nuxt/ui'
+// The configurable fast-action toolbar that lives in the draggable dock. Owns the
+// action descriptors only; the right-click show/hide + dock menu belongs to the dock
+// wrapper (HeaderToolbarDock). At the first collapse stage (toolbarCollapsed), with ≥2
+// actions visible, the buttons merge into a single trigger + popover listing the same
+// descriptors — so there's exactly one source of truth for each action's
+// icon/label/kbd/disabled/active state.
+//
+// `edge` names the ring edge the dock sits on: it drives the layout axis (vertical on
+// left/right) and which way tooltips/popovers open (toward the canvas interior).
+import type { ToolbarEdge } from '~/composables/ui-chrome/useToolbarPosition'
+
+const props = withDefaults(defineProps<{ edge?: ToolbarEdge }>(), { edge: 'top' })
+
+const vertical = computed(() => props.edge === 'left' || props.edge === 'right')
+const menuSide = computed(
+  () => (({ top: 'bottom', bottom: 'top', left: 'right', right: 'left' }) as const)[props.edge]
+)
 
 const {
   addWidget,
@@ -27,9 +38,8 @@ const isDark = computed(() => colorMode.value === 'dark')
 const capturingScreenshot = ref(false)
 const screenshotToastId = ref<string | number | null>(null)
 
-const { isVisible, toggle, visibleActions } = useToolbar()
+const { isVisible, visibleActions } = useToolbar()
 const { toolbarCollapsed, lock, unlock } = useHeaderResponsive()
-const { pos: toolbarPos, setPos: setToolbarPos } = useToolbarPosition()
 
 interface ToolbarButton {
   id: string
@@ -209,47 +219,6 @@ const toolbarEmpty = computed(() => toolbarButtons.value.length === 0)
 // would save no width). 0/1 actions keep their inline look.
 const merged = computed(() => toolbarCollapsed.value && toolbarButtons.value.length >= 2)
 
-// Right-click menu: a checkbox per action that hides or shows it, plus the tray's
-// dock side (also settable by dragging the tray itself). Uses the shared
-// single-overlay menu system so it also closes any other open context menu.
-const {
-  open: toolbarMenuOpen,
-  x: toolbarMenuX,
-  y: toolbarMenuY,
-  show: showToolbarMenu,
-  close: closeToolbarMenu
-} = useScopedOverlayContextMenu('toolbar')
-
-const toolbarMenuItems = computed<ContextMenuItem[][]>(() => [
-  TOOLBAR_ACTIONS.map(a => ({
-    label: t(`header.toolbar.${a.labelKey}`),
-    icon: a.icon,
-    type: 'checkbox' as const,
-    checked: isVisible(a.id),
-    onSelect: () => toggle(a.id)
-  })),
-  [
-    {
-      label: t('header.toolbar.dockLeft'),
-      icon: 'i-lucide-arrow-left-to-line',
-      type: 'checkbox' as const,
-      checked: toolbarPos.value === 0,
-      onSelect: () => setToolbarPos(0)
-    },
-    {
-      label: t('header.toolbar.dockRight'),
-      icon: 'i-lucide-arrow-right-to-line',
-      type: 'checkbox' as const,
-      checked: toolbarPos.value === 1,
-      onSelect: () => setToolbarPos(1)
-    }
-  ]
-])
-
-function onToolbarContextMenu(e: MouseEvent) {
-  showToolbarMenu(e.clientX, e.clientY)
-}
-
 // Popover open state drives the interaction lock so a resize can't un-merge the
 // anchor while its popover is open.
 const popoverOpen = ref(false)
@@ -266,12 +235,14 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
 
 <template>
   <div
-    class="toolbar-grid flex h-6 shrink-0 items-center gap-1 transition-[width,opacity,padding] duration-200 ease-out"
-    :class="toolbarEmpty ? '' : 'px-1.5'"
-    @contextmenu.capture.prevent.stop="onToolbarContextMenu"
+    class="toolbar-grid flex shrink-0 items-center gap-1 transition-[width,height,opacity,padding] duration-200 ease-out"
+    :class="[
+      vertical ? 'w-6 flex-col' : 'h-6',
+      toolbarEmpty ? '' : (vertical ? 'py-1.5' : 'px-1.5')
+    ]"
   >
     <!-- Merged: one trigger + popover listing the same descriptors. -->
-    <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
+    <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: menuSide, align: vertical ? 'center' : 'end' }">
       <UButton
         icon="i-lucide-sliders-horizontal"
         color="neutral"
@@ -312,6 +283,7 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
         :key="btn.id"
         :text="btn.tooltip"
         :kbds="btn.kbds"
+        :content="{ side: menuSide }"
       >
         <UButton
           :icon="btn.icon"
@@ -327,9 +299,9 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </UTooltip>
     </template>
 
-    <!-- Every action hidden: popover lists all tools (click), right-click toggles
-         visibility via the root handler above. -->
-    <UPopover v-else v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
+    <!-- Every action hidden: popover lists all tools (click); the dock wrapper's
+         right-click menu toggles visibility. -->
+    <UPopover v-else v-model:open="popoverOpen" :content="{ side: menuSide, align: vertical ? 'center' : 'end' }">
       <UButton
         icon="i-lucide-sliders-horizontal"
         color="neutral"
@@ -371,14 +343,5 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
     <!-- Cloud-sync Save button — standalone (own state + popover). Sits at the
          toolbar's trailing edge in every collapse state. -->
     <HeaderSyncButton v-if="isVisible('cloud-sync')" />
-
-    <!-- Toolbar show/hide menu -->
-    <UiContextMenu
-      :open="toolbarMenuOpen"
-      :x="toolbarMenuX"
-      :y="toolbarMenuY"
-      :items="toolbarMenuItems"
-      @close="closeToolbarMenu"
-    />
   </div>
 </template>

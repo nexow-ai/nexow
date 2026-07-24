@@ -49,8 +49,10 @@
       "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones",
-      "dockLeft": "Anclar a la izquierda",
-      "dockRight": "Anclar a la derecha"
+      "dockTop": "Anclar arriba",
+      "dockRight": "Anclar a la derecha",
+      "dockBottom": "Anclar abajo",
+      "dockLeft": "Anclar a la izquierda"
     },
     "credits": {
       "title": "Créditos de IA",

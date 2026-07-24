@@ -108,6 +108,11 @@ watch(
     <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
     <UiPanelStack :overlay="panelStackOverlay" />
 
+    <!-- The fast-action toolbar's free-floating dock: rides the canvas perimeter
+         (header / rail border / window floor / panels' border) at z-30, below the
+         panels. Fixed-positioned off the viewport, so it lives here at the root. -->
+    <HeaderToolbarDock />
+
     <!-- The chrome's accent rule: rail, header, and (in push mode) open panel title
          bars — one path so the comet never hand-offs between segments. -->
     <UiChromeAccent />
