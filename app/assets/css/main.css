@@ -279,6 +279,13 @@ html.dark .shiki span,
   /* Shared inset: rail list left padding = header tab row top gap (items-end). */
   --nexow-chrome-inset: 1px;
   --nexow-chrome-radius: calc(var(--ui-radius) * 2);
+  /* Panel sub-tab stroke/fillets must fit under the tab height. At lg/xl the
+     uncapped chrome radius meets or exceeds the bar, so clip-path eats the side
+     stroke and the bottom scoops read as orphan crescents on the rule. */
+  --nexow-chrome-tab-radius: min(
+    var(--nexow-chrome-radius),
+    calc((var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset)) * 0.5)
+  );
 }
 
 /* Resolves --nexow-chrome-radius to px for the SVG arcs; never painted. */
@@ -401,10 +408,10 @@ html.dark .shiki span,
 
 /* Panel sub-header tabs (UiSegmentedControl variant="tabs").
  *
- * Same shape as a header panel toggle: fill with rounded top corners only; the
- * stroke fillets outward at the bottom where the sides meet the sub-header rule
- * (the accent dodge on panel toggles). The shell carries the stroke; the button
- * inside is fill only. */
+ * Same shape as a header panel toggle: fill with rounded top corners only; an
+ * SVG path on the shell strokes the dodge (top/sides + outward bottom fillets)
+ * and covers the sub-header rule under the tab so the join stays one line.
+ * The button inside is fill only. */
 .chrome-tab-sub-shell {
   position: relative;
   display: flex;
@@ -414,49 +421,43 @@ html.dark .shiki span,
   min-width: 0;
 }
 
-/* Decorative border only — must not wrap tab content (clip would crop icons). */
+/* Resolves --nexow-chrome-tab-radius to px for the SVG path; never painted. */
+.chrome-tab-sub-radius {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 0;
+  width: var(--nexow-chrome-tab-radius);
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .chrome-tab-sub-stroke {
   position: absolute;
   inset: 0;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  border: 1px solid var(--ui-border);
-  border-bottom: none;
-  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
-  clip-path: inset(0 0 var(--nexow-chrome-radius) 0);
 }
 
-.chrome-tab-sub-shell--active::before,
-.chrome-tab-sub-shell--active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: var(--nexow-chrome-radius);
-  height: var(--nexow-chrome-radius);
-  pointer-events: none;
-  background: transparent;
+/* Hides the sub-header rule under the tab + fillet span (body/tab fill). */
+.chrome-tab-sub-stroke-cover {
+  fill: var(--ui-bg);
 }
 
-.chrome-tab-sub-shell--active::before {
-  left: 0;
-  transform: translateX(-100%);
-  border-bottom: 1px solid var(--ui-border);
-  border-right: 1px solid var(--ui-border);
-  border-bottom-right-radius: var(--nexow-chrome-radius);
-}
-
-.chrome-tab-sub-shell--active::after {
-  right: 0;
-  transform: translateX(100%);
-  border-bottom: 1px solid var(--ui-border);
-  border-left: 1px solid var(--ui-border);
-  border-bottom-left-radius: var(--nexow-chrome-radius);
+.chrome-tab-sub-stroke-path {
+  stroke: var(--ui-border);
+  stroke-width: 1;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
 }
 
 .chrome-tab-sub {
   width: 100%;
   height: 100%;
   border: none;
-  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+  border-radius: var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius) 0 0;
 }
 
 .chrome-tab-sub--active {
