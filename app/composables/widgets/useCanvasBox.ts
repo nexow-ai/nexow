@@ -46,10 +46,18 @@ export function useCanvasBox(opts: {
   allowXScroll?: () => boolean
   allowYScroll?: () => boolean
   /** True while the canvas is in flex-wrap reflow (positions come from the flow
-   *  layout, so free-canvas drag/resize is suspended). */
+   *  layout, so the free gestures give way to swap-drag + height resize). */
   reflow?: () => boolean
   /** This box's reflow-computed pixel rect, or null when not reflowing. */
   reflowRect?: () => PxRect | null
+  /** Every box's reflow rect — resolves the swap drop target by geometry. */
+  reflowRects?: () => Map<string, PxRect>
+  /** Client coords → canvas content coords (from the canvas context). */
+  toContentPoint?: (clientX: number, clientY: number) => { x: number; y: number } | null
+  /** Nudge the reflow scroller while the pointer rides its top/bottom edge. */
+  edgeAutoScroll?: (clientY: number) => void
+  /** Commit a reflow swap drop (trade rects with `targetId`). */
+  onSwap?: (targetId: string) => void
   onUpdate: (patch: Partial<Widget>) => void
   onResize: (size: { w: number; h: number; fromLeft?: boolean; fromTop?: boolean }) => void
   onDragStart: () => void
@@ -66,6 +74,7 @@ export function useCanvasBox(opts: {
   onSettled: () => void
   interacting: Ref<boolean>
   cursor: Ref<string>
+  dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
 } {
   // Pixel geometry derived from fractional storage + the live canvas size.
@@ -113,14 +122,20 @@ export function useCanvasBox(opts: {
   })
 
   // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
-  const { interacting, cursor, start } = useWidgetDrag({
+  // While reflowing, the composable swaps in the reflow-native gestures instead
+  // (swap drag + bottom-edge height resize).
+  const { interacting, cursor, dragOffset, start } = useWidgetDrag({
     widgetId: opts.id,
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
     siblings: opts.siblings,
-    // Free-canvas geometry gestures are meaningless while reflowing (positions are
-    // derived from the flow layout, not the stored fractions), so suspend them.
-    blocked: () => opts.locked() || maximized.value || !!opts.reflow?.(),
+    blocked: () => opts.locked() || maximized.value,
+    reflow: () => !!opts.reflow?.(),
+    reflowRect: () => opts.reflowRect?.() ?? null,
+    reflowRects: () => opts.reflowRects?.() ?? new Map(),
+    toContentPoint: opts.toContentPoint,
+    edgeAutoScroll: opts.edgeAutoScroll,
+    onSwap: opts.onSwap,
     allowXScroll: opts.allowXScroll,
     allowYScroll: opts.allowYScroll,
     pushNeighbors: opts.pushNeighbors,
@@ -134,5 +149,5 @@ export function useCanvasBox(opts: {
     onFocus: opts.onFocus
   })
 
-  return { px, box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start }
+  return { px, box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, dragOffset, start }
 }

@@ -32,6 +32,7 @@ import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 
 export interface Widget {
   id: string
@@ -629,6 +630,21 @@ export function useDashboards() {
     return { w: 1280, h: 720 }
   }
 
+  // Appearance → Minimum widget width, for detecting the small-screen reflow.
+  const { prefs: appearancePrefs } = useAppearance()
+
+  /** Mirror of DashboardCanvas's reflow test: true when the free-canvas layout
+   *  would force any top-level box below the minimum width. While reflowing,
+   *  placement avoids the tiny MIN_PX fallback slot — a 140×100 sliver at the top
+   *  of the flow is unusable on a phone; splitting the largest widget instead
+   *  yields a properly sized box. */
+  function reflowing(d: Dashboard): boolean {
+    const mw = MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0
+    const b = bounds()
+    if (!mw || !b.w) return false
+    return occupancy(d).some((it) => it.fw * b.w < mw)
+  }
+
   function getDashboard(id?: string) {
     return id ? dashboards.value.find((d) => d.id === id) : activeDashboard.value
   }
@@ -771,8 +787,8 @@ export function useDashboards() {
     snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
     const geom = opts?.size
-      ? presetSlotGeometry(occupancy(d), bounds(), opts.size)
-      : nextSlotGeometry(occupancy(d), bounds())
+      ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: reflowing(d) })
+      : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: reflowing(d) })
     d.widgets.push({ id: uid(), title, ...geom })
     return true
   }
@@ -810,6 +826,28 @@ export function useDashboards() {
     return targets.length
   }
 
+  /**
+   * Trade the canvas rects of two top-level boxes (free widget or group) — the
+   * reflow (small-screen) arrange gesture: dropping box A onto box B swaps their
+   * spots in the flow order AND in the free-canvas layout. Swapping whole rects
+   * (position + size) can never create an overlap, so a phone rearrangement
+   * always lands as a valid desktop layout. Individually locked boxes refuse.
+   */
+  function swapBoxes(dashboardId: string, aId: string, bId: string) {
+    if (aId === bId) return
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const find = (id: string): Widget | Group | undefined =>
+      d.widgets.find((w) => w.id === id && !w.groupId) ?? (d.groups ?? []).find((g) => g.id === id)
+    const a = find(aId)
+    const b = find(bId)
+    if (!a || !b || a.locked || b.locked) return
+    snapshot()
+    const tmp = { fx: a.fx, fy: a.fy, fw: a.fw, fh: a.fh }
+    Object.assign(a, { fx: b.fx, fy: b.fy, fw: b.fw, fh: b.fh })
+    Object.assign(b, tmp)
+  }
+
   async function addImageWidget(
     input: { url: string; title?: string; at?: { x: number; y: number } },
     dashboardId?: string
@@ -827,7 +865,7 @@ export function useDashboards() {
     }
     await createWidgetRecord(widgetId, [version], version.id)
     const b = bounds()
-    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b)
+    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: reflowing(d) })
     d.widgets.push({ id: widgetId, title, ...geom })
     return true
   }
@@ -878,7 +916,7 @@ export function useDashboards() {
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
     const b = bounds()
-    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
+    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: reflowing(d) })
     d.widgets.push({ id: newId, title, ...geom })
   }
 
@@ -922,7 +960,7 @@ export function useDashboards() {
     if (!w || w.groupId) return
     snapshot()
     source.widgets.splice(idx, 1)
-    Object.assign(w, nextSlotGeometry(occupancy(target), bounds()))
+    Object.assign(w, nextSlotGeometry(occupancy(target), bounds(), { avoidTiny: reflowing(target) }))
     target.widgets.push(w)
   }
 
@@ -1347,7 +1385,7 @@ export function useDashboards() {
     beginGesture()
     snapshot()
     const b = bounds()
-    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
+    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: reflowing(d) })
     const group: Group = {
       id: uid(),
       ...boxGeom,
@@ -1393,6 +1431,7 @@ export function useDashboards() {
     addWidget,
     addImageWidget,
     arrangeWidgets,
+    swapBoxes,
     removeWidget,
     toggleLock,
     toggleAllowXScroll,

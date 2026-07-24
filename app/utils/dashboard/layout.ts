@@ -136,8 +136,15 @@ export function findFreeSlot(rects: Rect[], size: { w: number; h: number }, boun
  * slot, then default, then minimum; if the board is full, make room by splitting the
  * largest widget in half — so placement never fails. Returns the fractional
  * geometry and, in the split case, shrinks the largest widget in place.
+ * `avoidTiny` skips the minimum-size fallback (used while the canvas reflows on
+ * small screens, where a MIN_PX slot renders as an unusable sliver): splitting
+ * the largest widget yields a far better-sized box there.
  */
-export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
+export function nextSlotGeometry(
+  widgets: LayoutItem[],
+  b: Bounds,
+  opts: { avoidTiny?: boolean } = {}
+): FracGeom {
   if (!widgets.length) return heroGeometry(b)
 
   const rects = toPxRects(widgets, b)
@@ -154,7 +161,7 @@ export function nextSlotGeometry(widgets: LayoutItem[], b: Bounds): FracGeom {
 
   let size = { ...DEFAULT_PX }
   let slot = findFreeSlot(rects, size, b)
-  if (!slot) {
+  if (!slot && !opts.avoidTiny) {
     size = { ...MIN_PX }
     slot = findFreeSlot(rects, size, b)
   }
@@ -192,7 +199,12 @@ const PRESET_FRACS: Record<SizePreset, { w: number; h: number }> = {
  * canvas and falls back to nextSlotGeometry (which never fails) when no slot
  * takes the preset's shape.
  */
-export function presetSlotGeometry(widgets: LayoutItem[], b: Bounds, preset: SizePreset): FracGeom {
+export function presetSlotGeometry(
+  widgets: LayoutItem[],
+  b: Bounds,
+  preset: SizePreset,
+  opts: { avoidTiny?: boolean } = {}
+): FracGeom {
   const target = PRESET_FRACS[preset]
   const ideal = { w: Math.round(b.w * target.w), h: Math.round(b.h * target.h) }
   if (!widgets.length) {
@@ -208,7 +220,7 @@ export function presetSlotGeometry(widgets: LayoutItem[], b: Bounds, preset: Siz
     const slot = findFreeSlot(rects, size, b)
     if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
   }
-  return nextSlotGeometry(widgets, b)
+  return nextSlotGeometry(widgets, b, opts)
 }
 
 /**
@@ -530,6 +542,14 @@ export interface FlowLayout {
   height: number
 }
 
+/** Height reference for turning a box's fractional height into reflow pixels:
+ *  the live viewport height, floored so boxes never collapse on a short
+ *  viewport. Shared by the flow layout and the reflow height-resize gesture so
+ *  a committed `fh` round-trips to the exact height the user dragged to. */
+export function flowRefHeight(canvasH: number): number {
+  return Math.max(canvasH, 320)
+}
+
 export function computeFlowLayout(
   items: FlowItem[],
   canvasW: number,
@@ -537,10 +557,8 @@ export function computeFlowLayout(
   opts: { canvasH?: number; gap?: number } = {}
 ): FlowLayout {
   const gap = opts.gap ?? 12
-  // Height reference for turning a box's fractional height into pixels. The live
-  // viewport height is used when known, floored so boxes never collapse on a
-  // short viewport; per-box heights are additionally floored to MIN_PX.h.
-  const refH = Math.max(opts.canvasH ?? 0, 320)
+  // Per-box heights are additionally floored to MIN_PX.h (see flowRefHeight).
+  const refH = flowRefHeight(opts.canvasH ?? 0)
   const rects = new Map<string, Rect>()
   if (!items.length || canvasW <= 0 || minW <= 0) return { rects, height: 0 }
 

@@ -29,6 +29,7 @@ const {
   removeWidget,
   addWidget,
   resizeWidget,
+  swapBoxes,
   startResize,
   endResize,
   setCanvasSize,
@@ -280,9 +281,31 @@ const scrollContentStyle = computed(() => {
   }
 })
 
+// Nudge the reflow scroller while a swap drag rides its top/bottom edge, so a
+// box can travel across a stack taller than the viewport.
+const EDGE_SCROLL_ZONE = 48
+const EDGE_SCROLL_STEP = 14
+function edgeAutoScroll(clientY: number) {
+  const el = canvasEl.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  if (clientY < rect.top + EDGE_SCROLL_ZONE) el.scrollBy({ top: -EDGE_SCROLL_STEP })
+  else if (clientY > rect.bottom - EDGE_SCROLL_ZONE) el.scrollBy({ top: EDGE_SCROLL_STEP })
+}
+
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
 // instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
-provideCanvasContext({ size, contentSize, allowXScroll, allowYScroll, topLevelItems, reflow, reflowRects })
+provideCanvasContext({
+  size,
+  contentSize,
+  allowXScroll,
+  allowYScroll,
+  topLevelItems,
+  reflow,
+  reflowRects,
+  toContentPoint: canvasPoint,
+  edgeAutoScroll
+})
 
 function measure() {
   const el = canvasEl.value
@@ -685,6 +708,7 @@ function confirmClear() {
         @resize-start="startResize(props.dashboard.id, w.id)"
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
+        @swap="swapBoxes(props.dashboard.id, w.id, $event)"
         @remove="removeWidget(props.dashboard.id, w.id)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"

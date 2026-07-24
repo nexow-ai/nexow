@@ -24,6 +24,11 @@ export interface CanvasContext {
   reflow: Ref<boolean>
   /** Reflow pixel rect per box id (only populated while `reflow` is true). */
   reflowRects: Ref<Map<string, Rect>>
+  /** Client coords → canvas content coords (scroll-aware); null when unmeasured.
+   *  Drives the reflow swap-drag ghost + drop-target hit test. */
+  toContentPoint: (clientX: number, clientY: number) => { x: number; y: number } | null
+  /** Scroll the canvas while a reflow swap drag rides its top/bottom edge. */
+  edgeAutoScroll: (clientY: number) => void
 }
 
 // Exported so a box mounted standalone in a test can provide its own context.
@@ -46,7 +51,9 @@ export function useCanvasContext(): CanvasContext {
       allowYScroll: ref(false),
       topLevelItems: ref([]),
       reflow: ref(false),
-      reflowRects: ref(new Map())
+      reflowRects: ref(new Map()),
+      toContentPoint: () => null,
+      edgeAutoScroll: () => {}
     }),
     true
   )

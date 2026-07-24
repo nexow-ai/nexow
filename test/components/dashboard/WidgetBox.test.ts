@@ -99,7 +99,9 @@ async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widge
           allowYScroll: ref(false),
           topLevelItems: ref(opts.siblings ?? []),
           reflow: ref(false),
-          reflowRects: ref(new Map())
+          reflowRects: ref(new Map()),
+          toContentPoint: () => null,
+          edgeAutoScroll: () => {}
         }
       }
     }
