@@ -190,3 +190,63 @@ describe('usePanelBehavior panel overflow', () => {
     expect(p.openPanelsWidth.value).toBe(320)
   })
 })
+
+describe('usePanelBehavior phone view', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 })
+  })
+
+  interface PhoneProbe {
+    widthFor: (id: string) => number
+    overlayActive: ComputedRef<boolean>
+    isPhone: Ref<boolean>
+    libraryOpen: Ref<boolean>
+  }
+
+  // happy-dom stubs matchMedia to matches=false, so the phone flag never flips on its
+  // own here — drive `isPhone` (the shared small-screen useState) directly after mount.
+  async function mountPhone(): Promise<PhoneProbe> {
+    let probe!: PhoneProbe
+    const Harness = defineComponent({
+      setup() {
+        resetOverlayState(390)
+        resetAllPanels()
+        useState('nexow-panels-width').value = {}
+        const pb = usePanelBehavior()
+        probe = {
+          widthFor: pb.widthFor,
+          overlayActive: pb.overlayActive,
+          isPhone: pb.isPhone,
+          libraryOpen: useWidgetLibrary().libraryOpen
+        }
+        return () => h('div')
+      }
+    })
+    await mountSuspended(Harness)
+    await nextTick()
+    return probe
+  }
+
+  it('spans the full viewport and forces overlay for the single open panel', async () => {
+    const p = await mountPhone()
+    p.isPhone.value = true
+    p.libraryOpen.value = true
+    await nextTick()
+
+    expect(p.overlayActive.value).toBe(true)
+    expect(p.widthFor('library')).toBe(390) // window width, not the 320 default
+  })
+
+  it('never persists the viewport-derived width over the stored desktop column', async () => {
+    const p = await mountPhone()
+    p.isPhone.value = true
+    p.libraryOpen.value = true
+    await nextTick()
+
+    // enforcePanelFit is a no-op on phones, so opening the panel must not stamp a
+    // 390px override into the persisted per-panel widths map.
+    expect(useState<Record<string, number>>('nexow-panels-width').value.library).toBeUndefined()
+  })
+})

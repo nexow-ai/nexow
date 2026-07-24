@@ -73,6 +73,9 @@ export type CopilotEvent =
   | { id: string, type: 'refusal', text?: string }
   | { id: string, type: 'auth_gate' }
   | { id: string, type: 'error', message: string }
+  /** The run was cut off before it settled (e.g. the page reloaded). Any widgets it
+   *  had started building finish server-side and appear on the canvas. */
+  | { id: string, type: 'interrupted' }
 
 export interface CopilotMessage {
   id: string

@@ -224,6 +224,22 @@ describe('nextSlotGeometry', () => {
     expect(g).toEqual({ fx: 0, fy: 0.5, fw: 1, fh: 0.5 })
     expect(widgets[0]!.fh).toBe(0.5)
   })
+
+  it('avoidTiny skips the minimum-size fallback and splits the largest instead', () => {
+    // One widget leaves only a 180px strip on the right: too narrow for the
+    // default size, but a MIN_PX sliver still fits there.
+    const layout = () => [{ fx: 0, fy: 0, fw: 0.82, fh: 1 }]
+    const tinyBoard = layout()
+    const tiny = nextSlotGeometry(tinyBoard, bounds)
+    expect(tiny.fw * bounds.w).toBeCloseTo(MIN_PX.w)
+    expect(tiny.fh * bounds.h).toBeCloseTo(MIN_PX.h)
+    // avoidTiny (reflow add): the sliver renders as an unusable sliver on a
+    // phone, so placement splits the largest widget instead.
+    const splitBoard = layout()
+    const g = nextSlotGeometry(splitBoard, bounds, { avoidTiny: true })
+    expect(g).toEqual({ fx: 0.41, fy: 0, fw: 0.41, fh: 1 })
+    expect(splitBoard[0]!.fw).toBe(0.41)
+  })
 })
 
 describe('presetSlotGeometry', () => {

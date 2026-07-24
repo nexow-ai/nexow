@@ -1,35 +1,57 @@
-// Horizontal position of the toolbar tray hanging under the header. The tray can
-// sit anywhere along the bar: `pos` is the fraction (0..1) of the available
-// travel between the left inset (just past the workspace rail) and the right
-// inset (the header's trailing edge, pushed in by floating panels in overlay
-// mode). Dragging tracks the pointer 1:1 and the tray simply stays where it is
-// dropped; the context menu's dock items jump to the extremes (0 / 1).
+// Position of the toolbar tray as it docks around the canvas perimeter. The tray
+// is no longer stuck under the header: it snaps to whichever of the four ring
+// edges is nearest the pointer and slides along it —
+//   - top    → hangs under the header, horizontal
+//   - bottom → sits on the window's bottom, horizontal
+//   - left   → hugs the workspace rail's right border, vertical
+//   - right  → hugs the open panels' left border, vertical
+// Orientation follows the edge (horizontal on top/bottom, vertical on left/right).
 //
-// The resolved `x` (left px) comes from live header/tray measurements via
-// ResizeObservers, so the fraction keeps the tray's relative spot on resize.
+// The ring is measured live from the same layout inputs the chrome already tracks
+// (rail docked width, open-panels width, viewport size) so opening a panel, docking
+// the rail or resizing the window keeps the tray on its edge at the same fraction.
+// `pos` is the 0..1 fraction of the travel along the current edge; `edge` names it.
 //
-// Persistence mirrors useToolbar: useState + a module-level guard + localStorage.
+// Persistence mirrors useToolbar: useState + a module-level guard + localStorage
+// (one JSON blob under the pos key). Legacy values — a bare 0..1 number (the old
+// under-header fraction) or the even older dock-side string — migrate to the top edge.
 
 const STORAGE_KEY = 'nexow-toolbar-pos'
-// Pre-tray persistence: the inline-slot offset, then the two-anchor dock side.
+// In-memory only (never written to localStorage/sync): pairs with STORAGE_KEY's pos.
+const EDGE_STATE_KEY = 'nexow-toolbar-edge'
+// Pre-ring persistence: the inline-slot offset, then the two-anchor dock side.
 const LEGACY_KEYS = ['nexow-toolbar-offset', 'nexow-toolbar-side'] as const
 
-// Breathing room between the tray and the chrome around it.
+// Breathing room between the tray and the ring corners.
 const EDGE_GAP = 6
+// Fallback chrome bar size (1.75rem @ 16px root) until the first live measure.
+const FALLBACK_BAR = 28
+
+export type ToolbarEdge = 'top' | 'right' | 'bottom' | 'left'
 
 export interface ToolbarPositionApi {
-  /** 0 = docked left, 1 = docked right, anything between = free position. */
+  /** Which ring edge the tray is docked to. */
+  edge: Ref<ToolbarEdge>
+  /** 0..1 fraction of the travel along the current edge. */
   pos: Ref<number>
-  /** Resolved left offset in px; null until the first client measure. */
-  x: ComputedRef<number | null>
+  /** 'horizontal' on top/bottom, 'vertical' on left/right. */
+  orientation: ComputedRef<'horizontal' | 'vertical'>
+  /** Resolved fixed-position style; a top-right fallback until the first measure. */
+  style: ComputedRef<Record<string, string>>
   dragging: Ref<boolean>
-  setPos: (pos: number) => void
-  /** Extra right inset (px) — floating panels in overlay mode. */
-  setRightShift: (px: number) => void
-  reportEls: (els: { header?: HTMLElement | null, tray?: HTMLElement | null }) => void
+  /** Dock to a specific edge (context menu), keeping the along-edge fraction. */
+  setEdge: (edge: ToolbarEdge) => void
+  /** The draggable tray element — measured for its main-axis length. */
+  reportTrayEl: (el: HTMLElement | null) => void
   onPointerDown: (e: PointerEvent) => void
   onPointerMove: (e: PointerEvent) => void
   onPointerUp: (e: PointerEvent) => void
+}
+
+const EDGES: ToolbarEdge[] = ['top', 'right', 'bottom', 'left']
+
+function isEdge(v: unknown): v is ToolbarEdge {
+  return typeof v === 'string' && (EDGES as string[]).includes(v)
 }
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -41,126 +63,217 @@ function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n))
 }
 
-function parsePos(raw: string | null): number | null {
-  if (raw == null) return null
-  const n = Number.parseFloat(raw)
-  return Number.isFinite(n) ? clamp01(n) : null
+// Load the persisted { edge, pos }, migrating the two legacy shapes onto the top edge.
+function readSaved(): { edge: ToolbarEdge, pos: number } {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw != null) {
+      if (raw.startsWith('{')) {
+        const o = JSON.parse(raw) as { edge?: unknown, pos?: unknown }
+        const edge = isEdge(o.edge) ? o.edge : 'top'
+        const pos = clamp01(Number(o.pos))
+        return { edge, pos: Number.isFinite(pos) ? pos : 1 }
+      }
+      const n = Number.parseFloat(raw)
+      if (Number.isFinite(n)) return { edge: 'top', pos: clamp01(n) }
+    }
+    // Even older: the two-anchor dock side.
+    const side = localStorage.getItem('nexow-toolbar-side')
+    if (side === 'left') return { edge: 'top', pos: 0 }
+  }
+  catch {}
+  return { edge: 'top', pos: 1 }
+}
+
+function persist(edge: ToolbarEdge, pos: number) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ edge, pos })) }
+  catch {}
 }
 
 let _initialized = false
 
 function build(): ToolbarPositionApi {
+  const edge = useState<ToolbarEdge>(EDGE_STATE_KEY, () => 'top')
   const pos = useState<number>(STORAGE_KEY, () => 1)
   const dragging = ref(false)
 
-  const headerW = ref(0)
-  const trayW = ref(0)
-  const trayH = ref(0) // == the chrome bar size; doubles as the left inset base
-  const rightShift = ref(0)
+  // Layout inputs — the same refs the chrome already tracks, so the ring stays live.
+  const { openPanelsWidth, isPhone } = usePanelBehavior()
+  const { railOpen, railAutoHide } = useWorkspaceRail()
 
-  let headerEl: HTMLElement | null = null
+  const vw = ref(0)
+  const vh = ref(0)
+  const barSize = ref(FALLBACK_BAR)
+  const trayLen = ref(0) // measured main-axis length in the current orientation
+
   let trayEl: HTMLElement | null = null
   let observer: ResizeObserver | null = null
-  let startClientX = 0
-  let startX = 0
 
-  if (import.meta.client && !_initialized) {
-    _initialized = true
-    try {
-      const saved = parsePos(localStorage.getItem(STORAGE_KEY))
-      if (saved != null) {
-        pos.value = saved
-      }
-      else {
-        // One-shot migration from the two-anchor model.
-        const side = localStorage.getItem('nexow-toolbar-side')
-        if (side === 'left') pos.value = 0
-      }
-      for (const key of LEGACY_KEYS) localStorage.removeItem(key)
-    }
-    catch {}
+  const horizontal = computed(() => edge.value === 'top' || edge.value === 'bottom')
+  const orientation = computed<'horizontal' | 'vertical'>(() =>
+    horizontal.value ? 'horizontal' : 'vertical'
+  )
 
-    watch(pos, (v) => {
-      try { localStorage.setItem(STORAGE_KEY, String(v)) }
-      catch {}
-    })
+  function measureBar() {
+    if (typeof document === 'undefined') return
+    const fs = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    barSize.value = Math.round(1.75 * fs)
   }
 
   function measure() {
-    if (headerEl) headerW.value = Math.round(headerEl.clientWidth)
-    if (trayEl) {
-      const r = trayEl.getBoundingClientRect()
-      trayW.value = Math.round(r.width)
-      trayH.value = Math.round(r.height)
-    }
+    if (!trayEl) return
+    const r = trayEl.getBoundingClientRect()
+    trayLen.value = Math.round(horizontal.value ? r.width : r.height)
   }
 
-  // The rail is one bar-size wide, so the left bound clears its corner arc.
-  const leftInset = computed(() => trayH.value + EDGE_GAP)
-  const travel = computed(() => Math.max(
-    0,
-    headerW.value - trayW.value - leftInset.value - EDGE_GAP - rightShift.value
-  ))
+  if (import.meta.client && !_initialized) {
+    _initialized = true
+    const saved = readSaved()
+    edge.value = saved.edge
+    pos.value = saved.pos
+    for (const key of LEGACY_KEYS) {
+      try { localStorage.removeItem(key) }
+      catch {}
+    }
 
-  const x = computed<number | null>(() => {
-    if (!headerW.value || !trayW.value) return null
-    return Math.round(leftInset.value + clamp01(pos.value) * travel.value)
+    watch([edge, pos], () => persist(edge.value, pos.value))
+
+    const syncViewport = () => {
+      vw.value = window.innerWidth
+      vh.value = window.innerHeight
+      measureBar()
+    }
+    syncViewport()
+    window.addEventListener('resize', syncViewport)
+
+    // Flipping between a horizontal and a vertical edge swaps the tray's main axis,
+    // so its measured length changes — re-measure once the new layout has painted.
+    watch(horizontal, () => nextTick(measure))
+  }
+
+  // ---- The perimeter ring (viewport coords) ---------------------------------
+  // Match usePanelBehavior.dockedRailW: phones unmount the rail entirely
+  // (AppWorkspace), and auto-hide collapses it out of the layout — either way
+  // the left ring edge is the viewport, not a phantom bar-width inset.
+  const railDockedW = computed(() => {
+    if (isPhone.value) return 0
+    return railOpen.value && !railAutoHide.value ? barSize.value : 0
+  })
+  const leftX = computed(() => railDockedW.value)
+  // Keep at least a two-bar-wide ring so the tray always has somewhere to sit.
+  const rightX = computed(() => Math.max(leftX.value + barSize.value * 2, vw.value - openPanelsWidth.value))
+  const topY = computed(() => barSize.value) // the tray hangs just under the header
+  const bottomY = computed(() => vh.value)
+
+  const ready = computed(() => vw.value > 0 && vh.value > 0 && trayLen.value > 0)
+
+  // Travel + resolved offset along the current edge's main axis.
+  const spanStart = computed(() => (horizontal.value ? leftX.value : topY.value))
+  const spanEnd = computed(() => (horizontal.value ? rightX.value : bottomY.value))
+  const travel = computed(() =>
+    Math.max(0, spanEnd.value - spanStart.value - trayLen.value - EDGE_GAP * 2)
+  )
+  const mainOffset = computed(() =>
+    Math.round(spanStart.value + EDGE_GAP + clamp01(pos.value) * travel.value)
+  )
+
+  const style = computed<Record<string, string>>(() => {
+    // Until measured, anchor top-right — the historical default (pos = 1, top edge).
+    if (!ready.value) return { top: `${barSize.value}px`, right: `${EDGE_GAP}px` }
+    const s: Record<string, string> = {}
+    if (horizontal.value) {
+      s.left = `${mainOffset.value}px`
+      s.top = edge.value === 'top' ? `${topY.value}px` : `${Math.round(bottomY.value - barSize.value)}px`
+    }
+    else {
+      s.top = `${mainOffset.value}px`
+      s.left = edge.value === 'left' ? `${leftX.value}px` : `${Math.round(rightX.value - barSize.value)}px`
+    }
+    return s
   })
 
-  function reportEls(els: { header?: HTMLElement | null, tray?: HTMLElement | null }) {
-    if (els.header !== undefined) headerEl = els.header
-    if (els.tray !== undefined) trayEl = els.tray
-    if (import.meta.client && typeof ResizeObserver !== 'undefined') {
-      observer?.disconnect()
-      observer = null
-      if (headerEl || trayEl) {
-        observer = new ResizeObserver(measure)
-        if (headerEl) observer.observe(headerEl)
-        if (trayEl) observer.observe(trayEl)
-      }
-    }
-    measure()
-  }
-
-  function setPos(next: number) {
-    pos.value = clamp01(next)
-  }
-
-  function setRightShift(px: number) {
-    rightShift.value = Math.max(0, px)
-  }
+  // ---- Drag: snap to the nearest ring edge, ride it -------------------------
+  let captured = false
 
   function onPointerDown(e: PointerEvent) {
     if (isInteractiveTarget(e.target)) return
     measure()
-    if (x.value == null) return
     dragging.value = true
-    startClientX = e.clientX
-    startX = x.value
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    try {
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      captured = true
+    }
+    catch {}
+    e.preventDefault()
   }
 
   function onPointerMove(e: PointerEvent) {
     if (!dragging.value) return
-    if (travel.value <= 0) return
-    const nextX = startX + (e.clientX - startClientX)
-    pos.value = clamp01((nextX - leftInset.value) / travel.value)
+    const l = leftX.value
+    const r = rightX.value
+    const t = topY.value
+    const b = bottomY.value
+    if (r <= l || b <= t) return
+
+    const px = e.clientX
+    const py = e.clientY
+    // Distance from the pointer into each edge; the smallest wins (corners wrap).
+    const dTop = py - t
+    const dBottom = b - py
+    const dLeft = px - l
+    const dRight = r - px
+    const min = Math.min(dTop, dBottom, dLeft, dRight)
+
+    let next: ToolbarEdge
+    if (min === dTop) next = 'top'
+    else if (min === dBottom) next = 'bottom'
+    else if (min === dLeft) next = 'left'
+    else next = 'right'
+    edge.value = next
+
+    // Fraction along the chosen edge's full span (axis-independent, so it stays
+    // stable across the orientation flip a corner crossing triggers).
+    const frac = (next === 'top' || next === 'bottom')
+      ? (px - l) / (r - l)
+      : (py - t) / (b - t)
+    pos.value = clamp01(frac)
   }
 
   function onPointerUp(e: PointerEvent) {
     if (!dragging.value) return
     dragging.value = false
-    try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) }
-    catch {}
+    if (captured) {
+      try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) }
+      catch {}
+      captured = false
+    }
+  }
+
+  function setEdge(next: ToolbarEdge) {
+    edge.value = next
+  }
+
+  function reportTrayEl(el: HTMLElement | null) {
+    trayEl = el
+    if (import.meta.client && typeof ResizeObserver !== 'undefined') {
+      observer?.disconnect()
+      observer = null
+      if (trayEl) {
+        observer = new ResizeObserver(measure)
+        observer.observe(trayEl)
+      }
+    }
+    measure()
   }
 
   return {
+    edge,
     pos,
-    x,
+    orientation,
+    style,
     dragging,
-    setPos,
-    setRightShift,
-    reportEls,
+    setEdge,
+    reportTrayEl,
     onPointerDown,
     onPointerMove,
     onPointerUp
@@ -168,14 +281,16 @@ function build(): ToolbarPositionApi {
 }
 
 function serverStub(): ToolbarPositionApi {
+  const edge = ref<ToolbarEdge>('top')
   const pos = ref(1)
   return {
+    edge,
     pos,
-    x: computed(() => null),
+    orientation: computed(() => 'horizontal'),
+    style: computed(() => ({ top: `${FALLBACK_BAR}px`, right: `${EDGE_GAP}px` })),
     dragging: ref(false),
-    setPos: (v) => { pos.value = clamp01(v) },
-    setRightShift: () => {},
-    reportEls: () => {},
+    setEdge: (e) => { edge.value = e },
+    reportTrayEl: () => {},
     onPointerDown: () => {},
     onPointerMove: () => {},
     onPointerUp: () => {}
@@ -192,12 +307,10 @@ export function useToolbarPosition(): ToolbarPositionApi {
 
 /** Re-read the toolbar position from localStorage (after importBundle on account switch). */
 export function reloadToolbarPos() {
-  const state = useState<number>(STORAGE_KEY, () => 1)
   if (!import.meta.client) return
-  try {
-    state.value = parsePos(localStorage.getItem(STORAGE_KEY)) ?? 1
-  }
-  catch {
-    state.value = 1
-  }
+  const edge = useState<ToolbarEdge>(EDGE_STATE_KEY, () => 'top')
+  const pos = useState<number>(STORAGE_KEY, () => 1)
+  const saved = readSaved()
+  edge.value = saved.edge
+  pos.value = saved.pos
 }

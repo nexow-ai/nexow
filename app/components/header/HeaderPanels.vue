@@ -30,7 +30,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { isVisible, toggle, visiblePanels } = usePanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
-const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', true)
+const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
 
 interface PanelDesc {
   id: string

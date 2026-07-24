@@ -3,6 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
+import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
@@ -33,6 +34,7 @@ const {
   updateGroup,
   updateWidget,
   resizeGroup,
+  swapBoxes,
   startResize,
   endResize,
   beginGesture,
@@ -53,7 +55,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // User pref: resizing a box pushes adjacent widgets/groups (default on).
 const { resizeNeighbors } = useWidgetBehavior()
 
-const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -65,6 +67,10 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   allowYScroll: () => canvas.allowYScroll.value,
   reflow: () => canvas.reflow.value,
   reflowRect: () => canvas.reflowRects.value.get(props.group.id) ?? null,
+  reflowRects: () => canvas.reflowRects.value,
+  toContentPoint: canvas.toContentPoint,
+  edgeAutoScroll: canvas.edgeAutoScroll,
+  onSwap: (targetId) => swapBoxes(props.dashboardId, props.group.id, targetId),
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
   onResize: (size) =>
     resizeGroup(props.dashboardId, props.group.id, size.w, size.h, size.fromLeft, size.fromTop),
@@ -74,6 +80,10 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   onResizeEnd: () => endResize(),
   onFocus: () => emit('focus')
 })
+
+// Reflow swap drag: highlight this group while it's the pending drop target.
+const reflowSwap = useReflowSwap()
+const swapTarget = computed(() => reflowSwap.targetId.value === props.group.id)
 
 // ---- View-mode fan-out: the group's "edit prompt" flips ALL members at once ----
 const view = useWidgetView()
@@ -177,9 +187,17 @@ async function sendImageToCopilot() {
 
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
+    ...(isLocked.value
+      ? []
+      : [{
+          label: t('widget.minimize'),
+          icon: 'i-lucide-minimize-2',
+          disabled: !maximized.value && isMinimized.value,
+          onSelect: minimize
+        }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
       onSelect: toggleMaximize
     },
     // Hidden while the dashboard owns the lock — unlock the dashboard first.
@@ -256,17 +274,22 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     style="border-radius: var(--ui-radius)"
     class="group/box absolute flex flex-col overflow-hidden border bg-elevated/40 shadow-sm backdrop-blur-sm"
     :class="[
-      active
-        ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
-        : 'border-default hover:shadow-md',
-      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,box-shadow] duration-300 ease-in-out'
+      swapTarget
+        ? 'border-primary ring-2 ring-primary'
+        : active
+          ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
+          : 'border-default hover:shadow-md',
+      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,transform,box-shadow] duration-300 ease-in-out'
     ]"
     :style="{
       left: `${box.x}px`,
       top: `${box.y}px`,
       width: `${box.w}px`,
       height: `${box.h}px`,
-      zIndex: raised ? 40 : active ? 30 : 9
+      // Reflow swap drag: float the box over the stack, following the pointer.
+      transform: dragOffset ? `translate(${dragOffset.x}px, ${dragOffset.y}px)` : undefined,
+      opacity: dragOffset ? 0.85 : undefined,
+      zIndex: dragOffset ? 50 : raised ? 40 : active ? 30 : 9
     }"
     @pointerdown="onGroupPointerDown"
     @contextmenu.prevent.stop="onGroupContextMenu"
@@ -278,6 +301,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :active-member-id="activeMember?.id"
       :is-locked="isLocked"
       :maximized="maximized"
+      :minimized="isMinimized"
       :is-join="isJoin"
       :all-prompt="allPrompt"
       :dashboard-locked="locked"
@@ -288,6 +312,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @set-active-tab="setGroupActiveTab(group.id, $event, dashboardId)"
       @set-layout="setGroupLayout(group.id, $event, dashboardId)"
       @toggle-all-prompt="toggleAllPrompt"
+      @minimize="minimize"
       @toggle-maximize="toggleMaximize"
       @remove="removeGroup(group.id, dashboardId)"
       @toggle-lock="toggleGroupLock(group.id, dashboardId)"
@@ -348,7 +373,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -359,7 +384,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -370,7 +395,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -381,7 +406,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover/box:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -400,6 +425,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         class="absolute bottom-0 right-0 z-30 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-right')"
       />
+    </template>
+
+    <!-- Reflow (small screens): heights are the flow's one free axis, so only the
+         bottom grip remains — always visible (touch has no hover). -->
+    <template v-else-if="!isLocked && !maximized">
+      <div
+        class="absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'bottom')"
+      >
+        <UIcon name="i-lucide-ellipsis" class="size-3.5 text-dimmed" />
+      </div>
     </template>
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" @close="closeMenu" />

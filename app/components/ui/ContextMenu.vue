@@ -66,6 +66,7 @@ function place() {
 watch(
   () => [isOpen.value, menuX.value, menuY.value] as const,
   async ([open]) => {
+    closeSub()
     if (!open) return
     // Paint at the cursor first so the element exists to measure, then correct.
     pos.value = { x: menuX.value, y: menuY.value }
@@ -73,6 +74,68 @@ watch(
     place()
   }
 )
+
+// One nesting level, following Nuxt UI ContextMenu's `children` contract (a
+// flat item list or item groups). Rows with children open a flyout submenu on
+// hover/click instead of running onSelect. The flyout renders as a SIBLING of
+// the panel (which is overflow-hidden, so it can't escape from inside),
+// anchored to the row's rect and shift-clamped on-screen like the panel.
+function childGroups(item: ContextMenuItem): ContextMenuItem[][] {
+  const children = (item as { children?: ContextMenuItem[] | ContextMenuItem[][] }).children
+  if (!children?.length) return []
+  return Array.isArray(children[0]) ? (children as ContextMenuItem[][]) : [children as ContextMenuItem[]]
+}
+
+const subPanel = ref<HTMLElement | null>(null)
+const openSubKey = ref<string | null>(null)
+const subPos = ref({ x: 0, y: 0 })
+
+// Resolved from the live items (not a snapshot) so checkbox toggles inside the
+// flyout re-render their checked state while it stays open.
+const openSubGroups = computed<ContextMenuItem[][]>(() => {
+  if (!openSubKey.value) return []
+  const [g, i] = openSubKey.value.split('-').map(Number)
+  const item = groups.value[g!]?.[i!]
+  return item ? childGroups(item) : []
+})
+
+async function openSubFor(key: string, row: HTMLElement) {
+  openSubKey.value = key
+  const anchor = row.getBoundingClientRect()
+  subPos.value = { x: anchor.right + 4, y: anchor.top - 4 }
+  await nextTick()
+  const el = subPanel.value
+  if (!el) return
+  const w = el.offsetWidth
+  const h = el.offsetHeight
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  let x = anchor.right + 4
+  if (x + w > vw - MARGIN) x = Math.max(MARGIN, anchor.left - w - 4)
+  subPos.value = {
+    x,
+    y: clamp(anchor.top - 4, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
+  }
+}
+
+function closeSub() {
+  openSubKey.value = null
+}
+
+function onRowEnter(e: PointerEvent, item: ContextMenuItem, key: string) {
+  if (item.disabled) return
+  if (childGroups(item).length) void openSubFor(key, e.currentTarget as HTMLElement)
+  else closeSub()
+}
+
+function onRowClick(e: MouseEvent, item: ContextMenuItem, key: string) {
+  if (!childGroups(item).length) {
+    runItem(item)
+    return
+  }
+  if (openSubKey.value === key) closeSub()
+  else void openSubFor(key, e.currentTarget as HTMLElement)
+}
 
 function runItem(item: ContextMenuItem) {
   if (item.disabled) return
@@ -149,13 +212,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
                 v-else
                 type="button"
                 class="group relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75"
-                :class="
+                :class="[
                   item.color === 'error'
                     ? 'text-error hover:before:bg-error/10'
-                    : 'text-highlighted hover:before:bg-elevated/50'
-                "
+                    : 'text-highlighted hover:before:bg-elevated/50',
+                  openSubKey === `${groupIndex}-${index}` && 'before:bg-elevated/50'
+                ]"
                 :disabled="item.disabled"
-                @click="runItem(item)"
+                @pointerenter="onRowEnter($event, item, `${groupIndex}-${index}`)"
+                @click="onRowClick($event, item, `${groupIndex}-${index}`)"
               >
                 <UIcon
                   v-if="item.icon"
@@ -165,7 +230,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
                 />
                 {{ item.label }}
                 <span
-                  v-if="(item as any).kbds?.length || item.type === 'checkbox'"
+                  v-if="childGroups(item).length"
+                  class="ml-auto flex items-center pl-3"
+                >
+                  <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
+                </span>
+                <span
+                  v-else-if="(item as any).kbds?.length || item.type === 'checkbox'"
                   class="ml-auto flex items-center gap-1.5 pl-3"
                 >
                   <span v-if="(item as any).kbds?.length" class="flex items-center gap-0.5">
@@ -193,6 +264,54 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
             {{ t('common.reportBug') }}
           </button>
         </div>
+      </div>
+
+      <!-- Flyout submenu for the row in openSubKey — a SIBLING of the panel
+           (which is overflow-hidden and its own containing block, so the flyout
+           can't render inside it), same surface styling, viewport coords. -->
+      <div
+        v-if="openSubGroups.length"
+        ref="subPanel"
+        class="absolute z-10 max-h-[calc(100vh-16px)] min-w-36 overflow-y-auto overscroll-contain rounded-md bg-default p-1 shadow-lg ring ring-default"
+        :style="{ left: `${subPos.x}px`, top: `${subPos.y}px` }"
+        @pointerdown.stop
+        @contextmenu.prevent.stop
+      >
+        <template v-for="(subGroup, sgIndex) in openSubGroups" :key="sgIndex">
+          <div v-if="sgIndex > 0" class="-mx-1 my-1 h-px bg-border" />
+          <template v-for="(sub, subIndex) in subGroup" :key="`${sgIndex}-${subIndex}`">
+            <div
+              v-if="sub.type === 'separator'"
+              class="-mx-1 my-1 h-px bg-border"
+            />
+            <button
+              v-else
+              type="button"
+              class="group relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75"
+              :class="
+                sub.color === 'error'
+                  ? 'text-error hover:before:bg-error/10'
+                  : 'text-highlighted hover:before:bg-elevated/50'
+              "
+              :disabled="sub.disabled"
+              @click="runItem(sub)"
+            >
+              <UIcon
+                v-if="sub.icon"
+                :name="sub.icon"
+                class="size-4 shrink-0"
+                :class="sub.color === 'error' ? 'text-error' : 'text-dimmed'"
+              />
+              {{ sub.label }}
+              <UIcon
+                v-if="sub.type === 'checkbox'"
+                name="i-lucide-check"
+                class="ml-auto size-4 shrink-0 transition-opacity"
+                :class="sub.checked ? 'text-primary opacity-100' : 'opacity-0'"
+              />
+            </button>
+          </template>
+        </template>
       </div>
     </div>
   </Teleport>

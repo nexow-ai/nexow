@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 
-// The header composes the brand, screen tabs and the sidebar panel toggles; the
-// configurable toolbar hangs under the bar as a rounded tray (see the tray block
-// below). The toolbar and panel groups own their own logic (see HeaderToolbar /
-// HeaderPanels); this root wires the responsive measurement layer
+// The header composes the brand, screen tabs and the sidebar panel toggles. The
+// configurable fast-action toolbar no longer hangs under the bar — it lives in a
+// free-floating dock (HeaderToolbarDock, mounted in AppWorkspace) that rides the
+// canvas perimeter. This root wires the responsive measurement layer
 // (useHeaderResponsive) and keeps the auto-hide behaviour + its context menu.
 const { clearWidgets, activeDashboard } = useDashboards()
 const { t } = useI18n({ useScope: 'global' })
@@ -14,33 +14,10 @@ const { t } = useI18n({ useScope: 'global' })
 // is attached to the <header> root.
 const { compact, brandMode, registerHeaderEl, reportChromeEls } = useHeaderResponsive()
 
-// The hanging toolbar tray — freely draggable anywhere along the bar; it stays
-// where it is dropped (useToolbarPosition keeps the fraction of the travel, so
-// resizes preserve the relative spot). In overlay mode open panels float over
-// the canvas while the header keeps full width, so the tray's right bound
-// shifts in by the panels' width to stay over the canvas.
-const {
-  x: toolbarTrayX,
-  dragging: draggingToolbar,
-  setRightShift: setToolbarRightShift,
-  reportEls: reportToolbarTrayEls,
-  onPointerDown: onToolbarTrayPointerDown,
-  onPointerMove: onToolbarTrayPointerMove,
-  onPointerUp: onToolbarTrayPointerUp
-} = useToolbarPosition()
-const { overlayActive, openPanelsWidth } = usePanelBehavior()
-
-watchEffect(() => {
-  setToolbarRightShift(overlayActive.value ? openPanelsWidth.value : 0)
-})
-
-// Until the first client measure resolves an x, anchor at the trailing edge —
-// byte-identical to the SSR markup (pos defaults to 1 = docked right).
-const toolbarTrayStyle = computed(() =>
-  toolbarTrayX.value == null ? { right: '6px' } : { left: `${toolbarTrayX.value}px` }
-)
-
-const toolbarTrayEl = ref<HTMLElement | null>(null)
+// On phones the workspace rail is hidden, so the brand logo doubles as the
+// workspace switcher: tapping it opens a popover listing the workspaces.
+const { isPhone } = usePanelBehavior()
+const workspacesOpen = ref(false)
 
 const headerEl = ref<HTMLElement | null>(null)
 const brandEl = ref<HTMLElement | null>(null)
@@ -61,7 +38,7 @@ const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 const { trayVisible, toggleTray } = useToolbar()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
-const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', true)
+const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
 
 const {
   open: headerMenuOpen,
@@ -143,7 +120,6 @@ const headerVisible = computed(
 onMounted(() => {
   reportChromeEls({ brand: brandEl.value })
   if (headerEl.value) disposeObserver = registerHeaderEl(headerEl.value)
-  reportToolbarTrayEls({ header: headerEl.value, tray: toolbarTrayEl.value })
 })
 
 onBeforeUnmount(() => {
@@ -170,11 +146,7 @@ function confirmClear() {
   <header
     ref="headerEl"
     class="chrome-header absolute inset-x-0 top-0 z-50 h-(--nexow-chrome-bar-size) shrink-0 transition-[translate,transform,padding] duration-200 ease-out"
-    :class="[
-      // 200%: the hanging toolbar tray is exactly one bar-height tall, so the
-      // hidden bar must climb two bar-heights to take the tray with it.
-      headerVisible ? 'translate-y-0' : '-translate-y-[200%]'
-    ]"
+    :class="headerVisible ? 'translate-y-0' : '-translate-y-full'"
     @contextmenu.prevent.stop="onHeaderContextMenu"
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
@@ -197,18 +169,50 @@ function confirmClear() {
         class="flex h-full shrink-0 items-center justify-center transition-opacity duration-200 ease-out"
         :class="brandMode === 'full' ? 'px-1.5' : 'w-(--nexow-chrome-bar-size)'"
       >
-        <UColorModeImage
-          v-if="brandMode === 'full'"
-          light="/logo-black.png"
-          dark="/logo-white.png"
-          alt="Nexow"
-          class="h-5 w-auto"
-          @load="reportChromeEls({})"
-        />
-        <UiNexowMarkIcon
-          v-else-if="brandMode === 'short'"
-          size="md"
-        />
+        <!-- Phone: the logo is the workspace switcher (the rail is hidden). It always
+             shows at least the mark icon so there's a tap target even if the logo
+             pref is otherwise hidden. -->
+        <UPopover
+          v-if="isPhone"
+          v-model:open="workspacesOpen"
+          :content="{ side: 'bottom', align: 'start' }"
+        >
+          <button
+            type="button"
+            class="flex h-full w-full items-center justify-center rounded-md transition-colors hover:bg-elevated"
+            :class="workspacesOpen ? 'bg-elevated' : ''"
+            :aria-label="t('workspaces.switch')"
+          >
+            <UColorModeImage
+              v-if="brandMode === 'full'"
+              light="/logo-black.png"
+              dark="/logo-white.png"
+              alt="Nexow"
+              class="h-5 w-auto"
+              @load="reportChromeEls({})"
+            />
+            <UiNexowMarkIcon v-else size="md" />
+          </button>
+
+          <template #content>
+            <WorkspaceMenu @select="workspacesOpen = false" />
+          </template>
+        </UPopover>
+
+        <template v-else>
+          <UColorModeImage
+            v-if="brandMode === 'full'"
+            light="/logo-black.png"
+            dark="/logo-white.png"
+            alt="Nexow"
+            class="h-5 w-auto"
+            @load="reportChromeEls({})"
+          />
+          <UiNexowMarkIcon
+            v-else-if="brandMode === 'short'"
+            size="md"
+          />
+        </template>
       </div>
 
       <!-- 2. Screen tabs — `self-stretch` runs the tab row the full height of the
@@ -221,51 +225,6 @@ function confirmClear() {
       <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
            strip off the rail's edge), so the trailing group spaces itself. -->
       <HeaderPanels :class="compact ? 'ml-1.5' : 'ml-3'" />
-    </div>
-
-    <!-- Toolbar clip slot — behind the bar, clipped at the viewport top so a
-         hidden tray is fully off-screen (not merely behind a glass header). -->
-    <div
-      class="pointer-events-none absolute inset-x-0 top-0 z-0 h-[calc(var(--nexow-chrome-bar-size)*2)] overflow-hidden"
-    >
-      <!-- 4. The toolbar tray — hangs under the bar as a rounded drawer: flat on
-           top (the accent rule caps it — no top border of its own), rounded along
-           the bottom on the chrome radius. Grab a grip (or any non-button pixel)
-           and drag: the tray tracks the pointer 1:1 and stays wherever it is
-           dropped, anywhere between the rail's corner and the trailing edge (the
-           dock menu items jump to the extremes). As a child of the header it
-           rides its auto-hide transform. -->
-      <div
-        ref="toolbarTrayEl"
-        class="group/toolbar-tray pointer-events-auto absolute top-(--nexow-chrome-bar-size) flex h-(--nexow-chrome-bar-size) touch-none select-none items-center rounded-b-(--nexow-chrome-radius) border border-t-0 border-default bg-default/80 px-1 backdrop-blur transition-[left,translate,transform] duration-200 ease-out"
-        :class="[
-          draggingToolbar ? 'cursor-grabbing transition-none' : 'cursor-grab',
-          // 200%: slide the whole tray above the clip edge (viewport top), not just
-          // behind the translucent header bar.
-          trayVisible ? 'translate-y-0' : '-translate-y-[200%] pointer-events-none'
-        ]"
-        :style="toolbarTrayStyle"
-        @pointerdown="onToolbarTrayPointerDown"
-        @pointermove="onToolbarTrayPointerMove"
-        @pointerup="onToolbarTrayPointerUp"
-        @pointercancel="onToolbarTrayPointerUp"
-      >
-        <span class="group/grip flex w-4 shrink-0 items-center justify-start">
-          <UIcon
-            name="i-lucide-grip-vertical"
-            class="size-3.5 -translate-x-1.5 transition-colors"
-            :class="draggingToolbar ? 'text-default' : 'text-dimmed group-hover/grip:text-muted'"
-          />
-        </span>
-        <HeaderToolbar />
-        <span class="group/grip flex w-4 shrink-0 items-center justify-end">
-          <UIcon
-            name="i-lucide-grip-vertical"
-            class="size-3.5 translate-x-1.5 transition-colors"
-            :class="draggingToolbar ? 'text-default' : 'text-dimmed group-hover/grip:text-muted'"
-          />
-        </span>
-      </div>
     </div>
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->

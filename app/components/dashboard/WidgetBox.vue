@@ -3,6 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
+import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
@@ -36,6 +37,7 @@ const emit = defineEmits<{
   resizeEnd: []
   dragStart: []
   dragEnd: []
+  swap: [targetId: string]
   remove: []
   focus: []
   toggleLock: []
@@ -66,7 +68,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -78,6 +80,10 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   allowYScroll: () => canvas.allowYScroll.value,
   reflow: () => canvas.reflow.value,
   reflowRect: () => canvas.reflowRects.value.get(props.widget.id) ?? null,
+  reflowRects: () => canvas.reflowRects.value,
+  toContentPoint: canvas.toContentPoint,
+  edgeAutoScroll: canvas.edgeAutoScroll,
+  onSwap: (targetId) => emit('swap', targetId),
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
   onDragStart: () => emit('dragStart'),
@@ -86,6 +92,11 @@ const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, 
   onResizeEnd: () => emit('resizeEnd'),
   onFocus: () => emit('focus')
 })
+
+// Reflow swap drag: this box floats over the stack while dragged, and the box
+// currently under the pointer shows the "drop here" ring.
+const reflowSwap = useReflowSwap()
+const swapTarget = computed(() => reflowSwap.targetId.value === props.widget.id)
 
 // ---- Linking + grouping gestures (the box owns the visual ring + the starts) ----
 const linkPick = useLinkPick()
@@ -108,7 +119,9 @@ function onLinkPortDown(e: PointerEvent) {
   e.stopPropagation()
   linkPick.startDrag(props.widget.id, e.clientX, e.clientY)
 }
-const selected = computed(() => selection.has(props.widget.id))
+// Depend on selectedIds directly so every box re-renders when the multi-select
+// set changes (has() alone is easy to accidentally call outside a computed).
+const selected = computed(() => selection.selectedIds.value.includes(props.widget.id))
 
 // The gestures are mutually exclusive — starting one clears the others.
 function startLinking() {
@@ -345,9 +358,17 @@ const lockMenuItem = computed<ContextMenuItem | null>(() => {
 // the per-widget lock / header toggles.
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
+    ...(isLocked.value
+      ? []
+      : [{
+          label: t('widget.minimize'),
+          icon: 'i-lucide-minimize-2',
+          disabled: !maximized.value && isMinimized.value,
+          onSelect: minimize
+        }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
     },
@@ -432,13 +453,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   <div
     :data-widget-id="widget.id"
     class="group absolute"
-    :class="interacting ? '' : 'transition-[left,top,width,height] duration-300 ease-in-out'"
+    :class="interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out'"
     :style="{
       left: `${box.x}px`,
       top: `${box.y}px`,
       width: `${box.w}px`,
       height: `${box.h}px`,
-      zIndex: raised ? 40 : active ? 30 : 10
+      // Reflow swap drag: float the box over the stack, following the pointer.
+      transform: dragOffset ? `translate(${dragOffset.x}px, ${dragOffset.y}px)` : undefined,
+      opacity: dragOffset ? 0.85 : undefined,
+      zIndex: dragOffset ? 50 : raised ? 40 : active ? 30 : 10
     }"
     @pointerdown="onWidgetPointerDown"
     @contextmenu.prevent.stop="onContextMenu"
@@ -450,12 +474,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       style="border-radius: var(--nexow-widget-radius, 0.75rem)"
       class="relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
-        pickTargetable
+        swapTarget
+          ? 'border-primary ring-2 ring-primary'
+          : pickTargetable
           ? 'cursor-copy border-primary/60 ring-2 ring-primary/60'
           : isPickSource
             ? 'border-primary ring-2 ring-primary'
             : selected
-              ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
+              ? 'border-primary ring-2 ring-primary/70 bg-primary/5'
               : highlighting
                 ? 'border-primary ring-2 ring-primary shadow-lg'
                 : active
@@ -470,12 +496,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :header-hidden="widget.headerHidden"
       :is-locked="isLocked"
       :maximized="maximized"
+      :minimized="isMinimized"
       :is-prompt="isPrompt"
       :widget-locked="widget.locked"
       :dashboard-locked="locked"
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
       @toggle-view="view.toggle(widget.id)"
+      @minimize="minimize"
       @toggle-maximize="toggleMaximize"
       @share="shareToMarketplace"
       @remove="requestRemove"
@@ -512,7 +540,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -523,7 +551,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -534,7 +562,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -545,7 +573,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       >
         <UIcon
           name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 hover:text-muted"
+          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
         />
       </div>
       <div
@@ -566,13 +594,26 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       />
     </template>
 
+    <!-- Reflow (small screens): heights are the flow's one free axis, so only the
+         bottom grip remains — always visible (touch has no hover). -->
+    <template v-else-if="!isLocked && !maximized">
+      <div
+        class="absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        @pointerdown.stop="start($event, 'resize', 'bottom')"
+      >
+        <UIcon name="i-lucide-ellipsis" class="size-3.5 text-dimmed" />
+      </div>
+    </template>
+
     <!-- Link port: a small rhombus straddling the bottom-centre edge (half inside,
          half outside the widget). Drag it onto another widget to connect them.
          Rendered OUTSIDE the clipping shell so its lower half isn't cut off. -->
     <div
       v-if="canLink"
       class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
-      :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100'"
+      :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
       :aria-label="$t('widget.dragToLink')"
       :title="$t('widget.dragToLink')"
       @pointerdown="onLinkPortDown"

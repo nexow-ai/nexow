@@ -119,7 +119,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         reloadJsonLocalState('nexow-panels-hidden')
       }
       if (keys.includes('nexow-panel-button-labels')) {
-        reloadBooleanLocalState('nexow-panel-button-labels', true)
+        reloadBooleanLocalState('nexow-panel-button-labels', false)
       }
       if (keys.some((k) => k.startsWith('nexow-appearance'))) {
         useAppearance().reloadPrefsFromStorage()

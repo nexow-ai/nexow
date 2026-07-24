@@ -29,11 +29,12 @@ export function useWidgetSelection() {
   }
 
   /** Enter click-to-pick mode for the given gesture, seeded with the widget the
-   *  menu was opened on. */
+   *  menu was opened on. Replaces any prior selection so a fresh "Group with…" /
+   *  "Join with…" doesn't keep leftover shift-click members. */
   function start(id: string, kind: 'group' | 'join' = 'group') {
     mode.value = kind
     selecting.value = true
-    add(id)
+    selectedIds.value = [id]
   }
 
   function clear() {

@@ -19,8 +19,7 @@ import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
-import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useLinks } from '~/composables/links/useLinks'
@@ -64,6 +63,17 @@ import {
   type CopilotStatus
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
+import {
+  ensureSession,
+  getSession,
+  dropSessionIfIdle,
+  isSessionRunning,
+  runningIds,
+  markRunning,
+  markStopped,
+  resetSessions,
+  type CopilotSession
+} from '~/copilot/copilotSessions'
 import { useCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { registerCollectionApplier } from '~/sync/replicator'
 
@@ -71,10 +81,8 @@ import { registerCollectionApplier } from '~/sync/replicator'
 // keep working.
 export type { CopilotAttachment, CopilotPart, CopilotMessage, CopilotEvent, CopilotStatus }
 
-// Module-level so stop() from any component instance aborts the same in-flight run.
-let controller: AbortController | null = null
-// Debounced-persist timer + hydration guard, kept out of reactive state.
-let persistTimer: ReturnType<typeof setTimeout> | null = null
+// Debounced-persist timers keyed by conversation id, kept out of reactive state.
+const persistTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let hydrated = false
 // One remote-applier registration per tab (the replicator keeps one per collection).
 let remoteApplierRegistered = false
@@ -118,22 +126,43 @@ export function useCopilot() {
   // The Copilot's own model preference (independent of the codegen model).
   const model = usePersistedStringState<CopilotModelId>('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
 
-  // A ref-driven widget-versions instance so create_widget can generate into a
-  // freshly-added widget without calling a composable outside setup.
-  const createWidgetId = ref('')
-  const widgetVersions = useWidgetVersions(() => createWidgetId.value)
-
-  // Shared conversation state.
-  const messages = useState<CopilotMessage[]>('nexow-copilot-messages', () => [])
-  const status = useState<CopilotStatus>('nexow-copilot-status', () => 'ready')
   const pending = useState<CopilotAttachment[]>('nexow-copilot-pending', () => [])
   // History: the saved conversation list + the active thread id.
   const conversations = useState<CopilotConversation[]>('nexow-copilot-conversations', () => [])
   const activeId = usePersistedNullableStringState('nexow-copilot-active')
-  const sessionUsage = useState<TokenUsage>('nexow-copilot-session-usage', () => zeroUsage())
+
+  // Every conversation — the one on screen and every one still running in the
+  // background — is a CopilotSession in the module-level registry, keyed by its id. A
+  // run writes into its OWN session (captured by closure), so starting a new chat or
+  // opening another thread never interrupts it. The composable exposes the ACTIVE
+  // session's refs as the view below, so consumers see the same shape as before.
+
+  /** The session for the current view, minting an id + empty session on first use. */
+  function activeSession(): CopilotSession {
+    let id = activeId.value
+    if (!id) {
+      id = copilotUid()
+      activeId.value = id
+    }
+    return ensureSession(id)
+  }
+
+  const messages = computed<CopilotMessage[]>(() =>
+    (activeId.value ? getSession(activeId.value)?.messages.value : undefined) ?? []
+  )
+  const status = computed<CopilotStatus>(() =>
+    (activeId.value ? getSession(activeId.value)?.status.value : undefined) ?? 'ready'
+  )
+  const sessionUsage = computed<TokenUsage>(() =>
+    (activeId.value ? getSession(activeId.value)?.usage.value : undefined) ?? zeroUsage()
+  )
 
   const isEmpty = computed(() => messages.value.length === 0)
-  const isStreaming = computed(() => status.value === 'streaming' || status.value === 'submitted')
+  // The VIEW is streaming when the conversation on screen is running; ANY background
+  // run keeps the header "AI active" pulse alive via anyStreaming.
+  const isStreaming = computed(() => !!activeId.value && runningIds.has(activeId.value))
+  const anyStreaming = computed(() => runningIds.size > 0)
+  const isRunning = (id: string) => runningIds.has(id)
 
   // ── Hydration + persistence ──────────────────────────────────────────────
 
@@ -142,12 +171,15 @@ export function useCopilot() {
     hydrated = true
     try {
       conversations.value = await listConversations()
-      if (activeId.value && messages.value.length === 0) {
+      if (activeId.value && !getSession(activeId.value)) {
         const c = await getConversation(activeId.value)
         if (c) {
-          messages.value = c.messages
-          sessionUsage.value = c.usage ?? zeroUsage()
+          // A turn that was streaming when the tab died is stale on reload — settle it
+          // and note it was interrupted (its widgets finish via the build sweep).
+          const decorated = decorateStaleRun(c.messages)
+          const s = ensureSession(c.id, { messages: decorated ?? c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
           if (c.reasoningLevel) setReasoning(c.reasoningLevel)
+          if (decorated) void persistSession(s)
         }
       }
     } catch (err) {
@@ -169,14 +201,16 @@ export function useCopilot() {
           conversations.value = list
         })
         .catch(() => {})
-      if (activeId.value && ids.includes(activeId.value) && !isStreaming.value) {
-        void getConversation(activeId.value)
+      const id = activeId.value
+      // Never adopt a remote row over a conversation that's mid-run here (its own
+      // persist flushes over the remote copy anyway).
+      if (id && ids.includes(id) && !isSessionRunning(id)) {
+        void getConversation(id)
           .then((c) => {
             // A remote DELETE of the open thread leaves the in-memory transcript
             // alone (it becomes an unsaved working copy — nothing is destroyed).
             if (!c) return
-            messages.value = c.messages
-            sessionUsage.value = c.usage ?? zeroUsage()
+            ensureSession(id, { messages: c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
           })
           .catch(() => {})
       }
@@ -185,38 +219,60 @@ export function useCopilot() {
 
   if (import.meta.client) {
     watch(() => copilotPrefs.value.reasoningLevel, () => {
-      if (messages.value.length > 0) schedulePersist()
+      const id = activeId.value
+      const s = id ? getSession(id) : undefined
+      if (s && s.messages.value.length > 0) {
+        s.reasoningLevel = copilotPrefs.value.reasoningLevel
+        schedulePersist(s)
+      }
     })
   }
 
-  function schedulePersist() {
+  function schedulePersist(session: CopilotSession) {
     if (!import.meta.client) return
-    if (persistTimer) clearTimeout(persistTimer)
-    persistTimer = setTimeout(() => {
-      persistTimer = null
-      void persistNow()
-    }, 600)
+    const prev = persistTimers.get(session.id)
+    if (prev) clearTimeout(prev)
+    persistTimers.set(session.id, setTimeout(() => {
+      persistTimers.delete(session.id)
+      void persistSession(session)
+    }, 600))
   }
 
-  async function persistNow() {
-    if (!import.meta.client || messages.value.length === 0) return
-    if (!activeId.value) activeId.value = copilotUid()
-    const firstUser = messages.value.find((m) => m.role === 'user')
+  async function persistSession(session: CopilotSession) {
+    if (!import.meta.client || session.discarded || session.messages.value.length === 0) return
+    const firstUser = session.messages.value.find((m) => m.role === 'user')
     const titleSrc = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text
     const title = (titleSrc?.trim() || t('copilot.untitled')).slice(0, 60)
     const now = Date.now()
-    const existing = conversations.value.find((c) => c.id === activeId.value)
+    const existing = conversations.value.find((c) => c.id === session.id)
     const conv: CopilotConversation = {
-      id: activeId.value,
+      id: session.id,
       title,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-      messages: messages.value,
-      reasoningLevel: copilotPrefs.value.reasoningLevel,
-      usage: sessionUsage.value
+      messages: session.messages.value,
+      reasoningLevel: session.reasoningLevel ?? copilotPrefs.value.reasoningLevel,
+      usage: session.usage.value
     }
     await saveConversation(conv)
     conversations.value = [conv, ...conversations.value.filter((c) => c.id !== conv.id)]
+  }
+
+  /** A conversation loaded from storage whose last assistant turn never settled — the
+   *  tab reloaded while it was streaming — is decorated: its still-running steps are
+   *  closed and an "interrupted" card is appended (any widgets it had started building
+   *  finish server-side via the widgets:build sweep and appear on the canvas). Returns
+   *  the decorated messages, or null when the tail is already settled. */
+  function decorateStaleRun(msgs: CopilotMessage[]): CopilotMessage[] | null {
+    const last = msgs[msgs.length - 1]
+    if (!last || last.role !== 'assistant' || last.status !== 'running') return null
+    const events = (last.events ?? []).map((e) =>
+      (e.type === 'tool' || e.type === 'search') && e.status === 'running' ? { ...e, status: 'error' as const } : e
+    )
+    if (!events.some((e) => e.type === 'interrupted')) {
+      events.push({ id: copilotUid(), type: 'interrupted' })
+    }
+    return msgs.map((m, i) => (i === msgs.length - 1 ? { ...m, status: 'error' as const, events } : m))
   }
 
   // ── Attachments (unchanged behaviour) ────────────────────────────────────
@@ -396,6 +452,11 @@ export function useCopilot() {
         dashboards.setActive(d.id)
         return { id: d.id, name: d.name }
       },
+      // Build through a widget-CHAT turn bound to the REAL new id. In platform mode
+      // that records a durable widget_build_jobs row: if the browser closes mid-build
+      // the widgets:build sweep finishes it server-side and it lands on the canvas on
+      // reload. Each build is id-isolated (its own useWidgetChat/useWidgetGeneration
+      // state), so parallel conversations build without racing — no shared lock needed.
       createWidget: async (prompt, title, size) => {
         const text = prompt.trim()
         if (!text) throw new Error('A widget prompt is required')
@@ -406,26 +467,22 @@ export function useCopilot() {
         if (!added) throw new Error('Could not add a widget to the current dashboard')
         const created = [...d.widgets].reverse().find((w) => !before.has(w.id))
         if (!created) throw new Error('Could not create the widget')
-        createWidgetId.value = created.id
-        await widgetVersions.refresh()
+        const chat = useWidgetChat(() => created.id)
+        // Name the box up front so it doesn't read "Untitled" while it builds.
         if (title) dashboards.updateWidget(d.id, created.id, { title })
         else {
-          const auto = await widgetVersions.generateTitle(text).catch(() => '')
+          const auto = await chat.generateTitle(text).catch(() => '')
           if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
         }
-        const generated = await widgetVersions.generate(text)
-        if (!generated?.savedVersion) {
-          const reason = widgetVersions.error.value?.trim()
+        const built = await chat.send(text)
+        if (!built?.builtVersion) {
+          // No code (connected-mode error, or the model asked instead of building):
+          // don't strand an empty shell on the canvas. On a disconnect this line never
+          // runs — the reload path leaves the shell for the sweep to fill.
+          const reason = chat.error.value?.trim()
           dashboards.removeWidget(d.id, created.id)
-          createWidgetId.value = ''
-          await widgetVersions.refresh().catch(() => '')
           throw new Error(reason ? `Widget generation failed: ${reason}` : 'Widget generation did not produce code')
         }
-        // The shared widgetVersions instance is bound to Copilot's dynamic ref. Its
-        // DB writes use the current id, but its generation signal was created before
-        // that id existed. Bump the real widget's signal so WidgetView reloads and
-        // flips from the empty shell to the rendered result.
-        useWidgetGeneration(created.id).revision.value++
         widgetView.set(created.id, 'ui')
         return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
       },
@@ -435,16 +492,12 @@ export function useCopilot() {
         const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
         const target = all.find((w) => w.id === widgetId)
         if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
-        // Rebind the shared generation instance to this widget so generate() sees
-        // its active version as previousCode (the regular refine path).
-        createWidgetId.value = widgetId
-        await widgetVersions.refresh()
-        const generated = await widgetVersions.generate(text)
-        if (!generated?.savedVersion) {
-          const reason = widgetVersions.error.value?.trim()
+        const chat = useWidgetChat(() => widgetId)
+        const built = await chat.send(text)
+        if (!built?.builtVersion) {
+          const reason = chat.error.value?.trim()
           throw new Error(reason ? `Widget refine failed: ${reason}` : 'Widget refine did not produce code')
         }
-        useWidgetGeneration(widgetId).revision.value++
         widgetView.set(widgetId, 'ui')
         return { id: widgetId, title: target.title }
       },
@@ -457,8 +510,8 @@ export function useCopilot() {
   /** Live mutation helpers over the last assistant message's timeline. Mutating the
    *  reactive event objects in place (Vue deep reactivity) keeps delta painting
    *  cheap — no whole-array reassignment per token. */
-  function makeEventSink(assistantMsgId: string) {
-    const liveEvents = () => messages.value.find((m) => m.id === assistantMsgId)?.events
+  function makeEventSink(session: CopilotSession, assistantMsgId: string) {
+    const liveEvents = () => session.messages.value.find((m) => m.id === assistantMsgId)?.events
     const byKey = new Map<string, string>() // blockKey/toolUseId → event id
 
     function push(ev: CopilotEvent) {
@@ -553,8 +606,8 @@ export function useCopilot() {
     }
   }
 
-  function setAssistantStatus(id: string, s: CopilotMessage['status']) {
-    const m = messages.value.find((mm) => mm.id === id)
+  function setAssistantStatus(session: CopilotSession, id: string, s: CopilotMessage['status']) {
+    const m = session.messages.value.find((mm) => mm.id === id)
     if (m) m.status = s
   }
 
@@ -571,7 +624,14 @@ export function useCopilot() {
   /** Submit the composer: text + any staged attachments, then run the agent loop. */
   async function send(text: string) {
     const body = text.trim()
+    // isStreaming here is the VIEW: it blocks a second send into the SAME conversation
+    // while it's running. To run another in parallel the user opens a New chat first.
     if ((!body && pending.value.length === 0) || isStreaming.value) return
+
+    // Bind this run to the conversation on screen NOW, up front. Everything below
+    // writes into `session` (captured), so if the user starts a new chat or opens
+    // another thread mid-run, this one keeps streaming into its own transcript.
+    const session = activeSession()
 
     await whenHydrated()
     await ensurePlatformAiWhenSignedIn()
@@ -587,21 +647,27 @@ export function useCopilot() {
       (mode.value === 'platform' && !auth.isAuthenticated.value)
       || (mode.value === 'private' && !hasKey.value)
     if (needsAuthGate) {
-      messages.value = [...messages.value, userMsg, authGateMessage()]
-      status.value = 'error'
+      session.messages.value = [...session.messages.value, userMsg, authGateMessage()]
+      session.status.value = 'error'
       clearPending()
       return
     }
 
     const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [], status: 'running', createdAt: Date.now() }
-    messages.value = [...messages.value, userMsg, assistantMsg]
+    session.messages.value = [...session.messages.value, userMsg, assistantMsg]
     clearPending()
-    status.value = 'streaming'
+    session.status.value = 'streaming'
+    session.reasoningLevel = copilotPrefs.value.reasoningLevel
+    // Persist the user turn immediately so the conversation is in History from the
+    // first message — even if it's still building when the user walks away from it.
+    void persistSession(session)
 
-    const history = buildHistory(messages.value.filter((m) => m.id !== assistantMsg.id))
-    const onEvent = makeEventSink(assistantMsg.id)
+    const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
+    const onEvent = makeEventSink(session, assistantMsg.id)
 
-    controller = new AbortController()
+    const controller = new AbortController()
+    session.controller = controller
+    markRunning(session.id)
     let usage = zeroUsage()
     // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
     // actually waits, shown next to the tokens it spent.
@@ -643,88 +709,96 @@ export function useCopilot() {
         maxRounds: COPILOT_MAX_ROUNDS,
         signal: controller.signal
       })
-      setAssistantStatus(assistantMsg.id, 'done')
-      status.value = 'ready'
+      setAssistantStatus(session, assistantMsg.id, 'done')
+      session.status.value = 'ready'
     } catch (err) {
-      if (controller?.signal.aborted) {
-        setAssistantStatus(assistantMsg.id, 'done')
-        status.value = 'ready'
+      const pushEvent = (event: CopilotEvent) =>
+        session.messages.value.find((m) => m.id === assistantMsg.id)?.events?.push(event)
+      if (controller.signal.aborted) {
+        setAssistantStatus(session, assistantMsg.id, 'done')
+        session.status.value = 'ready'
       } else if (err instanceof InsufficientCreditsError) {
         // Platform mode, out of credits: point to the top-up / upgrade path.
-        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.needCreditsInline') })
-        setAssistantStatus(assistantMsg.id, 'error')
-        status.value = 'error'
+        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.needCreditsInline') })
+        setAssistantStatus(session, assistantMsg.id, 'error')
+        session.status.value = 'error'
       } else if (err instanceof AuthRequiredError) {
-        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'auth_gate' })
-        setAssistantStatus(assistantMsg.id, 'error')
-        status.value = 'error'
+        pushEvent({ id: copilotUid(), type: 'auth_gate' })
+        setAssistantStatus(session, assistantMsg.id, 'error')
+        session.status.value = 'error'
       } else if (isProviderOutOfFunds(err)) {
         // BYOK mode: the key is the USER's, so their own Anthropic account is empty.
         // Here the provider is right — just say it in words, not as a raw 400 blob.
-        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.ownKeyOutOfCreditsInline') })
-        setAssistantStatus(assistantMsg.id, 'error')
-        status.value = 'error'
+        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.ownKeyOutOfCreditsInline') })
+        setAssistantStatus(session, assistantMsg.id, 'error')
+        session.status.value = 'error'
       } else if (err instanceof AiUnavailableError) {
         // The PROVIDER is down / out of funds / rate-limiting — not the user's problem
         // and not their credits (nothing was charged). Say so plainly instead of
         // relaying "your credit balance is too low", which means the operator's account.
         const key = err.rateLimited ? 'copilot.aiRateLimitedInline' : 'copilot.aiUnavailableInline'
-        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t(key) })
-        setAssistantStatus(assistantMsg.id, 'error')
-        status.value = 'error'
+        pushEvent({ id: copilotUid(), type: 'error', message: t(key) })
+        setAssistantStatus(session, assistantMsg.id, 'error')
+        session.status.value = 'error'
       } else {
         const msg = err instanceof Error ? err.message : String(err)
-        messages.value.find((m) => m.id === assistantMsg.id)?.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
-        setAssistantStatus(assistantMsg.id, 'error')
-        status.value = 'error'
+        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
+        setAssistantStatus(session, assistantMsg.id, 'error')
+        session.status.value = 'error'
       }
     } finally {
-      controller = null
+      session.controller = null
+      markStopped(session.id)
       // Platform mode just settled credits server-side — sync the displayed balance.
       if (mode.value === 'platform') credits.refresh()
       // Stamp the turn's cost onto the message here, not on the success path: a turn
       // that errored or was stopped mid-flight still spent the tokens it spent.
-      const turn = messages.value.find((m) => m.id === assistantMsg.id)
+      const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
       if (turn) {
         turn.durationMs = Date.now() - startedAt
         if (usage.inputTokens + usage.outputTokens > 0) turn.usage = usage
       }
       if (usage.inputTokens + usage.outputTokens > 0) {
-        sessionUsage.value = addUsage(sessionUsage.value, usage)
+        session.usage.value = addUsage(session.usage.value, usage)
         void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
       }
-      schedulePersist()
+      schedulePersist(session)
     }
   }
 
-  /** Cancel the in-flight run. */
+  /** Cancel the in-flight run on the conversation currently in view. */
   function stop() {
-    controller?.abort()
+    const id = activeId.value
+    if (id) getSession(id)?.controller?.abort()
   }
 
   /** Re-run the last user turn (drops a trailing assistant turn first). */
   async function regenerate() {
     if (isStreaming.value) return
-    const last = messages.value[messages.value.length - 1]
+    const session = activeSession()
+    const msgs = session.messages.value
+    const last = msgs[msgs.length - 1]
     let prompt = ''
     if (last?.role === 'assistant') {
-      const prevUser = messages.value[messages.value.length - 2]
+      const prevUser = msgs[msgs.length - 2]
       prompt = prevUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text ?? ''
-      messages.value = messages.value.slice(0, -1)
+      session.messages.value = msgs.slice(0, -1)
     }
     if (prompt) await send(prompt)
   }
 
   // ── Conversations (History) ──────────────────────────────────────────────
 
-  /** Start a fresh thread (the current one is already saved in History). */
+  /** Start a fresh thread. Any conversation still running keeps building in the
+   *  background — it was persisted at send time, so it stays in History with a live
+   *  "running" badge until it settles. */
   function newChat() {
-    stop()
-    messages.value = []
+    const prev = activeId.value
+    if (prev) dropSessionIfIdle(prev)
+    const id = copilotUid()
+    ensureSession(id)
+    activeId.value = id
     pending.value = []
-    status.value = 'ready'
-    activeId.value = null
-    sessionUsage.value = zeroUsage()
     copilotTab.value = 'chat'
   }
   // Header "clear chat" button starts a new thread (history is preserved).
@@ -735,21 +809,36 @@ export function useCopilot() {
     conversations.value = await listConversations()
   }
 
+  /** Open a saved (or still-running) conversation. If it's running, this shows it
+   *  live — it is NOT interrupted. */
   async function openConversation(id: string) {
-    stop()
-    const c = await getConversation(id)
-    if (!c) return
-    messages.value = c.messages
-    activeId.value = id
-    sessionUsage.value = c.usage ?? zeroUsage()
-    if (c.reasoningLevel) setReasoning(c.reasoningLevel)
-    status.value = 'ready'
+    const prev = activeId.value
     copilotTab.value = 'chat'
+    if (!getSession(id)) {
+      const c = await getConversation(id)
+      if (c) {
+        const decorated = decorateStaleRun(c.messages)
+        const s = ensureSession(id, { messages: decorated ?? c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
+        if (decorated) void persistSession(s)
+      } else ensureSession(id)
+    }
+    activeId.value = id
+    if (prev && prev !== id) dropSessionIfIdle(prev)
+    const s = getSession(id)
+    if (s?.reasoningLevel) setReasoning(s.reasoningLevel)
   }
 
   async function deleteConversationById(id: string) {
+    // Deleting a running conversation stops it; flag it so its final persist can't
+    // resurrect the row we're about to remove.
+    const s = getSession(id)
+    if (s) {
+      s.discarded = true
+      s.controller?.abort()
+    }
     await deleteConversation(id)
     conversations.value = conversations.value.filter((c) => c.id !== id)
+    markStopped(id)
     if (activeId.value === id) newChat()
   }
 
@@ -787,11 +876,11 @@ export function useCopilot() {
   /** Re-read Copilot prefs + history after an account switch. */
   async function reloadFromStorage(): Promise<void> {
     if (!import.meta.client) return
-    messages.value = []
-    status.value = 'ready'
+    // Runs belong to the account that started them: abort every session and drop the
+    // whole registry before rehydrating the incoming account's history.
+    resetSessions()
     pending.value = []
     conversations.value = []
-    sessionUsage.value = zeroUsage()
     const savedActive = localStorage.getItem('nexow-copilot-active')
     activeId.value = savedActive || null
     hydrated = false
@@ -804,6 +893,8 @@ export function useCopilot() {
     pending,
     isEmpty,
     isStreaming,
+    anyStreaming,
+    isRunning,
     model,
     copilotPrefs,
     conversations,

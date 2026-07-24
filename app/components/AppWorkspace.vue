@@ -11,10 +11,11 @@ const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.v
 
 useAppShortcuts()
 
-// Mount the panel-behavior coordinator so the single-panel switcher watch is
-// always live; `overlayActive` drives whether open panels push or float over the
+// Layout reads only. The coordinator's global watches are wired at the app root
+// (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
+// scope that owns them. `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
-const { overlayActive, openPanelsWidth } = usePanelBehavior()
+const { overlayActive, openPanelsWidth, isPhone } = usePanelBehavior()
 const route = useRoute()
 const { communityOpen, closeCommunity } = useCommunity()
 const communityOverlaySettling = ref(false)
@@ -74,9 +75,10 @@ watch(
 
       <!-- Under-header row: the workspace rail sits below the header.
            `relative` anchors the rail's overlay + left-edge reveal strip in
-           auto-hide mode. -->
+           auto-hide mode. On phones the rail is dropped entirely — workspaces are
+           reached from the header logo's popover instead (see HeaderBar). -->
       <div class="relative flex min-h-0 flex-1">
-        <WorkspaceRail />
+        <WorkspaceRail v-if="!isPhone" />
 
         <main class="relative min-w-0 flex-1 overflow-hidden">
           <!-- Vertical track of workspaces; slides between them. Each workspace
@@ -106,6 +108,11 @@ watch(
 
     <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
     <UiPanelStack :overlay="panelStackOverlay" />
+
+    <!-- The fast-action toolbar's free-floating dock: rides the canvas perimeter
+         (header / rail border / window floor / panels' border) at z-30, below the
+         panels. Fixed-positioned off the viewport, so it lives here at the root. -->
+    <HeaderToolbarDock />
 
     <!-- The chrome's accent rule: rail, header, and (in push mode) open panel title
          bars — one path so the comet never hand-offs between segments. -->

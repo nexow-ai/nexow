@@ -7,10 +7,17 @@
 // allowing a 1px border merge so magnetized neighbours don't draw a double border.
 // Border/corner resizing updates the full rect in one patch, keeping opposite
 // edges fixed as needed and avoiding mixed resize/update writes during a gesture.
+//
+// While the canvas is in small-screen reflow, positions come from the flow layout
+// so the free gestures give way to two reflow-native ones: dragging floats the box
+// over the stack and drops it onto another box to SWAP their stored rects (see
+// useReflowSwap), and the bottom edge resizes the box's height (the flow's one
+// free axis) by committing `fh` against the shared flow reference height.
 import type { Ref } from 'vue'
-import { MIN_PX } from '~/utils/dashboard/layout'
+import { flowRefHeight, MIN_PX, type Rect } from '~/utils/dashboard/layout'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { SCROLL_AXIS_MAX } from '~/utils/dashboard/layout'
+import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
 
 const MAGNET_SNAP_PX = 3
 const BORDER_MERGE_PX = 1
@@ -37,6 +44,19 @@ export function useWidgetDrag(opts: {
   canvasH: () => number
   siblings: () => Widget[]
   blocked: () => boolean // = isLocked || maximized
+  // ---- Small-screen reflow gestures (all optional; absent = classic canvas) ----
+  // True while the canvas renders from the flex-wrap reflow layout.
+  reflow?: () => boolean
+  // This box's flow-computed rect (gesture origin while reflowing).
+  reflowRect?: () => Rect | null
+  // Every box's flow rect, for resolving the swap drop target by geometry.
+  reflowRects?: () => Map<string, Rect>
+  // Client coords → canvas content coords (accounts for the reflow scroller).
+  toContentPoint?: (clientX: number, clientY: number) => { x: number; y: number } | null
+  // Nudge the reflow scroller while the pointer rides its top/bottom edge.
+  edgeAutoScroll?: (clientY: number) => void
+  // Commit a reflow swap drop: trade rects with `targetId` (store action).
+  onSwap?: (targetId: string) => void
   // When true, widgets can be placed beyond the viewport on that axis.
   allowXScroll?: () => boolean
   allowYScroll?: () => boolean
@@ -57,6 +77,9 @@ export function useWidgetDrag(opts: {
 }): {
   interacting: Ref<boolean>
   cursor: Ref<string>
+  // Visual float of the box while a reflow swap drag is in progress (transform
+  // offset from its flow rect); null outside that gesture.
+  dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
 } {
   // True only while the user is actively dragging/resizing, so we can animate the
@@ -66,10 +89,18 @@ export function useWidgetDrag(opts: {
   // components) that sits above sandboxed iframes so pointer moves never get
   // swallowed mid-gesture — the same technique the canvas uses for link/drop.
   const cursor = ref('')
+  const dragOffset = ref<{ x: number; y: number } | null>(null)
+  const swap = useReflowSwap()
 
   let mode: 'drag' | 'resize' | null = null
+  // True while the active gesture is a reflow one (swap drag / flow height resize).
+  let reflowGesture = false
   let startX = 0
   let startY = 0
+  // Gesture-start point in canvas content coords (reflow swap drag only): the
+  // float offset is content-point deltas so the ghost tracks the finger even as
+  // the reflow scroller auto-scrolls underneath it.
+  let startContent: { x: number; y: number } | null = null
   let origX = 0
   let origY = 0
   let origW = 0
@@ -85,6 +116,39 @@ export function useWidgetDrag(opts: {
   // Resize uses the same coalescing; each frame writes one rect patch.
   let resizeRaf: number | null = null
   let pendingResize: { dx: number; dy: number; edge: WidgetResizeEdge } | null = null
+
+  // Reflow swap drag coalescing: one float + target resolution per frame.
+  let swapRaf: number | null = null
+  let pendingSwap: { clientX: number; clientY: number; dx: number; dy: number } | null = null
+
+  function flushSwap() {
+    swapRaf = null
+    const pending = pendingSwap
+    if (!pending) return
+    pendingSwap = null
+
+    opts.edgeAutoScroll?.(pending.clientY)
+    const pt = opts.toContentPoint?.(pending.clientX, pending.clientY) ?? null
+    // Content-point delta when available (scroll-proof); client delta fallback.
+    dragOffset.value =
+      pt && startContent
+        ? { x: pt.x - startContent.x, y: pt.y - startContent.y }
+        : { x: pending.dx, y: pending.dy }
+
+    // Resolve the hovered swap target by geometry against the flow rects.
+    const self = opts.widgetId()
+    let target: string | null = null
+    if (pt) {
+      for (const [id, r] of opts.reflowRects?.() ?? []) {
+        if (id === self) continue
+        if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+          target = id
+          break
+        }
+      }
+    }
+    swap.setSwap(self, target)
+  }
 
   function flushDrag() {
     dragRaf = null
@@ -121,6 +185,21 @@ export function useWidgetDrag(opts: {
     const ch = opts.canvasH()
     if (!cw || !ch) return
 
+    // Reflow height resize: the flow layout owns x/y/w, so the gesture only
+    // commits `fh`, measured against the shared flow reference height. Capped so
+    // the stored rect stays inside the classic canvas (fy + fh ≤ 1) unless the
+    // screen scrolls vertically — a phone edit must never push the box off a
+    // desktop viewport.
+    if (reflowGesture) {
+      const refH = flowRefHeight(ch)
+      const minFh = MIN_PX.h / refH
+      const fy = opts.px().y / ch
+      const maxFh = opts.allowYScroll?.() ? 3 : Math.max(minFh, 1 - fy)
+      const fh = Math.min(Math.max((origH + pending.dy) / refH, minFh), maxFh)
+      opts.onUpdate({ fh })
+      return
+    }
+
     const { edge, dx, dy } = pending
     const movesLeft = edge === 'left' || edge === 'top-left' || edge === 'bottom-left'
     const movesRight = edge === 'right' || edge === 'top-right' || edge === 'bottom-right'
@@ -153,7 +232,11 @@ export function useWidgetDrag(opts: {
   function start(e: PointerEvent, next: 'drag' | 'resize', edge: WidgetResizeEdge = 'bottom-right') {
     if (e.button !== 0) return
     if (opts.blocked()) return
+    const reflowing = !!opts.reflow?.()
+    // Reflow keeps exactly two gestures: swap drag + bottom-edge height resize.
+    if (reflowing && next === 'resize' && edge !== 'bottom') return
     mode = next
+    reflowGesture = reflowing
     resizeEdge = edge
     hasMoved = false
     interacting.value = true
@@ -162,7 +245,10 @@ export function useWidgetDrag(opts: {
     if (next === 'resize') opts.onResizeStart()
     startX = e.clientX
     startY = e.clientY
-    const p = opts.px()
+    startContent = reflowing ? (opts.toContentPoint?.(e.clientX, e.clientY) ?? null) : null
+    // Reflow gestures originate from the flow rect (what the user actually sees),
+    // classic ones from the fraction-derived rect.
+    const p = (reflowing ? opts.reflowRect?.() : null) ?? opts.px()
     origX = p.x
     origY = p.y
     origW = p.w
@@ -365,7 +451,11 @@ export function useWidgetDrag(opts: {
     const dx = e.clientX - startX
     const dy = e.clientY - startY
 
-    if (mode === 'drag') {
+    if (mode === 'drag' && reflowGesture) {
+      // Reflow swap drag: float the box + resolve the drop target per frame.
+      pendingSwap = { clientX: e.clientX, clientY: e.clientY, dx, dy }
+      if (swapRaf == null) swapRaf = requestAnimationFrame(flushSwap)
+    } else if (mode === 'drag') {
       pendingDrag = { x: origX + dx, y: origY + dy }
       if (dragRaf == null) dragRaf = requestAnimationFrame(flushDrag)
     } else if (mode === 'resize') {
@@ -386,13 +476,29 @@ export function useWidgetDrag(opts: {
       cancelAnimationFrame(resizeRaf)
       flushResize()
     }
+    if (swapRaf != null) {
+      cancelAnimationFrame(swapRaf)
+      flushSwap()
+    }
     if (mode === 'resize') opts.onResizeEnd()
-    else if (mode === 'drag' && hasMoved) opts.onDragEnd?.()
+    else if (mode === 'drag' && hasMoved) {
+      // Commit the swap before onDragEnd so the whole gesture (including the
+      // store swap) coalesces into the single undo entry the gesture opened.
+      if (reflowGesture && swap.targetId.value) opts.onSwap?.(swap.targetId.value)
+      opts.onDragEnd?.()
+    }
     mode = null
+    reflowGesture = false
     interacting.value = false
     cursor.value = ''
+    dragOffset.value = null
+    startContent = null
     pendingDrag = null
     pendingResize = null
+    pendingSwap = null
+    // Only clear the shared swap state we own — onUp also fires on unmount, and
+    // another box may be mid-swap-drag.
+    if (swap.sourceId.value === opts.widgetId()) swap.clearSwap()
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
     window.removeEventListener('pointercancel', onUp)
@@ -400,5 +506,5 @@ export function useWidgetDrag(opts: {
 
   onBeforeUnmount(onUp)
 
-  return { interacting, cursor, start }
+  return { interacting, cursor, dragOffset, start }
 }

@@ -32,13 +32,17 @@ watch(open, (isOpen) => {
       <span class="wall-glow wall-glow--a" />
       <span class="wall-glow wall-glow--b" />
     </div>
-    <div class="relative mx-auto hidden w-full max-w-sm px-6 lg:block">
-      <div class="mb-4 text-center">
-        <h1 class="text-lg font-semibold tracking-tight text-highlighted">{{ t('account.wall.title') }}</h1>
-        <p class="mt-1 text-sm text-muted">{{ t('account.wall.subtitle') }}</p>
-      </div>
-      <AccountSignInBenefits compact :show-cta="false" />
-    </div>
+
+    <!-- The benefits pitch, drifting in the margins around the modal (lg+). -->
+    <AccountSignInBenefitsFloat />
+
+    <!-- Brand header, pinned clear of both the modal and the floating cards
+         (width-capped so the subtitle never runs under the edge cards). -->
+    <header class="pointer-events-none absolute inset-x-0 top-0 mx-auto hidden max-w-xl px-6 pt-9 text-center lg:block">
+      <h1 class="text-lg font-semibold tracking-tight text-highlighted">{{ t('account.wall.title') }}</h1>
+      <p class="mt-1 text-sm text-muted">{{ t('account.wall.subtitle') }}</p>
+    </header>
+
     <!-- The workspace (and AccountPanel's modal instance) is not mounted while the
          wall shows, so the wall carries its own. -->
     <AccountAuthModal />

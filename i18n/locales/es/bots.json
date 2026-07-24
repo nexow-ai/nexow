@@ -13,7 +13,33 @@
     },
     "buildWelcome": {
       "title": "Tus bots viven aquí",
-      "subtitle": "Crea uno con el gráfico de arriba, o descríbelo con IA y se completará solo."
+      "subtitle": "Elige una receta lista, descríbelo con IA, o monta el flujo a mano — los bots guardados aparecen aquí."
+    },
+    "welcome": {
+      "eyebrow": "Bots en la nube",
+      "title": "Tus mercados, vigilados para ti",
+      "subtitle": "Los bots corren en la nube: revisan precios, lanzan alertas y alimentan tus widgets aunque cierres la pestaña.",
+      "skip": "Saltar intro",
+      "cta": "Crea tu primer bot",
+      "ctaAi": "Descríbelo con IA",
+      "scenes": {
+        "watch": {
+          "title": "Siempre en vigilancia",
+          "body": "Un latido hace que cada bot revise tus mercados — sin dejar el navegador abierto."
+        },
+        "build": {
+          "title": "Recetas, IA o a mano",
+          "body": "Empieza con una receta lista, describe una alerta en lenguaje natural, o monta el gráfico tú."
+        },
+        "deliver": {
+          "title": "Alertas donde las necesitas",
+          "body": "Envía señales a tu bandeja, o empuja datos en vivo a los widgets del panel."
+        },
+        "fleet": {
+          "title": "Dirige la flota",
+          "body": "El Centro de control muestra cada bot en vivo: salud, ejecuciones y el próximo latido."
+        }
+      }
     },
     "monitor": {
       "title": "Monitor de flota",
@@ -38,9 +64,48 @@
     "cloudConsentCancel": "Cancelar",
     "disconnect": "Desconectar",
     "noEligible": "Conecta un bróker (p. ej. OANDA) en Conexiones y luego actívalo aquí para la nube.",
-    "promptPlaceholder": "Describe una alerta, p. ej. \"avísame cuando BTC caiga un 5% en una hora\"",
+    "promptPlaceholder": "avísame cuando BTC caiga un 5% en una hora",
+    "describeHint": "Describe una alerta en lenguaje natural — la IA monta el flujo. Los bots vigilan mercados; nunca envían órdenes.",
+    "promptSubmitHint": "⌘ Enter para generar",
+    "promptExamples": {
+      "btc": "avísame cuando BTC caiga un 5% en una hora",
+      "eth": "avísame cuando ETH cierre por encima de 4000",
+      "digest": "envíame un resumen del precio de BTC cada 15 minutos",
+      "trade": "avísame cuando se abra una operación nueva en mi cuenta OANDA"
+    },
+    "starters": {
+      "title": "Prueba una receta lista",
+      "subtitle": "Un toque rellena un bot que funciona — sin IA. Ajústalo y pulsa Crear.",
+      "btcDrop": {
+        "title": "Alerta de caída BTC",
+        "body": "Aviso en bandeja si BTCUSDT cae un 5% en ~1 hora."
+      },
+      "ethLevel": {
+        "title": "Nivel de ETH",
+        "body": "Dispara cuando ETHUSDT cierre por encima de 4000."
+      },
+      "btcDigest": {
+        "title": "Resumen BTC",
+        "body": "Instantánea cada 15 min para widgets + bandeja."
+      },
+      "maCross": {
+        "title": "Cruce de medias",
+        "body": "Alerta cuando la media rápida de BTC cruza la lenta."
+      },
+      "newTrade": {
+        "title": "Nueva operación OANDA",
+        "body": "Vigila tu cuenta OANDA en la nube por operaciones nuevas."
+      }
+    },
+    "buildManually": "O monta el flujo a mano",
+    "hideManual": "Ocultar constructor manual",
+    "recipeApplied": "Receta cargada — ajusta cualquier nodo y pulsa Crear bot.",
+    "nextSteps": {
+      "title": "Siguiente: crear y activar",
+      "body": "Crear guarda el bot en pausa. Activa el interruptor de la tarjeta para arrancar el latido."
+    },
     "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir creando bots, o añade tu propia clave de Anthropic en Ajustes → General.",
-    "generate": "Generar",
+    "generate": "Generar bot",
     "generating": "Generando…",
     "titlePlaceholder": "Nombre del bot",
     "schedule": "Cada",
@@ -50,6 +115,12 @@
     "empty": "Aún no hay bots. Crea uno arriba para empezar.",
     "runNow": "Ejecutar ahora",
     "delete": "Eliminar",
+    "createMonitor": "Monitor",
+    "createMonitorHint": "Crea un panel de widgets que siguen a este bot en vivo",
+    "monitorScreenName": "{title} · Monitor",
+    "monitorCreated": "Panel de monitoreo creado",
+    "monitorCreatedBody": "Se abrió «{name}». Activa el bot para que sus señales lleguen a los widgets.",
+    "monitorFailed": "No se pudo crear el panel de monitoreo",
     "neverRun": "sin ejecutar",
     "signalsEmitted": "{n} señal(es) emitidas",
     "buildHint": "Descríbelo o constrúyelo abajo.",

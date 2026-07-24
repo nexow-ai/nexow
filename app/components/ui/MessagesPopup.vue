@@ -1,10 +1,14 @@
 <script setup lang="ts">
-// Floating Messages card, anchored above the dock bubble (bottom-right).
-// Renders the existing DM surface (AccountMessagesTab) on any page. Owns the
-// heavy DM wiring while open: full relation lists, the conversation inbox and
-// presence (reads as "online" to contacts, so it stays scoped to the popup
-// being open). The unread-badge singletons live with the dock, not here.
+// Floating Messages card, anchored above the dock's bubble wherever the pill
+// was dragged. Renders the existing DM surface (AccountMessagesTab) on any
+// page. Owns the heavy DM wiring while open: full relation lists, the
+// conversation inbox and presence (reads as "online" to contacts, so it stays
+// scoped to the popup being open). The unread-badge singletons live with the
+// dock, not here.
 const { messagesOpen } = useMessagesPopup()
+const dock = useDock()
+// 400 mirrors the card's w-[min(25rem,…)] cap below.
+const anchorRight = computed(() => dock.popupRight(400))
 const auth = useAuth()
 const contacts = useCommunityContacts()
 const conversations = useDirectConversations()
@@ -40,7 +44,8 @@ watch(
   >
     <div
       v-if="messagesOpen && auth.isAuthenticated.value"
-      class="fixed bottom-20 right-5 z-[60] flex h-[min(37.5rem,calc(100dvh-7rem))] w-[min(25rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-[0.75rem] border border-default bg-default shadow-2xl"
+      class="fixed bottom-20 z-[60] flex h-[min(37.5rem,calc(100dvh-7rem))] w-[min(25rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-[0.75rem] border border-default bg-default shadow-2xl transition-[right] duration-200 ease-out"
+      :style="{ right: `${anchorRight}px` }"
       role="dialog"
       :aria-label="t('account.messages.title')"
     >

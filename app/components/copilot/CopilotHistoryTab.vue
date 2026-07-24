@@ -3,7 +3,7 @@
 // in the Chat tab; delete removes it. "New chat" starts a fresh thread. Backed by
 // the IndexedDB store via useCopilot (conversations / openConversation / …).
 const copilot = useCopilot()
-const { conversations, activeId } = copilot
+const { conversations, activeId, isRunning } = copilot
 const { t } = useI18n({ useScope: 'global' })
 
 onMounted(() => {
@@ -49,7 +49,14 @@ function relTime(ts: number): string {
           >
             <button type="button" class="flex min-w-0 flex-1 flex-col items-start text-left" @click="copilot.openConversation(c.id)">
               <span class="w-full truncate text-sm text-highlighted">{{ c.title }}</span>
-              <span class="font-mono text-[10px] text-dimmed">{{ relTime(c.updatedAt) }}</span>
+              <span v-if="isRunning(c.id)" class="inline-flex items-center gap-1 font-mono text-[10px] text-primary">
+                <span class="relative flex size-1.5">
+                  <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
+                  <span class="relative inline-flex size-1.5 rounded-full bg-primary" />
+                </span>
+                {{ $t('copilot.running') }}
+              </span>
+              <span v-else class="font-mono text-[10px] text-dimmed">{{ relTime(c.updatedAt) }}</span>
             </button>
             <UButton
               icon="i-lucide-trash-2"
