@@ -38,7 +38,7 @@ const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 const { trayVisible, toggleTray } = useToolbar()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
-const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', true)
+const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
 
 const {
   open: headerMenuOpen,

@@ -88,7 +88,7 @@ export function usePanelBehavior() {
     settings: settingsOpen
   }
 
-  const panelSwitcher = usePersistedBooleanState('nexow-panels-switcher', false)
+  const panelSwitcher = usePersistedBooleanState('nexow-panels-switcher', true)
   const panelOverlay = usePersistedBooleanState('nexow-panels-overlay', false)
   const panelResizable = usePersistedBooleanState('nexow-panels-resizable', true)
 
