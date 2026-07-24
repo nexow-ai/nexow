@@ -321,6 +321,7 @@ onBeforeUnmount(() => {
     :description="description"
     :dismissible="!wallMode && step !== 'claim-username'"
     :ui="{
+      overlay: wallMode ? 'bg-transparent backdrop-blur-none' : undefined,
       content: 'ring-0 shadow-none bg-transparent divide-y-0 overflow-visible w-[calc(100vw-2rem)] max-w-md'
     }"
   >
