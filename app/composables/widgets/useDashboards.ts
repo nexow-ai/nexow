@@ -1401,6 +1401,41 @@ export function useDashboards() {
     endGesture()
   }
 
+  /**
+   * Create a fresh screen pre-populated with code-carrying widgets, tiled into a
+   * proportional grid, and make it active. Each spec's `code` is a render(ctx)
+   * module written straight into a widget record (like addImageWidget) — so this
+   * is the no-AI path for programmatically spinning up a whole dashboard (the Bots
+   * panel's "monitor this bot" action). Returns the new screen id, or null when
+   * there's nothing to place. Records are written BEFORE the boxes are pushed so a
+   * mounting WidgetBox always finds its code.
+   */
+  async function createScreenWithWidgets(
+    name: string,
+    widgets: { title: string; code: string; prompt?: string }[]
+  ): Promise<string | null> {
+    if (!widgets.length) return null
+    snapshot()
+    const d = createDashboard(name)
+    const tiles = tileMembers(widgets.length)
+    for (let i = 0; i < widgets.length; i++) {
+      const spec = widgets[i]!
+      const widgetId = uid()
+      const version: WidgetVersion = {
+        id: uid(),
+        prompt: spec.prompt ?? spec.title,
+        code: spec.code,
+        createdAt: Date.now()
+      }
+      await createWidgetRecord(widgetId, [version], version.id)
+      const t = tiles[i] ?? { fx: 0, fy: 0, fw: 1, fh: 1 }
+      d.widgets.push({ id: widgetId, title: spec.title, fx: t.fx, fy: t.fy, fw: t.fw, fh: t.fh })
+    }
+    dashboards.value.push(d)
+    activeId.value = d.id
+    return d.id
+  }
+
   return {
     workspaces,
     activeWorkspace,
@@ -1456,6 +1491,7 @@ export function useDashboards() {
     updateGroup,
     removeGroup,
     deployGroup,
+    createScreenWithWidgets,
     deployFromLibrary,
     deployWidgetArtifact,
     deployFromWidget,
