@@ -18,18 +18,40 @@
 // localStorage (per-account preference — travels in the sync bundle).
 
 const POS_KEY = 'nexow-dock-pos'
-const HIDDEN_KEY = 'nexow-dock-hidden'
-const COMPACT_KEY = 'nexow-dock-compact'
+const ITEMS_KEY = 'nexow-dock-items'
+const SIZE_KEY = 'nexow-dock-size'
 
-/** Everything the dock can show, in pill order. */
-export const DOCK_ITEMS = ['copilot', 'notifications', 'messages'] as const
+/** Panel shortcuts the dock can host (same ids as PANEL_ACTIONS; they toggle
+ *  their side panel and render on the dashboard route only, like the panels). */
+export const DOCK_PANEL_ITEMS = [
+  'account', 'community', 'library', 'bots',
+  'agents', 'connectors', 'themes', 'settings'
+] as const
+
+/** Everything the dock can show, in pill order: Copilot, the optional panel
+ *  shortcuts, then the two popup bubbles. */
+export const DOCK_ITEMS = [
+  'copilot', ...DOCK_PANEL_ITEMS, 'notifications', 'messages'
+] as const
 export type DockItemId = (typeof DOCK_ITEMS)[number]
+
+// Out of the box the pill shows the original bottom-right cluster; the panel
+// shortcuts are opt-in via the right-click menu.
+const DEFAULT_VISIBLE: ReadonlySet<DockItemId> = new Set(['copilot', 'notifications', 'messages'])
+
+/** Button sizes the pill can render at (picked in the right-click menu). */
+export const DOCK_SIZES = ['sm', 'md', 'lg'] as const
+export type DockSize = (typeof DOCK_SIZES)[number]
+
+function isDockSize(s: string): s is DockSize {
+  return (DOCK_SIZES as readonly string[]).includes(s)
+}
 
 // Breathing room between the pill and the viewport / panel edges.
 const EDGE_GAP = 12
 // Pre-measure width guess so the first paint lands near the true corner spot
 // (the component's ResizeObserver corrects it right after mount).
-const DEFAULT_WIDTH = 210
+const DEFAULT_WIDTH = 160
 
 function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n))
@@ -53,8 +75,11 @@ export function useDock() {
 
   /** 0 = docked left, 1 = docked right (default), anything between = free spot. */
   const pos = useState<number>(POS_KEY, () => 1)
-  const hiddenCsv = usePersistedStringState<string>(HIDDEN_KEY, '')
-  const compact = usePersistedBooleanState(COMPACT_KEY, false)
+  // Per-item visibility OVERRIDES ({ id → shown }); anything absent falls back
+  // to DEFAULT_VISIBLE, so newly added items pick up their default for
+  // everyone. Persisted like usePanels' nexow-panels-hidden record.
+  const itemOverrides = useState<Partial<Record<DockItemId, boolean>>>(ITEMS_KEY, () => ({}))
+  const size = usePersistedStringState<DockSize>(SIZE_KEY, 'sm', isDockSize)
 
   if (import.meta.client && !_posInitialized) {
     _posInitialized = true
@@ -63,6 +88,15 @@ export function useDock() {
       if (Number.isFinite(saved)) pos.value = clamp01(saved)
     }
     catch {}
+    try {
+      const saved = localStorage.getItem(ITEMS_KEY)
+      if (saved) itemOverrides.value = JSON.parse(saved)
+    }
+    catch {}
+    watch(itemOverrides, (v) => {
+      try { localStorage.setItem(ITEMS_KEY, JSON.stringify(v)) }
+      catch {}
+    }, { deep: true })
 
     // Debounce the write: a drag mutates pos on every pointermove, and a
     // synchronous setItem per frame is what made panel resizing lag.
@@ -152,26 +186,21 @@ export function useDock() {
 
   // ---- items ----------------------------------------------------------------
 
-  const hiddenItems = computed<DockItemId[]>(() =>
-    hiddenCsv.value
-      ? hiddenCsv.value.split(',').filter((id): id is DockItemId =>
-          (DOCK_ITEMS as readonly string[]).includes(id))
-      : []
-  )
-  const visibleItems = computed(() => DOCK_ITEMS.filter(id => !hiddenItems.value.includes(id)))
-
   function isItemVisible(id: DockItemId): boolean {
-    return !hiddenItems.value.includes(id)
+    return itemOverrides.value[id] ?? DEFAULT_VISIBLE.has(id)
   }
 
-  /** Toggle a shortcut on/off; the last visible one can't be hidden. */
+  const visibleItems = computed(() => DOCK_ITEMS.filter(id => isItemVisible(id)))
+
+  /** Toggle a shortcut on/off; the last visible one can't be hidden. Overrides
+   *  matching the default are dropped so the record stays minimal. */
   function toggleItem(id: DockItemId) {
-    if (hiddenItems.value.includes(id)) {
-      hiddenCsv.value = hiddenItems.value.filter(x => x !== id).join(',')
-    }
-    else if (visibleItems.value.length > 1) {
-      hiddenCsv.value = [...hiddenItems.value, id].join(',')
-    }
+    const shown = isItemVisible(id)
+    if (shown && visibleItems.value.length <= 1) return
+    const next = { ...itemOverrides.value }
+    if (!shown === DEFAULT_VISIBLE.has(id)) delete next[id]
+    else next[id] = !shown
+    itemOverrides.value = next
   }
 
   /** Right inset (px) for a popup anchored to the pill: its right edge tracks
@@ -185,7 +214,7 @@ export function useDock() {
   }
 
   return {
-    pos, compact, dragging, dockWidth,
+    pos, size, dragging, dockWidth,
     isSmallScreen, viewportW,
     travel, dockLeft, dockRight,
     setPos, nudge, resetPosition,
@@ -206,8 +235,16 @@ export function reloadDockPrefs() {
   catch {
     pos.value = 1
   }
-  const hidden = useState<string>(HIDDEN_KEY, () => '')
-  try { hidden.value = localStorage.getItem(HIDDEN_KEY) ?? '' }
-  catch { hidden.value = '' }
-  reloadPersistedBooleanState(COMPACT_KEY, false)
+  const items = useState<Partial<Record<DockItemId, boolean>>>(ITEMS_KEY, () => ({}))
+  try {
+    const saved = localStorage.getItem(ITEMS_KEY)
+    items.value = saved ? JSON.parse(saved) : {}
+  }
+  catch { items.value = {} }
+  const size = useState<DockSize>(SIZE_KEY, () => 'sm')
+  try {
+    const saved = localStorage.getItem(SIZE_KEY)
+    size.value = saved && isDockSize(saved) ? saved : 'sm'
+  }
+  catch { size.value = 'sm' }
 }

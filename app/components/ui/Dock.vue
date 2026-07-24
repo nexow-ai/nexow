@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import { DOCK_ITEMS, type DockItemId } from '~/composables/ui-chrome/useDock'
+import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
+import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
 // Notifications and Messages. Geometry + configuration live in useDock (travel
@@ -22,6 +23,7 @@ const contacts = useCommunityContacts()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
 const dock = useDock()
+const { setPanelOpen, isPanelOpen } = usePanelBehavior()
 const menu = useScopedOverlayContextMenu('dock')
 
 const visible = computed(() => auth.isAuthenticated.value)
@@ -105,37 +107,66 @@ function onGripKey(e: KeyboardEvent) {
   dock.nudge(e.key === 'ArrowLeft' ? -24 : 24)
 }
 
-const buttonSize = computed(() => dock.compact.value ? 'size-9' : 'size-12')
-const iconSize = computed(() => dock.compact.value ? 'size-4' : 'size-5')
+// lg matches the pre-dock fixed cluster (48px); sm is the default pill.
+const BUTTON_CLASSES: Record<DockSize, string> = { sm: 'size-9', md: 'size-11', lg: 'size-12' }
+const buttonSize = computed(() => BUTTON_CLASSES[dock.size.value])
+const iconSize = computed(() => dock.size.value === 'sm' ? 'size-4' : 'size-5')
+
+// Panel-shortcut defs by id (icons + header.<labelKey> labels, same as the
+// header strip) and the ones currently shown in the pill. Panels only render
+// on the dashboard route, so their shortcuts follow suit (like Copilot).
+const PANEL_DEFS = new Map(PANEL_ACTIONS.map(a => [a.id, a]))
+const panelShortcuts = computed(() =>
+  onDashboard.value ? DOCK_PANEL_ITEMS.filter(id => dock.isItemVisible(id)) : []
+)
+
+function panelLabel(id: DockItemId): string {
+  return t(`header.${PANEL_DEFS.get(id)?.labelKey ?? id}`)
+}
 
 // The customize menu: item labels reuse the same keys as the button tooltips.
-const ITEM_ICONS: Record<DockItemId, string> = {
+const CORE_ITEMS = ['copilot', 'notifications', 'messages'] as const
+const CORE_ICONS: Record<(typeof CORE_ITEMS)[number], string> = {
   copilot: 'i-lucide-sparkles',
   notifications: 'i-lucide-bell',
   messages: 'i-lucide-message-circle'
 }
-const ITEM_LABEL_KEYS: Record<DockItemId, string> = {
+const CORE_LABEL_KEYS: Record<(typeof CORE_ITEMS)[number], string> = {
   copilot: 'header.copilot',
   notifications: 'community.notifications.title',
   messages: 'account.messages.title'
 }
 
-const menuItems = computed<ContextMenuItem[][]>(() => [
-  DOCK_ITEMS.map((id) => ({
+function itemCheckbox(id: DockItemId, label: string, icon: string | undefined): ContextMenuItem {
+  return {
     type: 'checkbox' as const,
-    label: t(ITEM_LABEL_KEYS[id]),
-    icon: ITEM_ICONS[id],
+    label,
+    icon,
     checked: dock.isItemVisible(id),
     disabled: dock.isItemVisible(id) && dock.visibleItems.value.length === 1,
     onSelect: () => dock.toggleItem(id)
-  })),
+  }
+}
+
+const menuItems = computed<ContextMenuItem[][]>(() => [
+  CORE_ITEMS.map((id) => itemCheckbox(id, t(CORE_LABEL_KEYS[id]), CORE_ICONS[id])),
   [
     {
-      type: 'checkbox' as const,
-      label: t('dock.compact'),
-      icon: 'i-lucide-shrink',
-      checked: dock.compact.value,
-      onSelect: () => { dock.compact.value = !dock.compact.value }
+      label: t('dock.panels'),
+      icon: 'i-lucide-panel-right',
+      children: DOCK_PANEL_ITEMS.map((id) =>
+        itemCheckbox(id, panelLabel(id), PANEL_DEFS.get(id)?.icon)
+      )
+    },
+    {
+      label: t('dock.size'),
+      icon: 'i-lucide-scaling',
+      children: DOCK_SIZES.map((s) => ({
+        type: 'checkbox' as const,
+        label: t(`dock.sizes.${s}`),
+        checked: dock.size.value === s,
+        onSelect: () => { dock.size.value = s }
+      }))
     },
     {
       label: t('dock.resetPosition'),
@@ -183,6 +214,20 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
         @click="openCopilot"
       >
         <UIcon name="i-lucide-sparkles" :class="iconSize" />
+      </button>
+    </UTooltip>
+
+    <UTooltip v-for="id in panelShortcuts" :key="id" :text="panelLabel(id)">
+      <button
+        type="button"
+        class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        :class="[buttonSize, isPanelOpen(id)
+          ? 'bg-primary text-inverted hover:bg-primary/90'
+          : 'text-highlighted hover:bg-elevated/70']"
+        :aria-label="panelLabel(id)"
+        @click="setPanelOpen(id, !isPanelOpen(id))"
+      >
+        <UIcon :name="PANEL_DEFS.get(id)!.icon" :class="iconSize" />
       </button>
     </UTooltip>
 

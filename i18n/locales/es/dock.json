@@ -3,7 +3,13 @@
     "title": "Dock",
     "description": "Accesos rápidos que flotan en el borde inferior. Arrastra el asa para moverlo y haz clic derecho para elegir qué muestra.",
     "drag": "Arrastra para mover el dock",
-    "compact": "Botones compactos",
+    "panels": "Paneles",
+    "size": "Tamaño",
+    "sizes": {
+      "sm": "Pequeño",
+      "md": "Mediano",
+      "lg": "Grande"
+    },
     "resetPosition": "Restablecer posición"
   }
 }

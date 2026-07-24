@@ -13,8 +13,8 @@ function resetChromeState(viewport: number) {
   useState('nexow-panels-small-screen').value = false
   useState<string[]>('nexow-panels-open-order').value = []
   useState('nexow-dock-pos').value = 1
-  useState('nexow-dock-hidden').value = ''
-  useState('nexow-dock-compact').value = false
+  useState('nexow-dock-items').value = {}
+  useState('nexow-dock-size').value = 'sm'
   useState('nexow-dock-width').value = 200
   useState('nexow-dock-dragging').value = false
 }
@@ -115,6 +115,9 @@ describe('useDock items and popup anchoring', () => {
 
   it('toggles items but refuses to hide the last visible one', async () => {
     const dock = await mountDock(1200)
+    // Panel shortcuts are opt-in: only the core cluster shows by default.
+    expect(dock.visibleItems.value).toEqual(['copilot', 'notifications', 'messages'])
+
     dock.toggleItem('copilot')
     dock.toggleItem('notifications')
     expect(dock.visibleItems.value).toEqual(['messages'])
@@ -123,7 +126,8 @@ describe('useDock items and popup anchoring', () => {
     expect(dock.isItemVisible('messages')).toBe(true)
 
     dock.toggleItem('copilot') // re-show
-    expect(dock.visibleItems.value).toEqual(['copilot', 'messages'])
+    dock.toggleItem('community') // opt a panel shortcut in
+    expect(dock.visibleItems.value).toEqual(['copilot', 'community', 'messages'])
   })
 
   it('anchors popups to the pill, clamped fully on-screen', async () => {

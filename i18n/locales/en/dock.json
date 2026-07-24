@@ -3,7 +3,13 @@
     "title": "Dock",
     "description": "Quick shortcuts floating along the bottom edge. Drag the handle to move it, right-click to choose what it shows.",
     "drag": "Drag to move the dock",
-    "compact": "Compact buttons",
+    "panels": "Panels",
+    "size": "Size",
+    "sizes": {
+      "sm": "Small",
+      "md": "Medium",
+      "lg": "Large"
+    },
     "resetPosition": "Reset position"
   }
 }
