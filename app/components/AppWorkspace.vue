@@ -11,8 +11,9 @@ const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.v
 
 useAppShortcuts()
 
-// Mount the panel-behavior coordinator so the single-panel switcher watch is
-// always live; `overlayActive` drives whether open panels push or float over the
+// Layout reads only. The coordinator's global watches are wired at the app root
+// (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
+// scope that owns them. `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
 const { overlayActive, openPanelsWidth } = usePanelBehavior()
 const route = useRoute()

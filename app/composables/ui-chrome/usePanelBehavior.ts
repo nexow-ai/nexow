@@ -11,9 +11,16 @@
 // Open/close state itself still lives in the individual panel composables
 // (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
 // useSettings); this only coordinates them. Persistence reuses the idioms in
-// usePersistedState.ts and the map-persist pattern in usePanels.ts. The switcher
-// watch is wired once (module guard) the first time the composable mounts — call
-// it from app.vue so it's always live.
+// usePersistedState.ts and the map-persist pattern in usePanels.ts.
+//
+// The coordination watches are wired once, into the effect scope of the FIRST caller
+// (module guards below never reset). That scope MUST outlive the whole session, so the
+// first caller has to be app.vue — the never-unmounting root. Do NOT let a route/boot-
+// gated page (e.g. AppWorkspace, which mounts only on `/` while bootState==='ready') be
+// the first caller: when it unmounts on navigation or an account switch the switcher /
+// overflow / overlay watches are torn down and the guards block them from re-arming,
+// silently breaking "one panel at a time." Other components may still call this for their
+// own layout reads — app.vue just has to get there first.
 import { PANEL_ACTIONS } from './usePanels'
 import { backingStore } from '~/utils/persistence/windowScope'
 
