@@ -53,7 +53,7 @@ describe('BotsWelcomeShowcase', () => {
 
     expect(wrapper.text()).toContain('Always on watch')
     await vi.advanceTimersByTimeAsync(4200)
-    expect(wrapper.text()).toContain('Wire it, or describe it')
+    expect(wrapper.text()).toContain('Recipes, AI, or by hand')
     await vi.advanceTimersByTimeAsync(4200)
     expect(wrapper.text()).toContain('Alerts where you need them')
   })

@@ -28,9 +28,13 @@ import {
 } from '~/bots/builder'
 import type { ProcessorKind } from '~/bots/contract'
 import type { CreationPhase } from '~/bots/creationSequence'
+import type { BotStarter } from '~/bots/starters'
+import { buildBotMonitor } from '~/bots/monitorWidgets'
 import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 import BotsWelcomeShowcase from './BotsWelcomeShowcase.vue'
+import BotAiComposer from './BotAiComposer.vue'
+import BotStarterRecipes from './BotStarterRecipes.vue'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
@@ -41,6 +45,8 @@ const store = useBots()
 const { bots, loaded } = store
 const inbox = useBotInbox()
 const cloud = useBotConnections()
+const dashboards = useDashboards()
+const toast = useToast()
 const { mcOpen } = useBotsMissionControl()
 const { dismissed: welcomeDismissed, dismiss: dismissWelcome } = useBotsWelcome()
 
@@ -104,6 +110,25 @@ const aiPhase = ref<'thinking' | 'writing' | null>(null)
 // The full-canvas overlay: same shared draft, just more room to wire it up.
 const expanded = ref(false)
 
+// Empty Build: AI + starter recipes own the viewport. The sequence diagram stays
+// hidden until the user picks a recipe, generates, or opens the manual builder.
+const manualBuild = ref(false)
+const aiComposer = ref<{ focus: () => void } | null>(null)
+const activeStarterId = ref<string | null>(null)
+const starterConnections = computed(() =>
+  cloud.connections.value.map((c) => ({ id: c.id, providerId: c.providerId, accountId: c.accountId }))
+)
+const buildHero = computed(() =>
+  loaded.value
+  && bots.value.length === 0
+  && !editing.value
+  && !manualBuild.value
+  && !generating.value
+  && creationPhase.value === 'idle'
+  && visitedNodes.value.length === 0
+  && !activeStarterId.value
+)
+
 function loadBuilder(b: BotBuilder) {
   Object.assign(builder, b)
 }
@@ -114,6 +139,8 @@ function newBot() {
   visitedNodes.value = []
   creationPhase.value = 'idle'
   aiPhase.value = null
+  manualBuild.value = false
+  activeStarterId.value = null
 }
 function editBot(c: BotRow) {
   loadBuilder(rowToBuilder(c))
@@ -121,24 +148,39 @@ function editBot(c: BotRow) {
   saveError.value = ''
   visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus']
   creationPhase.value = 'configuring'
+  activeStarterId.value = null
+  manualBuild.value = true
   view.value = 'build'
 }
-// From the fleet monitor's empty state / welcome CTA: jump into building the first bot.
+// From the fleet monitor's empty state / welcome CTA: jump into Build (recipes, not an empty modal).
 function startFirstBot() {
   dismissWelcome()
   newBot()
+  expanded.value = false
   view.value = 'build'
+  nextTick(() => {
+    document.querySelector<HTMLElement>('[data-bots-starters]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
 }
 // Welcome "Describe with AI": open Build focused on the AI prompt shortcut.
 function startWithAi() {
   dismissWelcome()
   newBot()
+  expanded.value = false
   view.value = 'build'
-  nextTick(() => {
-    const el = document.querySelector<HTMLTextAreaElement>('[data-bots-ai-prompt] textarea, textarea[data-bots-ai-prompt]')
-      ?? document.querySelector<HTMLTextAreaElement>('[data-bots-ai-prompt]')
-    el?.focus()
-  })
+  nextTick(() => aiComposer.value?.focus())
+}
+
+/** Apply a no-AI starter recipe into the working draft and reveal the workflow. */
+function applyStarter(next: BotBuilder, starter: BotStarter) {
+  loadBuilder(next)
+  activeStarterId.value = starter.id
+  visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus']
+  selectedNode.value = 'processor'
+  creationPhase.value = 'configuring'
+  manualBuild.value = true
+  genError.value = ''
+  saveError.value = ''
 }
 
 // --- hub / drawer interactions ---
@@ -159,8 +201,9 @@ function onToggleDelivery(d: Delivery) {
   builder.delivery = toggleDelivery(builder.delivery, d)
 }
 
-async function generate() {
-  const p = prompt.value.trim()
+async function generate(fromVanish?: string) {
+  // Vanish submit may clear v-model after emit; prefer the captured text when present.
+  const p = (typeof fromVanish === 'string' ? fromVanish : prompt.value).trim()
   if (!p || generating.value) return
   generating.value = true
   genError.value = ''
@@ -176,6 +219,7 @@ async function generate() {
     if (!res.spec) {
       genError.value = res.error ?? 'Generation failed'
       creationPhase.value = 'error'
+      prompt.value = p
       return
     }
     const spec = res.spec
@@ -191,6 +235,8 @@ async function generate() {
     })
     visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify']
     selectedNode.value = 'processor'
+    activeStarterId.value = null
+    manualBuild.value = true
     prompt.value = ''
     creationPhase.value = 'done'
     setTimeout(() => { if (creationPhase.value === 'done') creationPhase.value = 'configuring' }, 1200)
@@ -200,6 +246,7 @@ async function generate() {
     if (e instanceof InsufficientCreditsError) genError.value = t('bots.needCredits')
     else genError.value = e instanceof Error ? e.message : 'Generation failed'
     creationPhase.value = 'error'
+    prompt.value = p
   } finally {
     generating.value = false
     aiPhase.value = null
@@ -253,6 +300,50 @@ async function run(c: BotRow) {
 }
 async function remove(c: BotRow) {
   await store.remove(c.id)
+}
+
+// --- monitor dashboard ---
+// Spin up a dedicated screen of widgets that watch this bot. The widgets subscribe
+// to the bot's `bot:<id>` bus topic, so we first make sure the bot actually fans to
+// the bus (adding it if the user only wired notify) — otherwise the monitor would
+// stay empty forever. Then we build the widgets, drop them on a fresh screen, and
+// reveal the canvas.
+const monitorBusyId = ref<string | null>(null)
+async function createMonitor(c: BotRow) {
+  if (monitorBusyId.value) return
+  monitorBusyId.value = c.id
+  try {
+    const deliveries = normalizeDeliveries(c.delivery)
+    if (!deliveries.includes('bus')) {
+      await store.update(c.id, { delivery: [...deliveries, 'bus'] })
+    }
+    const widgets = buildBotMonitor({
+      id: c.id,
+      title: c.title,
+      spec: c.spec as unknown as BotSpec,
+      schedule: c.schedule
+    })
+    const name = t('bots.monitorScreenName', { title: c.title || t('bots.title') })
+    const screenId = await dashboards.createScreenWithWidgets(name, widgets)
+    if (screenId) {
+      botsOpen.value = false
+      toast.add({
+        title: t('bots.monitorCreated'),
+        description: t('bots.monitorCreatedBody', { name }),
+        icon: 'i-lucide-layout-dashboard',
+        color: 'primary'
+      })
+    }
+  } catch (e) {
+    toast.add({
+      title: t('bots.monitorFailed'),
+      description: e instanceof Error ? e.message : undefined,
+      icon: 'i-lucide-triangle-alert',
+      color: 'error'
+    })
+  } finally {
+    monitorBusyId.value = null
+  }
 }
 
 // --- cloud brokers (Tier 2) ---
@@ -427,121 +518,134 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
               <!-- ============ BUILD ============ -->
               <template v-else>
-                <!-- Primary entry: describe with AI. Sits above the workflow so first
-                     users see a clear, high-contrast prompt before the graph chrome. -->
-                <div class="bots-ai-prompt relative flex flex-col gap-2.5 overflow-hidden rounded-xl border border-primary/35 bg-primary/5 p-3 shadow-sm">
-                  <div class="pointer-events-none absolute -right-6 -top-8 size-28 rounded-full bg-primary/10 blur-2xl" aria-hidden="true" />
-                  <div class="relative flex items-start gap-2.5">
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/25">
-                      <UIcon name="i-lucide-wand-sparkles" class="size-4" />
-                    </span>
-                    <div class="min-w-0 flex-1 text-left">
-                      <p class="text-sm font-semibold text-highlighted">{{ $t('bots.describeTitle') }}</p>
-                      <p class="mt-0.5 text-[11px] leading-snug text-muted">{{ $t('bots.describeHint') }}</p>
+                <!-- Empty Build: AI + recipes own the viewport. Sequence diagram stays
+                     behind a recipe pick / generate / "build manually" so first users
+                     aren't dropped onto a blank UML stage. -->
+                <template v-if="buildHero">
+                  <div class="flex flex-col gap-5 px-1 py-3">
+                    <BotAiComposer
+                      ref="aiComposer"
+                      v-model="prompt"
+                      hero
+                      :generating="generating"
+                      :error="genError"
+                      @submit="generate"
+                    />
+                    <div class="h-px bg-default" />
+                    <BotStarterRecipes
+                      :connections="starterConnections"
+                      :active-id="activeStarterId"
+                      @apply="applyStarter"
+                    />
+                    <button
+                      type="button"
+                      class="mx-auto inline-flex items-center gap-1.5 text-[12px] font-medium text-muted transition hover:text-highlighted"
+                      @click="manualBuild = true"
+                    >
+                      <UIcon name="i-lucide-workflow" class="size-3.5" />
+                      {{ $t('bots.buildManually') }}
+                    </button>
+                  </div>
+                </template>
+
+                <template v-else>
+                  <BotAiComposer
+                    ref="aiComposer"
+                    v-model="prompt"
+                    :generating="generating"
+                    :error="genError"
+                    @submit="generate"
+                  />
+
+                  <BotStarterRecipes
+                    v-if="bots.length === 0"
+                    class="pt-1"
+                    :connections="starterConnections"
+                    :active-id="activeStarterId"
+                    @apply="applyStarter"
+                  />
+
+                  <p
+                    v-if="activeStarterId"
+                    class="rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-2 text-[11px] leading-snug text-highlighted"
+                  >
+                    {{ $t('bots.recipeApplied') }}
+                  </p>
+
+                  <!-- Workflow header + pop-out to the full-canvas overlay. -->
+                  <div class="flex items-center justify-between pt-1">
+                    <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ $t('bots.workflow') }}</span>
+                    <div class="flex items-center gap-1">
+                      <UButton
+                        v-if="bots.length === 0 && manualBuild && creationPhase === 'idle' && !visitedNodes.length && !activeStarterId"
+                        :label="$t('bots.hideManual')"
+                        color="neutral"
+                        variant="ghost"
+                        size="xs"
+                        @click="manualBuild = false"
+                      />
+                      <UButton :label="$t('bots.expand')" icon="i-lucide-maximize-2" color="neutral" variant="ghost" size="xs" @click="expanded = true" />
                     </div>
                   </div>
-                  <UTextarea
-                    v-model="prompt"
-                    data-bots-ai-prompt
-                    :rows="3"
-                    autoresize
-                    :maxrows="6"
-                    size="md"
-                    class="relative w-full"
-                    :ui="{
-                      base: 'bg-default text-[13px] leading-relaxed ring-1 ring-primary/25 focus-visible:ring-2 focus-visible:ring-primary/50'
-                    }"
-                    :placeholder="$t('bots.promptPlaceholder')"
-                    :disabled="generating"
-                    @keydown.meta.enter.prevent="generate"
-                    @keydown.ctrl.enter.prevent="generate"
+
+                  <BotBuilderStage
+                    :builder="builder"
+                    :selected="selectedNode"
+                    :connections="cloud.connections.value"
+                    :saving="saving"
+                    :save-error="saveError"
+                    :editing="editing"
+                    :visited-nodes="visitedNodes"
+                    :creation-phase="creationPhase"
+                    :generating="generating"
+                    :ai-phase="aiPhase"
+                    :gen-error="genError"
+                    @select="onSelectNode"
+                    @patch="onPatch"
+                    @pick-processor="onPickProcessor"
+                    @toggle-delivery="onToggleDelivery"
+                    @close-drawer="selectedNode = null"
+                    @save="saveBot"
+                    @new-bot="newBot"
                   />
-                  <div class="relative flex items-center gap-2">
-                    <UButton
-                      class="flex-1"
-                      :label="generating ? $t('bots.generating') : $t('bots.generate')"
-                      icon="i-lucide-wand-sparkles"
-                      color="primary"
-                      variant="solid"
-                      size="sm"
-                      :loading="generating"
-                      :disabled="!prompt.trim()"
-                      @click="generate"
-                    />
-                  </div>
-                  <p v-if="genError" class="relative truncate text-[11px] text-error" :title="genError">{{ genError }}</p>
-                </div>
 
-                <!-- Workflow header + pop-out to the full-canvas overlay. -->
-                <div class="flex items-center justify-between pt-1">
-                  <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ $t('bots.workflow') }}</span>
-                  <UButton :label="$t('bots.expand')" icon="i-lucide-maximize-2" color="neutral" variant="ghost" size="xs" @click="expanded = true" />
-                </div>
-
-                <!-- The visual workflow: source + trigger → bot → delivery. AI above
-                     fills this graph; nodes stay editable by hand. -->
-                <BotBuilderStage
-                  :builder="builder"
-                  :selected="selectedNode"
-                  :connections="cloud.connections.value"
-                  :saving="saving"
-                  :save-error="saveError"
-                  :editing="editing"
-                  :visited-nodes="visitedNodes"
-                  :creation-phase="creationPhase"
-                  :generating="generating"
-                  :ai-phase="aiPhase"
-                  :gen-error="genError"
-                  @select="onSelectNode"
-                  @patch="onPatch"
-                  @pick-processor="onPickProcessor"
-                  @toggle-delivery="onToggleDelivery"
-                  @close-drawer="selectedNode = null"
-                  @save="saveBot"
-                  @new-bot="newBot"
-                />
-
-                <!-- Cloud brokers (Tier 2): stored credentials so a bot can watch a real account -->
-                <div class="flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
-                  <div class="flex items-center gap-1.5">
-                    <UIcon name="i-lucide-landmark" class="size-3.5 text-muted" />
-                    <span class="text-xs font-semibold text-highlighted">{{ $t('bots.cloudBrokers') }}</span>
-                  </div>
-                  <p class="text-[11px] text-muted">{{ $t('bots.cloudExplainer') }}</p>
-                  <p v-if="cloudError" class="text-[11px] text-error">{{ cloudError }}</p>
-
-                  <div v-for="cc in cloud.connections.value" :key="cc.id" class="flex items-center gap-2">
-                    <UIcon name="i-lucide-circle-check" class="size-3 shrink-0 text-success" />
-                    <span class="min-w-0 flex-1 truncate text-[11px] text-highlighted">{{ cc.label || cc.providerId }}</span>
-                    <span class="shrink-0 text-[10px] text-dimmed">{{ cc.environment }}</span>
-                    <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.disconnect')" @click="disconnectCloud(cc.id)" />
+                  <div
+                    v-if="bots.length === 0 && activeStarterId"
+                    class="rounded-lg border border-dashed border-default px-2.5 py-2"
+                  >
+                    <p class="text-[11px] font-semibold text-highlighted">{{ $t('bots.nextSteps.title') }}</p>
+                    <p class="mt-0.5 text-[11px] leading-snug text-muted">{{ $t('bots.nextSteps.body') }}</p>
                   </div>
 
-                  <div v-for="lc in eligibleLocal" :key="lc.id" class="flex items-center gap-2">
-                    <UIcon name="i-lucide-circle-dashed" class="size-3 shrink-0 text-muted" />
-                    <span class="min-w-0 flex-1 truncate text-[11px] text-muted">{{ lc.label || lc.venueId }}</span>
-                    <UButton :label="$t('bots.enableCloud')" color="primary" variant="subtle" size="xs" @click="enableForCloud(lc)" />
+                  <!-- Cloud brokers (Tier 2): stored credentials so a bot can watch a real account -->
+                  <div class="flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
+                    <div class="flex items-center gap-1.5">
+                      <UIcon name="i-lucide-landmark" class="size-3.5 text-muted" />
+                      <span class="text-xs font-semibold text-highlighted">{{ $t('bots.cloudBrokers') }}</span>
+                    </div>
+                    <p class="text-[11px] text-muted">{{ $t('bots.cloudExplainer') }}</p>
+                    <p v-if="cloudError" class="text-[11px] text-error">{{ cloudError }}</p>
+
+                    <div v-for="cc in cloud.connections.value" :key="cc.id" class="flex items-center gap-2">
+                      <UIcon name="i-lucide-circle-check" class="size-3 shrink-0 text-success" />
+                      <span class="min-w-0 flex-1 truncate text-[11px] text-highlighted">{{ cc.label || cc.providerId }}</span>
+                      <span class="shrink-0 text-[10px] text-dimmed">{{ cc.environment }}</span>
+                      <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.disconnect')" @click="disconnectCloud(cc.id)" />
+                    </div>
+
+                    <div v-for="lc in eligibleLocal" :key="lc.id" class="flex items-center gap-2">
+                      <UIcon name="i-lucide-circle-dashed" class="size-3 shrink-0 text-muted" />
+                      <span class="min-w-0 flex-1 truncate text-[11px] text-muted">{{ lc.label || lc.venueId }}</span>
+                      <UButton :label="$t('bots.enableCloud')" color="primary" variant="subtle" size="xs" @click="enableForCloud(lc)" />
+                    </div>
+
+                    <p v-if="!cloud.connections.value.length && !eligibleLocal.length" class="text-[11px] text-dimmed">
+                      {{ $t('bots.noEligible') }}
+                    </p>
                   </div>
 
-                  <p v-if="!cloud.connections.value.length && !eligibleLocal.length" class="text-[11px] text-dimmed">
-                    {{ $t('bots.noEligible') }}
-                  </p>
-                </div>
-
-                <div class="h-px bg-default" />
-
-                <!-- List — a welcome card while no bots are saved yet (the graph above
-                     is already the creation surface, so this reinforces where saved
-                     bots will live rather than repeating the visual). -->
-                <div v-if="loaded && bots.length === 0" class="flex flex-col items-center gap-2.5 px-3 py-6 text-center">
-                  <span class="flex size-12 items-center justify-center rounded-2xl border border-dashed border-default text-dimmed">
-                    <UIcon name="i-lucide-bot" class="size-6" />
-                  </span>
-                  <div class="flex flex-col gap-1">
-                    <h3 class="text-sm font-semibold text-highlighted">{{ $t('bots.buildWelcome.title') }}</h3>
-                    <p class="text-[12px] leading-snug text-muted">{{ $t('bots.buildWelcome.subtitle') }}</p>
-                  </div>
-                </div>
+                  <div v-if="bots.length > 0" class="h-px bg-default" />
+                </template>
 
                 <div
                   v-for="c in bots"
@@ -582,6 +686,17 @@ function fmtPayload(payload: Record<string, unknown>): string {
                   </div>
 
                   <div class="flex items-center justify-end gap-1">
+                    <UButton
+                      :label="$t('bots.createMonitor')"
+                      icon="i-lucide-layout-dashboard"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      class="mr-auto"
+                      :title="$t('bots.createMonitorHint')"
+                      :loading="monitorBusyId === c.id"
+                      @click="createMonitor(c)"
+                    />
                     <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.editBot')" @click="editBot(c)" />
                     <UButton
                       :label="$t('bots.runNow')"
@@ -608,27 +723,41 @@ function fmtPayload(payload: Record<string, unknown>): string {
           :ui="{ content: 'max-w-4xl' }"
         >
           <template #body>
-            <BotBuilderStage
-              expanded
-              :builder="builder"
-              :selected="selectedNode"
-              :connections="cloud.connections.value"
-              :saving="saving"
-              :save-error="saveError"
-              :editing="editing"
-              :visited-nodes="visitedNodes"
-              :creation-phase="creationPhase"
-              :generating="generating"
-              :ai-phase="aiPhase"
-              :gen-error="genError"
-              @select="onSelectNode"
-              @patch="onPatch"
-              @pick-processor="onPickProcessor"
-              @toggle-delivery="onToggleDelivery"
-              @close-drawer="selectedNode = null"
-              @save="saveBot"
-              @new-bot="newBot"
-            />
+            <div class="flex flex-col gap-4">
+              <BotAiComposer
+                v-model="prompt"
+                :generating="generating"
+                :error="genError"
+                @submit="generate"
+              />
+              <BotStarterRecipes
+                v-if="bots.length === 0"
+                :connections="starterConnections"
+                :active-id="activeStarterId"
+                @apply="applyStarter"
+              />
+              <BotBuilderStage
+                expanded
+                :builder="builder"
+                :selected="selectedNode"
+                :connections="cloud.connections.value"
+                :saving="saving"
+                :save-error="saveError"
+                :editing="editing"
+                :visited-nodes="visitedNodes"
+                :creation-phase="creationPhase"
+                :generating="generating"
+                :ai-phase="aiPhase"
+                :gen-error="genError"
+                @select="onSelectNode"
+                @patch="onPatch"
+                @pick-processor="onPickProcessor"
+                @toggle-delivery="onToggleDelivery"
+                @close-drawer="selectedNode = null"
+                @save="saveBot"
+                @new-bot="newBot"
+              />
+            </div>
           </template>
         </UiModal>
 
