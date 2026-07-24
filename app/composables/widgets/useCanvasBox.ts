@@ -15,6 +15,7 @@ import type { Ref } from 'vue'
 import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import { MIN_PX } from '~/utils/dashboard/layout'
 
 interface FracGeom {
   fx: number
@@ -71,6 +72,10 @@ export function useCanvasBox(opts: {
   maximized: Ref<boolean>
   raised: Ref<boolean>
   toggleMaximize: () => void
+  /** Shrink the stored rect to the canvas minimum (exits maximize first). */
+  minimize: () => void
+  /** True when the stored size is already at (or under) the minimize target. */
+  isMinimized: Ref<boolean>
   onSettled: () => void
   interacting: Ref<boolean>
   cursor: Ref<string>
@@ -97,12 +102,27 @@ export function useCanvasBox(opts: {
 
   function toggleMaximize() {
     if (maximized.value) {
-      // Minimize: keep `raised` until the shrink animation ends (see onSettled).
+      // Restore: keep `raised` until the shrink animation ends (see onSettled).
       maximized.value = false
     } else {
       raised.value = true
       maximized.value = true
     }
+  }
+
+  // Already as small as the free-canvas floor allows (ignore sub-pixel noise).
+  const isMinimized = computed(() =>
+    px.value.w <= MIN_PX.w + 0.5 && px.value.h <= MIN_PX.h + 0.5
+  )
+
+  // Shrink to MIN_PX (top-left stays put). If the box is maximized, exit that
+  // override first so the resize writes the real stored geometry.
+  function minimize() {
+    if (opts.locked()) return
+    const wasMaximized = maximized.value
+    if (wasMaximized) maximized.value = false
+    if (!wasMaximized && isMinimized.value) return
+    opts.onResize({ w: MIN_PX.w, h: MIN_PX.h })
   }
 
   // Geometry transition finished — drop the elevation once fully restored.
@@ -149,5 +169,18 @@ export function useCanvasBox(opts: {
     onFocus: opts.onFocus
   })
 
-  return { px, box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, dragOffset, start }
+  return {
+    px,
+    box,
+    maximized,
+    raised,
+    toggleMaximize,
+    minimize,
+    isMinimized,
+    onSettled,
+    interacting,
+    cursor,
+    dragOffset,
+    start
+  }
 }

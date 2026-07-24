@@ -55,7 +55,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // User pref: resizing a box pushes adjacent widgets/groups (default on).
 const { resizeNeighbors } = useWidgetBehavior()
 
-const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -187,6 +187,14 @@ async function sendImageToCopilot() {
 
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
+    ...(isLocked.value
+      ? []
+      : [{
+          label: t('widget.minimize'),
+          icon: 'i-lucide-minus',
+          disabled: !maximized.value && isMinimized.value,
+          onSelect: minimize
+        }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
@@ -293,6 +301,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :active-member-id="activeMember?.id"
       :is-locked="isLocked"
       :maximized="maximized"
+      :minimized="isMinimized"
       :is-join="isJoin"
       :all-prompt="allPrompt"
       :dashboard-locked="locked"
@@ -303,6 +312,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @set-active-tab="setGroupActiveTab(group.id, $event, dashboardId)"
       @set-layout="setGroupLayout(group.id, $event, dashboardId)"
       @toggle-all-prompt="toggleAllPrompt"
+      @minimize="minimize"
       @toggle-maximize="toggleMaximize"
       @remove="removeGroup(group.id, dashboardId)"
       @toggle-lock="toggleGroupLock(group.id, dashboardId)"

@@ -2,10 +2,13 @@
   "widget": {
     "restore": "Restore",
     "maximize": "Maximize",
+    "minimize": "Minimize",
     "restoreWidget": "Restore widget",
     "maximizeWidget": "Maximize widget",
+    "minimizeWidget": "Minimize widget",
     "restoreGroup": "Restore group",
     "maximizeGroup": "Maximize group",
+    "minimizeGroup": "Minimize group",
     "lockWidget": "Lock widget",
     "unlockWidget": "Unlock widget",
     "removeWidget": "Remove widget",

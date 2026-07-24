@@ -152,6 +152,14 @@ describe('WidgetBox', () => {
     expect(document.body.textContent).toContain('Edit widget')
   })
 
+  it('minimizes from the header to the canvas minimum size', async () => {
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Minimize widget"]').trigger('click')
+    const resizes = wrapper.emitted('resize') as Array<[{ w: number; h: number }]> | undefined
+    expect(resizes).toBeTruthy()
+    expect(resizes![0][0]).toEqual({ w: 140, h: 100 })
+  })
+
   it('stages the current widget for marketplace sharing from the header', async () => {
     const wrapper = await mount()
 

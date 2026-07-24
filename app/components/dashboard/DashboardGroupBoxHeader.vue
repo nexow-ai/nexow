@@ -12,6 +12,7 @@ defineProps<{
   activeMemberId?: string
   isLocked: boolean
   maximized: boolean
+  minimized?: boolean
   isJoin: boolean
   allPrompt: boolean
   dashboardLocked?: boolean
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   setActiveTab: [id: string]
   setLayout: [layout: 'tabs' | 'mosaic']
   toggleAllPrompt: []
+  minimize: []
   toggleMaximize: []
   remove: []
   toggleLock: []
@@ -97,6 +99,19 @@ const emit = defineEmits<{
           :aria-label="allPrompt ? $t('widget.showAllWidgets') : $t('widget.editAllPrompts')"
           @pointerdown.stop
           @click="emit('toggleAllPrompt')"
+        />
+      </UTooltip>
+      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
+        <UButton
+          icon="i-lucide-minus"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="!maximized && !!minimized"
+          :aria-label="$t('widget.minimizeGroup')"
+          @pointerdown.stop
+          @click="emit('minimize')"
         />
       </UTooltip>
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')">

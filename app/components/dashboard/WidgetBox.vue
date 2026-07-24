@@ -68,7 +68,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -356,6 +356,14 @@ const lockMenuItem = computed<ContextMenuItem | null>(() => {
 // the per-widget lock / header toggles.
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
+    ...(isLocked.value
+      ? []
+      : [{
+          label: t('widget.minimize'),
+          icon: 'i-lucide-minus',
+          disabled: !maximized.value && isMinimized.value,
+          onSelect: minimize
+        }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2',
@@ -486,12 +494,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :header-hidden="widget.headerHidden"
       :is-locked="isLocked"
       :maximized="maximized"
+      :minimized="isMinimized"
       :is-prompt="isPrompt"
       :widget-locked="widget.locked"
       :dashboard-locked="locked"
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
       @toggle-view="view.toggle(widget.id)"
+      @minimize="minimize"
       @toggle-maximize="toggleMaximize"
       @share="shareToMarketplace"
       @remove="requestRemove"

@@ -11,6 +11,7 @@ defineProps<{
   headerHidden?: boolean
   isLocked: boolean
   maximized: boolean
+  minimized?: boolean
   isPrompt: boolean
   widgetLocked?: boolean
   dashboardLocked?: boolean
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   pointerdown: [e: PointerEvent]
   rename: [title: string]
   toggleView: []
+  minimize: []
   toggleMaximize: []
   share: []
   remove: []
@@ -76,6 +78,19 @@ const { kbdsFor } = useShortcutConfig()
           :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
           @pointerdown.stop
           @click="emit('toggleView')"
+        />
+      </UTooltip>
+      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
+        <UButton
+          icon="i-lucide-minus"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="!maximized && !!minimized"
+          :aria-label="$t('widget.minimizeWidget')"
+          @pointerdown.stop
+          @click="emit('minimize')"
         />
       </UTooltip>
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
