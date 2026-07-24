@@ -36,8 +36,9 @@ watch(open, (isOpen) => {
     <!-- The benefits pitch, drifting in the margins around the modal (lg+). -->
     <AccountSignInBenefitsFloat />
 
-    <!-- Brand header, pinned clear of both the modal and the floating cards. -->
-    <header class="pointer-events-none absolute inset-x-0 top-0 hidden pt-10 text-center lg:block">
+    <!-- Brand header, pinned clear of both the modal and the floating cards
+         (width-capped so the subtitle never runs under the edge cards). -->
+    <header class="pointer-events-none absolute inset-x-0 top-0 mx-auto hidden max-w-xl px-6 pt-9 text-center lg:block">
       <h1 class="text-lg font-semibold tracking-tight text-highlighted">{{ t('account.wall.title') }}</h1>
       <p class="mt-1 text-sm text-muted">{{ t('account.wall.subtitle') }}</p>
     </header>
