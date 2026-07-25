@@ -115,6 +115,7 @@ All notable changes to this project are documented here. This file is generated 
 * **widget:** finish builds in the background after disconnect ([2b22ef6](https://github.com/nexow-ai/nexow/commit/2b22ef619595af9d8d657b3a792970a598c9f33e))
 
 # [0.6.0-dev.1](https://github.com/nexow-ai/nexow/compare/v0.5.0...v0.6.0-dev.1) (2026-07-15)
+# [0.6.0](https://github.com/nexow-ai/nexow/compare/v0.5.0...v0.6.0) (2026-07-15)
 
 
 * feat(sync)!: replace merge-based sync with vault replication ([e38778a](https://github.com/nexow-ai/nexow/commit/e38778aa176c2325d7827bb2b2a2f227a9f60746))
