@@ -85,14 +85,7 @@ export async function hydrateVaultCache(): Promise<void> {
       const p = listVaultSecrets()
         .then(({ secrets, undecryptable }) => {
           if (gen !== _gen) return
-          if (undecryptable.length) {
-            // A server key rotation orphaned these rows — surface for re-entry,
-            // never treat them as silently absent.
-            console.warn(
-              '[nexow] some vault secrets could not be decrypted — re-enter them:',
-              undecryptable.join(', ')
-            )
-          }
+          warnUndecryptable(undecryptable)
           _server = new Map(secrets.map((s) => [s.name, s.value]))
         })
         .finally(() => {
@@ -102,6 +95,40 @@ export async function hydrateVaultCache(): Promise<void> {
     }
     await _hydration
   }
+}
+
+/**
+ * Re-fetch server truth into an ALREADY-hydrated cache — the answer to "another
+ * device changed a secret". Deliberately not resetVaultSecretsCache() + hydrate:
+ * that empties the map for the whole round trip, and any read landing in that window
+ * (a widget poll, a connection listing) sees credentials that look DELETED rather
+ * than merely stale. Here reads keep being served from the current map until the
+ * replacement is in hand.
+ *
+ * Overlay entries confirmed BEFORE the request went out are dropped afterwards (the
+ * response necessarily contains them); a write confirmed mid-flight keeps its overlay
+ * entry, so a refresh racing a save can never lose the save. Throws on failure —
+ * callers warn and keep the stale-but-working cache.
+ */
+export async function refreshVaultCache(): Promise<void> {
+  // Nothing cached yet: a first hydration IS the refresh, and it already shares
+  // in-flight work between callers.
+  if (!_server) return hydrateVaultCache()
+  if (_refresh) return _refresh
+  const gen = _gen
+  const settled = new Set(_overlay.keys())
+  const p = listVaultSecrets()
+    .then(({ secrets, undecryptable }) => {
+      if (gen !== _gen) return
+      warnUndecryptable(undecryptable)
+      _server = new Map(secrets.map((s) => [s.name, s.value]))
+      for (const name of settled) _overlay.delete(name)
+    })
+    .finally(() => {
+      if (_refresh === p) _refresh = null
+    })
+  _refresh = p
+  return p
 }
 
 /** True once a hydration has completed for the current generation. */
@@ -126,21 +153,27 @@ export function vaultCacheEntries(): [string, string][] {
   return [...merged]
 }
 
-/** Write a secret to the vault, then mirror it into the cache. Throws when the
- *  vault write failed — the caller must abort its save, not proceed memory-only. */
+/** Write a secret to the vault, then mirror it into the cache and announce the
+ *  change to the account's other devices. Throws when the vault write failed — the
+ *  caller must abort its save, not proceed memory-only. */
 export async function vaultCacheSet(name: string, value: string): Promise<void> {
   const gen = _gen
   await setVaultSecret(name, value)
-  if (gen === _gen) _overlay.set(name, value)
+  if (gen !== _gen) return
+  _overlay.set(name, value)
+  announceVaultChange()
 }
 
-/** Delete secrets from the vault, then from the cache. Throws on failure so a
- *  caller's delete flow aborts instead of orphaning ciphertext in the cloud. */
+/** Delete secrets from the vault, then from the cache, then announce. Throws on
+ *  failure so a caller's delete flow aborts instead of orphaning ciphertext in the
+ *  cloud. */
 export async function vaultCacheDelete(names: string[]): Promise<void> {
   if (!names.length) return
   const gen = _gen
   await deleteVaultSecrets(names)
-  if (gen === _gen) for (const name of names) _overlay.set(name, null)
+  if (gen !== _gen) return
+  for (const name of names) _overlay.set(name, null)
+  announceVaultChange()
 }
 
 /** Drop everything and force the next read to re-fetch — account switches call
@@ -150,6 +183,7 @@ export function resetVaultSecretsCache(): void {
   _gen++
   _server = null
   _hydration = null
+  _refresh = null
   _overlay.clear()
 }
 
