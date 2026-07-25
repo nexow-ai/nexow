@@ -26,9 +26,18 @@ import {
   registerSettingsApplier
 } from '~/sync/replicator'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
-import { resetVaultSecretsCache } from '~/sync/vaultCache'
+import { resetVaultSecretsCache, refreshVaultCache } from '~/sync/vaultCache'
+import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheHas } from '~/sync/cache'
 import { flushOutbox } from '~/sync/outbox'
+import {
+  reloadPersistedBooleanState,
+  reloadPersistedStringState
+} from '~/composables/ui-chrome/usePersistedState'
+import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
+import { reloadCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
+import { reloadWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { DEFAULT_COPILOT_MODEL, isCopilotModel } from '~/copilot/copilotContract'
 
 // privacyMode / rehydrateWorkspace / useDashboards are imported DYNAMICALLY below:
 // each statically pulls a huge slice of the app graph (backup → every store;
@@ -112,25 +121,43 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 
   // Remote settings docs applied by the replicator: re-read the stores whose keys
-  // changed so another device's theme/shortcut/AI-pref edits land live.
+  // changed so another device's theme/shortcut/toolbar/AI edits land live.
+  //
+  // Every key here is already replicated (SETTINGS_DOC_KEYS) and already mirrored
+  // into localStorage by writeSettingsMirror before this runs — what's left is
+  // pulling the new value into the in-memory singleton that actually renders it.
+  // A key without an entry below still syncs; it just takes effect on next boot.
+  //
+  // Deliberately NOT re-applied live: 'nexow-copilot-tab' and 'nexow-copilot-active'.
+  // They replicate (so a fresh device opens where you left off) but yanking the
+  // panel's tab or active conversation out from under someone mid-sentence because
+  // another device moved is hostile, not helpful.
   registerSettingsApplier((keys) => {
+    const has = (k: string) => keys.includes(k)
     try {
-      if (keys.includes('nexow-panels-hidden')) {
-        reloadJsonLocalState('nexow-panels-hidden')
-      }
-      if (keys.includes('nexow-panel-button-labels')) {
-        reloadBooleanLocalState('nexow-panel-button-labels', false)
+      if (has('nexow-panels-hidden')) reloadJsonLocalState('nexow-panels-hidden')
+      if (has('nexow-panel-button-labels')) reloadBooleanLocalState('nexow-panel-button-labels', false)
+      if (has('nexow-toolbar-hidden')) reloadJsonLocalState('nexow-toolbar-hidden')
+      if (has('nexow-toolbar-tray-visible')) reloadPersistedBooleanState('nexow-toolbar-tray-visible', true)
+      if (has('nexow-toolbar-offset')) reloadToolbarPos()
+      if (has('nexow-header-autohide')) reloadBooleanLocalState('nexow-header-autohide', false)
+      if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
+      if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()
+      if (has('nexow-copilot-prefs')) reloadCopilotPrefs()
+      if (has('nexow-copilot-crt')) reloadPersistedBooleanState('nexow-copilot-crt', true)
+      if (has('nexow-copilot-model')) {
+        reloadPersistedStringState('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
       }
       if (keys.some((k) => k.startsWith('nexow-appearance'))) {
         useAppearance().reloadPrefsFromStorage()
       }
-      if (keys.includes('nexow-shortcut-overrides')) {
+      if (has('nexow-shortcut-overrides')) {
         useShortcutConfig().reloadFromStorage()
       }
-      if (keys.includes('nexow-ai-mode') || keys.includes('nexow-ai-model')) {
+      if (has('nexow-ai-mode') || has('nexow-ai-model')) {
         useApiKey().reloadFromStorage()
       }
-      if (keys.includes('nexow-locale')) {
+      if (has('nexow-locale')) {
         const locale = localStorage.getItem('nexow-locale')
         if (locale) void (nuxtApp.$i18n as { setLocale?: (l: string) => Promise<void> })?.setLocale?.(locale)
       }
@@ -139,12 +166,38 @@ export default defineNuxtPlugin((nuxtApp) => {
     }
   })
 
-  // Privacy-mode propagation: another device activating privacy mode wipes the
-  // cloud rows and leaves a {mode:'local'} meta sentinel. This device must stop
-  // replicating IMMEDIATELY (its outbox would silently re-fill the cloud the user
-  // just emptied) and reboot into the profile-driven local path.
+  /**
+   * Another device saved or removed a secret. `user_secrets` has no realtime feed of
+   * its own, so the signal arrives as the vault-rev marker doc — refresh the vault
+   * cache in place, then hand the fresh plaintext to both consumers: connection
+   * credentials and the BYOK Anthropic key. Without this an API key added on the
+   * desktop is invisible on the phone until a full reload.
+   */
+  async function applyRemoteVaultChange(): Promise<void> {
+    try {
+      await refreshVaultCache()
+    } catch (err) {
+      // Keep the stale cache rather than blanking working credentials; the next
+      // marker (or boot) retries.
+      console.warn('[nexow] could not refresh the vault after a remote change', err)
+      return
+    }
+    await nuxtApp.runWithContext(async () => {
+      useApiKey().reloadFromStorage({ keepSecretsCache: true })
+      await useConnections().reloadFromStorage({ keepSecretsCache: true })
+    })
+  }
+
+  // Account-level bookkeeping docs. Two independent signals share the collection:
+  //
+  //  * privacy-mode propagation — another device activating privacy mode wipes the
+  //    cloud rows and leaves a {mode:'local'} sentinel. This device must stop
+  //    replicating IMMEDIATELY (its outbox would silently re-fill the cloud the user
+  //    just emptied) and reboot into the profile-driven local path.
+  //  * the vault-rev marker — a secret changed somewhere else.
   registerCollectionApplier('meta', (ids) => {
     void import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids))
+    if (ids.includes(META_VAULT_REV_DOC_ID)) void applyRemoteVaultChange()
   })
 
   // True once any bootForUser ran: a later boot lands on an app whose in-memory

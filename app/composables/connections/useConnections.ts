@@ -83,7 +83,9 @@ export function useConnections() {
   }
 
   async function doLoad(): Promise<void> {
+    const gen = _loadGen
     const all = await listConnections()
+    if (gen !== _loadGen) return
     // A cloud listing whose vault fetch FAILED comes back with empty credentials
     // (listing degrades rather than throwing — see cloudListConnections). Writing
     // that over a connection this tab already holds credentials for would break a
@@ -261,6 +263,10 @@ export function useConnections() {
    */
   async function reloadFromStorage(opts?: { keepSecretsCache?: boolean }): Promise<void> {
     if (isCloudMode() && !opts?.keepSecretsCache) resetConnectionSecretsCache()
+    // Retire any listing already on the wire: it read the cache BEFORE the change
+    // we're reloading for, so joining it would answer with pre-change data.
+    _loadGen++
+    _loading = null
     loaded.value = false
     await ensureLoaded()
   }

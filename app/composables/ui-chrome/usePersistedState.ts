@@ -80,6 +80,23 @@ export function reloadPersistedBooleanState(key: string, defaultValue = false) {
   }
 }
 
+/** Re-read a string pref from its backing store, applying the same validator
+ *  usePersistedStringState uses (after importBundle, or a remote settings change). */
+export function reloadPersistedStringState<T extends string>(
+  key: string,
+  defaultValue: T,
+  valid?: (s: string) => s is T
+) {
+  const state = useState<T>(key, () => defaultValue)
+  if (!import.meta.client) return
+  try {
+    const saved = backingStore(key)?.getItem(key)
+    state.value = saved != null && (!valid || valid(saved)) ? (saved as T) : defaultValue
+  } catch {
+    state.value = defaultValue
+  }
+}
+
 /** Re-read a nullable string pref from its backing store (after importBundle on account switch). */
 export function reloadPersistedNullableStringState(key: string) {
   const state = useState<string | null>(key, () => null)

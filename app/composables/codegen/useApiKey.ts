@@ -19,7 +19,7 @@ import { TITLE_MODEL } from '~/codegen/titleContract'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/codegen/config'
 import { getSecret, setSecret, deleteSecret } from '~/utils/persistence/settingsDb'
 import { isCloudMode } from '~/sync/mode'
-import { resetVaultSecretsCache } from '~/sync/vaultCache'
+import { resetVaultSecretsCache, vaultCacheHydrated } from '~/sync/vaultCache'
 
 export type AiMode = 'platform' | 'private'
 
@@ -96,20 +96,33 @@ export function useApiKey() {
     })
   }
 
-  /** Re-read AI mode/model/key after an account switch (or a remote settings
-   *  change). In cloud mode the key lives in the account vault: drop the tab's
-   *  vault cache first so the re-read fetches the CURRENT account's secrets
-   *  instead of serving the previous one's from memory. */
-  function reloadFromStorage(): void {
+  /**
+   * Re-read AI mode/model/key after an account switch (or a remote settings/vault
+   * change). In cloud mode the key lives in the account vault: drop the tab's vault
+   * cache first so the re-read fetches the CURRENT account's secrets instead of
+   * serving the previous one's from memory.
+   *
+   * `keepSecretsCache` is for the remote-vault path, where the caller already
+   * refreshed the vault in place — resetting it there would just re-fetch what was
+   * fetched a moment ago and blank the key until it returns.
+   */
+  function reloadFromStorage(opts?: { keepSecretsCache?: boolean }): void {
     if (!import.meta.client) return
     const savedMode = localStorage.getItem(MODE_KEY)
     _mode.value = savedMode === 'platform' ? 'platform' : 'private'
     const savedModel = localStorage.getItem(MODEL_KEY)
     _model.value = savedModel && isCodegenModel(savedModel) ? savedModel : DEFAULT_CODEGEN_MODEL
-    _apiKey.value = ''
-    if (isCloudMode()) resetVaultSecretsCache()
+    if (!opts?.keepSecretsCache) _apiKey.value = ''
+    if (isCloudMode() && !opts?.keepSecretsCache) resetVaultSecretsCache()
     _secretLoad = getSecret(SECRET_NAME)
-      .then((v) => { if (v) _apiKey.value = v })
+      .then((v) => {
+        // A key CLEARED on another device must land here as a clear — but `undefined`
+        // is also what a FAILED vault read returns (getSecret degrades rather than
+        // throwing), and wiping a working key over one flaky request is the worse
+        // outcome. Absence only counts as a clear once the vault is known-hydrated.
+        if (v) _apiKey.value = v
+        else if (!isCloudMode() || vaultCacheHydrated()) _apiKey.value = ''
+      })
       .catch((err) => console.warn('[nexow] could not load saved API key from storage', err))
       .then(() => {})
   }
