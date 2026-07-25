@@ -10,11 +10,20 @@
 // mid-flight reset (account switch / logout) discards the stale fetch via the
 // generation counter instead of repopulating the next account's cache.
 //
+// CROSS-DEVICE FRESHNESS: hydration is once-per-session, so a key another device
+// saved would otherwise never reach this tab. `user_secrets` carries no realtime
+// feed of its own (ciphertext rows written service-role-only), so every mutation
+// here also bumps a marker doc in user_docs — the collection that IS live — and the
+// receiving tab answers with refreshVaultCache(). See META_VAULT_REV_DOC_ID.
+//
 // Failure policy mirrors vault.ts: mutations THROW (a save must fail loudly, not
 // keep plaintext only in memory); hydration throws too and callers choose —
 // listing degrades to metadata-without-credentials, exports/mode-moves abort.
 
 import { listVaultSecrets, setVaultSecret, deleteVaultSecrets } from '~/sync/vault'
+import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
+import { cacheGet } from '~/sync/cache'
+import { enqueueDoc, originId } from '~/sync/outbox'
 import { notify } from '~/utils/notify'
 
 /** Server truth as of the last completed hydration; null until hydrated. */
@@ -22,9 +31,43 @@ let _server: Map<string, string> | null = null
 /** Session-local confirmed writes; null marks a confirmed delete. */
 const _overlay = new Map<string, string | null>()
 let _hydration: Promise<void> | null = null
+/** In-flight refreshVaultCache(), so a burst of remote markers costs one request. */
+let _refresh: Promise<void> | null = null
 /** Bumped by resetVaultSecretsCache(); in-flight work from an older generation
  *  discards its result instead of applying it. */
 let _gen = 0
+
+/** The user_docs marker announcing a vault mutation. Bookkeeping only. */
+interface VaultRevDoc {
+  rev?: number
+  by?: string
+}
+
+function warnUndecryptable(names: string[]): void {
+  if (!names.length) return
+  // A server key rotation orphaned these rows — surface for re-entry, never treat
+  // them as silently absent.
+  console.warn(
+    '[nexow] some vault secrets could not be decrypted — re-enter them:',
+    names.join(', ')
+  )
+}
+
+/**
+ * Tell the account's other devices that the vault moved, by bumping a marker doc on
+ * the (live) user_docs feed. Called after a CONFIRMED mutation only — announcing a
+ * write that failed would send every other device chasing a change that never landed.
+ *
+ * `by` is this tab's origin id: two devices racing to the same `rev` would otherwise
+ * write byte-identical payloads, and the replicator's no-op guard drops rows whose
+ * data is unchanged — the marker would announce nothing. Our own row is echo-
+ * suppressed by origin, so the writer never refreshes itself.
+ */
+function announceVaultChange(): void {
+  const prev = cacheGet<VaultRevDoc>('meta', META_VAULT_REV_DOC_ID)
+  const rev = (typeof prev?.rev === 'number' ? prev.rev : 0) + 1
+  enqueueDoc('meta', META_VAULT_REV_DOC_ID, { rev, by: originId() })
+}
 
 /**
  * Hydrate the cache from the vault, once per session (per reset). Concurrent
