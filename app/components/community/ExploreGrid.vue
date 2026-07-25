@@ -45,7 +45,11 @@ onMounted(() => {
   }, { immediate: true })
 })
 
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  unmounted = true
+  if (scrollTimer) clearTimeout(scrollTimer)
+  observer?.disconnect()
+})
 
 // Plain <a> + manual guard instead of NuxtLink: RouterLink's own click handler
 // runs before fallthrough listeners, so `@click.prevent` can't stop its SPA
@@ -57,10 +61,19 @@ function onTileClick(event: MouseEvent, item: CommunityFeedItem) {
   openPost(item)
 }
 
+// The anchored-post jump touches `document` on a delay, so it must not outlive
+// the component: the unmount guard covers the nextTick landing after teardown,
+// and the tracked timer is cleared alongside the observer.
+let unmounted = false
+let scrollTimer: ReturnType<typeof setTimeout> | null = null
+
 function scrollToPost(postId: string) {
   // Wait for the sub-feed to render, then jump to the anchored post.
   void nextTick(() => {
-    setTimeout(() => {
+    if (unmounted) return
+    if (scrollTimer) clearTimeout(scrollTimer)
+    scrollTimer = setTimeout(() => {
+      scrollTimer = null
       document.querySelector(`a[href="${publicPostPath(postId)}"]`)
         ?.closest('article')
         ?.scrollIntoView({ block: 'start' })
