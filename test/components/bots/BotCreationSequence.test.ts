@@ -71,4 +71,20 @@ describe('BotCreationSequence', () => {
     const dashed = wrapper.findAll('line').filter((l) => l.attributes('stroke-dasharray'))
     expect(dashed.length).toBeGreaterThan(0)
   })
+
+  it('sizes the SVG viewBox to step geometry (not a fixed square)', async () => {
+    const wrapper = await mountSuspended(BotCreationSequence, {
+      props: {
+        builder: emptyBuilder(),
+        phase: 'configuring',
+        visitedNodes: ['source', 'trigger', 'processor', 'out-notify'],
+        expanded: true
+      }
+    })
+    const vb = wrapper.find('svg').attributes('viewBox')
+    // Fixed 0 0 100 100 + a tiny px height collapsed the diagram in the wide modal.
+    expect(vb).not.toBe('0 0 100 100')
+    expect(vb).toMatch(/^0 0 100 \d+(\.\d+)?$/)
+    expect(wrapper.find('svg').attributes('style')).toMatch(/aspect-ratio/i)
+  })
 })
