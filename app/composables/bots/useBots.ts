@@ -24,6 +24,10 @@ export interface RunResult {
 export function useBots() {
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
+  // useSupabaseUser() holds the JWT CLAIMS, not a User row — the id is `sub`, and
+  // `.id` is undefined. Reading `.id` here dropped user_id from the insert payload
+  // entirely, so the row landed with a NULL owner and RLS rejected it (42501).
+  const { userId } = useAuth()
 
   const bots = useState<BotRow[]>('bots', () => [])
   const loading = useState<boolean>('bots-loading', () => false)
@@ -49,11 +53,11 @@ export function useBots() {
   }
 
   async function create(input: { title: string; spec: BotSpec; schedule: string; delivery: Delivery[] }): Promise<BotRow> {
-    if (!user.value) throw new Error('Sign in to create bots')
+    if (!userId.value) throw new Error('Sign in to create bots')
     const { data, error } = await supabase
       .from('bots')
       .insert({
-        user_id: user.value.id,
+        user_id: userId.value,
         title: input.title || 'Untitled bot',
         kind: 'processor',
         spec: input.spec as unknown as Json,
