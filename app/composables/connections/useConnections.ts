@@ -16,6 +16,7 @@ import {
 } from '~/connections/connectionTypes'
 import { deleteConnectionById, listConnections, saveConnection, resetConnectionSecretsCache } from '~/connections/connectionDb'
 import { isCloudMode } from '~/sync/mode'
+import { vaultCacheHydrated } from '~/sync/vaultCache'
 import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
 import { listDocs, loadBrief } from '~/connections/connectionDocs'
 import type { GenProvider } from '~/codegen/widgetPrompt'
@@ -62,6 +63,12 @@ function normalizedCredential(value: string | undefined): string {
   return (value ?? '').trim()
 }
 
+/** In-flight listing shared by every useConnections() caller in this tab. */
+let _loading: Promise<void> | null = null
+/** Bumped by reloadFromStorage; a listing from an older generation discards its
+ *  result rather than racing the fresher one it was superseded by. */
+let _loadGen = 0
+
 export function useConnections() {
   // connectionId -> connection. Reactive and global.
   const connections = useState<Record<string, Connection>>('nexow:connections', () => ({}))
@@ -69,11 +76,32 @@ export function useConnections() {
 
   async function ensureLoaded() {
     if (loaded.value || !import.meta.client) return
+    // Single-flight: several panels/widgets calling this at once (or a remote apply
+    // landing mid-open) must share one listing, not race each other's assignment.
+    if (!_loading) _loading = doLoad().finally(() => { _loading = null })
+    return _loading
+  }
+
+  async function doLoad(): Promise<void> {
+    const gen = _loadGen
     const all = await listConnections()
+    if (gen !== _loadGen) return
+    // A cloud listing whose vault fetch FAILED comes back with empty credentials
+    // (listing degrades rather than throwing — see cloudListConnections). Writing
+    // that over a connection this tab already holds credentials for would break a
+    // working venue on one flaky request, which is exactly what a phone on a weak
+    // link produces. Keep what we have and leave `loaded` false so the next call
+    // retries the vault.
+    const degraded = isCloudMode() && !vaultCacheHydrated()
     const map: Record<string, Connection> = {}
-    for (const c of all) map[c.id] = c
+    for (const c of all) {
+      const prev = degraded && !Object.keys(c.credentials).length ? connections.value[c.id] : undefined
+      map[c.id] = prev && Object.keys(prev.credentials).length
+        ? { ...c, credentials: prev.credentials }
+        : c
+    }
     connections.value = map
-    loaded.value = true
+    loaded.value = !degraded
   }
 
   /** All connections for a venue, oldest first (the first is the default). */
@@ -224,11 +252,21 @@ export function useConnections() {
     connections.value = next
   }
 
-  /** Re-read connections from storage after an account switch or a remote
-   *  'connection' doc change. In cloud mode this also drops the tab's vault
-   *  cache so credentials re-fetch for the (possibly new) account. */
-  async function reloadFromStorage(): Promise<void> {
-    if (isCloudMode()) resetConnectionSecretsCache()
+  /**
+   * Re-read connections from storage after an account switch or a remote
+   * 'connection' doc change. In cloud mode this also drops the tab's vault cache so
+   * credentials re-fetch for the (possibly new) account.
+   *
+   * `keepSecretsCache` is for the remote-change path, where the caller has ALREADY
+   * refreshed the vault in place (refreshVaultCache): dropping the cache there would
+   * only re-open the empty-credentials window the refresh exists to avoid.
+   */
+  async function reloadFromStorage(opts?: { keepSecretsCache?: boolean }): Promise<void> {
+    if (isCloudMode() && !opts?.keepSecretsCache) resetConnectionSecretsCache()
+    // Retire any listing already on the wire: it read the cache BEFORE the change
+    // we're reloading for, so joining it would answer with pre-change data.
+    _loadGen++
+    _loading = null
     loaded.value = false
     await ensureLoaded()
   }

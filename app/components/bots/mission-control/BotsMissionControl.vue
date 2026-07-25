@@ -35,7 +35,6 @@ const OUTPUTS = [
 
 const { mcOpen } = useBotsMissionControl()
 const auth = useAuth()
-const user = useSupabaseUser()
 const { t } = useI18n({ useScope: 'global' })
 
 const store = useBots()
@@ -111,10 +110,12 @@ function ping(botId: string) {
 
 /** Refresh the fleet + run history and make sure the live bridge is running. */
 function refresh() {
-  if (!user.value) return
+  // The claims id (`sub`) — useSupabaseUser().id is undefined and would bind the
+  // run channel to `user_id=eq.undefined`.
+  if (!auth.userId.value) return
   void store.load()
   void runsStore.load()
-  runsStore.start(user.value.id)
+  runsStore.start(auth.userId.value)
 }
 
 // Open ⇒ hydrate + tick; close ⇒ stop ticking (keep the realtime channel for the

@@ -57,8 +57,12 @@ async function onFilesPicked(e: Event) {
 }
 
 const examples = computed(() => [t('copilot.example1'), t('copilot.example2'), t('copilot.example3'), t('copilot.example4')])
-function useExample(text: string) {
+// Starting a chat from an example chip sends it directly: the chip keeps focus, so
+// leaving the text in the composer strands it behind a Ctrl+Enter nobody can press.
+async function useExample(text: string) {
   input.value = text
+  await nextTick()
+  composer.value?.vanishAndSubmit()
 }
 
 // The streaming tail's text event (gets the blinking caret).

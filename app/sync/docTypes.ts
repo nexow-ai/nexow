@@ -76,6 +76,12 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
  *  a bundle — pure account-level sync bookkeeping. */
 export const META_MIGRATED_DOC_ID = 'migrated'
 export const META_STORAGE_MODE_DOC_ID = 'storage-mode'
+/** Bumped on every vault mutation. `user_secrets` is deliberately NOT in the realtime
+ *  publication (ciphertext rows, service-role writes), so a credential save is
+ *  invisible to the doc feed — this marker is what carries "the vault moved" to the
+ *  account's other devices. Payload is non-secret bookkeeping ONLY (a revision and
+ *  the writing tab's origin): never a secret name, never a value. */
+export const META_VAULT_REV_DOC_ID = 'vault-rev'
 
 /**
  * The durable settings keys replicated as `settings` docs (doc_id = the localStorage

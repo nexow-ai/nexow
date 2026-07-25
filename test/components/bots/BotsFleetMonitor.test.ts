@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import BotsFleetMonitor from '~/components/bots/mission-control/BotsFleetMonitor.vue'
 import type { BotRow } from '~/composables/bots/useBots'
@@ -9,7 +9,12 @@ import type { BotRow } from '~/composables/bots/useBots'
 // controllable refs (the HeaderBar test pattern) so both states — the empty
 // invitation and the live KPI strip — can be driven without any Supabase I/O.
 const mcOpen = ref(false)
-const user = ref<{ id: string } | null>({ id: 'u1' })
+// useSupabaseUser() holds the JWT CLAIMS, where the id is `sub` (`.id` is undefined) —
+// so the fixture is claims-shaped and the monitor reads it through useAuth().userId.
+// An `{ id }` fixture here used to make this file pass while the real component bound
+// its Realtime channel to `user_id=eq.undefined`.
+const user = ref<{ sub: string } | null>({ sub: 'u1' })
+const userId = computed(() => user.value?.sub ?? null)
 const botsState = ref<BotRow[]>([])
 const loadedState = ref(true)
 const runsState = ref<{ id: string; status: string; duration_ms: number }[]>([])
@@ -18,7 +23,7 @@ const loadSpy = vi.fn()
 const startSpy = vi.fn()
 
 mockNuxtImport('useBotsMissionControl', () => () => ({ mcOpen }))
-mockNuxtImport('useSupabaseUser', () => () => user)
+mockNuxtImport('useAuth', () => () => ({ userId }))
 mockNuxtImport('useBots', () => () => ({ bots: botsState, loaded: loadedState }))
 mockNuxtImport('useBotRuns', () => () => ({ runs: runsState, counts: countsState, load: loadSpy, start: startSpy }))
 
@@ -39,7 +44,7 @@ function findByText(wrapper: Awaited<ReturnType<typeof mountSuspended>>, text: s
 
 beforeEach(() => {
   mcOpen.value = false
-  user.value = { id: 'u1' }
+  user.value = { sub: 'u1' }
   botsState.value = []
   loadedState.value = true
   runsState.value = []

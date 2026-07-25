@@ -118,10 +118,11 @@ const activations = computed(() => {
   return [...byId.entries()].map(([id, v]) => ({ id, ...v, x: layout.value.xById[id] }))
 })
 
-const viewHeight = computed(() => Math.max(layout.value.height, props.expanded ? 72 : 58))
-
 const scrollRef = ref<HTMLElement | null>(null)
 const activeStepRef = ref<SVGGElement | null>(null)
+
+/** ViewBox height tracks step geometry so width-scaling stays proportional. */
+const vbHeight = computed(() => Math.max(layout.value.height, 1))
 
 function onParticipantClick(id: SeqParticipantId) {
   const node = nodeForParticipant(id, props.builder)
@@ -150,7 +151,6 @@ watch(
 <template>
   <div
     class="seq relative w-full overflow-hidden rounded-xl border border-default bg-[#0a0a0c]"
-    :class="expanded ? 'min-h-[360px]' : 'min-h-[240px]'"
     role="img"
     :aria-label="t('bots.seq.ariaLabel')"
   >
@@ -175,13 +175,18 @@ watch(
     <div
       ref="scrollRef"
       class="seq-scroll overflow-y-auto overflow-x-hidden pt-7"
-      :class="expanded ? 'max-h-[340px]' : 'max-h-[220px]'"
+      :class="expanded ? 'max-h-[min(70vh,560px)]' : 'max-h-[220px]'"
     >
+      <!--
+        Scale with container width: viewBox height matches step geometry, and
+        aspect-ratio keeps the rendered height proportional. A fixed square
+        viewBox + tiny px height was collapsing the diagram in the wide modal.
+      -->
       <svg
-        class="block h-auto w-full"
-        viewBox="0 0 100 100"
+        class="block w-full"
+        :viewBox="`0 0 100 ${vbHeight}`"
         preserveAspectRatio="xMidYMin meet"
-        :style="{ height: viewHeight + 'px' }"
+        :style="{ aspectRatio: `100 / ${vbHeight}` }"
         aria-hidden="true"
       >
         <defs>

@@ -141,7 +141,11 @@ path the cross-tab storage listener uses; widget/library/group/link changes emit
 same store-change pings the stores already listen for (`emitStoreChangeLocally` —
 same-tab delivery, since each tab converges through its own feed); settings docs
 rewrite the mirror and trigger targeted reloads (appearance, shortcuts, AI prefs,
-locale).
+locale, toolbar/header chrome, widget + Copilot composer prefs). Two settings keys
+replicate but are deliberately NOT re-applied live — `nexow-copilot-tab` and
+`nexow-copilot-active`: a fresh device should open where you left off, but yanking
+the panel's tab or active conversation mid-sentence because another device moved is
+hostile. `meta/vault-rev` is the secrets counterpart — see [Secrets](#secrets).
 
 **Multi-monitor / multi-tab.** Each tab holds its own cache + channel and converges
 through the feed (~100–300ms). The old same-device fast paths (storage events for
@@ -158,6 +162,24 @@ guard scope `vault`); the owner lists/deletes directly under RLS. Plaintext exis
 only in the owner's browser memory (the adapters and browser-direct venues need it)
 and transits TLS. Privacy mode: the original deviceVault path — non-extractable
 per-device AES key, sealed rows in IndexedDB, nothing in the cloud.
+
+**Cross-device freshness.** `user_secrets` is deliberately **not** in the realtime
+publication (ciphertext rows, service-role writes), and each tab hydrates the vault
+once per session — so a key saved on the desktop would otherwise be invisible on the
+phone until a full reload. Every confirmed vault mutation therefore bumps a marker
+doc, `meta/vault-rev` (`{ rev, by }` — bookkeeping only, never a secret name or
+value), on the one feed that *is* live. Receivers answer with
+`refreshVaultCache()`: a re-fetch that swaps server truth in place rather than
+`reset + hydrate`, so no read lands in a window where a working credential looks
+*deleted*. Writes this tab confirmed mid-flight survive the swap. The fan-out then
+hands the fresh plaintext to both consumers — `useConnections` and `useApiKey`
+(`{ keepSecretsCache: true }`, since the caller already refreshed).
+
+`rev` alone would not be enough: two devices racing to the same number write
+byte-identical payloads, and the replicator drops rows whose data is unchanged — so
+the marker carries the writing tab's `origin` too. A vault write that FAILED
+announces nothing. A listing whose vault fetch failed keeps the credentials the tab
+already holds rather than blanking a working venue on one flaky request.
 
 ## Account switching
 

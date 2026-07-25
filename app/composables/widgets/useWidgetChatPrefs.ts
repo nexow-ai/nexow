@@ -92,3 +92,24 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
 
   return { prefs, toggle, setReasoning }
 }
+
+/** Re-read the whole widgetId → prefs map from localStorage — account switch, or
+ *  another device changing a widget's composer settings (the settings applier).
+ *  Entries go through hydrateEntry so a remote legacy blob upgrades on arrival. */
+export function reloadWidgetChatPrefs(): void {
+  if (!import.meta.client) return
+  const all = useState<Record<string, ChatPrefs>>(STORAGE_KEY, () => ({}))
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) {
+      all.value = {}
+      return
+    }
+    const parsed = JSON.parse(saved) as Record<string, Partial<ChatPrefs> & LegacyChatPrefs>
+    const out: Record<string, ChatPrefs> = {}
+    for (const [wid, entry] of Object.entries(parsed)) out[wid] = hydrateEntry(entry)
+    all.value = out
+  } catch {
+    all.value = {}
+  }
+}

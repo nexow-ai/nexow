@@ -20,7 +20,9 @@ const props = defineProps<{ active: boolean }>()
 const emit = defineEmits<{ create: [] }>()
 
 const { mcOpen } = useBotsMissionControl()
-const user = useSupabaseUser()
+// The claims id (`sub`) — NOT useSupabaseUser().id, which is undefined and would
+// bind the run channel to `user_id=eq.undefined` (no live runs, silently).
+const { userId } = useAuth()
 const { t } = useI18n({ useScope: 'global' })
 
 const store = useBots()
@@ -64,9 +66,9 @@ function fmtCountdown(ms: number | null): string {
 
 /** Load the run history + ensure the live bridge is running (idempotent). */
 function hydrate() {
-  if (!user.value) return
+  if (!userId.value) return
   void runsStore.load()
-  runsStore.start(user.value.id)
+  runsStore.start(userId.value)
 }
 
 // Hydrate + tick only while the panel is open; stop ticking when it closes. Keep the
@@ -74,7 +76,7 @@ function hydrate() {
 watch(() => props.active, (on) => {
   if (on) { hydrate(); startTicker() } else { stopTicker() }
 }, { immediate: true })
-watch(user, (u) => { if (u && props.active) hydrate() })
+watch(userId, (id) => { if (id && props.active) hydrate() })
 onBeforeUnmount(stopTicker)
 </script>
 
