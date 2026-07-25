@@ -155,7 +155,11 @@ export default defineNuxtPlugin((nuxtApp) => {
         useShortcutConfig().reloadFromStorage()
       }
       if (has('nexow-ai-mode') || has('nexow-ai-model')) {
-        useApiKey().reloadFromStorage()
+        // Mode/model are localStorage prefs — the vault didn't move, so don't drop
+        // it. A reset here would blank the shared cache (every connection's
+        // credentials, not just the BYOK key) for a full round trip over a
+        // preference change. The vault-rev marker owns secret freshness.
+        useApiKey().reloadFromStorage({ keepSecretsCache: true })
       }
       if (has('nexow-locale')) {
         const locale = localStorage.getItem('nexow-locale')
