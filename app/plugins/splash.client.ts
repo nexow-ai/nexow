@@ -99,10 +99,12 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   // Hard fallback for a hung boot (hydration request that never settles): surface
   // the error stage rather than an eternal splash. Normal errors settle to 'error'
-  // through the auth plugin long before this.
+  // through the auth plugin long before this. 'wall' is a settled surface, not a
+  // hang — a signed-out user reading the sign-in form must not be flipped onto the
+  // offline-error screen just for taking longer than the timer.
   setTimeout(() => {
     const state = bootState.value
-    if (!done && !['ready', 'error'].includes(state)) {
+    if (!done && !['wall', 'ready', 'error'].includes(state)) {
       bootState.value = 'error'
       finish()
     }
