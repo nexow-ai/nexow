@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 // `settingsTab` is shared state so other surfaces (e.g. the keyless nudge) can
 // deep-link to a tab when opening the panel.
 const { settingsOpen, settingsTab: tab } = useSettings()

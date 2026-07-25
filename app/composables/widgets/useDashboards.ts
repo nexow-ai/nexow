@@ -1,3 +1,4 @@
+import { effectScope } from 'vue'
 import {
   getWidgetRecord,
   createWidgetRecord,
@@ -10,23 +11,28 @@ import {
   contentExtents,
   dropGeometry,
   fillGaps,
+  MIN_PX,
   nextSlotGeometry,
+  presetSlotGeometry,
   resizeScreenBounds,
   tileMembers,
   type FracGeom,
-  type PxRect
+  type PxRect,
+  type SizePreset
 } from '~/utils/dashboard/layout'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { registerWorkspacesAdopter } from '~/sync/replicator'
+import { queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 
 export interface Widget {
   id: string
@@ -47,6 +53,10 @@ export interface Widget {
   locked?: boolean
   // Hide the title/drag header to reclaim the space for the widget content.
   headerHidden?: boolean
+  // Hidden widgets stay in the layout (their spot keeps blocking placement so
+  // unhiding never overlaps) but don't render on the canvas. Toggled from the
+  // widget's context menu and the library's On-canvas rows.
+  hidden?: boolean
   // Interior zoom factor for the running widget (1 = 100%). Scales the sandbox
   // content up/down via the context-menu zoom controls; the geometry/box size is
   // unchanged. Stepped + clamped in WidgetBox, applied in WidgetRuntime.
@@ -438,13 +448,20 @@ export function useDashboards() {
   const view = useState<WindowView>(WINDOW_VIEW_KEY, loadWindowView)
   if (import.meta.client && !viewPersistBound) {
     viewPersistBound = true
-    watch(
-      view,
-      (v) => {
-        try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
-      },
-      { deep: true }
-    )
+    // DETACHED effect scope: these once-per-app watchers are registered from
+    // whichever component calls useDashboards() first, and a plain watch()
+    // would die with that component's scope on unmount (navigating to a public
+    // page silently killed persistence, and stale state later clobbered the
+    // live workspace). A detached scope outlives every component.
+    effectScope(true).run(() => {
+      watch(
+        view,
+        (v) => {
+          try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
+        },
+        { deep: true }
+      )
+    })
   }
 
   const workspaces = computed<Workspace[]>({
@@ -524,19 +541,29 @@ export function useDashboards() {
       }
       // Persist CONTENT only — the active workspace/screen pointers are per-window
       // (sessionStorage), so they must not reach localStorage (shared + synced).
-      safeLocalSet(STORAGE_KEY, JSON.stringify(contentBlob(persisted.value)))
+      const blob = contentBlob(persisted.value)
+      safeLocalSet(STORAGE_KEY, JSON.stringify(blob))
+      // Signed-in cloud mode: the DIRECT push to the workspace_layouts row is the
+      // durable write (localStorage above is only the warm-boot cache). No-op when
+      // the sync isn't started (privacy mode / signed out).
+      queueLayoutPush(blob)
       // Other tabs adopt this via the `storage` event below; also nudge the realtime
       // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
       notifyLocalChange()
     }
-    watch(
-      persisted,
-      () => {
-        if (_persistTimer) clearTimeout(_persistTimer)
-        _persistTimer = setTimeout(flushPersist, 200)
-      },
-      { deep: true }
-    )
+    // DETACHED scope — same reason as the view watcher above: this is THE
+    // writer for both localStorage and the cloud push scheduler; it must
+    // survive the unmount of whichever component happened to register it.
+    effectScope(true).run(() => {
+      watch(
+        persisted,
+        () => {
+          if (_persistTimer) clearTimeout(_persistTimer)
+          _persistTimer = setTimeout(flushPersist, 200)
+        },
+        { deep: true }
+      )
+    })
     window.addEventListener('beforeunload', flushPersist)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushPersist()
@@ -601,6 +628,18 @@ export function useDashboards() {
     if (canvasSize.value.w && canvasSize.value.h) return canvasSize.value
     if (import.meta.client) return { w: window.innerWidth, h: window.innerHeight - 40 }
     return { w: 1280, h: 720 }
+  }
+
+  // Appearance → Minimum widget width (drives the small-screen reflow).
+  const appearancePrefs = useAppearancePrefs()
+
+  /** With a minimum widget width configured, the MIN_PX fallback slot (140px
+   *  wide) would itself violate that minimum and flip the canvas straight into
+   *  the flex-wrap reflow, where it renders as a ~100px sliver — the "tiny
+   *  widget at the top" trap on phones. Placement skips that fallback and
+   *  splits the largest widget instead (see nextSlotGeometry's avoidTiny). */
+  function avoidTinySlot(): boolean {
+    return (MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0) > MIN_PX.w
   }
 
   function getDashboard(id?: string) {
@@ -714,7 +753,9 @@ export function useDashboards() {
   }
 
   function renameDashboard(id: string, name: string) {
-    const d = dashboards.value.find((d) => d.id === id)
+    // Search every workspace, not just the active one — the widgets panel's
+    // On-canvas tree renames screens across all of them.
+    const d = workspaces.value.flatMap((ws) => ws.dashboards).find((d) => d.id === id)
     if (!d) return
     const trimmed = name.trim() || d.name
     if (trimmed === d.name) return
@@ -734,15 +775,74 @@ export function useDashboards() {
 
   /**
    * Add a widget. Prefers an empty slot; if the board is full, it makes room by
-   * splitting the largest widget in half — so adding never fails.
+   * splitting the largest widget in half — so adding never fails. An optional
+   * size preset (Copilot) aims for a content-shaped slot instead of the default.
    */
-  function addWidget(dashboardId?: string): boolean {
+  function addWidget(dashboardId?: string, opts?: { size?: SizePreset }): boolean {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return false
     snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
-    d.widgets.push({ id: uid(), title, ...nextSlotGeometry(occupancy(d), bounds()) })
+    const geom = opts?.size
+      ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: avoidTinySlot() })
+      : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
+    d.widgets.push({ id: uid(), title, ...geom })
     return true
+  }
+
+  /**
+   * Apply a declarative layout (fractions of the canvas) to several free widgets
+   * at once — one undo step, no cascade. Group members are skipped (their
+   * fractions are group-relative). Sizes are clamped to the widget minimum and,
+   * unless the matching scroll axis is enabled, positions are clamped to the
+   * viewport. Returns how many widgets were actually moved.
+   */
+  function arrangeWidgets(
+    items: { id: string; fx: number; fy: number; fw: number; fh: number }[],
+    dashboardId?: string
+  ): number {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked || !items.length) return 0
+    const b = bounds()
+    const minW = MIN_PX.w / b.w
+    const minH = MIN_PX.h / b.h
+    const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
+    const targets = items
+      .map((it) => ({ it, w: d.widgets.find((w) => w.id === it.id && !w.groupId) }))
+      .filter((t): t is { it: (typeof items)[number]; w: Widget } => !!t.w)
+    if (!targets.length) return 0
+    snapshot()
+    for (const { it, w } of targets) {
+      const fw = clamp(it.fw, minW, 1)
+      const fh = clamp(it.fh, minH, 1)
+      w.fw = fw
+      w.fh = fh
+      w.fx = d.allowXScroll ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
+      w.fy = d.allowYScroll ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
+    }
+    return targets.length
+  }
+
+  /**
+   * Trade the canvas rects of two top-level boxes (free widget or group) — the
+   * reflow (small-screen) arrange gesture: dropping box A onto box B swaps their
+   * spots in the flow order AND in the free-canvas layout. Swapping whole rects
+   * (position + size) can never create an overlap, so a phone rearrangement
+   * always lands as a valid desktop layout. Individually locked boxes refuse.
+   */
+  function swapBoxes(dashboardId: string, aId: string, bId: string) {
+    if (aId === bId) return
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const find = (id: string): Widget | Group | undefined =>
+      d.widgets.find((w) => w.id === id && !w.groupId) ?? (d.groups ?? []).find((g) => g.id === id)
+    const a = find(aId)
+    const b = find(bId)
+    if (!a || !b || a.locked || b.locked) return
+    snapshot()
+    const tmp = { fx: a.fx, fy: a.fy, fw: a.fw, fh: a.fh }
+    Object.assign(a, { fx: b.fx, fy: b.fy, fw: b.fw, fh: b.fh })
+    Object.assign(b, tmp)
   }
 
   async function addImageWidget(
@@ -762,7 +862,7 @@ export function useDashboards() {
     }
     await createWidgetRecord(widgetId, [version], version.id)
     const b = bounds()
-    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b)
+    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     d.widgets.push({ id: widgetId, title, ...geom })
     return true
   }
@@ -813,7 +913,7 @@ export function useDashboards() {
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
     const b = bounds()
-    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
+    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     d.widgets.push({ id: newId, title, ...geom })
   }
 
@@ -832,6 +932,33 @@ export function useDashboards() {
     at?: { x: number; y: number }
   ) {
     await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at)
+  }
+
+  /**
+   * MOVE a free widget to another screen — possibly in another workspace. The
+   * widget keeps its id, so its record (code/versions/links/state/thumbnail)
+   * travels untouched; only the geometry entry changes owner, re-slotted into
+   * the target's next free spot. Group members don't move (their group owns
+   * their layout), and locked screens refuse on either end.
+   */
+  function moveWidgetToScreen(widgetId: string, targetDashboardId: string) {
+    let source: Dashboard | null = null
+    let target: Dashboard | null = null
+    for (const ws of workspaces.value) {
+      for (const d of ws.dashboards) {
+        if (d.widgets.some((w) => w.id === widgetId)) source = d
+        if (d.id === targetDashboardId) target = d
+      }
+    }
+    if (!source || !target || source.id === target.id) return
+    if (source.locked || target.locked) return
+    const idx = source.widgets.findIndex((w) => w.id === widgetId)
+    const w = source.widgets[idx]
+    if (!w || w.groupId) return
+    snapshot()
+    source.widgets.splice(idx, 1)
+    Object.assign(w, nextSlotGeometry(occupancy(target), bounds(), { avoidTiny: avoidTinySlot() }))
+    target.widgets.push(w)
   }
 
   /** Deploy a copy of an already-open widget (dragged from the panel). */
@@ -905,6 +1032,15 @@ export function useDashboards() {
     if (!w) return
     snapshot()
     w.headerHidden = !w.headerHidden
+  }
+
+  /** Hide/show a widget on the canvas (display-only, allowed on locked
+   *  dashboards — geometry is untouched, so this never reflows anything). */
+  function toggleWidgetHidden(dashboardId: string, widgetId: string) {
+    const w = getDashboard(dashboardId)?.widgets.find((w) => w.id === widgetId)
+    if (!w) return
+    snapshot()
+    w.hidden = !w.hidden
   }
 
   /** Remove every widget (and group) from a dashboard (no-op when locked). */
@@ -1246,7 +1382,7 @@ export function useDashboards() {
     beginGesture()
     snapshot()
     const b = bounds()
-    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b)
+    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     const group: Group = {
       id: uid(),
       ...boxGeom,
@@ -1263,6 +1399,41 @@ export function useDashboards() {
     group.activeWidgetId = group.memberIds[0]
     d.groups = [...(d.groups ?? []), group]
     endGesture()
+  }
+
+  /**
+   * Create a fresh screen pre-populated with code-carrying widgets, tiled into a
+   * proportional grid, and make it active. Each spec's `code` is a render(ctx)
+   * module written straight into a widget record (like addImageWidget) — so this
+   * is the no-AI path for programmatically spinning up a whole dashboard (the Bots
+   * panel's "monitor this bot" action). Returns the new screen id, or null when
+   * there's nothing to place. Records are written BEFORE the boxes are pushed so a
+   * mounting WidgetBox always finds its code.
+   */
+  async function createScreenWithWidgets(
+    name: string,
+    widgets: { title: string; code: string; prompt?: string }[]
+  ): Promise<string | null> {
+    if (!widgets.length) return null
+    snapshot()
+    const d = createDashboard(name)
+    const tiles = tileMembers(widgets.length)
+    for (let i = 0; i < widgets.length; i++) {
+      const spec = widgets[i]!
+      const widgetId = uid()
+      const version: WidgetVersion = {
+        id: uid(),
+        prompt: spec.prompt ?? spec.title,
+        code: spec.code,
+        createdAt: Date.now()
+      }
+      await createWidgetRecord(widgetId, [version], version.id)
+      const t = tiles[i] ?? { fx: 0, fy: 0, fw: 1, fh: 1 }
+      d.widgets.push({ id: widgetId, title: spec.title, fx: t.fx, fy: t.fy, fw: t.fw, fh: t.fh })
+    }
+    dashboards.value.push(d)
+    activeId.value = d.id
+    return d.id
   }
 
   return {
@@ -1291,12 +1462,16 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
+    arrangeWidgets,
+    swapBoxes,
     removeWidget,
     toggleLock,
     toggleAllowXScroll,
     toggleAllowYScroll,
     toggleWidgetLock,
     toggleWidgetHeader,
+    toggleWidgetHidden,
+    moveWidgetToScreen,
     clearWidgets,
     updateWidget,
     startResize,
@@ -1316,6 +1491,7 @@ export function useDashboards() {
     updateGroup,
     removeGroup,
     deployGroup,
+    createScreenWithWidgets,
     deployFromLibrary,
     deployWidgetArtifact,
     deployFromWidget,

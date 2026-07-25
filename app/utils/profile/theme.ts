@@ -8,7 +8,6 @@
 // path here clamps them through sanitizePrefs before they touch CSS.
 
 import {
-  defaultAppearance,
   sanitizePrefs,
   type AppearancePrefs
 } from '~/composables/settings/useAppearance'
@@ -50,7 +49,7 @@ export function hasProfileThemeSnapshot(value: unknown): value is Record<string,
 
 export function resolveProfileThemePrefs(src: ProfileThemeSource | null | undefined): AppearancePrefs {
   if (src && hasProfileThemeSnapshot(src.profile_theme)) return sanitizePrefs(src.profile_theme)
-  return applyPreset(defaultAppearance(), resolveProfileThemePreset(src?.profile_theme_preset))
+  return applyPreset(resolveProfileThemePreset(src?.profile_theme_preset))
 }
 
 /** Fold the theme's Profile domain into the page-level surfaces for rendering the

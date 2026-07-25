@@ -174,7 +174,10 @@ export function validateWidgetChatBody(body: unknown): Violation | null {
   const checks: (Violation | null)[] = [
     capArray('messages', b.messages, FIELD_CAPS.historyItems),
     capArray('docIndex', b.docIndex, FIELD_CAPS.docIndex),
-    capString('label', b.label, FIELD_CAPS.reportTitle)
+    capString('label', b.label, FIELD_CAPS.reportTitle),
+    // Background-build job fields (durable widget builds).
+    capString('widgetId', b.widgetId, 128),
+    capString('userText', b.userText, FIELD_CAPS.prompt)
   ]
   if (Array.isArray(b.messages)) {
     for (const m of b.messages) checks.push(capString('messages.content', asRecord(m).content, FIELD_CAPS.code))

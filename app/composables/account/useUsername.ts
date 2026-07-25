@@ -139,7 +139,7 @@ export type UsernameTone = 'muted' | 'success' | 'error'
  * `account.auth.username.*` (shared by both surfaces).
  */
 export function useUsernameFeedback(status: Ref<UsernameStatus>) {
-  const { t } = useI18n()
+  const { t } = useI18n({ useScope: 'global' })
 
   const message = computed<{ text: string, tone: UsernameTone }>(() => {
     const s = status.value

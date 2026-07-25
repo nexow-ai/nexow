@@ -1,92 +1,158 @@
 <script setup lang="ts">
-// The On canvas tab of the widgets panel: every open widget grouped by title.
-// Reads the shared stores directly; the parent only loads them when the panel opens.
+// The On canvas tab of the widgets panel: every open widget, organised as a
+// collapsible tree — worksheet (workspace) → screen → widgets — so a busy
+// canvas stays readable. Non-active worksheets start collapsed; the worksheet
+// level is skipped entirely when there's only one. Screen/worksheet headers
+// are drop targets (moving a widget between screens/worksheets) and rename
+// inline (hover pencil or double-click). Reads the shared stores directly;
+// the parent only loads them when the panel opens.
 const {
-  activeId,
+  workspaces,
+  activeWorkspaceId,
+  setActiveWorkspace,
+  activeScreenIdFor,
   activeDashboard,
   addWidget,
   updateWidget,
+  renameWorkspace,
+  renameDashboard,
   highlightWidgetId,
   focusWidget,
-  dashboards
+  toggleWidgetHidden,
+  moveWidgetToScreen
 } = useDashboards()
-const { startDrag, endLibraryDrag } = useWidgetDnD()
+const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
 const { thumbnailFor, isFresh } = useWidgetThumbnails()
 
-interface WidgetInstance {
-  dashboardId: string
-  dashboardName: string
+interface WidgetRow {
   widgetId: string
-}
-interface WidgetGroup {
   title: string
-  instances: WidgetInstance[]
+  hidden: boolean
+}
+interface ScreenSection {
+  dashboardId: string
+  name: string
+  widgets: WidgetRow[]
+}
+interface WorkspaceSection {
+  workspaceId: string
+  name: string
+  count: number
+  screens: ScreenSection[]
 }
 
-// Group every on-canvas widget by title so a widget that lives on more than one
-// screen shows as a single row whose subtitle lists all the screens it's on.
-// Grouped widgets are excluded — they show under the Groups tab via their group.
-const openGroups = computed<WidgetGroup[]>(() => {
-  const groups = new Map<string, WidgetGroup>()
-  for (const d of dashboards.value) {
-    for (const w of d.widgets) {
-      if (w.groupId) continue
-      let g = groups.get(w.title)
-      if (!g) {
-        g = { title: w.title, instances: [] }
-        groups.set(w.title, g)
-      }
-      g.instances.push({ dashboardId: d.id, dashboardName: d.name, widgetId: w.id })
+// Grouped widgets are excluded — they show under the Groups tab via their
+// group. Empty screens/worksheets ARE listed (count 0): they're the drop
+// targets for moving a widget to another screen or worksheet.
+const sections = computed<WorkspaceSection[]>(() =>
+  workspaces.value.map((ws) => {
+    const screens = ws.dashboards.map((d) => ({
+      dashboardId: d.id,
+      name: d.name,
+      widgets: d.widgets
+        .filter((w) => !w.groupId)
+        .map((w) => ({ widgetId: w.id, title: w.title, hidden: !!w.hidden }))
+    }))
+    return {
+      workspaceId: ws.id,
+      name: ws.name,
+      count: screens.reduce((n, s) => n + s.widgets.length, 0),
+      screens
     }
-  }
-  return [...groups.values()]
-})
+  })
+)
 
-/** Distinct screen names a widget group spans, for the row subtitle. */
-function groupScreens(g: WidgetGroup): string {
-  return [...new Set(g.instances.map((i) => i.dashboardName))].join(', ')
+const totalWidgets = computed(() => sections.value.reduce((n, ws) => n + ws.count, 0))
+
+const singleWorkspace = computed(() => workspaces.value.length <= 1)
+
+// Collapse state, seeded once: only the active worksheet starts open. Screens
+// start open — the worksheet fold is the main noise cutter.
+const collapsedWorkspaces = ref(new Set(
+  workspaces.value.filter((w) => w.id !== activeWorkspaceId.value).map((w) => w.id)
+))
+const collapsedScreens = ref(new Set<string>())
+
+function toggleWorkspace(id: string) {
+  const next = new Set(collapsedWorkspaces.value)
+  if (!next.delete(id)) next.add(id)
+  collapsedWorkspaces.value = next
 }
 
-/** The rendered preview for a grouped widget: the first instance that has one. */
-function groupThumbnail(g: WidgetGroup): string | undefined {
-  for (const i of g.instances) {
-    const t = thumbnailFor(i.widgetId)
-    if (t) return t
-  }
-  return undefined
+function toggleScreen(id: string) {
+  const next = new Set(collapsedScreens.value)
+  if (!next.delete(id)) next.add(id)
+  collapsedScreens.value = next
 }
 
-/** True while any instance of the group just had its preview (re)captured. */
-function groupFresh(g: WidgetGroup): boolean {
-  return g.instances.some((i) => isFresh(i.widgetId))
-}
-
-/** Cycle the locate target to the next screen the widget is on. */
-function locateGroup(g: WidgetGroup) {
-  const current = g.instances.findIndex((i) => i.dashboardId === activeId.value)
-  const next = g.instances[(current + 1) % g.instances.length]
-  if (next) focusWidget(next.dashboardId, next.widgetId)
-}
-
-/** Renaming a grouped widget renames every copy so they stay grouped. */
-function renameGroup(g: WidgetGroup, title: string) {
-  for (const i of g.instances) updateWidget(i.dashboardId, i.widgetId, { title })
-}
-
-/** Highlight the copy on the active screen if present, else the first one. */
-function highlightGroup(g: WidgetGroup) {
-  const onActive = g.instances.find((i) => i.dashboardId === activeId.value)
-  highlightWidgetId.value = (onActive ?? g.instances[0])?.widgetId ?? null
+/** Jump to a widget, switching worksheet first when it lives on another one
+ *  (focusWidget only knows screens within the active workspace). Locating a
+ *  hidden widget unhides it first — there'd be nothing to highlight otherwise. */
+function locate(workspaceId: string, dashboardId: string, w: WidgetRow) {
+  if (w.hidden) toggleWidgetHidden(dashboardId, w.widgetId)
+  if (workspaceId !== activeWorkspaceId.value) setActiveWorkspace(workspaceId)
+  focusWidget(dashboardId, w.widgetId)
 }
 
 function createWidget() {
   addWidget(activeDashboard.value?.id)
 }
+
+// --- Inline rename of worksheet/screen names --------------------------------
+// One EditableLabel per header, tracked by key so the hover pencil can start
+// editing externally. Clicking a resting label toggles its section; while
+// editing, clicks stay in the input.
+interface EditorHandle { start: () => void; editing: boolean }
+const nameEditors = new Map<string, EditorHandle>()
+
+function setEditor(key: string, el: unknown) {
+  if (el) nameEditors.set(key, el as EditorHandle)
+  else nameEditors.delete(key)
+}
+
+function startRename(key: string) {
+  nameEditors.get(key)?.start()
+}
+
+function onLabelClick(key: string, toggle: () => void) {
+  if (!nameEditors.get(key)?.editing) toggle()
+}
+
+// --- Drop targets: move a dragged row onto a screen or worksheet header. ---
+// A worksheet header routes to that worksheet's active screen. Key format:
+// `ws:<workspaceId>` or the dashboard id.
+const dropTarget = ref<string | null>(null)
+
+function onHeaderDragOver(e: DragEvent, key: string) {
+  if (!e.dataTransfer?.types.includes(mime)) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'move'
+  dropTarget.value = key
+}
+
+function onHeaderDragLeave(key: string) {
+  if (dropTarget.value === key) dropTarget.value = null
+}
+
+function onHeaderDrop(e: DragEvent, dashboardId: string) {
+  dropTarget.value = null
+  // The move unmounts the dragged row, so its @dragend cleanup never fires —
+  // clear the drag state here or the canvas drop preview stays stuck.
+  endLibraryDrag()
+  const payload = readDrop(e)
+  if (payload?.kind !== 'open') return
+  e.preventDefault()
+  moveWidgetToScreen(payload.id, dashboardId)
+}
+
+function headerDropClass(key: string): string {
+  return dropTarget.value === key ? 'bg-primary/10 ring-1 ring-inset ring-primary/50' : ''
+}
 </script>
 
 <template>
   <LibraryWelcomePanel
-    v-if="!openGroups.length"
+    v-if="!totalWidgets"
     icon="i-lucide-crosshair"
     title-key="library.welcome.onCanvas.title"
     body-key="library.welcome.onCanvas.body"
@@ -94,33 +160,146 @@ function createWidget() {
     hint-key="library.welcome.onCanvas.hint"
     @action="createWidget"
   />
-  <div v-else class="flex flex-col gap-1 pt-1">
-    <LibraryRow
-      v-for="g in openGroups"
-      :key="g.title"
-      :title="g.title"
-      :subtitle="groupScreens(g)"
-      preview
-      :thumbnail="groupThumbnail(g)"
-      :fresh="groupFresh(g)"
-      @rename="renameGroup(g, $event)"
-      @dragstart="startDrag($event, 'open', g.instances[0]!.widgetId, g.title)"
-      @dragend="endLibraryDrag"
-      @mouseenter="highlightGroup(g)"
-      @mouseleave="highlightWidgetId = null"
-    >
-      <template #actions>
+  <div v-else class="flex flex-col pt-1">
+    <section v-for="ws in sections" :key="ws.workspaceId">
+      <div
+        v-if="!singleWorkspace"
+        class="group/wshead flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors hover:bg-elevated/60"
+        :class="headerDropClass(`ws:${ws.workspaceId}`)"
+        @dragover="onHeaderDragOver($event, `ws:${ws.workspaceId}`)"
+        @dragleave="onHeaderDragLeave(`ws:${ws.workspaceId}`)"
+        @drop="onHeaderDrop($event, activeScreenIdFor(ws.workspaceId))"
+      >
+        <button
+          type="button"
+          class="flex shrink-0 items-center gap-1.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :aria-expanded="!collapsedWorkspaces.has(ws.workspaceId)"
+          :aria-label="ws.name"
+          @click="toggleWorkspace(ws.workspaceId)"
+        >
+          <UIcon
+            :name="collapsedWorkspaces.has(ws.workspaceId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+            class="size-3.5 shrink-0 text-dimmed"
+          />
+          <UIcon name="i-lucide-layers" class="size-3.5 shrink-0 text-muted" />
+        </button>
+        <span
+          class="min-w-0 flex-1 cursor-pointer"
+          @click="onLabelClick(`ws:${ws.workspaceId}`, () => toggleWorkspace(ws.workspaceId))"
+        >
+          <UiEditableLabel
+            :ref="(el) => setEditor(`ws:${ws.workspaceId}`, el)"
+            :model-value="ws.name"
+            label-class="block truncate text-xs font-semibold text-highlighted"
+            input-class="w-full bg-transparent text-xs font-semibold text-highlighted outline-none"
+            @update:model-value="renameWorkspace(ws.workspaceId, $event)"
+          />
+        </span>
         <UButton
-          :icon="g.instances.length > 1 ? 'i-lucide-locate-fixed' : 'i-lucide-crosshair'"
+          icon="i-lucide-pencil"
           color="neutral"
           variant="ghost"
-          size="xs"
+          size="3xs"
           square
-          class="opacity-0 transition-opacity group-hover:opacity-100"
-          :aria-label="g.instances.length > 1 ? $t('library.cycleScreens') : $t('library.locateWidget')"
-          @click="locateGroup(g)"
+          class="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/wshead:opacity-100"
+          :aria-label="$t('library.renameWorksheet')"
+          @click.stop="startRename(`ws:${ws.workspaceId}`)"
         />
-      </template>
-    </LibraryRow>
+        <span
+          v-if="ws.workspaceId === activeWorkspaceId"
+          class="size-1.5 shrink-0 rounded-full bg-primary"
+          :title="$t('library.activeWorksheet')"
+        />
+        <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ ws.count }}</span>
+      </div>
+
+      <div v-if="singleWorkspace || !collapsedWorkspaces.has(ws.workspaceId)" :class="singleWorkspace ? '' : 'pl-2'">
+        <div v-for="screen in ws.screens" :key="screen.dashboardId">
+          <div
+            class="group/schead flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors hover:bg-elevated/60"
+            :class="headerDropClass(screen.dashboardId)"
+            @dragover="onHeaderDragOver($event, screen.dashboardId)"
+            @dragleave="onHeaderDragLeave(screen.dashboardId)"
+            @drop="onHeaderDrop($event, screen.dashboardId)"
+          >
+            <button
+              type="button"
+              class="flex shrink-0 items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              :aria-expanded="!collapsedScreens.has(screen.dashboardId)"
+              :aria-label="screen.name"
+              @click="toggleScreen(screen.dashboardId)"
+            >
+              <UIcon
+                :name="collapsedScreens.has(screen.dashboardId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+                class="size-3 shrink-0 text-dimmed"
+              />
+            </button>
+            <span
+              class="min-w-0 flex-1 cursor-pointer"
+              @click="onLabelClick(screen.dashboardId, () => toggleScreen(screen.dashboardId))"
+            >
+              <UiEditableLabel
+                :ref="(el) => setEditor(screen.dashboardId, el)"
+                :model-value="screen.name"
+                label-class="block truncate text-[11px] font-medium uppercase tracking-wide text-muted"
+                input-class="w-full bg-transparent text-[11px] font-medium uppercase tracking-wide text-muted outline-none"
+                @update:model-value="renameDashboard(screen.dashboardId, $event)"
+              />
+            </span>
+            <UButton
+              icon="i-lucide-pencil"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              class="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/schead:opacity-100"
+              :aria-label="$t('library.renameScreen')"
+              @click.stop="startRename(screen.dashboardId)"
+            />
+            <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ screen.widgets.length }}</span>
+          </div>
+
+          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="flex flex-col gap-1 pb-1 pl-2">
+            <LibraryRow
+              v-for="w in screen.widgets"
+              :key="w.widgetId"
+              :title="w.title"
+              preview
+              :thumbnail="thumbnailFor(w.widgetId)"
+              :fresh="isFresh(w.widgetId)"
+              :class="w.hidden ? 'opacity-50' : ''"
+              @rename="updateWidget(screen.dashboardId, w.widgetId, { title: $event })"
+              @dragstart="startDrag($event, 'open', w.widgetId, w.title)"
+              @dragend="endLibraryDrag"
+              @mouseenter="highlightWidgetId = w.widgetId"
+              @mouseleave="highlightWidgetId = null"
+            >
+              <template #actions>
+                <UButton
+                  icon="i-lucide-crosshair"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  class="opacity-0 transition-opacity group-hover:opacity-100"
+                  :aria-label="$t('library.locateWidget')"
+                  @click="locate(ws.workspaceId, screen.dashboardId, w)"
+                />
+                <UButton
+                  :icon="w.hidden ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :class="w.hidden ? '' : 'opacity-0 transition-opacity group-hover:opacity-100'"
+                  :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
+                  @click="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
+                />
+              </template>
+            </LibraryRow>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 </template>

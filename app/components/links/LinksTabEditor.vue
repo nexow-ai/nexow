@@ -17,7 +17,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ back: [], generated: [] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const links = useLinks()
 const { generating, streamedCode, error } = links
 const linkLogs = useLinkLogs()

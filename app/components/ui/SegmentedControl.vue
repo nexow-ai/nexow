@@ -308,6 +308,7 @@ onBeforeUnmount(() => {
           class="h-full w-full justify-center overflow-hidden"
           :class="[fill ? 'min-w-0' : '', selectedClass(item)]"
           :ui="fill ? { label: 'truncate' } : undefined"
+          :aria-label="item.label"
           @click="emit('update:modelValue', item.value)"
         />
       </UiTabSubShell>
@@ -320,6 +321,7 @@ onBeforeUnmount(() => {
         :label="item.label"
         :class="[fill ? 'min-w-0 flex-1 basis-0 justify-center overflow-hidden' : '', selectedClass(item)]"
         :ui="fill ? { label: 'truncate' } : undefined"
+        :aria-label="item.label"
         @click="emit('update:modelValue', item.value)"
       />
     </template>

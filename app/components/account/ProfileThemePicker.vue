@@ -5,7 +5,7 @@
 // save time (later edits to the source theme don't retro-change the profile).
 import ThemeSwatch from '~/components/themes/ThemeSwatch.vue'
 import {
-  useAppearance, defaultAppearance, canonicalLook, sanitizePrefs, sameLook,
+  useAppearance, canonicalLook, sanitizePrefs, sameLook,
   type UserTheme
 } from '~/composables/settings/useAppearance'
 import { applyPreset, PRESETS } from '~/utils/appearance/appearancePresets'
@@ -32,11 +32,11 @@ const selectedUserThemeId = computed(() => {
 })
 
 function presetPrefs(id: string) {
-  return applyPreset(defaultAppearance(), id)
+  return applyPreset(id)
 }
 
 function pickPreset(id: string) {
-  model.value = { preset: id, snapshot: canonicalLook(applyPreset(defaultAppearance(), id)) }
+  model.value = { preset: id, snapshot: canonicalLook(applyPreset(id)) }
 }
 
 function pickUserTheme(theme: UserTheme) {

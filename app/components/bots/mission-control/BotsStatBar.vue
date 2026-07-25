@@ -6,7 +6,7 @@
 import type { FleetStats } from '~/bots/fleetStats'
 
 const props = defineProps<{ stats: FleetStats }>()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 /** Human countdown to the next heartbeat: '—' when nothing is scheduled, 'due'
  *  once overdue, else a coarse h/m/s. */

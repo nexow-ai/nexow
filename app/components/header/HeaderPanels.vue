@@ -30,6 +30,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { isVisible, toggle, visiblePanels } = usePanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
+const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
 
 interface PanelDesc {
   id: string
@@ -177,6 +178,15 @@ const {
 } = useScopedOverlayContextMenu('header-panels')
 
 const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
+  [
+    {
+      label: t('header.panelButtons.showLabels'),
+      icon: 'i-lucide-text',
+      type: 'checkbox' as const,
+      checked: showPanelLabels.value,
+      onSelect: () => { showPanelLabels.value = !showPanelLabels.value }
+    }
+  ],
   PANEL_ACTIONS.map(a => ({
     label: t(`header.${a.labelKey}`),
     icon: a.icon,
@@ -291,20 +301,44 @@ onBeforeUnmount(() => {
             :close-delay="200"
             :content="{ side: 'bottom', align: 'end' }"
           >
-            <div class="chrome-tab-panel" :class="item.panel.isOpen() ? 'chrome-tab-panel--active' : ''">
-              <UButton
-                :icon="item.panel.icon"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
+            <div
+              class="chrome-tab-panel"
+              :class="[
+                item.panel.isOpen() ? 'chrome-tab-panel--active' : '',
+                showPanelLabels ? 'chrome-tab-panel--labeled' : ''
+              ]"
+            >
+              <button
+                v-if="showPanelLabels"
+                type="button"
+                class="panel-labeled-button"
                 :aria-label="item.panel.label"
                 :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
                 @click="item.panel.toggle()"
-              />
-              <span
-                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
-              />
+              >
+                <!-- Labeled mode: the auth dot anchors to the icon, not the
+                     container corner (which sits far from the icon here). -->
+                <span class="relative shrink-0">
+                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
+                  <span class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success" />
+                </span>
+                <span class="panel-button-label">{{ item.panel.label }}</span>
+              </button>
+              <template v-else>
+                <UButton
+                  :icon="item.panel.icon"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :aria-label="item.panel.label"
+                  :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
+                  @click="item.panel.toggle()"
+                />
+                <span
+                  class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
+                />
+              </template>
             </div>
             <template #content>
               <div class="w-56 p-2">
@@ -319,10 +353,12 @@ onBeforeUnmount(() => {
               :data-panel-toggle="item.panel.id"
               :class="[
                 item.panel.isOpen() ? 'chrome-tab-panel--active' : '',
-                item.panel.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : ''
+                item.panel.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : '',
+                showPanelLabels ? 'chrome-tab-panel--labeled' : ''
               ]"
             >
               <UButton
+                v-if="!showPanelLabels"
                 :icon="item.panel.icon"
                 color="neutral"
                 variant="ghost"
@@ -331,8 +367,26 @@ onBeforeUnmount(() => {
                 :aria-label="item.panel.label"
                 @click="item.panel.toggle()"
               />
+              <button
+                v-else
+                type="button"
+                class="panel-labeled-button"
+                :aria-label="item.panel.label"
+                @click="item.panel.toggle()"
+              >
+                <!-- Labeled mode: auth dot anchored to the icon (see above). -->
+                <span class="relative shrink-0">
+                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
+                  <span
+                    v-if="item.panel.id === 'account'"
+                    class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
+                    :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
+                  />
+                </span>
+                <span class="panel-button-label">{{ item.panel.label }}</span>
+              </button>
               <span
-                v-if="item.panel.id === 'account'"
+                v-if="item.panel.id === 'account' && !showPanelLabels"
                 class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
                 :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
               />
@@ -402,6 +456,49 @@ onBeforeUnmount(() => {
    The radius comes from the tab it pulses on, so the halo follows its shape. */
 .panel-toggle-pulse {
   animation: panel-toggle-pulse 1.3s ease-out 2;
+}
+
+.chrome-tab-panel--active :deep(button) {
+  color: var(--ui-primary);
+}
+
+.chrome-tab-panel--labeled {
+  align-self: stretch;
+  align-items: stretch;
+  padding-inline: 1px;
+}
+
+.panel-labeled-button {
+  display: flex;
+  min-width: 2.65rem;
+  max-width: 3.75rem;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
+  padding: 2px 4px 1px;
+  color: var(--ui-text-muted);
+  line-height: 1;
+  outline: none;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.panel-labeled-button:hover,
+.panel-labeled-button:focus-visible {
+  color: var(--ui-text-highlighted);
+}
+
+.panel-button-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @keyframes panel-toggle-pulse {

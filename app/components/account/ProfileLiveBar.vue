@@ -13,7 +13,7 @@ const emit = defineEmits<{
 
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 function onReaction(emoji: string) {
   if (!auth.userId.value) return openAuth('email')

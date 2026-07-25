@@ -1,18 +1,32 @@
 <script setup lang="ts">
 // Inline threaded comment worktree under a post. Reading is public; adding is
-// auth-gated (a signed-out send opens the auth modal). Owners can delete their own comments.
+// auth-gated (a signed-out send opens the auth modal). Owners can edit their
+// own comments for one hour, and delete them anytime.
 import { notify } from '~/utils/notify'
 import type { CommunityComment } from '~/types/profileFeed'
 
 const props = defineProps<{ postId: string }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const { comments, loading, posting, load, add, remove, startRealtime } = useCommunityComments(props.postId)
+const {
+  comments,
+  loading,
+  loadingEarlier,
+  hasEarlier,
+  posting,
+  load,
+  loadEarlier,
+  add,
+  edit,
+  remove,
+  startRealtime
+} = useCommunityComments(props.postId)
 
 const draft = ref('')
 const replyingTo = ref<CommunityComment | null>(null)
+const mentions = useMentionSuggestions(draft)
 
 interface CommentBranch extends CommunityComment {
   children: CommentBranch[]
@@ -58,6 +72,13 @@ function cancelReply() {
   draft.value = ''
 }
 
+// The suggestion list gets first claim on keys (Enter picks the highlighted
+// mention); only an unconsumed Enter submits the comment.
+function onDraftKeydown(e: KeyboardEvent) {
+  if (mentions.handleKeydown(e)) return
+  if (e.key === 'Enter') void send()
+}
+
 async function send() {
   if (!auth.userId.value) return openAuth('email')
   const { error } = await add(draft.value, replyingTo.value?.id ?? null)
@@ -73,6 +94,13 @@ async function onDelete(comment: CommunityComment) {
   const { error } = await remove(comment)
   if (error) notify({ level: 'error', title: t('community.comments.errors.failed') })
 }
+
+async function onEdit(comment: CommunityComment, body: string) {
+  const { error } = await edit(comment, body)
+  if (error && error !== 'empty') {
+    notify({ level: 'error', title: t(`community.comments.errors.${error}`) })
+  }
+}
 </script>
 
 <template>
@@ -81,16 +109,30 @@ async function onDelete(comment: CommunityComment) {
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
     </div>
 
-    <TransitionGroup v-else-if="commentBranches.length" tag="ul" name="comment-branch" class="flex flex-col gap-3">
-      <CommunityCommentNode
-        v-for="comment in commentBranches"
-        :key="comment.id"
-        :comment="comment"
-        :viewer-id="auth.userId.value"
-        @reply="startReply"
-        @delete="onDelete"
-      />
-    </TransitionGroup>
+    <template v-else-if="commentBranches.length">
+      <div v-if="hasEarlier" class="mb-2 flex justify-center">
+        <UButton
+          :label="t('community.comments.showEarlier')"
+          icon="i-lucide-history"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          :loading="loadingEarlier"
+          @click="loadEarlier"
+        />
+      </div>
+      <TransitionGroup tag="ul" name="comment-branch" class="flex flex-col gap-3">
+        <CommunityCommentNode
+          v-for="comment in commentBranches"
+          :key="comment.id"
+          :comment="comment"
+          :viewer-id="auth.userId.value"
+          @reply="startReply"
+          @delete="onDelete"
+          @edit="onEdit"
+        />
+      </TransitionGroup>
+    </template>
 
     <p v-else class="py-1 text-center text-[11px] text-dimmed">{{ t('community.comments.empty') }}</p>
 
@@ -108,6 +150,13 @@ async function onDelete(comment: CommunityComment) {
       />
     </div>
 
+    <CommunityMentionSuggestions
+      v-if="mentions.open.value"
+      class="mt-2"
+      :suggestions="mentions.suggestions.value"
+      :highlighted="mentions.highlighted.value"
+      @pick="mentions.apply"
+    />
     <div class="mt-2 flex items-center gap-1.5">
       <UInput
         v-model="draft"
@@ -115,7 +164,7 @@ async function onDelete(comment: CommunityComment) {
         class="flex-1"
         :placeholder="replyingTo ? t('community.comments.replyPlaceholder') : t('community.comments.placeholder')"
         :disabled="posting"
-        @keydown.enter="send"
+        @keydown="onDraftKeydown"
       />
       <UButton
         icon="i-lucide-send"
@@ -128,6 +177,10 @@ async function onDelete(comment: CommunityComment) {
         @click="send"
       />
     </div>
+    <CommunityMentionChips
+      v-if="mentions.mentionedProfiles.value.length"
+      :profiles="mentions.mentionedProfiles.value"
+    />
     <p class="mt-1.5 text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
   </div>
 </template>

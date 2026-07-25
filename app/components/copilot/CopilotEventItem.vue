@@ -11,7 +11,7 @@ const props = defineProps<{
   active?: boolean
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { regenerate, isStreaming } = useCopilot()
 
 const nodeIcon = computed(() => {
@@ -23,6 +23,7 @@ const nodeIcon = computed(() => {
     case 'refusal': return 'i-lucide-shield-alert'
     case 'auth_gate': return 'i-lucide-key-round'
     case 'error': return 'i-lucide-triangle-alert'
+    case 'interrupted': return 'i-lucide-unplug'
     default: return 'i-lucide-dot'
   }
 })
@@ -30,6 +31,7 @@ const nodeIcon = computed(() => {
 const nodeColor = computed(() => {
   if (props.event.type === 'auth_gate') return 'text-muted'
   if (props.event.type === 'error') return 'text-error'
+  if (props.event.type === 'interrupted') return 'text-muted'
   if (props.event.type === 'refusal') return 'text-warning'
   if (props.event.type === 'thinking') return 'text-muted'
   if (props.event.type === 'text' || props.event.type === 'search') return 'text-muted'
@@ -120,6 +122,26 @@ const reasoningOpen = ref(true)
 
       <!-- Sign in / add API key -->
       <WidgetsAiGateBanner v-else-if="event.type === 'auth_gate'" class="w-full" />
+
+      <!-- Interrupted (page reloaded mid-run): widgets finish in the background -->
+      <div v-else-if="event.type === 'interrupted'" class="rounded-md border border-default bg-elevated/40 px-2 py-1.5 text-xs text-muted">
+        <p class="flex items-start gap-1.5">
+          <UIcon name="i-lucide-unplug" class="mt-0.5 size-3.5 shrink-0" />
+          <span>{{ t('copilot.interrupted') }}</span>
+        </p>
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="soft"
+          class="mt-1.5"
+          icon="i-lucide-rotate-cw"
+          :disabled="isStreaming"
+          :ui="{ base: 'py-0 px-1 min-h-0 text-[10px] gap-0.5', leadingIcon: 'size-3' }"
+          @click="regenerate()"
+        >
+          {{ t('copilot.retry') }}
+        </UButton>
+      </div>
 
       <!-- Error -->
       <div v-else-if="event.type === 'error'" class="rounded-md border border-error/40 bg-error/5 px-2 py-1.5 text-xs text-error">

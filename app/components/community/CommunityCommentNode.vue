@@ -5,12 +5,6 @@ export interface CommunityCommentBranch extends CommunityComment {
   children: CommunityCommentBranch[]
 }
 
-interface CommentToken {
-  key: string
-  text: string
-  type: 'text' | 'mention' | 'hashtag'
-}
-
 const props = defineProps<{
   comment: CommunityCommentBranch
   viewerId: string | null
@@ -20,9 +14,36 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'reply', comment: CommunityComment): void
   (e: 'delete', comment: CommunityComment): void
+  (e: 'edit', comment: CommunityComment, body: string): void
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
+
+// Inline edit of an owned comment — the edit button (PostEditButton) only
+// renders inside the 1-hour window; the parent thread performs the write.
+const editing = ref(false)
+const draft = ref('')
+
+function startEdit() {
+  editing.value = true
+  draft.value = props.comment.body
+}
+
+function cancelEdit() {
+  editing.value = false
+  draft.value = ''
+}
+
+function saveEdit() {
+  const body = draft.value.trim()
+  editing.value = false
+  if (!body || body === props.comment.body) return
+  emit('edit', props.comment, body)
+}
+
+const edited = computed(() =>
+  !!props.comment.updated_at && props.comment.updated_at !== props.comment.created_at
+)
 
 function authorName(comment: CommunityComment): string {
   return comment.author?.display_name || comment.author?.username || t('community.post.unnamed')
@@ -44,70 +65,74 @@ function profilePath(comment: CommunityComment): string {
   return comment.author?.username ? `/${comment.author.username}` : ''
 }
 
-function mentionPath(token: CommentToken): string {
-  return `/${token.text.slice(1)}`
-}
-
-function bodyTokens(body: string): CommentToken[] {
-  const parts: CommentToken[] = []
-  const pattern = /([@#][\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu
-  let lastIndex = 0
-  let index = 0
-
-  for (const match of body.matchAll(pattern)) {
-    const start = match.index ?? 0
-    const text = match[0]
-    if (start > lastIndex) {
-      parts.push({ key: `text-${index++}`, text: body.slice(lastIndex, start), type: 'text' })
-    }
-    parts.push({ key: `${text}-${index++}`, text, type: text.startsWith('@') ? 'mention' : 'hashtag' })
-    lastIndex = start + text.length
-  }
-
-  if (lastIndex < body.length) {
-    parts.push({ key: `text-${index++}`, text: body.slice(lastIndex), type: 'text' })
-  }
-
-  return parts.length ? parts : [{ key: 'text-0', text: body, type: 'text' }]
+// Plain <a> + guard (not NuxtLink): plain clicks route through
+// openCommunityProfile (in-panel peek on the dashboard, page elsewhere);
+// modified clicks keep native link behavior (new tab, etc.).
+const { openCommunityProfile } = useCommunity()
+function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  openCommunityProfile(comment.author?.username)
 }
 </script>
 
 <template>
   <li class="comment-node">
-    <div class="comment-card flex items-start gap-2 rounded-xl border border-default p-2.5" :class="depth ? 'bg-default/70' : 'bg-elevated/35'">
-      <component :is="profilePath(comment) ? 'NuxtLink' : 'span'" :to="profilePath(comment) || undefined" class="shrink-0">
-        <UAvatar
-          :src="comment.author?.avatar_url ?? undefined"
-          :alt="authorName(comment)"
-          size="2xs"
-          class="mt-0.5"
-        />
-      </component>
-      <div class="min-w-0 flex-1">
-        <p class="flex items-baseline gap-1.5">
-          <component
-            :is="profilePath(comment) ? 'NuxtLink' : 'span'"
-            :to="profilePath(comment) || undefined"
-            class="truncate text-xs font-semibold text-highlighted hover:underline"
-          >
+    <div
+      class="comment-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-default p-2.5"
+      :class="depth ? 'bg-default/70' : 'bg-elevated/35'"
+    >
+      <a
+        v-if="profilePath(comment)"
+        :href="profilePath(comment)"
+        class="group/profile contents"
+        @click="onAuthorClick($event, comment)"
+      >
+        <span class="shrink-0">
+          <UAvatar
+            :src="comment.author?.avatar_url ?? undefined"
+            :alt="authorName(comment)"
+            size="2xs"
+            class="mt-0.5"
+          />
+        </span>
+        <p class="flex min-w-0 items-baseline gap-1.5">
+          <span class="truncate text-xs font-semibold text-highlighted group-hover/profile:underline">
             {{ authorName(comment) }}
-          </component>
+          </span>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
+          <span v-if="edited" class="shrink-0 text-[10px] italic text-dimmed">· {{ t('community.comments.edited') }}</span>
         </p>
-        <p class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
-          <template v-for="token in bodyTokens(comment.body)" :key="token.key">
-            <NuxtLink
-              v-if="token.type === 'mention'"
-              :to="mentionPath(token)"
-              class="font-medium text-primary hover:underline"
-            >
-              {{ token.text }}
-            </NuxtLink>
-            <span v-else-if="token.type === 'hashtag'" class="font-medium text-primary">{{ token.text }}</span>
-            <span v-else>{{ token.text }}</span>
-          </template>
+      </a>
+      <template v-else>
+        <span class="shrink-0">
+          <UAvatar
+            :src="comment.author?.avatar_url ?? undefined"
+            :alt="authorName(comment)"
+            size="2xs"
+            class="mt-0.5"
+          />
+        </span>
+        <p class="flex min-w-0 items-baseline gap-1.5">
+          <span class="truncate text-xs font-semibold text-highlighted">
+            {{ authorName(comment) }}
+          </span>
+          <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
+          <span v-if="edited" class="shrink-0 text-[10px] italic text-dimmed">· {{ t('community.comments.edited') }}</span>
         </p>
-        <div class="mt-1 flex items-center gap-1">
+      </template>
+      <div class="col-start-2 min-w-0">
+        <CommunityPostEditForm
+          v-if="editing"
+          v-model="draft"
+          class="mt-1"
+          @save="saveEdit"
+          @cancel="cancelEdit"
+        />
+        <p v-else class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
+          <CommunityRichText :body="comment.body" />
+        </p>
+        <div v-if="!editing" class="mt-1 flex items-center gap-1">
           <UButton
             :label="t('community.comments.reply')"
             icon="i-lucide-git-branch-plus"
@@ -115,6 +140,12 @@ function bodyTokens(body: string): CommentToken[] {
             variant="ghost"
             size="3xs"
             @click="emit('reply', comment)"
+          />
+          <CommunityPostEditButton
+            v-if="viewerId === comment.profile_id"
+            :created-at="comment.created_at"
+            :aria-label="t('community.comments.edit')"
+            @click="startEdit"
           />
           <UButton
             v-if="viewerId === comment.profile_id"
@@ -139,6 +170,7 @@ function bodyTokens(body: string): CommentToken[] {
         :depth="(depth ?? 0) + 1"
         @reply="emit('reply', $event)"
         @delete="emit('delete', $event)"
+        @edit="(target, body) => emit('edit', target, body)"
       />
     </TransitionGroup>
   </li>

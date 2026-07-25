@@ -23,6 +23,10 @@ import { rampFromHex, rampFromGradient, neutralRampFromHex, isHex, SHADES } from
 import { profilePageThemeOverride, resolveProfileThemePrefs, profileSurfacePrefs } from '~/utils/profile/theme'
 import { MAX_THEMES, type UserTheme } from '~/themes/contract'
 import {
+  THEME_COLOR_DOMAINS, COLOR_DOMAIN_KEYS, domainFieldKeys, emptyDomain,
+  type ColorDomainKey, type ThemeDomainField
+} from '~/themes/domains'
+import {
   listStoredThemes, putStoredTheme, removeStoredTheme,
   migrateLegacyArray, migrateFromIndexedDb
 } from '~/themes/themeStore'
@@ -43,8 +47,10 @@ export function defaultAccentPalette(mode: 'light' | 'dark'): Palette {
   return mode === 'light' ? DEFAULT_LIGHT_ACCENT : DEFAULT_DARK_ACCENT
 }
 
+// Base for Nuxt UI's radius scale (--radius-xl = ×3, --radius-2xl = ×4). Keep
+// lg/xl modest so chat bubbles and composer shells don't go pill-shaped.
 export const RADII = {
-  none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.6rem', xl: '1rem'
+  none: '0rem', sm: '0.2rem', md: '0.4rem', lg: '0.5rem', xl: '0.625rem'
 } as const
 export type RadiusKey = keyof typeof RADII
 
@@ -307,19 +313,14 @@ export interface AppearancePrefs {
 export type { UserTheme } from '~/themes/contract'
 
 function defaultTheme(mode: 'light' | 'dark'): ThemeDef {
-  return {
+  // Color domains default to all-null ("Auto") straight from the registry.
+  const t = {
     accent: { type: 'palette', name: defaultAccentPalette(mode) },
     neutral: DEFAULT_NEUTRAL,
-    neutralCustom: null,
-    surfaces: { bg: null, elevated: null, border: null },
-    text: { heading: null, body: null, muted: null },
-    widgets: { up: null, down: null, grid: null, accent: null },
-    canvas: { bg: null, grid: null },
-    panels: { bg: null, border: null, header: null },
-    modal: { bg: null, border: null, overlay: null },
-    toast: { bg: null, border: null, text: null },
-    profile: { bg: null, cardBg: null, cardBorder: null, accent: null }
-  }
+    neutralCustom: null
+  } as ThemeDef
+  for (const d of COLOR_DOMAIN_KEYS) (t as Record<ColorDomainKey, ThemeDef[ColorDomainKey]>)[d] = emptyDomain(d)
+  return t
 }
 
 export function defaultAppearance(): AppearancePrefs {
@@ -339,11 +340,12 @@ export function defaultAppearance(): AppearancePrefs {
   }
 }
 
-/** These sections drive the per-section reset controls in the UI. */
+/** These sections drive the per-section reset controls in the UI: every color
+ *  domain from the registry, plus the structural / tagged-value sections. */
 export type ResettableSection =
-  | 'accent' | 'neutral' | 'surfaces' | 'text' | 'radius' | 'minWidgetWidth'
-  | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'widgets'
-  | 'canvas' | 'panels' | 'modal' | 'toast' | 'profile'
+  | ColorDomainKey
+  | 'accent' | 'neutral' | 'radius' | 'minWidgetWidth'
+  | 'density' | 'logo' | 'splashLoader' | 'fonts'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -404,23 +406,18 @@ function sanitizeColors<K extends string>(src: unknown, keys: readonly K[]): Rec
 }
 function sanitizeTheme(t: unknown, mode: 'light' | 'dark'): ThemeDef {
   const o = isObj(t) ? t : {}
-  const text = sanitizeColors(o.text, ['heading', 'body', 'muted'] as const) as TextColors
-  // Migrate a legacy single `surfaces.text` (old schema) into the body rung.
-  const legacy = isObj(o.surfaces) && typeof o.surfaces.text === 'string' && o.surfaces.text.trim() ? o.surfaces.text : null
-  if (!text.body && legacy) text.body = legacy
-  return {
+  const out = {
     accent: sanitizeAccent(o.accent, mode),
     neutral: inEnum<Neutral>(o.neutral, NEUTRAL_HEX, DEFAULT_NEUTRAL),
-    neutralCustom: isHex(o.neutralCustom) ? (o.neutralCustom as string).trim() : null,
-    surfaces: sanitizeColors(o.surfaces, ['bg', 'elevated', 'border'] as const) as Surfaces,
-    text,
-    widgets: sanitizeColors(o.widgets, ['up', 'down', 'grid', 'accent'] as const) as WidgetColors,
-    canvas: sanitizeColors(o.canvas, ['bg', 'grid'] as const) as CanvasColors,
-    panels: sanitizeColors(o.panels, ['bg', 'border', 'header'] as const) as PanelColors,
-    modal: sanitizeColors(o.modal, ['bg', 'border', 'overlay'] as const) as ModalColors,
-    toast: sanitizeColors(o.toast, ['bg', 'border', 'text'] as const) as ToastColors,
-    profile: sanitizeColors(o.profile, ['bg', 'cardBg', 'cardBorder', 'accent'] as const) as ProfileColors
+    neutralCustom: isHex(o.neutralCustom) ? (o.neutralCustom as string).trim() : null
+  } as ThemeDef
+  for (const d of COLOR_DOMAIN_KEYS) {
+    (out as Record<ColorDomainKey, ThemeDef[ColorDomainKey]>)[d] = sanitizeColors(o[d], domainFieldKeys(d)) as ThemeDef[ColorDomainKey]
   }
+  // Migrate a legacy single `surfaces.text` (old schema) into the body rung.
+  const legacy = isObj(o.surfaces) && typeof o.surfaces.text === 'string' && o.surfaces.text.trim() ? o.surfaces.text : null
+  if (!out.text.body && legacy) out.text.body = legacy
+  return out
 }
 function sanitizeSplashLoaderColors(input: unknown): { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors } {
   const pick = (src: unknown, key: 'fill' | 'bg'): string | null => {
@@ -571,16 +568,15 @@ function emitThemed(t: ThemeDef): string[] {
   if (tx.body) out.push(`--ui-text:${tx.body};--ui-text-toned:${tx.body};`)
   if (tx.muted) out.push(`--ui-text-muted:${tx.muted};--ui-text-dimmed:${tx.muted};`)
   // Domain tokens with a single canonical consumer (main.css routes these through
-  // var(--nexow-*, <default>) fallbacks, so emitting only-when-set is enough).
-  const cv = t.canvas
-  if (cv.bg) out.push(`--nexow-canvas-bg:${cv.bg};`)
-  if (cv.grid) out.push(`--nexow-canvas-grid:${cv.grid};`)
-  const md = t.modal
-  if (md.bg) out.push(`--nexow-modal-bg:${md.bg};`)
-  if (md.border) out.push(`--nexow-modal-border:${md.border};`)
-  const to = t.toast
-  if (to.bg) out.push(`--nexow-toast-bg:${to.bg};`)
-  if (to.border) out.push(`--nexow-toast-border:${to.border};`)
+  // var(--nexow-*, <default>) fallbacks, so emitting only-when-set is enough):
+  // every registry field that declares a cssVar.
+  for (const [d, fields] of Object.entries(THEME_COLOR_DOMAINS) as [ColorDomainKey, Record<string, ThemeDomainField>][]) {
+    // The groups are interfaces (no index signature), hence the unknown hop.
+    const group = t[d] as unknown as Record<string, string | null>
+    for (const [k, f] of Object.entries(fields)) {
+      if (f.cssVar && group[k]) out.push(`${f.cssVar}:${group[k]};`)
+    }
+  }
   return out
 }
 
@@ -683,8 +679,16 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
 
 // ---- composable ------------------------------------------------------------
 
+/** The shared appearance prefs state ALONE — no color-mode / appConfig / apply
+ *  machinery. For consumers outside the appearance system that only read a
+ *  pref (e.g. useDashboards reads minWidgetWidth for reflow-aware placement);
+ *  the full useAppearance() (called by the app chrome) owns hydration. */
+export function useAppearancePrefs() {
+  return useState<AppearancePrefs>(STORAGE_KEY, defaultAppearance)
+}
+
 export function useAppearance() {
-  const prefs = useState<AppearancePrefs>(STORAGE_KEY, defaultAppearance)
+  const prefs = useAppearancePrefs()
   const userThemes = useState<UserTheme[]>(THEMES_KEY, () => [])
   // Which saved theme is being edited (drives the "unsaved changes" affordance).
   // Unlike `activePreset` it survives `touched()`, so we never lose track of the
@@ -796,17 +800,11 @@ export function useAppearance() {
         prefs.value.themes[k].neutral = d.themes[k].neutral
         prefs.value.themes[k].neutralCustom = d.themes[k].neutralCustom
         break
-      case 'surfaces': prefs.value.themes[k].surfaces = d.themes[k].surfaces; break
-      case 'text': prefs.value.themes[k].text = d.themes[k].text; break
-      case 'widgets':
-        prefs.value.themes[k].widgets = d.themes[k].widgets
-        prefs.value.widgetRadius = d.widgetRadius
-        break
-      case 'canvas': prefs.value.themes[k].canvas = d.themes[k].canvas; break
-      case 'panels': prefs.value.themes[k].panels = d.themes[k].panels; break
-      case 'modal': prefs.value.themes[k].modal = d.themes[k].modal; break
-      case 'toast': prefs.value.themes[k].toast = d.themes[k].toast; break
-      case 'profile': prefs.value.themes[k].profile = d.themes[k].profile; break
+      default:
+        // Every color domain resets generically to all-null ("Auto") from the
+        // registry; Widgets also owns the widget radius.
+        (prefs.value.themes[k] as Record<ColorDomainKey, ThemeDef[ColorDomainKey]>)[section] = emptyDomain(section)
+        if (section === 'widgets') prefs.value.widgetRadius = d.widgetRadius
     }
     touched()
   }

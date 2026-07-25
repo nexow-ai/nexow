@@ -1,0 +1,202 @@
+<script setup lang="ts">
+// Public Community feed: the same Discover feed as the in-app panel, browsable
+// signed-out at /community. Reads are public (community_feed is security
+// invoker over public SELECT policies); every interaction — like, reaction,
+// comment, follow, report — stays auth-gated and opens the signup modal.
+import { notify } from '~/utils/notify'
+import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
+import type { FeedView } from '~/composables/community/useCommunityFeed'
+import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
+import type { CommunityFeedItem } from '~/types/profileFeed'
+
+const { t } = useI18n({ useScope: 'global' })
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+
+const feed = useCommunityFeed()
+const search = useCommunitySearch()
+
+// Shared likes/reactions store for every card on the page (feed + search).
+const pagePostIds = computed(() => {
+  const ids = feed.items.value.map((item) => item.id)
+  const seen = new Set(ids)
+  for (const item of search.results.value) {
+    if (!seen.has(item.id)) ids.push(item.id)
+  }
+  return ids
+})
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
+
+const searchActive = computed(() => search.active.value)
+
+const emptyText = computed(() => {
+  if (searchActive.value) return t('community.search.empty')
+  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
+  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
+  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
+  return t('community.feed.emptyDiscover')
+})
+
+// Explore is a client-side view (mosaic over the unfiltered feed), not a
+// server filter — selecting it resets the RPC filter to 'all'.
+const view = ref<FeedView>('explore')
+// Post the Explore sub-feed is anchored on (null = mosaic). While it's open
+// the sticky search/filter chrome hides so the back bar owns the top edge.
+const exploreFocus = ref<string | null>(null)
+
+function onFilterChange(next: FeedView) {
+  view.value = next
+  exploreFocus.value = null
+  if (next === 'explore') {
+    if (feed.filter.value !== 'all') void feed.setFilter('all')
+    return
+  }
+  void feed.setFilter(next)
+}
+
+const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
+
+async function onFollow(post: CommunityFeedItem) {
+  const uid = auth.userId.value
+  if (!uid) return openAuth('email')
+  const next = !post.following_author
+  const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
+  if (error) {
+    notify({ level: 'error', title: t('community.actions.followFailed') })
+    return
+  }
+  // Mirror onto search results — the feed's toggle only flips its own window.
+  for (const item of search.results.value) {
+    if (item.profile_id === post.profile_id) item.following_author = next
+  }
+}
+
+async function onFollowPerson(person: CommunityPerson) {
+  if (!auth.userId.value) return openAuth('email')
+  const { error } = await search.togglePersonFollow(person)
+  if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
+}
+
+onMounted(() => {
+  void feed.loadInitial('discover')
+  feed.startRealtime()
+})
+
+// Signing in (or out) changes the per-viewer flags baked into the feed rows.
+watch(() => auth.userId.value, () => {
+  if (import.meta.client) void feed.loadInitial('discover', feed.filter.value)
+})
+
+useHead(() => ({
+  title: t('community.publicPage.title'),
+  meta: [
+    { name: 'description', content: t('community.publicPage.description') },
+    { property: 'og:title', content: t('community.publicPage.title') },
+    { property: 'og:description', content: t('community.publicPage.description') }
+  ]
+}))
+</script>
+
+<template>
+  <main class="flex h-dvh flex-col bg-default text-default">
+    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <UButton
+          to="/"
+          icon="i-lucide-layout-dashboard"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="shrink-0 font-medium"
+          :aria-label="t('community.publicPage.dashboard')"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
+        </UButton>
+        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
+        <div class="flex min-w-0 items-center gap-2">
+          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
+          <h1 class="truncate text-sm font-semibold text-highlighted">{{ t('community.publicPage.title') }}</h1>
+        </div>
+      </div>
+
+      <div class="hidden min-w-0 justify-center md:flex">
+        <CommunityPublicSearchInput
+          v-model="search.query.value"
+          :placeholder="t('community.search.placeholder')"
+          :clear-label="t('community.search.clear')"
+          @clear="search.clear()"
+        />
+      </div>
+
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
+        <UButton
+          v-else
+          icon="i-lucide-user-plus"
+          color="primary"
+          variant="solid"
+          size="xs"
+          @click="openAuth('email')"
+        >
+          {{ t('account.profile.signUp') }}
+        </UButton>
+      </div>
+    </header>
+
+    <!-- One full-width scroller (like the profile page) so the wheel works
+         from the side margins too, with the column centered inside it. -->
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div class="mx-auto w-full max-w-2xl pb-16">
+        <div v-if="!exploreFocus" class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
+          <div class="flex items-center gap-1.5 px-3 py-2 md:hidden">
+            <CommunityPublicSearchInput
+              v-model="search.query.value"
+              input-class="flex-1"
+              :placeholder="t('community.search.placeholder')"
+              :clear-label="t('community.search.clear')"
+              @clear="search.clear()"
+            />
+          </div>
+          <CommunityFeedFilters
+            v-if="!searchActive"
+            :model-value="view"
+            @update:model-value="onFilterChange"
+          />
+        </div>
+        <CommunityExploreGrid
+          v-if="exploreActive"
+          v-model:focused="exploreFocus"
+          :items="feed.items.value"
+          :loading="feed.loading.value"
+          :loading-more="feed.loadingMore.value"
+          :done="feed.done.value"
+          :empty-text="emptyText"
+          @load-more="feed.loadMore()"
+          @follow="onFollow"
+        />
+        <CommunitySearchResults
+          v-else-if="searchActive"
+          :people="search.peopleResults.value"
+          :posts="search.results.value"
+          :loading="search.loading.value"
+          :empty-text="emptyText"
+          @follow-post="onFollow"
+          @follow-person="onFollowPerson"
+        />
+        <CommunityFeed
+          v-else
+          :items="feed.items.value"
+          :loading="feed.loading.value"
+          :loading-more="feed.loadingMore.value"
+          :done="feed.done.value"
+          :error="feed.error.value"
+          :empty-text="emptyText"
+          @load-more="feed.loadMore()"
+          @follow="onFollow"
+        />
+      </div>
+    </div>
+
+    <AccountAuthModal />
+  </main>
+</template>

@@ -7,7 +7,7 @@ import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
 import { hasProfileThemeSnapshot, type ProfileThemeSelection } from '~/utils/profile/theme'
 import { useAppearance, canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
-import type { Json } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -27,9 +27,11 @@ const props = withDefaults(defineProps<{
   initialPosts: () => []
 })
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const feed = useProfileFeed()
+const supabase = useSupabaseClient<Database>()
+const { requestCompose } = useCommunity()
 
 const postIds = computed(() =>
   props.editable ? [] : feed.posts.value.map((post) => post.id)
@@ -39,7 +41,6 @@ provide(PROFILE_POST_INTERACTIONS_KEY, postInteractions)
 
 const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
 const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
-const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 
 const editingProfile = ref(false)
 const savingProfile = ref(false)
@@ -47,17 +48,6 @@ const pendingAvatarFile = ref<File | null>(null)
 const pendingBannerFile = ref<File | null>(null)
 const pendingAvatarPreview = ref<string | null>(null)
 const pendingBannerPreview = ref<string | null>(null)
-const postBody = ref('')
-// Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
-const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
-
-const feedPlaceholders = computed(() => [
-  'Share your market insights...',
-  'What trading strategies are you using?',
-  'Discuss portfolio performance...',
-  'Ask the community for advice...'
-])
-const selectedFiles = ref<File[]>([])
 const name = ref('')
 const description = ref('')
 const username = ref('')
@@ -68,6 +58,7 @@ const showAccentOnPosts = ref(true)
 const profileThemePreset = ref<string | null>(null)
 // Full theme snapshot (canonical) — preferred over the preset id everywhere.
 const profileTheme = ref<AppearancePrefs | null>(null)
+const profileCounts = ref<{ posts: number, followers: number, following: number } | null>(null)
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
 // Bridges the two theme refs to the picker's selection object.
@@ -171,10 +162,53 @@ const displayBannerUrl = computed(() => pendingBannerPreview.value ?? profile.va
 const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
 const publicPath = computed(() => profile.value?.username ? publicProfilePath(profile.value.username) : '')
 const publicUrl = computed(() => profile.value?.username ? publicProfileUrl(profile.value.username) : '')
-const canPost = computed(() => props.editable && (!!postBody.value.trim() || selectedFiles.value.length > 0))
+const profileStats = computed(() => profileCounts.value ?? {
+  posts: feed.posts.value.length,
+  followers: 0,
+  following: 0
+})
 
 const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned_at))
 const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
+let countsRequestSeq = 0
+
+async function loadProfileCounts(profileId: string) {
+  const seq = ++countsRequestSeq
+  try {
+    const [posts, followers, following] = await Promise.all([
+      supabase.from('profile_posts').select('id', { count: 'exact', head: true }).eq('profile_id', profileId),
+      supabase.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profileId),
+      supabase.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('follower_id', profileId)
+    ])
+    if (seq !== countsRequestSeq) return
+    profileCounts.value = {
+      posts: posts.count ?? feed.posts.value.length,
+      followers: followers.count ?? 0,
+      following: following.count ?? 0
+    }
+  } catch {
+    if (seq !== countsRequestSeq) return
+    profileCounts.value = {
+      posts: feed.posts.value.length,
+      followers: 0,
+      following: 0
+    }
+  }
+}
+
+watch(
+  () => profile.value?.id,
+  (profileId) => {
+    if (!profileId) {
+      countsRequestSeq++
+      profileCounts.value = { posts: 0, followers: 0, following: 0 }
+      return
+    }
+    profileCounts.value = null
+    void loadProfileCounts(profileId)
+  },
+  { immediate: true }
+)
 
 watch(
   () => [props.username, auth.profile.value, props.editable, props.initialProfile] as const,
@@ -320,6 +354,9 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
+  // Image buttons are reachable outside edit mode: enter it first so the
+  // pending file flows through the usual dirty-check + save path.
+  if (!editingProfile.value) startEditing()
   if (bucket === 'avatars') {
     if (pendingAvatarPreview.value) URL.revokeObjectURL(pendingAvatarPreview.value)
     pendingAvatarFile.value = file
@@ -329,35 +366,6 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
   if (pendingBannerPreview.value) URL.revokeObjectURL(pendingBannerPreview.value)
   pendingBannerFile.value = file
   pendingBannerPreview.value = URL.createObjectURL(file)
-}
-
-function onMediaPicked(e: Event) {
-  const input = e.target as HTMLInputElement
-  const files = Array.from(input.files ?? [])
-  input.value = ''
-  selectedFiles.value = [...selectedFiles.value, ...files].slice(0, 8)
-}
-
-function removeSelected(index: number) {
-  selectedFiles.value = selectedFiles.value.filter((_, i) => i !== index)
-}
-
-async function publishPost() {
-  if (!canPost.value) return
-  const { error } = await feed.createPost(postBody.value, selectedFiles.value)
-  if (error) {
-    notify({ level: 'error', title: t('account.profile.feed.postFailed'), description: error })
-    return
-  }
-  postBody.value = ''
-  selectedFiles.value = []
-}
-
-// Post button routes through the composer so the body dissolves on click, like
-// Cmd/Ctrl+Enter does. A media-only post has no text to dissolve.
-function onPost() {
-  if (postBody.value.trim()) composer.value?.vanishAndSubmit()
-  else void publishPost()
 }
 
 const pendingDeletePost = ref<ProfileFeedPost | null>(null)
@@ -378,6 +386,7 @@ async function copyProfileLink() {
   await navigator.clipboard.writeText(publicUrl.value)
   notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
 }
+
 </script>
 
 <template>
@@ -407,7 +416,7 @@ async function copyProfileLink() {
         >
           <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
           <UButton
-            v-if="editable && editingProfile"
+            v-if="editable"
             icon="i-lucide-image"
             color="neutral"
             variant="solid"
@@ -420,23 +429,23 @@ async function copyProfileLink() {
         </div>
 
         <div class="relative px-3 pb-4 sm:px-4">
-          <div class="-mt-10 flex items-end justify-between gap-3">
-            <div class="relative">
+          <div class="-mt-10 flex items-end justify-between gap-3 sm:-mt-12">
+            <div class="relative z-10">
               <UAvatar
                 :src="displayAvatarUrl"
                 :alt="displayName"
                 size="3xl"
-                class="rounded-full ring-4 ring-default"
+                class="size-20 rounded-full text-2xl ring-4 ring-default sm:size-24"
                 :style="profileAccentStyle"
               />
               <UButton
-                v-if="editable && editingProfile"
+                v-if="editable"
                 icon="i-lucide-camera"
                 color="neutral"
                 variant="solid"
-                size="3xs"
+                size="xs"
                 square
-                class="absolute bottom-0 right-0"
+                class="absolute bottom-0.5 right-0.5"
                 :aria-label="$t('account.profile.change')"
                 @click="avatarInput?.click()"
               />
@@ -455,17 +464,6 @@ async function copyProfileLink() {
                 square
                 :aria-label="$t('account.profile.copyPublicLink')"
                 @click="copyProfileLink"
-              />
-              <UButton
-                v-if="editable && publicPath"
-                icon="i-lucide-external-link"
-                color="neutral"
-                variant="subtle"
-                size="xs"
-                square
-                :to="publicPath"
-                target="_blank"
-                :aria-label="$t('account.profile.viewPublic')"
               />
             </div>
           </div>
@@ -582,6 +580,42 @@ async function copyProfileLink() {
                     {{ profile.description }}
                   </p>
                   <p v-else class="mt-2 text-sm text-dimmed">{{ $t('account.profile.emptyBio') }}</p>
+                  <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                    <span>
+                      <span class="font-semibold tabular-nums text-highlighted">{{ profileStats.posts }}</span>
+                      {{ ' ' + t('account.profile.hero.posts', profileStats.posts) }}
+                    </span>
+                    <span>
+                      <span class="font-semibold tabular-nums text-highlighted">{{ profileStats.followers }}</span>
+                      {{ ' ' + t('account.profile.hero.followers', profileStats.followers) }}
+                    </span>
+                    <span>
+                      <span class="font-semibold tabular-nums text-highlighted">{{ profileStats.following }}</span>
+                      {{ ' ' + t('account.profile.hero.following') }}
+                    </span>
+                  </div>
+                  <div v-if="editable" class="mt-3 flex flex-wrap gap-2">
+                    <UButton
+                      icon="i-lucide-send"
+                      :label="$t('account.profile.postToCommunity')"
+                      color="primary"
+                      variant="soft"
+                      size="xs"
+                      @click="requestCompose"
+                    />
+                    <!-- Same-tab SPA navigation: a target="_blank" here cold-boots
+                         the whole app in a new tab, which reads as "very slow"
+                         next to the instant in-panel profile peeks. -->
+                    <UButton
+                      v-if="publicPath"
+                      :to="publicPath"
+                      icon="i-lucide-maximize-2"
+                      :label="$t('account.profile.viewPublic')"
+                      color="neutral"
+                      variant="subtle"
+                      size="xs"
+                    />
+                  </div>
                 </div>
                 <UButton
                   v-if="editable"
@@ -599,57 +633,12 @@ async function copyProfileLink() {
         </div>
       </section>
 
-      <section v-if="editable" class="rounded-lg border border-default bg-elevated/30 p-3">
-        <CommonPlaceholdersAndVanishInput
-          ref="composer"
-          v-model="postBody"
-          :placeholders="feedPlaceholders"
-          multiline
-          :rows="3"
-          :disabled="feed.posting.value"
-          @vanish="publishPost"
-        />
-        <div v-if="selectedFiles.length" class="mt-2 flex flex-wrap gap-1.5">
-          <button
-            v-for="(file, index) in selectedFiles"
-            :key="`${file.name}-${index}`"
-            type="button"
-            class="flex max-w-full items-center gap-1 rounded-full border border-default bg-default px-2 py-1 text-[11px] text-muted"
-            @click="removeSelected(index)"
-          >
-            <UIcon :name="file.type.startsWith('video/') ? 'i-lucide-video' : 'i-lucide-image'" class="size-3" />
-            <span class="truncate">{{ file.name }}</span>
-            <UIcon name="i-lucide-x" class="size-3" />
-          </button>
-        </div>
-        <div class="mt-2 flex items-center justify-between gap-2 border-t border-default pt-2">
-          <input ref="mediaInput" type="file" accept="image/*,video/*" multiple class="hidden" @change="onMediaPicked">
-          <UButton
-            icon="i-lucide-paperclip"
-            :label="$t('account.profile.feed.addMedia')"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="mediaInput?.click()"
-          />
-          <UButton
-            icon="i-lucide-send"
-            :label="$t('account.profile.feed.post')"
-            color="primary"
-            size="xs"
-            :disabled="!canPost"
-            :loading="feed.posting.value"
-            @click="onPost"
-          />
-        </div>
-      </section>
-
       <section v-if="pinnedPosts.length" class="flex flex-col gap-2">
         <div class="flex items-center gap-1.5">
           <UIcon name="i-lucide-pin" class="size-3.5 text-primary" />
           <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.feed.pinnedTitle') }}</h2>
         </div>
-        <AccountProfilePostCard
+        <CommunityPostCard
           v-for="post in pinnedPosts"
           :key="post.id"
           :post="post"
@@ -666,7 +655,7 @@ async function copyProfileLink() {
         />
       </section>
 
-      <section class="flex flex-col gap-2">
+      <section v-if="!editable" class="flex flex-col gap-2">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.feed.title') }}</h2>
           <span class="text-[11px] text-dimmed">{{ $t('account.profile.feed.count', feed.posts.value.length) }}</span>
@@ -676,7 +665,7 @@ async function copyProfileLink() {
           {{ editable ? $t('account.profile.feed.emptyOwner') : $t('account.profile.feed.emptyPublic') }}
         </p>
 
-        <AccountProfilePostCard
+        <CommunityPostCard
           v-for="post in regularPosts"
           :key="post.id"
           :post="post"

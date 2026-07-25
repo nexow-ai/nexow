@@ -5,9 +5,11 @@ import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
+import { useWidgetChat, BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The conversational widget creator: a turn-based, connection-aware chat scoped to
 // ONE widget. The agent asks a short clarifying question when genuinely ambiguous
@@ -26,20 +28,25 @@ const props = withDefaults(
   { disabled: false }
 )
 
-const emit = defineEmits<{ rename: [title: string] }>()
+const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
-const { messages, sending, error, history } = chat
+const { messages, sending, backgroundBuilding, error, history } = chat
 const { prefs, toggle, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
+const buildState = useWidgetBuildState()
 const view = useWidgetView()
 
 const draft = ref('')
+// The host (PromptPanel) watches the draft to drive search-before-create —
+// matching existing widgets while the user is still describing the new one.
+watch(draft, (v) => emit('update:draft', v))
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
 const naming = ref(false)
-const busy = computed(() => sending.value || naming.value)
+// A background (detached, server-side) build counts as busy: one turn at a time.
+const busy = computed(() => sending.value || naming.value || backgroundBuilding.value)
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
 const showVersions = ref(false)
 // Per-message "reasoning" disclosures the user has expanded.
@@ -58,8 +65,34 @@ const toggleButtons = computed(() => [
   { key: 'webSearch' as const, icon: 'i-lucide-globe', on: prefs.value.webSearch, label: t('widget.chat.toggles.web'), hint: t('widget.chat.toggles.webHint') }
 ])
 
-// Hydrate the persisted thread on a fresh load (no-op if already in memory).
+// Hydrate the persisted thread on mount — hydrate() also RECONCILES a stale
+// in-memory copy (a background build or another device may have settled turns
+// while no panel was mounted).
 onMounted(() => { void chat.hydrate() })
+
+// Background-build lifecycle: a job appearing needs the "building…" bubble; a job
+// settling needs the thread re-read (the built record lands via replication a beat
+// after the job row flips, hence the delayed second pass).
+watch(
+  () => buildState.value[props.widgetId]?.status,
+  (now, prev) => {
+    if (now) void chat.hydrate()
+    else if (prev) setTimeout(() => { void chat.hydrate() }, 1200)
+  }
+)
+
+// The widget record changed remotely (cloud replication / another tab) — adopt the
+// settled thread if it's newer than what this panel shows.
+let unbindWidgetPing: (() => void) | null = null
+onMounted(() => {
+  unbindWidgetPing = onStoreChange('widgets', (id) => {
+    if (id === props.widgetId) void chat.hydrate()
+  })
+})
+onBeforeUnmount(() => {
+  unbindWidgetPing?.()
+  unbindWidgetPing = null
+})
 
 // Auto-scroll the thread as messages arrive / stream.
 const threadEl = ref<HTMLElement | null>(null)
@@ -78,23 +111,28 @@ async function onSend(text?: string) {
   if (!msg || busy.value || props.disabled) return
   draft.value = ''
 
+  // Send FIRST: it appends the user turn to the thread synchronously, so the
+  // conversation is visible (and survives a click-away) from the very first beat.
+  const firstMessage = messages.value.length === 0
+  const sent = chat.send(msg)
+
   // Auto-title on the widget's very first message, mirroring one-shot generation:
   // only when it has no versions yet AND still carries its default "Widget N" name.
-  const firstMessage = messages.value.length === 0
+  // Runs ALONGSIDE the build turn — blocking the send on a title round-trip left a
+  // multi-second window where the thread looked idle and empty.
   if (firstMessage) {
     await chat.refresh()
     if (chat.isFirstPrompt.value && isDefaultWidgetTitle(props.widgetTitle)) {
       naming.value = true
-      try {
-        const title = await chat.generateTitle(msg)
-        if (title) emit('rename', title)
-      } finally {
-        naming.value = false
-      }
+      chat
+        .generateTitle(msg)
+        .then((title) => { if (title) emit('rename', title) })
+        .catch(() => { /* cosmetic — the default title stands */ })
+        .finally(() => { naming.value = false })
     }
   }
 
-  await chat.send(msg)
+  await sent
   await scrollToEnd()
 }
 
@@ -141,6 +179,23 @@ function actionLabel(a: WidgetChatAction): string {
     default:
       return t('widget.chat.action.thinking')
   }
+}
+
+// The retryable error card comes in three flavors: an interrupted build (the
+// page/device closed mid-run — synthesized on hydrate), the AI service being
+// unavailable, and a plain transport failure (body = the raw message).
+function errorCardIcon(m: WidgetChatMessage): string {
+  if (m.interrupted) return 'i-lucide-unplug'
+  return m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'
+}
+function errorCardTitle(m: WidgetChatMessage): string {
+  if (m.interrupted) return t('widget.chat.interruptedTitle')
+  return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
+}
+function errorCardBody(m: WidgetChatMessage): string {
+  if (m.interrupted) return t('widget.chat.interruptedBody')
+  if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
+  return m.content
 }
 
 function toggleThinking(id: string) {
@@ -192,6 +247,34 @@ function onComposerResizeStart(e: PointerEvent) {
 }
 
 onBeforeUnmount(stopComposerResize)
+
+// While the model is thinking / responding / creating, the prompt input folds
+// away (top → bottom) so only the config toggles and the Stop button remain;
+// it springs back to its resized height once the run finishes.
+const toolbarEl = ref<HTMLElement | null>(null)
+const toolbarHeight = ref(48)
+function measureToolbar() {
+  if (toolbarEl.value) toolbarHeight.value = toolbarEl.value.offsetHeight
+}
+const effectiveComposerHeight = computed(() =>
+  busy.value ? toolbarHeight.value : composerHeight.value
+)
+
+let toolbarObserver: ResizeObserver | null = null
+onMounted(() => {
+  measureToolbar()
+  if (typeof ResizeObserver !== 'undefined' && toolbarEl.value) {
+    toolbarObserver = new ResizeObserver(measureToolbar)
+    toolbarObserver.observe(toolbarEl.value)
+  }
+})
+onBeforeUnmount(() => toolbarObserver?.disconnect())
+
+// Capture the toolbar's true height the instant before we fold, so a wrapped
+// toggle row is never clipped by the collapsed box.
+watch(busy, (b) => {
+  if (b) measureToolbar()
+})
 
 // ── message bubble context menu ──
 const menuMessageId = ref<string | null>(null)
@@ -334,7 +417,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         <!-- User bubble -->
         <div v-if="m.role === 'user'" class="flex justify-end">
           <div
-            class="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
+            class="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             {{ m.content }}
@@ -349,15 +432,14 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           <!-- Friendly error card with a Retry affordance (transient failures) -->
           <div
             v-else-if="m.error && m.retryable"
-            class="w-full rounded-2xl rounded-bl-sm border border-error/40 bg-error/10 px-3 py-2 text-[12.5px] leading-relaxed"
+            class="w-full rounded-xl rounded-bl-sm border border-error/40 bg-error/10 px-3 py-2 text-[12.5px] leading-relaxed"
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             <p class="flex items-center gap-1.5 font-medium text-error">
-              <UIcon :name="m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'" class="size-3.5" />
-              {{ m.aiUnavailable ? $t('widget.chat.aiUnavailableTitle') : $t('widget.chat.errorTitle') }}
+              <UIcon :name="errorCardIcon(m)" class="size-3.5" />
+              {{ errorCardTitle(m) }}
             </p>
-            <p v-if="m.aiUnavailable" class="mt-0.5 text-[11px] text-muted">{{ $t('widget.chat.aiUnavailableBody') }}</p>
-            <p v-else-if="m.content" class="mt-0.5 break-words text-[11px] text-muted">{{ m.content }}</p>
+            <p v-if="errorCardBody(m)" class="mt-0.5 break-words text-[11px] text-muted">{{ errorCardBody(m) }}</p>
             <UButton
               size="xs"
               color="error"
@@ -374,16 +456,25 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           <!-- Live activity while this reply is still streaming with no text yet -->
           <div
             v-else-if="m.pending && !m.content"
-            class="w-full rounded-2xl rounded-bl-sm border border-default bg-default/40 p-2.5"
+            class="w-full rounded-xl rounded-bl-sm border border-default bg-default/40 p-2.5"
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
-            <WidgetsGenerationActivity :widget-id="widgetId" hide-code />
+            <!-- Detached build: the turn is running server-side (this device may have
+                 reconnected mid-build, or another device started it). Safe to close. -->
+            <div v-if="m.id === BACKGROUND_BUILD_MSG_ID" class="flex items-start gap-2">
+              <UIcon name="i-lucide-loader-circle" class="mt-0.5 size-3.5 shrink-0 animate-spin text-primary/80" />
+              <div class="min-w-0">
+                <p class="text-[12.5px] font-medium text-highlighted">{{ t('widget.chat.backgroundBuildingTitle') }}</p>
+                <p class="mt-0.5 text-[11px] leading-relaxed text-muted">{{ t('widget.chat.backgroundBuildingBody') }}</p>
+              </div>
+            </div>
+            <WidgetsGenerationActivity v-else :widget-id="widgetId" hide-code />
           </div>
 
           <!-- The reply text (streams in) -->
           <div
             v-else
-            class="max-w-[92%] rounded-2xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
+            class="max-w-[92%] rounded-xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
             :class="m.error
               ? 'border-error/40 bg-error/10 text-error'
               : 'border-default bg-default/50 text-highlighted'"
@@ -493,6 +584,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Composer — drag the top edge to resize vertically -->
     <div class="group/composer relative shrink-0 pt-1.5">
       <div
+        v-if="!busy"
         class="absolute inset-x-0 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
@@ -507,7 +599,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
       </div>
       <div
         class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default bg-default/40 focus-within:border-primary/60"
-        :style="{ height: `${composerHeight}px` }"
+        :class="{ 'composer-box--anim': !composerResizing }"
+        :style="{ height: `${effectiveComposerHeight}px` }"
       >
         <CommonPlaceholdersAndVanishInput
           ref="composer"
@@ -518,7 +611,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           multiline
           @vanish="(text: string) => onSend(text)"
         />
-        <div class="composer-toolbar absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-2.5 pb-2 pt-6">
+        <div ref="toolbarEl" class="composer-toolbar absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 pt-6">
           <div class="composer-toggles flex flex-wrap items-center gap-1">
             <!-- How hard to think: one dial, Fast by default -->
             <button
@@ -666,6 +759,12 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   font-weight: 450;
 }
 
+/* Fold the input away (top → bottom) while busy, unfold it back when done.
+   Skipped mid-drag so manual resizing stays instant. */
+.composer-box--anim {
+  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Composer — input fills the box; toolbar sits inside at the bottom */
 .composer-input {
   display: flex;
@@ -674,13 +773,16 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   flex-direction: column;
 }
 
+/* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3)
+   — insets must scale with them or the text, toggles and send button sink
+   into the curves. Current values are the floor. */
 .composer-input :deep(textarea) {
   height: 100%;
   min-height: 100%;
   border: none;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
   background: transparent;
-  padding: 0.75rem 0.75rem 3.25rem;
+  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2)) 3.25rem;
 }
 
 .composer-input :deep(textarea:focus) {
@@ -688,14 +790,16 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 }
 
 .composer-input :deep(.absolute.inset-0) {
-  padding: 0.75rem 0.75rem 3.25rem;
+  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2)) 3.25rem;
 }
 
 .composer-toolbar {
   z-index: 20;
   pointer-events: none;
-  border-bottom-left-radius: 0.75rem;
-  border-bottom-right-radius: 0.75rem;
+  padding-inline: max(0.625rem, calc(var(--ui-radius) * 1.05));
+  padding-bottom: max(0.5rem, calc(var(--ui-radius) * 0.75));
+  border-bottom-left-radius: var(--radius-xl);
+  border-bottom-right-radius: var(--radius-xl);
   background: linear-gradient(
     to top,
     color-mix(in oklch, var(--ui-bg) 92%, transparent) 55%,
@@ -753,6 +857,9 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   }
   .chat-option:hover:not(:disabled) {
     transform: none;
+  }
+  .composer-box--anim {
+    transition: none;
   }
 }
 </style>

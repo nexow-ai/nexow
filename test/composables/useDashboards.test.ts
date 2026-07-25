@@ -63,6 +63,67 @@ describe('useDashboards', () => {
     expect(w.title).toBe('Widget 1')
   })
 
+  it('addWidget honors a size preset for content-shaped slots', () => {
+    const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    expect(activeDashboard.value.id).toBe(d.id)
+    expect(addWidget(d.id, { size: 'card' })).toBe(true)
+    const w = d.widgets[0]!
+    expect(w.fw).toBeCloseTo(0.28)
+    expect(w.fh).toBeCloseTo(0.32)
+  })
+
+  it('arrangeWidgets applies a fractional layout, clamps, and skips group members', () => {
+    const { addDashboard, addWidget, arrangeWidgets, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b, c] = d.widgets
+    c!.groupId = 'g1' // member fractions are group-relative → must be skipped
+    const cBefore = { fx: c!.fx, fy: c!.fy, fw: c!.fw, fh: c!.fh }
+    const moved = arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.01, fy: 0.02, fw: 0.6, fh: 0.6 },
+        { id: b!.id, fx: 0.9, fy: 0, fw: 0.5, fh: 2 }, // oversized + out of bounds → clamped
+        { id: c!.id, fx: 0, fy: 0, fw: 0.5, fh: 0.5 },
+        { id: 'missing', fx: 0, fy: 0, fw: 0.5, fh: 0.5 }
+      ],
+      d.id
+    )
+    expect(moved).toBe(2)
+    expect(a).toMatchObject({ fx: 0.01, fy: 0.02, fw: 0.6, fh: 0.6 })
+    expect(b!.fh).toBe(1)
+    expect(b!.fx).toBeCloseTo(0.5) // pulled back inside the viewport
+    expect(b!.fy).toBe(0)
+    expect(c).toMatchObject(cBefore) // untouched
+  })
+
+  it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
+    const { addDashboard, addWidget, arrangeWidgets, swapBoxes, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.6, fh: 0.5 },
+        { id: b!.id, fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 }
+      ],
+      d.id
+    )
+    swapBoxes(d.id, a!.id, b!.id)
+    expect(a).toMatchObject({ fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 })
+    expect(b).toMatchObject({ fx: 0, fy: 0, fw: 0.6, fh: 0.5 })
+    // An individually locked box refuses the trade.
+    b!.locked = true
+    swapBoxes(d.id, a!.id, b!.id)
+    expect(a).toMatchObject({ fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 })
+  })
+
   it('addImageWidget creates a widget record backed by the image URL', async () => {
     vi.mocked(createWidgetRecord).mockClear()
     const { addDashboard, addImageWidget, setCanvasSize } = useDashboards()
@@ -84,6 +145,45 @@ describe('useDashboards', () => {
     expect(activeVersionId).toBe(versions[0]!.id)
     expect(versions[0]!.code).toContain('https://example.supabase.co/storage/v1/object/public/profile-posts/u/dashboard-media/mood.png')
     expect(versions[0]!.code).not.toContain('data:image/')
+  })
+
+  it('createScreenWithWidgets makes a new active screen with code-backed, tiled widgets', async () => {
+    vi.mocked(createWidgetRecord).mockClear()
+    const { createScreenWithWidgets, dashboards, activeId, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const before = dashboards.value.length
+
+    const id = await createScreenWithWidgets('BTC · Monitor', [
+      { title: 'card', code: 'export async function render(ctx){}', prompt: 'p1' },
+      { title: 'feed', code: 'export async function render(ctx){}' }
+    ])
+
+    expect(id).toBeTruthy()
+    expect(dashboards.value.length).toBe(before + 1)
+    const screen = dashboards.value.find((d) => d.id === id)!
+    expect(screen.name).toBe('BTC · Monitor')
+    expect(activeId.value).toBe(id)
+    // One record per widget, each with its own active version carrying the code.
+    expect(createWidgetRecord).toHaveBeenCalledTimes(2)
+    expect(screen.widgets).toHaveLength(2)
+    expect(screen.widgets.map((w) => w.title)).toEqual(['card', 'feed'])
+    // Tiled: two widgets split the canvas into halves (fractions stay in 0..1).
+    for (const w of screen.widgets) {
+      for (const f of [w.fx, w.fy, w.fw, w.fh]) {
+        expect(f).toBeGreaterThanOrEqual(0)
+        expect(f).toBeLessThanOrEqual(1)
+      }
+    }
+    expect(screen.widgets[0]!.fw).toBeCloseTo(0.5)
+    expect(screen.widgets[1]!.fw).toBeCloseTo(0.5)
+  })
+
+  it('createScreenWithWidgets is a no-op with an empty list', async () => {
+    const { createScreenWithWidgets, dashboards } = useDashboards()
+    const before = dashboards.value.length
+    const id = await createScreenWithWidgets('Empty', [])
+    expect(id).toBeNull()
+    expect(dashboards.value.length).toBe(before)
   })
 
   it('updateWidget merges a patch onto the targeted widget', () => {

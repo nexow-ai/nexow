@@ -16,7 +16,7 @@ import { matchesEvent } from '~/composables/shortcuts/useShortcutConfig'
 import { isOAuthProviderId, OAUTH_PROVIDER_SHORTCUTS, type OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
 import type { AuthStep } from '~/composables/account/useAuthModal'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { open, step, presetEmail, wallMode, closeAuth } = useAuthModal()
 const auth = useAuth()
 const { lastUsed: lastUsedAuth, markUsed: markLastAuth } = useLastOAuthProvider()
@@ -321,6 +321,7 @@ onBeforeUnmount(() => {
     :description="description"
     :dismissible="!wallMode && step !== 'claim-username'"
     :ui="{
+      overlay: wallMode ? 'bg-transparent backdrop-blur-none' : undefined,
       content: 'ring-0 shadow-none bg-transparent divide-y-0 overflow-visible w-[calc(100vw-2rem)] max-w-md'
     }"
   >

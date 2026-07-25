@@ -8,8 +8,18 @@ export function publicProfilePath(username: string): string {
   return `/${username}`
 }
 
+/** Configured canonical origin, or '' when unset — guarded because callers run
+ *  outside the Nuxt instance too (unhead resolves reactive useHead entries in a
+ *  later tick during SSR, where useRuntimeConfig throws). */
+export function publicShareOrigin(): string {
+  try {
+    return String(useRuntimeConfig().public.publicProfileOrigin || '').replace(/\/+$/, '')
+  } catch {
+    return ''
+  }
+}
+
 export function publicProfileUrl(username: string): string {
-  const configured = String(useRuntimeConfig().public.publicProfileOrigin || '').replace(/\/+$/, '')
-  const origin = configured || (import.meta.client ? window.location.origin : '')
+  const origin = publicShareOrigin() || (import.meta.client ? window.location.origin : '')
   return `${origin}${publicProfilePath(username)}`
 }

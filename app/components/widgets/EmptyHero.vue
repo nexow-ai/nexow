@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // Empty-widget hero: animated illustration + title inviting the user to describe
-// their first widget. Decorative motion honours prefers-reduced-motion.
+// their first widget — or to browse the marketplace catalogue instead of
+// generating. Decorative motion honours prefers-reduced-motion.
 defineProps<{ disabled?: boolean }>()
+
+const { openLibraryTab } = useWidgetLibrary()
 
 const GLOW_COLORS = [
   '#ec4899', // pink
@@ -193,6 +196,16 @@ const ctaGradient = {
         <UIcon name="i-lucide-wand-sparkles" class="empty-hero-cta-icon size-3.5" />
         <span class="empty-hero-cta-label">{{ $t('widget.emptyHeroCta') }}</span>
       </span>
+      <!-- Search-before-create's front door: browse the catalogue instead of
+           generating. stop: the hero itself opens the prompt on click. -->
+      <button
+        type="button"
+        class="mt-0.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        @click.stop="openLibraryTab('marketplace')"
+      >
+        <UIcon name="i-lucide-store" class="size-3.5" />
+        {{ $t('widget.emptyHeroBrowse') }}
+      </button>
     </div>
   </div>
 </template>

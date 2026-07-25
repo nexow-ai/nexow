@@ -15,6 +15,7 @@ import type { Ref } from 'vue'
 import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import { MIN_PX, flowRefHeight } from '~/utils/dashboard/layout'
 
 interface FracGeom {
   fx: number
@@ -46,10 +47,18 @@ export function useCanvasBox(opts: {
   allowXScroll?: () => boolean
   allowYScroll?: () => boolean
   /** True while the canvas is in flex-wrap reflow (positions come from the flow
-   *  layout, so free-canvas drag/resize is suspended). */
+   *  layout, so the free gestures give way to swap-drag + height resize). */
   reflow?: () => boolean
   /** This box's reflow-computed pixel rect, or null when not reflowing. */
   reflowRect?: () => PxRect | null
+  /** Every box's reflow rect — resolves the swap drop target by geometry. */
+  reflowRects?: () => Map<string, PxRect>
+  /** Client coords → canvas content coords (from the canvas context). */
+  toContentPoint?: (clientX: number, clientY: number) => { x: number; y: number } | null
+  /** Nudge the reflow scroller while the pointer rides its top/bottom edge. */
+  edgeAutoScroll?: (clientY: number) => void
+  /** Commit a reflow swap drop (trade rects with `targetId`). */
+  onSwap?: (targetId: string) => void
   onUpdate: (patch: Partial<Widget>) => void
   onResize: (size: { w: number; h: number; fromLeft?: boolean; fromTop?: boolean }) => void
   onDragStart: () => void
@@ -63,9 +72,14 @@ export function useCanvasBox(opts: {
   maximized: Ref<boolean>
   raised: Ref<boolean>
   toggleMaximize: () => void
+  /** Shrink the stored rect to the canvas minimum (exits maximize first). */
+  minimize: () => void
+  /** True when the stored size is already at (or under) the minimize target. */
+  isMinimized: Ref<boolean>
   onSettled: () => void
   interacting: Ref<boolean>
   cursor: Ref<string>
+  dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
 } {
   // Pixel geometry derived from fractional storage + the live canvas size.
@@ -88,12 +102,56 @@ export function useCanvasBox(opts: {
 
   function toggleMaximize() {
     if (maximized.value) {
-      // Minimize: keep `raised` until the shrink animation ends (see onSettled).
+      // Restore: keep `raised` until the shrink animation ends (see onSettled).
       maximized.value = false
     } else {
       raised.value = true
       maximized.value = true
     }
+  }
+
+  // Size the user currently sees (flow rect while reflowing, else stored px).
+  function visiblePx(wasMaximized = false): PxRect {
+    if (wasMaximized) {
+      return { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
+    }
+    if (opts.reflow?.()) {
+      const r = opts.reflowRect?.()
+      if (r) return r
+    }
+    return px.value
+  }
+
+  // Already as small as minimize will go (ignore sub-pixel noise).
+  const isMinimized = computed(() => {
+    const v = visiblePx()
+    return v.w <= MIN_PX.w + 0.5 && v.h <= MIN_PX.h + 0.5
+  })
+
+  // Shrink width AND height from the visible size (half each click, floored at
+  // MIN_PX). Writes fractions via onUpdate — header clicks never open a resize
+  // gesture, and the cascade path is for edge-drag with neighbour push.
+  function minimize() {
+    if (opts.locked()) return
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return
+
+    const wasMaximized = maximized.value
+    if (wasMaximized) maximized.value = false
+
+    const current = visiblePx(wasMaximized)
+    if (current.w <= MIN_PX.w + 0.5 && current.h <= MIN_PX.h + 0.5) return
+
+    const nextW = Math.max(MIN_PX.w, Math.round(current.w / 2))
+    const nextH = Math.max(MIN_PX.h, Math.round(current.h / 2))
+    const reflowing = !!opts.reflow?.()
+    // While reflowing, height is measured against the shared flow ref height;
+    // width still uses the live canvas so the stored fw round-trips once free.
+    opts.onUpdate({
+      fw: nextW / cw,
+      fh: nextH / (reflowing ? flowRefHeight(ch) : ch)
+    })
   }
 
   // Geometry transition finished — drop the elevation once fully restored.
@@ -113,14 +171,20 @@ export function useCanvasBox(opts: {
   })
 
   // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
-  const { interacting, cursor, start } = useWidgetDrag({
+  // While reflowing, the composable swaps in the reflow-native gestures instead
+  // (swap drag + bottom-edge height resize).
+  const { interacting, cursor, dragOffset, start } = useWidgetDrag({
     widgetId: opts.id,
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
     siblings: opts.siblings,
-    // Free-canvas geometry gestures are meaningless while reflowing (positions are
-    // derived from the flow layout, not the stored fractions), so suspend them.
-    blocked: () => opts.locked() || maximized.value || !!opts.reflow?.(),
+    blocked: () => opts.locked() || maximized.value,
+    reflow: () => !!opts.reflow?.(),
+    reflowRect: () => opts.reflowRect?.() ?? null,
+    reflowRects: () => opts.reflowRects?.() ?? new Map(),
+    toContentPoint: opts.toContentPoint,
+    edgeAutoScroll: opts.edgeAutoScroll,
+    onSwap: opts.onSwap,
     allowXScroll: opts.allowXScroll,
     allowYScroll: opts.allowYScroll,
     pushNeighbors: opts.pushNeighbors,
@@ -134,5 +198,18 @@ export function useCanvasBox(opts: {
     onFocus: opts.onFocus
   })
 
-  return { px, box, maximized, raised, toggleMaximize, onSettled, interacting, cursor, start }
+  return {
+    px,
+    box,
+    maximized,
+    raised,
+    toggleMaximize,
+    minimize,
+    isMinimized,
+    onSettled,
+    interacting,
+    cursor,
+    dragOffset,
+    start
+  }
 }

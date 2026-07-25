@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<{
 
 defineEmits<{ select: [id: BotNodeId] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const posById = Object.fromEntries(HUB_LAYOUT.map((n) => [n.id, n])) as Record<BotNodeId, (typeof HUB_LAYOUT)[number]>
 

@@ -85,6 +85,10 @@ export interface WidgetChatMessage {
   error?: boolean
   /** A transient/transport failure (network, timeout) — show a Retry affordance. */
   retryable?: boolean
+  /** The turn never settled — the page/device closed mid-build. Synthesized on
+   *  hydrate when the stored thread ends on a user message; shown as a retryable
+   *  "build interrupted" card so the conversation is never silently truncated. */
+  interrupted?: boolean
   /** Platform mode without a session — show the sign-in / add-key gate instead of text. */
   authRequired?: boolean
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing
@@ -105,6 +109,16 @@ export interface WidgetRecord {
   /** The creator chat thread (persisted so it survives reloads + rides cloud sync).
    *  Absent on records that predate chat persistence / were never chatted with. */
   chat?: WidgetChatMessage[]
+  /** AI-completed discovery metadata (search-before-create, marketplace cards).
+   *  Absent on records that predate it; backfilled at publication time. */
+  meta?: WidgetMeta
+}
+
+/** Discovery metadata: what a widget does, for humans and search. */
+export interface WidgetMeta {
+  description: string
+  category: string
+  tags: string[]
 }
 
 /**
@@ -120,6 +134,9 @@ export interface LibraryEntry {
   activeVersionId: string | null
   createdAt: number
   updatedAt: number
+  /** Discovery metadata carried over from the source widget (or an installed
+   *  marketplace artifact); powers the search-before-create flow. */
+  meta?: WidgetMeta
 }
 
 /** A single console line / runtime error captured from a widget's sandbox. */
@@ -181,6 +198,89 @@ const USAGE_STORE = 'usage'
 const THUMBNAIL_STORE = 'thumbnails'
 // The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
 // in ./prune — pure code shared with the cloud driver — and are re-exported above.
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function plainStrings(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const strings = value.filter((item): item is string => typeof item === 'string')
+  return strings.length ? strings : undefined
+}
+
+function plainUsage(value: unknown): TokenUsage | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as Partial<Record<keyof TokenUsage, unknown>>
+  const usage: TokenUsage = {
+    inputTokens: Math.max(0, finiteNumber(raw.inputTokens) ?? 0),
+    outputTokens: Math.max(0, finiteNumber(raw.outputTokens) ?? 0),
+    cacheReadTokens: Math.max(0, finiteNumber(raw.cacheReadTokens) ?? 0),
+    cacheWriteTokens: Math.max(0, finiteNumber(raw.cacheWriteTokens) ?? 0)
+  }
+  return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens > 0 ? usage : undefined
+}
+
+function plainChatAction(value: unknown): WidgetChatAction | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Partial<WidgetChatAction>
+  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
+  const action: WidgetChatAction = { kind: raw.kind }
+  if (typeof raw.detail === 'string') action.detail = raw.detail
+  if (typeof raw.done === 'boolean') action.done = raw.done
+  if (Array.isArray(raw.results)) {
+    const results = raw.results
+      .map((result) => {
+        if (!result || typeof result !== 'object') return null
+        const r = result as { title?: unknown; url?: unknown }
+        return typeof r.title === 'string' && typeof r.url === 'string'
+          ? { title: r.title, url: r.url }
+          : null
+      })
+      .filter((result): result is { title: string; url: string } => !!result)
+    if (results.length) action.results = results
+  }
+  return action
+}
+
+function plainChatMessage(value: unknown): WidgetChatMessage | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Partial<WidgetChatMessage>
+  if (typeof raw.id !== 'string') return null
+  if (raw.role !== 'user' && raw.role !== 'assistant') return null
+  if (typeof raw.content !== 'string') return null
+
+  const message: WidgetChatMessage = {
+    id: raw.id,
+    role: raw.role,
+    content: raw.content
+  }
+
+  const options = plainStrings(raw.options)
+  if (options) message.options = options
+  if (typeof raw.builtVersion === 'boolean') message.builtVersion = raw.builtVersion
+  if (typeof raw.versionId === 'string') message.versionId = raw.versionId
+  const builtAt = finiteNumber(raw.builtAt)
+  if (builtAt !== undefined) message.builtAt = builtAt
+  if (Array.isArray(raw.actions)) {
+    const actions = raw.actions.map(plainChatAction).filter((a): a is WidgetChatAction => !!a)
+    if (actions.length) message.actions = actions
+  }
+  if (typeof raw.thinking === 'string') message.thinking = raw.thinking
+  if (typeof raw.error === 'boolean') message.error = raw.error
+  if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
+  if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
+  const usage = plainUsage(raw.usage)
+  if (usage) message.usage = usage
+  const durationMs = finiteNumber(raw.durationMs)
+  if (durationMs !== undefined) message.durationMs = durationMs
+
+  return message
+}
+
+function plainWidgetChat(chat: WidgetChatMessage[]): WidgetChatMessage[] {
+  return chat.map(plainChatMessage).filter((message): message is WidgetChatMessage => !!message)
+}
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
@@ -355,15 +455,29 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
  *  record when the widget has no versions yet (clarifying Q&A before the first
  *  build), preserving any existing versions/active pointer. Runs in one transaction
  *  so it can't clobber a concurrent version write. */
+/** Attach/replace a widget's discovery metadata. */
+export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetMeta(widgetId, meta)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const record: WidgetRecord = existing
+    ? { ...existing, meta }
+    : { widgetId, versions: [], activeVersionId: null, meta }
+  await tx.store.put(record)
+  await tx.done
+}
+
 export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
   if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
   const trimmed = chat.length > _MAX_CHAT ? chat.slice(chat.length - _MAX_CHAT) : chat
+  const persisted = plainWidgetChat(trimmed)
   const record: WidgetRecord = existing
-    ? { ...existing, chat: trimmed }
-    : { widgetId, versions: [], activeVersionId: null, chat: trimmed }
+    ? { ...existing, chat: persisted }
+    : { widgetId, versions: [], activeVersionId: null, chat: persisted }
   try {
     await tx.store.put(record)
     await tx.done
@@ -514,6 +628,7 @@ export async function saveToLibrary(input: {
   title: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  meta?: WidgetMeta
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -525,7 +640,8 @@ export async function saveToLibrary(input: {
     versions: pruneVersions(input.versions, input.activeVersionId),
     activeVersionId: input.activeVersionId,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
+    ...(input.meta ? { meta: input.meta } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry

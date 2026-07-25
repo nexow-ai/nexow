@@ -13,6 +13,7 @@ import {
   renameLibraryEntry,
   deleteLibraryEntry,
   type LibraryEntry,
+  type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
@@ -21,12 +22,26 @@ import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTa
 // use the composable (mirrors useLinks).
 let _libraryCrossTabBound = false
 
+/** Tabs of the widgets side panel (LibraryPanel). */
+export type LibraryPanelTab = 'on-canvas' | 'library' | 'marketplace' | 'groups' | 'links'
+
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */
   const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
   // Whether the side panel is expanded. Shared state so the header button and
   // the in-flow panel (which shrinks the whole app) stay in sync.
   const libraryOpen = usePersistedBooleanState('nexow-library-open')
+  // Outside surfaces (e.g. the Community filter bar) can open the panel on a
+  // specific tab; LibraryPanel watches this (nonce so repeat requests re-fire).
+  const libraryTabRequest = useState<{ tab: LibraryPanelTab, nonce: number } | null>(
+    'nexow-library-tab-request',
+    () => null
+  )
+
+  function openLibraryTab(tab: LibraryPanelTab) {
+    libraryOpen.value = true
+    libraryTabRequest.value = { tab, nonce: Date.now() }
+  }
 
   async function loadLibrary() {
     if (import.meta.client) library.value = await getLibrary()
@@ -57,13 +72,14 @@ export function useWidgetLibrary() {
   async function snapshotToLibrary(
     title: string,
     versions: WidgetVersion[],
-    activeVersionId: string | null
+    activeVersionId: string | null,
+    meta?: WidgetMeta
   ): Promise<LibraryEntry | null> {
     if (!import.meta.client || !versions.length) return null
     const code = activeCodeOf(versions, activeVersionId)
     const current = await getLibrary()
     let entry = current.find((e) => activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
-    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId })
+    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId, meta })
     library.value = await getLibrary()
     broadcastStoreChange('library')
     return entry
@@ -73,7 +89,7 @@ export function useWidgetLibrary() {
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
     if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId)
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta)
   }
 
   /**
@@ -85,7 +101,7 @@ export function useWidgetLibrary() {
   async function archiveWidget(widget: { id: string; title: string }) {
     const rec = await getWidgetRecord(widget.id)
     if (rec && rec.versions.length) {
-      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId)
+      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta)
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
     await deleteWidgetRecord(widget.id)
@@ -110,6 +126,8 @@ export function useWidgetLibrary() {
   return {
     library,
     libraryOpen,
+    libraryTabRequest: readonly(libraryTabRequest),
+    openLibraryTab,
     loadLibrary,
     saveWidgetToLibrary,
     archiveWidget,

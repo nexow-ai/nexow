@@ -4,11 +4,12 @@
     "close": "Cerrar cuenta",
     "moreActions": "Opciones de cuenta",
     "tabProfile": "Perfil",
-    "tabMessages": "Mensajes",
     "tabUsage": "Uso",
     "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
     "messages": {
+      "title": "Mensajes",
+      "close": "Cerrar mensajes",
       "unnamed": "Sin nombre",
       "tabs": {
         "conversations": "Chats",
@@ -332,6 +333,41 @@
       }
     },
     "profile": {
+      "hero": {
+        "posts": "publicación | publicaciones",
+        "followers": "seguidor | seguidores",
+        "following": "siguiendo",
+        "message": "Mensaje",
+        "copyLink": "Copiar enlace del perfil",
+        "report": "Denunciar perfil",
+        "block": "Bloquear",
+        "blocked": "Usuario bloqueado.",
+        "blockFailed": "No se pudo bloquear a este usuario.",
+        "blockConfirmTitle": "¿Bloquear a este usuario?",
+        "blockConfirmBody": "Dejaréis de seguiros y de ver vuestras publicaciones y mensajes.",
+        "tabs": {
+          "posts": "Publicaciones",
+          "widgets": "Widgets",
+          "replies": "Respuestas",
+          "likes": "Me gusta"
+        },
+        "emptyPosts": "Aún no hay publicaciones.",
+        "emptyWidgets": "Aún no hay widgets compartidos.",
+        "emptyReplies": "Aún no hay respuestas.",
+        "emptyLikes": "Aún no hay publicaciones con me gusta.",
+        "notFound": "Este perfil no existe."
+      },
+      "relations": {
+        "followers": {
+          "title": "Seguidores",
+          "empty": "Aún no hay seguidores."
+        },
+        "following": {
+          "title": "Siguiendo",
+          "empty": "Aún no sigue a nadie."
+        },
+        "loadFailed": "No se pudo cargar esta lista."
+      },
       "signInPrompt": "Inicia sesión para configurar tu perfil.",
       "usernameHint": "Tu identificador público en la comunidad",
       "displayName": "Nombre",
@@ -359,6 +395,7 @@
       "emptyBio": "Aún no hay biografía.",
       "edit": "Editar perfil",
       "cancel": "Cancelar",
+      "postToCommunity": "Publicar en Comunidad",
       "viewPublic": "Ver perfil público",
       "copyPublicLink": "Copiar enlace del perfil público",
       "publicLinkCopied": "Enlace del perfil copiado.",
@@ -373,6 +410,7 @@
         "searching": "Buscando…",
         "followFailed": "No se pudo actualizar el seguimiento.",
         "relation": {
+          "self": "Tú",
           "contact": "Contacto",
           "follower": "Seguidor",
           "following": "Siguiendo"

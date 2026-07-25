@@ -18,7 +18,8 @@
     "moreActions": "Más acciones",
     "panels": "Paneles",
     "panelButtons": {
-      "empty": "Paneles — clic derecho para mostrar botones"
+      "empty": "Paneles — clic derecho para mostrar botones",
+      "showLabels": "Mostrar etiquetas de botones"
     },
     "descriptions": {
       "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
@@ -48,8 +49,10 @@
       "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones",
-      "dockLeft": "Anclar a la izquierda",
-      "dockRight": "Anclar a la derecha"
+      "dockTop": "Anclar arriba",
+      "dockRight": "Anclar a la derecha",
+      "dockBottom": "Anclar abajo",
+      "dockLeft": "Anclar a la izquierda"
     },
     "credits": {
       "title": "Créditos de IA",

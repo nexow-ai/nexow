@@ -11,7 +11,11 @@ import type { Database, Json } from '~/types/database.types'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
 import { getWidgetState } from '~/widgets/db'
+import { getVenue } from '~/connections/connectionCatalog'
+import { scanWidgetCode } from '~/connections/scanWidgetCode'
+import { PROVIDERS } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { notify } from '~/utils/notify'
 
 type MediaKind = 'image' | 'video'
@@ -36,7 +40,7 @@ async function dataUrlToFile(dataUrl: string, filename: string): Promise<File> {
 }
 
 export function useCommunityCompose() {
-  const { t } = useI18n()
+  const { t } = useI18n({ useScope: 'global' })
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
   const { requestCompose } = useCommunity()
@@ -59,14 +63,68 @@ export function useCommunityCompose() {
     files.value = files.value.filter((_, i) => i !== index)
   }
 
-  /** Attach a saved library widget as the post's shareable artifact. */
-  function attachWidget(entry: LibraryEntry) {
+  const { usageFor } = useWidgetConnections()
+
+  /** Venue ids the widget uses, stamped on the artifact so viewers don't have to
+   *  rediscover them. Static scan of the active code, plus — when the widget is
+   *  shared from a live dashboard instance — the venues its runtime actually
+   *  resolved to (catches auto-detected providers the scan can't see). */
+  function detectConnectors(entry: LibraryEntry, sourceWidgetId?: string): string[] {
+    const ids = new Set<string>()
+    if (sourceWidgetId) for (const u of usageFor(sourceWidgetId)) ids.add(u.venueId)
+    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+    for (const id of scanWidgetCode(code).venueIds) {
+      if (PROVIDERS[id] || getVenue(id)) ids.add(id)
+    }
+    return [...ids]
+  }
+
+  const { ensureWidgetMeta } = useWidgetMeta()
+  /** True while discovery metadata is being AI-completed for the attachment. */
+  const metaPending = ref(false)
+
+  /** Attach a saved library widget as the post's shareable artifact. Discovery
+   *  metadata (description/category/tags) prefills from the entry or the source
+   *  widget — AI-completed on the spot when missing — and stays editable in the
+   *  composer until the post ships. */
+  function attachWidget(entry: LibraryEntry, opts?: { sourceWidgetId?: string }) {
     artifact.value = {
       kind: 'widget',
       title: entry.title,
       versions: entry.versions,
-      activeVersionId: entry.activeVersionId
+      activeVersionId: entry.activeVersionId,
+      connectors: detectConnectors(entry, opts?.sourceWidgetId),
+      description: entry.meta?.description ?? '',
+      category: entry.meta?.category ?? 'other',
+      tags: entry.meta?.tags ?? []
     }
+    // Backfill: entries/widgets predating metadata get theirs generated now, so
+    // the author reviews real suggestions instead of empty fields.
+    if (!entry.meta && opts?.sourceWidgetId) {
+      metaPending.value = true
+      void ensureWidgetMeta(opts.sourceWidgetId, entry.title)
+        .then((meta) => {
+          if (!meta) return
+          const current = artifact.value
+          if (current?.kind === 'widget' && current.title === entry.title) {
+            artifact.value = {
+              ...current,
+              description: current.description || meta.description,
+              category: current.category && current.category !== 'other' ? current.category : meta.category,
+              tags: current.tags?.length ? current.tags : meta.tags
+            }
+          }
+        })
+        .finally(() => {
+          metaPending.value = false
+        })
+    }
+  }
+
+  /** Author edits to the attachment's discovery metadata (composer fields). */
+  function updateArtifactMeta(patch: { description?: string; category?: string; tags?: string[] }) {
+    if (artifact.value?.kind !== 'widget') return
+    artifact.value = { ...artifact.value, ...patch }
   }
 
   function clearArtifact() {
@@ -184,6 +242,8 @@ export function useCommunityCompose() {
     addFiles,
     removeFile,
     attachWidget,
+    updateArtifactMeta,
+    metaPending,
     clearArtifact,
     reset,
     submit,

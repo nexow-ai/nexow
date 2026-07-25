@@ -27,7 +27,7 @@ import { useConnectionDirect } from '~/composables/connections/useConnectionDire
 const props = defineProps<{ venue: CatalogVenue }>()
 defineEmits<{ back: [] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { connectionsForVenue, addConnection, removeConnection, updateConnection } = useConnections()
 const { directStatus, directBlockedReason, isDirect, setDirect } = useConnectionDirect()
 

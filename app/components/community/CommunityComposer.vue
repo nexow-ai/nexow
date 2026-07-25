@@ -4,22 +4,32 @@
 // useCommunityCompose and asks the parent to refresh the aggregated feed. Can also
 // attach a saved library widget as a shareable artifact (marketplace seam).
 import { notify } from '~/utils/notify'
+import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import type { LibraryEntry } from '~/widgets/db'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const {
   body, files, artifact, posting, canPost,
-  addFiles, removeFile, attachWidget, clearArtifact, submit
+  addFiles, removeFile, attachWidget, updateArtifactMeta, metaPending, clearArtifact, submit
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
+
+// Discovery-metadata review fields on the attached widget.
+const categoryItems: { value: string; label: string }[] = WIDGET_CATEGORIES.map((c) => ({ value: c, label: c }))
+function tagListFrom(raw: string): string[] {
+  return [...new Set(raw.split(/[,;]/).map((s) => s.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 8)
+}
+
+const mentions = useMentionSuggestions(body)
 
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const attachOpen = ref(false)
 const dropActive = ref(false)
+const collapsed = ref(true)
 let dragDepth = 0
 
 const communityPlaceholders = computed(() => [
@@ -28,6 +38,9 @@ const communityPlaceholders = computed(() => [
   'Discuss portfolio performance...',
   'Ask the community for advice...'
 ])
+
+const hasDraft = computed(() => !!body.value.trim() || files.value.length > 0 || !!artifact.value)
+const expanded = computed(() => !collapsed.value || hasDraft.value || dropActive.value)
 
 onMounted(() => { void loadLibrary() })
 
@@ -50,6 +63,7 @@ function onMediaDragEnter(e: DragEvent) {
   e.preventDefault()
   dragDepth += 1
   dropActive.value = true
+  collapsed.value = false
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
 }
 
@@ -88,6 +102,7 @@ async function publish() {
     notify({ level: 'error', title: t(`community.compose.errors.${error}`) })
     return
   }
+  collapsed.value = true
   emit('posted')
 }
 
@@ -96,6 +111,10 @@ async function publish() {
 function onPost() {
   if (body.value.trim()) composer.value?.vanishAndSubmit()
   else void publish()
+}
+
+function expandComposer() {
+  collapsed.value = false
 }
 </script>
 
@@ -114,15 +133,41 @@ function onPost() {
       {{ $t('community.compose.dropMedia') }}
     </div>
 
-    <CommonPlaceholdersAndVanishInput
-      ref="composer"
-      v-model="body"
-      :placeholders="communityPlaceholders"
-      multiline
-      :rows="2"
-      :disabled="posting"
-      @vanish="publish"
-    />
+    <button
+      v-if="!expanded"
+      type="button"
+      class="flex h-11 w-full items-center gap-2 rounded-full border border-default bg-default px-3 text-left text-sm text-muted transition-colors hover:border-accented hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+      @click="expandComposer"
+    >
+      <UIcon name="i-lucide-pencil-line" class="size-4 shrink-0 text-dimmed" />
+      <span class="min-w-0 flex-1 truncate">{{ $t('community.compose.placeholder') }}</span>
+      <UIcon name="i-lucide-send" class="size-4 shrink-0 text-primary" />
+    </button>
+
+    <!-- keydown.capture: the suggestion list steals ↑/↓/Enter/Tab/Esc before the
+         textarea sees them, so Enter picks the highlighted mention instead of
+         inserting a newline. -->
+    <div v-else @keydown.capture="mentions.handleKeydown($event)">
+      <CommunityMentionSuggestions
+        v-if="mentions.open.value"
+        :suggestions="mentions.suggestions.value"
+        :highlighted="mentions.highlighted.value"
+        @pick="mentions.apply"
+      />
+      <CommonPlaceholdersAndVanishInput
+        ref="composer"
+        v-model="body"
+        :placeholders="communityPlaceholders"
+        multiline
+        :rows="2"
+        :disabled="posting"
+        @vanish="publish"
+      />
+      <CommunityMentionChips
+        v-if="mentions.mentionedProfiles.value.length"
+        :profiles="mentions.mentionedProfiles.value"
+      />
+    </div>
 
     <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5">
       <button
@@ -140,20 +185,59 @@ function onPost() {
 
     <div
       v-if="artifact"
-      class="mt-2 flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-2 py-1.5"
+      class="mt-2 rounded-lg border border-primary/40 bg-primary/5 px-2 py-1.5"
     >
-      <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
-      <span class="min-w-0 flex-1 truncate text-xs text-highlighted">{{ artifact.title }}</span>
-      <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">{{ $t('community.artifact.widget') }}</span>
-      <UButton
-        icon="i-lucide-x"
-        color="neutral"
-        variant="ghost"
-        size="3xs"
-        square
-        :aria-label="$t('community.compose.removeWidget')"
-        @click="clearArtifact"
-      />
+      <div class="flex items-center gap-2">
+        <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+        <span class="min-w-0 flex-1 truncate text-xs text-highlighted">{{ artifact.title }}</span>
+        <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">{{ $t('community.artifact.widget') }}</span>
+        <UButton
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          :aria-label="$t('community.compose.removeWidget')"
+          @click="clearArtifact"
+        />
+      </div>
+      <!-- Discovery metadata review: AI-prefilled, author-editable before the
+           post ships. What's saved here is what search-before-create and the
+           marketplace cards will show. -->
+      <div class="mt-1.5 flex flex-col gap-1.5">
+        <div v-if="metaPending" class="flex items-center gap-1.5 text-[11px] text-muted">
+          <UIcon name="i-lucide-loader-circle" class="size-3 animate-spin" />
+          {{ $t('community.compose.metaGenerating') }}
+        </div>
+        <template v-else>
+          <UTextarea
+            :model-value="artifact.description ?? ''"
+            :rows="2"
+            autoresize
+            size="xs"
+            :placeholder="$t('community.compose.metaDescription')"
+            @update:model-value="updateArtifactMeta({ description: $event })"
+          />
+          <div class="flex items-center gap-1.5">
+            <USelect
+              :model-value="artifact.category || 'other'"
+              :items="categoryItems"
+              value-key="value"
+              size="xs"
+              class="w-32 shrink-0"
+              :aria-label="$t('community.compose.metaCategory')"
+              @update:model-value="updateArtifactMeta({ category: $event })"
+            />
+            <UInput
+              :model-value="(artifact.tags ?? []).join(', ')"
+              size="xs"
+              class="min-w-0 flex-1"
+              :placeholder="$t('community.compose.metaTags')"
+              @update:model-value="updateArtifactMeta({ tags: tagListFrom($event) })"
+            />
+          </div>
+        </template>
+      </div>
     </div>
 
     <div class="mt-1.5 flex items-center justify-between gap-2">

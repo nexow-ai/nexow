@@ -4,13 +4,16 @@
 // sign-out. Client-only (Realtime + the bus are browser constructs).
 
 export default defineNuxtPlugin(() => {
-  const user = useSupabaseUser()
+  // useSupabaseUser() holds JWT claims (id under `sub`, not `id`) — go through the
+  // canonical useAuth().userId so the channel is never filtered on
+  // `user_id=eq.undefined`.
+  const { userId } = useAuth()
   const { start, stop } = useBotSignals()
 
   watch(
-    user,
-    (u) => {
-      if (u) start(u.id)
+    userId,
+    (id) => {
+      if (id) start(id)
       else stop()
     },
     { immediate: true }

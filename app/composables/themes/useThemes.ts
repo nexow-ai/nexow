@@ -3,7 +3,7 @@
 // cloud-marketplace half: publishing a theme to `shared_themes` and installing
 // community themes into the local library (cap-checked + sanitized).
 
-import { MAX_THEMES, isValidThemeName, type UserTheme, type SharedTheme } from '~/themes/contract'
+import { MAX_THEMES, type UserTheme, type SharedTheme } from '~/themes/contract'
 import { useAppearance, canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import type { Json } from '~/types/database.types'
 
@@ -62,31 +62,6 @@ export function useThemes() {
     } finally {
       sharedLoaded.value = true
     }
-  }
-
-  /** Snapshot the current appearance as a new named theme. Null when the name is
-   *  invalid or the cap is reached. */
-  function create(name: string): UserTheme | null {
-    if (!isValidThemeName(name)) return null
-    return appearance.addUserTheme(name.trim(), appearance.prefs.value)
-  }
-
-  function rename(id: string, name: string): void {
-    if (!isValidThemeName(name)) return
-    appearance.renameUserTheme(id, name.trim())
-  }
-
-  function setDescription(id: string, description: string | null): void {
-    appearance.patchUserTheme(id, { description: description?.trim() || null })
-  }
-
-  function duplicate(id: string, newName: string): UserTheme | null {
-    if (!isValidThemeName(newName)) return null
-    return appearance.duplicateUserTheme(id, newName.trim())
-  }
-
-  function remove(id: string): void {
-    appearance.deleteUserTheme(id)
   }
 
   // Publishing a theme to the community marketplace (creates a new shared_theme row).
@@ -180,11 +155,6 @@ export function useThemes() {
     sharedThemes,
     sharedLoaded,
     loadSharedThemes,
-    create,
-    rename,
-    setDescription,
-    duplicate,
-    remove,
     publishTheme,
     installSharedTheme,
     uninstallSharedTheme

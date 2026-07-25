@@ -11,6 +11,7 @@ defineProps<{
   headerHidden?: boolean
   isLocked: boolean
   maximized: boolean
+  minimized?: boolean
   isPrompt: boolean
   widgetLocked?: boolean
   dashboardLocked?: boolean
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   pointerdown: [e: PointerEvent]
   rename: [title: string]
   toggleView: []
+  minimize: []
   toggleMaximize: []
   share: []
   remove: []
@@ -31,7 +33,7 @@ const { kbdsFor } = useShortcutConfig()
 
 <template>
   <div
-    class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
+    class="flex shrink-0 touch-none select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
       headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
@@ -53,7 +55,7 @@ const { kbdsFor } = useShortcutConfig()
 
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
-    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
       <UTooltip :text="$t('widget.shareToMarketplace')">
         <UButton
           icon="i-lucide-store"
@@ -78,9 +80,22 @@ const { kbdsFor } = useShortcutConfig()
           @click="emit('toggleView')"
         />
       </UTooltip>
+      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
+        <UButton
+          icon="i-lucide-minimize-2"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="!maximized && !!minimized"
+          :aria-label="$t('widget.minimizeWidget')"
+          @pointerdown.stop
+          @click="emit('minimize')"
+        />
+      </UTooltip>
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
         <UButton
-          :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+          :icon="maximized ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2'"
           color="neutral"
           variant="ghost"
           size="xs"

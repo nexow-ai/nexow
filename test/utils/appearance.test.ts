@@ -304,7 +304,7 @@ describe('buildAppearanceCss', () => {
     p.radius = 'xl'
     p.fonts.mono = 'jetbrains-mono'
     const css = buildAppearanceCss(p, 'light')
-    expect(css).toContain('--ui-radius:1rem;')
+    expect(css).toContain('--ui-radius:0.625rem;')
     expect(css).toContain('--font-mono:')
     expect(css).not.toContain('--font-sans:') // still default
   })
@@ -328,6 +328,15 @@ describe('mergePrefs', () => {
     expect(merged.density).toBe('comfortable')
   })
 
+  it('reads cleanly through a Vue reactive proxy (structuredClone would throw)', () => {
+    // mergePrefs clones through JSON precisely because reactive proxies make
+    // structuredClone throw DataCloneError — keep that regression covered.
+    const live = reactive(defaultAppearance())
+    const merged = mergePrefs(live, { radius: 'xl' })
+    expect(merged.radius).toBe('xl')
+    expect(merged.themes.light.neutral).toBe('zinc')
+  })
+
   it('swaps the tagged-union accent wholesale instead of deep-merging it', () => {
     // palette -> custom must not keep the old `name` alongside the new `hex`.
     const toCustom = mergePrefs(defaultAppearance(), {
@@ -345,23 +354,34 @@ describe('mergePrefs', () => {
 describe('presets', () => {
   it('every preset applies and stamps activePreset', () => {
     for (const preset of PRESETS) {
-      const next = applyPreset(defaultAppearance(), preset.id)
+      const next = applyPreset(preset.id)
       expect(next.activePreset).toBe(preset.id)
     }
   })
 
-  it('applies onto a reactive prefs (structuredClone would throw on the proxy)', () => {
-    // At runtime the selector calls applyPreset(prefs.value, …) where prefs.value
-    // is a Vue reactive proxy — structuredClone() throws DataCloneError on those.
-    const live = reactive(defaultAppearance())
-    const next = applyPreset(live, 'terminal')
-    expect(next.activePreset).toBe('terminal')
+  it('resolves over the DEFAULTS — deterministic, whatever was applied before', () => {
+    // The old behavior merged the patch onto the LIVE prefs, so customizations a
+    // preset didn't mention (domain colors, logo, …) bled into the applied look
+    // and the result didn't match the preview swatch.
+    const next = applyPreset('terminal')
     expect(next.themes.light.accent).toEqual({ type: 'palette', name: 'green' })
     expect(next.radius).toBe('none')
+    expect(next.themes.light.canvas).toEqual({ bg: null, grid: null })
+    expect(next.logo).toBe('short')
+    expect(applyPreset('terminal')).toEqual(next)
+  })
+
+  it('the flagship Nexow preset IS the default look', () => {
+    expect(sameLook(applyPreset('nexow'), defaultAppearance())).toBe(true)
+  })
+
+  it('resolves an unknown id to the plain defaults', () => {
+    expect(sameLook(applyPreset('does-not-exist'), defaultAppearance())).toBe(true)
+    expect(applyPreset('does-not-exist').activePreset).toBeNull()
   })
 
   it('round-trips through export/import', () => {
-    const p = applyPreset(defaultAppearance(), 'solarized')
+    const p = applyPreset('solarized')
     // A custom-accent preset over the (palette) default must leave a clean union
     // — no stale `name` carried over from the default it replaced.
     expect(p.themes.light.accent).toEqual({ type: 'custom', hex: '#268bd2' })

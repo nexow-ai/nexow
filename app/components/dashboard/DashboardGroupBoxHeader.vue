@@ -12,6 +12,7 @@ defineProps<{
   activeMemberId?: string
   isLocked: boolean
   maximized: boolean
+  minimized?: boolean
   isJoin: boolean
   allPrompt: boolean
   dashboardLocked?: boolean
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   setActiveTab: [id: string]
   setLayout: [layout: 'tabs' | 'mosaic']
   toggleAllPrompt: []
+  minimize: []
   toggleMaximize: []
   remove: []
   toggleLock: []
@@ -33,7 +35,7 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class="flex shrink-0 touch-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
+    class="flex shrink-0 touch-none select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
     :class="[
       group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
@@ -74,7 +76,7 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100">
+    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100">
       <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
         <UButton
           icon="i-lucide-layout-grid"
@@ -99,9 +101,22 @@ const emit = defineEmits<{
           @click="emit('toggleAllPrompt')"
         />
       </UTooltip>
+      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
+        <UButton
+          icon="i-lucide-minimize-2"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="!maximized && !!minimized"
+          :aria-label="$t('widget.minimizeGroup')"
+          @pointerdown.stop
+          @click="emit('minimize')"
+        />
+      </UTooltip>
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')">
         <UButton
-          :icon="maximized ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+          :icon="maximized ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2'"
           color="neutral"
           variant="ghost"
           size="xs"

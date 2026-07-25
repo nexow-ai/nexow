@@ -25,7 +25,7 @@
         "switcherLocked": "Bloqueado en pantallas pequeñas — solo cabe un panel a la vez.",
         "overlay": "Superponer sobre el Dashboard",
         "overlayHint": "Los paneles flotan sobre el Dashboard en lugar de redimensionarlo.",
-        "overlayLocked": "Bloqueado mientras hay demasiados paneles abiertos — cierra algunos o activa un panel a la vez.",
+        "overlayLocked": "Bloqueado en pantallas pequeñas y mientras hay demasiados paneles abiertos — cierra algunos o activa un panel a la vez.",
         "resizable": "Paneles redimensionables",
         "resizableHint": "Arrastra el borde de un panel para cambiar su ancho."
       },

@@ -2,10 +2,13 @@
   "widget": {
     "restore": "Restaurar",
     "maximize": "Maximizar",
+    "minimize": "Minimizar",
     "restoreWidget": "Restaurar widget",
     "maximizeWidget": "Maximizar widget",
+    "minimizeWidget": "Minimizar widget",
     "restoreGroup": "Restaurar grupo",
     "maximizeGroup": "Maximizar grupo",
+    "minimizeGroup": "Minimizar grupo",
     "lockWidget": "Bloquear widget",
     "unlockWidget": "Desbloquear widget",
     "removeWidget": "Eliminar widget",
@@ -15,6 +18,7 @@
     "ungroup": "Desagrupar",
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
+    "hideFromCanvas": "Ocultar del lienzo",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
@@ -76,6 +80,7 @@
       "empty": "Aún no se usa ninguna conexión de datos.",
       "publicData": "Datos públicos (sin cuenta)",
       "notConnected": "Sin conectar",
+      "connect": "Conectar",
       "custom": "Fuente personalizada",
       "customHint": "Este widget obtiene sus propios datos"
     },
@@ -107,6 +112,10 @@
       "errorTitle": "No se pudo contactar con la IA",
       "aiUnavailableTitle": "Servicio de IA no disponible",
       "aiUnavailableBody": "No disponible temporalmente por nuestra parte — no se te ha cobrado. Inténtalo de nuevo en un momento, o usa tu propia clave de Anthropic en Ajustes → General.",
+      "interruptedTitle": "Construcción interrumpida",
+      "interruptedBody": "Esta conversación se cortó antes de que el widget terminara de construirse — probablemente la página se cerró a mitad. Reintenta para continuar donde lo dejaste.",
+      "backgroundBuildingTitle": "Construyendo en segundo plano",
+      "backgroundBuildingBody": "Esta construcción se ejecuta en nuestros servidores — puedes cerrar la app o cambiar de dispositivo, y el widget aparecerá aquí cuando esté listo.",
       "retry": "Reintentar",
       "showReasoning": "Mostrar razonamiento",
       "hideReasoning": "Ocultar razonamiento",
@@ -176,6 +185,26 @@
       "noCode": "Aún no hay código. Genera un widget o cambia a Editar para escribir el módulo.",
       "updateCurrentVersion": "Actualizar versión actual",
       "saveAsNewVersion": "Guardar como nueva versión"
+    },
+    "matches": {
+      "title": "Widgets existentes coinciden con tu idea",
+      "hint": "Haz clic en uno para reutilizarlo como punto de partida, o sigue escribiendo y genera uno nuevo.",
+      "fromLibrary": "De tu biblioteca",
+      "fromMarketplace": "De {name} en el mercado"
+    },
+    "emptyHeroBrowse": "Explorar widgets existentes",
+    "categories": {
+      "trading": "Trading",
+      "markets": "Mercados",
+      "news": "Noticias",
+      "analytics": "Analítica",
+      "monitoring": "Monitoreo",
+      "productivity": "Productividad",
+      "data": "Datos",
+      "social": "Social",
+      "utilities": "Utilidades",
+      "fun": "Diversión",
+      "other": "Otros"
     }
   }
 }

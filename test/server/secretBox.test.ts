@@ -4,6 +4,7 @@
 // util reads it (getKey is lazy), so no Nitro context is needed.
 
 import { describe, it, expect, beforeAll } from 'vitest'
+import type { H3Event } from 'h3'
 
 beforeAll(() => {
   process.env.NUXT_SECRETS_KEY = 'test-secret-material-please-change'
@@ -11,10 +12,22 @@ beforeAll(() => {
 
 const load = async () => await import('~~/server/utils/secretBox')
 
+function cfEvent(secret: string): H3Event {
+  return { context: { cloudflare: { env: { NUXT_SECRETS_KEY: secret } } } } as H3Event
+}
+
 describe('secretBox', () => {
   it('reports configured when the key is set', async () => {
     const { cloudSecretsConfigured } = await load()
     expect(cloudSecretsConfigured()).toBe(true)
+  })
+
+  it('reads NUXT_SECRETS_KEY from the Cloudflare env binding', async () => {
+    const prev = process.env.NUXT_SECRETS_KEY
+    process.env.NUXT_SECRETS_KEY = ''
+    const { cloudSecretsConfigured } = await load()
+    expect(cloudSecretsConfigured(cfEvent('worker-bound-secret'))).toBe(true)
+    process.env.NUXT_SECRETS_KEY = prev
   })
 
   it('round-trips a credential blob', async () => {

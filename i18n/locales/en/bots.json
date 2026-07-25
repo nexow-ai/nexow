@@ -13,7 +13,33 @@
     },
     "buildWelcome": {
       "title": "Your bots live here",
-      "subtitle": "Build one with the graph above, or describe it with AI — it fills the graph for you."
+      "subtitle": "Pick a ready recipe, describe one with AI, or wire the workflow by hand — saved bots show up here."
+    },
+    "welcome": {
+      "eyebrow": "Cloud bots",
+      "title": "Your markets, watched for you",
+      "subtitle": "Bots run in the cloud — they check prices, fire alerts, and feed your widgets while the tab is closed.",
+      "skip": "Skip intro",
+      "cta": "Create your first bot",
+      "ctaAi": "Describe one with AI",
+      "scenes": {
+        "watch": {
+          "title": "Always on watch",
+          "body": "A heartbeat keeps each bot checking your markets — no browser left open."
+        },
+        "build": {
+          "title": "Recipes, AI, or by hand",
+          "body": "Start from a ready recipe, describe an alert in plain English, or wire the graph yourself."
+        },
+        "deliver": {
+          "title": "Alerts where you need them",
+          "body": "Route signals to your inbox, or push live data straight into dashboard widgets."
+        },
+        "fleet": {
+          "title": "Command the fleet",
+          "body": "Mission Control shows every bot live — health, runs, and the next heartbeat."
+        }
+      }
     },
     "monitor": {
       "title": "Fleet monitor",
@@ -38,9 +64,48 @@
     "cloudConsentCancel": "Cancel",
     "disconnect": "Disconnect",
     "noEligible": "Connect a broker (e.g. OANDA) in Connections first, then enable it here for cloud use.",
-    "promptPlaceholder": "Describe an alert, e.g. \"tell me when BTC drops 5% in an hour\"",
+    "promptPlaceholder": "tell me when BTC drops 5% in an hour",
+    "describeHint": "Describe an alert in plain English — AI wires the workflow. Bots watch markets; they never place orders.",
+    "promptSubmitHint": "⌘ Enter to generate",
+    "promptExamples": {
+      "btc": "tell me when BTC drops 5% in an hour",
+      "eth": "alert me when ETH closes above 4000",
+      "digest": "send me a BTC price digest every 15 minutes",
+      "trade": "alert me when a new trade opens on my OANDA account"
+    },
+    "starters": {
+      "title": "Try a ready recipe",
+      "subtitle": "One tap fills a working bot — no AI needed. Tweak it, then Create.",
+      "btcDrop": {
+        "title": "BTC drop alert",
+        "body": "Inbox ping when BTCUSDT falls 5% over ~1 hour."
+      },
+      "ethLevel": {
+        "title": "ETH level watch",
+        "body": "Fire when ETHUSDT closes above 4000."
+      },
+      "btcDigest": {
+        "title": "BTC digest",
+        "body": "Heartbeat snapshot every 15m for widgets + inbox."
+      },
+      "maCross": {
+        "title": "MA crossover",
+        "body": "Alert when BTC’s fast MA crosses the slow one."
+      },
+      "newTrade": {
+        "title": "New OANDA trade",
+        "body": "Watch your cloud OANDA account for newly opened trades."
+      }
+    },
+    "buildManually": "Or wire the workflow by hand",
+    "hideManual": "Hide manual builder",
+    "recipeApplied": "Recipe loaded — tweak any node, then Create bot.",
+    "nextSteps": {
+      "title": "Next: create & enable",
+      "body": "Create saves the bot paused. Flip the switch on the card below to start the heartbeat."
+    },
     "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep building bots — or add your own Anthropic key in Settings → General.",
-    "generate": "Generate",
+    "generate": "Generate bot",
     "generating": "Generating…",
     "titlePlaceholder": "Bot name",
     "schedule": "Every",
@@ -50,6 +115,12 @@
     "empty": "No bots yet. Build one above to get started.",
     "runNow": "Run now",
     "delete": "Delete",
+    "createMonitor": "Monitor",
+    "createMonitorHint": "Create a dashboard of widgets that track this bot live",
+    "monitorScreenName": "{title} · Monitor",
+    "monitorCreated": "Monitor dashboard created",
+    "monitorCreatedBody": "Opened “{name}”. Enable the bot so its signals flow into the widgets.",
+    "monitorFailed": "Couldn't create the monitor dashboard",
     "neverRun": "never run",
     "signalsEmitted": "{n} signal(s) emitted",
     "buildHint": "Describe it, or build it below.",

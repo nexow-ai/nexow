@@ -1,17 +1,23 @@
 <script setup lang="ts">
 // The notifications inbox (auth-only). Reads the shared singleton store; the panel
-// owns loading + realtime. Shows who did what, with unread dots and mark-all-read.
+// owns loading + realtime. Rows are actionable: like/comment/mention/reply open
+// the post (marking the row read on the way), follow opens the actor's profile
+// (in-panel peek on the dashboard). Each row deletes on hover; the header can
+// mark-all-read or clear the whole inbox (two-step confirm, no modal).
 import type { CommunityNotification } from '~/types/profileFeed'
+import { publicPostPath } from '~/utils/community/postUrl'
 
-const { t } = useI18n()
-const { items, loading, unreadCount, markAllRead } = useCommunityNotifications()
+/** `closable` adds an ✕ to the header (popup shell mode) emitting `close`. */
+defineProps<{ closable?: boolean }>()
+const emit = defineEmits<{ close: [] }>()
+
+const { t } = useI18n({ useScope: 'global' })
+const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
+const osNotify = useOsNotifications()
+const { openCommunityProfile } = useCommunity()
 
 function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
-}
-
-function actorPath(n: CommunityNotification): string {
-  return n.actor?.username ? `/${n.actor.username}` : ''
 }
 
 function actionText(n: CommunityNotification): string {
@@ -19,8 +25,54 @@ function actionText(n: CommunityNotification): string {
 }
 
 function iconFor(type: CommunityNotification['type']): string {
-  return type === 'like' ? 'i-lucide-heart' : type === 'comment' ? 'i-lucide-message-circle' : 'i-lucide-user-plus'
+  if (type === 'like') return 'i-lucide-heart'
+  if (type === 'comment') return 'i-lucide-message-circle'
+  if (type === 'reply') return 'i-lucide-reply'
+  if (type === 'mention') return 'i-lucide-at-sign'
+  return 'i-lucide-user-plus'
 }
+
+// Post-scoped notifications open the post; follows open the actor's profile.
+function onRowClick(n: CommunityNotification) {
+  void markOneRead(n)
+  if (n.post_id) {
+    void navigateTo(publicPostPath(n.post_id))
+    return
+  }
+  openCommunityProfile(n.actor?.username)
+}
+
+function onActorClick(event: MouseEvent, n: CommunityNotification) {
+  event.stopPropagation()
+  void markOneRead(n)
+  openCommunityProfile(n.actor?.username)
+}
+
+function onDelete(event: MouseEvent, n: CommunityNotification) {
+  event.stopPropagation()
+  void removeOne(n)
+}
+
+// Clear-all is destructive → the button asks once (reverts after 3s untouched).
+const confirmingClear = ref(false)
+let confirmTimer: ReturnType<typeof setTimeout> | null = null
+function onClearAll() {
+  if (!confirmingClear.value) {
+    confirmingClear.value = true
+    confirmTimer = setTimeout(() => {
+      confirmingClear.value = false
+      confirmTimer = null
+    }, 3000)
+    return
+  }
+  if (confirmTimer) clearTimeout(confirmTimer)
+  confirmTimer = null
+  confirmingClear.value = false
+  void clearAll()
+}
+onBeforeUnmount(() => {
+  if (confirmTimer) clearTimeout(confirmTimer)
+})
 
 function relativeTime(value: string): string {
   const then = Date.parse(value)
@@ -39,16 +91,60 @@ function relativeTime(value: string): string {
 
 <template>
   <div class="flex h-full flex-col">
+    <!-- Icon actions (tooltips carry the labels) so the title never truncates,
+         even at popup width. Clear-all keeps its two-step confirm as a short
+         label so the destructive step stays explicit. -->
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-default px-3 py-1.5">
-      <span class="text-xs font-semibold text-highlighted">{{ $t('community.notifications.title') }}</span>
-      <UButton
-        v-if="unreadCount > 0"
-        :label="$t('community.notifications.markAllRead')"
-        color="neutral"
-        variant="ghost"
-        size="3xs"
-        @click="markAllRead"
-      />
+      <span class="min-w-0 shrink-0 text-xs font-semibold text-highlighted">{{ $t('community.notifications.title') }}</span>
+      <div class="flex items-center gap-1">
+        <UTooltip
+          v-if="osNotify.supported"
+          :text="osNotify.enabled.value ? t('community.notifications.osOn') : t('community.notifications.osOff')"
+        >
+          <UButton
+            :icon="osNotify.enabled.value ? 'i-lucide-bell-ring' : 'i-lucide-bell-off'"
+            :color="osNotify.enabled.value ? 'primary' : 'neutral'"
+            :variant="osNotify.enabled.value ? 'soft' : 'ghost'"
+            size="3xs"
+            square
+            :aria-label="osNotify.enabled.value ? t('community.notifications.osOn') : t('community.notifications.osOff')"
+            @click="osNotify.toggle()"
+          />
+        </UTooltip>
+        <UTooltip v-if="unreadCount > 0" :text="$t('community.notifications.markAllRead')">
+          <UButton
+            icon="i-lucide-check-check"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            :aria-label="$t('community.notifications.markAllRead')"
+            @click="markAllRead"
+          />
+        </UTooltip>
+        <UTooltip v-if="items.length" :text="$t('community.notifications.clearAll')">
+          <UButton
+            icon="i-lucide-trash-2"
+            :label="confirmingClear ? $t('community.notifications.clearAllConfirm') : undefined"
+            :color="confirmingClear ? 'error' : 'neutral'"
+            :variant="confirmingClear ? 'soft' : 'ghost'"
+            size="3xs"
+            :square="!confirmingClear"
+            :aria-label="$t('community.notifications.clearAll')"
+            @click="onClearAll"
+          />
+        </UTooltip>
+        <UButton
+          v-if="closable"
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          :aria-label="$t('community.notifications.close')"
+          @click="emit('close')"
+        />
+      </div>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto">
@@ -65,31 +161,53 @@ function relativeTime(value: string): string {
         <li
           v-for="n in items"
           :key="n.id"
-          class="flex items-center gap-2 border-b border-default px-3 py-2.5"
+          class="group/notif flex cursor-pointer items-center gap-2 border-b border-default px-3 py-2.5 transition-colors hover:bg-elevated/60"
           :class="n.read ? '' : 'bg-primary/5'"
+          @click="onRowClick(n)"
         >
-          <component
-            :is="actorPath(n) ? 'NuxtLink' : 'span'"
-            :to="actorPath(n) || undefined"
-            class="relative shrink-0 rounded-full"
+          <button
+            type="button"
+            class="group/profile shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            :aria-label="actorName(n)"
+            @click="onActorClick($event, n)"
           >
-            <UAvatar :src="n.actor?.avatar_url ?? undefined" :alt="actorName(n)" size="sm" />
-            <span class="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-default">
-              <UIcon :name="iconFor(n.type)" class="size-3 text-muted" />
+            <span class="relative block rounded-full">
+              <UAvatar :src="n.actor?.avatar_url ?? undefined" :alt="actorName(n)" size="sm" />
+              <span class="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-default">
+                <UIcon :name="iconFor(n.type)" class="size-3 text-muted" />
+              </span>
             </span>
-          </component>
+          </button>
           <p class="min-w-0 flex-1 text-xs leading-5 text-default">
-            <component
-              :is="actorPath(n) ? 'NuxtLink' : 'span'"
-              :to="actorPath(n) || undefined"
-              class="font-medium text-highlighted hover:underline"
-            >
-              {{ actorName(n) }}
-            </component>
+            <button
+              type="button"
+              class="font-medium text-highlighted hover:underline focus:outline-none"
+              @click="onActorClick($event, n)"
+            >{{ actorName(n) }}</button>
             {{ ' ' + actionText(n) }}
           </p>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(n.created_at) }}</span>
           <span v-if="!n.read" class="size-1.5 shrink-0 rounded-full bg-primary" />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            class="shrink-0 opacity-0 transition-opacity group-hover/notif:opacity-100 focus-visible:opacity-100"
+            :aria-label="$t('community.notifications.delete')"
+            @click="onDelete($event, n)"
+          />
+        </li>
+        <li v-if="hasMore" class="flex justify-center py-2">
+          <UButton
+            :label="$t('community.notifications.loadMore')"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="loadingMore"
+            @click="loadMore"
+          />
         </li>
       </ul>
     </div>

@@ -14,6 +14,7 @@ export const LOCALE_NAMESPACES = [
   'connections',
   'account',
   'community',
+  'dock',
   'release'
 ] as const
 

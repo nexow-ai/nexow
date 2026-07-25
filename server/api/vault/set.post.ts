@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to store secrets' })
   const userId = authUserId(user)
 
-  if (!cloudSecretsConfigured()) {
+  if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'The secrets vault is not available on this deployment' })
   }
 
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 413, statusMessage: `value exceeds the ${FIELD_CAPS.vaultValue}-character limit` })
   }
 
-  const { ciphertext, iv } = await encryptSecret(value)
+  const { ciphertext, iv } = await encryptSecret(value, event)
 
   const supabase = serviceRoleClient()
   const { error } = await supabase

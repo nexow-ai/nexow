@@ -6,6 +6,7 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { claimDashboardImagePasteEvent, clipboardImageFiles, dashboardImageFileExtension, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
@@ -28,6 +29,7 @@ const {
   removeWidget,
   addWidget,
   resizeWidget,
+  swapBoxes,
   startResize,
   endResize,
   setCanvasSize,
@@ -36,6 +38,7 @@ const {
   toggleAllowYScroll,
   toggleWidgetLock,
   toggleWidgetHeader,
+  toggleWidgetHidden,
   clearWidgets,
   addImageWidget,
   deployFromLibrary,
@@ -63,6 +66,9 @@ const { show: showReportBugModal } = useReportBugModal()
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
 // INSIDE their GroupBox (so they're excluded from the flat loop below).
 const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.groupId))
+// Hidden widgets skip RENDERING only — they stay in freeWidgets so placement
+// and collision keep reserving their spot (unhiding never overlaps anything).
+const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
 const groups = computed(() => props.dashboard.groups ?? [])
 
 // Drag-collision set for both WidgetBox and GroupBox: every canvas-level box
@@ -125,12 +131,26 @@ function pointFrac(clientX: number, clientY: number): { fx: number; fy: number }
   return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
 }
 
-// Free widget under the pointer (members live inside groups, not on the canvas,
-// so they're excluded). Used by the link-pick drop resolution.
+// Free, visible widget under the pointer (members live inside groups, not on
+// the canvas, so they're excluded). Used by link-pick and multi-select.
+// While reflowing, boxes are laid out by pixel rects — fraction geometry would
+// miss/mis-hit, so prefer those rects when present.
 function widgetAt(clientX: number, clientY: number): string | null {
+  const ws = visibleFreeWidgets.value
+  if (reflow.value) {
+    const pt = canvasPoint(clientX, clientY)
+    if (!pt) return null
+    const rects = reflowRects.value
+    for (let i = ws.length - 1; i >= 0; i--) {
+      const w = ws[i]
+      if (!w) continue
+      const r = rects.get(w.id)
+      if (r && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) return w.id
+    }
+    return null
+  }
   const p = pointFrac(clientX, clientY)
   if (!p) return null
-  const ws = freeWidgets.value
   for (let i = ws.length - 1; i >= 0; i--) {
     const w = ws[i]
     if (w && p.fx >= w.fx && p.fx <= w.fx + w.fw && p.fy >= w.fy && p.fy <= w.fy + w.fh) return w.id
@@ -141,15 +161,16 @@ function widgetAt(clientX: number, clientY: number): string | null {
 function onPickMove(e: PointerEvent) {
   if (linkPick.dragging.value) linkPick.movePointer(e.clientX, e.clientY)
 }
+// Multi-select uses click (not pointerup) so the context-menu click that
+// entered the mode — whose pointerup can land on the freshly-mounted shield —
+// does not immediately unselect the seed widget.
+function onSelectionClick(e: MouseEvent) {
+  if (!selection.selecting.value) return
+  const wid = widgetAt(e.clientX, e.clientY)
+  if (wid) selection.toggle(wid)
+}
 function onPickUp(e: PointerEvent) {
-  // Multi-select mode ("Group with…" / "Join with…"): each click toggles a
-  // widget's membership in the pending selection; the bottom-right toast
-  // confirms. Stay in the mode.
-  if (selection.selecting.value) {
-    const wid = widgetAt(e.clientX, e.clientY)
-    if (wid) selection.toggle(wid)
-    return
-  }
+  if (selection.selecting.value) return
   // Link pick.
   const tid = widgetAt(e.clientX, e.clientY)
   if (tid && tid !== linkPick.sourceId.value) linkPick.choose(tid)
@@ -226,12 +247,15 @@ const size = ref({ w: 0, h: 0 })
 const { prefs } = useAppearance()
 const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetWidth] ?? 0)
 
-// Reflow the moment the free-canvas layout would force any box below the minimum
-// width — i.e. exactly when a widget "can't get any smaller". Off (0) never reflows.
+// Reflow only on narrow viewports, when free-canvas boxes would render below the
+// minimum width. On a wide canvas, intentional shrinks (minimize / manual resize)
+// must stay free-form — otherwise flow layout stretches a lone box back to full
+// width and minimize appears to change only height. Off (0) never reflows.
 const reflow = computed(() => {
   const mw = minWidgetWidthPx.value
   const w = size.value.w
   if (!mw || !w) return false
+  if (w >= mw * 2) return false
   return topLevelItems.value.some((it) => it.fw * w < mw)
 })
 
@@ -275,9 +299,31 @@ const scrollContentStyle = computed(() => {
   }
 })
 
+// Nudge the reflow scroller while a swap drag rides its top/bottom edge, so a
+// box can travel across a stack taller than the viewport.
+const EDGE_SCROLL_ZONE = 48
+const EDGE_SCROLL_STEP = 14
+function edgeAutoScroll(clientY: number) {
+  const el = canvasEl.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  if (clientY < rect.top + EDGE_SCROLL_ZONE) el.scrollBy({ top: -EDGE_SCROLL_STEP })
+  else if (clientY > rect.bottom - EDGE_SCROLL_ZONE) el.scrollBy({ top: EDGE_SCROLL_STEP })
+}
+
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
 // instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
-provideCanvasContext({ size, contentSize, allowXScroll, allowYScroll, topLevelItems, reflow, reflowRects })
+provideCanvasContext({
+  size,
+  contentSize,
+  allowXScroll,
+  allowYScroll,
+  topLevelItems,
+  reflow,
+  reflowRects,
+  toContentPoint: canvasPoint,
+  edgeAutoScroll
+})
 
 function measure() {
   const el = canvasEl.value
@@ -299,6 +345,7 @@ onMounted(() => {
   window.addEventListener('dragover', onGlobalDragOver)
   window.addEventListener('dragleave', onGlobalDragLeave)
   window.addEventListener('drop', onGlobalDrop)
+  window.addEventListener('paste', onGlobalPaste)
 })
 
 onBeforeUnmount(() => {
@@ -309,6 +356,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('dragover', onGlobalDragOver)
   window.removeEventListener('dragleave', onGlobalDragLeave)
   window.removeEventListener('drop', onGlobalDrop)
+  window.removeEventListener('paste', onGlobalPaste)
   clearDropPreview()
 })
 
@@ -353,33 +401,9 @@ function clearDropPreview() {
   }
 }
 
-const IMAGE_MIME_EXT: Record<string, string> = {
-  'image/avif': 'avif',
-  'image/bmp': 'bmp',
-  'image/gif': 'gif',
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/svg+xml': 'svg',
-  'image/webp': 'webp'
-}
-const IMAGE_EXTS = new Set([...Object.values(IMAGE_MIME_EXT), 'jpeg'])
-
 function randomPathId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function fileExtension(file: File): string {
-  const fromType = IMAGE_MIME_EXT[file.type]
-  if (fromType) return fromType
-  const fromName = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '')
-  if (fromName && fromName.length <= 12) return fromName
-  return 'png'
-}
-
-function isImageFile(file: File): boolean {
-  if (file.type.startsWith('image/')) return true
-  return IMAGE_EXTS.has(fileExtension(file))
 }
 
 function hasFileDrag(e: DragEvent): boolean {
@@ -428,7 +452,7 @@ function onGlobalDrop() {
 }
 
 async function uploadDashboardImage(file: File, userId: string, index: number): Promise<string> {
-  const ext = fileExtension(file)
+  const ext = dashboardImageFileExtension(file)
   const path = `${userId}/dashboard-media/${Date.now()}-${index}-${randomPathId()}.${ext}`
   const { error } = await supabase.storage
     .from('profile-posts')
@@ -440,7 +464,7 @@ async function uploadDashboardImage(file: File, userId: string, index: number): 
 }
 
 async function handleImageDrop(files: File[], at: { x: number; y: number }) {
-  const images = files.filter(isImageFile)
+  const images = files.filter(isDashboardImageFile)
   if (!images.length) {
     notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
     return
@@ -475,6 +499,25 @@ async function handleImageDrop(files: File[], at: { x: number; y: number }) {
     imageDropUploading.value = false
   }
   if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+}
+
+function visibleCanvasCenter(): { x: number; y: number } | null {
+  const el = canvasEl.value
+  if (!el) return null
+  return {
+    x: el.scrollLeft + el.clientWidth / 2,
+    y: el.scrollTop + el.clientHeight / 2
+  }
+}
+
+function onGlobalPaste(e: ClipboardEvent) {
+  if (!screenVisible.value || locked.value || isEditablePasteTarget(e.target)) return
+  const files = clipboardImageFiles(e.clipboardData)
+  if (!files.length) return
+  const at = visibleCanvasCenter()
+  if (!at) return
+  if (!claimDashboardImagePasteEvent(e)) return
+  void handleImageDrop(files, at)
 }
 
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
@@ -671,7 +714,7 @@ function confirmClear() {
       </div>
 
       <DashboardWidgetBox
-        v-for="w in freeWidgets"
+        v-for="w in visibleFreeWidgets"
         :key="w.id"
         :widget="w"
         :active="focusedWidgetId === w.id"
@@ -683,9 +726,11 @@ function confirmClear() {
         @resize-start="startResize(props.dashboard.id, w.id)"
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
+        @swap="swapBoxes(props.dashboard.id, w.id, $event)"
         @remove="removeWidget(props.dashboard.id, w.id)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
+        @toggle-hidden="toggleWidgetHidden(props.dashboard.id, w.id)"
       />
 
       <!-- Grouped widgets render inside their group container. -->
@@ -716,6 +761,7 @@ function confirmClear() {
         :class="linkDragging ? 'cursor-crosshair' : 'cursor-pointer'"
         @pointermove="onPickMove"
         @pointerup="onPickUp"
+        @click="onSelectionClick"
       />
 
       <!-- Drop shield + preview while dragging a library widget or image file onto

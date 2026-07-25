@@ -2,25 +2,56 @@
   "community": {
     "title": "Comunidad",
     "close": "Cerrar comunidad",
+    "expand": "Expandir comunidad",
+    "collapse": "Contraer a la barra lateral",
     "live": "En vivo",
+    "navigation": {
+      "openingProfile": "Abriendo perfil...",
+      "openingPost": "Abriendo publicación...",
+      "openingCommunity": "Abriendo Comunidad...",
+      "openFullCommunity": "Abrir comunidad completa"
+    },
+    "profilePeek": {
+      "back": "Atrás",
+      "viewFull": "Ver perfil"
+    },
     "tabs": {
       "discover": "Descubrir",
       "following": "Siguiendo",
       "contacts": "Contactos",
       "people": "Personas",
-      "marketplace": "Mercado"
+      "marketplace": "Mercado",
+      "messages": "Mensajes"
     },
     "feed": {
+      "scopeEveryone": "Todos",
+      "scopeLabel": "Alcance del feed",
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
       "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
       "emptyMarketplace": "Aún no hay widgets compartidos. Adjunta un widget a una publicación para compartir uno.",
       "emptyImages": "Aún no hay publicaciones con imágenes.",
       "emptyVideos": "Aún no hay publicaciones con vídeos.",
       "emptyWidgets": "Aún no hay publicaciones con widgets.",
+      "emptyTag": "Aún no hay publicaciones con este hashtag.",
+      "clearTag": "Quitar filtro de hashtag",
       "end": "Estás al día."
     },
+    "likers": {
+      "title": "Les gusta a",
+      "more": "y {n} más"
+    },
+    "search": {
+      "placeholder": "Buscar publicaciones o personas…",
+      "postsPlaceholder": "Buscar publicaciones de este perfil…",
+      "clear": "Borrar búsqueda",
+      "empty": "Ninguna persona ni publicación coincide con tu búsqueda.",
+      "people": "Personas",
+      "posts": "Publicaciones"
+    },
     "filters": {
+      "discover": "Descubrir",
       "all": "Todo",
+      "explore": "Explorar",
       "images": "Imágenes",
       "videos": "Vídeos",
       "widgets": "Widgets"
@@ -28,10 +59,26 @@
     "time": {
       "now": "ahora"
     },
+    "report": {
+      "post": "Denunciar publicación",
+      "sent": "Gracias, hemos recibido tu denuncia.",
+      "failed": "No se pudo enviar tu denuncia.",
+      "reasons": {
+        "spam": "Spam",
+        "harassment": "Acoso",
+        "illegal": "Contenido ilegal",
+        "sexual": "Contenido sexual",
+        "other": "Otro motivo"
+      }
+    },
     "post": {
       "unnamed": "Usuario de Nexow",
       "likes": "Me gusta",
       "comments": "Comentarios",
+      "moreActions": "Más acciones",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace de la publicación copiado.",
+      "edited": "editado",
       "edit": "Editar publicación",
       "editTooltip": "Editable durante {time}",
       "editSave": "Guardar",
@@ -42,13 +89,14 @@
       }
     },
     "compose": {
-    "placeholder": "Comparte algo con la comunidad…",
-    "addMedia": "Añadir medios",
-    "dropMedia": "Suelta medios para adjuntarlos",
-    "attachWidget": "Adjuntar un widget",
+      "placeholder": "Comparte algo con la comunidad…",
+      "addMedia": "Añadir medios",
+      "dropMedia": "Suelta medios para adjuntarlos",
+      "attachWidget": "Adjuntar un widget",
       "removeWidget": "Quitar widget",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
+      "mentionConfirmed": "{'@'}{name} recibirá una notificación",
       "stagedImage": "Se añadió una captura de {name} a tu publicación",
       "stagedData": "Se añadieron datos de {name} a tu publicación",
       "sendError": "No se pudo enviar a la publicación",
@@ -58,7 +106,11 @@
         "unsupported": "Solo se admiten archivos de imagen y vídeo.",
         "failed": "No se pudo publicar tu publicación.",
         "notSignedIn": "Inicia sesión para publicar."
-      }
+      },
+      "metaGenerating": "Completando los detalles del widget…",
+      "metaDescription": "¿Qué hace este widget? (visible en la búsqueda y el mercado)",
+      "metaCategory": "Categoría",
+      "metaTags": "etiquetas, separadas, por comas"
     },
     "artifact": {
       "widget": "Widget",
@@ -71,7 +123,11 @@
       "addToCanvas": "Añadir al lienzo",
       "deployed": "Widget añadido a tu lienzo.",
       "deployFailed": "No se pudo añadir el widget al lienzo.",
-      "previewUnavailable": "La vista previa de este widget no está disponible."
+      "previewUnavailable": "La vista previa de este widget no está disponible.",
+      "openDashboard": "Abrir el panel",
+      "connect": "Conectar",
+      "connectorMissing": "{name} no está conectado — el widget funciona igualmente, pero sin datos en vivo. Haz clic para conectarlo.",
+      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo."
     },
     "actions": {
       "like": "Me gusta",
@@ -91,10 +147,14 @@
       "syntaxHint": "Usa {'@'}usuario para mencionar amigos y #hashtags para etiquetar ideas.",
       "add": "Añadir comentario",
       "delete": "Eliminar comentario",
+      "edit": "Editar comentario",
+      "edited": "editado",
       "empty": "Aún no hay comentarios.",
+      "showEarlier": "Ver comentarios anteriores",
       "errors": {
         "failed": "No se pudo publicar tu comentario.",
-        "notSignedIn": "Inicia sesión para comentar."
+        "notSignedIn": "Inicia sesión para comentar.",
+        "expired": "Los comentarios solo se pueden editar durante 1 hora tras publicarlos."
       }
     },
     "people": {
@@ -129,17 +189,62 @@
       "sendFailed": "No se pudo enviar tu mensaje.",
       "unavailable": "Mensajes directos no disponibles",
       "needsMutual": "Podrás enviar mensajes a {name} cuando te siga de vuelta.",
-      "needsMutualShort": "Debe seguirte de vuelta para chatear."
+      "needsMutualShort": "Debe seguirte de vuelta para chatear.",
+      "osNew": "Tienes un mensaje nuevo."
+    },
+    "groups": {
+      "title": "Grupos",
+      "create": "Nuevo grupo",
+      "createConfirm": "Crear grupo",
+      "cancel": "Cancelar",
+      "titlePlaceholder": "Nombre del grupo",
+      "pickContacts": "Añadir contactos",
+      "noContacts": "Necesitas contactos mutuos para crear un grupo.",
+      "empty": "Aún no hay grupos. Crea uno con tus contactos.",
+      "noMessages": "Aún no hay mensajes.",
+      "emptyThread": "Aún no hay mensajes. ¡Saluda!",
+      "messagePlaceholder": "Escribe un mensaje…",
+      "sendFailed": "No se pudo enviar tu mensaje.",
+      "back": "Volver a mensajes",
+      "errors": {
+        "notSignedIn": "Inicia sesión para crear un grupo.",
+        "notAContact": "Los grupos solo pueden incluir contactos mutuos.",
+        "membersRequired": "Elige al menos un contacto.",
+        "tooManyMembers": "Los grupos tienen un límite de 12 miembros.",
+        "failed": "No se pudo crear el grupo."
+      }
+    },
+    "postPage": {
+      "title": "Publicación de {name} en Nexow",
+      "notFoundTitle": "Publicación no encontrada",
+      "notFound": "Esta publicación no existe o fue eliminada.",
+      "fallbackDescription": "Una publicación de {name} en la comunidad de Nexow.",
+      "viewProfile": "Ver el perfil de {name}",
+      "openApp": "Abrir Nexow"
     },
     "notifications": {
       "title": "Notificaciones",
       "empty": "Aún no tienes notificaciones.",
       "markAllRead": "Marcar todas como leídas",
+      "loadMore": "Ver notificaciones anteriores",
+      "osOn": "Notificaciones de escritorio activadas",
+      "osOff": "Activar notificaciones de escritorio",
       "actions": {
         "like": "le dio me gusta a tu publicación",
         "comment": "comentó tu publicación",
-        "follow": "te siguió"
-      }
+        "follow": "te siguió",
+        "mention": "te mencionó",
+        "reply": "respondió a tu comentario"
+      },
+      "clearAll": "Borrar todo",
+      "clearAllConfirm": "¿Seguro?",
+      "delete": "Eliminar notificación",
+      "close": "Cerrar notificaciones"
+    },
+    "publicPage": {
+      "dashboard": "Dashboard",
+      "title": "Comunidad",
+      "description": "Descubre lo que la comunidad de Nexow está creando y compartiendo."
     }
   }
 }

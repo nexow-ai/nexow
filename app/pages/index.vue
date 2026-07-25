@@ -4,6 +4,10 @@
 // the boot splash covers the page; 'wall' and 'error' render their own surfaces.
 const { t } = useI18n()
 const { bootState, bootError, retryBoot } = useAppBoot()
+
+useHead({
+  title: 'Nexow'
+})
 </script>
 
 <template>

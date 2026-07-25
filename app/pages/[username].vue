@@ -1,31 +1,279 @@
 <script setup lang="ts">
-import type { PublicProfileSnapshot } from '~/types/profileFeed'
+// Public profile page: a single centered column — hero (banner, identity,
+// social stats, Follow/Message/report actions), then tabs:
+//   Posts   — the profile's feed, pinned first (live via useProfileFeed)
+//   Widgets — the marketplace portfolio (kind='widget' posts, live preview)
+//   Replies — comments written by the profile (profile_activity)
+//   Likes   — posts the profile liked (profile_activity)
+// The live room (floating reactions, cursors, presence) overlays the page.
 import { notify } from '~/utils/notify'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
+import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
+import type { ReportReason } from '~/composables/community/useCommunityReport'
+import type { Database } from '~/types/database.types'
+import type { ProfileFeedPost, PublicProfileSnapshot } from '~/types/profileFeed'
 
 const route = useRoute()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const supabase = useSupabaseClient<Database>()
 const username = computed(() => String(route.params.username ?? '').replace(/^@/, '').toLowerCase())
-const { data } = await useAsyncData(
-  () => `public-profile:${username.value}`,
-  () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
-  { watch: [username] }
-)
+const profileSnapshot = import.meta.server
+  ? await useAsyncData(
+      () => `public-profile:${username.value}`,
+      () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
+      { watch: [username] }
+    )
+  : useAsyncData(
+      () => `public-profile:${username.value}`,
+      () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
+      { lazy: true, watch: [username] }
+    )
+const { data, pending } = profileSnapshot
 
 const ssrProfile = computed(() => data.value?.profile ?? null)
-const posts = computed(() => data.value?.posts ?? [])
+const profileLoading = computed(() => pending.value && !data.value)
 
 // Live profile row: seeds from SSR, then patches on `profiles` UPDATE so metadata
 // + theme changes stream in without a reload.
 const { profile: liveProfile } = useProfileRealtime(ssrProfile)
 const profile = computed(() => liveProfile.value ?? ssrProfile.value)
+const profileId = computed(() => profile.value?.id ?? null)
 
 useProfilePageTheme(() => profile.value
   ? { profile_theme: profile.value.profile_theme, profile_theme_preset: profile.value.profile_theme_preset }
   : null)
 
+// --- social state ----------------------------------------------------------
+// Follower/following counts are refs so follow toggles (hero button, relations
+// modal) can adjust them optimistically.
+const followersCount = ref(0)
+const followingCount = ref(0)
+const postsCount = ref(0)
+watch(() => data.value?.counts, (counts) => {
+  postsCount.value = counts?.posts ?? 0
+  followersCount.value = counts?.followers ?? 0
+  followingCount.value = counts?.following ?? 0
+}, { immediate: true })
+
+const social = useProfileFollow(profileId, followersCount)
+const { submitReport } = useCommunityReport()
+
+async function onFollow() {
+  const { error } = await social.toggleFollow()
+  if (error === 'notSignedIn') return openAuth('email')
+  if (error) notify({ level: 'error', title: t('community.actions.followFailed') })
+}
+
+// Opens the floating Messages popup on this profile's chat, in place — no
+// detour through the dashboard.
+const { openMessagesWith } = useMessagesPopup()
+function onMessage() {
+  const p = profile.value
+  if (!p) return
+  openMessagesWith({
+    id: p.id,
+    username: p.username,
+    display_name: p.display_name,
+    avatar_url: p.avatar_url
+  })
+}
+
+async function onReport(reason: ReportReason) {
+  if (!auth.userId.value) return openAuth('email')
+  const target = profileId.value
+  if (!target) return
+  const { error } = await submitReport({ kind: 'profile', profileId: target }, reason)
+  if (!error || error === 'duplicate') {
+    notify({ level: 'success', title: t('community.report.sent') })
+    return
+  }
+  notify({ level: 'error', title: t('community.report.failed') })
+}
+
+// --- owner image editing ----------------------------------------------------
+// The hero shows camera buttons when the viewer owns the profile; picking a
+// file uploads straight away and patches the live row so the change is instant
+// (realtime confirms it right after).
+const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
+const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
+const avatarUploading = ref(false)
+const bannerUploading = ref(false)
+
+async function onProfileImagePicked(e: Event, bucket: 'avatars' | 'banners') {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const uploading = bucket === 'avatars' ? avatarUploading : bannerUploading
+  uploading.value = true
+  const { url, error } = await auth.uploadImage(file, bucket)
+  uploading.value = false
+  if (error || !url) {
+    notify({ level: 'error', title: t('account.profile.uploadFailed'), description: error })
+    return
+  }
+  if (liveProfile.value) {
+    const field = bucket === 'avatars' ? 'avatar_url' : 'banner_url'
+    liveProfile.value = { ...liveProfile.value, [field]: url }
+  }
+  notify({ level: 'success', title: t('account.profile.saved') })
+}
+
+// Followers / Following lists behind the hero counts.
+type RelationsKind = 'followers' | 'following'
+const relationsOpen = ref(false)
+const relationsKind = ref<RelationsKind>('followers')
+
+function openRelations(kind: RelationsKind) {
+  relationsKind.value = kind
+  relationsOpen.value = true
+}
+
+// On the viewer's own profile the page shows their counts, so a follow they
+// toggle inside the modal shifts their following count.
+function onRelationFollowChanged({ following }: { personId: string, following: boolean }) {
+  if (!social.isSelf.value) return
+  followingCount.value = Math.max(0, followingCount.value + (following ? 1 : -1))
+}
+
+const blockConfirmOpen = ref(false)
+
+async function onBlockConfirmed() {
+  blockConfirmOpen.value = false
+  const { error } = await social.blockProfile()
+  if (error === 'notSignedIn') return openAuth('email')
+  if (error) notify({ level: 'error', title: t('account.profile.hero.blockFailed') })
+  else notify({ level: 'success', title: t('account.profile.hero.blocked') })
+}
+
+// --- posts (Posts + Widgets tabs) ------------------------------------------
+const feed = useProfileFeed()
+
+let countsRequestSeq = 0
+async function loadPublicCounts(id: string) {
+  const seq = ++countsRequestSeq
+  try {
+    const [posts, followers, following] = await Promise.all([
+      supabase.from('profile_posts').select('id', { count: 'exact', head: true }).eq('profile_id', id),
+      supabase.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', id),
+      supabase.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('follower_id', id)
+    ])
+    if (seq !== countsRequestSeq) return
+    postsCount.value = posts.count ?? feed.posts.value.length
+    followersCount.value = followers.count ?? 0
+    followingCount.value = following.count ?? 0
+  } catch {
+    // Counts are secondary; keep the SSR seed if an exact refresh fails.
+  }
+}
+
+watch(profileId, (id) => {
+  if (!id) {
+    countsRequestSeq++
+    postsCount.value = 0
+    followersCount.value = 0
+    followingCount.value = 0
+    return
+  }
+  if (import.meta.client) void loadPublicCounts(id)
+}, { immediate: true })
+
+// Post search (same UX as the Community panel): debounced, server-side, scoped
+// to this profile. Active search replaces the Posts list with matches.
+const postSearch = useProfilePostSearch(() => profileId.value)
+watch(profileId, () => postSearch.clear())
+
+const postIds = computed(() => {
+  const ids = feed.posts.value.map((post) => post.id)
+  const seen = new Set(ids)
+  for (const post of postSearch.results.value) {
+    if (!seen.has(post.id)) ids.push(post.id)
+  }
+  return ids
+})
+const postInteractions = useProfilePostInteractions(postIds)
+provide(PROFILE_POST_INTERACTIONS_KEY, postInteractions)
+
+watch([ssrProfile, () => data.value?.posts], ([target]) => {
+  if (!target) return
+  feed.setInitialProfile(target, data.value?.posts ?? [])
+}, { immediate: true })
+
+onMounted(() => {
+  if (ssrProfile.value) feed.startRealtime(ssrProfile.value.id)
+})
+watch(profileId, (id, prev) => {
+  if (id && id !== prev && import.meta.client) feed.startRealtime(id)
+})
+
+// Owner post management: on their own profile the viewer can pin/unpin,
+// edit (inline, 1-hour window) and delete their posts — same wiring as the
+// in-app profile tab (AccountPublicProfile).
+const pendingDeletePost = ref<ProfileFeedPost | null>(null)
+
+async function confirmDeletePost() {
+  const target = pendingDeletePost.value
+  if (!target) return
+  const { error } = await feed.deletePost(target)
+  if (error) {
+    notify({ level: 'error', title: t('account.profile.feed.deleteFailed'), description: error })
+    return
+  }
+  postSearch.results.value = postSearch.results.value.filter((post) => post.id !== target.id)
+}
+
+async function onPinPost(post: ProfileFeedPost, pinned: boolean) {
+  const { error } = await feed.setPinned(post, pinned)
+  if (error) notify({ level: 'error', title: t('account.profile.feed.pinFailed'), description: error })
+}
+
+const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned_at))
+const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
+const widgetPosts = computed(() => feed.posts.value.filter((post) => post.kind === 'widget'))
+
+const authorProps = computed(() => ({
+  authorName: profile.value?.display_name || profile.value?.username || t('community.post.unnamed'),
+  authorUsername: profile.value?.username ?? null,
+  authorAvatar: profile.value?.avatar_url ?? null,
+  authorCountryCode: profile.value?.show_country_on_posts ? profile.value?.country_code ?? null : null,
+  authorAccentColor: profile.value?.show_accent_on_posts ? profile.value?.accent_color ?? null : null,
+  authorProfileTheme: profile.value?.profile_theme
+}))
+
+// --- tabs ------------------------------------------------------------------
+type ProfileTab = 'posts' | 'widgets' | 'replies' | 'likes'
+const tab = ref<ProfileTab>('posts')
+const tabItems = computed(() => [
+  { value: 'posts' as const, label: t('account.profile.hero.tabs.posts'), icon: 'i-lucide-square-pen' },
+  { value: 'widgets' as const, label: t('account.profile.hero.tabs.widgets'), icon: 'i-lucide-box' },
+  { value: 'replies' as const, label: t('account.profile.hero.tabs.replies'), icon: 'i-lucide-message-circle' },
+  { value: 'likes' as const, label: t('account.profile.hero.tabs.likes'), icon: 'i-lucide-heart' }
+])
+
+// Replies/Likes share one activity instance, loaded lazily per tab.
+const activity = useProfileActivity()
+watch([tab, profileId], ([current, id]) => {
+  if (!import.meta.client || !id) return
+  if (current === 'replies') void activity.loadInitial(id, 'comment')
+  else if (current === 'likes') void activity.loadInitial(id, 'like')
+})
+
+const activitySentinel = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+onMounted(() => {
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) void activity.loadMore()
+  }, { rootMargin: '300px' })
+  watch(activitySentinel, (el, prev) => {
+    if (prev) observer?.unobserve(prev)
+    if (el) observer?.observe(el)
+  }, { immediate: true })
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+// --- live room --------------------------------------------------------------
 const liveRoom = useProfileLiveRoom(() => profile.value?.id ?? null)
 const {
   floatingEvents,
@@ -56,9 +304,7 @@ function onLiveSticker(stickerId: string) {
 }
 
 // Right-click context menu: react / drop a sticker exactly where the visitor
-// clicked (unlike the bottom bar, which scatters them randomly). Drop coords are
-// normalized against the page rect — the same space the floating overlay renders
-// in — so the mark lands under the cursor for everyone in the room.
+// clicked. Drop coords are normalized against the page rect.
 const menuOpen = ref(false)
 const menuX = ref(0)
 const menuY = ref(0)
@@ -86,6 +332,7 @@ function onMenuSticker(stickerId: string) {
   sendSticker(stickerId, dropX.value, dropY.value)
 }
 
+// --- share / SEO ------------------------------------------------------------
 const publicUrl = computed(() => {
   const handle = profile.value?.username
   if (!handle) return ''
@@ -98,19 +345,14 @@ async function copyProfileLink() {
   notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
 }
 
-// Mobile: a single column at a time, toggled by the tab bar. On lg+ both halves
-// show side by side and this is ignored.
-type ProfileTab = 'profile' | 'community'
-const activeTab = ref<ProfileTab>('profile')
-const tabItems = computed(() => [
-  { value: 'profile', label: t('account.profile.community.tabProfile'), icon: 'i-lucide-user' },
-  { value: 'community', label: t('account.profile.community.tabCommunity'), icon: 'i-lucide-orbit' }
-])
-
 const title = computed(() => {
   if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
   const name = profile.value.display_name || profile.value.username
   return `${name} (@${profile.value.username})`
+})
+const headerTitle = computed(() => {
+  if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
+  return profile.value.display_name || `@${profile.value.username}`
 })
 const description = computed(() =>
   profile.value?.description || 'Follow this Nexow user public feed.'
@@ -135,22 +377,42 @@ useHead(() => ({
     @pointermove="onPagePointerMove"
     @contextmenu="onPageContextMenu"
   >
-    <header class="flex shrink-0 items-center gap-3 border-b border-default px-3 py-2.5 sm:px-6">
-      <NuxtLink to="/" class="flex shrink-0 items-center text-highlighted" aria-label="Home">
-        <UiNexowMarkIcon size="sm" />
-      </NuxtLink>
-
-      <div class="mx-auto w-full max-w-xs lg:hidden">
-        <UiSegmentedControl
-          fill
-          size="sm"
-          :model-value="activeTab"
-          :items="tabItems"
-          @update:model-value="activeTab = ($event as ProfileTab)"
-        />
+    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <UButton
+          to="/"
+          icon="i-lucide-layout-dashboard"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="shrink-0 font-medium"
+          :aria-label="t('community.publicPage.dashboard')"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
+        </UButton>
+        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
+        <div class="flex min-w-0 items-center gap-2">
+          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
+          <h1 class="truncate text-sm font-semibold text-highlighted">{{ headerTitle }}</h1>
+        </div>
       </div>
 
-      <div class="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+      <div class="hidden min-w-0 justify-center md:flex">
+        <div class="w-full max-w-2xl">
+          <CommunityPeopleQuickSearch />
+        </div>
+      </div>
+
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <UButton
+          to="/community"
+          icon="i-lucide-users"
+          color="neutral"
+          variant="soft"
+          size="xs"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.title') }}</span>
+        </UButton>
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
           v-else
@@ -165,24 +427,148 @@ useHead(() => ({
       </div>
     </header>
 
-    <div class="flex min-h-0 flex-1">
-      <section
-        class="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6 lg:w-1/2 lg:flex-none lg:border-r lg:border-default lg:px-8 lg:py-8"
-        :class="{ 'hidden lg:block': activeTab !== 'profile' }"
-      >
-        <AccountPublicProfile
-          :username="username"
-          :initial-profile="profile"
-          :initial-posts="posts"
-        />
-      </section>
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div v-if="profileLoading" class="flex flex-col items-center gap-3 py-24 text-center">
+        <div class="flex size-11 items-center justify-center rounded-full border border-default bg-muted/40">
+          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+        </div>
+        <p class="text-sm font-medium text-muted">{{ t('community.navigation.openingProfile') }}</p>
+      </div>
 
-      <section
-        class="min-h-0 flex-1 overflow-y-auto lg:w-1/2 lg:flex-none"
-        :class="{ 'hidden lg:block': activeTab !== 'community' }"
-      >
-        <AccountProfileCommunity :profile="profile" />
-      </section>
+      <div v-else-if="profile" class="mx-auto w-full max-w-2xl pb-24">
+        <AccountPublicProfileHero
+          :profile="profile"
+          :posts-count="postsCount"
+          :followers-count="followersCount"
+          :following-count="followingCount"
+          :is-self="social.isSelf.value"
+          :authed="auth.isAuthenticated.value"
+          :following="social.following.value"
+          :follow-pending="social.pending.value"
+          :can-dm="social.canDm.value"
+          :avatar-uploading="avatarUploading"
+          :banner-uploading="bannerUploading"
+          @follow="onFollow"
+          @message="onMessage"
+          @copy-link="copyProfileLink"
+          @report="onReport"
+          @block="blockConfirmOpen = true"
+          @edit-avatar="avatarInput?.click()"
+          @edit-banner="bannerInput?.click()"
+          @show-relations="openRelations"
+        />
+
+        <template v-if="social.isSelf.value">
+          <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onProfileImagePicked($event, 'avatars')">
+          <input ref="bannerInput" type="file" accept="image/*" class="hidden" @change="onProfileImagePicked($event, 'banners')">
+        </template>
+
+        <div class="sticky top-0 z-10 mt-4 border-b border-default bg-default/85 px-4 py-1.5 backdrop-blur sm:px-6">
+          <UiSegmentedControl
+            fill
+            size="sm"
+            :model-value="tab"
+            :items="tabItems"
+            @update:model-value="tab = ($event as ProfileTab)"
+          />
+        </div>
+
+        <!-- Posts -->
+        <div v-if="tab === 'posts'" class="flex flex-col gap-3 px-4 py-4 sm:px-6">
+          <CommunityPublicSearchInput
+            v-model="postSearch.query.value"
+            input-class="flex-1"
+            :placeholder="t('community.search.postsPlaceholder')"
+            :clear-label="t('community.search.clear')"
+            @clear="postSearch.clear()"
+          />
+          <template v-if="postSearch.active.value">
+            <template v-if="postSearch.results.value.length">
+              <CommunityPostCard
+                v-for="post in postSearch.results.value"
+                :key="post.id"
+                :post="post"
+                v-bind="authorProps"
+                interactive
+                :editable="social.isSelf.value"
+                @pin="onPinPost(post, $event)"
+                @delete="pendingDeletePost = post"
+              />
+            </template>
+            <div v-else-if="postSearch.loading.value" class="flex justify-center py-10">
+              <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+            </div>
+            <p v-else class="py-12 text-center text-sm text-muted">
+              {{ t('community.search.empty') }}
+            </p>
+          </template>
+          <template v-else-if="feed.posts.value.length">
+            <CommunityPostCard
+              v-for="post in [...pinnedPosts, ...regularPosts]"
+              :key="post.id"
+              :post="post"
+              v-bind="authorProps"
+              interactive
+              :editable="social.isSelf.value"
+              @pin="onPinPost(post, $event)"
+              @delete="pendingDeletePost = post"
+            />
+          </template>
+          <p v-else class="py-12 text-center text-sm text-muted">
+            {{ t('account.profile.hero.emptyPosts') }}
+          </p>
+        </div>
+
+        <!-- Widgets portfolio -->
+        <div v-else-if="tab === 'widgets'" class="flex flex-col gap-3 px-4 py-4 sm:px-6">
+          <template v-if="widgetPosts.length">
+            <CommunityPostCard
+              v-for="post in widgetPosts"
+              :key="post.id"
+              :post="post"
+              v-bind="authorProps"
+              interactive
+              :editable="social.isSelf.value"
+              @pin="onPinPost(post, $event)"
+              @delete="pendingDeletePost = post"
+            />
+          </template>
+          <p v-else class="py-12 text-center text-sm text-muted">
+            {{ t('account.profile.hero.emptyWidgets') }}
+          </p>
+        </div>
+
+        <!-- Replies / Likes (profile activity) -->
+        <div v-else class="flex flex-col gap-3 px-4 py-4 sm:px-6">
+          <div v-if="activity.loading.value && !activity.items.value.length" class="flex justify-center py-10">
+            <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+          </div>
+          <template v-else-if="activity.items.value.length">
+            <AccountProfileActivityTile
+              v-for="item in activity.items.value"
+              :key="item.activity_id"
+              :item="item"
+              :owner-name="authorProps.authorName"
+              :owner-username="authorProps.authorUsername"
+              :owner-avatar="authorProps.authorAvatar"
+              :owner-accent-color="authorProps.authorAccentColor"
+              :interactive="false"
+            />
+          </template>
+          <p v-else class="py-12 text-center text-sm text-muted">
+            {{ tab === 'replies' ? t('account.profile.hero.emptyReplies') : t('account.profile.hero.emptyLikes') }}
+          </p>
+          <div ref="activitySentinel" class="h-px" />
+          <div v-if="activity.loadingMore.value" class="flex justify-center py-3">
+            <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="flex flex-col items-center gap-3 py-24 text-center">
+        <UIcon name="i-lucide-user-x" class="size-8 text-dimmed" />
+        <p class="text-sm text-muted">{{ t('account.profile.hero.notFound') }}</p>
+      </div>
     </div>
 
     <AccountProfileLiveReactions :events="floatingEvents" />
@@ -201,6 +587,31 @@ useHead(() => ({
       @reaction="onMenuReaction"
       @sticker="onMenuSticker"
       @copy-link="copyProfileLink"
+    />
+
+    <AccountProfileRelationsModal
+      v-model:open="relationsOpen"
+      :kind="relationsKind"
+      :profile-id="profileId"
+      @follow-changed="onRelationFollowChanged"
+    />
+
+    <UiConfirmModal
+      :open="!!pendingDeletePost"
+      :title="t('account.profile.feed.deleteConfirmTitle')"
+      :description="t('account.profile.feed.deleteConfirmDesc')"
+      :confirm-label="t('account.profile.feed.delete')"
+      @update:open="(v) => { if (!v) pendingDeletePost = null }"
+      @confirm="confirmDeletePost"
+    />
+
+    <UiConfirmModal
+      v-model:open="blockConfirmOpen"
+      :title="t('account.profile.hero.blockConfirmTitle')"
+      :description="t('account.profile.hero.blockConfirmBody')"
+      :confirm-label="t('account.profile.hero.block')"
+      confirm-icon="i-lucide-shield-ban"
+      @confirm="onBlockConfirmed"
     />
 
     <AccountAuthModal />

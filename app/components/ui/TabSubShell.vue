@@ -1,18 +1,102 @@
 <script setup lang="ts">
-// Stroke shell for panel sub-tabs — the accent-dodge outline (top/sides + bottom
-// fillets) lives on the shell; clip stays on an inner stroke layer so the fillet
-// pseudos can extend outside without being clipped.
-defineProps<{ active?: boolean }>()
+// Stroke shell for panel sub-tabs — one SVG path draws the accent-dodge outline
+// (top, sides, and bottom fillets). A CSS border fillet can't stay smooth at lg/xl
+// because the sub-header's straight rule still runs through the scoop; the path
+// replaces that segment so the join is a single continuous stroke.
+const props = defineProps<{ active?: boolean }>()
+
+const shellEl = ref<HTMLElement | null>(null)
+const probeEl = ref<HTMLElement | null>(null)
+const width = ref(0)
+const height = ref(0)
+const radius = ref(0)
+
+function measure() {
+  const shell = shellEl.value
+  if (!shell) return
+  const box = shell.getBoundingClientRect()
+  width.value = box.width
+  height.value = box.height
+  radius.value = probeEl.value?.getBoundingClientRect().width ?? 0
+}
+
+/** Continuous open path: left fillet → left → top → right → right fillet. */
+const pathD = computed(() => {
+  const w = width.value
+  const h = height.value
+  let r = radius.value
+  if (w <= 0 || h <= 0 || r <= 0) return ''
+  // Keep fillets inside the tab box so top corners and scoops never collide.
+  r = Math.min(r, h / 2, w / 2)
+  // Baseline on the mid-line of the 1px sub-header rule (shell overlaps it by inset).
+  const y = h - 0.5
+  return [
+    `M${-r},${y}`,
+    `A${r},${r} 0 0 1 0,${y - r}`,
+    `L0,${r}`,
+    `A${r},${r} 0 0 1 ${r},0`,
+    `L${w - r},0`,
+    `A${r},${r} 0 0 1 ${w},${r}`,
+    `L${w},${y - r}`,
+    `A${r},${r} 0 0 1 ${w + r},${y}`
+  ].join(' ')
+})
+
+/** Cover strip hides the sub-header rule under the tab + fillet span. */
+const cover = computed(() => {
+  const w = width.value
+  const h = height.value
+  let r = radius.value
+  if (w <= 0 || h <= 0 || r <= 0) return null
+  r = Math.min(r, h / 2, w / 2)
+  return { x: -r, y: h - 1, width: w + 2 * r, height: 2 }
+})
+
+let ro: ResizeObserver | null = null
+
+onMounted(() => {
+  measure()
+  if (!import.meta.client || typeof ResizeObserver === 'undefined') return
+  ro = new ResizeObserver(() => measure())
+  if (shellEl.value) ro.observe(shellEl.value)
+  // Theme radius changes the probe's used width without resizing the shell.
+  if (probeEl.value) ro.observe(probeEl.value)
+})
+
+watch(() => props.active, () => nextTick(measure))
+
+onBeforeUnmount(() => {
+  ro?.disconnect()
+  ro = null
+})
 </script>
 
 <template>
   <span
+    ref="shellEl"
     class="chrome-tab-sub-shell"
     :class="active ? 'chrome-tab-sub-shell--active' : ''"
   >
-    <span v-if="active" class="chrome-tab-sub-stroke">
-      <slot />
-    </span>
-    <slot v-else />
+    <!-- Resolves --nexow-chrome-tab-radius to px for the path; never painted. -->
+    <i ref="probeEl" class="chrome-tab-sub-radius" aria-hidden="true" />
+    <svg
+      v-if="active && pathD && cover"
+      class="chrome-tab-sub-stroke"
+      aria-hidden="true"
+    >
+      <rect
+        :x="cover.x"
+        :y="cover.y"
+        :width="cover.width"
+        :height="cover.height"
+        class="chrome-tab-sub-stroke-cover"
+      />
+      <path
+        class="chrome-tab-sub-stroke-path"
+        fill="none"
+        :d="pathD"
+      />
+    </svg>
+    <slot />
   </span>
 </template>

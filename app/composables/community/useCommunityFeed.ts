@@ -8,7 +8,7 @@
 // UPDATE flows through the Realtime publication.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
@@ -19,6 +19,10 @@ export type FeedMode = 'discover' | 'following' | 'marketplace'
 
 /** Post-type filter for Discover / Following (Marketplace is widget-only). */
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
+
+/** What the filter bar selects: the server-backed filters plus the
+ *  client-side Discover mosaic view (which browses the unfiltered feed). */
+export type FeedView = FeedFilter | 'explore'
 
 const PAGE_SIZE = 20
 
@@ -49,6 +53,8 @@ export function useCommunityFeed() {
 
   const mode = ref<FeedMode>('discover')
   const filter = ref<FeedFilter>('all')
+  /** Hashtag filter (without '#'); null = no tag filter. Marketplace ignores it. */
+  const tag = ref<string | null>(null)
   const items = ref<CommunityFeedItem[]>([])
   const loading = ref(false)
   const loadingMore = ref(false)
@@ -57,7 +63,11 @@ export function useCommunityFeed() {
   const done = ref(false)
   const live = ref(false)
 
-  let channel: RealtimeChannel | null = null
+  let insertChannel: RealtimeChannel | null = null
+  let patchChannel: RealtimeChannel | null = null
+  let patchRebuildTimer: number | null = null
+  let patchIdsKey = ''
+  let realtimeOn = false
   let refreshing = false
 
   function feedRpcArgs() {
@@ -68,7 +78,8 @@ export function useCommunityFeed() {
       p_kind: marketplace || filter.value === 'widget' ? 'widget' : null,
       p_media_type: marketplace || filter.value === 'widget' || filter.value === 'all'
         ? null
-        : filter.value
+        : filter.value,
+      p_tag: marketplace ? null : tag.value
     } as const
   }
 
@@ -134,43 +145,104 @@ export function useCommunityFeed() {
     }
   }
 
+  // Realtime is split so every open client doesn't receive every counter bump
+  // in the world:
+  //  - insertChannel: global INSERT (new post → refreshNewest) + DELETE. Both
+  //    are rare events; the fan-out cost is acceptable.
+  //  - patchChannel: UPDATE filtered to the loaded window's ids (like/comment/
+  //    install counters — the hot path). Rebuilt (debounced) as the window
+  //    changes; capped at the newest 100 ids to keep the filter bounded.
+  const PATCH_FILTER_CAP = 100
+
+  function onPostChange(payload: { eventType: string, old: unknown, new: unknown }) {
+    if (payload.eventType === 'DELETE') {
+      const id = (payload.old as { id?: string }).id
+      if (id) items.value = items.value.filter((it) => it.id !== id)
+      return
+    }
+    const row = payload.new as { id: string; like_count?: number; comment_count?: number; install_count?: number; body?: string | null; updated_at?: string }
+    const existing = items.value.find((it) => it.id === row.id)
+    if (existing) {
+      if (typeof row.like_count === 'number') existing.like_count = row.like_count
+      if (typeof row.comment_count === 'number') existing.comment_count = row.comment_count
+      if (typeof row.install_count === 'number') existing.install_count = row.install_count
+      if (row.body !== undefined) existing.body = row.body
+      if (row.updated_at) existing.updated_at = row.updated_at
+    } else if (payload.eventType === 'INSERT') {
+      void refreshNewest()
+    }
+  }
+
+  function stopPatchChannel() {
+    if (patchChannel) {
+      void supabase.removeChannel(patchChannel)
+      patchChannel = null
+    }
+    patchIdsKey = ''
+  }
+
+  function rebuildPatchChannel() {
+    if (!realtimeOn) return
+    const ids = items.value.slice(0, PATCH_FILTER_CAP).map((it) => it.id)
+    const key = ids.join(',')
+    if (patchChannel && key === patchIdsKey) return
+    stopPatchChannel()
+    patchIdsKey = key
+    if (!ids.length) return
+    patchChannel = supabase
+      .channel(`community-feed-patch-${++channelSeq}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profile_posts', filter: `id=in.(${key})` },
+        onPostChange
+      )
+      .subscribe()
+  }
+
+  function schedulePatchRebuild() {
+    if (!realtimeOn || !import.meta.client || patchRebuildTimer !== null) return
+    patchRebuildTimer = window.setTimeout(() => {
+      patchRebuildTimer = null
+      rebuildPatchChannel()
+    }, 1500)
+  }
+
+  watch(items, schedulePatchRebuild)
+
   function stopRealtime() {
-    if (!channel) return
-    void supabase.removeChannel(channel)
-    channel = null
+    if (patchRebuildTimer !== null) {
+      clearTimeout(patchRebuildTimer)
+      patchRebuildTimer = null
+    }
+    realtimeOn = false
+    if (insertChannel) {
+      void supabase.removeChannel(insertChannel)
+      insertChannel = null
+    }
+    stopPatchChannel()
     live.value = false
   }
 
   function startRealtime() {
     if (!import.meta.client) return
     stopRealtime()
-    channel = supabase
+    realtimeOn = true
+    insertChannel = supabase
       .channel(`community-feed-${++channelSeq}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'profile_posts' },
-        (payload) => {
-          if (payload.eventType === 'DELETE') {
-            const id = (payload.old as { id?: string }).id
-            if (id) items.value = items.value.filter((it) => it.id !== id)
-            return
-          }
-          const row = payload.new as { id: string; like_count?: number; comment_count?: number; install_count?: number; body?: string | null; updated_at?: string }
-          const existing = items.value.find((it) => it.id === row.id)
-          if (existing) {
-            if (typeof row.like_count === 'number') existing.like_count = row.like_count
-            if (typeof row.comment_count === 'number') existing.comment_count = row.comment_count
-            if (typeof row.install_count === 'number') existing.install_count = row.install_count
-            if (row.body !== undefined) existing.body = row.body
-            if (row.updated_at) existing.updated_at = row.updated_at
-          } else if (payload.eventType === 'INSERT') {
-            void refreshNewest()
-          }
-        }
+        { event: 'INSERT', schema: 'public', table: 'profile_posts' },
+        onPostChange
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'profile_posts' },
+        onPostChange
       )
       .subscribe((status) => {
         live.value = status === 'SUBSCRIBED'
       })
+    rebuildPatchChannel()
   }
 
   // --- interactions --------------------------------------------------------
@@ -193,8 +265,9 @@ export function useCommunityFeed() {
     return {}
   }
 
-  async function toggleFollow(authorId: string, viewerId: string): Promise<{ error?: string }> {
-    const current = items.value.find((it) => it.profile_id === authorId)?.following_author ?? false
+  async function toggleFollow(authorId: string, viewerId: string, currentOverride?: boolean): Promise<{ error?: string }> {
+    const current = currentOverride
+      ?? (items.value.find((it) => it.profile_id === authorId)?.following_author ?? false)
     const next = !current
     for (const it of items.value) if (it.profile_id === authorId) it.following_author = next
     const { error: err } = next
@@ -214,9 +287,18 @@ export function useCommunityFeed() {
     await loadInitial(mode.value, next)
   }
 
+  /** Set/clear the hashtag filter and reload the current mode. */
+  async function setTag(next: string | null): Promise<void> {
+    if (tag.value === next) return
+    tag.value = next
+    await loadInitial(mode.value, filter.value)
+  }
+
   return {
     mode,
     filter,
+    tag,
+    setTag,
     items,
     loading,
     loadingMore,

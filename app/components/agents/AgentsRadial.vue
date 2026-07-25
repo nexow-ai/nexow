@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
 
 defineEmits<{ select: [key: HarnessKey] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // Six fixed positions; recompute the enabled/selected flags reactively per agent.
 const points = harnessPositions(HARNESSES.length)

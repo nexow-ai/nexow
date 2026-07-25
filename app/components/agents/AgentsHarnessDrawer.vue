@@ -25,7 +25,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const def = computed(() => HARNESSES.find((h) => h.key === props.harnessKey) ?? null)
 const cfg = computed(() => (props.harnessKey ? props.agent.spec.harness[props.harnessKey] : null))

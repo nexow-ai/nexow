@@ -2,6 +2,15 @@
 // Apply the saved theme before either the workspace or public profile route paints.
 useAppearance()
 
+// Host the panel-behavior coordinator here, at the never-unmounting app root, so its
+// once-wired watches (single-panel switcher, overflow eviction, auto-overlay) stay live
+// for the whole session. AppWorkspace also calls usePanelBehavior for its own layout
+// reads, but it's a route+boot-gated page (pages/index.vue, v-if bootState==='ready') that
+// unmounts on navigation and account switches — if it were the first caller, the module's
+// wiring guards would tear the switcher watch down and never re-arm it, silently breaking
+// "one panel at a time" after the first profile visit or account switch.
+usePanelBehavior()
+
 const toaster = { position: 'bottom-left' as const }
 </script>
 
@@ -9,6 +18,8 @@ const toaster = { position: 'bottom-left' as const }
   <NuxtPwaManifest />
   <UApp :toaster="toaster">
     <NuxtPage />
+    <UiDock />
+    <CommunityProfileNavigationOverlay />
     <CopilotTransferFly />
     <WidgetsGhostFly />
     <HeaderScreenCaptureCropOverlay />

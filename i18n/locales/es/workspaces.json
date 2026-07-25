@@ -1,6 +1,7 @@
 {
   "workspaces": {
     "add": "Añadir espacio de trabajo",
+    "switch": "Cambiar espacio de trabajo",
     "moreWorkspaces": "{count} espacios de trabajo más",
     "rename": "Renombrar",
     "renameTitle": "Renombrar espacio de trabajo",

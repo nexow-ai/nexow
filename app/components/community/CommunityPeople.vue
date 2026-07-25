@@ -4,9 +4,10 @@
 import { notify } from '~/utils/notify'
 import type { CommunityPerson, ProfileRelation } from '~/composables/community/useCommunityPeople'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const { openCommunityProfile } = useCommunity()
 const { query, results, loading, searched, search, toggleFollow } = useCommunityPeople()
 
 // Debounce keystrokes so we don't fire a query per character.
@@ -24,6 +25,10 @@ function personName(person: CommunityPerson): string {
 function relationLabel(relation: ProfileRelation): string | null {
   if (!relation) return null
   return t(`account.profile.search.relation.${relation}`)
+}
+
+async function goToProfile(person: CommunityPerson) {
+  await openCommunityProfile(person.username)
 }
 
 async function onFollow(person: CommunityPerson) {
@@ -63,37 +68,52 @@ async function onFollow(person: CommunityPerson) {
           :key="person.id"
           class="flex items-center gap-2 border-b border-default px-3 py-2.5"
         >
-          <NuxtLink v-if="person.username" :to="`/${person.username}`" class="shrink-0 rounded-full">
-            <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" />
-          </NuxtLink>
-          <UAvatar v-else :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" class="shrink-0" />
-          <div class="min-w-0 flex-1">
-            <div class="flex min-w-0 items-center gap-1.5">
-              <component
-                :is="person.username ? 'NuxtLink' : 'span'"
-                :to="person.username ? `/${person.username}` : undefined"
-                class="block truncate text-sm font-medium text-highlighted hover:underline"
-              >
-                {{ personName(person) }}
-              </component>
-              <UBadge
-                v-if="relationLabel(person.relation)"
-                :label="relationLabel(person.relation)!"
-                color="primary"
-                variant="subtle"
-                size="xs"
-                class="shrink-0"
-              />
+          <button
+            v-if="person.username"
+            type="button"
+            class="group/profile flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            @click="goToProfile(person)"
+          >
+            <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" class="shrink-0" />
+            <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 items-center gap-1.5">
+                <span class="block truncate text-sm font-medium text-highlighted group-hover/profile:underline">
+                  {{ personName(person) }}
+                </span>
+                <UBadge
+                  v-if="relationLabel(person.relation)"
+                  :label="relationLabel(person.relation)!"
+                  color="primary"
+                  variant="subtle"
+                  size="xs"
+                  class="shrink-0"
+                />
+              </div>
+              <span class="block truncate text-[11px] text-dimmed group-hover/profile:text-muted group-hover/profile:underline">
+                @{{ person.username }}
+              </span>
             </div>
-            <NuxtLink
-              v-if="person.username"
-              :to="`/${person.username}`"
-              class="block truncate text-[11px] text-dimmed hover:text-muted hover:underline"
-            >
-              @{{ person.username }}
-            </NuxtLink>
+          </button>
+          <div v-else class="flex min-w-0 flex-1 items-center gap-2">
+            <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" class="shrink-0" />
+            <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 items-center gap-1.5">
+                <span class="block truncate text-sm font-medium text-highlighted">
+                  {{ personName(person) }}
+                </span>
+                <UBadge
+                  v-if="relationLabel(person.relation)"
+                  :label="relationLabel(person.relation)!"
+                  color="primary"
+                  variant="subtle"
+                  size="xs"
+                  class="shrink-0"
+                />
+              </div>
+            </div>
           </div>
           <UButton
+            v-if="person.relation !== 'self'"
             :label="person.following ? $t('community.actions.following') : $t('community.actions.follow')"
             :icon="person.following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
             :color="person.following ? 'neutral' : 'primary'"

@@ -2,10 +2,13 @@
   "widget": {
     "restore": "Restore",
     "maximize": "Maximize",
+    "minimize": "Minimize",
     "restoreWidget": "Restore widget",
     "maximizeWidget": "Maximize widget",
+    "minimizeWidget": "Minimize widget",
     "restoreGroup": "Restore group",
     "maximizeGroup": "Maximize group",
+    "minimizeGroup": "Minimize group",
     "lockWidget": "Lock widget",
     "unlockWidget": "Unlock widget",
     "removeWidget": "Remove widget",
@@ -15,6 +18,7 @@
     "ungroup": "Ungroup",
     "showHeader": "Show header",
     "hideHeader": "Hide header",
+    "hideFromCanvas": "Hide from canvas",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
@@ -76,6 +80,7 @@
       "empty": "No data connections in use yet.",
       "publicData": "Public data (no account)",
       "notConnected": "Not connected",
+      "connect": "Connect",
       "custom": "Custom source",
       "customHint": "This widget fetches its own data"
     },
@@ -107,6 +112,10 @@
       "errorTitle": "Couldn't reach the AI",
       "aiUnavailableTitle": "AI service unavailable",
       "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
+      "interruptedTitle": "Build interrupted",
+      "interruptedBody": "This conversation was cut off before the widget finished building — the page probably closed mid-run. Retry to pick up where you left off.",
+      "backgroundBuildingTitle": "Building in the background",
+      "backgroundBuildingBody": "This build is running on our servers — you can close the app or switch devices, and the widget will appear here when it's ready.",
       "retry": "Retry",
       "showReasoning": "Show reasoning",
       "hideReasoning": "Hide reasoning",
@@ -176,6 +185,26 @@
       "noCode": "No code yet. Generate a widget, or switch to Edit to write the module.",
       "updateCurrentVersion": "Update current version",
       "saveAsNewVersion": "Save as new version"
+    },
+    "matches": {
+      "title": "Existing widgets match your idea",
+      "hint": "Click one to reuse it as your starting point — or keep typing and generate a new one.",
+      "fromLibrary": "From your library",
+      "fromMarketplace": "By {name} on the marketplace"
+    },
+    "emptyHeroBrowse": "Browse existing widgets",
+    "categories": {
+      "trading": "Trading",
+      "markets": "Markets",
+      "news": "News",
+      "analytics": "Analytics",
+      "monitoring": "Monitoring",
+      "productivity": "Productivity",
+      "data": "Data",
+      "social": "Social",
+      "utilities": "Utilities",
+      "fun": "Fun",
+      "other": "Other"
     }
   }
 }

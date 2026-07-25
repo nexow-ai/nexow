@@ -12,6 +12,7 @@ import {
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, SPLASH_LOADER_COLOR_DEFAULTS,
   type SplashLoaderThemeColors, type ResettableSection, type ThemeDef
 } from '~/composables/settings/useAppearance'
+import { THEME_COLOR_DOMAINS, domainFieldKeys, type ColorDomainKey } from '~/themes/domains'
 import { widgetTheme } from '~/widgets/theme'
 
 const { prefs, activeKey, activeTheme, toggleMode, resetSection, touched } = useAppearance()
@@ -47,57 +48,31 @@ const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label
 const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
 
 // ---- nullable color rows -----------------------------------------------------
-// "Auto" seeds the picker from the value actually on screen for the theme being
-// edited, so starting an override doesn't jump to an unrelated color. Fallbacks
-// carry per-mode defaults matching what each domain renders unthemed.
+// One row per registry field: labels resolve from the domain's i18n leaves and
+// "Auto" seeds the picker from the registry's per-mode fallback — the value that
+// domain renders unthemed — so starting an override doesn't jump to an unrelated
+// color. Widgets carry no static fallback (their defaults live in widgetTheme).
 interface ColorField<G> { key: keyof G & string, label: string, light: string, dark: string }
-function fields<G>(defs: [keyof G & string, string, string, string][]): ColorField<G>[] {
-  return defs.map(([key, label, light, dark]) => ({ key, label, light, dark }))
+function domainFields<D extends ColorDomainKey>(domain: D): ColorField<ThemeDef[D]>[] {
+  return domainFieldKeys(domain).map((key) => {
+    const f = THEME_COLOR_DOMAINS[domain][key]
+    return {
+      key,
+      label: t(`themes.editor.${domain}.${f.label}`),
+      light: f.fallback?.light ?? '',
+      dark: f.fallback?.dark ?? ''
+    }
+  })
 }
 
-const surfaceFields = computed(() => fields<ThemeDef['surfaces']>([
-  ['bg', t('themes.editor.surfaces.background'), '#ffffff', '#0a0a0a'],
-  ['elevated', t('themes.editor.surfaces.elevated'), '#fafafa', '#171717'],
-  ['border', t('themes.editor.surfaces.border'), '#e5e5e5', '#262626']
-]))
-// Text by role → Nuxt UI's text scale. Auto seeds from the per-mode default
-// token color (zinc-900/700/500 light, white/zinc-200/400 dark).
-const textFields = computed(() => fields<ThemeDef['text']>([
-  ['heading', t('themes.editor.text.heading'), '#18181b', '#ffffff'],
-  ['body', t('themes.editor.text.body'), '#3f3f46', '#e4e4e7'],
-  ['muted', t('themes.editor.text.muted'), '#71717a', '#a1a1aa']
-]))
-const canvasFields = computed(() => fields<ThemeDef['canvas']>([
-  ['bg', t('themes.editor.canvas.background'), '#ffffff', '#0a0a0a'],
-  ['grid', t('themes.editor.canvas.grid'), '#a1a1aa', '#52525b']
-]))
-const panelFields = computed(() => fields<ThemeDef['panels']>([
-  ['bg', t('themes.editor.panels.background'), '#ffffff', '#0a0a0a'],
-  ['border', t('themes.editor.panels.border'), '#e5e5e5', '#262626'],
-  ['header', t('themes.editor.panels.header'), '#fafafa', '#171717']
-]))
-const modalFields = computed(() => fields<ThemeDef['modal']>([
-  ['bg', t('themes.editor.modal.background'), '#fafafa', '#171717'],
-  ['border', t('themes.editor.modal.border'), '#e5e5e5', '#3f3f46'],
-  ['overlay', t('themes.editor.modal.overlay'), '#e4e4e7', '#18181b']
-]))
-const toastFields = computed(() => fields<ThemeDef['toast']>([
-  ['bg', t('themes.editor.toast.background'), '#fafafa', '#171717'],
-  ['border', t('themes.editor.toast.border'), '#e5e5e5', '#3f3f46'],
-  ['text', t('themes.editor.toast.text'), '#3f3f46', '#e4e4e7']
-]))
-const profileFields = computed(() => fields<ThemeDef['profile']>([
-  ['bg', t('themes.editor.profile.background'), '#ffffff', '#0a0a0a'],
-  ['cardBg', t('themes.editor.profile.cardBg'), '#fafafa', '#171717'],
-  ['cardBorder', t('themes.editor.profile.cardBorder'), '#e5e5e5', '#262626'],
-  ['accent', t('themes.editor.profile.accent'), PALETTE_HEX.teal, PALETTE_HEX.green]
-]))
-const widgetFields = computed(() => fields<ThemeDef['widgets']>([
-  ['up', t('themes.editor.widgets.up'), '', ''],
-  ['down', t('themes.editor.widgets.down'), '', ''],
-  ['grid', t('themes.editor.widgets.grid'), '', ''],
-  ['accent', t('themes.editor.widgets.accent'), '', '']
-]))
+const surfaceFields = computed(() => domainFields('surfaces'))
+const textFields = computed(() => domainFields('text'))
+const canvasFields = computed(() => domainFields('canvas'))
+const panelFields = computed(() => domainFields('panels'))
+const modalFields = computed(() => domainFields('modal'))
+const toastFields = computed(() => domainFields('toast'))
+const profileFields = computed(() => domainFields('profile'))
+const widgetFields = computed(() => domainFields('widgets'))
 const widgetDefaults = { light: widgetTheme(false).colors, dark: widgetTheme(true).colors }
 const splashLoaderColorFields = computed(() => ([
   { key: 'fill' as const, label: t('themes.editor.splashLoader.fill'), light: SPLASH_LOADER_COLOR_DEFAULTS.light.fill, dark: SPLASH_LOADER_COLOR_DEFAULTS.dark.fill },
@@ -170,17 +145,11 @@ function customized(section: ResettableSection): boolean {
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
     case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom
-    case 'surfaces': return JSON.stringify(p.themes[k].surfaces) !== JSON.stringify(d.themes[k].surfaces)
-    case 'text': return JSON.stringify(p.themes[k].text) !== JSON.stringify(d.themes[k].text)
-    case 'widgets':
-      return JSON.stringify(p.themes[k].widgets) !== JSON.stringify(d.themes[k].widgets)
-        || p.widgetRadius !== d.widgetRadius
-    case 'canvas': return JSON.stringify(p.themes[k].canvas) !== JSON.stringify(d.themes[k].canvas)
-    case 'panels': return JSON.stringify(p.themes[k].panels) !== JSON.stringify(d.themes[k].panels)
-    case 'modal': return JSON.stringify(p.themes[k].modal) !== JSON.stringify(d.themes[k].modal)
-    case 'toast': return JSON.stringify(p.themes[k].toast) !== JSON.stringify(d.themes[k].toast)
-    case 'profile': return JSON.stringify(p.themes[k].profile) !== JSON.stringify(d.themes[k].profile)
-    default: return false
+    default:
+      // Color domains default to all-null — any set field means customized.
+      // Widgets also owns the widget radius (its reset restores both).
+      return Object.values(p.themes[k][section]).some(v => v !== null)
+        || (section === 'widgets' && p.widgetRadius !== d.widgetRadius)
   }
 }
 </script>

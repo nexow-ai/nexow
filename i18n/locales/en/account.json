@@ -4,11 +4,12 @@
     "close": "Close account",
     "moreActions": "Account options",
     "tabProfile": "Profile",
-    "tabMessages": "Messages",
     "tabUsage": "Usage",
     "tabPlans": "Plans",
     "tabSecurity": "Security",
     "messages": {
+      "title": "Messages",
+      "close": "Close messages",
       "unnamed": "Unnamed",
       "tabs": {
         "conversations": "Chats",
@@ -332,6 +333,41 @@
       }
     },
     "profile": {
+      "hero": {
+        "posts": "post | posts",
+        "followers": "follower | followers",
+        "following": "following",
+        "message": "Message",
+        "copyLink": "Copy profile link",
+        "report": "Report profile",
+        "block": "Block",
+        "blocked": "User blocked.",
+        "blockFailed": "Could not block this user.",
+        "blockConfirmTitle": "Block this user?",
+        "blockConfirmBody": "You will unfollow each other and stop seeing each other's posts and messages.",
+        "tabs": {
+          "posts": "Posts",
+          "widgets": "Widgets",
+          "replies": "Replies",
+          "likes": "Likes"
+        },
+        "emptyPosts": "No posts yet.",
+        "emptyWidgets": "No shared widgets yet.",
+        "emptyReplies": "No replies yet.",
+        "emptyLikes": "No liked posts yet.",
+        "notFound": "This profile doesn't exist."
+      },
+      "relations": {
+        "followers": {
+          "title": "Followers",
+          "empty": "No followers yet."
+        },
+        "following": {
+          "title": "Following",
+          "empty": "Not following anyone yet."
+        },
+        "loadFailed": "Could not load this list."
+      },
       "signInPrompt": "Sign in to set up your profile.",
       "usernameHint": "Your public community handle",
       "displayName": "Name",
@@ -359,6 +395,7 @@
       "emptyBio": "No bio yet.",
       "edit": "Edit profile",
       "cancel": "Cancel",
+      "postToCommunity": "Post to Community",
       "viewPublic": "View public profile",
       "copyPublicLink": "Copy public profile link",
       "publicLinkCopied": "Profile link copied.",
@@ -373,6 +410,7 @@
         "searching": "Searching…",
         "followFailed": "Could not update follow.",
         "relation": {
+          "self": "You",
           "contact": "Contact",
           "follower": "Follower",
           "following": "Following"

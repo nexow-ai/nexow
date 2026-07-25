@@ -30,6 +30,7 @@ function toPost(row: ProfileFeedPostRow, media: ProfileFeedMedia[]): ProfileFeed
     artifact: row.artifact,
     like_count: row.like_count,
     comment_count: row.comment_count,
+    install_count: row.install_count,
     pinned_at: row.pinned_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -45,7 +46,7 @@ async function fetchPostsForProfile(
 ): Promise<ProfileFeedPostRow[]> {
   const result = await supabase
     .from('profile_posts')
-    .select('id, profile_id, body, kind, artifact, like_count, comment_count, pinned_at, created_at, updated_at')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
     .eq('profile_id', profileId)
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
@@ -61,7 +62,7 @@ async function fetchPostById(
 ): Promise<ProfileFeedPostRow | null> {
   const result = await supabase
     .from('profile_posts')
-    .select('id, profile_id, body, kind, artifact, like_count, comment_count, pinned_at, created_at, updated_at')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
     .eq('id', postId)
     .maybeSingle()
   const { data, error: err } = result as unknown as { data: ProfileFeedPostRow | null; error: PostgrestError }

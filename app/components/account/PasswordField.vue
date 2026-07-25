@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const reveal = ref(false)
 </script>

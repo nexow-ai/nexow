@@ -9,7 +9,7 @@ import { storageModeRef } from '~/sync/mode'
 import { feedStatus, cloudSyncSummary } from '~/sync/replicator'
 import { outboxStatus, outboxError, flushOutbox } from '~/sync/outbox'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const open = ref(false)
 const retrying = ref(false)

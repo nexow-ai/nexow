@@ -93,6 +93,10 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
+function cfEvent(secret: string) {
+  return { context: { cloudflare: { env: { NUXT_SECRETS_KEY: secret } } } } as unknown
+}
+
 describe('vault guard scope', () => {
   it('maps /api/vault/ routes to the vault scope', () => {
     expect(guardScope('/api/vault/set')).toBe('vault')
@@ -185,6 +189,14 @@ describe('POST /api/vault/set + GET /api/vault/list', () => {
     process.env.NUXT_SECRETS_KEY = ''
     await expect(setSecret(fakeEvent())).rejects.toMatchObject({ statusCode: 503 })
     await expect(listSecrets(fakeEvent())).rejects.toMatchObject({ statusCode: 503 })
+  })
+
+  it('reads NUXT_SECRETS_KEY from the Cloudflare env binding when process.env is empty', async () => {
+    process.env.NUXT_SECRETS_KEY = ''
+    bodyToReturn = { name: 'connection:cf', value: '{"apiKey":"from-worker"}' }
+    expect(await setSecret(cfEvent('vault-test-secret-material'))).toEqual({ ok: true })
+    const res = (await listSecrets(cfEvent('vault-test-secret-material'))) as { secrets: { name: string; value: string }[] }
+    expect(res.secrets).toEqual([{ name: 'connection:cf', value: '{"apiKey":"from-worker"}' }])
   })
 
   it('skips an undecryptable row (rotated key) and reports its name', async () => {

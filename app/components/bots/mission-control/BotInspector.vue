@@ -34,7 +34,7 @@ const emit = defineEmits<{
   deleted: [id: string]
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const store = useBots()
 const runsStore = useBotRuns()
 const cloud = useBotConnections()

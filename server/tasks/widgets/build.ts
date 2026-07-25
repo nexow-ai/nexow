@@ -1,0 +1,107 @@
+// The detached widget-build sweep. Fired every minute by the same Cloudflare Cron
+// Trigger as bots:tick (declared in wrangler.jsonc; Nitro's scheduledTasks maps the
+// expression to both tasks). Claims build jobs whose client went away — 'queued'
+// (requeued by the generate route on disconnect) or 'running' past their lease (the
+// worker died mid-run) — and re-runs each turn end-to-end via executeBuildJob, which
+// persists the result into the user's replicated user_docs record. Every signed-in
+// device then just sees the built widget appear.
+//
+// Claims are optimistic per-job UPDATEs conditioned on the job still being due, so
+// overlapping sweeps (a slow run straddling the next minute's fire) never double-run
+// one job. Attempts are capped: a job that keeps dying goes to 'error', which the
+// client surfaces as a retryable "interrupted" chat card.
+
+import { serviceRoleClient } from '../../utils/supabaseService'
+import { executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
+
+// Builds are heavy (up to CODEGEN_TIMEOUT_MS each, run sequentially): bound one
+// sweep well inside the scheduled invocation's wall budget; leftovers stay due and
+// the next minute's sweep picks them up.
+const BATCH = 3
+const MAX_ATTEMPTS = 3
+// Settled jobs are kept briefly for status queries, then swept out.
+const SETTLED_RETENTION_MS = 24 * 60 * 60 * 1000
+
+export default defineTask({
+  meta: {
+    name: 'widgets:build',
+    description: 'Re-run detached widget build jobs (client disconnected mid-build)'
+  },
+  async run() {
+    const supabase = serviceRoleClient()
+    const nowIso = new Date().toISOString()
+    const summary: { due: number; ok: number; failed: number; requeued: number; error?: string } = {
+      due: 0,
+      ok: 0,
+      failed: 0,
+      requeued: 0
+    }
+
+    // The ISO timestamp is double-quoted: colons are reserved characters in
+    // PostgREST's or= filter grammar and break the parse unquoted.
+    const dueFilter = `status.eq.queued,and(status.eq.running,lease_until.lt."${nowIso}")`
+    const { data, error } = await supabase
+      .from('widget_build_jobs')
+      .select('*')
+      .or(dueFilter)
+      .order('created_at', { ascending: true })
+      .limit(BATCH)
+
+    if (error) {
+      summary.error = error.message
+      return { result: summary }
+    }
+    const rows = data ?? []
+    summary.due = rows.length
+
+    for (const row of rows) {
+      // Optimistic claim: take the lease only if the job is still due. A raced
+      // (already-claimed) job comes back empty and is skipped.
+      const { data: claimed, error: claimError } = await supabase
+        .from('widget_build_jobs')
+        .update({
+          status: 'running',
+          attempts: row.attempts + 1,
+          lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
+        })
+        .eq('id', row.id)
+        .or(dueFilter)
+        .select('id, attempts')
+      if (claimError || !claimed?.length) continue
+
+      const attempts = claimed[0]!.attempts
+      if (attempts > MAX_ATTEMPTS) {
+        await markJobError(supabase, row.id, 'build kept failing — retry from the widget chat')
+        summary.failed++
+        continue
+      }
+
+      try {
+        await executeBuildJob(supabase, { ...row, attempts })
+        summary.ok++
+      } catch (err) {
+        // Terminal on the last allowed attempt; otherwise back to the queue for the
+        // next sweep (transient upstream failures usually clear within a minute).
+        if (attempts >= MAX_ATTEMPTS) {
+          await markJobError(supabase, row.id, err instanceof Error ? err.message : String(err))
+          summary.failed++
+        } else {
+          await supabase
+            .from('widget_build_jobs')
+            .update({ status: 'queued', lease_until: null })
+            .eq('id', row.id)
+          summary.requeued++
+        }
+      }
+    }
+
+    // Sweep out settled jobs past retention (best-effort).
+    await supabase
+      .from('widget_build_jobs')
+      .delete()
+      .in('status', ['done', 'error'])
+      .lt('updated_at', new Date(Date.now() - SETTLED_RETENTION_MS).toISOString())
+
+    return { result: summary }
+  }
+})

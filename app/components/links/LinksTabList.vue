@@ -12,7 +12,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ edit: [id: string] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const links = useLinks()
 
 // Siblings on the same dashboard, excluding self — the linkable targets.

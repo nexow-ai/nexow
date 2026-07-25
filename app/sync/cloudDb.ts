@@ -27,6 +27,7 @@ import type {
   WidgetDbDump,
   WidgetChatMessage,
   WidgetLogEntry,
+  WidgetMeta,
   WidgetRecord,
   WidgetStateRecord,
   WidgetThumbnail,
@@ -112,6 +113,14 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[])
   const record: WidgetRecord = existing
     ? { ...clone(existing), chat: clone(trimmed) }
     : { widgetId, versions: [], activeVersionId: null, chat: clone(trimmed) }
+  enqueueDoc('widget', widgetId, record)
+}
+
+export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise<void> {
+  const existing = cacheGet<WidgetRecord>('widget', widgetId)
+  const record: WidgetRecord = existing
+    ? { ...clone(existing), meta: clone(meta) }
+    : { widgetId, versions: [], activeVersionId: null, meta: clone(meta) }
   enqueueDoc('widget', widgetId, record)
 }
 
@@ -212,6 +221,7 @@ export async function saveToLibrary(input: {
   title: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  meta?: WidgetMeta
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -220,7 +230,8 @@ export async function saveToLibrary(input: {
     versions: pruneVersions(clone(input.versions), input.activeVersionId),
     activeVersionId: input.activeVersionId,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
+    ...(input.meta ? { meta: clone(input.meta) } : {})
   }
   enqueueDoc('library', entry.id, entry)
   return entry

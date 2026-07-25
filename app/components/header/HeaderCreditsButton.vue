@@ -8,7 +8,7 @@ import { useCredits } from '~/composables/account/useCredits'
 import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { notify } from '~/utils/notify'
 
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 const user = useSupabaseUser()
 const credits = useCredits()
 

@@ -4,7 +4,7 @@
 // per-theme actions. Selecting a theme APPLIES it — selection and "theme under
 // edit" are the same thing — so switching away from unsaved edits asks first
 // (save / discard / cancel). Creating a theme snapshots the current look.
-import { useAppearance, defaultAppearance, canonicalLook, type UserTheme } from '~/composables/settings/useAppearance'
+import { useAppearance, canonicalLook, type UserTheme } from '~/composables/settings/useAppearance'
 import { MAX_THEMES } from '~/themes/contract'
 import { PRESETS, applyPreset, exportAppearance } from '~/utils/appearance/appearancePresets'
 import { notify } from '~/utils/notify'
@@ -19,10 +19,10 @@ const { t } = useI18n()
 
 const atCap = computed(() => userThemes.value.length >= MAX_THEMES)
 
-// Presets are deep-partial patches; resolve each to a full Light/Dark pair so the
-// swatch can preview it exactly as applying it would look.
+// Presets resolve over the defaults (applyPreset), so the swatch previews
+// exactly what applying one produces.
 const presetLooks = computed(() =>
-  PRESETS.map(p => ({ id: p.id, label: p.label, themes: applyPreset(defaultAppearance(), p.id).themes }))
+  PRESETS.map(p => ({ id: p.id, label: p.label, themes: applyPreset(p.id).themes }))
 )
 
 function isPresetActive(id: string) {
@@ -66,7 +66,11 @@ function unsavedDiscard() {
 
 function applyPresetRow(id: string) {
   guarded(() => {
-    prefs.value = applyPreset(prefs.value, id)
+    // A preset is a look, not a mode — resolve it over the defaults (so earlier
+    // customizations don't bleed through) but keep the current light/dark mode.
+    const next = applyPreset(id)
+    next.mode = prefs.value.mode
+    prefs.value = next
     editingThemeId.value = null
   })
 }
@@ -119,7 +123,7 @@ function confirmName() {
   else if (PRESETS.some(p => p.id === nameModal.targetId)) {
     // Fork a built-in preset into an editable saved theme. Created, not applied —
     // auto-applying would clobber unsaved edits without asking.
-    if (!addUserTheme(name, applyPreset(defaultAppearance(), nameModal.targetId))) return capToast()
+    if (!addUserTheme(name, applyPreset(nameModal.targetId))) return capToast()
   }
   else if (!duplicateUserTheme(nameModal.targetId, name)) {
     return capToast()

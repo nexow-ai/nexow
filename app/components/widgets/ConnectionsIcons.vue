@@ -88,6 +88,13 @@ const overflowVenues = computed(() => overflow.value.flatMap((u) => (u.type === 
 const overflowCustom = computed(() => overflow.value.find((u) => u.type === 'custom')?.custom ?? null)
 
 const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideOffset: 6 }
+
+/** Venue needs an account the user hasn't connected — flag the logo so the
+ *  missing connection is visible without hovering (detail + connect CTA live in
+ *  the popover's WidgetConnectionsList). */
+function isMissing(v: VenueRow): boolean {
+  return !v.keyless && v.connections.length === 0
+}
 </script>
 
 <template>
@@ -109,21 +116,26 @@ const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideO
       :ui="{ content: 'w-60 p-2' }"
     >
       <!-- Venue logo, or a globe for custom fetches. -->
-      <span
-        v-if="u.type === 'venue'"
-        class="flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-sm"
-        :class="u.venue.venue?.logoUrl
-          ? u.venue.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
-          : 'bg-elevated'"
-      >
-        <img
-          v-if="u.venue.venue?.logoUrl"
-          :src="u.venue.venue.logoUrl"
-          :alt="u.venue.name"
-          class="size-full"
-          :class="u.venue.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
+      <span v-if="u.type === 'venue'" class="relative flex size-4 shrink-0">
+        <span
+          class="flex size-4 items-center justify-center overflow-hidden rounded-sm"
+          :class="u.venue.venue?.logoUrl
+            ? u.venue.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+            : 'bg-elevated'"
         >
-        <span v-else class="text-[9px] font-semibold text-muted">{{ u.venue.name.charAt(0) }}</span>
+          <img
+            v-if="u.venue.venue?.logoUrl"
+            :src="u.venue.venue.logoUrl"
+            :alt="u.venue.name"
+            class="size-full"
+            :class="u.venue.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
+          >
+          <span v-else class="text-[9px] font-semibold text-muted">{{ u.venue.name.charAt(0) }}</span>
+        </span>
+        <span
+          v-if="isMissing(u.venue)"
+          class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-warning"
+        />
       </span>
       <span v-else class="flex size-4 shrink-0 items-center justify-center rounded-sm bg-elevated">
         <UIcon name="i-lucide-globe" class="size-2.5 text-muted" />
@@ -147,8 +159,12 @@ const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideO
       :content="popoverContent"
       :ui="{ content: 'w-64 p-2' }"
     >
-      <span class="flex h-4 shrink-0 items-center rounded-sm bg-elevated px-1 text-[9px] font-semibold text-muted">
+      <span class="relative flex h-4 shrink-0 items-center rounded-sm bg-elevated px-1 text-[9px] font-semibold text-muted">
         +{{ overflow.length }}
+        <span
+          v-if="overflowVenues.some(isMissing)"
+          class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-warning"
+        />
       </span>
 
       <template #content>

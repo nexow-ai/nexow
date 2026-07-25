@@ -43,6 +43,16 @@ describe('useWidgetSelection', () => {
     expect(s.selectedIds.value).toEqual([])
   })
 
+  it('start replaces any prior selection and sets the mode', () => {
+    const s = useWidgetSelection()
+    s.add('a')
+    s.add('b')
+    s.start('c', 'join')
+    expect(s.selecting.value).toBe(true)
+    expect(s.mode.value).toBe('join')
+    expect(s.selectedIds.value).toEqual(['c'])
+  })
+
   it('active is true with ≥2 selected even outside selecting mode (shift-click path)', () => {
     const s = useWidgetSelection()
     s.add('a')

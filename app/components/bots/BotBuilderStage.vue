@@ -10,6 +10,7 @@ import { HUB_LAYOUT } from '~/bots/builder'
 import type { ProcessorKind, Delivery } from '~/bots/contract'
 import type { CloudConnection } from '~/composables/bots/useBotConnections'
 import BotCreationSequence from './BotCreationSequence.vue'
+import BotNodeDrawer from './BotNodeDrawer.vue'
 
 const props = withDefaults(defineProps<{
   builder: BotBuilder
@@ -43,7 +44,7 @@ const emit = defineEmits<{
   newBot: []
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const nodeLabel: Record<BotNodeId, () => string> = {
   source: () => t('bots.node.source'),

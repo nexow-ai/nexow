@@ -73,6 +73,9 @@ export type CopilotEvent =
   | { id: string, type: 'refusal', text?: string }
   | { id: string, type: 'auth_gate' }
   | { id: string, type: 'error', message: string }
+  /** The run was cut off before it settled (e.g. the page reloaded). Any widgets it
+   *  had started building finish server-side and appear on the canvas. */
+  | { id: string, type: 'interrupted' }
 
 export interface CopilotMessage {
   id: string
@@ -120,6 +123,7 @@ export function copilotKindIcon(kind: string): string {
     case 'vector': return 'i-lucide-network'
     case 'account': return 'i-lucide-wallet'
     case 'widget': return 'i-lucide-layout-dashboard'
+    case 'link': return 'i-lucide-link'
     case 'build': return 'i-lucide-sparkles'
     case 'trade': return 'i-lucide-arrow-left-right'
     case 'plug': return 'i-lucide-plug'

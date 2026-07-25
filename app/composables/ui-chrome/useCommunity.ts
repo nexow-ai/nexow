@@ -1,15 +1,121 @@
+import { useAuth } from '~/composables/account/useAuth'
+import { useAccount } from '~/composables/ui-chrome/useAccount'
+
 export const COMMUNITY_ICON = 'i-lucide-users'
+// 'messages' is accepted for backward compat (old deep links / callers) but is
+// routed to the floating Messages popup by CommunityPanel.
+export type CommunityOpenTarget = 'discover' | 'following' | 'people' | 'messages' | 'inbox'
+
+let profileNavigationTimer: number | null = null
 
 export function useCommunity() {
+  const auth = useAuth()
+  const { openAccountTab } = useAccount()
   const communityOpen = usePersistedBooleanState('nexow-community-open')
+  // Username whose profile is peeked inside the Community panel (null = none).
+  // Set by openCommunityProfile when clicking someone else's profile from the
+  // dashboard; CommunityPanel renders the slide-over.
+  const profilePeekHandle = useState<string | null>('nexow-community-profile-peek', () => null)
+  const communityActiveTab = useState<CommunityOpenTarget>('nexow-community-active-tab', () => 'discover')
+  // Immersive mode: the open panel stretches over the whole app area instead of
+  // the sidebar column so the media feed gets room to breathe.
+  const communityExpanded = usePersistedBooleanState('nexow-community-expanded')
   // Bumped when a widget (or similar) stages content for the composer — CommunityPanel
   // watches this to switch to Discover so the draft is visible.
   const composeRequested = useState('nexow-community-compose-request', () => 0)
+  const targetTabRequest = useState<{ tab: CommunityOpenTarget, nonce: number } | null>('nexow-community-target-tab-request', () => null)
+  const profileNavigationPending = useState('nexow-community-profile-navigation-pending', () => false)
+  const profileNavigationHandle = useState<string | null>('nexow-community-profile-navigation-handle', () => null)
+  const profileNavigation = {
+    pending: readonly(profileNavigationPending),
+    handle: readonly(profileNavigationHandle)
+  }
 
   function requestCompose() {
     communityOpen.value = true
+    targetTabRequest.value = { tab: 'discover', nonce: Date.now() }
     composeRequested.value++
   }
 
-  return { communityOpen, composeRequested, requestCompose }
+  function openCommunityTab(tab: CommunityOpenTarget) {
+    communityOpen.value = true
+    communityActiveTab.value = tab
+    targetTabRequest.value = { tab, nonce: Date.now() }
+  }
+
+  function closeCommunity() {
+    communityOpen.value = false
+    communityExpanded.value = false
+    profilePeekHandle.value = null
+  }
+
+  function closeProfilePeek() {
+    profilePeekHandle.value = null
+  }
+
+  function clearProfileNavigation() {
+    if (profileNavigationTimer) {
+      if (import.meta.client) window.clearTimeout(profileNavigationTimer)
+      profileNavigationTimer = null
+    }
+    profileNavigationPending.value = false
+    profileNavigationHandle.value = null
+  }
+
+  /** Route a profile click by context. On the dashboard: your own profile opens
+   *  the Account panel (Profile tab, which carries "View public profile"), any
+   *  other profile opens the in-panel peek — the feed stays where it was. Off
+   *  the dashboard (public /community, /p/<id>, profile pages) it navigates to
+   *  the full profile page as before. */
+  function openCommunityProfile(username: string | null | undefined) {
+    const handle = username?.trim().replace(/^@/, '')
+    if (!handle) return
+
+    if (!import.meta.client) return
+
+    if (window.location.pathname === '/') {
+      const own = auth.profile.value?.username?.toLowerCase()
+      if (own && own === handle.toLowerCase()) {
+        openAccountTab('profile')
+        return
+      }
+      communityOpen.value = true
+      profilePeekHandle.value = handle
+      return
+    }
+
+    const path = `/${encodeURIComponent(handle)}`
+    profileNavigationHandle.value = handle
+    profileNavigationPending.value = true
+
+    if (window.location.pathname === path) {
+      closeCommunity()
+      clearProfileNavigation()
+      return
+    }
+
+    // Deliberately NOT closing the panel here: flipping communityOpen fires the
+    // panel's URL-sync watcher, whose router.replace() (dropping ?panel=…)
+    // cancels the in-flight push to the profile and strands the user on the
+    // dashboard. The panel closes itself once route.path leaves '/' — that
+    // branch never rewrites the query, so the navigation goes through.
+    profileNavigationTimer = window.setTimeout(clearProfileNavigation, 8000)
+    void navigateTo(path)
+  }
+
+  return {
+    communityOpen,
+    communityActiveTab,
+    communityExpanded,
+    composeRequested,
+    targetTabRequest: readonly(targetTabRequest),
+    profileNavigation,
+    profilePeekHandle: readonly(profilePeekHandle),
+    requestCompose,
+    openCommunityTab,
+    closeCommunity,
+    closeProfilePeek,
+    clearProfileNavigation,
+    openCommunityProfile
+  }
 }

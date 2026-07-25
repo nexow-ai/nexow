@@ -11,9 +11,16 @@
 // Open/close state itself still lives in the individual panel composables
 // (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
 // useSettings); this only coordinates them. Persistence reuses the idioms in
-// usePersistedState.ts and the map-persist pattern in usePanels.ts. The switcher
-// watch is wired once (module guard) the first time the composable mounts — call
-// it from app.vue so it's always live.
+// usePersistedState.ts and the map-persist pattern in usePanels.ts.
+//
+// The coordination watches are wired once, into the effect scope of the FIRST caller
+// (module guards below never reset). That scope MUST outlive the whole session, so the
+// first caller has to be app.vue — the never-unmounting root. Do NOT let a route/boot-
+// gated page (e.g. AppWorkspace, which mounts only on `/` while bootState==='ready') be
+// the first caller: when it unmounts on navigation or an account switch the switcher /
+// overflow / overlay watches are torn down and the guards block them from re-arming,
+// silently breaking "one panel at a time." Other components may still call this for their
+// own layout reads — app.vue just has to get there first.
 import { PANEL_ACTIONS } from './usePanels'
 import { backingStore } from '~/utils/persistence/windowScope'
 
@@ -23,8 +30,9 @@ const WIDTH_KEY = 'nexow-panels-width'
 const MIN_WIDTH = 240
 const MAX_WIDTH = 640
 
-// Two panels can't sit side by side below this width, so the single-panel
-// switcher is forced on (and its toggle locked) here.
+// Below this width we treat the viewport as a phone: two panels can't sit side by
+// side, so the single-panel switcher is forced on (and its toggle locked); the
+// workspace rail is hidden; and each panel spans the full viewport as an overlay.
 const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 
 // Push mode shrinks the app column (header included) by the sum of open panel
@@ -80,7 +88,7 @@ export function usePanelBehavior() {
     settings: settingsOpen
   }
 
-  const panelSwitcher = usePersistedBooleanState('nexow-panels-switcher', false)
+  const panelSwitcher = usePersistedBooleanState('nexow-panels-switcher', true)
   const panelOverlay = usePersistedBooleanState('nexow-panels-overlay', false)
   const panelResizable = usePersistedBooleanState('nexow-panels-resizable', true)
 
@@ -112,7 +120,15 @@ export function usePanelBehavior() {
     if (openRef) openRef.value = value
   }
 
+  function isPanelOpen(id: string): boolean {
+    return !!openById[id]?.value
+  }
+
   function widthFor(id: string): number {
+    // Phones show one panel at a time as a full-viewport overlay (the rail is
+    // hidden), so every panel spans the window width — ignore the stored/default
+    // column widths (and never persist a viewport-derived width over them).
+    if (isSmallScreen.value && viewportW.value > 0) return viewportW.value
     return widths.value[id] ?? DEFAULT_WIDTHS[id] ?? 320
   }
 
@@ -141,10 +157,9 @@ export function usePanelBehavior() {
   const openPanelsWidth = computed(() =>
     openPanelIds.value.reduce((sum, id) => sum + widthFor(id), 0)
   )
-  const pushAppColumnW = computed(() => {
-    const railW = railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
-    return Math.max(0, viewportW.value - railW - openPanelsWidth.value)
-  })
+  const pushAppColumnW = computed(() =>
+    Math.max(0, viewportW.value - dockedRailW() - openPanelsWidth.value)
+  )
   const overlayForced = computed(() =>
     viewportW.value > 0
     && !switcherActive.value
@@ -152,13 +167,17 @@ export function usePanelBehavior() {
     && openPanelIds.value.length >= 2
     && pushAppColumnW.value < MIN_APP_COLUMN_W
   )
-  const overlayActive = computed(() => panelOverlay.value || overlayForced.value)
-  const overlayLocked = computed(() => overlayForced.value)
+  // Phones always float the (single, full-width) panel over the canvas so the
+  // header stays put and the panel never shrinks the app column to nothing.
+  const overlayActive = computed(() => panelOverlay.value || overlayForced.value || isSmallScreen.value)
+  const overlayLocked = computed(() => overlayForced.value || isSmallScreen.value)
 
   // Most-recently-opened last — used to evict panels when the strip overflows.
   const openOrder = useState<string[]>('nexow-panels-open-order', () => [])
 
   function dockedRailW() {
+    // The rail is hidden entirely on phones (see AppWorkspace), so it claims no width.
+    if (isSmallScreen.value) return 0
     return railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
   }
 
@@ -180,6 +199,9 @@ export function usePanelBehavior() {
 
   function enforcePanelFit(keepId?: string) {
     if (viewportW.value <= 0) return
+    // Phones run a single full-width overlay panel — nothing to clamp or evict, and
+    // we must not persist a viewport-derived width over the user's desktop columns.
+    if (isSmallScreen.value) return
 
     syncOpenOrder()
     const maxW = maxPanelsWidth()
@@ -284,6 +306,7 @@ export function usePanelBehavior() {
     switcherActive, switcherLocked,
     overlayActive, overlayLocked,
     openPanelsWidth,
-    widthFor, setWidth, setPanelOpen, isResizing
+    isPhone: isSmallScreen,
+    widthFor, setWidth, setPanelOpen, isPanelOpen, isResizing
   }
 }

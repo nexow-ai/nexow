@@ -5,6 +5,7 @@ import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
@@ -110,10 +111,14 @@ async function loadCode() {
 // library entry (library rows). Guarded so the prompt-panel emit and the
 // revision watcher (which both fire for an AI generation) don't double-capture.
 let capturingPreview = false
+const { ensureWidgetMeta } = useWidgetMeta()
 async function refreshLibraryAndPreview() {
   if (capturingPreview) return
   capturingPreview = true
   try {
+    // Fresh code → fresh discovery metadata, BEFORE the snapshot so the library
+    // entry carries it. Failures fall back quietly (heuristic meta).
+    await ensureWidgetMeta(props.widget.id, props.widget.title, { force: true })
     const entry = await saveWidgetToLibrary(props.widget.id, props.widget.title)
     const thumb = await thumbnails.captureThumbnailFor(props.widget.id)
     if (thumb && entry) await thumbnails.setThumbnail(entry.id, thumb)
@@ -149,8 +154,31 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
   if (opts?.savedVersion) void refreshLibraryAndPreview()
 }
 
-onMounted(loadCode)
-watch(() => props.widget.id, loadCode)
+// After loading the code, restore a codeless widget's in-progress conversation
+// (if any) so it never boots into the welcome hero mid-build.
+async function loadCodeAndRestoreView() {
+  await loadCode()
+  await maybeRestoreConversation()
+}
+onMounted(loadCodeAndRestoreView)
+watch(() => props.widget.id, loadCodeAndRestoreView)
+
+// Preview backfill: captures only ever ran after a codegen, so widgets that
+// render without one — marketplace installs never edited, archives predating
+// thumbnails — showed placeholder icons in the panel forever. If this widget
+// has no stored preview once mounted, capture one after its first paint
+// (captureThumbnailFor waits for a capturable runtime and gives up quietly on
+// empty prompt-only widgets).
+onMounted(() => {
+  if (!import.meta.client) return
+  if (thumbnails.thumbnailFor(props.widget.id)) {
+    // Already captured — but a library entry sharing this widget's code may
+    // still be preview-less (deployed before propagation existed): fill it.
+    void thumbnails.propagateThumbnail(props.widget.id)
+    return
+  }
+  void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+})
 
 // A generation completing is independent of the prompt panel's lifecycle: if the
 // user toggles to this UI view (or another panel instance) while a modify prompt
@@ -158,12 +186,34 @@ watch(() => props.widget.id, loadCode)
 // can't reload the running code. `revision` bumps once the new version is
 // persisted — react to it here (the stable host) so the result always lands.
 const generation = useWidgetGeneration(props.widget.id)
+const builds = useWidgetBuildState()
 
+// Only a genuinely BLANK widget (no code, no conversation, nothing running — here
+// OR server-side) may fall back to the welcome hero. Once a thread exists, the chat
+// IS the widget's visible state until a version lands — clicking elsewhere must not
+// hide it.
 function maybeRestoreWelcome() {
   if (viewMode.value !== 'prompt') return
   if (activeCode.value) return
   if (generation.generating.value) return
+  if (generation.chatMessages.value.length) return
+  if (builds.value[props.widget.id]) return
   view.set(props.widget.id, 'ui')
+}
+
+// The mirror of maybeRestoreWelcome for (re)mounts: a codeless widget that
+// already has a conversation (this session, after a reload, or synced from
+// another device) — or a build running server-side — comes back up showing its
+// chat, not the welcome hero.
+async function maybeRestoreConversation() {
+  if (props.isLocked || activeCode.value || viewMode.value === 'prompt') return
+  const hasThread =
+    generation.chatMessages.value.length > 0 ||
+    !!builds.value[props.widget.id] ||
+    !!(await getWidgetRecord(props.widget.id))?.chat?.length
+  if (hasThread && !activeCode.value && !props.isLocked) {
+    view.set(props.widget.id, 'prompt')
+  }
 }
 
 function onDocumentPointerDown(e: PointerEvent) {
@@ -202,7 +252,16 @@ watch(
 let unbindCrossTab: (() => void) | null = null
 onMounted(() => {
   unbindCrossTab = onStoreChange('widgets', (id) => {
-    if (id === props.widget.id) void loadCode()
+    if (id !== props.widget.id) return
+    // A remote change landing the FIRST code on a codeless widget mid-chat is a
+    // build (background job / another device) completing: show the result, exactly
+    // like the local revision watcher does. Later refinements keep the view as-is.
+    const hadCode = !!activeCode.value
+    void loadCode().then(() => {
+      if (!hadCode && activeCode.value && viewMode.value === 'prompt' && !generation.generating.value) {
+        view.set(props.widget.id, 'ui')
+      }
+    })
   })
 })
 onBeforeUnmount(() => {

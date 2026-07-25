@@ -99,7 +99,9 @@ async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widge
           allowYScroll: ref(false),
           topLevelItems: ref(opts.siblings ?? []),
           reflow: ref(false),
-          reflowRects: ref(new Map())
+          reflowRects: ref(new Map()),
+          toContentPoint: () => null,
+          edgeAutoScroll: () => {}
         }
       }
     }
@@ -150,6 +152,16 @@ describe('WidgetBox', () => {
     expect(document.body.textContent).toContain('Edit widget')
   })
 
+  it('minimizes from the header to half the current size', async () => {
+    const wrapper = await mount()
+    // Stored geom is 300×240 on a 1000×800 canvas → half is 150×120.
+    await wrapper.find('[aria-label="Minimize widget"]').trigger('click')
+    const updates = wrapper.emitted('update') as Array<[Record<string, number>]> | undefined
+    expect(updates).toBeTruthy()
+    const patch = updates!.find(([p]) => 'fw' in p && 'fh' in p)?.[0]
+    expect(patch).toEqual({ fw: 0.15, fh: 0.15 })
+  })
+
   it('stages the current widget for marketplace sharing from the header', async () => {
     const wrapper = await mount()
 
@@ -157,7 +169,7 @@ describe('WidgetBox', () => {
 
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
-      expect(attachWidget).toHaveBeenCalledWith(libraryEntry)
+      expect(attachWidget).toHaveBeenCalledWith(libraryEntry, { sourceWidgetId: 'w1' })
       expect(openCompose).toHaveBeenCalled()
     })
     expect(openAuth).not.toHaveBeenCalled()
@@ -174,7 +186,7 @@ describe('WidgetBox', () => {
       expect(attachWidget).toHaveBeenCalledWith(expect.objectContaining({
         id: 'lib-1',
         title: 'Renamed widget'
-      }))
+      }), { sourceWidgetId: 'w1' })
     })
   })
 

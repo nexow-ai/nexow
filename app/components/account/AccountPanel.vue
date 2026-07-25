@@ -6,38 +6,20 @@ import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 
-const { accountOpen } = useAccount()
+const { accountOpen, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
-const contacts = useCommunityContacts()
-const conversations = useDirectConversations()
-const presence = useDmPresence()
 
-const tab = ref<'profile' | 'messages' | 'plans'>('profile')
+// Messages (DMs + relations) moved to Community → Messages; its singletons are
+// wired by CommunityPanel now.
+const tab = ref<'profile' | 'plans'>('profile')
 
-// Messages (DM) singletons: load + keep live whenever the account panel is open
-// and signed in, so the Messages tab's unread chip stays fresh across tabs and
-// the viewer reads as "online" to their contacts while the panel is open.
-watch(
-  () => [accountOpen.value, auth.isAuthenticated.value] as const,
-  ([open, authed]) => {
-    if (!import.meta.client) return
-    if (open && authed) {
-      void contacts.loadAll()
-      contacts.startRealtime()
-      void conversations.load()
-      conversations.startRealtime()
-      presence.start()
-    } else {
-      contacts.stopRealtime()
-      conversations.stopRealtime()
-      presence.stop()
-    }
-  },
-  { immediate: true }
-)
+// Outside surfaces can request a specific tab while opening the panel.
+watch(accountTabRequest, (req) => {
+  if (req) tab.value = req.tab
+}, { immediate: true })
 
 // Sign-out routes through a mode-aware modal. Cloud mode: one action — the cloud
 // keeps the work, the device is cleaned. Privacy mode: bank the workspace under
@@ -76,12 +58,6 @@ async function signOutBanked() {
 }
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
-  {
-    value: 'messages',
-    label: t('account.tabMessages'),
-    icon: 'i-lucide-mail',
-    chip: { show: contacts.totalUnread.value > 0, color: 'primary' as const }
-  },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
@@ -142,12 +118,8 @@ const tabItems = computed(() => [
 
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
-      <!-- Active tab body. Messages manages its own full-height scroll; the
-           others sit in a padded scroll container. -->
-      <div v-if="tab === 'messages'" class="min-h-0 flex-1 overflow-hidden">
-        <AccountMessagesTab />
-      </div>
-      <div v-else class="min-h-0 flex-1 overflow-y-auto p-2">
+      <!-- Active tab body. -->
+      <div class="min-h-0 flex-1 overflow-y-auto p-2">
         <AccountProfileTab v-if="tab === 'profile'" />
         <AccountPlansTab v-else />
       </div>
