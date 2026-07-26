@@ -75,15 +75,26 @@ describe('widgetDb — versions', () => {
     expect(copy?.activeVersionId).toBe(copy?.versions[0]?.id)
   })
 
-  it('caps stored history and always keeps the active version', async () => {
+  it('caps stored history, keeping the active version AND the genesis version', async () => {
     const id = wid()
     let active = ''
-    for (let i = 0; i < 60; i++) active = (await addVersion(id, { prompt: `p${i}`, code: `C${i}` })).id
+    let genesis = ''
+    for (let i = 0; i < 60; i++) {
+      const v = await addVersion(id, { prompt: `p${i}`, code: `C${i}` })
+      if (i === 0) genesis = v.id
+      active = v.id
+    }
     const rec = await getWidgetRecord(id)
-    expect(rec!.versions.length).toBeLessThanOrEqual(50)
+    // `max` bounds the recent WINDOW; protected entries are additive because they cannot be
+    // dropped without breaking restore. Here that is the 50 newest plus the genesis version.
+    expect(rec!.versions.length).toBeLessThanOrEqual(51)
     expect(rec!.activeVersionId).toBe(active)
     // The active version survives the prune.
     expect(rec!.versions.some((v) => v.id === active)).toBe(true)
+    // So does the FIRST one: pruning keeps a recent window, so the genesis version — the one
+    // carrying the widget's origin provenance — used to be the first thing thrown away.
+    expect(rec!.versions.some((v) => v.id === genesis)).toBe(true)
+    expect(rec!.versions[0]!.id).toBe(genesis)
   })
 })
 

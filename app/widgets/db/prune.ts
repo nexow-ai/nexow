@@ -41,19 +41,24 @@ export function pruneVersions<T extends PrunableVersion>(
   if (versions.length <= max) return versions
   const byId = new Map(versions.map((v) => [v.id, v]))
   const keep = new Set<string>()
-  // The GENESIS version is never dropped. Pruning walks oldest-first, so the very first
+  // The GENESIS version is never dropped. Pruning keeps a RECENT window, so the very first
   // version is the first casualty — and that is precisely the one carrying the widget's origin
-  // provenance (who created it, from which upstream marketplace version, at what cost). An
-  // attributable history that discards its own first entry is not attributable. It is also one
-  // row, so protecting it costs nothing.
+  // provenance (who created it, from which upstream marketplace version, at what cost). A
+  // history that discards its own first entry is not an attributable history, and it is one row.
   if (versions[0]) keep.add(versions[0].id)
-  // Protect the active version and every ancestor of it.
+  // The active version and every ancestor of it: restore and AI iteration walk this chain.
   let cur: string | null | undefined = activeVersionId
   while (cur && byId.has(cur) && !keep.has(cur)) {
     keep.add(cur)
     cur = byId.get(cur)!.parentId
   }
   // Keep the most-recent `max` entries (the array is chronological, oldest first).
+  //
+  // NOTE ON WHAT `max` ACTUALLY BOUNDS: the recent WINDOW, not the total. Protected entries are
+  // additive because they cannot be dropped without breaking restore, so the real worst case is
+  // `protected + max`. Under linear iteration every version is an ancestor of the active one, so
+  // the protected set is the entire history and this cap does nothing at all — which is why the
+  // cloud driver stopped relying on it and gave each version its own doc instead.
   for (let i = Math.max(0, versions.length - max); i < versions.length; i++) keep.add(versions[i]!.id)
   const kept = versions.filter((v) => keep.has(v.id))
   const keptIds = new Set(kept.map((v) => v.id))
