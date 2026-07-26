@@ -4,6 +4,8 @@
 // app/utils/widgetContract.ts; ProviderSpec it references is connector-owned.)
 
 import type { ProviderSpec } from '../connections/contract'
+// Pure, DOM-free helper (this module must stay importable by the Nitro route).
+import { detectDirectNetworkCalls } from '../connections/scanWidgetCode'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server
@@ -22,6 +24,10 @@ EXECUTION ENVIRONMENT
     const { createChart } = await import('https://esm.sh/lightweight-charts@4')
   Prefer https://esm.sh/<pkg> URLs. Pin a major version. Do not import bare package names.
 - You CANNOT read raw API keys, cookies, localStorage, or the parent page. But ctx.data DOES give you both market data AND the user's connected account data (balance, positions, etc.) — the host fetches it with the user's keys and hands you the result. Use it freely.
+- YOU HAVE NO NETWORK OF YOUR OWN. The iframe's Content-Security-Policy sets \`connect-src 'none'\`, so \`fetch()\`, \`XMLHttpRequest\`, \`WebSocket\`, \`EventSource\` and \`navigator.sendBeacon\` ALL FAIL inside your code, silently or with an opaque network error. Never write them. Every byte of data must come through \`ctx\`:
+    * a connected venue -> ctx.data.history / subscribe / account / positions / query / feed / search
+    * any other public HTTP API -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
+  (CDN \`import()\` still works — module loading is governed by script-src, not connect-src.)
 
 THE ctx OBJECT (the only capabilities you have)
 - ctx.mount: an HTMLElement to render into. It has a definite size; build your UI inside it. Make charts fill it and stay responsive.
@@ -41,6 +47,7 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.upsert({ collection, points, provider }) -> Promise<{ status, operationId }>  // points: [{ id, vector, payload }]. WRITES real data — gate behind an explicit user action + confirmation, like orders.
 - ctx.data.delete({ collection, ids, filter, provider }) -> Promise<{ status, operationId }>  // delete points by id list or filter. DESTRUCTIVE — confirm first.
 - ctx.data.feed({ provider, channel, query, limit }) -> Promise<SocialPost[]>  // reads a feed of posts/messages/videos from a connected SOCIAL venue (a card whose \`can\` line lists \`social feed\`, e.g. Telegram, X, YouTube, Discord). SocialPost = { id, provider, author, handle, channel, text, createdAt (unix seconds UTC), url, metrics: { likes, replies, reposts, views }, media: string[] }. Pass \`provider\` explicitly. Use \`channel\` for a channel/handle/chat-id feed, or \`query\` for a keyword search on venues whose card lists \`social search\`. See SOCIAL VENUES below.
+- ctx.data.http({ url, as, headers, cacheSeconds }) -> Promise<{ status, data, text, cached }>  // GET any PUBLIC, KEYLESS https API and get the parsed body back. THE ONLY way to reach an endpoint that has no connector — your own fetch() cannot work (see EXECUTION ENVIRONMENT). \`data\` is the parsed JSON (null if the body was not JSON); \`text\` is always the raw body; \`status\` is the upstream HTTP status and a non-2xx is RETURNED, not thrown, so render a real message for it. RULES, enforced by the host: https only; no localhost/private/metadata hosts; NO credentials are ever attached (anything needing a key belongs in a Connection, so ask the user to connect that venue instead); responses are size- and time-capped and briefly cached. Prefer a connected venue whenever one covers the data — it is faster, authenticated and rate-limit aware. Pass \`cacheSeconds\` to control caching when you poll.
 - ctx.embed.media({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a trusted media player over this widget for supported media URLs. Use this when the user asks to show/play/embed/watch a video, stream, or media player URL. The host validates provider-specific links and direct HTTPS video files; do NOT create third-party iframe/video embeds yourself.
 - ctx.embed.web({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a sandboxed web-page embed over this widget. Use this when the user asks to show/embed/add/open a website, web page, livecam/webcam page, dashboard, map, or other page URL, including "add this page" / "ajoute cette page web". Do NOT try to extract a hidden video first when the request is clearly for the page itself.
 - ctx.embed.camera({ title, facingMode }) -> Promise<EmbeddedMedia>  // asks the host to render the user's local camera over this widget. Use this when the user asks for their own camera/webcam/device camera/selfie camera. facingMode may be 'user' or 'environment'. This is local browser capture, not a website embed.
@@ -487,6 +494,18 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
   const syntaxError = code.trim() ? moduleSyntaxError(code) : null
   if (syntaxError) {
     issues.push(`The widget code is not valid JavaScript and fails to parse: ${syntaxError}.`)
+  }
+  // Direct network calls CANNOT work: the sandbox sets `connect-src 'none'`, so fetch /
+  // XHR / WebSocket / EventSource / sendBeacon all fail at runtime. This was the single
+  // most damaging silent failure in generated widgets — the model reached for fetch()
+  // (nothing told it not to), the widget rendered blank or spun forever, and the linter
+  // did not notice even though the exact detection regex already existed in
+  // app/connections/scanWidgetCode.ts for the connections popover.
+  for (const api of detectDirectNetworkCalls(code)) {
+    issues.push(
+      `The code calls ${api}, which cannot work: the widget sandbox blocks all direct network access (connect-src 'none'). `
+      + 'Use ctx.data.history / subscribe / query / feed for a connected venue, or ctx.data.http({ url }) for a public keyless API.'
+    )
   }
   if (providers?.length) {
     const known = new Set(providers.map((p) => p.id.toLowerCase()))
