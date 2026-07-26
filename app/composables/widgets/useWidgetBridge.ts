@@ -22,6 +22,7 @@ import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
+import { assertCredentialsAvailable } from '~/connections/credentials'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
@@ -98,6 +99,10 @@ export function useWidgetBridge(opts: {
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
     const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
     if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
+    // The connection exists but this device couldn't read its secrets: refuse here
+    // rather than let empty credentials reach the venue and come back as a generic
+    // "Missing <Venue> API key" 400 that reads like the venue rejected us.
+    assertCredentialsAvailable(provider.name, conn)
     // Record the venue (and any pinned connection/account) so the widget's
     // connections popover can show what it actually resolved to.
     widgetConn.record(opts.widgetId(), {
@@ -129,7 +134,9 @@ export function useWidgetBridge(opts: {
       const provider = PROVIDERS[id]
       if (provider?.[capability]) {
         widgetConn.record(opts.widgetId(), { venueId: id })
-        return { provider, conn: runtimeConnFor(id) }
+        const conn = runtimeConnFor(id)
+        assertCredentialsAvailable(provider.name, conn)
+        return { provider, conn }
       }
     }
     throw new Error(

@@ -98,6 +98,20 @@ describe('reloadFromStorage with a degraded vault', () => {
     expect(connections.value[OANDA.id]?.credentials).toEqual({ apiKey: 'oanda-key' })
   })
 
+  it('retires the unreadable-secrets marker when it carries working credentials over', async () => {
+    const { connections, reloadFromStorage, runtimeConnFor } = useConnections()
+    connections.value = { [OANDA.id]: OANDA }
+
+    // The driver flags the listing as unreadable, but this tab still holds a key
+    // that works. Leaving the flag on would block a venue we can demonstrably reach.
+    listConnections.mockResolvedValueOnce([{ ...OANDA_NO_CREDS, credentialsUnavailable: true }])
+    await reloadFromStorage({ keepSecretsCache: true })
+
+    expect(connections.value[OANDA.id]?.credentialsUnavailable).toBe(false)
+    expect(runtimeConnFor('oanda')?.credentialsUnavailable).toBeUndefined()
+    expect(runtimeConnFor('oanda')?.apiKey).toBe('oanda-key')
+  })
+
   it('accepts a genuinely credential-less connection once the vault IS readable', async () => {
     vi.stubGlobal('$fetch', vi.fn(async () => ({ secrets: [], undecryptable: [] })))
     await hydrateVaultCache()

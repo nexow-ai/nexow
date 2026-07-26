@@ -12,6 +12,7 @@
 // `meta` is structured data the timeline card can render.
 
 import type { MarketProvider, ProviderConnection } from '~/connections'
+import { assertCredentialsAvailable } from '~/connections/credentials'
 import type {
   ClosePositionParams,
   DataParams,
@@ -395,11 +396,20 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
       const provider = deps.providers[explicit]
       if (!provider) throw new Error(`Unknown venue: ${explicit}`)
       if (!provider[capability]) throw new Error(`${provider.name} does not support this operation`)
-      return { venueId: explicit, provider, conn: deps.runtimeConnFor(explicit) }
+      const conn = deps.runtimeConnFor(explicit)
+      // Same gate as the widget bridge: a connection whose secrets this device
+      // couldn't read must not be called — the model would otherwise be handed a
+      // venue-shaped 400 and reason about the wrong failure.
+      assertCredentialsAvailable(provider.name, conn)
+      return { venueId: explicit, provider, conn }
     }
     for (const id of deps.connectedVenueIds()) {
       const provider = deps.providers[id]
-      if (provider && provider[capability]) return { venueId: id, provider, conn: deps.runtimeConnFor(id) }
+      if (provider && provider[capability]) {
+        const conn = deps.runtimeConnFor(id)
+        assertCredentialsAvailable(provider.name, conn)
+        return { venueId: id, provider, conn }
+      }
     }
     const hint =
       capability === 'query' ? 'a database (e.g. ClickHouse)'
@@ -436,6 +446,7 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
           const provider = deps.providers[venueId]
           if (!provider) throw new Error(`Unknown market venue: ${venueId}`)
           const conn = deps.runtimeConnFor(venueId)
+          assertCredentialsAvailable(provider.name, conn)
           const params: DataParams = { symbol, interval: input.interval as string | undefined, limit: (input.limit as number | undefined) ?? 200, provider: venueId }
           const candles = await provider.fetchHistory(params, conn)
           const first = candles[0]

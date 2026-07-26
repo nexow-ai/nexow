@@ -96,8 +96,11 @@ export function useConnections() {
     const map: Record<string, Connection> = {}
     for (const c of all) {
       const prev = degraded && !Object.keys(c.credentials).length ? connections.value[c.id] : undefined
+      // Carrying the previous credentials over also RETIRES the driver's
+      // `credentialsUnavailable` marker: this tab can still reach the venue, so
+      // leaving the flag set would block a connection that demonstrably works.
       map[c.id] = prev && Object.keys(prev.credentials).length
-        ? { ...c, credentials: prev.credentials }
+        ? { ...c, credentials: prev.credentials, credentialsUnavailable: false }
         : c
     }
     connections.value = map

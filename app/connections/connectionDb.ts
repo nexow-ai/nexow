@@ -66,25 +66,33 @@ interface ConnectionDBSchema extends DBSchema {
  *  normalize it to the one Connection shape every consumer expects. */
 async function openConnection(rec: StoredConnection): Promise<Connection> {
   let credentials: Record<string, string> = {}
+  let credentialsUnavailable = false
   if (isSealed(rec.credentials)) {
     try {
       credentials = JSON.parse(await openSecret(rec.credentials)) as Record<string, string>
     } catch (err) {
       // Undecryptable credentials (device key rotated/cleared) → keep the connection
       // visible but empty-credentialed rather than dropping it or crashing the list.
+      // Mark it so the runtime refuses the call instead of sending nothing upstream.
       console.warn('[nexow] could not decrypt connection credentials', rec.id, err)
       credentials = {}
+      credentialsUnavailable = true
     }
   } else if (rec.credentials && typeof rec.credentials === 'object') {
     credentials = rec.credentials as Record<string, string>
   }
-  return normalizeConnection({ ...rec, credentials } as Connection)
+  const conn = normalizeConnection({ ...rec, credentials } as Connection)
+  if (credentialsUnavailable) conn.credentialsUnavailable = true
+  return conn
 }
 
-/** Seal a Connection's credentials for storage, leaving all other fields clear. */
+/** Seal a Connection's credentials for storage, leaving all other fields clear.
+ *  `credentialsUnavailable` is a transient runtime marker — never persist it, or a
+ *  one-off decrypt failure would outlive the re-entry that fixed it. */
 async function sealConnection(conn: Connection): Promise<StoredConnection> {
   const credentials = await sealSecret(JSON.stringify(conn.credentials ?? {}))
-  return { ...conn, credentials }
+  const { credentialsUnavailable: _transient, ...rest } = conn
+  return { ...rest, credentials }
 }
 
 // ---------------------------------------------------------------------------------
@@ -97,13 +105,20 @@ async function sealConnection(conn: Connection): Promise<StoredConnection> {
 type ConnectionMetaDoc = Omit<Connection, 'credentials'> & { hasCredentials: boolean }
 
 /** Rejoin one metadata doc with its vault credentials (empty when the vault is
- *  unreachable or holds nothing — the connection stays listed either way). */
+ *  unreachable or holds nothing — the connection stays listed either way).
+ *
+ *  `hasCredentials` is what makes the two empty cases distinguishable: a doc that
+ *  says the vault HOLDS secrets but whose vault read produced none is degraded, not
+ *  keyless. Marking it here is what stops a doomed request being sent (and coming
+ *  back as a venue-shaped 400) — see ~/connections/credentials. */
 function openCloudConnection(doc: ConnectionMetaDoc): Connection {
   // Clone: the cache holds the canonical objects; callers/Vue must not mutate them.
-  const { hasCredentials: _has, ...meta } = structuredClone(doc)
+  const { hasCredentials, ...meta } = structuredClone(doc)
   const raw = vaultCachePeek(connectionSecretName(doc.id))
   const credentials = (raw != null ? parseConnectionCredentials(raw) : null) ?? {}
-  return normalizeConnection({ ...meta, credentials } as Connection)
+  const conn = normalizeConnection({ ...meta, credentials } as Connection)
+  if (hasCredentials && !Object.keys(credentials).length) conn.credentialsUnavailable = true
+  return conn
 }
 
 /** Best-effort vault hydration for list reads: a dead vault degrades to
@@ -142,8 +157,9 @@ async function cloudSaveConnection(conn: Connection): Promise<Connection> {
   }
   // JSON-snapshot before it enters the cache/outbox: `conn` may be (or contain)
   // a reactive proxy from useConnections' state, and the cache must hold plain
-  // structured-cloneable objects.
-  const { credentials: _creds, ...meta } = conn
+  // structured-cloneable objects. `credentialsUnavailable` is transient — replicating
+  // it would broadcast one device's vault outage to every other device.
+  const { credentials: _creds, credentialsUnavailable: _transient, ...meta } = conn
   const doc = JSON.parse(JSON.stringify({ ...meta, hasCredentials })) as ConnectionMetaDoc
   enqueueDoc('connection', conn.id, doc)
   return conn
