@@ -413,10 +413,15 @@ export function useWidgetAI(widgetId: string) {
    */
   function abort(turnId?: string): void {
     if (turnId) {
-      void $fetch('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
-        // Best-effort. Worst case the sweep re-runs the turn (the old behaviour), and
-        // persistBuildResult's turn-id idempotency stops it duplicating anything.
-      })
+      // BYOK has no server route to notify, so it clears its own presence marker directly;
+      // platform mode goes through the route, which also stops the sweep re-running the turn.
+      if (mode.value === 'private') void settleByokBuild(turnId, true)
+      else {
+        void $fetch('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
+          // Best-effort. Worst case the sweep re-runs the turn (the old behaviour), and
+          // persistBuildResult's turn-id idempotency stops it duplicating anything.
+        })
+      }
     }
     abortWidgetGeneration(widgetId)
   }
