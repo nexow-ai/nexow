@@ -24,6 +24,7 @@ import type {
   GroupLibraryEntry,
   LibraryEntry,
   RecycledWidget,
+  ScreenLibraryEntry,
   WidgetDbDump,
   WidgetChatMessage,
   WidgetLogEntry,
@@ -31,8 +32,10 @@ import type {
   WidgetRecord,
   WidgetStateRecord,
   WidgetThumbnail,
-  WidgetVersion
+  WidgetVersion,
+  WorkspaceLibraryEntry
 } from '~/widgets/db'
+import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { UsageEvent } from '~/account/usageDb'
 import type { TokenUsage } from '~/codegen/usage'
@@ -314,6 +317,90 @@ export async function deleteGroupLibraryEntry(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------
+// Screen library — saved dashboard configurations
+// ---------------------------------------------------------------------------------
+
+export async function saveScreenToLibrary(input: {
+  title: string
+  screen: ScreenPayload
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}): Promise<ScreenLibraryEntry> {
+  const now = Date.now()
+  const entry: ScreenLibraryEntry = {
+    id: newId(),
+    title: input.title,
+    screen: clone(input.screen),
+    createdAt: now,
+    updatedAt: now,
+    ...(input.meta ? { meta: clone(input.meta) } : {}),
+    ...(input.origin ? { origin: clone(input.origin) } : {})
+  }
+  enqueueDoc('screen-lib', entry.id, entry)
+  return entry
+}
+
+export async function getScreenLibrary(): Promise<ScreenLibraryEntry[]> {
+  return clone(cacheGetAll<ScreenLibraryEntry>('screen-lib')).sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function updateScreenLibraryEntry(
+  id: string,
+  patch: { title?: string; meta?: WidgetMeta; origin?: AssetOrigin }
+): Promise<void> {
+  const entry = cacheGet<ScreenLibraryEntry>('screen-lib', id)
+  if (!entry) return
+  enqueueDoc('screen-lib', id, { ...clone(entry), ...clone(patch), updatedAt: Date.now() })
+}
+
+export async function deleteScreenLibraryEntry(id: string): Promise<void> {
+  enqueueDoc('screen-lib', id, null)
+}
+
+// ---------------------------------------------------------------------------------
+// Workspace library — saved multi-screen workspaces
+// ---------------------------------------------------------------------------------
+
+export async function saveWorkspaceToLibrary(input: {
+  title: string
+  icon?: string
+  screens: ScreenPayload[]
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}): Promise<WorkspaceLibraryEntry> {
+  const now = Date.now()
+  const entry: WorkspaceLibraryEntry = {
+    id: newId(),
+    title: input.title,
+    screens: clone(input.screens),
+    createdAt: now,
+    updatedAt: now,
+    ...(input.icon ? { icon: input.icon } : {}),
+    ...(input.meta ? { meta: clone(input.meta) } : {}),
+    ...(input.origin ? { origin: clone(input.origin) } : {})
+  }
+  enqueueDoc('workspace-lib', entry.id, entry)
+  return entry
+}
+
+export async function getWorkspaceLibrary(): Promise<WorkspaceLibraryEntry[]> {
+  return clone(cacheGetAll<WorkspaceLibraryEntry>('workspace-lib')).sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function updateWorkspaceLibraryEntry(
+  id: string,
+  patch: { title?: string; icon?: string; meta?: WidgetMeta; origin?: AssetOrigin }
+): Promise<void> {
+  const entry = cacheGet<WorkspaceLibraryEntry>('workspace-lib', id)
+  if (!entry) return
+  enqueueDoc('workspace-lib', id, { ...clone(entry), ...clone(patch), updatedAt: Date.now() })
+}
+
+export async function deleteWorkspaceLibraryEntry(id: string): Promise<void> {
+  enqueueDoc('workspace-lib', id, null)
+}
+
+// ---------------------------------------------------------------------------------
 // Links
 // ---------------------------------------------------------------------------------
 
@@ -463,7 +550,9 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     state: clone(cacheGetAll<WidgetStateRecord>('state')),
     groups: clone(cacheGetAll<GroupLibraryEntry>('group')),
     usage: clone(cacheGetAll<UsageEvent>('usage')),
-    thumbnails: clone(cacheGetAll<WidgetThumbnail>('thumbnail'))
+    thumbnails: clone(cacheGetAll<WidgetThumbnail>('thumbnail')),
+    screenLibrary: clone(cacheGetAll<ScreenLibraryEntry>('screen-lib')),
+    workspaceLibrary: clone(cacheGetAll<WorkspaceLibraryEntry>('workspace-lib'))
   }
 }
 
@@ -471,7 +560,7 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
  *  tombstone every doc the dump doesn't contain, upsert everything it does. */
 export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void> {
   const replace = (
-    collection: 'widget' | 'library' | 'link' | 'state' | 'group' | 'usage' | 'thumbnail',
+    collection: 'widget' | 'library' | 'link' | 'state' | 'group' | 'usage' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
     rows: { id: string; data: unknown }[]
   ) => {
     const incoming = new Set(rows.map((r) => r.id))
@@ -498,6 +587,8 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
   replace('group', byId(dump.groups, 'id'))
   replace('usage', byId(dump.usage, 'id'))
   replace('thumbnail', byId(dump.thumbnails, 'id'))
+  replace('screen-lib', byId(dump.screenLibrary, 'id'))
+  replace('workspace-lib', byId(dump.workspaceLibrary, 'id'))
   _logs.clear()
   for (const rec of dump.logs ?? []) {
     const r = rec as { versionId?: string; entries?: WidgetLogEntry[] }

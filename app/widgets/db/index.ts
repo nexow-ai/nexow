@@ -26,6 +26,7 @@ import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import type { TokenUsage } from '~/codegen/usage'
+import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 
 export { newId, pruneVersions } from './prune'
 
@@ -137,6 +138,38 @@ export interface LibraryEntry {
   /** Discovery metadata carried over from the source widget (or an installed
    *  marketplace artifact); powers the search-before-create flow. */
   meta?: WidgetMeta
+  /** Set when this entry was installed from the marketplace: the published version
+   *  it came from. Publishing an edited copy passes it as the parent, which is what
+   *  keeps the marketplace history a chain (see app/marketplace/assetTypes.ts). */
+  origin?: AssetOrigin
+}
+
+/**
+ * A saved SCREEN: one complete dashboard configuration — every widget's published
+ * code, the groups, the links between them and the layout — stored as a publishable
+ * payload rather than as live canvas objects, so it can be deployed onto any screen
+ * (or shipped to the marketplace) without touching the current canvas.
+ */
+export interface ScreenLibraryEntry {
+  id: string
+  title: string
+  screen: ScreenPayload
+  createdAt: number
+  updatedAt: number
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}
+
+/** A saved WORKSPACE: several saved screens under one name (and rail icon). */
+export interface WorkspaceLibraryEntry {
+  id: string
+  title: string
+  icon?: string
+  screens: ScreenPayload[]
+  createdAt: number
+  updatedAt: number
+  meta?: WidgetMeta
+  origin?: AssetOrigin
 }
 
 /** A single console line / runtime error captured from a widget's sandbox. */
@@ -171,7 +204,10 @@ const DB_NAME = 'nexow-widgets'
 //          events for the Account → Usage history (see app/account/usageDb.ts).
 //   v8     added the thumbnails store: rendered widget previews captured after
 //          each codegen, keyed by widget id or library-entry id.
-const DB_VERSION = 8
+//   v9     added the screenLibrary + workspaceLibrary stores: saved SCREENS (a whole
+//          dashboard configuration) and WORKSPACES (several screens), the units the
+//          marketplace publishes alongside single widgets.
+const DB_VERSION = 9
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -196,6 +232,11 @@ const USAGE_STORE = 'usage'
 // entry id. Kept in its own store so writing a fresh preview never rewrites the
 // (much heavier) code/version record.
 const THUMBNAIL_STORE = 'thumbnails'
+// Saved SCREENS — a complete dashboard configuration (widgets + their code, groups,
+// links and layout), keyed by entry id. The screen equivalent of LIBRARY_STORE.
+const SCREEN_LIBRARY_STORE = 'screenLibrary'
+// Saved WORKSPACES — several saved screens under one name, keyed by entry id.
+const WORKSPACE_LIBRARY_STORE = 'workspaceLibrary'
 // The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
 // in ./prune — pure code shared with the cloud driver — and are re-exported above.
 
@@ -335,6 +376,13 @@ export function getDb(): Promise<IDBPDatabase> {
         // v8: rendered widget previews, keyed by widget/library-entry id.
         if (!database.objectStoreNames.contains(THUMBNAIL_STORE)) {
           database.createObjectStore(THUMBNAIL_STORE, { keyPath: 'id' })
+        }
+        // v9: saved screens + workspaces (the marketplace's larger units).
+        if (!database.objectStoreNames.contains(SCREEN_LIBRARY_STORE)) {
+          database.createObjectStore(SCREEN_LIBRARY_STORE, { keyPath: 'id' })
+        }
+        if (!database.objectStoreNames.contains(WORKSPACE_LIBRARY_STORE)) {
+          database.createObjectStore(WORKSPACE_LIBRARY_STORE, { keyPath: 'id' })
         }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
@@ -779,6 +827,120 @@ export async function deleteGroupLibraryEntry(id: string): Promise<void> {
   await (await db()).delete(GROUP_LIBRARY_STORE, id)
 }
 
+// ---------------------------------------------------------------------------
+// Screen library — saved dashboard configurations (see ScreenLibraryEntry).
+// ---------------------------------------------------------------------------
+
+export async function saveScreenToLibrary(input: {
+  title: string
+  screen: ScreenPayload
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}): Promise<ScreenLibraryEntry> {
+  if (isCloudMode()) return cloud.saveScreenToLibrary(input)
+  const now = Date.now()
+  const entry: ScreenLibraryEntry = {
+    id: uid(),
+    title: input.title,
+    screen: input.screen,
+    createdAt: now,
+    updatedAt: now,
+    ...(input.meta ? { meta: input.meta } : {}),
+    ...(input.origin ? { origin: input.origin } : {})
+  }
+  await (await db()).put(SCREEN_LIBRARY_STORE, entry)
+  return entry
+}
+
+/** Every saved screen, most recently updated first. */
+export async function getScreenLibrary(): Promise<ScreenLibraryEntry[]> {
+  if (isCloudMode()) return cloud.getScreenLibrary()
+  const entries: ScreenLibraryEntry[] = await (await db()).getAll(SCREEN_LIBRARY_STORE)
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** Patch a saved screen's editable fields (rename, discovery metadata, and the
+ *  provenance stamp a publish writes back). Atomic read-modify-write, like the
+ *  other mutators, so a concurrent writer can't clobber it. */
+export async function updateScreenLibraryEntry(
+  id: string,
+  patch: { title?: string; meta?: WidgetMeta; origin?: AssetOrigin }
+): Promise<void> {
+  if (isCloudMode()) return cloud.updateScreenLibraryEntry(id, patch)
+  const database = await db()
+  const tx = database.transaction(SCREEN_LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as ScreenLibraryEntry | undefined
+  if (!entry) return
+  if (patch.title !== undefined) entry.title = patch.title
+  if (patch.meta !== undefined) entry.meta = patch.meta
+  if (patch.origin !== undefined) entry.origin = patch.origin
+  entry.updatedAt = Date.now()
+  await tx.store.put(entry)
+  await tx.done
+}
+
+export async function deleteScreenLibraryEntry(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteScreenLibraryEntry(id)
+  await (await db()).delete(SCREEN_LIBRARY_STORE, id)
+}
+
+// ---------------------------------------------------------------------------
+// Workspace library — saved multi-screen workspaces.
+// ---------------------------------------------------------------------------
+
+export async function saveWorkspaceToLibrary(input: {
+  title: string
+  icon?: string
+  screens: ScreenPayload[]
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}): Promise<WorkspaceLibraryEntry> {
+  if (isCloudMode()) return cloud.saveWorkspaceToLibrary(input)
+  const now = Date.now()
+  const entry: WorkspaceLibraryEntry = {
+    id: uid(),
+    title: input.title,
+    screens: input.screens,
+    createdAt: now,
+    updatedAt: now,
+    ...(input.icon ? { icon: input.icon } : {}),
+    ...(input.meta ? { meta: input.meta } : {}),
+    ...(input.origin ? { origin: input.origin } : {})
+  }
+  await (await db()).put(WORKSPACE_LIBRARY_STORE, entry)
+  return entry
+}
+
+/** Every saved workspace, most recently updated first. */
+export async function getWorkspaceLibrary(): Promise<WorkspaceLibraryEntry[]> {
+  if (isCloudMode()) return cloud.getWorkspaceLibrary()
+  const entries: WorkspaceLibraryEntry[] = await (await db()).getAll(WORKSPACE_LIBRARY_STORE)
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function updateWorkspaceLibraryEntry(
+  id: string,
+  patch: { title?: string; icon?: string; meta?: WidgetMeta; origin?: AssetOrigin }
+): Promise<void> {
+  if (isCloudMode()) return cloud.updateWorkspaceLibraryEntry(id, patch)
+  const database = await db()
+  const tx = database.transaction(WORKSPACE_LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as WorkspaceLibraryEntry | undefined
+  if (!entry) return
+  if (patch.title !== undefined) entry.title = patch.title
+  if (patch.icon !== undefined) entry.icon = patch.icon
+  if (patch.meta !== undefined) entry.meta = patch.meta
+  if (patch.origin !== undefined) entry.origin = patch.origin
+  entry.updatedAt = Date.now()
+  await tx.store.put(entry)
+  await tx.done
+}
+
+export async function deleteWorkspaceLibraryEntry(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteWorkspaceLibraryEntry(id)
+  await (await db()).delete(WORKSPACE_LIBRARY_STORE, id)
+}
+
 /**
  * Materialise a fresh widget record for `newWidgetId` by cloning a version
  * history (from a library entry or another widget's live record), giving every
@@ -815,7 +977,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -829,12 +991,17 @@ export interface WidgetDbDump {
   usage?: unknown[]
   /** Rendered widget previews. Optional so bundles exported before v8 import cleanly. */
   thumbnails?: WidgetThumbnail[]
+  /** Saved screens / workspaces. Optional so bundles exported before v9 import cleanly.
+   *  Named for their stores, not for the live workspace tree — that lives in the
+   *  localStorage blob (`local`), and these are saved COPIES of dashboard setups. */
+  screenLibrary?: ScreenLibraryEntry[]
+  workspaceLibrary?: WorkspaceLibraryEntry[]
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   if (isCloudMode()) return cloud.exportWidgetDb()
   const database = await db()
-  const [widgets, logs, library, links, state, groups, usage, thumbnails] = await Promise.all([
+  const [widgets, logs, library, links, state, groups, usage, thumbnails, screenLibrary, workspaceLibrary] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
@@ -842,9 +1009,11 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     database.getAll(STATE_STORE),
     database.getAll(GROUP_LIBRARY_STORE),
     database.getAll(USAGE_STORE),
-    database.getAll(THUMBNAIL_STORE)
+    database.getAll(THUMBNAIL_STORE),
+    database.getAll(SCREEN_LIBRARY_STORE),
+    database.getAll(WORKSPACE_LIBRARY_STORE)
   ])
-  return { widgets, logs, library, links, state, groups, usage, thumbnails }
+  return { widgets, logs, library, links, state, groups, usage, thumbnails, screenLibrary, workspaceLibrary }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -863,7 +1032,9 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(STATE_STORE, dump.state),
     ...put(GROUP_LIBRARY_STORE, dump.groups),
     ...put(USAGE_STORE, dump.usage),
-    ...put(THUMBNAIL_STORE, dump.thumbnails)
+    ...put(THUMBNAIL_STORE, dump.thumbnails),
+    ...put(SCREEN_LIBRARY_STORE, dump.screenLibrary),
+    ...put(WORKSPACE_LIBRARY_STORE, dump.workspaceLibrary)
   ])
   await tx.done
 }

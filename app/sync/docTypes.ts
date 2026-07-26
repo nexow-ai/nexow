@@ -14,6 +14,11 @@ export type DocCollection =
   | 'widget' // WidgetRecord — versions + chat, pruned client-side as today
   | 'library' // LibraryEntry
   | 'group' // GroupLibraryEntry
+  // Saved SCREENS / WORKSPACES (ScreenLibraryEntry / WorkspaceLibraryEntry): copies
+  // of a dashboard setup, publishable to the marketplace. Named '-lib' because
+  // 'screen' and 'workspaces' above already mean the LIVE layout tree.
+  | 'screen-lib'
+  | 'workspace-lib'
   | 'link' // Link (inter-widget glue code)
   | 'state' // per-widget ctx.setState payload
   | 'thumbnail' // rendered preview (small JPEG data URL)
@@ -60,6 +65,8 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   widget: 1000,
   library: 1000,
   group: 1000,
+  'screen-lib': 1000,
+  'workspace-lib': 1000,
   link: 1000,
   settings: 500,
   agent: 1000,

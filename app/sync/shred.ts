@@ -142,6 +142,8 @@ export function bundleToDocs(bundle: BackupBundle): {
   for (const r of w.groups ?? []) push('group', idOf(r, 'id'), r)
   for (const r of w.usage ?? []) push('usage', idOf(r as Record<string, unknown>, 'id'), r)
   for (const r of w.thumbnails ?? []) push('thumbnail', idOf(r, 'id'), r)
+  for (const r of w.screenLibrary ?? []) push('screen-lib', idOf(r, 'id'), r)
+  for (const r of w.workspaceLibrary ?? []) push('workspace-lib', idOf(r, 'id'), r)
 
   // The localStorage map: the workspaces blob shreds into tree + screens; durable
   // settings keys become settings docs; everything else (ephemeral chrome) stays
@@ -215,7 +217,9 @@ export function docsToBundle(snapshot: DocSnapshot, exportedAt: number): BackupB
     state: snapshot.getAll('state') as WidgetDbDump['state'],
     groups: snapshot.getAll('group') as WidgetDbDump['groups'],
     usage: snapshot.getAll('usage'),
-    thumbnails: snapshot.getAll('thumbnail') as WidgetDbDump['thumbnails']
+    thumbnails: snapshot.getAll('thumbnail') as WidgetDbDump['thumbnails'],
+    screenLibrary: snapshot.getAll('screen-lib') as WidgetDbDump['screenLibrary'],
+    workspaceLibrary: snapshot.getAll('workspace-lib') as WidgetDbDump['workspaceLibrary']
   }
 
   return {

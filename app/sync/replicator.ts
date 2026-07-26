@@ -248,7 +248,9 @@ const PING_BY_COLLECTION: Partial<Record<DocCollection, CrossTabStore>> = {
   widget: 'widgets',
   library: 'library',
   group: 'groups',
-  link: 'links'
+  link: 'links',
+  'screen-lib': 'screen-lib',
+  'workspace-lib': 'workspace-lib'
 }
 
 /** Apply pulled rows: cache, mirrors, and the same-tab invalidation pings the
