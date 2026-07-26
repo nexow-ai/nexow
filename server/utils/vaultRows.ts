@@ -43,7 +43,7 @@ export async function selectVaultRows(
   if (!withFingerprint.error) return (withFingerprint.data ?? []) as VaultRow[]
   if (!isMissingFingerprintColumn(withFingerprint.error)) throw withFingerprint.error
 
-  console.warn('[vault] user_secrets.key_fingerprint is missing — apply 20260726120000_vault_key_fingerprint.sql')
+  console.warn('[vault] user_secrets.key_fingerprint is missing — apply 0059_vault_key_fingerprint.sql')
   const plain = await table().select('name, ciphertext, iv').eq('user_id', userId)
   if (plain.error) throw plain.error
   return ((plain.data ?? []) as Omit<VaultRow, 'key_fingerprint'>[]).map((r) => ({ ...r, key_fingerprint: null }))

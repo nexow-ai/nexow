@@ -65,7 +65,7 @@ export default defineEventHandler(async (event) => {
   // depend on that ordering — drop the diagnostic field and store the secret, which
   // is the part that matters. The next write once the column exists stamps it.
   if (isMissingFingerprintColumn(error)) {
-    console.warn('[vault] user_secrets.key_fingerprint is missing — apply 20260726120000_vault_key_fingerprint.sql')
+    console.warn('[vault] user_secrets.key_fingerprint is missing — apply 0059_vault_key_fingerprint.sql')
     ;({ error } = await upsert(base))
   }
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not store the secret' })

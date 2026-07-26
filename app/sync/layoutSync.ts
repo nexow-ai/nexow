@@ -49,7 +49,7 @@ let _lifecycleBound = false
  */
 let _reconciled = false
 /** This tab's writer identity, for recognizing our own realtime echoes by IDENTITY
- *  rather than by rev (see the 20260726180000 migration for why rev cannot do it). */
+ *  rather than by rev (see migration 0062 for why rev cannot do it). */
 const _origin = `${Math.random().toString(36).slice(2, 10)}:${Date.now().toString(36)}`
 
 /** Refresh the warm-boot cache from a cloud-adopted blob without echoing the
