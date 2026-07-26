@@ -40,8 +40,52 @@ import { browserbase } from '../browserbase'
 export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, lmax, lmax_digital: lmaxDigital, alpaca, alpha_vantage: alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactive_brokers: interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon_io: polygon, kalshi, polymarket, trading_economics: tradingEconomics, clickhouse, postgres, qdrant, telegram, twitter: x, youtube, discord, spotify, browserbase }
 export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, lmax, lmaxDigital, alpaca, alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon, kalshi, polymarket, tradingEconomics, clickhouse, postgres, qdrant, telegram, x, youtube, discord, spotify, browserbase]
 
-/** Resolve which provider a data request targets when none is specified. */
-export function defaultProviderFor(symbol: string): string {
-  // Binance symbols are never underscored; OANDA instruments conventionally are.
-  return /_/.test(symbol || '') ? 'oanda' : 'binance'
+/**
+ * Resolve which provider a data request targets when none is specified.
+ *
+ * THE BUG THIS REPLACES. This was a two-branch underscore heuristic — underscore means OANDA,
+ * everything else means Binance — written when the registry held two venues and never
+ * generalized as it grew to 29. So `ctx.data.history({ symbol: 'AAPL' })`, `'SPY'`, `'XAUUSD'`
+ * and `'EURUSD'` all went to BINANCE regardless of what the user had actually connected
+ * (Alpaca, Polygon, Intrinio, TradeStation, IB, OANDA…), and Binance answered
+ * `Market data error 400 for AAPL`. The prompt does tell the model to pass `provider`
+ * explicitly, but the field is optional in the type and nothing enforced it — so any omission
+ * produced a confidently wrong venue and an error that blamed the symbol.
+ *
+ * Now: prefer a CONNECTED venue whose spec plausibly covers the symbol, and fall back to
+ * shape only among venues that are actually reachable. `connected` is injected (the registry
+ * is Nuxt-free and must not import the connections composable).
+ */
+export function defaultProviderFor(symbol: string, connected?: (venueId: string) => boolean): string {
+  const sym = (symbol || '').trim()
+  const reachable = (venueId: string) => {
+    if (!connected) return true
+    try {
+      return connected(venueId)
+    } catch {
+      return true
+    }
+  }
+
+  // 1. A venue that lists this exact symbol as an example is the strongest signal.
+  const exact = sym.toUpperCase()
+  for (const [venueId, provider] of Object.entries(PROVIDERS)) {
+    const examples = provider?.spec?.symbolExamples ?? []
+    if (examples.some((e) => e.toUpperCase() === exact) && reachable(venueId)) return venueId
+  }
+
+  // 2. Shape, but only among reachable venues. Underscored instruments (EUR_USD) are the
+  //    OANDA convention; a plain pair is the crypto-exchange convention.
+  const shapePreference = /_/.test(sym) ? ['oanda', 'fxcm', 'lmax'] : ['binance', 'coinbase', 'kraken']
+  for (const venueId of shapePreference) {
+    if (reachable(venueId)) return venueId
+  }
+
+  // 3. Nothing matched — name the first reachable market venue rather than inventing one, so
+  //    the resulting error says "not connected" instead of "invalid symbol on Binance".
+  for (const [venueId, provider] of Object.entries(PROVIDERS)) {
+    if (provider?.fetchHistory && reachable(venueId)) return venueId
+  }
+  // Absolute fallback keeps the old behaviour for callers that pass no `connected` probe.
+  return /_/.test(sym) ? 'oanda' : 'binance'
 }
