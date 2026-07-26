@@ -136,7 +136,8 @@ export function nativeHolding(info: BlockscoutAddress | null, chain: EvmChain): 
  *  this chain — a valid, empty wallet — so it resolves null instead of throwing. */
 async function blockscoutGet<T>(chain: EvmChain, path: string): Promise<T | null> {
   try {
-    return await $fetch<T>(`${chain.base}/api/v2${path}`)
+    const data = await $fetch<T>(`${chain.base}/api/v2${path}`)
+    return data as T
   } catch (err) {
     const status = (err as { status?: number; statusCode?: number }).status ?? (err as { statusCode?: number }).statusCode
     if (status === 404) return null
