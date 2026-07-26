@@ -99,3 +99,64 @@ describe('resolveRunModel', () => {
     expect(resolveRunModel(a)).toBe(DEFAULT_AGENT_RUN_MODEL)
   })
 })
+
+// ── The real (tool-wired) prompt ──────────────────────────────────────────────
+
+import { composeAgentSystemPrompt } from '~/agents/runContract'
+import { noGrants, normalizeToolGrants, type AgentToolsConfig } from '~/agents/deployContract'
+
+function cfgWith(grants: Partial<Record<string, boolean>>, patch: Partial<AgentToolsConfig> = {}): AgentToolsConfig {
+  const base = normalizeToolGrants(undefined)
+  return { ...base, ...patch, grants: { ...noGrants(), ...grants } as AgentToolsConfig['grants'] }
+}
+
+describe('composeAgentSystemPrompt', () => {
+  it('replaces the "isn\'t wired" preview text with real tool descriptions', () => {
+    const a = agent((x) => {
+      x.spec.harness.tools.enabled = true
+    })
+    const sys = composeAgentSystemPrompt(a, {
+      interactive: true,
+      memoryText: '',
+      cfg: cfgWith({ web: true, market: true })
+    })
+    expect(sys).not.toContain("isn't wired")
+    expect(sys).toContain('web_search')
+    expect(sys).toContain('market_history')
+  })
+
+  it('injects the current memory text when the harness is on', () => {
+    const a = agent((x) => {
+      x.spec.harness.memory.enabled = true
+    })
+    const withNotes = composeAgentSystemPrompt(a, { interactive: true, memoryText: 'BTC broke 100k', cfg: cfgWith({}) })
+    expect(withNotes).toContain('BTC broke 100k')
+    expect(withNotes).toContain('memory_write')
+    const empty = composeAgentSystemPrompt(a, { interactive: true, memoryText: '', cfg: cfgWith({}) })
+    expect(empty).toContain('currently empty')
+  })
+
+  it('adds the unattended framing only for deployed runs', () => {
+    const a = agent(() => {})
+    const deployed = composeAgentSystemPrompt(a, { interactive: false, memoryText: '', cfg: cfgWith({}) })
+    expect(deployed).toContain('running unattended')
+    const interactive = composeAgentSystemPrompt(a, { interactive: true, memoryText: '', cfg: cfgWith({}) })
+    expect(interactive).not.toContain('running unattended')
+  })
+
+  it('names the agent signal channel when signals are granted', () => {
+    const a = agent(() => {})
+    const sys = composeAgentSystemPrompt(a, { interactive: true, memoryText: '', cfg: cfgWith({ signals: true }) })
+    expect(sys).toContain(`agent:${a.id}`)
+  })
+
+  it('describes unattended trading (with its cap) only when armed on a deployed run', () => {
+    const a = agent(() => {})
+    const armed = cfgWith({ trading: true }, { unattendedTrading: true, brokerConnectionId: 'br1', maxOrdersPerRun: 3 })
+    const deployed = composeAgentSystemPrompt(a, { interactive: false, memoryText: '', cfg: armed })
+    expect(deployed).toContain('unattended')
+    expect(deployed).toContain('3 order(s)')
+    const unarmed = composeAgentSystemPrompt(a, { interactive: false, memoryText: '', cfg: cfgWith({ trading: true }) })
+    expect(unarmed).not.toContain('place_order')
+  })
+})
