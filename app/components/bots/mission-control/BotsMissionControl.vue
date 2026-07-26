@@ -21,16 +21,16 @@ import BotInspector from './BotInspector.vue'
 import BotExecutionTimeline from './BotExecutionTimeline.vue'
 import BotOutputNode from './BotOutputNode.vue'
 
-// The output roadmap: Inbox + Widgets run today (they light up when a bot routes a
-// signal there); Telegram / Webhook / Database are shown as coming-soon so the UI
+// The output roadmap: Inbox, Widgets and Database run today (they light up when a
+// bot routes a signal there); Telegram / Webhook are shown as coming-soon so the UI
 // conveys the full "a bot can output anywhere" vision without over-claiming. The
-// live keys match Delivery ('notify' | 'bus') so a bot's deliveries pulse them.
+// live keys match Delivery ('notify' | 'bus' | 'db') so a bot's deliveries pulse them.
 const OUTPUTS = [
   { key: 'notify', icon: 'i-lucide-bell', labelKey: 'bots.mc.outputs.inbox', live: true },
   { key: 'bus', icon: 'i-lucide-layout-dashboard', labelKey: 'bots.mc.outputs.widgets', live: true },
+  { key: 'db', icon: 'i-lucide-database', labelKey: 'bots.mc.outputs.database', live: true },
   { key: 'telegram', icon: 'i-lucide-send', labelKey: 'bots.mc.outputs.telegram', live: false },
-  { key: 'webhook', icon: 'i-lucide-webhook', labelKey: 'bots.mc.outputs.webhook', live: false },
-  { key: 'database', icon: 'i-lucide-database', labelKey: 'bots.mc.outputs.database', live: false }
+  { key: 'webhook', icon: 'i-lucide-webhook', labelKey: 'bots.mc.outputs.webhook', live: false }
 ]
 
 const { mcOpen } = useBotsMissionControl()

@@ -77,6 +77,8 @@ function nodeSub(id: BotNodeId): string {
       ? t('bots.eventDriven')
       : `${t('bots.every')} ${props.builder.schedule}`
   }
+  // The database output is the only one with a destination worth showing.
+  if (id === 'out-db') return props.builder.dbSink?.table ?? ''
   return ''
 }
 </script>

@@ -13,6 +13,7 @@ import { generateBot } from '~/composables/codegen/useBotAI'
 import { InsufficientCreditsError } from '~/codegen/credits'
 import { defaultDeliveriesFor, normalizeDeliveries, validateSpec, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
+import { isCloudDbProvider } from '~/bots/dbProviders'
 import type { RunResult, BotRow } from '~/composables/bots/useBots'
 import { listConnections } from '~/connections/connectionDb'
 import type { Connection } from '~/connections/connectionTypes'
@@ -20,6 +21,7 @@ import {
   emptyBuilder,
   withProcessor,
   builderToSpec,
+  deliveryConfigError,
   rowToBuilder,
   sourceSummary,
   toggleDelivery,
@@ -60,8 +62,10 @@ const showWelcome = computed(() => loaded.value && bots.value.length === 0 && !w
 // little pipeline reads full + alive) — the Bots analog of the Agents preview radial.
 const demoBuilder = { ...emptyBuilder(), delivery: ['notify', 'bus'] as Delivery[] }
 
-// Local connections eligible to be enabled for cloud (Tier-2 broker venues).
+// Local connections eligible to be enabled for cloud: Tier-2 broker venues (a bot
+// READS a real account) and database venues (a bot WRITES its signals to a table).
 const localConns = ref<Connection[]>([])
+const cloudEligible = (venueId: string) => isCloudAccountProvider(venueId) || isCloudDbProvider(venueId)
 
 const view = ref<'inbox' | 'build'>('inbox')
 // Snapshot the read watermark when the inbox opens, so items that were unread stay
@@ -73,7 +77,7 @@ function refresh() {
   void store.load()
   void inbox.load()
   void cloud.load()
-  void listConnections().then((c) => { localConns.value = c.filter((x) => isCloudAccountProvider(x.venueId)) })
+  void listConnections().then((c) => { localConns.value = c.filter((x) => cloudEligible(x.venueId)) })
 }
 onMounted(refresh)
 watch(auth.isAuthenticated, (v) => { if (v) refresh() })
@@ -117,8 +121,11 @@ const expanded = ref(false)
 const manualBuild = ref(false)
 const aiComposer = ref<{ focus: () => void } | null>(null)
 const activeStarterId = ref<string | null>(null)
+// Recipes and codegen pick a bot's SOURCE, so they only ever see broker
+// connections — a database is a destination, never something to read candles from.
+const accountCloudConns = computed(() => cloud.connections.value.filter((c) => !isCloudDbProvider(c.providerId)))
 const starterConnections = computed(() =>
-  cloud.connections.value.map((c) => ({ id: c.id, providerId: c.providerId, accountId: c.accountId }))
+  accountCloudConns.value.map((c) => ({ id: c.id, providerId: c.providerId, accountId: c.accountId }))
 )
 const buildHero = computed(() =>
   loaded.value
@@ -148,7 +155,7 @@ function editBot(c: BotRow) {
   loadBuilder(rowToBuilder(c))
   selectedNode.value = 'processor'
   saveError.value = ''
-  visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus']
+  visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus', 'out-db']
   creationPhase.value = 'configuring'
   activeStarterId.value = null
   manualBuild.value = true
@@ -177,6 +184,8 @@ function startWithAi() {
 function applyStarter(next: BotBuilder, starter: BotStarter) {
   loadBuilder(next)
   activeStarterId.value = starter.id
+  // A recipe pre-wires the inbox/widget outputs; the database output isn't part of
+  // any recipe (it needs a table only the user can name), so it stays unvisited.
   visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus']
   selectedNode.value = 'processor'
   creationPhase.value = 'configuring'
@@ -213,7 +222,7 @@ async function generate(fromVanish?: string) {
   aiPhase.value = 'thinking'
   try {
     const res = await generateBot(p, {
-      connections: cloud.connections.value.map((c) => ({ id: c.id, provider: c.providerId, accountId: c.accountId })),
+      connections: accountCloudConns.value.map((c) => ({ id: c.id, provider: c.providerId, accountId: c.accountId })),
       onPhase: (phase) => { aiPhase.value = phase },
       onText: () => { aiPhase.value = 'writing' }
     })
@@ -259,6 +268,11 @@ async function saveBot() {
   if (saving.value) return
   const check = validateSpec(builderToSpec(builder))
   if (!check.ok) { saveError.value = check.error; return }
+  // validateSpec covers the processor spec; delivery config (the db sink) sits
+  // outside it, and the bots table has a matching constraint — so catch it here
+  // with a message instead of letting Postgres reject the insert.
+  const deliveryErr = deliveryConfigError(builder)
+  if (deliveryErr) { saveError.value = t('bots.' + deliveryErr); return }
   saving.value = true
   saveError.value = ''
   creationPhase.value = 'saving'
@@ -266,7 +280,8 @@ async function saveBot() {
     title: builder.title || 'Untitled bot',
     spec: check.spec,
     schedule: builder.schedule,
-    delivery: builder.delivery
+    delivery: builder.delivery,
+    dbSink: builder.dbSink ? { ...builder.dbSink } : null
   }
   try {
     if (builder.id) await store.update(builder.id, payload)
@@ -359,6 +374,14 @@ const eligibleLocal = computed(() =>
 )
 
 const cloudConsentVenue = computed(() => pendingCloud.value?.label || pendingCloud.value?.venueId || '')
+// A broker credential is stored so bots can READ an account; a database credential
+// so they can WRITE rows. Different promise, different consent text.
+const cloudConsentBody = computed(() => {
+  const venue = cloudConsentVenue.value
+  return pendingCloud.value && isCloudDbProvider(pendingCloud.value.venueId)
+    ? t('bots.cloudConsentDb', { venue })
+    : t('bots.cloudConsent', { venue })
+})
 
 function enableForCloud(c: Connection) {
   cloudError.value = ''
@@ -392,7 +415,11 @@ function rowSummary(c: BotRow): string {
 }
 
 // A bot can fan to several outputs; show one icon per wired target.
-const DELIVERY_ICON: Record<Delivery, string> = { notify: 'i-lucide-bell', bus: 'i-lucide-layout-dashboard' }
+const DELIVERY_ICON: Record<Delivery, string> = {
+  notify: 'i-lucide-bell',
+  bus: 'i-lucide-layout-dashboard',
+  db: 'i-lucide-database'
+}
 const deliveriesOf = (c: BotRow): Delivery[] => normalizeDeliveries(c.delivery)
 const statusColor = (s: string | null) => (s === 'ok' ? 'success' : s === 'error' ? 'error' : 'neutral')
 const relTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '')
@@ -619,30 +646,31 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     <p class="mt-0.5 text-[11px] leading-snug text-muted">{{ $t('bots.nextSteps.body') }}</p>
                   </div>
 
-                  <!-- Cloud brokers (Tier 2): stored credentials so a bot can watch a real account -->
+                  <!-- Cloud connections (Tier 2): stored credentials so a bot can watch a
+                       real broker account, or append its signals to the user's own database -->
                   <div class="flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
                     <div class="flex items-center gap-1.5">
-                      <UIcon name="i-lucide-landmark" class="size-3.5 text-muted" />
-                      <span class="text-xs font-semibold text-highlighted">{{ $t('bots.cloudBrokers') }}</span>
+                      <UIcon name="i-lucide-cloud-cog" class="size-3.5 text-muted" />
+                      <span class="text-xs font-semibold text-highlighted">{{ t('bots.cloudConnections') }}</span>
                     </div>
-                    <p class="text-[11px] text-muted">{{ $t('bots.cloudExplainer') }}</p>
+                    <p class="text-[11px] text-muted">{{ t('bots.cloudConnectionsExplainer') }}</p>
                     <p v-if="cloudError" class="text-[11px] text-error">{{ cloudError }}</p>
 
                     <div v-for="cc in cloud.connections.value" :key="cc.id" class="flex items-center gap-2">
-                      <UIcon name="i-lucide-circle-check" class="size-3 shrink-0 text-success" />
+                      <UIcon :name="isCloudDbProvider(cc.providerId) ? 'i-lucide-database' : 'i-lucide-circle-check'" class="size-3 shrink-0 text-success" />
                       <span class="min-w-0 flex-1 truncate text-[11px] text-highlighted">{{ cc.label || cc.providerId }}</span>
-                      <span class="shrink-0 text-[10px] text-dimmed">{{ cc.environment }}</span>
-                      <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.disconnect')" @click="disconnectCloud(cc.id)" />
+                      <span class="shrink-0 text-[10px] text-dimmed">{{ cc.environment || cc.providerId }}</span>
+                      <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" square :aria-label="t('bots.disconnect')" @click="disconnectCloud(cc.id)" />
                     </div>
 
                     <div v-for="lc in eligibleLocal" :key="lc.id" class="flex items-center gap-2">
-                      <UIcon name="i-lucide-circle-dashed" class="size-3 shrink-0 text-muted" />
+                      <UIcon :name="isCloudDbProvider(lc.venueId) ? 'i-lucide-database' : 'i-lucide-circle-dashed'" class="size-3 shrink-0 text-muted" />
                       <span class="min-w-0 flex-1 truncate text-[11px] text-muted">{{ lc.label || lc.venueId }}</span>
-                      <UButton :label="$t('bots.enableCloud')" color="primary" variant="subtle" size="xs" @click="enableForCloud(lc)" />
+                      <UButton :label="t('bots.enableCloud')" color="primary" variant="subtle" size="xs" @click="enableForCloud(lc)" />
                     </div>
 
                     <p v-if="!cloud.connections.value.length && !eligibleLocal.length" class="text-[11px] text-dimmed">
-                      {{ $t('bots.noEligible') }}
+                      {{ t('bots.noEligible') }}
                     </p>
                   </div>
 
@@ -772,7 +800,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
         <UiConfirmModal
           v-model:open="cloudConsentOpen"
           :title="$t('bots.cloudConsentTitle', { venue: cloudConsentVenue })"
-          :description="$t('bots.cloudConsent', { venue: cloudConsentVenue })"
+          :description="cloudConsentBody"
           :confirm-label="$t('bots.enableCloud')"
           confirm-color="primary"
           confirm-icon="i-lucide-cloud-upload"

@@ -5,7 +5,8 @@
 //   source → provider/symbol/interval (candles) or a stored cloud connection (account)
 //   trigger → heartbeat cadence
 //   processor → kind + params + signal topic + title
-//   outputs → pick the delivery target (Inbox / Widgets); Database is coming-soon.
+//   outputs → pick the delivery target(s): Inbox / Widgets, plus Database, which
+//     also needs a destination (a stored cloud database connection + a table).
 import {
   HUB_LAYOUT,
   PROCESSOR_KINDS,
@@ -20,7 +21,8 @@ import {
   type ParamField
 } from '~/bots/builder'
 import { KEYLESS_PROVIDER_IDS } from '~/bots/keylessProviders'
-import type { ProcessorKind, Delivery } from '~/bots/contract'
+import { isCloudDbProvider } from '~/bots/dbProviders'
+import { parseSinkTable, sinkTableDdl, type ProcessorKind, type Delivery } from '~/bots/contract'
 import type { CloudConnection } from '~/composables/bots/useBotConnections'
 
 const props = defineProps<{
@@ -63,7 +65,10 @@ function pickConnection(id: string) {
 }
 
 const procItems = computed(() => PROCESSOR_KINDS.map((k) => ({ value: k, label: t('bots.proc.' + k) })))
-const connItems = computed(() => props.connections.map((c) => ({ value: c.id, label: c.label || c.providerId })))
+// Broker connections feed a bot (account source); database connections receive from
+// it (db delivery). Both live in bot_connections, so each picker filters by venue.
+const accountConns = computed(() => props.connections.filter((c) => !isCloudDbProvider(c.providerId)))
+const connItems = computed(() => accountConns.value.map((c) => ({ value: c.id, label: c.label || c.providerId })))
 function paramItems(f: ParamField) {
   return (f.options ?? []).map((o) => ({ value: o, label: f.key === 'op' ? (OP_SYMBOL[o] ?? o) : o }))
 }
@@ -72,6 +77,43 @@ const activeDelivery = computed(() => (props.node ? deliveryForNode(props.node) 
 const isActiveOutput = computed(() => activeDelivery.value !== null && props.builder.delivery.includes(activeDelivery.value))
 // The last wired output can't be turned off — a bot must keep somewhere to send to.
 const isOnlyOutput = computed(() => isActiveOutput.value && props.builder.delivery.length === 1)
+
+// --- database sink ---
+const dbConns = computed(() => props.connections.filter((c) => isCloudDbProvider(c.providerId)))
+const dbConnItems = computed(() => dbConns.value.map((c) => ({ value: c.id, label: c.label || c.providerId })))
+const sinkConn = computed(() => dbConns.value.find((c) => c.id === props.builder.dbSink?.connectionId) ?? null)
+const sinkTable = computed(() => props.builder.dbSink?.table ?? '')
+// Only complain once they've typed something — an empty field isn't a mistake yet.
+const tableInvalid = computed(() => sinkTable.value.trim() !== '' && !parseSinkTable(sinkTable.value))
+const sinkReady = computed(() => !!sinkConn.value && !!parseSinkTable(sinkTable.value))
+// The CREATE TABLE for the picked database — we never issue DDL, so hand them the
+// exact shape the sink writes instead of making them infer it.
+const ddl = computed(() => (sinkConn.value ? sinkTableDdl(sinkConn.value.providerId, sinkTable.value) : ''))
+const copied = ref(false)
+
+function setSink(patch: { connectionId?: string; table?: string }) {
+  emit('patch', {
+    dbSink: {
+      connectionId: patch.connectionId ?? props.builder.dbSink?.connectionId ?? '',
+      table: patch.table ?? props.builder.dbSink?.table ?? ''
+    }
+  })
+}
+
+async function copyDdl() {
+  try {
+    await navigator.clipboard.writeText(ddl.value)
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 1400)
+  } catch { /* clipboard blocked — the snippet is on screen to select by hand */ }
+}
+
+// Turning the database output ON before it has a destination would save a bot that
+// drops every signal, so hold the switch until it's addressable. Turning it OFF is
+// always allowed.
+const outputDisabled = computed(() =>
+  isOnlyOutput.value || (props.node === 'out-db' && !isActiveOutput.value && !sinkReady.value)
+)
 </script>
 
 <template>
@@ -93,7 +135,7 @@ const isOnlyOutput = computed(() => isActiveOutput.value && props.builder.delive
         <!-- SOURCE -->
         <template v-if="node === 'source'">
           <template v-if="isAccount">
-            <p v-if="!connections.length" class="text-[11px] text-dimmed">{{ t('bots.noConnections') }}</p>
+            <p v-if="!accountConns.length" class="text-[11px] text-dimmed">{{ t('bots.noConnections') }}</p>
             <label v-else class="flex flex-col gap-1">
               <span class="text-[11px] font-medium text-muted">{{ t('bots.field.connection') }}</span>
               <USelect
@@ -167,11 +209,56 @@ const isOnlyOutput = computed(() => isActiveOutput.value && props.builder.delive
         </template>
 
         <!-- OUTPUTS -->
-        <template v-else-if="node === 'out-db'">
-          <p class="text-[11px] text-dimmed">{{ t('bots.dbSoon') }}</p>
-        </template>
         <template v-else>
-          <p class="text-[11px] text-muted">{{ node === 'out-bus' ? t('bots.deliveryBus') : t('bots.deliveryNotify') }}</p>
+          <p class="text-[11px] text-muted">
+            {{ node === 'out-db' ? t('bots.deliveryDb') : node === 'out-bus' ? t('bots.deliveryBus') : t('bots.deliveryNotify') }}
+          </p>
+
+          <!-- The database output also needs a destination: which connected
+               database, and which table in it. -->
+          <template v-if="node === 'out-db'">
+            <p v-if="!dbConns.length" class="text-[11px] text-dimmed">{{ t('bots.dbNoConnections') }}</p>
+            <template v-else>
+              <label class="flex flex-col gap-1">
+                <span class="text-[11px] font-medium text-muted">{{ t('bots.field.database') }}</span>
+                <USelect
+                  :model-value="builder.dbSink?.connectionId ?? ''"
+                  :items="dbConnItems"
+                  value-key="value"
+                  size="xs"
+                  :placeholder="t('bots.field.database')"
+                  @update:model-value="setSink({ connectionId: String($event) })"
+                />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="text-[11px] font-medium text-muted">{{ t('bots.field.table') }}</span>
+                <UInput
+                  :model-value="sinkTable"
+                  size="xs"
+                  placeholder="bot_signals"
+                  @update:model-value="setSink({ table: String($event) })"
+                />
+              </label>
+              <p v-if="tableInvalid" class="text-[10px] text-error">{{ t('bots.dbBadTable') }}</p>
+
+              <div v-if="sinkConn" class="flex flex-col gap-1 rounded-md border border-dashed border-default p-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-medium text-muted">{{ t('bots.dbDdlHint') }}</span>
+                  <UButton
+                    :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    square
+                    :aria-label="t('bots.dbCopyDdl')"
+                    @click="copyDdl"
+                  />
+                </div>
+                <pre class="overflow-x-auto whitespace-pre text-[10px] leading-snug text-dimmed">{{ ddl }}</pre>
+              </div>
+            </template>
+          </template>
+
           <div class="flex items-center justify-between gap-2">
             <span class="flex items-center gap-1.5 text-[11px] font-medium" :class="isActiveOutput ? 'text-primary' : 'text-muted'">
               <UIcon :name="isActiveOutput ? 'i-lucide-plug-zap' : 'i-lucide-unplug'" class="size-3.5" />
@@ -180,11 +267,14 @@ const isOnlyOutput = computed(() => isActiveOutput.value && props.builder.delive
             <USwitch
               :model-value="isActiveOutput"
               size="xs"
-              :disabled="isOnlyOutput"
+              :disabled="outputDisabled"
               @update:model-value="activeDelivery && emit('toggleDelivery', activeDelivery)"
             />
           </div>
           <p v-if="isOnlyOutput" class="text-[10px] text-dimmed">{{ t('bots.minOneOutput') }}</p>
+          <p v-else-if="node === 'out-db' && !isActiveOutput && dbConns.length && !sinkReady" class="text-[10px] text-dimmed">
+            {{ t('bots.dbPickTarget') }}
+          </p>
         </template>
       </div>
     </div>
