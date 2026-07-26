@@ -79,7 +79,12 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
 
 const stubs = {
   UIcon: true,
-  UButton: true,
+  // Real <button> so aria-label queries and @click handlers work (true stubs swallow both).
+  UButton: {
+    props: ['disabled', 'loading', 'icon', 'size', 'color', 'variant'],
+    emits: ['click'],
+    template: '<button :disabled="disabled || loading" v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>'
+  },
   UKbd: true,
   UiContextMenu: {
     props: ['open', 'x', 'y', 'items', 'showReportBug'],
@@ -241,9 +246,20 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('button.composer-plus').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
-    // Tips and the textarea itself fold away — only the Stop strip stays.
+    // Tips and the textarea itself fold away — generating spinner + Stop stay.
     expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
+    expect(wrapper.find('.composer-generating').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Design a trend analysis dashboard')
+  })
+
+  it('retry on a failed turn calls chat.retry', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart', turnId: 't1' },
+      { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true, turnId: 't1' }
+    ]
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Retry"]').trigger('click')
+    expect(retry).toHaveBeenCalled()
   })
 
   it('lists the files a past user turn was sent with', async () => {
