@@ -56,8 +56,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unmounted = true
   if (scrollTimer) clearTimeout(scrollTimer)
-  if (settleTimer) clearTimeout(settleTimer)
   if (likePopTimer) clearTimeout(likePopTimer)
+  resize.dispose()
   observer?.disconnect()
 })
 
@@ -120,68 +120,36 @@ function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
 }
 
 // --- Tile resize: live span preview while dragging (the dense grid reflows in
-// place), committed to the local per-post span store on release. -------------
+// place), committed to the local per-post span store on release. Indexes feed
+// the feature-tile default, so the shared drag state is wired per render pass
+// through `indexOf`. -----------------------------------------------------------
 
-const GRID_GAP_PX = 2 // gap-0.5
+const indexById = computed(() => new Map(props.items.map((item, index) => [item.id, index])))
 
-const resizing = ref<{ id: string, preview: TileSpan } | null>(null)
-const justResized = ref<string | null>(null)
-let settleTimer: ReturnType<typeof setTimeout> | null = null
-let dragUnit: TileUnit = { w: 0, h: 0 }
-let dragBase = { w: 0, h: 0 }
+const resize = useTileResize({
+  spanOf: (id) => spanFor(id, indexById.value.get(id) ?? 0),
+  commit: (id, span) => setSpan(id, span),
+  tileSelector: 'a'
+})
+const { resizing, justResized } = resize
 
-function tileSpan(item: CommunityFeedItem, index: number): TileSpan {
-  if (resizing.value?.id === item.id) return resizing.value.preview
-  return spanFor(item.id, index)
+function tileSpan(item: CommunityFeedItem): TileSpan {
+  return resize.spanFor(item.id)
 }
 
-function isLarge(item: CommunityFeedItem, index: number): boolean {
-  const span = tileSpan(item, index)
+function isLarge(item: CommunityFeedItem): boolean {
+  const span = tileSpan(item)
   return span.x === 2 && span.y === 2
 }
 
-function tileClass(item: CommunityFeedItem, index: number): string[] {
-  const span = tileSpan(item, index)
+function tileClass(item: CommunityFeedItem): string[] {
+  const span = tileSpan(item)
   return [
     span.x === 2 ? 'col-span-2' : '',
     span.y === 2 ? 'row-span-2' : '',
     resizing.value?.id === item.id ? 'tile-resizing' : '',
     justResized.value === item.id ? 'tile-settle' : ''
   ]
-}
-
-function onResizeStart(item: CommunityFeedItem, index: number, origin: HTMLElement) {
-  const tile = origin.closest('a')
-  if (!(tile instanceof HTMLElement)) return
-  const rect = tile.getBoundingClientRect()
-  const span = spanFor(item.id, index)
-  dragUnit = {
-    w: (rect.width - (span.x - 1) * GRID_GAP_PX) / span.x,
-    h: (rect.height - (span.y - 1) * GRID_GAP_PX) / span.y
-  }
-  dragBase = { w: rect.width, h: rect.height }
-  resizing.value = { id: item.id, preview: span }
-}
-
-function onResizeMove(delta: { dx: number, dy: number }) {
-  const current = resizing.value
-  if (!current) return
-  const preview = snapSpan(dragBase.w + delta.dx, dragBase.h + delta.dy, dragUnit, GRID_GAP_PX)
-  if (!sameSpan(preview, current.preview)) resizing.value = { id: current.id, preview }
-}
-
-function onResizeEnd(item: CommunityFeedItem, index: number, commit: boolean) {
-  const current = resizing.value
-  resizing.value = null
-  if (!current || !commit) return
-  if (sameSpan(current.preview, spanFor(item.id, index))) return
-  setSpan(item.id, current.preview)
-  justResized.value = item.id
-  if (settleTimer) clearTimeout(settleTimer)
-  settleTimer = setTimeout(() => {
-    justResized.value = null
-    settleTimer = null
-  }, 500)
 }
 
 // --- Overlay quick actions ---------------------------------------------------
@@ -269,7 +237,7 @@ function excerpt(body: string | null): string {
           :key="item.id"
           :href="publicPostPath(item.id)"
           class="group relative block overflow-hidden rounded-sm bg-elevated/40"
-          :class="tileClass(item, index)"
+          :class="tileClass(item)"
           @click="onTileClick($event, item)"
         >
           <!-- Photo / video cover -->
@@ -324,16 +292,16 @@ function excerpt(body: string | null): string {
           <div
             v-else
             class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
-            :class="isLarge(item, index) ? 'p-5' : 'p-3'"
+            :class="isLarge(item) ? 'p-5' : 'p-3'"
           >
             <UIcon
               name="i-lucide-quote"
               class="mb-1.5 shrink-0 text-primary/60"
-              :class="isLarge(item, index) ? 'size-5' : 'size-3.5'"
+              :class="isLarge(item) ? 'size-5' : 'size-3.5'"
             />
             <p
               class="min-h-0 flex-1 overflow-hidden font-medium text-highlighted"
-              :class="isLarge(item, index) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
+              :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
             >{{ excerpt(item.body) }}</p>
             <div class="mt-2 flex min-w-0 items-center gap-1.5">
               <UAvatar
@@ -415,9 +383,9 @@ function excerpt(body: string | null): string {
           <!-- Resize grip: drag to snap the tile between 1×1 / 2×1 / 1×2 / 2×2 -->
           <CommunityTileResizeGrip
             class="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-            @resize-start="onResizeStart(item, index, $event)"
-            @resize="onResizeMove($event)"
-            @resize-end="onResizeEnd(item, index, $event)"
+            @resize-start="resize.start(item.id, $event)"
+            @resize="resize.move($event)"
+            @resize-end="resize.end(item.id, $event)"
           />
         </a>
       </div>
