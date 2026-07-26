@@ -254,17 +254,17 @@ function modelPct(credits: number): number {
 .usage-charts {
   --u-mark: var(--ui-color-primary-600);
   --u-mark-hi: var(--ui-color-primary-700);
-  --u-step-1: var(--ui-color-primary-700);
-  --u-step-2: var(--ui-color-primary-600);
+  --u-step-1: var(--ui-color-primary-900);
+  --u-step-2: var(--ui-color-primary-700);
   --u-step-3: var(--ui-color-primary-500);
 }
 
 html.dark .usage-charts {
   --u-mark: var(--ui-color-primary-400);
   --u-mark-hi: var(--ui-color-primary-300);
-  --u-step-1: var(--ui-color-primary-400);
+  --u-step-1: var(--ui-color-primary-300);
   --u-step-2: var(--ui-color-primary-500);
-  --u-step-3: var(--ui-color-primary-600);
+  --u-step-3: var(--ui-color-primary-700);
 }
 
 .day-bar {
