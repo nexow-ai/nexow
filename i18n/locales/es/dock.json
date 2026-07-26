@@ -4,6 +4,7 @@
     "description": "Accesos rápidos que flotan en el borde inferior. Arrastra el asa para moverlo y haz clic derecho para elegir qué muestra.",
     "drag": "Arrastra para mover el dock",
     "expand": "Mostrar el dock",
+    "minimize": "Minimizar dock",
     "autoHide": "Reducir cuando no se usa",
     "panels": "Paneles",
     "size": "Tamaño",

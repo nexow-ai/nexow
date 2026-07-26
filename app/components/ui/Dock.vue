@@ -270,6 +270,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     },
     {
       type: 'checkbox' as const,
+      label: t('dock.minimize'),
+      icon: 'i-lucide-minimize-2',
+      checked: collapsed.value,
+      onSelect: () => dock.toggleMinimized()
+    },
+    {
+      type: 'checkbox' as const,
       label: t('dock.autoHide'),
       icon: 'i-lucide-eye-off',
       checked: dock.autoHide.value,

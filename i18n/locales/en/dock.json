@@ -4,6 +4,7 @@
     "description": "Quick shortcuts floating along the bottom edge. Drag the handle to move it, right-click to choose what it shows.",
     "drag": "Drag to move the dock",
     "expand": "Show the dock",
+    "minimize": "Minimize dock",
     "autoHide": "Shrink when idle",
     "panels": "Panels",
     "size": "Size",
