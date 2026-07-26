@@ -81,10 +81,12 @@ export function defaultProviderFor(symbol: string, connected?: (venueId: string)
     if (reachable(venueId)) return venueId
   }
 
-  // 3. Nothing matched — name the first reachable market venue rather than inventing one, so
-  //    the resulting error says "not connected" instead of "invalid symbol on Binance".
+  // 3. Nothing matched — name the first reachable venue that actually addresses market
+  //    symbols, rather than inventing one, so the resulting error says "not connected"
+  //    instead of "invalid symbol on Binance". `spec.symbolExamples` is what marks a venue as
+  //    symbol-addressable (db / vector / social venues have no such spec).
   for (const [venueId, provider] of Object.entries(PROVIDERS)) {
-    if (provider?.fetchHistory && reachable(venueId)) return venueId
+    if (provider?.spec?.symbolExamples?.length && reachable(venueId)) return venueId
   }
   // Absolute fallback keeps the old behaviour for callers that pass no `connected` probe.
   return /_/.test(sym) ? 'oanda' : 'binance'
