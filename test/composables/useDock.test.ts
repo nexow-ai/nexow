@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h, nextTick } from 'vue'
 
@@ -17,6 +17,9 @@ function resetChromeState(viewport: number) {
   useState('nexow-dock-size').value = 'sm'
   useState('nexow-dock-width').value = 200
   useState('nexow-dock-dragging').value = false
+  useState('nexow-dock-collapsed').value = false
+  useState('nexow-dock-held').value = false
+  useState('nexow-dock-autohide').value = true
 }
 
 function resetAllPanels() {
@@ -133,6 +136,7 @@ describe('useDock items and popup anchoring', () => {
   })
 
   it('anchors popups to the pill, clamped fully on-screen', async () => {
+
     const dock = await mountDock(1200)
     // Docked right: popup right edge tracks the dock's (1200 − 1188 = 12).
     expect(dock.popupRight(384)).toBe(12)
