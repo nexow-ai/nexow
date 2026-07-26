@@ -15,15 +15,8 @@
 
 import { getCurrentInstance } from 'vue'
 import { getWidgetState } from '~/widgets/db'
-import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
-import { useConnections } from '~/composables/connections/useConnections'
-import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
-import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
-import { useLinks } from '~/composables/links/useLinks'
-import { activeLinkCode } from '~/widgets/db/linkDb'
+import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
@@ -48,9 +41,7 @@ import {
   copilotClientTools,
   copilotToolKind,
   copilotToolTitle,
-  makeCopilotExecutor,
-  type CopilotProviderCard,
-  type CopilotToolDeps
+  makeCopilotExecutor
 } from '~/copilot/copilotTools'
 import {
   assistantText,
@@ -116,11 +107,7 @@ export function useCopilot() {
   const auth = useAuth()
   const credits = useCredits()
   const capture = useWidgetCapture()
-  const dashboards = useDashboards()
-  const widgetView = useWidgetView()
-  const orderConfirm = useOrderConfirm()
-  const linksStore = useLinks()
-  const conns = useConnections()
+  const toolDeps = useCopilotToolDeps()
   const { prefs: copilotPrefs, setReasoning } = useCopilotPrefs()
 
   // The Copilot's own model preference (independent of the codegen model).
@@ -350,174 +337,6 @@ export function useCopilot() {
     return out
   }
 
-  function toCopilotProviderCards(): CopilotProviderCard[] {
-    return conns.providerInfo().map((c) => ({
-      id: c.id,
-      name: c.name,
-      connected: c.connected,
-      description: c.description,
-      capabilities: {
-        data: c.capabilities?.data ?? false,
-        account: c.capabilities?.account ?? false,
-        trading: c.capabilities?.trading ?? false,
-        query: c.capabilities?.query ?? false,
-        vector: c.capabilities?.vector ?? false,
-        social: c.capabilities?.social ?? false
-      },
-      spec: c.spec
-    }))
-  }
-
-  function connectionsSummary(): string {
-    const cards = toCopilotProviderCards().filter((c) => c.connected)
-    if (!cards.length) return ''
-    return cards.map((c) => `- ${c.id} (${c.name}): ${Object.entries(c.capabilities).filter(([, v]) => v).map(([k]) => k).join(', ')}`).join('\n')
-  }
-  function widgetsSummary(): string {
-    const widgets = dashboards.activeDashboard.value?.widgets ?? []
-    if (!widgets.length) return ''
-    return widgets.map((w) => `- ${w.id}: ${w.title}`).join('\n')
-  }
-
-  function buildDeps(): CopilotToolDeps {
-    return {
-      providerInfo: toCopilotProviderCards,
-      runtimeConnFor: (venueId, opts) => conns.runtimeConnFor(venueId, opts),
-      providers: PROVIDERS,
-      connectedVenueIds: () => Array.from(new Set(Object.values(conns.connections.value).map((c) => c.venueId))),
-      defaultProviderFor,
-      listWidgets: () => (dashboards.activeDashboard.value?.widgets ?? []).map((w) => ({
-        id: w.id,
-        title: w.title,
-        geom: w.groupId ? undefined : { fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh }
-      })),
-      getWidgetState,
-      arrangeWidgets: (items) => dashboards.arrangeWidgets(items, dashboards.activeDashboard.value?.id),
-      listLinks: async () => {
-        await linksStore.load()
-        return linksStore.links.value.map((l) => ({
-          id: l.id,
-          title: l.title,
-          sourceWidgetId: l.sourceWidgetId,
-          targetWidgetId: l.targetWidgetId,
-          bidirectional: l.bidirectional,
-          enabled: l.enabled,
-          hasCode: !!activeLinkCode(l)
-        }))
-      },
-      linkWidgets: async (sourceWidgetId, targetWidgetId, opts) => {
-        // Links may span screens: validate against every screen's widgets.
-        const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
-        for (const id of [sourceWidgetId, targetWidgetId]) {
-          if (!all.some((w) => w.id === id)) throw new Error(`No widget with id ${id} — check the ids with list_widgets.`)
-        }
-        const link = await linksStore.create({
-          sourceWidgetId,
-          targetWidgetId,
-          bidirectional: opts.bidirectional,
-          title: opts.title
-        })
-        // A link without generated code routes nothing — generation is the point.
-        const generated = await linksStore.generate(link.id, opts.prompt)
-        if (!generated?.savedVersion) {
-          const reason = linksStore.error.value?.trim()
-          await linksStore.remove(link.id).catch(() => {})
-          throw new Error(reason ? `Link generation failed: ${reason}` : 'Link generation did not produce code')
-        }
-        if (!opts.title) {
-          const auto = await linksStore.generateTitle(opts.prompt).catch(() => '')
-          if (auto) await linksStore.rename(link.id, auto)
-        }
-        return { id: link.id, title: linksStore.get(link.id)?.title ?? link.title }
-      },
-      listScreens: () => {
-        const activeId = dashboards.activeDashboard.value?.id
-        return dashboards.dashboards.value.map((d) => ({
-          id: d.id,
-          name: d.name,
-          active: d.id === activeId,
-          widgetCount: d.widgets.length
-        }))
-      },
-      createScreen: (name) => {
-        const d = dashboards.addDashboard()
-        if (name) dashboards.renameDashboard(d.id, name)
-        return { id: d.id, name: name || d.name }
-      },
-      switchScreen: (idOrName) => {
-        const list = dashboards.dashboards.value
-        const needle = idOrName.trim().toLowerCase()
-        const d = list.find((d) => d.id === idOrName) ?? list.find((d) => d.name.trim().toLowerCase() === needle)
-        if (!d) throw new Error(`No screen "${idOrName}". Screens: ${list.map((s) => `"${s.name}"`).join(', ')}.`)
-        dashboards.setActive(d.id)
-        return { id: d.id, name: d.name }
-      },
-      // Build through a widget-CHAT turn bound to the REAL new id. In platform mode
-      // that records a durable widget_build_jobs row: if the browser closes mid-build
-      // the widgets:build sweep finishes it server-side and it lands on the canvas on
-      // reload. Each build is id-isolated (its own useWidgetChat/useWidgetGeneration
-      // state), so parallel conversations build without racing — no shared lock needed.
-      createWidget: async (prompt, title, size) => {
-        const text = prompt.trim()
-        if (!text) throw new Error('A widget prompt is required')
-        const d = dashboards.activeDashboard.value
-        if (!d) throw new Error('No active dashboard to add a widget to')
-        const before = new Set(d.widgets.map((w) => w.id))
-        const added = dashboards.addWidget(d.id, { size })
-        if (!added) throw new Error('Could not add a widget to the current dashboard')
-        const created = [...d.widgets].reverse().find((w) => !before.has(w.id))
-        if (!created) throw new Error('Could not create the widget')
-        const chat = useWidgetChat(() => created.id)
-        // Name the box up front so it doesn't read "Untitled" while it builds.
-        if (title) dashboards.updateWidget(d.id, created.id, { title })
-        else {
-          const auto = await chat.generateTitle(text).catch(() => '')
-          if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
-        }
-        const built = await chat.send(text)
-        if (!built?.builtVersion) {
-          // Two very different outcomes reach here. The widget agent legitimately
-          // replies with a CLARIFYING QUESTION instead of building (send() returns
-          // { builtVersion: false }) — that is a live conversation, not a failure, so
-          // removing the widget would destroy the question and the user's own turn
-          // along with it. Only tear the shell down when nothing was persisted at all.
-          const reason = chat.error.value?.trim()
-          const asked = chat.messages.value.some((m) => m.role === 'assistant' && !m.error && m.content.trim())
-          if (asked) {
-            const question = [...chat.messages.value].reverse().find((m) => m.role === 'assistant' && m.content.trim())
-            widgetView.set(created.id, 'prompt')
-            return {
-              id: created.id,
-              title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title,
-              question: question?.content.trim()
-            }
-          }
-          // On a disconnect this line never runs — the reload path leaves the shell
-          // for the sweep to fill.
-          dashboards.removeWidget(d.id, created.id)
-          throw new Error(reason ? `Widget generation failed: ${reason}` : 'Widget generation did not produce code')
-        }
-        widgetView.set(created.id, 'ui')
-        return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
-      },
-      refineWidget: async (widgetId, prompt) => {
-        const text = prompt.trim()
-        if (!text) throw new Error('A refine prompt is required')
-        const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
-        const target = all.find((w) => w.id === widgetId)
-        if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
-        const chat = useWidgetChat(() => widgetId)
-        const built = await chat.send(text)
-        if (!built?.builtVersion) {
-          const reason = chat.error.value?.trim()
-          throw new Error(reason ? `Widget refine failed: ${reason}` : 'Widget refine did not produce code')
-        }
-        widgetView.set(widgetId, 'ui')
-        return { id: widgetId, title: target.title }
-      },
-      requestOrderConfirm: (req) => orderConfirm.requestOrderConfirm(req)
-    }
-  }
 
   // ── The send / stream / tool loop ────────────────────────────────────────
 
@@ -686,7 +505,7 @@ export function useCopilot() {
     // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
     // actually waits, shown next to the tokens it spent.
     const startedAt = Date.now()
-    await conns.ensureLoaded().catch(() => {})
+    await toolDeps.ensureConnectionsLoaded().catch(() => {})
 
     try {
       // Private mode → browser-direct with the user's key; platform mode → the
@@ -695,8 +514,8 @@ export function useCopilot() {
         ? createPlatformAnthropic()
         : await createBrowserAnthropic(apiKey.value)
       const system = cachedSystem(buildCopilotSystemPrompt({
-        connectionsSummary: connectionsSummary(),
-        widgetsSummary: widgetsSummary(),
+        connectionsSummary: toolDeps.connectionsSummary(),
+        widgetsSummary: toolDeps.widgetsSummary(),
         tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
       }))
       // Model-aware: Haiku 4.5 rejects `effort` and adaptive thinking outright.
@@ -717,7 +536,7 @@ export function useCopilot() {
         messages: history,
         serverTools,
         clientTools: clientTools,
-        executeTool: makeCopilotExecutor(buildDeps()),
+        executeTool: makeCopilotExecutor(toolDeps.buildDeps()),
         onEvent,
         onUsage: (u) => { usage = addUsage(usage, u) },
         maxRounds: COPILOT_MAX_ROUNDS,

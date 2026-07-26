@@ -8,12 +8,20 @@ import { zeroUsage } from '~/codegen/usage'
 
 const messages = ref<any[]>([])
 const status = ref('ready')
+const pending = ref<any[]>([])
+
+// Hoisted so the assertions and the component share one set of spies.
+const api = vi.hoisted(() => ({
+  send: vi.fn(),
+  regenerate: vi.fn(),
+  stop: vi.fn()
+}))
 
 vi.mock('~/composables/copilot/useCopilot', () => ({
   useCopilot: () => ({
     messages,
     status,
-    pending: ref([]),
+    pending,
     isEmpty: computed(() => messages.value.length === 0),
     isStreaming: computed(() => status.value === 'streaming'),
     model: ref('claude-opus-4-8'),
@@ -26,7 +34,9 @@ vi.mock('~/composables/copilot/useCopilot', () => ({
       reasoningLevel: 'fast',
       controlsOpen: false
     }),
-    send: vi.fn(),
+    send: api.send,
+    regenerate: api.regenerate,
+    stop: api.stop,
     attachFiles: vi.fn(),
     removeAttachment: vi.fn()
   })
@@ -38,10 +48,28 @@ const stubs = {
   UKbd: true,
   UTooltip: true,
   USelect: true,
-  UChatPromptSubmit: true,
+  // Named + clickable: the submit button's behaviour in each `status` is under test.
+  // 'click' stays out of `emits` so the parent's @click lands natively, exactly as it
+  // does on the real component.
+  UChatPromptSubmit: {
+    name: 'UChatPromptSubmit',
+    props: ['status'],
+    emits: ['stop', 'reload'],
+    template: '<button class="submit" />'
+  },
   CopilotAttachment: true,
   CopilotEventItem: { props: ['event', 'active'], template: '<div class="event" />' },
-  CommonPlaceholdersAndVanishInput: { template: '<textarea />' }
+  // Mirrors the real composer: v-model plus a vanishAndSubmit() that emits `vanish`.
+  CommonPlaceholdersAndVanishInput: {
+    props: ['modelValue'],
+    emits: ['update:modelValue', 'vanish'],
+    template: '<textarea :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+    methods: {
+      vanishAndSubmit(this: any) {
+        this.$emit('vanish', this.modelValue)
+      }
+    }
+  }
 }
 
 const mount = () => mountSuspended(CopilotChatTab, { global: { stubs } })
@@ -70,7 +98,51 @@ const usage = (input: number, output: number) => ({
 
 beforeEach(() => {
   messages.value = []
+  pending.value = []
   status.value = 'ready'
+  api.send.mockClear()
+  api.regenerate.mockClear()
+})
+
+// A failed turn leaves the conversation in 'error' — settled, nothing in flight. The
+// composer has to keep working from there, or the panel reads as dead: the user types,
+// clicks send, and nothing at all happens for the rest of the thread.
+describe('CopilotChatTab composer after a failed turn', () => {
+  const type = async (wrapper: Awaited<ReturnType<typeof mount>>, text: string) => {
+    const ta = wrapper.find('textarea')
+    await ta.setValue(text)
+  }
+
+  it('sends a new prompt while the last turn is in error', async () => {
+    status.value = 'error'
+    const wrapper = await mount()
+    await type(wrapper, 'try again please')
+    await wrapper.find('button.submit').trigger('click')
+    expect(api.send).toHaveBeenCalledWith('try again please')
+  })
+
+  it('still blocks a second send while a turn is in flight', async () => {
+    status.value = 'streaming'
+    const wrapper = await mount()
+    await type(wrapper, 'impatient')
+    await wrapper.find('button.submit').trigger('click')
+    expect(api.send).not.toHaveBeenCalled()
+  })
+
+  it('retries the last turn when the composer is empty', async () => {
+    status.value = 'error'
+    const wrapper = await mount()
+    wrapper.findComponent({ name: 'UChatPromptSubmit' }).vm.$emit('reload')
+    expect(api.regenerate).toHaveBeenCalled()
+  })
+
+  it('never discards typed text to re-run the previous prompt', async () => {
+    status.value = 'error'
+    const wrapper = await mount()
+    await type(wrapper, 'a different question')
+    wrapper.findComponent({ name: 'UChatPromptSubmit' }).vm.$emit('reload')
+    expect(api.regenerate).not.toHaveBeenCalled()
+  })
 })
 
 describe('CopilotChatTab turn cost', () => {
