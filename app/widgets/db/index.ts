@@ -142,6 +142,24 @@ export interface LibraryEntry {
    *  it came from. Publishing an edited copy passes it as the parent, which is what
    *  keeps the marketplace history a chain (see app/marketplace/assetTypes.ts). */
   origin?: AssetOrigin
+  /**
+   * The build conversation, carried over when a widget is archived on close.
+   * Closing a widget deletes its WidgetRecord, so without this the thread of a
+   * widget closed BEFORE its first build was destroyed outright — the archive
+   * only ever kept `versions`. An entry with a chat and no versions is a DRAFT
+   * (see isDraftEntry): resumable, not deployable.
+   *
+   * Never published: the marketplace payload is built from `versions` alone, and
+   * publishing paths take an explicit field list (see app/marketplace/capture.ts).
+   */
+  chat?: WidgetChatMessage[]
+}
+
+/** A library entry that holds a conversation but no built version yet — archived
+ *  from a widget closed mid-chat. Resuming it restores the thread; deploying it as
+ *  a copy would produce a codeless widget, so the UI offers Resume instead. */
+export function isDraftEntry(entry: Pick<LibraryEntry, 'versions' | 'chat'>): boolean {
+  return !entry.versions.length && !!entry.chat?.length
 }
 
 /**
@@ -671,7 +689,9 @@ export async function deleteWidgetState(widgetId: string): Promise<void> {
 // Widget library — saved, reusable widgets
 // ---------------------------------------------------------------------------
 
-/** Archive a snapshot of a widget's version history into the library. */
+/** Archive a snapshot of a widget's version history into the library. Pass `chat`
+ *  to preserve the build conversation — required when archiving a widget that has
+ *  no versions yet, whose thread would otherwise die with its record. */
 export async function saveToLibrary(input: {
   title: string
   versions: WidgetVersion[]
@@ -679,6 +699,8 @@ export async function saveToLibrary(input: {
   meta?: WidgetMeta
   /** Set when the entry is a marketplace install — see LibraryEntry.origin. */
   origin?: AssetOrigin
+  /** The build conversation — see LibraryEntry.chat. */
+  chat?: WidgetChatMessage[]
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -692,7 +714,8 @@ export async function saveToLibrary(input: {
     createdAt: now,
     updatedAt: now,
     ...(input.meta ? { meta: input.meta } : {}),
-    ...(input.origin ? { origin: input.origin } : {})
+    ...(input.origin ? { origin: input.origin } : {}),
+    ...(input.chat?.length ? { chat: plainWidgetChat(input.chat) } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry
