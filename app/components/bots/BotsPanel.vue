@@ -293,8 +293,11 @@ async function saveBot() {
     dbSink: builder.dbSink ? { ...builder.dbSink } : null
   }
   const wasEditing = builder.id !== null
+  // Held outside the try so a hiccup while CONFIRMING a save can't be mistaken for
+  // the save itself failing.
+  let saved: BotRow | null = null
   try {
-    const row = wasEditing ? await store.update(builder.id!, payload) : await store.create(payload)
+    saved = wasEditing ? await store.update(builder.id!, payload) : await store.create(payload)
     creationPhase.value = 'done'
     // Hold the finished workflow (and its "Bot deployed" step) on screen before
     // handing back a blank draft. Resetting in the same tick wiped the 'done' phase
@@ -303,8 +306,6 @@ async function saveBot() {
     setTimeout(() => {
       if (saveToken === token && creationPhase.value === 'done') newBot()
     }, 1600)
-    if (wasEditing) toast.add({ title: t('bots.savedToast'), icon: 'i-lucide-check', color: 'primary' })
-    else await revealCreated(row)
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Could not save'
     saveError.value = msg
@@ -321,6 +322,9 @@ async function saveBot() {
   } finally {
     saving.value = false
   }
+  if (!saved) return
+  if (wasEditing) toast.add({ title: t('bots.savedToast'), icon: 'i-lucide-check', color: 'primary' })
+  else await revealCreated(saved)
 }
 
 /** Confirm a create: toast (with one-tap enable, since bots are saved paused),
