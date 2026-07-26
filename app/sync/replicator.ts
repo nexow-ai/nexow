@@ -132,8 +132,19 @@ function writeWorkspacesMirror(): WorkspacesBlob | null {
   // outbox through the localStorage replication patch.
   withMirrorSuppressed(() => {
     try {
+      // Write only. The `else` branch here used to `removeItem` this key — and since the
+      // workspace_layouts cutover NOTHING writes the legacy 'workspaces'/'screen'
+      // collections any more, so `blob` is null for every post-cutover account and this
+      // ran on EVERY cloud boot. The key it deleted is the same one useDashboards reads
+      // at boot and layoutSync seeds a missing cloud row from
+      // (WORKSPACES_MIRROR_KEY === WORKSPACES_KEY). On the happy path adoptRemote wrote
+      // it back a moment later and hid the damage; when the workspace_layouts fetch
+      // failed, the device was left with no layout anywhere and booted an empty canvas.
+      //
+      // A null blob means "the legacy collections have nothing to say", which is not the
+      // same as "this user has no layout" — so it must be a no-op, never a delete. The
+      // authoritative home owns this key's lifecycle now (layoutSync.cacheLocally).
       if (blob) safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
-      else localStorage.removeItem(WORKSPACES_MIRROR_KEY)
     } catch {
       /* mirror write best-effort — the cache is authoritative in cloud mode */
     }
@@ -286,10 +297,18 @@ export function applyRemoteRows(rows: DocRow[]): void {
   }
 
   if (layoutTouched) {
-    const blob = writeWorkspacesMirror()
-    // In-place adoption in THIS tab; sibling tabs converge through their own feed
-    // (each tab holds its own channel), so nothing is posted cross-tab here.
-    if (blob && _workspacesAdopter) _workspacesAdopter(blob)
+    // Refresh the warm-boot mirror from the legacy collections, but DO NOT adopt them
+    // into the live canvas.
+    //
+    // `workspaces`/`screen` are pre-cutover rows: the authoritative layout home is
+    // public.workspace_layouts (see layoutSync). They are still WRITTEN today — by the
+    // first-boot legacy migration (shred.bundleToDocs) and by privacy-mode deactivation
+    // — so adopting them fed a stale, pre-cutover tree into useDashboards, which then
+    // pushed it straight into the authoritative row and clobbered the real layout
+    // ACCOUNT-WIDE. One device finishing a privacy→cloud move was enough to reset
+    // everyone's canvas. Two writers for one reactive tree is the bug; the dedicated
+    // table wins, and these rows are now inert legacy data.
+    writeWorkspacesMirror()
   }
 
   const settingsKeys = touched.get('settings')
