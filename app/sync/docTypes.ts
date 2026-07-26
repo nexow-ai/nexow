@@ -79,6 +79,36 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   meta: 500
 }
 
+/**
+ * Collections whose queued writes are JOURNALLED to localStorage, so a tab that dies
+ * before its debounce window elapses replays them on the next boot instead of losing
+ * them.
+ *
+ * Why not everything: the queue is serialized synchronously on each enqueue, so
+ * journalling the telemetry tiers would mean re-serializing base64 thumbnails and
+ * ctx.state blobs several times a second for data nobody misses. The rule is "would a
+ * user notice this was gone?" — authored content yes, derived/telemetry no.
+ *
+ * `state` is a deliberate omission despite being user-affecting: it is re-derivable by
+ * the widget on next run, and it is the highest-churn collection in the app.
+ */
+export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCollection>([
+  'workspaces',
+  'screen',
+  'widget',
+  'library',
+  'group',
+  'screen-lib',
+  'workspace-lib',
+  'link',
+  'settings',
+  'agent',
+  'copilot',
+  'connection',
+  'bots-stash',
+  'meta'
+])
+
 /** doc_ids in the `meta` collection. Never mirrored to localStorage, never part of
  *  a bundle — pure account-level sync bookkeeping. */
 export const META_MIGRATED_DOC_ID = 'migrated'

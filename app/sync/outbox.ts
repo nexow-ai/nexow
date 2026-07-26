@@ -23,11 +23,27 @@
 
 import { ref, type Ref } from 'vue'
 import type { DocCollection, DocWrite } from '~/sync/docTypes'
-import { FLUSH_TIER_MS } from '~/sync/docTypes'
+import { FLUSH_TIER_MS, JOURNALLED_COLLECTIONS } from '~/sync/docTypes'
 import { cacheDelete, cacheSet } from '~/sync/cache'
 import { syncClient, liveUid, uid } from '~/sync/session'
 
 const DEVICE_KEY = 'nexow-sync-device'
+/**
+ * On-disk journal of queued-but-unflushed writes. Keeps the 'nexow-sync-' prefix so
+ * exportBundle keeps excluding it (see the module header).
+ *
+ * WHY: cloud mode was strictly LESS durable than privacy mode. A privacy-mode write hits
+ * IndexedDB synchronously and is committed before the call returns; a cloud write only
+ * entered an in-memory Map and waited out a debounce tier (1s for widget records) with
+ * nothing on disk. Closing or killing the tab inside that window lost the write outright
+ * — and the exit hook was a plain non-keepalive fetch from a document being discarded,
+ * which browsers routinely drop. For the widget chat that meant the user's FIRST message
+ * could vanish, which is the whole "I came back and the widget was gone" complaint.
+ *
+ * The journal makes the queue survive the tab. It is written synchronously on enqueue, so
+ * even a hard kill leaves it behind, and the next boot replays it.
+ */
+const JOURNAL_KEY = 'nexow-sync-outbox'
 /** Rows per upsert batch — well under PostgREST body limits even with ~1MB widget
  *  records; a mode migration uploading everything just sends several batches. */
 const MAX_BATCH_ROWS = 50
@@ -70,6 +86,101 @@ export function pendingWrites(): number {
  *  pending-writes shadow). */
 function queueKey(collection: DocCollection, docId: string): string {
   return `${collection}\0${docId}`
+}
+
+// ---------------------------------------------------------------------------------
+// Journal — the queue's on-disk shadow (see JOURNAL_KEY).
+// ---------------------------------------------------------------------------------
+
+/** Anything worth surviving the tab? (Telemetry tiers are deliberately not journalled.) */
+function journalWorthy(w: QueuedWrite): boolean {
+  return JOURNALLED_COLLECTIONS.has(w.collection)
+}
+
+/** Rewrite the journal from the live queue. Synchronous by design: the point is to be
+ *  already on disk when the tab is killed, so deferring this would defeat it. */
+function writeJournal(): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const rows = [..._queue.values()].filter(journalWorthy)
+    if (!rows.length) localStorage.removeItem(JOURNAL_KEY)
+    else localStorage.setItem(JOURNAL_KEY, JSON.stringify(rows))
+  } catch {
+    // A full/blocked quota must never break the in-memory write path — the journal is a
+    // recovery aid, not the source of truth.
+  }
+}
+
+/**
+ * Re-queue journalled writes left behind by a tab that died before flushing, for the
+ * given account only. Called once the session is known (see replicator boot).
+ *
+ * Newer in-memory writes WIN: a replayed write only fills an empty coalescing slot, so
+ * replaying can never resurrect stale content over something this session already wrote.
+ */
+export function replayJournal(userId: string): number {
+  if (typeof localStorage === 'undefined' || !userId) return 0
+  let rows: QueuedWrite[] = []
+  try {
+    const raw = localStorage.getItem(JOURNAL_KEY)
+    if (!raw) return 0
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed)) rows = parsed as QueuedWrite[]
+  } catch {
+    // Corrupt journal: drop it rather than retrying a bad parse every boot.
+    try { localStorage.removeItem(JOURNAL_KEY) } catch { /* ignore */ }
+    return 0
+  }
+
+  let replayed = 0
+  const touched = new Set<DocCollection>()
+  for (const w of rows) {
+    if (!w || typeof w.collection !== 'string' || typeof w.docId !== 'string') continue
+    // Cross-account guard, same rule the flush applies: never replay another account's
+    // writes into this session.
+    if (w.userId !== userId) continue
+    const key = queueKey(w.collection, w.docId)
+    if (_queue.has(key)) continue
+    _queue.set(key, { collection: w.collection, docId: w.docId, data: w.data ?? null, userId })
+    // Re-apply optimistically so the UI shows the recovered write immediately, exactly as
+    // the original enqueue did. Remote rows for these docs are shadowed while queued.
+    if (w.data == null) cacheDelete(w.collection, w.docId)
+    else cacheSet(w.collection, w.docId, w.data)
+    touched.add(w.collection)
+    replayed++
+  }
+  if (replayed) {
+    writeJournal()
+    _status.value = 'pending'
+    for (const c of touched) scheduleFlush(c)
+  }
+  return replayed
+}
+
+/** How many writes are sitting in the on-disk journal (diagnostics/tests). */
+export function journalledWrites(): number {
+  if (typeof localStorage === 'undefined') return 0
+  try {
+    const raw = localStorage.getItem(JOURNAL_KEY)
+    if (!raw) return 0
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.length : 0
+  } catch {
+    return 0
+  }
+}
+
+// ---------------------------------------------------------------------------------
+// Flush listeners — how the replicator learns that a doc's pending write has cleared.
+// ---------------------------------------------------------------------------------
+
+const _flushListeners = new Set<() => void>();
+
+/** Notified after every successful drain. The replicator uses this to re-read remote
+ *  rows it deferred while a local write shadowed them. */
+export function onOutboxFlushed(fn: () => void): () => void {
+  _flushListeners.add(fn)
+  return () => _flushListeners.delete(fn)
 }
 
 /** Is a local write for this doc still queued? The replicator skips applying a remote
@@ -130,6 +241,9 @@ export function enqueueDoc(collection: DocCollection, docId: string, data: unkno
   else cacheSet(collection, docId, data)
   _queue.set(queueKey(collection, docId), { collection, docId, data, userId })
   _status.value = 'pending'
+  // On disk BEFORE the debounce window opens, so the write survives the tab dying
+  // inside it (the window this write is about to spend waiting).
+  if (JOURNALLED_COLLECTIONS.has(collection)) writeJournal()
   scheduleFlush(collection)
 }
 
@@ -227,6 +341,8 @@ async function doFlush(): Promise<boolean> {
       }
       _lastError.value = error.message
       _status.value = 'offline'
+      // The re-queued batch is unflushed again — keep the journal honest about it.
+      writeJournal()
       scheduleRetry()
       return false
     }
@@ -234,6 +350,18 @@ async function doFlush(): Promise<boolean> {
   _retryAttempt = 0
   _lastError.value = null
   _status.value = _queue.size ? 'pending' : 'idle'
+  // Everything in this drain is durable server-side now, so its journal entries are no
+  // longer needed. (Writes queued DURING the flush are still in _queue and stay journalled.)
+  writeJournal()
+  // Tell the replicator: any remote row it deferred behind one of these docs can now be
+  // re-read safely (see registerDeferredReread in replicator.ts).
+  for (const fn of _flushListeners) {
+    try {
+      fn()
+    } catch {
+      /* a listener must never break the flush result */
+    }
+  }
   return _queue.size === 0
 }
 
@@ -255,6 +383,9 @@ export function clearOutbox(): void {
   _retryAttempt = 0
   _status.value = 'idle'
   _lastError.value = null
+  // Dropping the queue must drop its on-disk shadow too, or a logout wipe would leave
+  // the next boot replaying the writes it just discarded.
+  writeJournal()
 }
 
 /** Test hook: reset module state (queue, timers, ids) between cases. */
@@ -264,4 +395,8 @@ export function __resetOutbox(): void {
   _deviceId = null
   _flushing = null
   _frozen = false
+  _flushListeners.clear()
+  if (typeof localStorage !== 'undefined') {
+    try { localStorage.removeItem(JOURNAL_KEY) } catch { /* ignore */ }
+  }
 }

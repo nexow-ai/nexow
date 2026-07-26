@@ -39,7 +39,15 @@ import {
   watermark,
   advanceWatermark
 } from '~/sync/cache'
-import { flushOutbox, clearOutbox, hasPendingWrite, originId, outboxStatus } from '~/sync/outbox'
+import {
+  flushOutbox,
+  clearOutbox,
+  hasPendingWrite,
+  onOutboxFlushed,
+  originId,
+  outboxStatus,
+  replayJournal
+} from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
@@ -72,6 +80,23 @@ let _pullTimer: ReturnType<typeof setTimeout> | null = null
 let _pulling: Promise<void> | null = null
 let _pullAgain = false
 let _exitFlushBound = false
+/**
+ * Docs whose remote row we declined to apply because a local write was still queued for
+ * them (the pending-writes shadow), keyed `collection\0docId`.
+ *
+ * The shadow itself is right — a local edit should beat a realtime echo — but "skip" was
+ * implemented as "forget", while the watermark advanced past the row regardless (it is a
+ * single high-water mark, so other rows in the same batch push it forward anyway). Once
+ * the skipped row fell outside the 30s skew window it could never be re-fetched. If the
+ * local write then failed to flush — an offline device retries with capped backoff
+ * forever — the doc was stuck: the remote content discarded, the local content never
+ * landing, and no path back to convergence short of a full reload.
+ *
+ * Parking the key means we can go and re-read the authoritative row the moment our own
+ * write clears. Bounded, because it only ever holds docs this tab wrote concurrently.
+ */
+const _deferred = new Set<string>()
+let _unbindFlushListener: (() => void) | null = null
 
 /** Live feed status, for the header indicator (combined with outboxStatus()). */
 export function feedStatus(): Ref<FeedStatus> {
@@ -229,6 +254,52 @@ async function fetchRowsSince(
 }
 
 /**
+ * Re-read the docs whose remote rows we deferred behind a local write (see `_deferred`),
+ * now that the write has flushed. Targeted by (collection, doc_id) rather than by
+ * watermark, because the watermark has long since moved past them.
+ *
+ * Anything still shadowed by a NEWER local write stays parked for the next round.
+ */
+async function rereadDeferred(): Promise<void> {
+  if (!_deferred.size) return
+  const client = syncClient()
+  if (!client) return
+  const uid = await liveUid()
+  if (!uid) return
+
+  const keys = [..._deferred]
+  const rows: DocRow[] = []
+  for (const key of keys) {
+    const sep = key.indexOf('\0')
+    if (sep < 0) {
+      _deferred.delete(key)
+      continue
+    }
+    const collection = key.slice(0, sep) as DocCollection
+    const docId = key.slice(sep + 1)
+    // Still being written locally — leave it parked; the next flush retries.
+    if (hasPendingWrite(collection, docId)) continue
+    _deferred.delete(key)
+    const { data, error } = await client
+      .from('user_docs')
+      .select('collection, doc_id, data, deleted, origin, updated_at')
+      .eq('user_id', uid)
+      .eq('collection', collection)
+      .eq('doc_id', docId)
+      .maybeSingle()
+    if (error) {
+      // Re-park and try again after the next flush rather than losing the deferral.
+      _deferred.add(key)
+      continue
+    }
+    if (data) rows.push(rowFromRecord(data as Parameters<typeof rowFromRecord>[0]))
+  }
+  // applyRemoteRows no-ops rows identical to the cache, so a doc our own write already
+  // won costs nothing here.
+  if (rows.length) applyRemoteRows(rows)
+}
+
+/**
  * Full hydration: pull every doc of the account, clean-replace the cache, rewrite
  * the localStorage mirrors. Called on boot and on account switch, BEFORE the
  * workspace mounts / rehydrates. Throws on failure — the caller decides whether to
@@ -249,6 +320,13 @@ export async function hydrateFromCloud(): Promise<void> {
   writeWorkspacesMirror()
   writeSettingsMirror()
   _hydrated.value = true
+
+  // Recover writes a previous tab queued but never flushed (it was closed or killed
+  // inside its debounce window). Done AFTER cacheReplaceAll, so the replayed writes are
+  // re-applied on top of the freshly hydrated cloud state rather than being wiped by it,
+  // and the docs they touch are shadowed until they land.
+  const replayed = replayJournal(uid)
+  if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
 }
 
 // ---------------------------------------------------------------------------------
@@ -273,6 +351,15 @@ export function applyRemoteRows(rows: DocRow[]): void {
   let layoutTouched = false
   for (const row of rows) {
     if (hasPendingWrite(row.collection, row.docId)) {
+      // The local write wins for now — but REMEMBER this doc. The watermark still has to
+      // advance (it is a single high-water mark; later rows in this very batch would push
+      // it past this row anyway), so "skip" used to mean "never seen again": once the row
+      // aged past the 30s skew window it was never re-fetched, and if the local write then
+      // failed to flush — an offline device retries with capped backoff indefinitely — the
+      // doc was permanently divergent on this device, with the remote content discarded
+      // and the stale local content never landing. Parking it means we re-read the
+      // authoritative row as soon as our own write clears.
+      _deferred.add(`${row.collection}\0${row.docId}`)
       advanceWatermark(row.updatedAt)
       continue
     }
@@ -393,6 +480,12 @@ export function startDocFeed(userId: string): void {
   _channelUserId = userId
   subscribeChannel(userId)
   bindExitFlush()
+  // Every successful drain is an opportunity to re-read the rows we deferred behind
+  // those writes (see `_deferred`). Cheap: a no-op unless something was actually parked.
+  _unbindFlushListener?.()
+  _unbindFlushListener = onOutboxFlushed(() => {
+    void rereadDeferred()
+  })
 }
 
 function subscribeChannel(userId: string): void {
@@ -476,6 +569,10 @@ export function stopDocFeed(): void {
   _channelUserId = null
   _resubscribeAttempt = 0
   _feedStatus.value = 'off'
+  _unbindFlushListener?.()
+  _unbindFlushListener = null
+  // Deferrals belong to the account whose feed just stopped.
+  _deferred.clear()
 }
 
 // ---------------------------------------------------------------------------------
@@ -485,9 +582,12 @@ export function stopDocFeed(): void {
 function bindExitFlush(): void {
   if (_exitFlushBound || typeof window === 'undefined') return
   _exitFlushBound = true
-  // Best-effort: flush the debounce window when the tab hides/closes. (An upsert in
-  // a closing tab can still be cut off — the debounce tiers are short enough that
-  // this loses at most a few seconds of telemetry-grade churn.)
+  // Best-effort: flush the debounce window when the tab hides/closes. An upsert issued
+  // from a closing tab can still be cut off — that is unavoidable here, because the
+  // Supabase client's request is a plain fetch that a discarding document may drop. The
+  // durability guarantee therefore does NOT rest on this: authored writes are journalled
+  // to localStorage synchronously at enqueue time (see outbox JOURNAL_KEY) and replayed
+  // by the next boot's hydrate. This hook just makes the common case land sooner.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void flushOutbox()
   })
