@@ -221,6 +221,15 @@ export interface WidgetRecord {
    * Lives on the HEAD, which is small and cheap to rewrite, and is cleared when the turn sends.
    */
   draft?: string
+  /**
+   * Venue ids this widget's runtime has actually requested data from.
+   *
+   * Persisted so the connections popover can name them before the widget re-issues a request,
+   * and on a device that has never run it. It also records venues the widget needs but is NOT
+   * connected to — which is what lets the popover's existing "Not connected → Connect" row fire
+   * for an installed widget whose author had a connection the installer does not.
+   */
+  venues?: string[]
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -589,6 +598,20 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   const record: WidgetRecord = existing
     ? { ...existing, meta }
     : { widgetId, versions: [], activeVersionId: null, meta }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** Replace the venue ids this widget's runtime has requested (see WidgetRecord.venues). */
+export async function setWidgetVenues(widgetId: string, venues: string[]): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetVenues(widgetId, venues)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const list = [...new Set(venues)].slice(0, 24)
+  const record: WidgetRecord = existing
+    ? { ...existing, venues: list.length ? list : undefined }
+    : { widgetId, versions: [], activeVersionId: null, ...(list.length ? { venues: list } : {}) }
   await tx.store.put(record)
   await tx.done
 }

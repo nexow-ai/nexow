@@ -17,6 +17,7 @@ import { useWidgetConnectionRows, type VenueRow, type WidgetConnectionRows } fro
 const props = defineProps<{ widgets: { id: string; title: string }[] }>()
 
 const { buildRows } = useWidgetConnectionRows()
+const { hydrateFor } = useWidgetConnections()
 
 // Active code per widget. Loaded on mount and whenever the widget set changes so
 // the static scan has something to read even for members whose iframe isn't
@@ -30,6 +31,11 @@ async function loadCodes() {
     props.widgets.map(async (w) => [w.id, (await getActiveVersion(w.id))?.code ?? ''] as const)
   )
   codes.value = Object.fromEntries(entries)
+  // Seed the venue list from the record too. Runtime usage only exists once a widget has
+  // actually issued a request, so after a reload — or on a device that has never run this
+  // widget — the popover previously fell back to the static code scan alone, which misses every
+  // call that lets the host pick the venue.
+  await Promise.all(props.widgets.map((w) => hydrateFor(w.id)))
 }
 
 watch(() => props.widgets.map((w) => w.id).join('|'), loadCodes, { immediate: true })

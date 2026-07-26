@@ -103,18 +103,24 @@ export function useWidgetBridge(opts: {
     const provider = PROVIDERS[id]
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
     const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
-    if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
-    // The connection exists but this device couldn't read its secrets: refuse here
-    // rather than let empty credentials reach the venue and come back as a generic
-    // "Missing <Venue> API key" 400 that reads like the venue rejected us.
-    assertCredentialsAvailable(provider.name, conn)
-    // Record the venue (and any pinned connection/account) so the widget's
-    // connections popover can show what it actually resolved to.
+    // Record the venue the widget ASKED FOR — before any connection check.
+    //
+    // This used to run only after the two throws below, so a venue the widget genuinely needs
+    // but is NOT connected to was never recorded. That is exactly the case the connections
+    // popover exists to surface: it already renders a "Not connected → Connect" row per venue,
+    // but it never learned about the venue, so an installed widget that needs OANDA showed an
+    // empty popover and simply failed at runtime with nothing to act on. Recording the request
+    // rather than the success is what makes that UI work.
     widgetConn.record(opts.widgetId(), {
       venueId: id,
       connectionId: params.connectionId,
       account: params.account
     })
+    if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
+    // The connection exists but this device couldn't read its secrets: refuse here
+    // rather than let empty credentials reach the venue and come back as a generic
+    // "Missing <Venue> API key" 400 that reads like the venue rejected us.
+    assertCredentialsAvailable(provider.name, conn)
     return { provider, conn }
   }
 

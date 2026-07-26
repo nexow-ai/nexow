@@ -312,6 +312,17 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[])
   }
 }
 
+/** Replace the venue ids this widget's runtime has requested. Head-only. */
+export async function setWidgetVenues(widgetId: string, venues: string[]): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  const list = [...new Set(venues)].slice(0, 24)
+  enqueueDoc('widget', widgetId, {
+    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
+    venues: list.length ? list : undefined
+  } satisfies WidgetRecord)
+}
+
 /** Store (or clear) the unsent composer text. Head-only, so it costs one small doc. */
 export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
   decomposeLegacy(widgetId)
