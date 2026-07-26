@@ -153,6 +153,16 @@ export interface WidgetChatMessage {
   builtAt?: number
   /** The recorded actions the agent took on this turn (connectors, searches, …). */
   actions?: WidgetChatAction[]
+  /**
+   * Concrete problems found in the code this turn produced (lintWidgetCode).
+   *
+   * These were previously computed and THROWN AWAY: the message was flagged `error: true`
+   * and nothing else, so a widget with no render() export, a syntax error or a blocked
+   * `fetch()` shipped as a red bubble reading "I built your BTC chart!" with no diagnosis
+   * anywhere — not for the user, and not for the next turn. Persisting them means the user
+   * can see what is wrong and the agent is told on the following turn.
+   */
+  issues?: string[]
   /** The summarized reasoning for this turn (thinking history, stored). */
   thinking?: string
   /** True while the assistant reply is still streaming. */
@@ -647,9 +657,16 @@ export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<vo
  * Persisted logs for a single version (oldest first), or [] if none. Pass `limit`
  * to load only the most recent N entries (e.g. on widget load, to avoid hydrating
  * a huge backlog).
+ *
+ * DEVICE-LOCAL IN BOTH MODES. Logs are per-device observability, not account content, so
+ * they are deliberately never replicated. But the cloud driver backed them with a plain
+ * in-process Map, which meant that in cloud mode — the signed-in DEFAULT — the whole log
+ * trail vanished on every reload, directly contradicting this module's own promise of
+ * persistence. A runtime error a user wants to paste into the chat was gone the moment they
+ * refreshed. So the log functions do NOT dispatch on storage mode: they always use
+ * IndexedDB, which gives durability without adding replication churn.
  */
 export async function getVersionLogs(versionId: string, limit?: number): Promise<WidgetLogEntry[]> {
-  if (isCloudMode()) return cloud.getVersionLogs(versionId, limit)
   const rec: LogRecord | undefined = await (await db()).get(LOG_STORE, versionId)
   const entries = rec?.entries ?? []
   return limit && entries.length > limit ? entries.slice(entries.length - limit) : entries
@@ -657,7 +674,7 @@ export async function getVersionLogs(versionId: string, limit?: number): Promise
 
 /** Replace a version's persisted logs, keeping only the most recent MAX_LOGS. */
 export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry[]): Promise<void> {
-  if (isCloudMode()) return cloud.saveVersionLogs(versionId, entries)
+  // Device-local in both modes — see getVersionLogs.
   const trimmed = entries.length > _MAX_LOGS ? entries.slice(entries.length - _MAX_LOGS) : entries
   const persisted = trimmed.map((entry) => ({
     level: entry.level,
@@ -669,7 +686,7 @@ export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry
 
 /** Forget a version's logs (used by the Logs tab's clear button). */
 export async function clearVersionLogs(versionId: string): Promise<void> {
-  if (isCloudMode()) return cloud.clearVersionLogs(versionId)
+  // Device-local in both modes — see getVersionLogs.
   await (await db()).delete(LOG_STORE, versionId)
 }
 

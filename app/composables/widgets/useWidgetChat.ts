@@ -25,7 +25,7 @@ import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
-import { setWidgetChat } from '~/widgets/db'
+import { getVersionLogs, setWidgetChat } from '~/widgets/db'
 
 let _uidCounter = 0
 function uid(): string {
@@ -83,6 +83,45 @@ export function useWidgetChat(widgetId: () => string) {
 
   function patch(id: string, changes: Partial<(typeof chatMessages.value)[number]>): void {
     chatMessages.value = chatMessages.value.map((m) => (m.id === id ? { ...m, ...changes } : m))
+  }
+
+  /**
+   * What is currently WRONG with this widget, for the next turn's context: the lint findings
+   * from the most recent build, plus the runtime errors its sandbox has reported since.
+   *
+   * Both halves were dead ends. Lint issues were computed in send() and discarded (the
+   * message got `error: true` and nothing else). Runtime errors reached the Logs tab and
+   * stopped there — nothing ever read them back, and in cloud mode they didn't even survive a
+   * reload. So the agent could not see its own broken output: the user had to notice the red
+   * chip, open the tab, and retype the error into chat from memory. buildRepairPrompt existed
+   * but was wired only to the deprecated one-shot path, never to chat — the path everyone uses.
+   */
+  async function recentIssues(activeVersionId: string | null): Promise<string[]> {
+    const out: string[] = []
+    // The newest build turn's lint findings.
+    for (let i = chatMessages.value.length - 1; i >= 0; i--) {
+      const m = chatMessages.value[i]!
+      if (m.builtVersion) {
+        if (m.issues?.length) out.push(...m.issues)
+        break
+      }
+    }
+    // Runtime errors the sandbox reported while running the CURRENT version. Readable here
+    // only because logs are now durable in cloud mode too — they used to live in a
+    // tab-memory Map, so this would have been empty after any reload.
+    if (activeVersionId) {
+      try {
+        const lines = await getVersionLogs(activeVersionId, 50)
+        for (const l of lines) {
+          if (l.level !== 'error') continue
+          const text = l.message.trim()
+          if (text && !out.includes(text)) out.push(text)
+        }
+      } catch {
+        // Diagnostics are a bonus; never block a build on reading them.
+      }
+    }
+    return out.slice(0, 8)
   }
 
   /** Persist the settled thread (recorded actions + reasoning + version links) onto
@@ -207,12 +246,20 @@ export function useWidgetChat(widgetId: () => string) {
     const priorTurns = chatMessages.value
       .filter((m) => m.id !== userMsg.id && m.id !== asstId && !m.pending && m.content)
       .map((m) => ({ role: m.role, content: m.content }))
+    // SELF-REPAIR CONTEXT. What went wrong with the code currently running: the lint
+    // findings from the last build plus any runtime errors the sandbox reported. Both were
+    // previously dead ends — lint issues were computed and discarded, and console/runtime
+    // errors went only to the Logs tab, which nothing ever read back. So a broken widget
+    // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
+    // error into chat from memory. Handing it to the model is the difference between an
+    // agent that can fix its own output and one that cannot see it.
     const turnText = buildChatTurn({
       text: t,
       previousCode: currentCode,
       providers: providersWithBriefs,
       docIndex,
-      pinned
+      pinned,
+      knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
     })
     // Attachments turn the current turn into a content-block list (media first, then
     // the built text). Earlier turns replay as plain text — their bytes are gone by
@@ -275,7 +322,12 @@ export function useWidgetChat(widgetId: () => string) {
           builtVersion: true,
           versionId: built?.id,
           builtAt: built?.createdAt,
-          error: issues.length > 0
+          error: issues.length > 0,
+          // Carry the actual findings, not just a red flag. They were computed and discarded
+          // before, so a widget with no render() export or a blocked fetch() shipped as a red
+          // bubble saying "I built your chart!" with the diagnosis nowhere — the user could not
+          // see it and the next turn was never told.
+          issues: issues.length ? issues : undefined
         })
         persist()
         // Second phase of the durable handoff: the result is now committed HERE, so the

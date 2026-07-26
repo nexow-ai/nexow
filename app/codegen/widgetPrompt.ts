@@ -386,9 +386,15 @@ export function buildChatTurn(opts: {
    *  loud that the choice was deliberate, so the agent builds against them instead
    *  of asking which venue to use. */
   pinned?: { id: string; name: string }[]
+  /** What is currently WRONG with the running widget: lint findings from the last build
+   *  plus runtime errors its sandbox reported. Lets the agent fix its own output — before
+   *  this, both were computed/captured and then discarded, so the model never saw them and
+   *  the user had to retype an error out of the Logs tab by hand. */
+  knownIssues?: string[]
 }): string {
   const parts = [connectedSummary(opts.providers)]
   if (opts.pinned?.length) parts.push(pinnedSummary(opts.pinned))
+  if (opts.knownIssues?.length) parts.push(knownIssuesSummary(opts.knownIssues))
   parts.push(
     buildGenerationPrompt({
       prompt: opts.text,
@@ -398,6 +404,25 @@ export function buildChatTurn(opts: {
     })
   )
   return parts.join('\n\n---\n\n')
+}
+
+/**
+ * The "here is what is broken right now" block for a chat turn.
+ *
+ * Placed BEFORE the user's message so the agent reads the diagnosis first, and worded so a
+ * healthy request is not derailed: these are facts about the current code, not instructions
+ * to stop what the user asked for.
+ */
+export function knownIssuesSummary(issues: string[]): string {
+  const list = issues.map((i) => `- ${i}`).join('\n')
+  return (
+    'The widget currently running has these problems, detected by a static check of its code '
+    + 'and by errors its sandbox reported at runtime:\n'
+    + `${list}\n`
+    + 'If the user\'s message is about something being broken, or if you are about to rewrite '
+    + 'this code anyway, FIX these as part of your change. Do not mention them if they are '
+    + 'already resolved by what you write.'
+  )
 }
 
 /** The "the user picked these connections" line for a chat turn. */

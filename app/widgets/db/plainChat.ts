@@ -77,6 +77,9 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
 
   const options = plainStrings(raw.options)
   if (options) message.options = options
+  // Durable: the user needs to see what was wrong after a reload, and the next turn is told.
+  const issues = plainStrings(raw.issues)
+  if (issues) message.issues = issues
   if (typeof raw.builtVersion === 'boolean') message.builtVersion = raw.builtVersion
   if (typeof raw.versionId === 'string') message.versionId = raw.versionId
   const builtAt = finiteNumber(raw.builtAt)
