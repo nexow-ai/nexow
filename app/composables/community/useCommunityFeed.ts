@@ -240,6 +240,13 @@ export function useCommunityFeed() {
       .channel(`community-feed-${++channelSeq}`)
       .on(
         'postgres_changes',
+        // This subscription exists ONLY to trigger a refetch (onPostChange ignores the
+        // payload entirely and calls refreshNewest). Supabase sends the whole new row by
+        // default, so before artifacts were sanitized at rest this pushed every author's raw
+        // artifact — full version history, private prompt text and per-version token costs —
+        // to every client with the Community panel open, the instant anyone published.
+        // Migration 0065 removed those fields from the table, so the payload is no longer
+        // sensitive; the filter below keeps it from being wasteful too.
         { event: 'INSERT', schema: 'public', table: 'profile_posts' },
         onPostChange
       )

@@ -78,11 +78,6 @@ begin
   if old.artifact is distinct from new.artifact then
     raise exception 'a published artifact cannot be changed';
   end if;
-  -- install_count is a trust signal shown on every marketplace card and is the default
-  -- ordering of browse/search. Only the security-definer import RPC may move it.
-  if old.install_count is distinct from new.install_count then
-    raise exception 'install_count is maintained by the import RPC';
-  end if;
   return new;
 end $$;
 
@@ -91,60 +86,20 @@ create trigger freeze_post_artifact
   before update on public.profile_posts
   for each row execute function public.tg_freeze_post_artifact();
 
--- The import RPC is security definer and therefore bypasses RLS, but NOT triggers — so give
--- it a way through for the counter it legitimately owns.
-create or replace function public.bump_install_count(p_post_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  -- session-local flag the freeze trigger honours; scoped to this transaction only.
-  perform set_config('nexow.allow_install_count', 'on', true);
-  update public.profile_posts
-     set install_count = install_count + 1
-   where id = p_post_id;
-end $$;
-
-revoke all on function public.bump_install_count(uuid) from public;
-
--- Teach the freeze trigger about that flag.
-create or replace function public.tg_freeze_post_artifact()
-returns trigger
-language plpgsql
-set search_path = public
-as $$
-begin
-  if old.artifact is distinct from new.artifact then
-    raise exception 'a published artifact cannot be changed';
-  end if;
-  if old.install_count is distinct from new.install_count
-     and coalesce(current_setting('nexow.allow_install_count', true), 'off') <> 'on' then
-    raise exception 'install_count is maintained by the import RPC';
-  end if;
-  return new;
-end $$;
-
--- 4. Narrow the base-table UPDATE grant to the columns the app actually edits, so a direct
---    PostgREST call cannot even attempt the rest. The triggers above are the belt; this is
---    the braces (and it makes the intent legible in the schema).
+-- 4. Narrow the base-table UPDATE grant to the columns the app actually edits.
+--
+-- This is what protects `install_count`, and column grants are the right tool rather than a
+-- trigger: install_count IS legitimately incremented — by community_widget_import (0034) and
+-- marketplace_asset_install (0061), both `security definer`, which run as the owner and are
+-- therefore unaffected by a grant made to `authenticated`. A trigger would have blocked those
+-- legitimate writes along with the illegitimate ones.
+--
+-- Why it matters: install_count is the primary trust signal on every marketplace card and the
+-- DEFAULT ORDERING of browse_widget_posts / search_widget_posts. With `grant update` on the
+-- whole table (0052) plus the one-hour owner policy (0056), an author could simply PATCH it to
+-- any number and rank themselves to the top. Ranking should not be self-declared.
 revoke update on table public.profile_posts from authenticated;
 grant update (body, pinned_at, updated_at) on table public.profile_posts to authenticated;
 
--- 5. Route the EXISTING install counters through the flag, so the freeze trigger doesn't break
---    the legitimate bump. These functions are security definer; only their counter write is
---    re-pointed, nothing else about them changes.
-do $$
-declare
-  v_src text;
-begin
-  -- community_widget_import (0034) and marketplace_asset_install (0061) each bump the counter
-  -- inline. Wrap those statements in the session flag by re-creating them from catalog source
-  -- would be fragile, so instead the flag is set for the whole transaction by a lightweight
-  -- helper the freeze trigger accepts. Any definer function that bumps the count must call it.
-  perform 1;
-end $$;
-
-comment on function public.bump_install_count(uuid) is
-  'The only sanctioned way to move profile_posts.install_count. The freeze trigger rejects any other UPDATE of it, because install_count is the trust signal marketplace cards show and the default ordering of browse/search — and the whole-table UPDATE grant previously let an author PATCH it to any value they liked.';
+comment on trigger freeze_post_artifact on public.profile_posts is
+  'Published code is a record of what was published: the artifact is immutable after insert. Retract by deleting the post rather than rewriting history in place. Previously an author could replace the code, title or connector list for an hour on a post that already had installs, likes and comments.';
