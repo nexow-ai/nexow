@@ -17,7 +17,12 @@ const { authMock, openAuthMock, state } = vi.hoisted(() => ({
     profile: { value: null as Record<string, unknown> | null }
   },
   openAuthMock: vi.fn(),
-  state: { selectByTable: {} as Record<string, unknown[]> }
+  state: {
+    selectByTable: {} as Record<string, unknown[]>,
+    rpcRows: [] as unknown[],
+    writes: [] as Array<{ table: string, op: string }>,
+    removed: [] as string[][]
+  }
 }))
 
 function chain(table: string) {
@@ -32,10 +37,24 @@ function chain(table: string) {
 }
 
 const client = {
-  from: vi.fn((table: string) => ({ select: () => chain(table) })),
-  rpc: vi.fn(async () => ({ data: [], error: null })),
+  from: vi.fn((table: string) => ({
+    select: () => chain(table),
+    delete: () => {
+      state.writes.push({ table, op: 'delete' })
+      return chain(table)
+    }
+  })),
+  rpc: vi.fn(async () => ({ data: state.rpcRows, error: null })),
   channel: vi.fn(() => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn() })),
-  removeChannel: vi.fn()
+  removeChannel: vi.fn(),
+  storage: {
+    from: vi.fn(() => ({
+      remove: async (paths: string[]) => {
+        state.removed.push(paths)
+        return { error: null }
+      }
+    }))
+  }
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client)
@@ -48,6 +67,9 @@ describe('CommunityYouTab', () => {
     authMock.userId.value = null
     authMock.profile.value = null
     state.selectByTable = {}
+    state.rpcRows = []
+    state.writes = []
+    state.removed = []
     vi.clearAllMocks()
     const store = useProfileBoards()
     store.boards.value = []
@@ -88,5 +110,55 @@ describe('CommunityYouTab', () => {
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
     // Feed tab active by default → empty activity state (mocked rpc is empty).
     expect(wrapper.text()).toContain('Your posts and interactions will show up here.')
+  })
+
+  it('lets the owner delete a post from the feed after confirming', async () => {
+    authMock.isAuthenticated.value = true
+    authMock.userId.value = 'uid-1'
+    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
+    state.rpcRows = [{
+      activity_type: 'post',
+      activity_at: '2026-07-01T00:00:00Z',
+      activity_id: 'act-1',
+      comment_body: null,
+      post_id: 'post-1',
+      post_body: 'my own post',
+      post_kind: 'text',
+      post_created_at: '2026-07-01T00:00:00Z',
+      like_count: 1,
+      comment_count: 0,
+      is_own_post: true,
+      author_id: 'uid-1',
+      author_username: 'ada',
+      author_display_name: 'Ada',
+      author_avatar_url: null,
+      author_country_code: null,
+      author_accent_color: null,
+      author_profile_theme: null,
+      media: [{ id: 'm1', post_id: 'post-1', profile_id: 'uid-1', url: 'u', storage_path: 'uid-1/post-1/0.jpg', media_type: 'image', position: 0, created_at: 'x' }]
+    }]
+
+    const wrapper = await mountSuspended(YouTab)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(wrapper.text()).toContain('my own post')
+    const remove = wrapper.find('button[aria-label="Delete post"]')
+    expect(remove.exists()).toBe(true)
+    await remove.trigger('click')
+    await nextTick()
+
+    // Confirm modal teleports to the body.
+    expect(document.body.textContent).toContain('Delete post?')
+    const confirm = [...document.body.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Delete post')
+    expect(confirm).toBeTruthy()
+    confirm!.click()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(state.writes).toContainEqual({ table: 'profile_posts', op: 'delete' })
+    expect(state.removed).toEqual([['uid-1/post-1/0.jpg']])
+    expect(wrapper.text()).not.toContain('my own post')
   })
 })

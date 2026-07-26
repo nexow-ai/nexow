@@ -20,12 +20,18 @@ const props = withDefaults(defineProps<{
   ownerAvatar?: string | null
   ownerAccentColor?: string | null
   interactive?: boolean
+  /** Owner surface (the You tab): offer deleting the headline post. Only
+   *  meaningful on 'post' tiles — the post is the owner's own there. */
+  removable?: boolean
 }>(), {
   ownerUsername: null,
   ownerAvatar: null,
   ownerAccentColor: null,
-  interactive: false
+  interactive: false,
+  removable: false
 })
+
+const emit = defineEmits<{ delete: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
@@ -152,6 +158,17 @@ function relativeTime(value: string): string {
         </span>
         <span class="shrink-0">· {{ relativeTime(item.activity_at) }}</span>
       </div>
+      <UButton
+        v-if="removable && item.activity_type === 'post'"
+        icon="i-lucide-trash-2"
+        color="neutral"
+        variant="ghost"
+        size="3xs"
+        square
+        class="shrink-0 opacity-60 transition-opacity hover:opacity-100"
+        :aria-label="t('account.profile.feed.delete')"
+        @click="emit('delete')"
+      />
     </div>
 
     <!-- Comment the profile wrote -->

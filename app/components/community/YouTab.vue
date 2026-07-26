@@ -8,10 +8,13 @@ import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
 } from '~/composables/account/useProfilePostInteractions'
+import type { Database } from '~/types/database.types'
+import type { ProfileActivityItem } from '~/types/profileFeed'
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const supabase = useSupabaseClient<Database>()
 const boardsStore = useProfileBoards()
 const activity = useProfileActivity()
 
@@ -76,6 +79,29 @@ async function createBoard() {
   newTitle.value = ''
   createOpen.value = false
   innerTab.value = board.id
+}
+
+// Owner post removal from the feed tab (mirrors useProfileFeed.deletePost:
+// the row delete cascades likes/comments/media rows; uploaded files are
+// cleaned best-effort afterwards).
+const pendingDelete = ref<ProfileActivityItem | null>(null)
+
+async function confirmDeletePost() {
+  const target = pendingDelete.value
+  if (!target) return
+  const { error: err } = await supabase.from('profile_posts').delete().eq('id', target.post_id)
+  pendingDelete.value = null
+  if (err) {
+    notify({ level: 'error', title: t('account.profile.feed.deleteFailed') })
+    return
+  }
+  const paths = target.media
+    .map((media) => media.storage_path)
+    .filter((path): path is string => !!path)
+  if (paths.length) void supabase.storage.from('profile-posts').remove(paths)
+  // Drop every activity entry referencing the post — the post itself plus any
+  // own comments/likes on it (their DB rows just cascaded away too).
+  activity.items.value = activity.items.value.filter((item) => item.post_id !== target.post_id)
 }
 
 // Activity endless scroll.
@@ -193,6 +219,8 @@ onBeforeUnmount(() => observer?.disconnect())
           :owner-avatar="profile?.avatar_url"
           :owner-accent-color="profile?.accent_color"
           interactive
+          removable
+          @delete="pendingDelete = item"
         />
         <div ref="activitySentinel" class="h-px" />
         <div v-if="activity.loadingMore.value" class="flex justify-center py-4">
@@ -200,5 +228,14 @@ onBeforeUnmount(() => observer?.disconnect())
         </div>
       </template>
     </div>
+
+    <UiConfirmModal
+      :open="!!pendingDelete"
+      :title="t('account.profile.feed.deleteConfirmTitle')"
+      :description="t('account.profile.feed.deleteConfirmDesc')"
+      :confirm-label="t('account.profile.feed.delete')"
+      @update:open="(value: boolean) => { if (!value) pendingDelete = null }"
+      @confirm="confirmDeletePost"
+    />
   </div>
 </template>
