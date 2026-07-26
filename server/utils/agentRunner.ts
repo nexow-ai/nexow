@@ -92,9 +92,12 @@ export function makeRunEventRecorder() {
       case 'tool-start':
         push(ev.toolUseId, { id: uid(), type: 'tool', name: ev.name, status: 'running' })
         break
+      // tool-run / tool-result create the entry when missing: a tool_use block
+      // that only materialized in the FINAL message (no streamed block_start)
+      // still ran and must not vanish from the record.
       case 'tool-run': {
-        const e = byKey.get(ev.toolUseId)
-        if (e?.type === 'tool') {
+        const e = byKey.get(ev.toolUseId) ?? push(ev.toolUseId, { id: uid(), type: 'tool', name: ev.name, status: 'running' })
+        if (e.type === 'tool') {
           const json = JSON.stringify(ev.input ?? {})
           e.input = json.length > EVENT_INPUT_MAX_CHARS
             ? { note: `input truncated (${json.length} chars)` }
@@ -103,8 +106,8 @@ export function makeRunEventRecorder() {
         break
       }
       case 'tool-result': {
-        const e = byKey.get(ev.toolUseId)
-        if (e?.type === 'tool') {
+        const e = byKey.get(ev.toolUseId) ?? push(ev.toolUseId, { id: uid(), type: 'tool', name: ev.name, status: 'running' })
+        if (e.type === 'tool') {
           e.status = ev.result.isError ? 'error' : 'done'
           e.result = ev.result.content.slice(0, EVENT_RESULT_MAX_CHARS)
         }

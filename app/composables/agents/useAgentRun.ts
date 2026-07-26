@@ -232,14 +232,16 @@ export function useAgentRun() {
         case 'tool-start':
           pushEvent(ev.toolUseId, { id: uid(), type: 'tool', name: ev.name, status: 'running' })
           break
+        // Create-if-missing: a tool_use block that only materialized in the final
+        // message (no streamed block_start) still ran and must show in the timeline.
         case 'tool-run': {
-          const e = findEvent(ev.toolUseId)
-          if (e?.type === 'tool') e.input = ev.input
+          const e = findEvent(ev.toolUseId) ?? pushEvent(ev.toolUseId, { id: uid(), type: 'tool', name: ev.name, status: 'running' })
+          if (e.type === 'tool') e.input = ev.input
           break
         }
         case 'tool-result': {
-          const e = findEvent(ev.toolUseId)
-          if (e?.type === 'tool') {
+          const e = findEvent(ev.toolUseId) ?? pushEvent(ev.toolUseId, { id: uid(), type: 'tool', name: ev.name, status: 'running' })
+          if (e.type === 'tool') {
             e.status = ev.result.isError ? 'error' : 'done'
             e.result = ev.result.content.slice(0, EVENT_RESULT_MAX_CHARS)
           }
