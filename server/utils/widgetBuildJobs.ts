@@ -128,6 +128,38 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
   if (error) console.error('[widget-build] requeue failed', jobId, error)
 }
 
+/**
+ * Requeue a turn that hit OUR OWN timeout — at most once, then fail it with a reason.
+ *
+ * A timeout was previously classified as transient and identical to a dead connection, so the
+ * sweep re-ran the whole turn up to MAX_ATTEMPTS times. Each attempt opened a fresh credit gate
+ * and spent a full turn's tokens, and nothing from the timed-out attempt was reused (no partial
+ * text, no captured code) — so a prompt that simply does not fit in CODEGEN_TIMEOUT_MS cost up
+ * to 4x and took minutes to reach a terminal error. Re-running it was never going to make it fit.
+ *
+ * One retry is still worth having: a genuinely stalled upstream (a slow provider, a hung
+ * connection) often succeeds on a second try. Beyond that the honest answer is to stop and say
+ * so, which is also actionable — "ask for a smaller change" is advice the user can act on,
+ * whereas "build kept failing" after four charges is not.
+ */
+export async function requeueTimeoutOnce(db: Db, jobId: string): Promise<void> {
+  const { data, error } = await db
+    .from('widget_build_jobs')
+    .select('attempts')
+    .eq('id', jobId)
+    .maybeSingle()
+  if (error) return
+  if ((data?.attempts ?? 0) >= 1) {
+    await markJobError(
+      db,
+      jobId,
+      'this build did not finish inside the time limit — try asking for a smaller change'
+    )
+    return
+  }
+  await requeueJob(db, jobId)
+}
+
 /** Mark a turn cancelled from server code (the route's own cancel path can also reach
  *  this when it already knows the client asked to stop). Terminal — the sweep skips it. */
 export async function markJobCancelled(db: Db, jobId: string): Promise<void> {
@@ -384,6 +416,37 @@ export async function executeBuildJob(db: Db, job: JobRow): Promise<void> {
   const payload = (job.payload ?? {}) as unknown as WidgetBuildPayload
   const messages = Array.isArray(payload.messages) ? payload.messages : []
   if (!messages.length) throw new Error('job payload has no messages')
+
+  // LEASE HEARTBEAT. The claim takes a BUILD_LEASE_MS lease and nothing ever renewed it, so a
+  // run that legitimately outlived its lease became visible to the next sweep as "a running job
+  // whose worker died" and could be claimed AGAIN — two workers running the same paid turn. The
+  // turn-id idempotency in persistBuildResult stops that duplicating a version, but it does not
+  // stop it being charged twice. Renewing while we are demonstrably alive is the actual fix.
+  const heartbeat = setInterval(() => {
+    void db
+      .from('widget_build_jobs')
+      .update({ lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString() })
+      .eq('id', job.id)
+      .eq('status', 'running')
+      .then(({ error }) => {
+        if (error) console.warn('[widget-build] lease renewal failed', job.id, error.message)
+      })
+  }, Math.max(15_000, Math.floor(BUILD_LEASE_MS / 3)))
+
+  try {
+    return await runBuildJob(db, job, payload, messages)
+  } finally {
+    clearInterval(heartbeat)
+  }
+}
+
+/** The body of a detached run. Split out so executeBuildJob can own the lease heartbeat. */
+async function runBuildJob(
+  db: Db,
+  job: JobRow,
+  payload: WidgetBuildPayload,
+  messages: ChatTurn[]
+): Promise<void> {
 
   // A deleted widget must not be resurrected by a straggler build.
   const doc = await readWidgetDoc(db, job.user_id, job.widget_id)

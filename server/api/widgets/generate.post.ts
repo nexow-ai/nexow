@@ -31,7 +31,7 @@ import { readEventEnv } from '../../utils/runtimeEnv'
 import { upstreamAiError } from '../../utils/aiProviderError'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { createBuildJob, jobWasCancelled, markJobError, requeueJob } from '../../utils/widgetBuildJobs'
+import { createBuildJob, jobWasCancelled, markJobError, requeueJob, requeueTimeoutOnce } from '../../utils/widgetBuildJobs'
 
 interface GenerateBody {
   prompt?: string
@@ -290,11 +290,17 @@ export default defineEventHandler(async (event) => {
         if (!cancelled) {
           await gate.finish({ usage, outChars, label })
           if (jobDb && jobId) {
-            // Our own timeout abort means the run STALLED, not that it's invalid —
-            // hand it to the sweep for a detached retry (attempt-capped there). A
-            // genuine upstream failure is terminal for the job; the client's error
-            // card offers the manual Retry.
-            if (ac.signal.aborted) await requeueJob(jobDb, jobId)
+            // OUR OWN TIMEOUT is not the same failure as a dead connection, and treating it as
+            // one was expensive: the sweep re-ran the entire turn up to MAX_ATTEMPTS times,
+            // each opening a fresh credit gate and spending a full turn's tokens, with nothing
+            // from the timed-out attempt reused. A prompt that simply does not fit in
+            // CODEGEN_TIMEOUT_MS therefore cost up to 4x and took minutes to reach a terminal
+            // error — and re-running it was never going to make it fit.
+            //
+            // So: hand a timeout to the sweep ONCE (a genuinely stalled upstream can succeed on
+            // a second try), then stop and say what actually happened. A dead connection still
+            // requeues normally — that is the cancel() path, not this one.
+            if (ac.signal.aborted) await requeueTimeoutOnce(jobDb, jobId)
             else await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
           }
           controller.error(upstreamAiError(err, '/api/widgets/generate'))
