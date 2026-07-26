@@ -40,6 +40,7 @@ import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { UsageEvent } from '~/account/usageDb'
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_CHAT_MESSAGES, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
+import { plainWidgetChat } from '~/widgets/db/plainChat'
 import { cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
 
@@ -121,9 +122,14 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
 export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
   const existing = cacheGet<WidgetRecord>('widget', widgetId)
   const trimmed = chat.length > MAX_CHAT_MESSAGES ? chat.slice(chat.length - MAX_CHAT_MESSAGES) : chat
+  // Sanitize with the SAME whitelist the IndexedDB driver uses. This path previously
+  // stored whatever it was handed, so the two backends disagreed about what a durable
+  // thread contains — cloud kept in-flight transients (`pending`, `pendingSince`) that
+  // local dropped, on the backend that is actually the signed-in default.
+  const persisted = plainWidgetChat(trimmed)
   const record: WidgetRecord = existing
-    ? { ...clone(existing), chat: clone(trimmed) }
-    : { widgetId, versions: [], activeVersionId: null, chat: clone(trimmed) }
+    ? { ...clone(existing), chat: persisted }
+    : { widgetId, versions: [], activeVersionId: null, chat: persisted }
   enqueueDoc('widget', widgetId, record)
 }
 

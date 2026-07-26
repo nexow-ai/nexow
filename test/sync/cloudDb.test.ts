@@ -471,9 +471,20 @@ describe('reactive-proxy inputs (cloud dispatch)', () => {
     await setWidgetState('w-r', reactive({ ticker: 'EURUSD', depth: [1, 2, 3] }))
     expect(await getWidgetState('w-r')).toEqual({ ticker: 'EURUSD', depth: [1, 2, 3] })
 
-    const chat = reactive([{ role: 'user', content: 'hi', time: 1 }]) as unknown as WidgetChatMessage[]
+    // A reactive thread must be snapshotted AND run through the shared whitelist
+    // (~/widgets/db/plainChat) — the same one the IndexedDB driver applies. Unknown
+    // keys like `time` are dropped, so a durable thread means the same thing on both
+    // backends; this path used to store whatever it was handed.
+    const chat = reactive([
+      { id: 'm1', role: 'user', content: 'hi', time: 1 }
+    ]) as unknown as WidgetChatMessage[]
     await setWidgetChat('w-r', chat)
-    expect((await getWidgetRecord('w-r'))?.chat).toEqual([{ role: 'user', content: 'hi', time: 1 }])
+    expect((await getWidgetRecord('w-r'))?.chat).toEqual([{ id: 'm1', role: 'user', content: 'hi' }])
+
+    // An id-less message is not a message: it cannot be patched, linked to a version,
+    // or reconciled across devices. Both drivers drop it rather than persist junk.
+    await setWidgetChat('w-noid', reactive([{ role: 'user', content: 'no id' }]) as unknown as WidgetChatMessage[])
+    expect((await getWidgetRecord('w-noid'))?.chat).toEqual([])
 
     const entry = await saveToLibrary({
       title: 'Saved',

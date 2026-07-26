@@ -25,6 +25,7 @@ import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStora
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
+import { plainWidgetChat } from './plainChat'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 
@@ -263,96 +264,8 @@ const SCREEN_LIBRARY_STORE = 'screenLibrary'
 const WORKSPACE_LIBRARY_STORE = 'workspaceLibrary'
 // The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
 // in ./prune — pure code shared with the cloud driver — and are re-exported above.
-
-function finiteNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function plainStrings(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined
-  const strings = value.filter((item): item is string => typeof item === 'string')
-  return strings.length ? strings : undefined
-}
-
-function plainUsage(value: unknown): TokenUsage | undefined {
-  if (!value || typeof value !== 'object') return undefined
-  const raw = value as Partial<Record<keyof TokenUsage, unknown>>
-  const usage: TokenUsage = {
-    inputTokens: Math.max(0, finiteNumber(raw.inputTokens) ?? 0),
-    outputTokens: Math.max(0, finiteNumber(raw.outputTokens) ?? 0),
-    cacheReadTokens: Math.max(0, finiteNumber(raw.cacheReadTokens) ?? 0),
-    cacheWriteTokens: Math.max(0, finiteNumber(raw.cacheWriteTokens) ?? 0)
-  }
-  return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens > 0 ? usage : undefined
-}
-
-function plainChatAction(value: unknown): WidgetChatAction | null {
-  if (!value || typeof value !== 'object') return null
-  const raw = value as Partial<WidgetChatAction>
-  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
-  const action: WidgetChatAction = { kind: raw.kind }
-  if (typeof raw.detail === 'string') action.detail = raw.detail
-  if (typeof raw.done === 'boolean') action.done = raw.done
-  if (Array.isArray(raw.results)) {
-    const results = raw.results
-      .map((result) => {
-        if (!result || typeof result !== 'object') return null
-        const r = result as { title?: unknown; url?: unknown }
-        return typeof r.title === 'string' && typeof r.url === 'string'
-          ? { title: r.title, url: r.url }
-          : null
-      })
-      .filter((result): result is { title: string; url: string } => !!result)
-    if (results.length) action.results = results
-  }
-  return action
-}
-
-function plainChatMessage(value: unknown): WidgetChatMessage | null {
-  if (!value || typeof value !== 'object') return null
-  const raw = value as Partial<WidgetChatMessage>
-  if (typeof raw.id !== 'string') return null
-  if (raw.role !== 'user' && raw.role !== 'assistant') return null
-  if (typeof raw.content !== 'string') return null
-
-  const message: WidgetChatMessage = {
-    id: raw.id,
-    role: raw.role,
-    content: raw.content
-  }
-
-  const options = plainStrings(raw.options)
-  if (options) message.options = options
-  if (typeof raw.builtVersion === 'boolean') message.builtVersion = raw.builtVersion
-  if (typeof raw.versionId === 'string') message.versionId = raw.versionId
-  const builtAt = finiteNumber(raw.builtAt)
-  if (builtAt !== undefined) message.builtAt = builtAt
-  if (Array.isArray(raw.actions)) {
-    const actions = raw.actions.map(plainChatAction).filter((a): a is WidgetChatAction => !!a)
-    if (actions.length) message.actions = actions
-  }
-  if (typeof raw.thinking === 'string') message.thinking = raw.thinking
-  if (typeof raw.error === 'boolean') message.error = raw.error
-  // `retryable` IS durable: it is the only flag the UI keys the Retry affordance on
-  // (PromptChat's `m.error && m.retryable` test). Dropping it turned a recoverable
-  // failed turn into a dead red bubble after any reload — and because the stored
-  // thread then ended on an ASSISTANT message, decorate()'s interrupted-card fallback
-  // never fired either, so the turn became unrecoverable from the UI entirely.
-  // Only `true` is stored: `false` is the default and carries no information.
-  if (raw.retryable === true) message.retryable = true
-  if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
-  if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
-  const usage = plainUsage(raw.usage)
-  if (usage) message.usage = usage
-  const durationMs = finiteNumber(raw.durationMs)
-  if (durationMs !== undefined) message.durationMs = durationMs
-
-  return message
-}
-
-function plainWidgetChat(chat: WidgetChatMessage[]): WidgetChatMessage[] {
-  return chat.map(plainChatMessage).filter((message): message is WidgetChatMessage => !!message)
-}
+// The chat plain-data sanitizers live in ./plainChat for the same reason, and are now
+// applied by BOTH drivers (they used to guard local writes only).
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
