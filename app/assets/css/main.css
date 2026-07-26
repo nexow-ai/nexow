@@ -348,13 +348,6 @@ html.dark .shiki span,
   stroke-width: 1;
 }
 
-/* Geometry probe for the comet's run (rule + panel legs) — measured, never drawn. */
-.chrome-accent__measure {
-  fill: none;
-  stroke: none;
-  visibility: hidden;
-}
-
 .chrome-accent__beam {
   fill: none;
   stroke-linecap: round;

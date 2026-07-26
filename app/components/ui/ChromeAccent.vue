@@ -8,7 +8,7 @@
 // them wrong. Live rects also mean a sliding bar drags its part of the line along
 // with it, since getBoundingClientRect already has the transform folded in.
 
-import { chromeAccentPath, chromeAccentBeamPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
+import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
 const { openPanelsWidth } = usePanelBehavior()
@@ -16,16 +16,17 @@ const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 
 const rootEl = ref<HTMLElement | null>(null)
 const svgEl = ref<SVGSVGElement | null>(null)
-const beamEl = ref<SVGPathElement | null>(null)
+const ruleEl = ref<SVGPathElement | null>(null)
 const radiusEl = ref<HTMLElement | null>(null)
 
 const geo = ref<ChromeGeo | null>(null)
 const length = ref(0)
 
 const d = computed(() => (geo.value ? chromeAccentPath(geo.value) : ''))
-// The comet's longer run: the rule plus the open panel stack's borders.
-const beamD = computed(() => (geo.value ? chromeAccentBeamPath(geo.value) : ''))
-const { enabled: beamOn, vars: beamVars } = useChromeAccentBeam(length)
+// The open panel stack's borders — extra runs for the beam only, phased so the
+// light splits into them the moment it comes off the rule.
+const legs = computed(() => (geo.value ? chromeAccentLegs(geo.value) : []))
+const { enabled: beamOn, vars: beamVars, legVars } = useChromeAccentBeam(length, legs)
 
 // ---- Measurement ----------------------------------------------------------
 // The chrome animates (200ms bar slides, tab-width transitions), and observers only
@@ -66,7 +67,7 @@ function read(): boolean {
 
   // The open panel stack, as one box plus its title-bar rule. The panels keep
   // their own borders and the static rule stops at the app column — only the
-  // beam continues across them, so this feeds chromeAccentBeamPath alone.
+  // beam continues across them, so this feeds chromeAccentLegs alone.
   // Any .chrome-panel-header works for the rule's y: closed panels clip their
   // fixed-width inner column but the title bar still lays out at full height.
   const stackEl = host.querySelector('.chrome-panel-stack')
@@ -102,7 +103,7 @@ function read(): boolean {
 
 /** getTotalLength() needs the new `d` flushed to the DOM, so this trails a tick. */
 function measureLength() {
-  length.value = beamEl.value?.getTotalLength?.() ?? 0
+  length.value = ruleEl.value?.getTotalLength?.() ?? 0
 }
 
 let rafId: number | null = null
@@ -176,15 +177,19 @@ watch([railDocked, openPanelsWidth], scheduleMeasure)
     <i ref="radiusEl" class="chrome-accent__radius" />
 
     <svg ref="svgEl" class="chrome-accent__svg" focusable="false">
-      <path class="chrome-accent__rule" :d="d" />
+      <path ref="ruleEl" class="chrome-accent__rule" :d="d" />
 
-      <!-- The comet's full run (rule + panel legs); never painted, only measured. -->
-      <path ref="beamEl" class="chrome-accent__measure" :d="beamD" />
-
-      <template v-if="beamOn">
-        <path class="chrome-accent__beam chrome-accent__beam--tail" :d="beamD" :style="beamVars" />
-        <path class="chrome-accent__beam chrome-accent__beam--core" :d="beamD" :style="beamVars" />
-      </template>
+      <!-- Keyed on the leg count: the junction handoff relies on every dash
+           sharing one animation start frame, so legs appearing or vanishing
+           mid-cycle remount the whole group rather than joining out of phase. -->
+      <g v-if="beamOn" :key="legs.length">
+        <path class="chrome-accent__beam chrome-accent__beam--tail" :d="d" :style="beamVars" />
+        <path class="chrome-accent__beam chrome-accent__beam--core" :d="d" :style="beamVars" />
+        <template v-for="(leg, i) in legs" :key="i">
+          <path class="chrome-accent__beam chrome-accent__beam--tail" :d="leg.d" :style="legVars" />
+          <path class="chrome-accent__beam chrome-accent__beam--core" :d="leg.d" :style="legVars" />
+        </template>
+      </g>
     </svg>
   </div>
 </template>
