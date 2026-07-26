@@ -204,7 +204,19 @@ function makeBundle(local: Record<string, string>): BackupBundle {
       state: [{ widgetId: 'w-free', state: { count: 3 } }],
       groups: [{ id: 'glib-1', title: 'Pair', layout: 'mosaic', members: [], createdAt: 3, updatedAt: 4 }],
       usage: [{ id: 'u-1', tokens: 123 }],
-      thumbnails: [{ id: 'w-free', dataUrl: 'data:image/jpeg;base64,AAA', updatedAt: 5 }]
+      thumbnails: [{ id: 'w-free', dataUrl: 'data:image/jpeg;base64,AAA', updatedAt: 5 }],
+      screenLibrary: [
+        {
+          id: 'slib-1',
+          title: 'Desk',
+          screen: { title: 'Desk', widgets: [], groups: [], links: [] },
+          createdAt: 6,
+          updatedAt: 7
+        }
+      ],
+      workspaceLibrary: [
+        { id: 'wlib-1', title: 'Trading', screens: [], createdAt: 8, updatedAt: 9 }
+      ]
     },
     connections: [conn1, conn2],
     secrets: [{ name: 'anthropic', value: 'sk-ant-test' }]
@@ -251,6 +263,8 @@ describe('bundleToDocs', () => {
     expect(find('group', 'glib-1')?.data).toEqual(bundle.widgets.groups[0])
     expect(find('usage', 'u-1')?.data).toEqual(bundle.widgets.usage![0])
     expect(find('thumbnail', 'w-free')?.data).toEqual(bundle.widgets.thumbnails![0])
+    expect(find('screen-lib', 'slib-1')?.data).toEqual(bundle.widgets.screenLibrary![0])
+    expect(find('workspace-lib', 'wlib-1')?.data).toEqual(bundle.widgets.workspaceLibrary![0])
 
     // the blob shreds into tree + one doc per screen
     expect(find('workspaces', TREE_DOC_ID)).toBeTruthy()
@@ -268,6 +282,7 @@ describe('bundleToDocs', () => {
     expect(new Set(writes.map((w) => w.collection))).toEqual(
       new Set([
         'widget', 'library', 'link', 'state', 'group', 'usage', 'thumbnail',
+        'screen-lib', 'workspace-lib',
         'workspaces', 'screen', 'settings', 'connection'
       ])
     )
@@ -301,6 +316,8 @@ describe('bundleToDocs', () => {
     expect(out.widgets.groups).toEqual(bundle.widgets.groups)
     expect(out.widgets.usage).toEqual(bundle.widgets.usage)
     expect(out.widgets.thumbnails).toEqual(bundle.widgets.thumbnails)
+    expect(out.widgets.screenLibrary).toEqual(bundle.widgets.screenLibrary)
+    expect(out.widgets.workspaceLibrary).toEqual(bundle.widgets.workspaceLibrary)
     expect(out.widgets.logs).toEqual([]) // logs never rode the cloud
 
     // the workspaces blob reassembles to the exact original content
