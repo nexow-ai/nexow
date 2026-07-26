@@ -1,0 +1,115 @@
+// Publishing an asset (widget / screen / workspace) to the marketplace.
+//
+// Everything goes through publish_marketplace_asset, which is the ONLY writer of the
+// lineage table: it stamps the author (from auth.uid(), never from the client), the
+// server-clock timestamp, and the version/root derived from the parent. Passing the
+// parent — the asset id an installed copy was stamped with — is what turns "someone
+// edited my dashboard and shared it" into a chain instead of an unrelated upload.
+//
+// The RPC also writes the announcement post when the author shares to the feed, so a
+// publish is one round trip and can't half-succeed into an orphan post.
+
+import type { Database, Json } from '~/types/database.types'
+import type { AssetKind, AssetOrigin, AssetPayload } from '~/marketplace/assetTypes'
+import type { ScreenPayload } from '~/marketplace/assetTypes'
+import { payloadConnectors } from '~/marketplace/capture'
+import { scanWidgetCode } from '~/connections/scanWidgetCode'
+import { getVenue } from '~/connections/connectionCatalog'
+import { PROVIDERS } from '~/connections'
+
+export interface PublishInput {
+  kind: AssetKind
+  payload: AssetPayload
+  description?: string
+  category?: string
+  tags?: string[]
+  connectors?: string[]
+  /** The installed version this is a remake/update of (from the local origin stamp). */
+  parentAssetId?: string | null
+  /** Post body, when also sharing to the community feed. */
+  body?: string
+  shareToFeed?: boolean
+}
+
+export interface PublishResult {
+  assetId: string
+  postId: string | null
+  version: number
+  rootId: string
+  publishedAt: string
+}
+
+/** Venue ids a screen/workspace payload references, for the catalogue's connector
+ *  facets. Static scan only: unlike a live widget there is no runtime to ask. */
+export function detectPayloadConnectors(screens: ScreenPayload[]): string[] {
+  return payloadConnectors(screens, (code) =>
+    scanWidgetCode(code).venueIds.filter((id) => !!PROVIDERS[id] || !!getVenue(id))
+  )
+}
+
+export function useAssetPublish() {
+  const supabase = useSupabaseClient<Database>()
+  const { userId } = useAuth()
+  const publishing = ref(false)
+
+  /** Publish. Returns the stamps on success, or an i18n error key. */
+  async function publish(input: PublishInput): Promise<{ result?: PublishResult; error?: string }> {
+    if (!userId.value) return { error: 'notSignedIn' }
+    publishing.value = true
+    try {
+      const { data, error } = await supabase.rpc('publish_marketplace_asset', {
+        p_kind: input.kind,
+        p_payload: input.payload as unknown as Json,
+        p_description: (input.description ?? '').trim(),
+        p_category: (input.category ?? 'other').trim() || 'other',
+        p_tags: (input.tags ?? []) as unknown as Json,
+        p_connectors: (input.connectors ?? []) as unknown as Json,
+        p_parent_id: input.parentAssetId ?? null,
+        p_body: input.body?.trim() ? input.body.trim() : null,
+        p_share_to_feed: input.shareToFeed !== false
+      })
+      if (error) return { error: 'failed' }
+      const row = Array.isArray(data) ? data[0] : null
+      if (!row) return { error: 'failed' }
+      return {
+        result: {
+          assetId: row.asset_id,
+          postId: row.post_id,
+          version: row.version,
+          rootId: row.root_id,
+          publishedAt: row.published_at
+        }
+      }
+    } catch {
+      return { error: 'failed' }
+    } finally {
+      publishing.value = false
+    }
+  }
+
+  /**
+   * The provenance stamp to write back onto the local entry after publishing, so the
+   * NEXT publish of that entry descends from this version instead of forking a new
+   * lineage. `previous` carries the original creator's name down the chain.
+   */
+  function originFromPublish(
+    kind: AssetKind,
+    result: PublishResult,
+    username: string,
+    previous?: AssetOrigin
+  ): AssetOrigin {
+    return {
+      kind,
+      assetId: result.assetId,
+      rootId: result.rootId,
+      version: result.version,
+      authorId: userId.value,
+      authorUsername: username,
+      originAuthorUsername: previous?.originAuthorUsername || username,
+      publishedAt: result.publishedAt,
+      installedAt: Date.now()
+    }
+  }
+
+  return { publish, publishing, originFromPublish }
+}
