@@ -111,6 +111,7 @@
       "followUpPlaceholder": "Ask for a change, or answer above…",
       "send": "Send",
       "built": "Widget updated",
+      "versionGone": "That version is no longer in this widget’s history",
       "versions": "Versions ({count})",
       "resizeComposer": "Resize prompt input",
       "errorTitle": "Couldn't reach the AI",

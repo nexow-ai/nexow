@@ -54,8 +54,9 @@ export interface UseWidgetVersions {
   commitGeneratedCode(args: { prompt: string; code: string; usage?: TokenUsage | null }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
-  /** Roll back to a previous version (sets it active). */
-  restore(versionId: string): Promise<void>
+  /** Roll back to a previous version (sets it active). Resolves false when that version no
+   *  longer exists — history is pruned locally, so a chat chip can outlive its version. */
+  restore(versionId: string): Promise<boolean>
   /** Append the draft as a new version (if changed). Returns whether it saved. */
   saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null>
   /** Save an edit of the active version. APPENDS a superseding version (origin 'amend')
@@ -233,10 +234,22 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return { savedVersion: true }
   }
 
-  async function restore(versionId: string): Promise<void> {
+  /**
+   * Roll back to a previous version. Resolves FALSE when that version no longer exists.
+   *
+   * It can genuinely be gone: a chat message keeps `versionId` forever, but the local driver
+   * still prunes history, so a chip can outlive the version it points at. setActiveVersion
+   * no-ops silently on a missing id — and the caller then flipped to the widget view anyway,
+   * so the user clicked "v3f2a1" and was shown a DIFFERENT version's code with no indication
+   * anything had failed. Reporting it lets the caller say so instead.
+   */
+  async function restore(versionId: string): Promise<boolean> {
+    await refresh()
+    if (!record.value?.versions.some((v) => v.id === versionId)) return false
     await setActiveVersion(widgetId(), versionId)
     await refresh()
     broadcastStoreChange('widgets', widgetId())
+    return true
   }
 
   async function saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null> {

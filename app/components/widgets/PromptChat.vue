@@ -37,6 +37,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
 
+import { notify } from '~/utils/notify'
+
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, backgroundBuilding, error, history } = chat
@@ -206,7 +208,16 @@ async function onRetry() {
 // flip to the running-widget view so the user SEES the code of that commit.
 async function onShowVersion(versionId?: string) {
   if (!versionId) return
-  if (versionId !== activeVersionId.value) await chat.restore(versionId)
+  if (versionId !== activeVersionId.value) {
+    // The version can genuinely be gone — a chat chip keeps its versionId forever while local
+    // history is still pruned. Without this the view flipped anyway and showed a DIFFERENT
+    // version's code as though the click had worked.
+    const restored = await chat.restore(versionId)
+    if (!restored) {
+      notify({ level: 'warn', title: t('widget.chat.versionGone') })
+      return
+    }
+  }
   view.set(props.widgetId, 'ui')
 }
 
