@@ -606,6 +606,25 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
               <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
             </button>
+
+            <!-- What is actually wrong with the code this turn produced. These findings were
+                 computed and then discarded: the bubble turned red and said nothing, so a
+                 widget with no render() export, a syntax error or a blocked fetch() shipped
+                 under a cheerful "I built your chart!" with the diagnosis nowhere. The next
+                 turn is now told too (see useWidgetChat.recentIssues). -->
+            <ul
+              v-if="m.issues?.length"
+              class="mt-1.5 flex flex-col gap-1 rounded-lg border border-error/30 bg-error/5 p-2"
+            >
+              <li
+                v-for="(issue, i) in m.issues"
+                :key="i"
+                class="flex items-start gap-1.5 text-[11px] leading-relaxed text-error"
+              >
+                <UIcon name="i-lucide-alert-triangle" class="mt-0.5 size-3 shrink-0" />
+                <span class="min-w-0">{{ issue }}</span>
+              </li>
+            </ul>
           </div>
 
           <!-- What this reply cost: wall-clock + tokens -->
