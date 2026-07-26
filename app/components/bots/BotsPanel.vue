@@ -113,6 +113,12 @@ const editing = computed(() => builder.id !== null)
 const visitedNodes = ref<BotNodeId[]>([])
 const creationPhase = ref<CreationPhase>('idle')
 const aiPhase = ref<'thinking' | 'writing' | null>(null)
+// The bot that was just created: highlights its card for a beat and scrolls it into
+// view. The saved list sits at the BOTTOM of a long panel, so without this a
+// successful create happens entirely off-screen.
+const justCreatedId = ref<string | null>(null)
+// Guards the post-save draft reset against a second save landing in its window.
+let saveToken = 0
 // The full-canvas overlay: same shared draft, just more room to wire it up.
 const expanded = ref(false)
 
@@ -286,18 +292,59 @@ async function saveBot() {
     delivery: builder.delivery,
     dbSink: builder.dbSink ? { ...builder.dbSink } : null
   }
+  const wasEditing = builder.id !== null
   try {
-    if (builder.id) await store.update(builder.id, payload)
-    else await store.create(payload)
+    const row = wasEditing ? await store.update(builder.id!, payload) : await store.create(payload)
     creationPhase.value = 'done'
-    setTimeout(() => { if (creationPhase.value === 'done') creationPhase.value = 'configuring' }, 1000)
-    newBot()
+    // Hold the finished workflow (and its "Bot deployed" step) on screen before
+    // handing back a blank draft. Resetting in the same tick wiped the 'done' phase
+    // before it ever rendered, so a successful create looked like nothing happened.
+    const token = ++saveToken
+    setTimeout(() => {
+      if (saveToken === token && creationPhase.value === 'done') newBot()
+    }, 1600)
+    if (wasEditing) toast.add({ title: t('bots.savedToast'), icon: 'i-lucide-check', color: 'primary' })
+    else await revealCreated(row)
   } catch (e) {
-    saveError.value = e instanceof Error ? e.message : 'Could not save'
+    const msg = e instanceof Error ? e.message : 'Could not save'
+    saveError.value = msg
     creationPhase.value = 'error'
+    // The inline error renders next to the Create button, at the far bottom of the
+    // panel's scroll — a toast makes a rejected save impossible to miss (a schema
+    // that was missing a column used to read as "nothing happened").
+    toast.add({
+      title: t(wasEditing ? 'bots.saveFailed' : 'bots.createFailed'),
+      description: msg,
+      icon: 'i-lucide-triangle-alert',
+      color: 'error'
+    })
   } finally {
     saving.value = false
   }
+}
+
+/** Confirm a create: toast (with one-tap enable, since bots are saved paused),
+ *  then scroll the new card into view and flag it for a highlight. */
+async function revealCreated(row: BotRow) {
+  justCreatedId.value = row.id
+  toast.add({
+    title: t('bots.createdToast'),
+    description: t('bots.createdToastBody', { title: row.title }),
+    icon: 'i-lucide-rocket',
+    color: 'primary',
+    actions: [{
+      label: t('bots.createdToastEnable'),
+      icon: 'i-lucide-power',
+      color: 'primary',
+      onClick: () => {
+        const live = bots.value.find((b) => b.id === row.id)
+        if (live && !live.enabled) void toggle(live)
+      }
+    }]
+  })
+  await nextTick()
+  document.querySelector<HTMLElement>(`[data-bot-card="${row.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  setTimeout(() => { if (justCreatedId.value === row.id) justCreatedId.value = null }, 5000)
 }
 
 // --- per-bot actions ---
@@ -683,8 +730,11 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 <div
                   v-for="c in bots"
                   :key="c.id"
-                  class="flex flex-col gap-1.5 rounded-lg border p-2"
-                  :class="c.id === builder.id ? 'border-primary/50 bg-primary/5' : 'border-default'"
+                  :data-bot-card="c.id"
+                  class="flex flex-col gap-1.5 rounded-lg border p-2 transition-colors duration-300"
+                  :class="c.id === justCreatedId
+                    ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
+                    : c.id === builder.id ? 'border-primary/50 bg-primary/5' : 'border-default'"
                 >
                   <div class="flex items-start justify-between gap-2">
                     <button type="button" class="min-w-0 text-left" :title="$t('bots.editBot')" @click="editBot(c)">
