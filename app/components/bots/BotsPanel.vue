@@ -45,6 +45,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const panelInfo = usePanelInfoMenu('bots')
 const store = useBots()
 const { bots, loaded } = store
+// Agent names for inbox items whose source is 'agent'.
+const agentsStore = useAgents()
 const inbox = useBotInbox()
 const cloud = useBotConnections()
 const dashboards = useDashboards()
@@ -74,6 +76,8 @@ function refresh() {
   if (!auth.isAuthenticated.value) return
   void store.load()
   void inbox.load()
+  // Agent names for inbox items with source 'agent' (loads once, cheap after).
+  void agentsStore.load()
   void cloud.load()
   void listConnections().then((c) => { localConns.value = c.filter((x) => cloudEligible(x.venueId)) })
 }
@@ -449,8 +453,14 @@ const statusColor = (s: string | null) => (s === 'ok' ? 'success' : s === 'error
 const relTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '')
 const relTimeMs = (ms: number) => new Date(ms).toLocaleString()
 
-// Bot title for an inbox signal (falls back to the id tail).
-const titleFor = (botId: string) => bots.value.find((c) => c.id === botId)?.title ?? botId.slice(0, 8)
+// Emitter title for an inbox signal: bot title, or the agent's name for signals
+// with source 'agent' (agent ids live in the agents store, not the fleet).
+const titleFor = (s: { botId: string, source?: 'bot' | 'agent' }) => {
+  if (s.source === 'agent') {
+    return agentsStore.agents.value.find((a) => a.id === s.botId)?.name ?? s.botId.slice(0, 8)
+  }
+  return bots.value.find((c) => c.id === s.botId)?.title ?? s.botId.slice(0, 8)
+}
 
 /** Compact one-line rendering of a signal payload (symbol first, then a few fields). */
 function fmtPayload(payload: Record<string, unknown>): string {
@@ -559,13 +569,13 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 >
                   <div class="flex items-center justify-between gap-2">
                     <span class="truncate text-sm font-medium text-highlighted">
-                      <UIcon name="i-lucide-bell" class="mr-1 inline size-3 text-primary" />{{ s.topic }}
+                      <UIcon :name="s.source === 'agent' ? 'i-lucide-brain-circuit' : 'i-lucide-bell'" class="mr-1 inline size-3 text-primary" />{{ s.topic }}
                     </span>
                     <span class="shrink-0 text-[10px] text-muted">{{ relTimeMs(s.createdAt) }}</span>
                   </div>
                   <p v-if="s.payload.symbol" class="font-mono text-[11px] text-highlighted">{{ s.payload.symbol }}</p>
                   <p class="truncate font-mono text-[11px] text-muted">{{ fmtPayload(s.payload) }}</p>
-                  <p class="truncate text-[10px] text-dimmed">{{ titleFor(s.botId) }}</p>
+                  <p class="truncate text-[10px] text-dimmed">{{ titleFor(s) }}</p>
                 </div>
               </template>
 
