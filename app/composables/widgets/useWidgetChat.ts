@@ -32,6 +32,22 @@ function uid(): string {
  *  running for the widget. Pending, so persist() never stores it. */
 export const BACKGROUND_BUILD_MSG_ID = 'background-build'
 
+/**
+ * How long a `pending` assistant bubble may claim ownership of the thread before
+ * hydrate() stops honouring it. Only reached when `generating` is already false —
+ * i.e. no turn is actually running — so this is purely about not latching forever on
+ * a placeholder whose turn died. Generous enough to never race a live build handing
+ * off between the stream ending and the version being committed.
+ */
+const PENDING_OWNERSHIP_TTL_MS = 5 * 60_000
+
+/** A pending bubble with no live turn behind it (see PENDING_OWNERSHIP_TTL_MS).
+ *  Bubbles predating the stamp are treated as expired — they can only come from a
+ *  session that is already over. */
+function pendingExpired(m: WidgetChatMessage): boolean {
+  return Date.now() - (m.pendingSince ?? 0) > PENDING_OWNERSHIP_TTL_MS
+}
+
 export function useWidgetChat(widgetId: () => string) {
   const { chatMessages, generating } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
@@ -51,15 +67,16 @@ export function useWidgetChat(widgetId: () => string) {
   }
 
   /** Persist the settled thread (recorded actions + reasoning + version links) onto
-   *  the widget record so it survives reloads and rides the cloud snapshot. The
-   *  `pending`/`retryable` transients are dropped — only durable turns are stored. */
+   *  the widget record so it survives reloads and rides the cloud snapshot. Only the
+   *  in-flight transients (`pending`/`pendingSince`) are dropped; `retryable` is kept,
+   *  because it is what lets the UI still offer Retry on a failed turn after a reload. */
   function persist(): void {
     const durable = chatMessages.value
       .filter((m) => !m.pending)
       .map((m) => {
         const copy = { ...m }
         delete copy.pending
-        delete copy.retryable
+        delete copy.pendingSince
         return copy
       })
     void setWidgetChat(widgetId(), durable).catch(() => {
@@ -112,7 +129,12 @@ export function useWidgetChat(widgetId: () => string) {
       return
     }
     // A real local pending turn (not our synthetic background bubble) owns the thread.
-    if (chatMessages.value.some((m) => m.pending && m.id !== BACKGROUND_BUILD_MSG_ID)) return
+    // Ownership EXPIRES: an abandoned placeholder (its turn threw somewhere unforeseen,
+    // or its composable instance was torn down mid-flight) would otherwise lock this
+    // widget's thread out of every reconcile for the rest of the session. `generating`
+    // is already false here, so a bubble older than the cutoff has no live turn behind
+    // it — treat the store as authoritative and adopt it.
+    if (chatMessages.value.some((m) => m.pending && m.id !== BACKGROUND_BUILD_MSG_ID && !pendingExpired(m))) return
     if (stored.length && settledIds(stored) !== settledIds(chatMessages.value)) {
       chatMessages.value = decorate(stored)
       return
@@ -142,7 +164,9 @@ export function useWidgetChat(widgetId: () => string) {
     chatMessages.value = [
       ...chatMessages.value,
       userMsg,
-      { id: asstId, role: 'assistant', content: '', pending: true }
+      // pendingSince stamps when this turn took ownership of the thread, so hydrate()
+      // can tell a live turn from a bubble abandoned by a crashed/unmounted one.
+      { id: asstId, role: 'assistant', content: '', pending: true, pendingSince: Date.now() }
     ]
     // Persist the user turn NOW (persist drops the pending placeholder): if the
     // tab/device dies mid-build, the conversation survives the reload — hydrate()
@@ -153,14 +177,38 @@ export function useWidgetChat(widgetId: () => string) {
     // every venue + authoritative briefs and reference-doc index for the venues this
     // message (and the current code) plausibly targets. Only the CURRENT user turn
     // carries this heavy context; earlier turns replay as plain text.
-    await versions.refresh()
-    const currentCode = versions.activeVersion.value?.code ?? ''
-    const relevantTo = `${t}\n${currentCode}`
-    const providers = providerInfo()
-    const briefs = await connectedVenueBriefs(relevantTo)
-    const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
-    const providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
-    const docIndex = connectedVenueDocs(relevantTo)
+    //
+    // This whole block used to run OUTSIDE the try below, so a failure here escaped
+    // send() and left the `pending: true` placeholder appended above stranded
+    // forever: the composer looked idle (`sending` is false), and hydrate() then
+    // refused to touch the thread for the rest of the session ("a real local pending
+    // turn owns the thread"), so no ping or remote update could repair the panel.
+    // connectedVenueBriefs reaches a lazy import.meta.glob chunk, which rejects when
+    // offline or after a redeploy (stale chunk hash) — i.e. this is routine.
+    // Context is an OPTIMIZATION, never a precondition: degrade to none and build.
+    let currentCode = ''
+    let providersWithBriefs: ReturnType<typeof providerInfo> = []
+    let docIndex: ReturnType<typeof connectedVenueDocs> = []
+    try {
+      await versions.refresh()
+      currentCode = versions.activeVersion.value?.code ?? ''
+      const relevantTo = `${t}\n${currentCode}`
+      const providers = providerInfo()
+      const briefs = await connectedVenueBriefs(relevantTo)
+      const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
+      providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
+      docIndex = connectedVenueDocs(relevantTo)
+    } catch (err) {
+      // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
+      // it alone — losing the capability cards would make the model forget every
+      // connection the user has.
+      console.warn('[nexow] widget chat context assembly failed — building without venue docs', err)
+      try {
+        providersWithBriefs = providerInfo()
+      } catch {
+        providersWithBriefs = []
+      }
+    }
 
     // Prior turns (plain text) + the current user turn (built with context). Skip the
     // still-streaming placeholder and the current user turn (it becomes `latest`).
@@ -254,6 +302,17 @@ export function useWidgetChat(widgetId: () => string) {
       patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true, retryable: true })
       persist()
       return null
+    } finally {
+      // Last-resort settle. Every branch above already resolves this turn's bubble,
+      // but a throw from anywhere unforeseen (or a future edit) must not be able to
+      // leave `pending: true` behind: a stranded placeholder makes hydrate() treat
+      // the thread as locally owned forever, so the panel can never be repaired by a
+      // reload-free path. Keyed on the message still being pending right now, so it
+      // cannot clobber the success or error patches.
+      if (chatMessages.value.some((m) => m.id === asstId && m.pending)) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true })
+        persist()
+      }
     }
   }
 
