@@ -12,10 +12,7 @@
 import { notify } from '~/utils/notify'
 import { countryFlagEmoji } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
-import {
-  PROFILE_POST_INTERACTIONS_KEY,
-  PROFILE_REACTION_EMOJIS
-} from '~/composables/account/useProfilePostInteractions'
+import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { saveToLibrary } from '~/widgets/db'
 import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact, resolveActiveWidgetCode } from '~/utils/community/widgetArtifact'
@@ -74,13 +71,8 @@ const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const editing = ref(false)
 const showComments = ref(false)
-const reactionPickerOpen = ref(false)
-const heartBursts = ref<Array<{ id: number, offset: string, delay: string, rotate: string }>>([])
-let heartBurstSeq = 0
 
 const showInteractions = computed(() => props.interactive && !!interactions)
-const likedByViewer = computed(() => interactions?.isLiked(props.post.id) ?? false)
-const reactionChips = computed(() => interactions?.topReactions(props.post.id) ?? [])
 const draft = ref('')
 const saving = ref(false)
 
@@ -297,8 +289,13 @@ async function reportPost(reason: ReportReason) {
   notify({ level: 'error', title: t('community.report.failed') })
 }
 
+const { requestSaveToBoard } = useBoardPicker()
+
 const overflowMenu = computed(() => {
-  const share = [{ label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink }]
+  const share = [
+    { label: t('community.post.saveToBoard'), icon: 'i-lucide-bookmark-plus', onSelect: () => requestSaveToBoard(props.post.id) },
+    { label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink }
+  ]
   if (isSelf.value) return [share]
   const report = [{
     label: t('community.report.post'),
@@ -389,36 +386,6 @@ function stepCarousel(el: HTMLElement, dir: 1 | -1) {
   }
   const target = offsets[Math.min(offsets.length - 1, Math.max(0, index + dir))]!
   el.scrollTo({ left: target, behavior: 'smooth' })
-}
-
-async function onLikeClick() {
-  if (!interactions) return
-  const willLike = !likedByViewer.value
-  const { error } = await interactions.toggleLike(props.post)
-  if (error && error !== 'notSignedIn') {
-    notify({ level: 'error', title: t('community.actions.likeFailed') })
-    return
-  }
-  if (!willLike || error) return
-
-  const burst = [
-    { id: ++heartBurstSeq, offset: '-0.35rem', delay: '0ms', rotate: '-14deg' },
-    { id: ++heartBurstSeq, offset: '0.15rem', delay: '45ms', rotate: '10deg' },
-    { id: ++heartBurstSeq, offset: '0.55rem', delay: '85ms', rotate: '22deg' }
-  ]
-  const ids = new Set(burst.map((item) => item.id))
-  heartBursts.value.push(...burst)
-  window.setTimeout(() => {
-    heartBursts.value = heartBursts.value.filter((item) => !ids.has(item.id))
-  }, 900)
-}
-
-async function onReactionClick(emoji: string) {
-  if (!interactions) return
-  const { error } = await interactions.toggleReaction(props.post.id, emoji)
-  if (error && error !== 'notSignedIn') {
-    notify({ level: 'error', title: t('account.profile.reactFailed') })
-  }
 }
 
 function beforeCommentsEnter(el: Element) {
@@ -731,76 +698,18 @@ function commentsLeave(el: Element) {
       />
     </div>
 
-    <div v-if="showInteractions" class="mt-2 flex flex-wrap items-center gap-1 text-dimmed">
-      <UButton
-        :color="likedByViewer ? 'error' : 'neutral'"
-        variant="ghost"
-        size="xs"
-        class="like-button relative overflow-visible"
-        :class="{ 'is-liked': likedByViewer }"
-        :aria-label="likedByViewer ? t('community.actions.unlike') : t('community.actions.like')"
-        @click="onLikeClick"
-      >
-        <span class="heart-burst-layer" aria-hidden="true">
-          <UIcon
-            v-for="burst in heartBursts"
-            :key="burst.id"
-            name="i-lucide-heart"
-            class="heart-burst size-3.5"
-            :style="{ '--heart-offset': burst.offset, '--heart-rotate': burst.rotate, animationDelay: burst.delay }"
-          />
-        </span>
-        <UIcon name="i-lucide-heart" class="like-heart size-4" />
-      </UButton>
-      <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
-      <UButton
-        icon="i-lucide-message-circle"
-        :color="showComments ? 'primary' : 'neutral'"
-        variant="ghost"
-        size="xs"
-        :aria-label="t('account.profile.comment')"
-        @click="showComments = !showComments"
-      >
-        <span class="text-xs tabular-nums">{{ post.comment_count }}</span>
-      </UButton>
-      <UPopover v-model:open="reactionPickerOpen" :content="{ side: 'top', align: 'start' }">
-        <UButton
-          icon="i-lucide-smile-plus"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          :aria-label="t('account.profile.react')"
-        />
-        <template #content>
-          <div class="flex gap-0.5 p-1">
-            <button
-              v-for="emoji in PROFILE_REACTION_EMOJIS"
-              :key="emoji"
-              type="button"
-              class="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-elevated"
-              :class="interactions?.hasViewerReaction(post.id, emoji) ? 'bg-primary/15 ring-1 ring-primary/30' : ''"
-              :aria-label="t('account.profile.reactWith', { emoji })"
-              @click="onReactionClick(emoji); reactionPickerOpen = false"
-            >
-              {{ emoji }}
-            </button>
-          </div>
-        </template>
-      </UPopover>
-      <div v-if="reactionChips.length" class="ml-1 flex flex-wrap items-center gap-1">
-        <button
-          v-for="chip in reactionChips"
-          :key="chip.emoji"
-          type="button"
-          class="inline-flex items-center gap-0.5 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] transition-colors hover:bg-elevated"
-          :class="interactions?.hasViewerReaction(post.id, chip.emoji) ? 'border-primary/40 bg-primary/10' : ''"
-          @click="onReactionClick(chip.emoji)"
-        >
-          <span>{{ chip.emoji }}</span>
-          <span class="tabular-nums text-dimmed">{{ chip.count }}</span>
-        </button>
-      </div>
-    </div>
+    <CommunityReactionBar
+      v-if="showInteractions"
+      :post="post"
+      :comment-count="post.comment_count"
+      :comments-active="showComments"
+      class="mt-2 text-dimmed"
+      @comments="showComments = !showComments"
+    >
+      <template #after-like>
+        <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
+      </template>
+    </CommunityReactionBar>
 
     <Transition
       v-if="showInteractions"
@@ -817,36 +726,6 @@ function commentsLeave(el: Element) {
 </template>
 
 <style scoped>
-.like-button {
-  transition: color 160ms ease, transform 160ms ease;
-}
-
-.like-button:active {
-  transform: scale(0.92);
-}
-
-.like-button.is-liked .like-heart {
-  animation: heart-pop 420ms cubic-bezier(0.2, 1.7, 0.36, 1);
-  fill: currentColor;
-}
-
-.heart-burst-layer {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-}
-
-.heart-burst {
-  position: absolute;
-  left: 0.55rem;
-  top: 0.35rem;
-  color: var(--ui-error);
-  fill: currentColor;
-  opacity: 0;
-  transform: translateY(0) scale(0.4) rotate(0deg);
-  animation: heart-fly 820ms ease-out forwards;
-}
-
 .comments-panel {
   overflow: hidden;
 }
@@ -854,34 +733,5 @@ function commentsLeave(el: Element) {
 .comments-panel-enter-active,
 .comments-panel-leave-active {
   transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes heart-pop {
-  0% {
-    transform: scale(1);
-  }
-  42% {
-    transform: scale(1.45) rotate(-8deg);
-  }
-  68% {
-    transform: scale(0.88) rotate(5deg);
-  }
-  100% {
-    transform: scale(1) rotate(0deg);
-  }
-}
-
-@keyframes heart-fly {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0) scale(0.4) rotate(-12deg);
-  }
-  18% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--heart-offset), -2.25rem) scale(1.25) rotate(var(--heart-rotate));
-  }
 }
 </style>
