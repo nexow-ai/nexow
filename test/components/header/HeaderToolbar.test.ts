@@ -14,8 +14,8 @@ const colorModeState = reactive({ value: 'light', preference: 'light' })
 mockNuxtImport('useColorMode', () => () => colorModeState)
 
 // HeaderToolbar is the fast-action strip that lives in the free-floating dock
-// (HeaderToolbarDock). Every action is visible by default, and at stage 0 the
-// buttons render inline (not merged into the collapse popover).
+// (HeaderToolbarDock). Every action is visible by default and always renders
+// inline — the dock's show/hide menu controls density, not header collapse.
 describe('HeaderToolbar', () => {
   it('renders the Add widget button and adds a widget when clicked', async () => {
     const { activeDashboard } = useDashboards()

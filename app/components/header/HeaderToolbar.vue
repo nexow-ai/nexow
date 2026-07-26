@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // The configurable fast-action toolbar that lives in the draggable dock. Owns the
 // action descriptors only; the right-click show/hide + dock menu belongs to the dock
-// wrapper (HeaderToolbarDock). At the first collapse stage (toolbarCollapsed), with ≥2
-// actions visible, the buttons merge into a single trigger + popover listing the same
-// descriptors — so there's exactly one source of truth for each action's
-// icon/label/kbd/disabled/active state.
+// wrapper (HeaderToolbarDock). Visible actions always render inline — users dock the
+// tray and hide tools themselves, so the header's responsive collapse never merges
+// this strip into a popover.
 //
 // `edge` names the ring edge the dock sits on: it drives the layout axis (vertical on
 // left/right) and which way tooltips/popovers open (toward the canvas interior).
@@ -41,7 +40,7 @@ const capturingScreenshot = ref(false)
 const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, visibleActions } = useToolbar()
-const { toolbarCollapsed, lock, unlock } = useHeaderResponsive()
+const { lock, unlock } = useHeaderResponsive()
 
 interface ToolbarButton {
   id: string
@@ -52,8 +51,7 @@ interface ToolbarButton {
   variant: 'solid' | 'ghost'
   disabled?: boolean
   active?: boolean
-  /** Inline-only enhancement: the button opens this popover instead of firing
-   *  onClick. Collapsed/merged mode has no room for it and falls back to onClick. */
+  /** The button opens this popover instead of firing onClick. */
   popover?: 'layout'
   onClick: () => unknown
 }
@@ -249,15 +247,10 @@ const allToolbarButtons = computed(() =>
 
 const toolbarEmpty = computed(() => toolbarButtons.value.length === 0)
 
-// Merge into a single popover only when collapsed AND ≥2 actions (a 1-item popover
-// would save no width). 0/1 actions keep their inline look.
-const merged = computed(() => toolbarCollapsed.value && toolbarButtons.value.length >= 2)
-
-// Popover open state drives the interaction lock so a resize can't un-merge the
-// anchor while its popover is open.
+// Empty-state / layout popovers take the header interaction lock so a resize
+// can't reshuffle chrome while the menu is open.
 const popoverOpen = ref(false)
 watch(popoverOpen, (open) => { open ? lock() : unlock() })
-// The layout picker hangs off an inline button, so it takes the same lock.
 watch(layoutOpen, (open) => { open ? lock() : unlock() })
 
 function runAction(btn: ToolbarButton) {
@@ -280,43 +273,8 @@ onBeforeUnmount(() => {
       toolbarEmpty ? '' : (vertical ? 'py-1.5' : 'px-1.5')
     ]"
   >
-    <!-- Merged: one trigger + popover listing the same descriptors. -->
-    <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: menuSide, align: vertical ? 'center' : 'end' }">
-      <UButton
-        icon="i-lucide-sliders-horizontal"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        square
-        :aria-label="t('header.moreActions')"
-        :class="popoverOpen ? 'bg-elevated' : ''"
-      />
-
-      <template #content>
-        <div class="flex w-52 flex-col p-1">
-          <button
-            v-for="btn in toolbarButtons"
-            :key="btn.id"
-            type="button"
-            :disabled="btn.disabled"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors disabled:opacity-40"
-            :class="btn.active
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated disabled:hover:bg-transparent'"
-            @click="runAction(btn)"
-          >
-            <UIcon :name="btn.icon" class="size-4 shrink-0" />
-            <span class="flex-1 truncate">{{ btn.tooltip }}</span>
-            <span v-if="btn.kbds.length" class="flex shrink-0 items-center gap-0.5">
-              <UKbd v-for="(key, ki) in btn.kbds" :key="ki" :value="key" size="sm" />
-            </span>
-          </button>
-        </div>
-      </template>
-    </UPopover>
-
-    <!-- Inline: the 0..6 fast-action buttons. -->
-    <template v-else-if="toolbarButtons.length">
+    <!-- Visible actions always render inline. -->
+    <template v-if="toolbarButtons.length">
       <template v-for="btn in toolbarButtons" :key="btn.id">
         <!-- Layout tool: the button opens the arrangement picker instead of
              firing straight away, so a style is one click either way. -->
@@ -425,7 +383,7 @@ onBeforeUnmount(() => {
     <HeaderCreditsButton v-if="isVisible('credits')" />
 
     <!-- Cloud-sync Save button — standalone (own state + popover). Sits at the
-         toolbar's trailing edge in every collapse state. -->
+         toolbar's trailing edge. -->
     <HeaderSyncButton v-if="isVisible('cloud-sync')" />
   </div>
 </template>
