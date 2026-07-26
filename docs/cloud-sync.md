@@ -54,7 +54,9 @@ One generic table, `public.user_docs` (migration 0039):
 Every durable client entity is one row. Collections: `workspaces` (the tree meta,
 single doc), `screen` (one per dashboard — widgets geometry + groups, so group
 operations stay atomic and two monitors editing different screens never clobber each
-other), `widget` (full record: versions + chat), `library`, `group`, `link`, `state`
+other), `widget` (full record: versions + chat), `library`, `group`, `screen-lib` /
+`workspace-lib` (SAVED screens/workspaces — publishable copies of a dashboard setup,
+named `-lib` because `screen`/`workspaces` above are the LIVE tree), `link`, `state`
 (ctx.setState), `thumbnail`, `usage`, `settings` (one doc per durable localStorage
 key), `agent`, `copilot` (attachments stripped), `connection` (metadata only, no
 credentials), `bots-stash` (privacy-mode parking). Widget **logs** are deliberately
