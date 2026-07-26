@@ -62,6 +62,8 @@
     "cleanDashboardConfirm": "Clean dashboard?",
     "cleanDashboardDescription": "This removes all {count} widget(s) from “{name}”. This can't be undone.",
     "removeAll": "Remove all",
+    "removeWidgetConfirm": "Remove widget?",
+    "removeWidgetDescription": "“{name}” will be removed from this screen and archived in your library, so you can add it back later.",
     "screenEmpty": "This screen is empty",
     "selectedCount": "{count} selected",
     "cancel": "Cancel",

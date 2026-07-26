@@ -186,8 +186,9 @@ function onWidgetShortcutKey(e: ForwardedShortcutKey) {
 
 // Closing is non-destructive: the widget is archived into the widget library — with
 // generated code as a normal entry, or, if it was still mid-conversation, as a
-// resumable DRAFT carrying the thread (see useWidgetLibrary.archiveWidget). Either
-// way nothing is lost, so there's nothing to confirm — it just closes.
+// resumable DRAFT carrying the thread (see useWidgetLibrary.archiveWidget). Nothing
+// is lost, but removal is easy to trigger by accident (close button, menu item and a
+// bare backspace all land here), so DashboardCanvas confirms before it acts on this.
 function requestRemove() {
   emit('remove')
 }

@@ -62,6 +62,8 @@
     "cleanDashboardConfirm": "¿Limpiar panel?",
     "cleanDashboardDescription": "Esto elimina los {count} widget(s) de «{name}». Esta acción no se puede deshacer.",
     "removeAll": "Eliminar todos",
+    "removeWidgetConfirm": "¿Eliminar widget?",
+    "removeWidgetDescription": "«{name}» se quitará de esta pantalla y se archivará en tu biblioteca, para que puedas volver a añadirlo más tarde.",
     "screenEmpty": "Esta pantalla está vacía",
     "selectedCount": "{count} seleccionados",
     "cancel": "Cancelar",
