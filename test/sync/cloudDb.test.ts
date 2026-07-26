@@ -8,8 +8,11 @@
 // (syncClient() is null, and fake timers keep the debounce tiers from firing).
 //
 // Semantics pinned here, mirroring the IndexedDB driver:
-//  * read-modify-write mutations rebuild the whole record (addVersion / chat);
-//  * pruneVersions caps histories at 50 while protecting the active chain;
+//  * a widget is stored as THREE collections — the 'widget' head plus one
+//    'widget-version' and one 'widget-chat' doc per entry — and getWidgetRecord
+//    assembles them back into a normal WidgetRecord, so callers never see the split;
+//  * version history is append-only and UNCAPPED here (each version is its own
+//    immutable doc); only the IndexedDB driver, whose record is a single row, prunes;
 //  * a widget delete cascades: record + state + thumbnail + links by EITHER endpoint;
 //  * recycle snapshot/restore round-trips record + state + links;
 //  * reads CLONE (mutating a returned record never changes the next read);
@@ -25,7 +28,7 @@ import { setSyncSession } from '~/sync/session'
 import { cacheGetAll, __resetDocCache } from '~/sync/cache'
 import { hasPendingWrite, pendingWrites, __resetOutbox } from '~/sync/outbox'
 import { __resetCloudDb } from '~/sync/cloudDb'
-import { MAX_CHAT_MESSAGES, MAX_VERSIONS } from '~/widgets/db/prune'
+import { MAX_CHAT_MESSAGES } from '~/widgets/db/prune'
 import {
   addVersion,
   createWidgetRecord,
@@ -132,17 +135,53 @@ describe('widget records (cloud dispatch)', () => {
     expect(hasPendingWrite('widget', 'w1')).toBe(true)
   })
 
-  it('caps version history at 50 on repeated addVersion', async () => {
+  // Version history in CLOUD mode is append-only and NOT capped, because each version is
+  // its own immutable doc ('widget-version'). Three reasons this is the right contract:
+  //
+  //  * Immutable, attributable history is a product requirement. A retention rule that
+  //    deletes the oldest versions deletes the genesis version — the one carrying origin
+  //    provenance — first.
+  //  * The cap existed to bound the size of the ONE row that held every version's code.
+  //    With per-version docs there is no such row: adding a version writes one small doc
+  //    and rewrites nothing.
+  //  * It never actually bound anything. pruneVersions protects the active version's full
+  //    parent chain, and every production caller sets parentId to the previous active
+  //    version — so the chain covered 100% of history and the cap never fired. This test
+  //    only ever saw it fire because it omits parentId, a shape no caller uses.
+  //
+  // The IndexedDB driver still prunes: there the whole record IS a single row, and privacy
+  // mode has no per-doc granularity to exploit.
+  it('keeps version history append-only and uncapped (each version is its own doc)', async () => {
     for (let i = 1; i <= 60; i++) {
       tick()
       await addVersion('w-cap', { prompt: `p${i}`, code: `c${i}` })
     }
     const rec = await getWidgetRecord('w-cap')
-    expect(rec!.versions).toHaveLength(MAX_VERSIONS)
-    // The newest 50 survive (p11..p60); the active pointer is the newest.
-    expect(rec!.versions[0]!.prompt).toBe('p11')
-    expect(rec!.versions[49]!.prompt).toBe('p60')
-    expect(rec!.activeVersionId).toBe(rec!.versions[49]!.id)
+    expect(rec!.versions).toHaveLength(60)
+    expect(rec!.versions[0]!.prompt).toBe('p1') // the genesis version survives
+    expect(rec!.versions[59]!.prompt).toBe('p60')
+    expect(rec!.activeVersionId).toBe(rec!.versions[59]!.id)
+    // Adding a version must not rewrite the others: only the new version's doc and the
+    // (tiny) head are queued. This is the write-amplification fix — a 60-version widget
+    // used to re-upload all 60 code bodies on every single change.
+    __resetOutbox()
+    tick()
+    await addVersion('w-cap', { prompt: 'p61', code: 'c61' })
+    expect(pendingWrites()).toBe(2)
+  })
+
+  it('a version is stored as its own doc, so concurrent appends both survive', async () => {
+    // Two writers (this device and, say, the server build sweep) append different versions.
+    // Under the old whole-record write the second flush erased the first; per-version docs
+    // touch different doc_ids, so there is nothing to conflict over.
+    const a = await addVersion('w-concurrent', { prompt: 'from device A', code: 'A' })
+    tick()
+    const b = await addVersion('w-concurrent', { prompt: 'from device B', code: 'B' })
+
+    const rec = await getWidgetRecord('w-concurrent')
+    expect(rec!.versions.map((v) => v.id)).toEqual([a.id, b.id])
+    expect(hasPendingWrite('widget-version', `w-concurrent:${a.id}`)).toBe(true)
+    expect(hasPendingWrite('widget-version', `w-concurrent:${b.id}`)).toBe(true)
   })
 
   it('createWidgetRecord prunes past the cap but protects the active parent chain', async () => {
@@ -482,9 +521,12 @@ describe('reactive-proxy inputs (cloud dispatch)', () => {
     expect((await getWidgetRecord('w-r'))?.chat).toEqual([{ id: 'm1', role: 'user', content: 'hi' }])
 
     // An id-less message is not a message: it cannot be patched, linked to a version,
-    // or reconciled across devices. Both drivers drop it rather than persist junk.
+    // or reconciled across devices. Both drivers drop it rather than persist junk. (The
+    // head is still materialised, so the widget exists — it just has no thread.)
     await setWidgetChat('w-noid', reactive([{ role: 'user', content: 'no id' }]) as unknown as WidgetChatMessage[])
-    expect((await getWidgetRecord('w-noid'))?.chat).toEqual([])
+    const noid = await getWidgetRecord('w-noid')
+    expect(noid).toBeTruthy()
+    expect(noid?.chat).toBeUndefined()
 
     const entry = await saveToLibrary({
       title: 'Saved',

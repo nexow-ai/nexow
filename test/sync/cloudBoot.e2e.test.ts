@@ -419,16 +419,22 @@ describe('cloud-default end to end', () => {
     await flushOutbox()
     expect(pendingWrites()).toBe(0)
 
-    // 3. The cloud now holds exactly the widget and settings docs — no layout
-    //    docs; the workspaces blob stays out of user_docs entirely.
-    expect(cloudCollections()).toEqual([
-      'settings/nexow-locale',
-      'widget/w-first'
-    ])
+    // 3. The cloud now holds exactly the widget's docs and the settings doc — no layout
+    //    docs; the workspaces blob stays out of user_docs entirely. A widget is THREE
+    //    collections (head + one doc per version + one per chat message), so the version
+    //    id — which is random — is normalized out of this comparison.
+    expect(cloudCollections().map((k) => k.replace(/^widget-version\/w-first:.+$/, 'widget-version/w-first:<id>')))
+      .toEqual([
+        'settings/nexow-locale',
+        `widget-version/w-first:<id>`,
+        'widget/w-first'
+      ])
     const widgetRow = cloudDoc('widget', 'w-first')!
     expect(widgetRow.deleted).toBe(false)
+    // The head carries the active pointer; the code lives in the version's own doc.
     expect((widgetRow.data as WidgetRecord).activeVersionId).toBe(version.id)
-    expect((widgetRow.data as WidgetRecord).versions[0]!.code).toBe('// first widget')
+    const versionRow = cloudDoc('widget-version', `w-first:${version.id}`)!
+    expect((versionRow.data as { version: { code: string } }).version.code).toBe('// first widget')
     expect(widgetRow.origin).toBeTruthy() // stamped for echo suppression
     expect(cloudDoc('settings', 'nexow-locale')!.data).toEqual({ v: 'es' })
 
@@ -576,12 +582,16 @@ describe('cloud-default end to end', () => {
     expect(await migrateLegacyIfNeeded()).toBe(true)
 
     // The union: both widgets, both screens, one tree, one settings doc — plus the
-    // completion marker, written in the FINAL batch.
+    // completion marker, written in the FINAL batch. Each widget arrives DECOMPOSED (head +
+    // one doc per version), so the migration lands in the split form rather than recreating
+    // the monolithic row.
     expect(cloudCollections()).toEqual([
       'meta/migrated',
       'screen/legacy-cloud-screen',
       'screen/legacy-local-screen',
       'settings/nexow-locale',
+      'widget-version/w-mig-cloud:v-w-mig-cloud',
+      'widget-version/w-mig-local:v-w-mig-local',
       'widget/w-mig-cloud',
       'widget/w-mig-local',
       'workspaces/tree'

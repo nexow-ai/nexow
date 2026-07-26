@@ -28,7 +28,7 @@ import { ref, type Ref } from 'vue'
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import type { DocCollection, DocRow } from '~/sync/docTypes'
-import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord } from '~/sync/docTypes'
+import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetIdOfChild } from '~/sync/docTypes'
 import {
   cacheApplyRow,
   cacheEntries,
@@ -402,6 +402,24 @@ export function applyRemoteRows(rows: DocRow[]): void {
   if (settingsKeys?.length) {
     writeSettingsMirror()
     _settingsApplier?.(settingsKeys)
+  }
+
+  // A widget is replicated as a head + per-version + per-message docs, but every consumer
+  // thinks in whole widgets. Fold the child collections onto their owning widget id so a
+  // remote version or chat message invalidates that widget exactly as a head change does —
+  // otherwise the collections that actually carry the conversation would fan out to
+  // nothing, and cross-device visibility (the thing the split exists to make work) would
+  // silently depend on the head happening to change too.
+  for (const child of ['widget-version', 'widget-chat'] as const) {
+    const childIds = touched.get(child)
+    if (!childIds?.length) continue
+    const owners = touched.get('widget') ?? []
+    for (const docId of childIds) {
+      const owner = widgetIdOfChild(docId)
+      if (owner && !owners.includes(owner)) owners.push(owner)
+    }
+    if (owners.length) touched.set('widget', owners)
+    touched.delete(child)
   }
 
   for (const [collection, ids] of touched) {

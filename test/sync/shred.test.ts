@@ -255,8 +255,28 @@ describe('bundleToDocs', () => {
   const find = (c: DocCollection, id: string) => writes.find((w) => w.collection === c && w.docId === id)
 
   it('explodes every store into per-entity docs and shreds the workspaces blob', () => {
-    expect(find('widget', 'w-free')?.data).toEqual(bundle.widgets.widgets[0])
-    expect(find('widget', 'w-chart')?.data).toEqual(bundle.widgets.widgets[1])
+    // A widget DECOMPOSES: the head keeps only the active pointer (+ meta), while each
+    // version and each chat message becomes its own doc. See WIDGET_CHILD_SEP — the old
+    // single row was both the replication unit and the LWW conflict unit, which made two
+    // writers unable to both survive and re-uploaded every version's code on any change.
+    // An empty chat is omitted rather than stored as [].
+    expect(find('widget', 'w-free')?.data).toEqual({
+      widgetId: 'w-free',
+      versions: [],
+      activeVersionId: bundle.widgets.widgets[0]!.activeVersionId ?? null
+    })
+    expect(find('widget', 'w-chart')?.data).toEqual({
+      widgetId: 'w-chart',
+      versions: [],
+      activeVersionId: bundle.widgets.widgets[1]!.activeVersionId ?? null
+    })
+    // ...and the versions live in their own collection, keyed `<widgetId>:<versionId>`.
+    for (const rec of bundle.widgets.widgets) {
+      for (const v of rec.versions) {
+        expect(find('widget-version', `${rec.widgetId}:${v.id}`)?.data)
+          .toEqual({ widgetId: rec.widgetId, version: v })
+      }
+    }
     expect(find('library', 'lib-1')?.data).toEqual(bundle.widgets.library[0])
     expect(find('link', 'link-1')?.data).toEqual(bundle.widgets.links[0])
     expect(find('state', 'w-free')?.data).toEqual(bundle.widgets.state[0])
@@ -309,7 +329,15 @@ describe('bundleToDocs', () => {
 
     expect(out.format).toBe('nexow-backup')
     expect(out.exportedAt).toBe(4242)
-    expect(out.widgets.widgets).toEqual(bundle.widgets.widgets)
+    // The decompose→assemble round trip restores whole WidgetRecords: a bundle is the
+    // portable shape (it also restores into the monolithic IndexedDB driver), so the
+    // three-collection storage form must not leak into it. An empty `chat` normalizes away.
+    expect(out.widgets.widgets).toEqual(
+      bundle.widgets.widgets.map((r) => {
+        const { chat, ...rest } = r
+        return chat?.length ? { ...rest, chat } : rest
+      })
+    )
     expect(out.widgets.library).toEqual(bundle.widgets.library)
     expect(out.widgets.links).toEqual(bundle.widgets.links)
     expect(out.widgets.state).toEqual(bundle.widgets.state)

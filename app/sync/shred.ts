@@ -20,7 +20,7 @@ import type { BackupBundle } from '~/backup'
 import type { WidgetDbDump } from '~/widgets/db'
 import type { Connection } from '~/connections/connectionTypes'
 import type { DocCollection, DocWrite } from '~/sync/docTypes'
-import { TREE_DOC_ID, isSettingsDocKey } from '~/sync/docTypes'
+import { TREE_DOC_ID, isSettingsDocKey, widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 
 /** The persisted (content-only) blob shape: workspaces without active pointers. */
 export interface WorkspacesBlob {
@@ -135,7 +135,27 @@ export function bundleToDocs(bundle: BackupBundle): {
   }
 
   const w = bundle.widgets ?? ({} as WidgetDbDump)
-  for (const r of w.widgets ?? []) push('widget', idOf(r, 'widgetId'), r)
+  // A bundle carries ASSEMBLED WidgetRecords (the portable shape — it restores into
+  // IndexedDB too), but cloud mode stores a widget as head + per-version + per-message
+  // docs. Decompose here so a legacy migration or a privacy→cloud move lands in the split
+  // form; writing the assembled record as one 'widget' doc would work (assembleRecord
+  // still reads inline fields) but would recreate the monolithic row this split removed.
+  for (const r of w.widgets ?? []) {
+    const widgetId = idOf(r, 'widgetId')
+    if (!widgetId) continue
+    push('widget', widgetId, {
+      widgetId,
+      versions: [],
+      activeVersionId: r.activeVersionId ?? null,
+      ...(r.meta ? { meta: r.meta } : {})
+    })
+    for (const v of r.versions ?? []) {
+      push('widget-version', widgetChildId(widgetId, v.id), { widgetId, version: v })
+    }
+    ;(r.chat ?? []).forEach((m, seq) => {
+      push('widget-chat', widgetChildId(widgetId, m.id), { widgetId, seq, message: m })
+    })
+  }
   for (const r of w.library ?? []) push('library', idOf(r, 'id'), r)
   for (const r of w.links ?? []) push('link', idOf(r as Record<string, unknown>, 'id'), r)
   for (const r of w.state ?? []) push('state', idOf(r, 'widgetId'), r)
@@ -185,6 +205,63 @@ export interface DocSnapshot {
 }
 
 /**
+ * Rebuild whole WidgetRecords from the split doc form (head + 'widget-version' +
+ * 'widget-chat'). Mirrors cloudDb.assembleRecord, including the legacy fallback for
+ * pre-split heads that still carry `versions`/`chat` inline.
+ *
+ * Kept here rather than imported from cloudDb because shred is pure and cloudDb owns the
+ * live cache + outbox; duplicating ~20 lines is cheaper than the dependency.
+ */
+function assembleWidgetRecords(snapshot: DocSnapshot): WidgetDbDump['widgets'] {
+  type Head = { widgetId: string, activeVersionId: string | null, versions?: unknown[], chat?: unknown[], meta?: unknown }
+  const versionsBy = new Map<string, { seq: number, value: unknown }[]>()
+  const chatBy = new Map<string, { seq: number, value: unknown }[]>()
+
+  for (const [docId, doc] of snapshot.entries('widget-version')) {
+    const owner = widgetIdOfChild(docId)
+    const version = (doc as { version?: unknown } | null)?.version
+    if (!owner || !version) continue
+    const createdAt = Number((version as { createdAt?: unknown }).createdAt ?? 0)
+    const list = versionsBy.get(owner) ?? []
+    list.push({ seq: createdAt, value: version })
+    versionsBy.set(owner, list)
+  }
+  for (const [docId, doc] of snapshot.entries('widget-chat')) {
+    const owner = widgetIdOfChild(docId)
+    const d = doc as { seq?: unknown, message?: unknown } | null
+    if (!owner || !d?.message) continue
+    const list = chatBy.get(owner) ?? []
+    list.push({ seq: Number(d.seq ?? 0), value: d.message })
+    chatBy.set(owner, list)
+  }
+
+  const ids = new Set<string>([...versionsBy.keys(), ...chatBy.keys()])
+  const heads = new Map<string, Head>()
+  for (const [docId, doc] of snapshot.entries('widget')) {
+    heads.set(docId, (doc ?? { widgetId: docId, activeVersionId: null }) as Head)
+    ids.add(docId)
+  }
+
+  const ordered = (list: { seq: number, value: unknown }[] | undefined) =>
+    (list ?? []).sort((a, b) => a.seq - b.seq).map((e) => e.value)
+
+  return [...ids].map((widgetId) => {
+    const head = heads.get(widgetId)
+    const versions = ordered(versionsBy.get(widgetId))
+    const chat = ordered(chatBy.get(widgetId))
+    return {
+      ...(head ?? {}),
+      widgetId,
+      activeVersionId: head?.activeVersionId ?? null,
+      versions: versions.length ? versions : (head?.versions ?? []),
+      ...((chat.length ? chat : head?.chat ?? []).length
+        ? { chat: chat.length ? chat : head?.chat }
+        : {})
+    }
+  }) as WidgetDbDump['widgets']
+}
+
+/**
  * Reassemble a BackupBundle from the doc cache (privacy-mode activation). The
  * caller merges vault-decrypted credentials into `connections` and `secrets`
  * afterwards — this function only shapes what lives in user_docs. Logs are absent
@@ -210,7 +287,9 @@ export function docsToBundle(snapshot: DocSnapshot, exportedAt: number): BackupB
   })
 
   const widgets: WidgetDbDump = {
-    widgets: snapshot.getAll('widget') as WidgetDbDump['widgets'],
+    // Re-ASSEMBLE each widget from its head + child docs: a bundle must carry whole
+    // WidgetRecords, because it also has to restore into the monolithic IndexedDB driver.
+    widgets: assembleWidgetRecords(snapshot),
     logs: [],
     library: snapshot.getAll('library') as WidgetDbDump['library'],
     links: snapshot.getAll('link'),
