@@ -143,6 +143,29 @@ function categoryLabel(slug: string): string {
   return t(`widget.categories.${slug}`, slug)
 }
 
+const CATEGORY_ICONS: Record<string, string> = {
+  trading: 'i-lucide-candlestick-chart',
+  markets: 'i-lucide-chart-line',
+  news: 'i-lucide-newspaper',
+  analytics: 'i-lucide-chart-column',
+  monitoring: 'i-lucide-activity',
+  productivity: 'i-lucide-list-todo',
+  data: 'i-lucide-database',
+  social: 'i-lucide-users',
+  utilities: 'i-lucide-wrench',
+  fun: 'i-lucide-sparkles',
+  other: 'i-lucide-circle-ellipsis'
+}
+
+function categoryIcon(slug: string): string {
+  return CATEGORY_ICONS[slug] ?? 'i-lucide-tag'
+}
+
+const categoryChipClass = (active: boolean) =>
+  active
+    ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
+    : 'bg-elevated/50 text-muted ring-1 ring-inset ring-default hover:bg-elevated hover:text-highlighted'
+
 function authorName(row: CatalogueAsset): string {
   return row.authorDisplayName || row.authorUsername || t('community.post.unnamed')
 }
@@ -270,28 +293,26 @@ const addLabel = computed(() => ({
       />
     </div>
 
-    <!-- Category chips -->
-    <div class="flex shrink-0 items-center gap-1 overflow-x-auto pb-2">
+    <!-- Category chips — wrap so every filter stays visible (no horizontal scroll). -->
+    <div class="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
       <button
         type="button"
-        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-        :class="category === null
-          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
+        class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+        :class="categoryChipClass(category === null)"
         @click="category = null"
       >
+        <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
         {{ t('marketplace.allCategories') }}
       </button>
       <button
         v-for="c in WIDGET_CATEGORIES"
         :key="c"
         type="button"
-        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
-        :class="category === c
-          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
+        class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
+        :class="categoryChipClass(category === c)"
         @click="category = category === c ? null : c"
       >
+        <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
         {{ categoryLabel(c) }}
       </button>
     </div>
