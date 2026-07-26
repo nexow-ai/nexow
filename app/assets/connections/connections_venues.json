@@ -3494,8 +3494,8 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Watch-only tracking of an EVM wallet: balances, tokens, and activity by public address. No signing or transfers.",
-      "status": "coming_soon",
+      "notes": "Watch-only tracking of an EVM wallet by public address: native balance, ERC-20 holdings, and USD value via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon). No keys, no signing, no transfers.",
+      "status": "available",
       "logo": null,
       "docs": [],
       "links": {
@@ -3511,13 +3511,40 @@
       "auth": {
         "fields": [
           {
-            "key": "address",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… EVM address"
+            "placeholder": "0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              }
+            ]
           }
-        ],
-        "multiAccount": true
+        ]
       }
     },
     {
@@ -3533,8 +3560,8 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Watch-only tracking of a Solana wallet: balances, tokens, and activity by public address. No signing or transfers.",
-      "status": "coming_soon",
+      "notes": "Watch-only tracking of a Solana wallet by public address: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. No keys, no signing, no transfers.",
+      "status": "available",
       "logo": null,
       "docs": [],
       "links": {
@@ -3550,13 +3577,12 @@
       "auth": {
         "fields": [
           {
-            "key": "address",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "Solana public address"
+            "placeholder": "Base58 public address, tracked watch-only"
           }
-        ],
-        "multiAccount": true
+        ]
       }
     },
     {

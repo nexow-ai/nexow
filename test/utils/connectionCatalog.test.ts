@@ -124,6 +124,14 @@ describe('connectionCatalog', () => {
       expect(getVenue('metamask')?.capabilities).toEqual(['wallet_tracking'])
     })
 
+    it('marks the wired wallet venues available; the rest stay coming soon', () => {
+      expect(getVenue('metamask')?.available).toBe(true)
+      expect(getVenue('phantom')?.available).toBe(true)
+      expect(getVenue('ledger')?.available).toBe(false)
+      expect(getVenue('trust_wallet')?.available).toBe(false)
+      expect(getVenue('coinbase_wallet')?.available).toBe(false)
+    })
+
     it('the Services tab includes service venues only', () => {
       const services = filterCatalog({ tab: 'services' })
       expect(services.some((v) => v.id === 'browserbase')).toBe(true)

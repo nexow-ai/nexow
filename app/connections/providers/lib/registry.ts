@@ -36,9 +36,11 @@ import { youtube } from '../youtube'
 import { discord } from '../discord'
 import { spotify } from '../spotify'
 import { browserbase } from '../browserbase'
+import { metamask } from '../metamask'
+import { phantom } from '../phantom'
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, lmax, lmax_digital: lmaxDigital, alpaca, alpha_vantage: alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactive_brokers: interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon_io: polygon, kalshi, polymarket, trading_economics: tradingEconomics, clickhouse, postgres, qdrant, telegram, twitter: x, youtube, discord, spotify, browserbase }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, lmax, lmaxDigital, alpaca, alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon, kalshi, polymarket, tradingEconomics, clickhouse, postgres, qdrant, telegram, x, youtube, discord, spotify, browserbase]
+export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, lmax, lmax_digital: lmaxDigital, alpaca, alpha_vantage: alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactive_brokers: interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon_io: polygon, kalshi, polymarket, trading_economics: tradingEconomics, clickhouse, postgres, qdrant, telegram, twitter: x, youtube, discord, spotify, browserbase, metamask, phantom }
+export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, lmax, lmaxDigital, alpaca, alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon, kalshi, polymarket, tradingEconomics, clickhouse, postgres, qdrant, telegram, x, youtube, discord, spotify, browserbase, metamask, phantom]
 
 /**
  * Resolve which provider a data request targets when none is specified.
