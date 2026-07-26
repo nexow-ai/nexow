@@ -226,6 +226,8 @@ export async function saveToLibrary(input: {
   activeVersionId: string | null
   meta?: WidgetMeta
   origin?: AssetOrigin
+  /** The build conversation — see LibraryEntry.chat. */
+  chat?: WidgetChatMessage[]
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -236,7 +238,8 @@ export async function saveToLibrary(input: {
     createdAt: now,
     updatedAt: now,
     ...(input.meta ? { meta: clone(input.meta) } : {}),
-    ...(input.origin ? { origin: clone(input.origin) } : {})
+    ...(input.origin ? { origin: clone(input.origin) } : {}),
+    ...(input.chat?.length ? { chat: clone(input.chat) } : {})
   }
   enqueueDoc('library', entry.id, entry)
   return entry

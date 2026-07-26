@@ -130,7 +130,7 @@
       "delete": "Eliminar pantalla guardada",
       "publish": "Publicar en el mercado",
       "addToCanvas": "Añadir como pantalla nueva",
-      "origin": "Remake de @{name}",
+      "origin": "Remake de {'@'}{name}",
       "deleteTitle": "¿Eliminar pantalla guardada?",
       "deleteDesc": "Esto elimina permanentemente “{title}” de tu biblioteca. No se puede deshacer.",
       "savedAs": "Guardada “{name}”"

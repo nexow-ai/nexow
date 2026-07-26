@@ -130,7 +130,7 @@
       "delete": "Delete saved screen",
       "publish": "Publish to marketplace",
       "addToCanvas": "Add as new screen",
-      "origin": "Remake of @{name}",
+      "origin": "Remake of {'@'}{name}",
       "deleteTitle": "Delete saved screen?",
       "deleteDesc": "This permanently removes “{title}” from your library. This can’t be undone.",
       "savedAs": "Saved “{name}”"
