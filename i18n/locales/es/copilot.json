@@ -62,6 +62,10 @@
     "error": "Algo salió mal: {msg}",
     "untitled": "Chat sin título",
     "newChat": "Nuevo chat",
+    "threads": {
+      "label": "Chats abiertos",
+      "close": "Cerrar {name}"
+    },
     "historyEmpty": "Aún no hay conversaciones guardadas. Tus chats aparecerán aquí.",
     "deleteConversation": "Eliminar conversación",
     "running": "en curso",

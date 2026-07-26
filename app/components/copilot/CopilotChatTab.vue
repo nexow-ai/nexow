@@ -265,6 +265,8 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
 <template>
   <div class="copilot-chat flex h-full flex-col" :class="{ 'copilot-crt': copilotCrt }">
+    <CopilotThreadTabs />
+
     <div ref="scrollEl" class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto px-3 py-3" @scroll="onScroll">
       <!-- Empty state -->
       <div v-if="isEmpty" class="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
