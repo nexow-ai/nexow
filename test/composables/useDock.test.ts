@@ -166,11 +166,11 @@ describe('useDock auto-hide', () => {
 
     vi.advanceTimersByTime(2500)
     expect(dock.collapsed.value).toBe(true)
-    // sm puck = 36px button + 12px padding + 2px border; docked right, so the
-    // right edge stays at 1188 and only the left one moves in.
-    expect(dock.renderedWidth.value).toBe(50)
+    // sm puck = 36px button + a 3px ring + 1px border each side; docked right,
+    // so the right edge stays at 1188 and only the left one moves in.
+    expect(dock.renderedWidth.value).toBe(44)
     expect(dock.dockRight.value).toBe(1188)
-    expect(dock.dockLeft.value).toBe(1138)
+    expect(dock.dockLeft.value).toBe(1144)
     dock.cancelIdle()
   })
 
@@ -190,6 +190,24 @@ describe('useDock auto-hide', () => {
     expect(dock.collapsed.value).toBe(false)
     vi.advanceTimersByTime(1)
     expect(dock.collapsed.value).toBe(true)
+    dock.cancelIdle()
+  })
+
+  it('stays minimized while the menu that minimized it is still held open', async () => {
+    const dock = await mountDock(1200)
+    // "Minimize dock" is selected from the right-click menu — which is itself a
+    // hold (pointer on the pill, menu open). A hold must not unfold it.
+    dock.hold(true)
+    dock.toggleMinimized()
+    expect(dock.collapsed.value).toBe(true)
+    dock.hold(true)
+    expect(dock.collapsed.value).toBe(true)
+
+    dock.hold(false) // menu closed, pointer gone
+    expect(dock.collapsed.value).toBe(true)
+
+    dock.toggleMinimized() // unchecking it unfolds
+    expect(dock.collapsed.value).toBe(false)
     dock.cancelIdle()
   })
 

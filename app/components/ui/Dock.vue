@@ -113,11 +113,12 @@ function openCopilot() {
 const dockEl = ref<HTMLElement | null>(null)
 const rowEl = ref<HTMLElement | null>(null)
 // The pill's own chrome around the row: p-1.5 both sides plus the 1px border
-// (border-box, so it counts) — same arithmetic as useDock's COLLAPSED_WIDTHS.
+// (border-box, so it counts).
 const PILL_CHROME = 14
-// The explicit width only goes on once the row has been measured, so the first
+// The explicit size only goes on once the row has been measured, so the first
 // paint can't clip itself against the pre-measure guess.
 const measured = ref(false)
+const rowHeight = ref(0)
 let widthObserver: ResizeObserver | null = null
 watch(rowEl, (el) => {
   widthObserver?.disconnect()
@@ -126,6 +127,7 @@ watch(rowEl, (el) => {
   const measure = () => {
     if (!el.offsetWidth) return
     dock.dockWidth.value = el.offsetWidth + PILL_CHROME
+    rowHeight.value = el.offsetHeight
     measured.value = true
   }
   measure()
@@ -141,6 +143,13 @@ onBeforeUnmount(() => widthObserver?.disconnect())
 const hovering = ref(false)
 const focusWithin = ref(false)
 const collapsed = computed(() => dock.collapsed.value)
+// Height is explicit for the same reason width is — and folded it equals the
+// width, which is what makes the puck a true circle at every size (at xs the
+// drag grip is taller than the buttons, so a content-driven height would fold
+// into an oval).
+const renderedHeight = computed(() =>
+  collapsed.value ? dock.renderedWidth.value : rowHeight.value + PILL_CHROME
+)
 const keepOpen = computed(() =>
   hovering.value || focusWithin.value || dock.dragging.value
   || messagesOpen.value || notificationsOpen.value || menu.open.value
@@ -161,8 +170,8 @@ onBeforeUnmount(() => dock.cancelIdle())
 // Opening decelerates — the pill rushes out and settles; closing runs the
 // standard ease-in-out so the glass eases shut instead of snapping.
 const morph = computed(() => collapsed.value
-  ? 'transition-[left,bottom,width] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none'
-  : 'transition-[left,bottom,width] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none')
+  ? 'transition-[left,bottom,width,height] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none'
+  : 'transition-[left,bottom,width,height] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none')
 
 // Arriving unfolds it; the hold only keeps the countdown at bay. Touch has no
 // hover to leave, so a tap wakes it without ever holding.
@@ -196,11 +205,13 @@ const BUTTON_CLASSES: Record<DockSize, string> = {
 const ICON_CLASSES: Record<DockSize, string> = {
   xs: 'size-3', sm: 'size-3.5', md: 'size-4', lg: 'size-4.5', xl: 'size-5'
 }
-// The folded puck wears the Nexow mark (favicon, light/dark), a step up from the
-// lucide glyphs — the PNG carries its own padding, so it reads smaller at the
-// same box.
+// The folded puck wears the Nexow mark (favicon, light/dark), sized to fill it:
+// the mark is a thin diagonal needle in a portrait canvas, so its tips reach
+// ~1.175× the box's half-width — these land them at ~80% of the puck's radius,
+// a tight ring rather than a logo adrift in glass. (A lucide-sized box also
+// renders the needle as a faint smudge.)
 const MARK_CLASSES: Record<DockSize, string> = {
-  xs: 'size-4', sm: 'size-5', md: 'size-5.5', lg: 'size-6', xl: 'size-7'
+  xs: 'size-6', sm: 'size-7.5', md: 'size-9', lg: 'size-9.5', xl: 'size-11'
 }
 const buttonSize = computed(() => BUTTON_CLASSES[dock.size.value])
 const iconSize = computed(() => ICON_CLASSES[dock.size.value])
@@ -302,7 +313,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     :style="{
       left: `${dock.dockLeft.value}px`,
       bottom: `${dockBottom}px`,
-      width: measured ? `${dock.renderedWidth.value}px` : undefined
+      width: measured ? `${dock.renderedWidth.value}px` : undefined,
+      height: measured ? `${renderedHeight}px` : undefined
     }"
     @pointerenter="onPointerEnter"
     @pointerleave="hovering = false"
@@ -321,7 +333,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     <button
       type="button"
       data-dock-puck
-      class="absolute right-1.5 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
+      class="absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
       :class="[buttonSize, collapsed
         ? 'opacity-100 delay-150 duration-200'
         : 'pointer-events-none opacity-0 duration-100']"
