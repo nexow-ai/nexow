@@ -16,15 +16,32 @@ import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useConnections } from '~/composables/connections/useConnections'
+import {
+  attachmentBlocks,
+  toChatAttachment,
+  useWidgetChatAttachments
+} from '~/composables/widgets/useWidgetChatAttachments'
 import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
+import { getVenue } from '~/connections/connectionCatalog'
 import { setWidgetChat } from '~/widgets/db'
 
 let _uidCounter = 0
 function uid(): string {
   const c: { randomUUID?: () => string } | undefined = typeof crypto !== 'undefined' ? crypto : undefined
   return c?.randomUUID ? c.randomUUID() : `m-${Date.now()}-${++_uidCounter}`
+}
+
+type DocIndex = { id: string; name: string; paths: string[] }[]
+
+/** Union two doc indexes by venue id — the automatic (relevance-matched) set and
+ *  the pinned one overlap whenever the message names a pinned venue, and a
+ *  duplicated entry would list the same paths to the model twice. */
+function mergeDocIndex(a: DocIndex, b: DocIndex): DocIndex {
+  const byId = new Map(a.map((d) => [d.id, d]))
+  for (const d of b) if (!byId.has(d.id)) byId.set(d.id, d)
+  return [...byId.values()]
 }
 
 // The thread's shared-state reconcile lives in ~/composables/widgets/useWidgetThread so
@@ -39,7 +56,8 @@ export function useWidgetChat(widgetId: () => string) {
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
   const builds = useWidgetBuildState()
-  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
+  const { providerInfo, connectedVenueBriefs, connectedVenueDocs, venueBriefs, venueDocs } = useConnections()
+  const attachments = useWidgetChatAttachments(widgetId)
 
   const messages = chatMessages
   const sending = computed(() => generating.value)
@@ -92,7 +110,16 @@ export function useWidgetChat(widgetId: () => string) {
     // One turn at a time — including a detached background build for this widget.
     if (!t || generating.value || builds.value[widgetId()]) return null
 
-    const userMsg = { id: uid(), role: 'user' as const, content: t }
+    // The files staged on the composer ride THIS turn. They stay staged until the
+    // turn settles cleanly, so a failed/interrupted build can be retried with the
+    // same screenshot instead of silently losing it (the bytes only live here).
+    const staged = attachments.staged.value.slice()
+    const userMsg = {
+      id: uid(),
+      role: 'user' as const,
+      content: t,
+      ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
+    }
     const asstId = uid()
     chatMessages.value = [
       ...chatMessages.value,
@@ -119,6 +146,13 @@ export function useWidgetChat(widgetId: () => string) {
     // connectedVenueBriefs reaches a lazy import.meta.glob chunk, which rejects when
     // offline or after a redeploy (stale chunk hash) — i.e. this is routine.
     // Context is an OPTIMIZATION, never a precondition: degrade to none and build.
+    //
+    // On top of the automatic match, the venues the user PINNED from the composer's
+    // connections picker are always included — that pick is an explicit instruction,
+    // and it is the only way a keyless venue (no stored credential, so invisible to
+    // the connected-venue scan) can contribute its docs at all.
+    const pinnedIds = prefs.value.venueIds
+    const pinned = pinnedIds.map((id) => ({ id, name: getVenue(id)?.name ?? id }))
     let currentCode = ''
     let providersWithBriefs: ReturnType<typeof providerInfo> = []
     let docIndex: ReturnType<typeof connectedVenueDocs> = []
@@ -127,10 +161,10 @@ export function useWidgetChat(widgetId: () => string) {
       currentCode = versions.activeVersion.value?.code ?? ''
       const relevantTo = `${t}\n${currentCode}`
       const providers = providerInfo()
-      const briefs = await connectedVenueBriefs(relevantTo)
+      const briefs = [...(await connectedVenueBriefs(relevantTo)), ...(await venueBriefs(pinnedIds))]
       const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
       providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
-      docIndex = connectedVenueDocs(relevantTo)
+      docIndex = mergeDocIndex(connectedVenueDocs(relevantTo), venueDocs(pinnedIds))
     } catch (err) {
       // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
       // it alone — losing the capability cards would make the model forget every
@@ -148,9 +182,20 @@ export function useWidgetChat(widgetId: () => string) {
     const priorTurns = chatMessages.value
       .filter((m) => m.id !== userMsg.id && m.id !== asstId && !m.pending && m.content)
       .map((m) => ({ role: m.role, content: m.content }))
+    const turnText = buildChatTurn({
+      text: t,
+      previousCode: currentCode,
+      providers: providersWithBriefs,
+      docIndex,
+      pinned
+    })
+    // Attachments turn the current turn into a content-block list (media first, then
+    // the built text). Earlier turns replay as plain text — their bytes are gone by
+    // design, and the model already answered with them in view.
+    const blocks = attachmentBlocks(staged)
     const latest = {
       role: 'user' as const,
-      content: buildChatTurn({ text: t, previousCode: currentCode, providers: providersWithBriefs, docIndex })
+      content: blocks.length ? [...blocks, { type: 'text', text: turnText }] : turnText
     }
     const apiMessages = [...priorTurns, latest]
 
@@ -172,6 +217,9 @@ export function useWidgetChat(widgetId: () => string) {
         webSearch: prefs.value.webSearch,
         onText: (full) => patch(asstId, { content: full })
       })
+      // The model has seen the staged files — release them so the next turn starts
+      // clean. A failed turn deliberately skips this (see `staged` above).
+      if (staged.length) attachments.clear()
       const { content, options } = parseAssistantOptions(reply)
       // Store the recorded actions + reasoning on the message so the transcript of
       // what the agent DID (recognized connectors, web searches) survives — not just

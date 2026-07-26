@@ -59,6 +59,22 @@ export interface WidgetChatAction {
   done?: boolean
 }
 
+/** A file the user staged onto a chat turn (a screenshot to copy, a PDF spec, a
+ *  markdown brief). ONLY the metadata is persisted: the bytes ride the one request
+ *  that sends them and are deliberately never written into the widget record — a
+ *  base64 screenshot would bloat every cloud replication of that widget forever.
+ *  The staged bytes live in useWidgetChatAttachments for the life of the turn. */
+export interface WidgetChatAttachment {
+  id: string
+  /** Drives the chip icon and how the block is built ('text' covers md/txt/csv). */
+  kind: 'image' | 'pdf' | 'text'
+  /** Filename as the user picked it, e.g. "dashboard-mock.png". */
+  name: string
+  mediaType: string
+  /** Byte size of the original file, for the "· 240 KB" hint. */
+  size?: number
+}
+
 /** One turn in the widget creator's chat thread. Persisted on the WidgetRecord so
  *  the thread — with each turn's recorded actions and reasoning — survives the
  *  prompt panel unmounting AND page reloads, and rides the cloud snapshot. */
@@ -69,6 +85,10 @@ export interface WidgetChatMessage {
   content: string
   /** Quick-reply suggestions parsed from a trailing "Options:" line. */
   options?: string[]
+  /** Files sent with this user turn — metadata only (see WidgetChatAttachment),
+   *  rendered as chips under the bubble so the transcript stays honest about what
+   *  the model was shown. */
+  attachments?: WidgetChatAttachment[]
   /** This assistant turn called write_widget and produced a new saved version. */
   builtVersion?: boolean
   /** The version this build turn produced — links the "Widget updated" button to

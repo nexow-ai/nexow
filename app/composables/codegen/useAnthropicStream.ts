@@ -11,7 +11,13 @@
 
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
-import { runWidgetToolLoop, type ToolDef, type ServerToolSpec, type WidgetSearchResult } from '~/codegen/widgetToolLoop'
+import {
+  runWidgetToolLoop,
+  type ChatTurn,
+  type ToolDef,
+  type ServerToolSpec,
+  type WidgetSearchResult
+} from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import {
@@ -40,8 +46,9 @@ export interface StreamOptions {
    *  Ignored when `history` is supplied (chat mode). */
   userContent: string
   /** Full prior conversation (chat mode). When set, the private tool loop is seeded
-   *  with it instead of `userContent`; platform mode carries it inside `body`. */
-  history?: { role: 'user' | 'assistant'; content: string }[]
+   *  with it instead of `userContent`; platform mode carries it inside `body`. A turn
+   *  with attachments carries content blocks rather than a plain string. */
+  history?: ChatTurn[]
   maxTokens: number
   thinking?: boolean
   /** Anthropic output effort (output_config.effort) — 'high' for deep-think. */

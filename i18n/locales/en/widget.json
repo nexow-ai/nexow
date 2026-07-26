@@ -126,13 +126,33 @@
         "edit": "Edit",
         "copied": "Copied to clipboard"
       },
-      "reasoning": {
-        "fast": "Fast",
-        "fastHint": "Skip extended thinking — the quickest build",
-        "balanced": "Balanced",
-        "balancedHint": "Think before building, at the model's default effort",
-        "deep": "Deep",
-        "deepHint": "Reason harder — best for complex widgets"
+      "attach": {
+        "add": "Add context",
+        "image": "Image",
+        "pdf": "PDF",
+        "text": "Markdown or text",
+        "remove": "Remove {name}",
+        "reject": {
+          "unsupported": "{name} isn't a supported file — attach an image, a PDF, or a text/markdown file.",
+          "tooLarge": "{name} is too large to attach.",
+          "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
+          "readFailed": "Couldn't read {name}."
+        }
+      },
+      "connections": {
+        "title": "Connections",
+        "search": "Search connections…",
+        "noMatches": "No connections match that.",
+        "groupConnected": "Your connections",
+        "groupKeyless": "Public data — no key needed",
+        "groupNeedsKey": "Needs an API key",
+        "connected": "Connected",
+        "connectedCount": "{count} accounts",
+        "keyless": "No key needed",
+        "needsKey": "Needs a key",
+        "addKeyHint": "Add an API key for this venue",
+        "pinnedHint": "{name} docs and context are attached to this chat",
+        "remove": "Remove {name} from this chat"
       },
       "toggles": {
         "web": "Web",

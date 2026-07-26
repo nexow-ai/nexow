@@ -317,16 +317,33 @@ export function useConnections() {
    * notes out of unrelated requests. Omit `relevantTo` to load every brief.
    */
   async function connectedVenueBriefs(relevantTo?: string): Promise<{ id: string; brief: string }[]> {
-    const out: { id: string; brief: string }[] = []
     const seen = new Set<string>()
+    const ids: string[] = []
     for (const conn of Object.values(connections.value)) {
       if (seen.has(conn.venueId)) continue
       seen.add(conn.venueId)
       if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
-      const docPath = getVenue(conn.venueId)?.docs?.[0]
+      ids.push(conn.venueId)
+    }
+    return venueBriefs(ids)
+  }
+
+  /**
+   * Briefs for an EXPLICIT venue list, connected or not — what the widget chat's
+   * connections picker pins to a conversation. Keyless venues (public market data,
+   * no credential) never appear in `connections`, so the connected-only path above
+   * can't reach them at all; this is the one that can.
+   */
+  async function venueBriefs(venueIds: string[]): Promise<{ id: string; brief: string }[]> {
+    const out: { id: string; brief: string }[] = []
+    const seen = new Set<string>()
+    for (const venueId of venueIds) {
+      if (seen.has(venueId)) continue
+      seen.add(venueId)
+      const docPath = getVenue(venueId)?.docs?.[0]
       if (!docPath) continue
       const brief = await loadBrief(docPath, 3000)
-      if (brief) out.push({ id: conn.venueId, brief })
+      if (brief) out.push({ id: venueId, brief })
     }
     return out
   }
@@ -340,18 +357,31 @@ export function useConnections() {
    * so a crypto prompt never lists OANDA's v20 tree.
    */
   function connectedVenueDocs(relevantTo?: string): { id: string; name: string; paths: string[] }[] {
-    const all = listDocs()
-    const out: { id: string; name: string; paths: string[] }[] = []
     const seen = new Set<string>()
+    const ids: string[] = []
     for (const conn of Object.values(connections.value)) {
       if (seen.has(conn.venueId)) continue
       seen.add(conn.venueId)
       if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
-      const venue = getVenue(conn.venueId)
+      ids.push(conn.venueId)
+    }
+    return venueDocs(ids)
+  }
+
+  /** Doc index for an EXPLICIT venue list (see venueBriefs) — the reference trees
+   *  the model may pull via get_venue_doc for the connections pinned to a chat. */
+  function venueDocs(venueIds: string[]): { id: string; name: string; paths: string[] }[] {
+    const all = listDocs()
+    const out: { id: string; name: string; paths: string[] }[] = []
+    const seen = new Set<string>()
+    for (const venueId of venueIds) {
+      if (seen.has(venueId)) continue
+      seen.add(venueId)
+      const venue = getVenue(venueId)
       const root = venue?.docs?.[0]?.split('/')[0]
       if (!venue || !root) continue
       const paths = all.filter((p) => p.startsWith(`${root}/`))
-      if (paths.length) out.push({ id: conn.venueId, name: venue.name, paths })
+      if (paths.length) out.push({ id: venueId, name: venue.name, paths })
     }
     return out
   }
@@ -370,6 +400,8 @@ export function useConnections() {
     providerInfo,
     connectedVenueBriefs,
     connectedVenueDocs,
+    venueBriefs,
+    venueDocs,
     reloadFromStorage
   }
 }

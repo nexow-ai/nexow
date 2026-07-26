@@ -126,13 +126,33 @@
         "edit": "Editar",
         "copied": "Copiado al portapapeles"
       },
-      "reasoning": {
-        "fast": "Rápido",
-        "fastHint": "Omite el razonamiento extendido — la construcción más rápida",
-        "balanced": "Equilibrado",
-        "balancedHint": "Razona antes de construir, con el esfuerzo por defecto del modelo",
-        "deep": "Profundo",
-        "deepHint": "Razona más a fondo — mejor para widgets complejos"
+      "attach": {
+        "add": "Añadir contexto",
+        "image": "Imagen",
+        "pdf": "PDF",
+        "text": "Markdown o texto",
+        "remove": "Quitar {name}",
+        "reject": {
+          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF o un archivo de texto/markdown.",
+          "tooLarge": "{name} es demasiado grande para adjuntarlo.",
+          "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
+          "readFailed": "No se pudo leer {name}."
+        }
+      },
+      "connections": {
+        "title": "Conexiones",
+        "search": "Buscar conexiones…",
+        "noMatches": "Ninguna conexión coincide.",
+        "groupConnected": "Tus conexiones",
+        "groupKeyless": "Datos públicos — sin clave",
+        "groupNeedsKey": "Necesita clave API",
+        "connected": "Conectada",
+        "connectedCount": "{count} cuentas",
+        "keyless": "Sin clave",
+        "needsKey": "Necesita clave",
+        "addKeyHint": "Añadir una clave API para este proveedor",
+        "pinnedHint": "La documentación y el contexto de {name} están adjuntos a este chat",
+        "remove": "Quitar {name} de este chat"
       },
       "toggles": {
         "web": "Web",

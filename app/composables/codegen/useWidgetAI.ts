@@ -12,7 +12,7 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL } from '~/codegen/widgetToolLoop'
+import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { venueFromDocPath } from '~/codegen/activity'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
@@ -193,8 +193,9 @@ export function useWidgetAI(widgetId: string) {
    *  server and streams the code back as a `widget` activity record (onWidgetCode).
    *  A build turn returns `code`; a pure question/answer turn returns code: null. */
   async function chat(input: {
-    /** Prior turns as plain text + the current user turn already built with context. */
-    apiMessages: { role: 'user' | 'assistant'; content: string }[]
+    /** Prior turns as plain text + the current user turn already built with context
+     *  (a content-block list when the user attached images / PDFs / notes). */
+    apiMessages: ChatTurn[]
     docIndex?: GenerateInput['docIndex']
     /** The raw user message of this turn — platform mode sends it with the widget id
      *  so the server can record a durable build job (a disconnect mid-build then

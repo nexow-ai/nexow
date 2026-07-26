@@ -374,13 +374,34 @@ export function buildChatTurn(opts: {
   previousCode?: string
   providers?: GenProvider[]
   docIndex?: { id: string; name: string; paths: string[] }[]
+  /** Venues the user PINNED to this conversation from the composer's connections
+   *  picker. Their briefs and doc tree are already injected below; this says out
+   *  loud that the choice was deliberate, so the agent builds against them instead
+   *  of asking which venue to use. */
+  pinned?: { id: string; name: string }[]
 }): string {
-  return `${connectedSummary(opts.providers)}\n\n---\n\n${buildGenerationPrompt({
-    prompt: opts.text,
-    previousCode: opts.previousCode,
-    providers: opts.providers,
-    docIndex: opts.docIndex
-  })}`
+  const parts = [connectedSummary(opts.providers)]
+  if (opts.pinned?.length) parts.push(pinnedSummary(opts.pinned))
+  parts.push(
+    buildGenerationPrompt({
+      prompt: opts.text,
+      previousCode: opts.previousCode,
+      providers: opts.providers,
+      docIndex: opts.docIndex
+    })
+  )
+  return parts.join('\n\n---\n\n')
+}
+
+/** The "the user picked these connections" line for a chat turn. */
+export function pinnedSummary(pinned: { id: string; name: string }[]): string {
+  const list = pinned.map((p) => (p.name && p.name !== p.id ? `${p.id} (${p.name})` : p.id)).join(', ')
+  return (
+    `The user attached these connections to this conversation: ${list}. Build against them ` +
+    'unless the request clearly needs something else — their notes and reference docs are ' +
+    "below; read the references before writing code that depends on a venue's exact " +
+    'endpoints, symbols or fields.'
+  )
 }
 
 /** Split a trailing "Options: A · B · C" line off an assistant chat reply into
