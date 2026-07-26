@@ -16,6 +16,9 @@ export const MAX_VERSIONS = 50
 export const MAX_CHAT_MESSAGES = 200
 // Cap persisted log lines per version.
 export const MAX_LOGS = 500
+// Cap the stored composer draft. Generous for a prompt, bounded so a paste of an entire file
+// into the composer can't bloat the widget head (which every device replicates).
+export const MAX_DRAFT_CHARS = 8000
 
 /** Random id (UUID where available). */
 export function newId(): string {

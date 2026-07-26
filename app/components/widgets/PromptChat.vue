@@ -49,10 +49,15 @@ const staged = attachments.staged
 const buildState = useWidgetBuildState()
 const view = useWidgetView()
 
-const draft = ref('')
+// Shared + durable per widget (see useWidgetDraft): a plain local ref meant that toggling to
+// the running-widget view — which unmounts this panel — or reloading threw away whatever the
+// user had typed but not yet sent.
+const { draft, set: setDraft, hydrate: hydrateDraft, clear: clearDraft } = useWidgetDraft(() => props.widgetId)
 // The host (PromptPanel) watches the draft to drive search-before-create —
 // matching existing widgets while the user is still describing the new one.
 watch(draft, (v) => emit('update:draft', v))
+// Read back anything typed in a previous session / before the last unmount.
+onMounted(() => { void hydrateDraft() })
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
@@ -172,7 +177,9 @@ watch(
 async function onSend(text?: string) {
   const msg = (text ?? draft.value).trim()
   if (!msg || busy.value || props.disabled) return
-  draft.value = ''
+  // Clears the stored copy too, and cancels any pending debounced write so it cannot
+  // resurrect the text a moment after the turn was sent.
+  clearDraft()
 
   // Send FIRST: it appends the user turn to the thread synchronously, so the
   // conversation is visible (and survives a click-away) from the very first beat.
@@ -436,7 +443,7 @@ async function copyMessageContent(text: string) {
 async function onEditLastPrompt() {
   const text = chat.editLastPrompt()
   if (!text) return
-  draft.value = text
+  setDraft(text)
   await nextTick()
   const ta = rootEl.value?.querySelector('textarea') as HTMLTextAreaElement | null
   ta?.focus()
@@ -712,8 +719,9 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
       >
         <CommonPlaceholdersAndVanishInput
           ref="composer"
-          v-model="draft"
+          :model-value="draft"
           class="composer-input"
+          @update:model-value="setDraft"
           :class="{ 'composer-input--folded': busy }"
           :placeholders="busy ? [] : widgetChatPlaceholders"
           :disabled="disabled || busy"

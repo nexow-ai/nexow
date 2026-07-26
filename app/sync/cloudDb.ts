@@ -39,7 +39,7 @@ import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { UsageEvent } from '~/account/usageDb'
 import type { TokenUsage } from '~/codegen/usage'
-import { MAX_CHAT_MESSAGES, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
+import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
 import { hashWidgetCode } from '~/widgets/db/codeHash'
 import type { AddVersionProvenance } from '~/widgets/db'
@@ -310,6 +310,17 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[])
   if (!cacheGet<WidgetRecord>('widget', widgetId)) {
     enqueueDoc('widget', widgetId, { widgetId, versions: [], activeVersionId: null } satisfies WidgetRecord)
   }
+}
+
+/** Store (or clear) the unsent composer text. Head-only, so it costs one small doc. */
+export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  const text = draft.slice(0, MAX_DRAFT_CHARS)
+  enqueueDoc('widget', widgetId, {
+    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
+    draft: text || undefined
+  } satisfies WidgetRecord)
 }
 
 export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise<void> {

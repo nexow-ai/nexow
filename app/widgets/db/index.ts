@@ -24,7 +24,7 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
-import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
+import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
 import { hashWidgetCode } from './codeHash'
 import type { TokenUsage } from '~/codegen/usage'
@@ -209,6 +209,18 @@ export interface WidgetRecord {
   /** AI-completed discovery metadata (search-before-create, marketplace cards).
    *  Absent on records that predate it; backfilled at publication time. */
   meta?: WidgetMeta
+  /**
+   * The composer text the user has typed but not yet sent.
+   *
+   * Persisted because it was the last thing in the widget creator that lived purely in
+   * component memory: the draft was a local `ref('')` in PromptChat, so toggling to the
+   * running-widget view (which unmounts the panel) or reloading threw away whatever the user
+   * had written. "Persistence begins at the first chat input" has to include the input itself,
+   * not just the turns that were sent.
+   *
+   * Lives on the HEAD, which is small and cheap to rewrite, and is cleared when the turn sends.
+   */
+  draft?: string
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -577,6 +589,20 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   const record: WidgetRecord = existing
     ? { ...existing, meta }
     : { widgetId, versions: [], activeVersionId: null, meta }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** Store (or clear) the unsent composer text. Debounced by the caller — see useWidgetDraft. */
+export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetDraft(widgetId, draft)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const text = draft.slice(0, MAX_DRAFT_CHARS)
+  const record: WidgetRecord = existing
+    ? { ...existing, draft: text || undefined }
+    : { widgetId, versions: [], activeVersionId: null, ...(text ? { draft: text } : {}) }
   await tx.store.put(record)
   await tx.done
 }
