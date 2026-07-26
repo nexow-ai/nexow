@@ -303,9 +303,6 @@ watch(
         >
           <UIcon name="i-lucide-users" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
-          <UBadge v-if="feed.live.value" color="success" variant="subtle" size="sm">
-            {{ $t('community.live') }}
-          </UBadge>
         </button>
         <div class="flex items-center gap-1">
           <UButton

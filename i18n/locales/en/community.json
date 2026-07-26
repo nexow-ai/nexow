@@ -71,9 +71,49 @@
       "saveFailed": "Could not save the post."
     },
     "dao": {
+      "eyebrow": "Governance",
       "title": "Nexow DAO",
-      "body": "Community governance for Nexow — propose, vote and shape what gets built.",
-      "comingSoon": "Coming soon"
+      "body": "Own the roadmap. The community proposes, votes and funds what gets built next.",
+      "comingSoon": "Coming soon",
+      "pillars": {
+        "propose": {
+          "title": "Propose",
+          "body": "Pitch features, integrations and rules — anyone can put an idea on the ballot."
+        },
+        "vote": {
+          "title": "Vote",
+          "body": "Transparent, public votes decide what the community builds next."
+        },
+        "treasury": {
+          "title": "Treasury",
+          "body": "A shared treasury funds the bounties and grants the community votes in."
+        },
+        "rewards": {
+          "title": "Creator rewards",
+          "body": "Builders earn a share when the DAO ships and promotes their work."
+        }
+      },
+      "preview": {
+        "title": "First ballots",
+        "badge": "Preview",
+        "for": "{n}% for",
+        "votes": "{n} votes",
+        "proposals": {
+          "p1": {
+            "title": "Fund a community widget bounty program",
+            "tag": "Treasury"
+          },
+          "p2": {
+            "title": "Revenue share for marketplace creators",
+            "tag": "Rewards"
+          },
+          "p3": {
+            "title": "Open-source the widget runtime",
+            "tag": "Roadmap"
+          }
+        }
+      },
+      "footer": "Shaped in the open with the community — details land here first."
     },
     "feed": {
       "scopeEveryone": "Everyone",

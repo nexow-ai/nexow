@@ -71,9 +71,49 @@
       "saveFailed": "No se pudo guardar la publicación."
     },
     "dao": {
+      "eyebrow": "Gobernanza",
       "title": "Nexow DAO",
-      "body": "Gobernanza comunitaria para Nexow: propón, vota y da forma a lo que se construye.",
-      "comingSoon": "Próximamente"
+      "body": "El roadmap es tuyo. La comunidad propone, vota y financia lo próximo que se construye.",
+      "comingSoon": "Próximamente",
+      "pillars": {
+        "propose": {
+          "title": "Proponer",
+          "body": "Presenta funciones, integraciones y reglas: cualquiera puede llevar una idea a votación."
+        },
+        "vote": {
+          "title": "Votar",
+          "body": "Votaciones públicas y transparentes deciden qué construye la comunidad."
+        },
+        "treasury": {
+          "title": "Tesorería",
+          "body": "Una tesorería compartida financia las recompensas y ayudas que vota la comunidad."
+        },
+        "rewards": {
+          "title": "Recompensas",
+          "body": "Los creadores reciben una parte cuando la DAO lanza y promociona su trabajo."
+        }
+      },
+      "preview": {
+        "title": "Primeras votaciones",
+        "badge": "Vista previa",
+        "for": "{n}% a favor",
+        "votes": "{n} votos",
+        "proposals": {
+          "p1": {
+            "title": "Financiar un programa de recompensas por widgets",
+            "tag": "Tesorería"
+          },
+          "p2": {
+            "title": "Reparto de ingresos para creadores del mercado",
+            "tag": "Recompensas"
+          },
+          "p3": {
+            "title": "Liberar el código del runtime de widgets",
+            "tag": "Roadmap"
+          }
+        }
+      },
+      "footer": "Construida en abierto con la comunidad: los detalles llegan aquí primero."
     },
     "feed": {
       "scopeEveryone": "Todos",
