@@ -21,11 +21,29 @@ export async function setVaultSecrets(secrets: VaultSecret[]): Promise<void> {
   for (const s of secrets) await setVaultSecret(s.name, s.value)
 }
 
-/** Every vault secret, decrypted. `undecryptable` lists rows a key rotation
- *  orphaned — surface them for re-entry, never treat them as absent silently. */
-export async function listVaultSecrets(): Promise<{ secrets: VaultSecret[]; undecryptable: string[] }> {
-  const res = await $fetch<{ secrets: VaultSecret[]; undecryptable?: string[] }>('/api/vault/list')
-  return { secrets: res.secrets ?? [], undecryptable: res.undecryptable ?? [] }
+/** What a vault listing reports about rows it could NOT decrypt. */
+export interface VaultListing {
+  secrets: VaultSecret[]
+  /** Names of rows a key rotation — or a deployment holding different key material
+   *  — orphaned. Surface for re-entry, never treat as absent silently. */
+  undecryptable: string[]
+  /** The key THIS deployment is configured with (see server secretBox.keyFingerprint).
+   *  Not a secret: it says which key, never what it is. */
+  keyFingerprint: string
+  /** The keys that actually WROTE the undecryptable rows. Different from
+   *  `keyFingerprint` ⇒ an environment misconfiguration, not a corrupt row. */
+  undecryptableFingerprints: string[]
+}
+
+/** Every vault secret, decrypted, plus the diagnosis for any row that wasn't. */
+export async function listVaultSecrets(): Promise<VaultListing> {
+  const res = await $fetch<Partial<VaultListing>>('/api/vault/list')
+  return {
+    secrets: res.secrets ?? [],
+    undecryptable: res.undecryptable ?? [],
+    keyFingerprint: res.keyFingerprint ?? '',
+    undecryptableFingerprints: res.undecryptableFingerprints ?? []
+  }
 }
 
 export async function deleteVaultSecrets(names: string[]): Promise<void> {

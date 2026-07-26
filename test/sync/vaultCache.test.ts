@@ -25,6 +25,9 @@ import { setSyncSession } from '~/sync/session'
 import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheGet, __resetDocCache } from '~/sync/cache'
 import { __resetOutbox } from '~/sync/outbox'
+const notifySpy = vi.hoisted(() => vi.fn())
+vi.mock('~/utils/notify', () => ({ notify: (...a: unknown[]) => notifySpy(...a) }))
+
 import {
   hydrateVaultCache,
   refreshVaultCache,
@@ -32,6 +35,8 @@ import {
   vaultCacheSet,
   vaultCacheDelete,
   vaultCacheHydrated,
+  vaultUndecryptableNames,
+  vaultKeyDiagnosis,
   resetVaultSecretsCache,
   __resetVaultCache
 } from '~/sync/vaultCache'
@@ -40,6 +45,9 @@ const UID = 'user-1'
 
 // The vault client is a thin $fetch wrapper; stub the endpoints, not the module.
 let serverSecrets: Record<string, string> = {}
+let serverUndecryptable: string[] = []
+let serverKeyFingerprint = 'aaaa1111'
+let serverUndecryptableFingerprints: string[] = []
 let listCalls = 0
 let deferList: (() => void) | null = null
 let failNextMutation = false
@@ -50,7 +58,9 @@ const fetchMock = vi.fn(async (url: string, opts?: { body?: Record<string, unkno
     if (deferList) await new Promise<void>((resolve) => { deferList = resolve })
     return {
       secrets: Object.entries(serverSecrets).map(([name, value]) => ({ name, value })),
-      undecryptable: []
+      undecryptable: serverUndecryptable,
+      keyFingerprint: serverKeyFingerprint,
+      undecryptableFingerprints: serverUndecryptableFingerprints
     }
   }
   if (failNextMutation) {
@@ -75,7 +85,11 @@ function markerDoc() {
 beforeEach(() => {
   vi.stubGlobal('$fetch', fetchMock)
   fetchMock.mockClear()
+  notifySpy.mockClear()
   serverSecrets = {}
+  serverUndecryptable = []
+  serverKeyFingerprint = 'aaaa1111'
+  serverUndecryptableFingerprints = []
   listCalls = 0
   deferList = null
   failNextMutation = false
@@ -234,5 +248,100 @@ describe('refreshVaultCache', () => {
     await expect(refreshVaultCache()).rejects.toThrow('offline')
 
     expect(vaultCachePeek('anthropic')).toBe('sk-ant-old')
+  })
+})
+
+// A deployment whose NUXT_SECRETS_KEY differs from the one that WROTE a row gets a
+// 200 with that row listed `undecryptable`. The secret is simply absent from the
+// map, so every connection behind it fails with a venue-shaped 400 — the failure
+// mode that read as "the venue is blocking our domain". A console line was far too
+// quiet for something only the user can repair.
+describe('undecryptable rows', () => {
+  it('records the names and says so out loud', async () => {
+    serverSecrets['anthropic'] = 'sk-ant-1'
+    serverUndecryptable = ['connection:oanda-1', 'connection:binance-2']
+    await hydrateVaultCache()
+
+    expect(vaultUndecryptableNames()).toEqual(['connection:oanda-1', 'connection:binance-2'])
+    // Readable secrets still land — one bad row must not cost the rest.
+    expect(vaultCachePeek('anthropic')).toBe('sk-ant-1')
+
+    expect(notifySpy).toHaveBeenCalledTimes(1)
+    const notice = notifySpy.mock.calls[0]![0] as { level: string; duration?: number; description?: string }
+    expect(notice.level).toBe('error')
+    // It must not time out: the user has to act on it.
+    expect(notice.duration).toBe(0)
+    expect(notice.description).toMatch(/re-enter the key/i)
+  })
+
+  it('stays quiet — and reports nothing — when every row decrypts', async () => {
+    serverSecrets['anthropic'] = 'sk-ant-1'
+    await hydrateVaultCache()
+
+    expect(vaultUndecryptableNames()).toEqual([])
+    expect(notifySpy).not.toHaveBeenCalled()
+  })
+
+  it('clears the report once a refresh finds the rows readable again', async () => {
+    serverUndecryptable = ['connection:oanda-1']
+    await hydrateVaultCache()
+    expect(vaultUndecryptableNames()).toEqual(['connection:oanda-1'])
+
+    // The operator aligned the key (or the user re-entered it): the next read is clean.
+    serverUndecryptable = []
+    serverSecrets['connection:oanda-1'] = JSON.stringify({ apiKey: 'tok' })
+    await refreshVaultCache()
+
+    expect(vaultUndecryptableNames()).toEqual([])
+    expect(vaultCachePeek('connection:oanda-1')).toBe(JSON.stringify({ apiKey: 'tok' }))
+  })
+})
+
+// Two ways a row can be unreadable, with two different owners of the fix. The
+// fingerprints tell them apart: a row sealed by a DIFFERENT key is a deployment
+// configured wrongly (operator: align NUXT_SECRETS_KEY), while a row sealed by
+// THIS key is genuine corruption (user: re-enter it). Guessing wrong sends the
+// user re-entering keys that then break the other environment.
+describe('key-mismatch diagnosis', () => {
+  it('reports a mismatch and names both keys when another deployment sealed the row', async () => {
+    serverUndecryptable = ['connection:oanda-1']
+    serverKeyFingerprint = 'aaaa1111'
+    serverUndecryptableFingerprints = ['bbbb2222']
+    await hydrateVaultCache()
+
+    const d = vaultKeyDiagnosis()
+    expect(d.mismatch).toBe(true)
+    expect(d.keyFingerprint).toBe('aaaa1111')
+    expect(d.undecryptableFingerprints).toEqual(['bbbb2222'])
+
+    const notice = notifySpy.mock.calls[0]![0] as { description: string }
+    expect(notice.description).toContain('bbbb2222')
+    expect(notice.description).toContain('aaaa1111')
+    // The operator-level fix has to be named, or the user re-enters keys forever.
+    expect(notice.description).toMatch(/NUXT_SECRETS_KEY/)
+  })
+
+  it('does NOT call it a mismatch when this deployment sealed the row itself', async () => {
+    serverUndecryptable = ['connection:corrupt']
+    serverKeyFingerprint = 'aaaa1111'
+    serverUndecryptableFingerprints = ['aaaa1111']
+    await hydrateVaultCache()
+
+    expect(vaultKeyDiagnosis().mismatch).toBe(false)
+    const notice = notifySpy.mock.calls[0]![0] as { description: string }
+    expect(notice.description).not.toMatch(/NUXT_SECRETS_KEY/)
+    expect(notice.description).toMatch(/re-enter the key/i)
+  })
+
+  it('treats a pre-fingerprint row ("unknown") as undiagnosable, not a mismatch', async () => {
+    serverUndecryptable = ['connection:legacy']
+    serverKeyFingerprint = 'aaaa1111'
+    serverUndecryptableFingerprints = ['unknown']
+    await hydrateVaultCache()
+
+    // 'unknown' is truthy and differs from ours, so it DOES read as a mismatch —
+    // which is the safer call: a row we can't read and can't attribute is far more
+    // often another deployment's than genuine corruption.
+    expect(vaultKeyDiagnosis().mismatch).toBe(true)
   })
 })

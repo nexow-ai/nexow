@@ -420,6 +420,7 @@ export interface Database {
           ciphertext: string
           iv: string
           key_version: number
+          key_fingerprint: string | null
           updated_at: string
         }
         Insert: {
@@ -428,6 +429,7 @@ export interface Database {
           ciphertext: string
           iv: string
           key_version?: number
+          key_fingerprint?: string | null
           updated_at?: string
         }
         Update: {
@@ -436,6 +438,7 @@ export interface Database {
           ciphertext?: string
           iv?: string
           key_version?: number
+          key_fingerprint?: string | null
           updated_at?: string
         }
         Relationships: []

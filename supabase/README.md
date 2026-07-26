@@ -25,6 +25,7 @@ deliberate gap — never reuse a version key):
 | `0008`–`0010`, `0016`, `0019` | Bots: specs, runs (+realtime), signals, encrypted broker connections |
 | `0012`–`0030`, `0033`–`0038` | Community/profiles/billing/themes features |
 | `0039_user_docs.sql` | **The cloud-default workspace store**: `user_docs` (per-entity rows, tombstones, server-clock LWW, owner-only RLS, realtime), `user_secrets` (encrypted per-secret vault with `key_version`), `profiles.storage_mode` ('cloud'/'local'), `user_docs_wipe()` RPC for privacy-mode activation. See `docs/cloud-sync.md`. |
+| `20260726120000_vault_key_fingerprint.sql` | `user_secrets.key_fingerprint` — records WHICH `NUXT_SECRETS_KEY` sealed each row, so a deployment configured with different key material diagnoses itself (`GET /api/vault/health`) instead of surfacing as a venue rejecting an API call. Additive and nullable; the routes tolerate its absence, so applying it is not deploy-order sensitive. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).

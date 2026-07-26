@@ -43,14 +43,62 @@ interface VaultRevDoc {
   by?: string
 }
 
-function warnUndecryptable(names: string[]): void {
+/** Names the server could not decrypt at the last hydration/refresh. Read by the
+ *  connections UI to explain WHY a connection has no usable key. */
+let _undecryptable: string[] = []
+/** This deployment's vault-key fingerprint, and the fingerprints that wrote the
+ *  rows it can't read. Equal ⇒ genuinely corrupt rows; different ⇒ the deployment
+ *  is configured with the wrong key material. */
+let _keyFingerprint = ''
+let _undecryptableFingerprints: string[] = []
+
+/** Secret names the vault holds but this deployment cannot decrypt. */
+export function vaultUndecryptableNames(): string[] {
+  return _undecryptable
+}
+
+/** The last listing's key diagnosis — see /api/vault/health for the same answer
+ *  on demand. */
+export function vaultKeyDiagnosis(): { keyFingerprint: string; undecryptableFingerprints: string[]; mismatch: boolean } {
+  return {
+    keyFingerprint: _keyFingerprint,
+    undecryptableFingerprints: _undecryptableFingerprints,
+    // A bad row stamped with a DIFFERENT key is an environment misconfiguration,
+    // not corruption — the one distinction that changes who fixes it and how.
+    mismatch: _undecryptableFingerprints.some((f) => f && f !== _keyFingerprint)
+  }
+}
+
+function warnUndecryptable(names: string[], keyFingerprint = '', wroteWith: string[] = []): void {
+  _undecryptable = names
+  _keyFingerprint = keyFingerprint
+  _undecryptableFingerprints = wroteWith
   if (!names.length) return
-  // A server key rotation orphaned these rows — surface for re-entry, never treat
-  // them as silently absent.
+  // A key rotation — or a deployment whose NUXT_SECRETS_KEY differs from the one
+  // that wrote the row — orphaned these. Console alone proved far too quiet: the
+  // affected connections stay listed and every call they make comes back as a
+  // venue-shaped 400, so the user blames the venue. Say it out loud, once.
+  const { mismatch } = vaultKeyDiagnosis()
   console.warn(
     '[nexow] some vault secrets could not be decrypted — re-enter them:',
-    names.join(', ')
+    names.join(', '),
+    mismatch
+      ? `(written with key ${wroteWith.join('/')}, this deployment has ${keyFingerprint || 'none'})`
+      : ''
   )
+  notify({
+    level: 'error',
+    title: 'Some saved credentials could not be read',
+    description:
+      `${names.length} stored secret${names.length === 1 ? '' : 's'} could not be decrypted on this deployment. `
+      + (mismatch
+        // Name the cause: this is an operator fix (align NUXT_SECRETS_KEY), and
+        // re-entering the key here would only break the OTHER environment.
+        ? `They were encrypted with a different server key (${wroteWith.join(', ')}; this deployment uses ${keyFingerprint || 'none'}). `
+          + 'Re-enter the key to use them here — or align NUXT_SECRETS_KEY across deployments to fix it everywhere.'
+        : 'The connections are still listed but cannot reach their venue — open Connections and re-enter the key.'),
+    duration: 0
+  })
 }
 
 /**
@@ -83,9 +131,9 @@ export async function hydrateVaultCache(): Promise<void> {
     if (!_hydration) {
       const gen = _gen
       const p = listVaultSecrets()
-        .then(({ secrets, undecryptable }) => {
+        .then(({ secrets, undecryptable, keyFingerprint, undecryptableFingerprints }) => {
           if (gen !== _gen) return
-          warnUndecryptable(undecryptable)
+          warnUndecryptable(undecryptable, keyFingerprint, undecryptableFingerprints)
           _server = new Map(secrets.map((s) => [s.name, s.value]))
         })
         .finally(() => {
@@ -118,9 +166,9 @@ export async function refreshVaultCache(): Promise<void> {
   const gen = _gen
   const settled = new Set(_overlay.keys())
   const p = listVaultSecrets()
-    .then(({ secrets, undecryptable }) => {
+    .then(({ secrets, undecryptable, keyFingerprint, undecryptableFingerprints }) => {
       if (gen !== _gen) return
-      warnUndecryptable(undecryptable)
+      warnUndecryptable(undecryptable, keyFingerprint, undecryptableFingerprints)
       _server = new Map(secrets.map((s) => [s.name, s.value]))
       for (const name of settled) _overlay.delete(name)
     })
