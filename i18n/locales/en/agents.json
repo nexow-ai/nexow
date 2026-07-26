@@ -86,7 +86,10 @@
       "stopped": "Stopped.",
       "empty": "(no response)",
       "refused": "This request was declined by the model's safety system. Try rephrasing.",
-      "error": "Run failed: {msg}"
+      "error": "Run failed: {msg}",
+      "needAuthInline": "Sign in to run agents on platform credits — or add your own Anthropic key in Settings → General.",
+      "stepSearch": "web.search",
+      "stepResults": "{n} results"
     }
   }
 }

@@ -19,13 +19,28 @@ import { enqueueDoc } from '~/sync/outbox'
 import type { Agent } from './contract'
 
 const DB_NAME = 'nexow-agents'
-const DB_VERSION = 1
+// v2 adds the `memory` store (per-agent persistent memory in privacy mode).
+const DB_VERSION = 2
 const STORE = 'agents'
+const MEMORY_STORE = 'memory'
+
+/** Per-agent persistent memory record (privacy-mode backend; cloud mode stores the
+ *  same shape as the 'agent-memory' doc collection, doc_id = agent id). */
+export interface AgentMemoryRecord {
+  /** The agent id (primary key). */
+  id: string
+  text: string
+  updatedAt: number
+}
 
 interface AgentDBSchema extends DBSchema {
   agents: {
     key: string
     value: Agent
+  }
+  memory: {
+    key: string
+    value: AgentMemoryRecord
   }
 }
 
@@ -37,6 +52,9 @@ function db(): Promise<IDBPDatabase<AgentDBSchema>> {
       upgrade(database) {
         if (!database.objectStoreNames.contains(STORE)) {
           database.createObjectStore(STORE, { keyPath: 'id' })
+        }
+        if (!database.objectStoreNames.contains(MEMORY_STORE)) {
+          database.createObjectStore(MEMORY_STORE, { keyPath: 'id' })
         }
       }
     })
@@ -92,8 +110,35 @@ export async function putAgent(agent: Agent): Promise<boolean> {
 export async function deleteAgent(id: string): Promise<void> {
   if (isCloudMode()) {
     enqueueDoc('agent', id, null)
+    enqueueDoc('agent-memory', id, null)
     return
   }
   if (typeof indexedDB === 'undefined') return
-  await (await db()).delete(STORE, id)
+  const conn = await db()
+  await conn.delete(STORE, id)
+  await conn.delete(MEMORY_STORE, id).catch(() => {})
+}
+
+// ── Persistent memory (same dual-backend seam) ──────────────────────────────
+
+/** Read an agent's persistent memory record; null when empty/absent. */
+export async function getAgentMemory(id: string): Promise<AgentMemoryRecord | null> {
+  if (isCloudMode()) {
+    const rec = cacheGet<AgentMemoryRecord>('agent-memory', id)
+    return rec ? structuredClone(rec) : null
+  }
+  if (typeof indexedDB === 'undefined') return null
+  return (await (await db()).get(MEMORY_STORE, id)) ?? null
+}
+
+/** Insert or replace an agent's memory. Same JSON-snapshot rule as putAgent. */
+export async function putAgentMemory(record: AgentMemoryRecord): Promise<boolean> {
+  const plain = JSON.parse(JSON.stringify(record)) as AgentMemoryRecord
+  if (isCloudMode()) {
+    enqueueDoc('agent-memory', plain.id, plain)
+    return true
+  }
+  if (typeof indexedDB === 'undefined') return false
+  const conn = await db()
+  return safeIdbWrite(conn.put(MEMORY_STORE, plain), 'your agent memory')
 }

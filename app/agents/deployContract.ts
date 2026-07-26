@@ -50,6 +50,12 @@ export function cadenceToMs(cadence: AgentTrigger): number | null {
   return cadence === 'manual' ? null : scheduleToMs(cadence)
 }
 
+/** Trim memory to the cap keeping the TAIL — the newest notes are the valuable
+ *  ones. Shared by the browser store (useAgentMemory) and the server runner. */
+export function capMemoryText(text: string): string {
+  return text.length > AGENT_MEMORY_MAX_CHARS ? text.slice(text.length - AGENT_MEMORY_MAX_CHARS) : text
+}
+
 // ───────────────────────────── tool grants ───────────────────────────────
 
 /** One switch per tool family the harness drawer offers. Server-safe families run
@@ -274,4 +280,36 @@ export function noGrants(): ToolGrants {
   const grants = {} as ToolGrants
   for (const key of TOOL_GRANT_KEYS) grants[key] = false
   return grants
+}
+
+/** Rebuild an Agent-shaped object from a deploy snapshot so the server runner can
+ *  drive composeAgentSystemPrompt (which reads the harness) without the live doc.
+ *  Cosmetic fields (accent/icon) are placeholders — nothing in a run reads them. */
+export function agentFromDeploySpec(spec: AgentDeploySpec): Agent {
+  return {
+    id: spec.agentId,
+    name: spec.name,
+    accent: '#10b981',
+    icon: 'i-lucide-brain-circuit',
+    spec: {
+      instructions: spec.instructions || undefined,
+      harness: {
+        model: { enabled: true, model: spec.model },
+        memory: { enabled: spec.memoryEnabled },
+        skills: { enabled: spec.skills.length > 0, items: spec.skills },
+        tools: {
+          enabled: true,
+          grants: { ...spec.tools.grants },
+          unattendedTrading: spec.tools.unattendedTrading,
+          maxOrdersPerRun: spec.tools.maxOrdersPerRun,
+          ...(spec.tools.dbConnectionId ? { dbConnectionId: spec.tools.dbConnectionId } : {}),
+          ...(spec.tools.brokerConnectionId ? { brokerConnectionId: spec.tools.brokerConnectionId } : {})
+        },
+        knowledge: { enabled: !!spec.knowledge, note: spec.knowledge },
+        triggers: { enabled: spec.cadence !== 'manual', cadence: spec.cadence }
+      }
+    },
+    createdAt: 0,
+    updatedAt: 0
+  }
 }

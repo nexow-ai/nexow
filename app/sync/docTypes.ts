@@ -28,6 +28,7 @@ export type DocCollection =
   | 'usage' // token-usage events (append-only)
   | 'settings' // one doc per durable localStorage settings key ({ v: string })
   | 'agent' // Agent records
+  | 'agent-memory' // per-agent persistent memory (doc_id = agent id, { text, updatedAt })
   | 'copilot' // Copilot conversations (attachments stripped — see sanitizers)
   | 'connection' // Connection metadata WITHOUT credentials (secrets live in user_secrets)
   | 'bots-stash' // bot specs snapshotted during privacy-mode activation only
@@ -120,6 +121,9 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   link: 1000,
   settings: 500,
   agent: 1000,
+  // Agent-authored but small and bounded (8k chars) — a run's memory_write should be
+  // durable promptly so a scheduled run on the server sees what the Test tab stored.
+  'agent-memory': 1000,
   copilot: 2000,
   connection: 500,
   state: 3000,
@@ -155,6 +159,7 @@ export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCol
   'link',
   'settings',
   'agent',
+  'agent-memory',
   'copilot',
   'connection',
   'bots-stash',

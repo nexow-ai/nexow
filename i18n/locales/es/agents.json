@@ -86,7 +86,10 @@
       "stopped": "Detenido.",
       "empty": "(sin respuesta)",
       "refused": "El sistema de seguridad del modelo rechazó esta petición. Prueba a reformularla.",
-      "error": "La ejecución falló: {msg}"
+      "error": "La ejecución falló: {msg}",
+      "needAuthInline": "Inicia sesión para ejecutar agentes con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General.",
+      "stepSearch": "web.search",
+      "stepResults": "{n} resultados"
     }
   }
 }
