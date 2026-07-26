@@ -19,6 +19,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
 
+// agentData (the deployed delegate executor) imports the pg driver at module
+// scope; it must never touch the network here (postgres.post.test.ts precedent).
+vi.mock('pg', () => {
+  class ClientMock {
+    async connect() {}
+    async query() { return { rows: [], fields: [] } }
+    async end() {}
+  }
+  return { Client: ClientMock, default: { Client: ClientMock } }
+})
+
 // ---- credit gate mock -------------------------------------------------------
 const gateState = vi.hoisted(() => ({
   behavior: 'ok' as 'ok' | '402' | 'down',
