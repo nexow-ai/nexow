@@ -15,6 +15,7 @@ import {
   SOCIAL_CAPABILITIES,
   SOCIAL_VENUE_TYPES,
   SERVICE_CAPABILITIES,
+  WALLET_CAPABILITIES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
@@ -68,6 +69,7 @@ const tabCapabilities = computed(() =>
   props.tab === 'finance' ? FINANCE_CAPABILITIES
   : props.tab === 'socials' ? SOCIAL_CAPABILITIES
   : props.tab === 'services' ? SERVICE_CAPABILITIES
+  : props.tab === 'wallets' ? WALLET_CAPABILITIES
   : DATA_CAPABILITIES
 )
 

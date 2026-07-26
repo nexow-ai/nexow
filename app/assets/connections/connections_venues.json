@@ -3480,6 +3480,201 @@
           }
         ]
       }
+    },
+    {
+      "id": "metamask",
+      "name": "MetaMask",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Watch-only tracking of an EVM wallet: balances, tokens, and activity by public address. No signing or transfers.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.metamask.io/",
+          "label": "MetaMask documentation"
+        },
+        "website": {
+          "url": "https://metamask.io/",
+          "label": "MetaMask"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "address",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… EVM address"
+          }
+        ],
+        "multiAccount": true
+      }
+    },
+    {
+      "id": "phantom",
+      "name": "Phantom",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Watch-only tracking of a Solana wallet: balances, tokens, and activity by public address. No signing or transfers.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.phantom.app/",
+          "label": "Phantom documentation"
+        },
+        "website": {
+          "url": "https://phantom.app/",
+          "label": "Phantom"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "address",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Solana public address"
+          }
+        ],
+        "multiAccount": true
+      }
+    },
+    {
+      "id": "ledger",
+      "name": "Ledger",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Watch-only tracking of accounts held on a Ledger hardware wallet by their public addresses. No signing or transfers.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.ledger.com/",
+          "label": "Ledger developer portal"
+        },
+        "website": {
+          "url": "https://www.ledger.com/",
+          "label": "Ledger"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "address",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address"
+          }
+        ],
+        "multiAccount": true
+      }
+    },
+    {
+      "id": "trust_wallet",
+      "name": "Trust Wallet",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Watch-only tracking of a Trust Wallet multi-chain wallet by public address. No signing or transfers.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://developer.trustwallet.com/",
+          "label": "Trust Wallet developer docs"
+        },
+        "website": {
+          "url": "https://trustwallet.com/",
+          "label": "Trust Wallet"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "address",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address"
+          }
+        ],
+        "multiAccount": true
+      }
+    },
+    {
+      "id": "coinbase_wallet",
+      "name": "Coinbase Wallet",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Watch-only tracking of a self-custody Coinbase Wallet by public address (separate from the Coinbase exchange). No signing or transfers.",
+      "status": "coming_soon",
+      "logo": null,
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.cdp.coinbase.com/",
+          "label": "Coinbase developer docs"
+        },
+        "website": {
+          "url": "https://wallet.coinbase.com/",
+          "label": "Coinbase Wallet"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "address",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… or public address"
+          }
+        ],
+        "multiAccount": true
+      }
     }
   ]
 }

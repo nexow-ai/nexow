@@ -3,6 +3,7 @@
     "title": "Conectores",
     "close": "Cerrar conectores",
     "tabMarkets": "Mercados",
+    "tabWallets": "Billeteras",
     "tabSocials": "Redes",
     "tabData": "Datos",
     "tabServices": "Servicios",
@@ -30,7 +31,8 @@
         "db_vector": "Base de datos vectorial",
         "social_feed": "Feed",
         "social_search": "Búsqueda",
-        "web_browser": "Navegador web"
+        "web_browser": "Navegador web",
+        "wallet_tracking": "Seguimiento de billetera"
       },
       "allAssetClasses": "Todas las clases",
       "allInstrumentTypes": "Todos los instrumentos",
@@ -54,7 +56,8 @@
         "video_platform": "Vídeo",
         "community": "Comunidad",
         "music_platform": "Música",
-        "browser_service": "Servicio de navegador"
+        "browser_service": "Servicio de navegador",
+        "wallet": "Billetera"
       },
       "descriptions": {
         "capabilities": {
@@ -67,7 +70,8 @@
           "db_vector": "Bases de datos vectoriales — embeddings y búsqueda por similitud para funciones de IA.",
           "social_feed": "Lee un feed de publicaciones, mensajes o vídeos de un canal o cuenta.",
           "social_search": "Busca por palabra clave en las publicaciones o vídeos públicos de una plataforma.",
-          "web_browser": "Sesiones de navegador remoto para renderizar sitios que bloquean embeds normales o previews del servidor."
+          "web_browser": "Sesiones de navegador remoto para renderizar sitios que bloquean embeds normales o previews del servidor.",
+          "wallet_tracking": "Saldos, tenencias y actividad en modo solo lectura para una dirección pública de billetera."
         },
         "assetClasses": {
           "equities": "Acciones de empresas individuales y ETFs de renta variable.",
@@ -103,7 +107,8 @@
           "video_platform": "Canales, subidas y búsqueda en una plataforma de vídeo (p. ej. YouTube).",
           "community": "Servidor de comunidad cuyos canales puede leer un bot (p. ej. Discord).",
           "music_platform": "Catálogo de streaming de música, lanzamientos y búsqueda (p. ej. Spotify).",
-          "browser_service": "Runtime de navegador remoto para renderizar sitios web que no pueden embeberse directamente."
+          "browser_service": "Runtime de navegador remoto para renderizar sitios web que no pueden embeberse directamente.",
+          "wallet": "Billetera cripto seguida en modo solo lectura a través de su dirección pública."
         }
       }
     },

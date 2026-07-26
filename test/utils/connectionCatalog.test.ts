@@ -20,7 +20,8 @@ describe('connectionCatalog', () => {
       'db_vector',
       'social_feed',
       'social_search',
-      'web_browser'
+      'web_browser',
+      'wallet_tracking'
     ])
   })
 
@@ -111,6 +112,16 @@ describe('connectionCatalog', () => {
       }
       expect(socials.some((v) => v.id === 'oanda')).toBe(false)
       expect(socials.every((v) => v.kind === 'social')).toBe(true)
+    })
+
+    it('the Wallets tab includes wallet venues only', () => {
+      const wallets = filterCatalog({ tab: 'wallets' })
+      for (const id of ['metamask', 'phantom', 'ledger', 'trust_wallet', 'coinbase_wallet']) {
+        expect(wallets.some((v) => v.id === id), id).toBe(true)
+      }
+      expect(wallets.some((v) => v.id === 'oanda')).toBe(false)
+      expect(wallets.every((v) => v.kind === 'wallet')).toBe(true)
+      expect(getVenue('metamask')?.capabilities).toEqual(['wallet_tracking'])
     })
 
     it('the Services tab includes service venues only', () => {
