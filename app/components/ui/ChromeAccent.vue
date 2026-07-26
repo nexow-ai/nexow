@@ -8,7 +8,7 @@
 // them wrong. Live rects also mean a sliding bar drags its part of the line along
 // with it, since getBoundingClientRect already has the transform folded in.
 
-import { chromeAccentPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
+import { chromeAccentPath, chromeAccentBeamPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
 const { openPanelsWidth } = usePanelBehavior()
@@ -16,13 +16,15 @@ const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 
 const rootEl = ref<HTMLElement | null>(null)
 const svgEl = ref<SVGSVGElement | null>(null)
-const ruleEl = ref<SVGPathElement | null>(null)
+const beamEl = ref<SVGPathElement | null>(null)
 const radiusEl = ref<HTMLElement | null>(null)
 
 const geo = ref<ChromeGeo | null>(null)
 const length = ref(0)
 
 const d = computed(() => (geo.value ? chromeAccentPath(geo.value) : ''))
+// The comet's longer run: the rule plus the open panel stack's borders.
+const beamD = computed(() => (geo.value ? chromeAccentBeamPath(geo.value) : ''))
 const { enabled: beamOn, vars: beamVars } = useChromeAccentBeam(length)
 
 // ---- Measurement ----------------------------------------------------------
@@ -62,8 +64,18 @@ function read(): boolean {
       return { left: r.left, right: r.right, top: r.top }
     })
 
-  // Panels stack above this accent (z-[70] > z-60) and keep their own title-bar
-  // border — the rule stays on the app chrome (rail + header + open toggles).
+  // The open panel stack, as one box plus its title-bar rule. The panels keep
+  // their own borders and the static rule stops at the app column — only the
+  // beam continues across them, so this feeds chromeAccentBeamPath alone.
+  // Any .chrome-panel-header works for the rule's y: closed panels clip their
+  // fixed-width inner column but the title bar still lays out at full height.
+  const stackEl = host.querySelector('.chrome-panel-stack')
+  const stackRect = stackEl?.getBoundingClientRect()
+  const panelHeadRect = stackEl?.querySelector('.chrome-panel-header')?.getBoundingClientRect()
+  const panel = stackRect && stackRect.width > 0 && panelHeadRect
+    ? { ...rel(stackRect), headerBottom: rel(panelHeadRect).bottom }
+    : null
+
   const next: ChromeGeo = {
     width: box.width,
     height: box.height,
@@ -77,7 +89,7 @@ function read(): boolean {
       ? { top: rel(squareRect).top, bottom: rel(squareRect).bottom, left: rel(squareRect).left }
       : null,
     tabs,
-    panelRun: null,
+    panel,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
     radius: radiusEl.value?.getBoundingClientRect().width ?? 0
@@ -90,7 +102,7 @@ function read(): boolean {
 
 /** getTotalLength() needs the new `d` flushed to the DOM, so this trails a tick. */
 function measureLength() {
-  length.value = ruleEl.value?.getTotalLength?.() ?? 0
+  length.value = beamEl.value?.getTotalLength?.() ?? 0
 }
 
 let rafId: number | null = null
@@ -164,11 +176,14 @@ watch([railDocked, openPanelsWidth], scheduleMeasure)
     <i ref="radiusEl" class="chrome-accent__radius" />
 
     <svg ref="svgEl" class="chrome-accent__svg" focusable="false">
-      <path ref="ruleEl" class="chrome-accent__rule" :d="d" />
+      <path class="chrome-accent__rule" :d="d" />
+
+      <!-- The comet's full run (rule + panel legs); never painted, only measured. -->
+      <path ref="beamEl" class="chrome-accent__measure" :d="beamD" />
 
       <template v-if="beamOn">
-        <path class="chrome-accent__beam chrome-accent__beam--tail" :d="d" :style="beamVars" />
-        <path class="chrome-accent__beam chrome-accent__beam--core" :d="d" :style="beamVars" />
+        <path class="chrome-accent__beam chrome-accent__beam--tail" :d="beamD" :style="beamVars" />
+        <path class="chrome-accent__beam chrome-accent__beam--core" :d="beamD" :style="beamVars" />
       </template>
     </svg>
   </div>

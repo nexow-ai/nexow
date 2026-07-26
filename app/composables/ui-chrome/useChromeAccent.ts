@@ -3,8 +3,9 @@
 // It starts at the bottom of the rail's right edge, climbs, breaks to dodge around
 // the active workspace square, carries on to the header, turns along the header's
 // bottom, dodges up over the active screen tab / open panel toggle and runs out to
-// the app column's trailing edge — one stroke, one comet. Side panels stack above
-// this overlay and keep their own title-bar border; the rule does not cross them.
+// the app column's trailing edge — one stroke, one comet. Side panels keep their
+// own borders and the rule stops at the app column; only the comet carries on —
+// chromeAccentBeamPath extends the line with the open panel stack's borders.
 // The tabs draw no border of their own: the rule *is* their border on the sides that
 // face the chrome, and the side facing the canvas is left open, so an active tab
 // reads as a notch cut into the line rather than a box parked beside it.
@@ -41,8 +42,9 @@ export interface ChromeGeo {
   /** Everything on the header's rule, left to right: the active screen tab, then a
    *  tab per open panel at the trailing edge. */
   tabs: HeaderTab[]
-  /** Unused: panels stack above the accent and keep their own border. */
-  panelRun: { left: number, right: number } | null
+  /** The open side-panel stack, plus where its title-bar rule sits; null when every
+   *  panel is closed. Only the beam travels it — the panels stroke their own borders. */
+  panel: { left: number, right: number, top: number, bottom: number, headerBottom: number } | null
   radius: number
 }
 
@@ -138,7 +140,7 @@ function mergeTabs(tabs: HeaderTab[], radius: number): HeaderTab[] {
  * half a pixel adrift.
  */
 export function chromeAccentPath(geo: ChromeGeo): string {
-  const { rail, railDocked, headerBottom, square, tabs, panelRun, radius, appColumnWidth } = geo
+  const { rail, railDocked, headerBottom, square, tabs, radius, appColumnWidth } = geo
   const colW = appColumnWidth
 
   const ax = rail ? rail.right - 0.5 : null // the rail's rule: a vertical axis
@@ -176,13 +178,6 @@ export function chromeAccentPath(geo: ChromeGeo): string {
     }
 
     headPts.push({ x: colW, y: ay })
-
-    // Legacy: an older push-mode path continued across panel title bars. Panels
-    // now stack above the accent, so panelRun is always null.
-    if (panelRun && panelRun.right > colW + EPS) {
-      if (panelRun.left > colW + EPS) headPts.push({ x: panelRun.left - 0.5, y: ay })
-      headPts.push({ x: panelRun.right - 0.5, y: ay })
-    }
   }
 
   // Docked, it is all one stroke; otherwise the two rules are separate subpaths (the
@@ -192,6 +187,36 @@ export function chromeAccentPath(geo: ChromeGeo): string {
     return roundedPolyline([...railPts, ...headPts.slice(1)], radius)
   }
   return [roundedPolyline(railPts, radius), roundedPolyline(headPts, radius)]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/**
+ * The comet's run: the rule, then — when a panel is open — three more legs that
+ * carry the light through the panel stack's own borders. The panels stroke those
+ * borders themselves (plain --ui-border, not the accent), so the static rule
+ * stops at the app column and only the beam travels on: up the title bar's left
+ * edge to the top, down the body's left edge to the bottom, and out along the
+ * title bar's rule to the trailing edge. All three fan out from the junction
+ * where the header's rule meets the stack, as subpaths — the dash phase carries
+ * straight across a moveto, so the light arrives at the corner and pours through
+ * each border in turn instead of teleporting.
+ */
+export function chromeAccentBeamPath(geo: ChromeGeo): string {
+  const rule = chromeAccentPath(geo)
+  const { panel } = geo
+  if (!panel) return rule
+
+  const px = panel.left + 0.5 // the stack's left border: the panels' first pixel column
+  const py = panel.headerBottom - 0.5 // the title-bar rule, seated like the header's
+
+  const legs: Pt[][] = [
+    [{ x: px, y: py }, { x: px, y: panel.top }],
+    [{ x: px, y: py }, { x: px, y: panel.bottom }],
+    [{ x: px, y: py }, { x: panel.right, y: py }]
+  ]
+
+  return [rule, ...legs.map((pts) => roundedPolyline(pts, geo.radius))]
     .filter(Boolean)
     .join(' ')
 }

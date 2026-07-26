@@ -325,12 +325,14 @@ html.dark .shiki span,
 }
 
 /* Covers the whole workspace row and sits above both bars (the header is z-50),
-   since the line crosses from one into the other — but BELOW the panel stack
-   (z-[70]) so the beam never paints over side-panel chrome. */
+   since the line crosses from one into the other — and above the panel stack
+   (z-[70]) so the comet can continue across the panels' borders. Safe up here:
+   the static rule still stops at the app column, the beam only strokes along
+   border lines, and the overlay takes no pointer events. */
 .chrome-accent {
   position: absolute;
   inset: 0;
-  z-index: 60;
+  z-index: 80;
   pointer-events: none;
 }
 
@@ -344,6 +346,13 @@ html.dark .shiki span,
   fill: none;
   stroke: var(--ui-primary);
   stroke-width: 1;
+}
+
+/* Geometry probe for the comet's run (rule + panel legs) — measured, never drawn. */
+.chrome-accent__measure {
+  fill: none;
+  stroke: none;
+  visibility: hidden;
 }
 
 .chrome-accent__beam {
