@@ -19,12 +19,7 @@ const { openAuth } = useAuthModal()
 const {
   prefs, editingTheme, isEditingDirty,
   updateUserTheme, revertActiveTheme, patchUserTheme,
-  resetAll, isDefault
 } = useAppearance()
-
-// Reset the whole appearance to defaults — this panel owns the look, so the
-// reset affordance (formerly on the Settings → Appearance tab) lives here.
-const resetOpen = ref(false)
 
 // Tabs: My themes (library + editor), Discover (marketplace)
 type ThemesTab = 'my' | 'discover'
@@ -110,16 +105,6 @@ watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
           <span class="text-sm font-semibold text-highlighted">{{ t('themes.title') }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <UButton
-            v-if="!isDefault"
-            :label="t('settings.reset.appearance')"
-            icon="i-lucide-rotate-ccw"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            :ui="{ leadingIcon: 'size-3' }"
-            @click="resetOpen = true"
-          />
           <UButton
             icon="i-lucide-x"
             color="neutral"
@@ -236,14 +221,5 @@ watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
         </div>
       </div>
     </div>
-
-    <UiConfirmModal
-      v-model:open="resetOpen"
-      :title="t('settings.reset.appearanceTitle')"
-      :description="t('settings.reset.appearanceDescription')"
-      :confirm-label="t('settings.reset.confirm')"
-      confirm-icon="i-lucide-rotate-ccw"
-      @confirm="resetAll()"
-    />
   </aside>
 </template>
