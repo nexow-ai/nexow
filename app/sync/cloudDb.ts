@@ -41,6 +41,8 @@ import type { UsageEvent } from '~/account/usageDb'
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_CHAT_MESSAGES, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
+import { hashWidgetCode } from '~/widgets/db/codeHash'
+import type { AddVersionProvenance } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
@@ -209,7 +211,13 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
 
 export async function addVersion(
   widgetId: string,
-  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage }
+  input: {
+    prompt: string
+    code: string
+    parentId?: string
+    usage?: TokenUsage
+    provenance?: AddVersionProvenance
+  }
 ): Promise<WidgetVersion> {
   const version: WidgetVersion = {
     id: newId(),
@@ -217,7 +225,13 @@ export async function addVersion(
     code: input.code,
     createdAt: Date.now(),
     parentId: input.parentId,
-    usage: input.usage
+    usage: input.usage,
+    // Stamped at commit time and never rewritten; the hash always describes the stored code.
+    provenance: {
+      origin: 'ai',
+      ...input.provenance,
+      codeHash: hashWidgetCode(input.code)
+    }
   }
   decomposeLegacy(widgetId)
   // ONE new doc for the version — no other version is rewritten, so a concurrent append

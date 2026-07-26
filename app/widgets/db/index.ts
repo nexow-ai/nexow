@@ -26,6 +26,7 @@ import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
+import { hashWidgetCode } from './codeHash'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 
@@ -40,6 +41,59 @@ export interface WidgetVersion {
   /** Tokens spent generating this version — absent on manual saves and on
    *  versions that predate usage accounting. */
   usage?: TokenUsage
+  /**
+   * ATTRIBUTION. Who/what produced this version, stamped at commit time and never
+   * rewritten. Absent on versions committed before provenance existed.
+   *
+   * Requirement: a widget's code history must be immutable and attributable — with a
+   * timestamp, a user, the tokens it cost, and a stable identity that survives being
+   * copied, installed, modified and republished by someone else. `createdAt` + `usage`
+   * covered two of those; everything else lives here.
+   *
+   * Note what this is NOT: it is not a security claim. It is written by the client, so it
+   * says "this client asserts X" — the authoritative, non-forgeable record of a PUBLISHED
+   * version is the marketplace_assets row, which the database stamps server-side.
+   */
+  provenance?: WidgetVersionProvenance
+}
+
+/** How a version came to exist. */
+export type WidgetVersionOrigin =
+  /** An AI build turn (chat or one-shot generation). */
+  | 'ai'
+  /** Hand-written in the code editor. */
+  | 'manual'
+  /** Materialised by copying/deploying/installing an existing widget. */
+  | 'import'
+  /** Written in place over a previously committed version (legacy; see updateVersionCode). */
+  | 'amend'
+
+export interface WidgetVersionProvenance {
+  /** Where this version came from. Distinguishes a hand-written version from an AI build —
+   *  previously indistinguishable, because saveCode reused the PREVIOUS version's prompt and
+   *  left `usage` absent, so the history showed an AI prompt above hand-written code. */
+  origin: WidgetVersionOrigin
+  /** The account that committed it (profiles.id). Absent in privacy mode / signed out. */
+  authorId?: string
+  /** Username AS IT WAS at commit time. Denormalized on purpose: usernames are
+   *  user-settable, so a live join would silently rewrite the history of who wrote what. */
+  authorUsername?: string
+  /** Model + AI mode that produced it, for `origin: 'ai'`. */
+  model?: string
+  mode?: 'platform' | 'private'
+  /** Content hash of `code` (see hashWidgetCode). Detects tampering and lets two copies of
+   *  the same code be recognized as the same code even though their ids differ — version ids
+   *  are re-minted on every copy, so they cannot serve as a cross-user identity. */
+  codeHash?: string
+  /** The published marketplace version this one descends from, when the widget was
+   *  installed from the marketplace. Carries the lineage across USERS, which nothing else
+   *  in the record can express. */
+  upstream?: {
+    assetId: string
+    version: number
+    authorId?: string
+    authorUsername?: string
+  }
 }
 
 /** One recorded step the widget agent took during a turn (recognizing/reading a
@@ -398,10 +452,14 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
   return rec.versions.find((v) => v.id === rec.activeVersionId) ?? null
 }
 
+/** What a caller may assert about a version it is committing. `codeHash` is always
+ *  derived here, never taken from the caller. */
+export type AddVersionProvenance = Omit<WidgetVersionProvenance, 'codeHash'>
+
 /** Append a new version and make it active. Returns the created version. */
 export async function addVersion(
   widgetId: string,
-  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage }
+  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage; provenance?: AddVersionProvenance }
 ): Promise<WidgetVersion> {
   if (isCloudMode()) return cloud.addVersion(widgetId, input)
   const database = await db()
@@ -411,7 +469,14 @@ export async function addVersion(
     code: input.code,
     createdAt: Date.now(),
     parentId: input.parentId,
-    usage: input.usage
+    usage: input.usage,
+    // Stamped at commit time and never rewritten. The hash is computed HERE rather than
+    // trusted from the caller, so it always describes the code actually stored.
+    provenance: {
+      origin: 'ai',
+      ...input.provenance,
+      codeHash: hashWidgetCode(input.code)
+    }
   }
   // Single transaction: read the current record and write the appended one
   // atomically so a concurrent writer can't clobber the result.

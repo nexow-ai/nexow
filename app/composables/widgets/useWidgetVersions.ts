@@ -21,7 +21,7 @@ import {
   addVersion,
   getWidgetRecord,
   setActiveVersion,
-  updateVersionCode,
+  type AddVersionProvenance,
   type WidgetRecord,
   type WidgetVersion
 } from '~/widgets/db'
@@ -58,7 +58,9 @@ export interface UseWidgetVersions {
   restore(versionId: string): Promise<void>
   /** Append the draft as a new version (if changed). Returns whether it saved. */
   saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null>
-  /** Overwrite the active version's code in place (no new history entry). */
+  /** Save an edit of the active version. APPENDS a superseding version (origin 'amend')
+   *  rather than rewriting the committed one in place — an immutable history cannot have
+   *  one version id standing for two different code bodies. */
   updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null>
   /** Cancel the in-flight generation (Stop button). */
   cancel(): void
@@ -91,6 +93,32 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   // No versions yet → this is the widget's very first prompt.
   const isFirstPrompt = computed(() => !record.value?.versions.length)
+
+  /**
+   * Who is committing, for a version's immutable attribution stamp.
+   *
+   * The username is denormalized ON PURPOSE: usernames are user-settable, so resolving the
+   * author by joining live would silently rewrite the recorded history of who wrote what
+   * every time someone renamed themselves. This records the name as it was at commit time.
+   * Absent in privacy mode / when signed out, which is honest — there is no account to
+   * attribute to.
+   */
+  function authorStamp(): { authorId?: string, authorUsername?: string } {
+    try {
+      const { userId, profile } = useAuth()
+      const authorId = userId.value ?? undefined
+      const authorUsername = profile.value?.username ?? undefined
+      return { ...(authorId ? { authorId } : {}), ...(authorUsername ? { authorUsername } : {}) }
+    } catch {
+      // Outside a Nuxt context (or signed out) there is simply nobody to attribute to.
+      return {}
+    }
+  }
+
+  /** The stamp for an AI-produced version: who, plus what actually ran. */
+  function aiStamp(): AddVersionProvenance {
+    return { origin: 'ai', model: model.value, mode: mode.value, ...authorStamp() }
+  }
 
   // Newest first for display.
   const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
@@ -150,7 +178,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
         prompt: text,
         code,
         parentId: record.value?.activeVersionId ?? undefined,
-        usage: usage ?? undefined
+        usage: usage ?? undefined,
+        provenance: aiStamp()
       })
       await commit()
       // Account the spend (fire-and-forget) with the version it produced.
@@ -186,7 +215,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       prompt,
       code,
       parentId: record.value?.activeVersionId ?? undefined,
-      usage: args.usage ?? undefined
+      usage: args.usage ?? undefined,
+      provenance: aiStamp()
     })
     await commit()
     if (args.usage && totalTokens(args.usage) > 0) {
@@ -212,20 +242,43 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
     if (!codeDraft.trim() || !isModified(codeDraft)) return null
     await addVersion(widgetId(), {
-      prompt: activeVersion.value?.prompt ?? '(manual edit)',
+      // A hand-written version is labelled as one. It used to inherit the PREVIOUS
+      // version's prompt "for display continuity", which put an AI prompt above code the
+      // model never wrote — and with `usage` absent it was indistinguishable from an AI
+      // version that predated token accounting.
+      prompt: '(manual edit)',
       code: codeDraft,
-      parentId: record.value?.activeVersionId ?? undefined
+      parentId: record.value?.activeVersionId ?? undefined,
+      provenance: { origin: 'manual', ...authorStamp() }
     })
     await refresh()
     broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
   }
 
-  // Overwrite the active version's code in place (no new history entry).
+  /**
+   * Save an edit of the active version's code.
+   *
+   * This used to overwrite that version's `code` IN PLACE, keeping its id, its createdAt and
+   * its token count — so version `a1b2c3d` could claim it was generated at time T for N
+   * tokens while containing code that never came from that generation. If it had already been
+   * published, the public copy still held the OLD code under the same id: two different code
+   * bodies sharing one identifier. That is incompatible with an immutable, attributable
+   * history, and it was reachable from a first-class button in the Code tab.
+   *
+   * So it APPENDS instead — a new version marked `origin: 'amend'`, parented to the one it
+   * supersedes. The user-visible outcome is the same ("my edit is saved and running"); what
+   * changes is that the record it replaces still exists and still says what it always said.
+   */
   async function updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
     const versionId = record.value?.activeVersionId
     if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
-    await updateVersionCode(widgetId(), versionId, codeDraft)
+    await addVersion(widgetId(), {
+      prompt: activeVersion.value?.prompt ?? '(manual edit)',
+      code: codeDraft,
+      parentId: versionId,
+      provenance: { origin: 'amend', ...authorStamp() }
+    })
     await refresh()
     broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
