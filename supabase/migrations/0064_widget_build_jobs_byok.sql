@@ -106,4 +106,7 @@ begin
 end $$;
 
 revoke all on function public.reap_expired_byok_builds() from public;
+revoke all on function public.reap_expired_byok_builds() from anon;
+revoke all on function public.reap_expired_byok_builds() from authenticated;
 -- Service-role only: called by the widgets:build sweep, never by a client.
+grant execute on function public.reap_expired_byok_builds() to service_role;
