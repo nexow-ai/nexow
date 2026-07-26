@@ -47,6 +47,9 @@ create table if not exists public.agent_deployments (
   last_status      text
     check (last_status is null or last_status in ('ok', 'error', 'skipped')),
   last_error       text,
+  -- When the snapshot was last PUSHED (deploy/re-deploy). updated_at can't serve
+  -- this — the touch trigger stamps it on every sweep write (lease, settle).
+  deployed_at      timestamptz not null default now(),
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now()
 );

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // The Agents side panel — a top-level panel between Bots and Copilot. Agents are
 // richer AI entities than Bots: each carries a harness (memory / skills / model /
-// tools / knowledge / triggers) shown as a radial around a central entity. This pass
-// is local-first (IndexedDB via useAgents) and has NO auth gate; the Cloudflare
-// Worker runtime is deferred, so "Deploy" is a coming-soon nudge (like Bots/Plans).
-// Panel-shell wiring (aside width / resize handle / info menu) mirrors BotsPanel.
+// tools / knowledge / triggers) shown as a radial around a central entity. Config
+// replicates via the 'agent' doc collection; Test runs the real tool loop in the
+// browser; Deploy pushes a validated snapshot to agent_deployments, where the
+// agents:tick sweep runs it on its trigger cadence with platform credits. Panel-
+// shell wiring (aside width / resize handle / info menu) mirrors BotsPanel.
 import {
   makeAgent,
   configuredCount,
@@ -15,7 +16,10 @@ import {
   type HarnessConfig,
   type HarnessKey
 } from '~/agents/contract'
+import { buildDeploySpec, TOOL_GRANT_KEYS } from '~/agents/deployContract'
+import { AgentQuotaError } from '~/composables/agents/useAgentDeployments'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { isCloudMode } from '~/sync/mode'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -24,6 +28,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const panelInfo = usePanelInfoMenu('agents')
 const store = useAgents()
 const { agents, loaded } = store
+const auth = useAuth()
+const deployments = useAgentDeployments()
 
 const activeId = ref<string | null>(null)
 const selectedHarness = ref<HarnessKey | null>(null)
@@ -32,12 +38,13 @@ const creating = ref(false)
 const renameDraft = ref('')
 const instructionsDraft = ref('')
 
-// Build (configure the harness) vs Test (chat with the agent as configured).
-type AgentTab = 'build' | 'test'
+// Build (configure) vs Test (chat with the agent) vs Runs (deployed run history).
+type AgentTab = 'build' | 'test' | 'runs'
 const tab = ref<AgentTab>('build')
 const tabItems = computed(() => [
   { value: 'build', label: t('agents.tabs.build'), icon: 'i-lucide-sliders-horizontal' },
-  { value: 'test', label: t('agents.tabs.test'), icon: 'i-lucide-messages-square' }
+  { value: 'test', label: t('agents.tabs.test'), icon: 'i-lucide-messages-square' },
+  { value: 'runs', label: t('agents.tabs.runs'), icon: 'i-lucide-history' }
 ])
 
 function refresh() {
@@ -108,13 +115,87 @@ function setIcon(icon: string) {
 }
 
 async function removeActive() {
-  if (activeId.value) await store.remove(activeId.value)
+  if (!activeId.value) return
+  // Undeploy first (best-effort) so a deleted agent doesn't keep running.
+  if (deployments.infoFor(activeId.value)) {
+    await deployments.undeploy(activeId.value).catch(() => {})
+  }
+  await store.remove(activeId.value)
   selectedHarness.value = null
 }
 
-function onDeploy() {
-  notify({ level: 'info', title: t('agents.comingSoonTitle'), description: t('agents.deploySoon') })
+// ── Deploy (real): validated snapshot → agent_deployments → agents:tick. ──
+
+const deployInfo = computed(() => (activeAgent.value ? deployments.infoFor(activeAgent.value.id) : null))
+/** Deploy needs an account + cloud storage (privacy mode keeps everything local). */
+const canDeploy = computed(() => !!auth.userId.value && isCloudMode())
+const deployModalOpen = ref(false)
+const deployBusy = ref(false)
+
+/** Human summary of what the confirm dialog is about to push live. */
+const deployPreview = computed(() => {
+  const a = activeAgent.value
+  if (!a) return null
+  const spec = buildDeploySpec(a)
+  return {
+    cadence: spec.cadence === 'manual' ? t('agents.trigger.manual') : spec.cadence,
+    model: spec.model.replace(/^claude-/, ''),
+    grants: TOOL_GRANT_KEYS.filter((k) => spec.tools.grants[k]).map((k) => t('agents.toolsCfg.grant.' + k)),
+    memory: spec.memoryEnabled,
+    unattendedTrading: spec.tools.unattendedTrading
+  }
+})
+
+/** The live snapshot is older than the builder doc — offer "push update". */
+const deployNeedsUpdate = computed(() => {
+  const a = activeAgent.value
+  const info = deployInfo.value
+  return !!a && !!info && a.updatedAt > info.deployedAt
+})
+
+async function confirmDeploy() {
+  const a = activeAgent.value
+  if (!a) return
+  deployBusy.value = true
+  try {
+    await deployments.deploy(a)
+    deployModalOpen.value = false
+    notify({ level: 'success', title: t('agents.deployCtl.deployedTitle'), description: t('agents.deployCtl.deployedBody', { name: a.name }) })
+  } catch (err) {
+    if (err instanceof AgentQuotaError) {
+      notify({ level: 'error', title: t('agents.deployCtl.quotaTitle'), description: t('agents.deployCtl.quotaBody', { limit: err.limit }) })
+    } else {
+      notify({ level: 'error', title: t('agents.deployCtl.failedTitle'), description: err instanceof Error ? err.message : String(err) })
+    }
+  } finally {
+    deployBusy.value = false
+  }
 }
+
+const deployStatus = computed(() => {
+  const info = deployInfo.value
+  if (!info) return null
+  if (info.enabled) return { key: 'live', color: 'success' as const }
+  if (info.pauseReason === 'credits') return { key: 'pausedCredits', color: 'warning' as const }
+  return { key: 'paused', color: 'neutral' as const }
+})
+
+const deployMenuItems = computed(() => {
+  const a = activeAgent.value
+  const info = deployInfo.value
+  if (!a || !info) return []
+  const id = a.id
+  const items: { label: string, icon: string, color?: 'error', onSelect: () => void }[] = []
+  if (info.enabled) {
+    items.push({ label: t('agents.deployCtl.runNow'), icon: 'i-lucide-play', onSelect: () => { void deployments.runNow(id) } })
+    items.push({ label: t('agents.deployCtl.pause'), icon: 'i-lucide-pause', onSelect: () => { void deployments.pause(id) } })
+  } else {
+    items.push({ label: t('agents.deployCtl.resume'), icon: 'i-lucide-play', onSelect: () => { void deployments.resume(id) } })
+  }
+  items.push({ label: t('agents.deployCtl.update'), icon: 'i-lucide-cloud-upload', onSelect: () => { deployModalOpen.value = true } })
+  items.push({ label: t('agents.deployCtl.undeploy'), icon: 'i-lucide-cloud-off', color: 'error', onSelect: () => { void deployments.undeploy(id) } })
+  return [items]
+})
 
 function chipStyle(a: Agent) {
   return {
@@ -153,7 +234,6 @@ const demoAgent = (() => {
         <div class="flex items-center gap-2">
           <UIcon :name="AGENTS_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
-          <UBadge :label="$t('agents.soon')" color="primary" variant="subtle" size="sm" />
         </div>
         <UButton
           icon="i-lucide-x"

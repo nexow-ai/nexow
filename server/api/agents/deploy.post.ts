@@ -66,7 +66,8 @@ export default defineEventHandler(async (event) => {
       next_run_at: spec.cadence === 'manual' ? null : new Date().toISOString(),
       attempts: 0,
       manual_requested: false,
-      lease_until: null
+      lease_until: null,
+      deployed_at: new Date().toISOString()
     },
     { onConflict: 'id' }
   )

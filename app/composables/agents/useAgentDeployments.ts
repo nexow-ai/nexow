@@ -50,7 +50,7 @@ export function useAgentDeployments() {
     if (!userId) return
     const { data, error } = await supabase
       .from('agent_deployments')
-      .select('id, enabled, pause_reason, snapshot, next_run_at, last_run_at, last_status, last_error, updated_at')
+      .select('id, enabled, pause_reason, snapshot, next_run_at, last_run_at, last_status, last_error, deployed_at')
       .eq('user_id', userId)
     if (error || !data || channelUserId !== userId) return
     const next: Record<string, AgentDeploymentInfo> = {}
@@ -64,7 +64,7 @@ export function useAgentDeployments() {
         lastRunAt: row.last_run_at ? Date.parse(row.last_run_at) : null,
         lastStatus: (row.last_status ?? null) as AgentDeploymentInfo['lastStatus'],
         lastError: row.last_error,
-        deployedAt: Date.parse(row.updated_at)
+        deployedAt: Date.parse(row.deployed_at)
       }
     }
     deployments.value = next
