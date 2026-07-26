@@ -106,6 +106,10 @@ describe('catalog / registry wiring', () => {
     expect(() => phantom.fetchHistory({ symbol: 'SOL' }, null)).toThrow(/watch-only wallet/)
   })
 
+  it('pairs with the installed wallet (drives the Connect button)', () => {
+    expect(typeof phantom.pairWallet).toBe('function')
+  })
+
   it('is browser-direct keyless (the polymarket shape): no direct flag, not blocked', () => {
     expect('phantom' in DIRECT_FLAG_KEYS).toBe(false)
     expect('phantom' in DIRECT_BLOCKED_VENUES).toBe(false)

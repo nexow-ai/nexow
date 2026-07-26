@@ -11,6 +11,8 @@ import {
   metamask,
   METAMASK_CHAINS,
   metamaskChain,
+  chainFromChainId,
+  EVM_CHAIN_IDS,
   normalizeEvmAddress,
   unitsFromRaw,
   mapBlockscoutToken,
@@ -23,6 +25,7 @@ import {
   walletPosition,
   type WalletHolding
 } from '~/connections/providers/lib/wallet'
+import { isUserRejection } from '~/connections/providers/lib/injectedWallets'
 import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
 import { getVenue } from '~/connections/connectionCatalog'
 
@@ -56,6 +59,22 @@ describe('metamaskChain', () => {
 
   it('throws on an unknown chain instead of silently reading the wrong one', () => {
     expect(() => metamaskChain({ chain: 'dogechain' })).toThrow(/Unknown MetaMask network/)
+  })
+})
+
+describe('chainFromChainId (wallet pairing)', () => {
+  it('maps every supported EIP-155 id to a chain the connector can read', () => {
+    for (const [hex, id] of Object.entries(EVM_CHAIN_IDS)) {
+      expect(chainFromChainId(hex)).toBe(id)
+      expect(METAMASK_CHAINS[id]).toBeDefined()
+    }
+    expect(chainFromChainId('0X89')).toBe('polygon')
+  })
+
+  it('falls back to Ethereum for unknown or missing ids', () => {
+    expect(chainFromChainId('0x38')).toBe('ethereum')
+    expect(chainFromChainId(null)).toBe('ethereum')
+    expect(chainFromChainId(undefined)).toBe('ethereum')
   })
 })
 
@@ -175,6 +194,16 @@ describe('catalog / registry wiring', () => {
     expect(metamask.closePosition).toBeUndefined()
     expect(metamask.scopes).toEqual(['data'])
     expect(() => metamask.fetchHistory({ symbol: 'ETH' }, null)).toThrow(/watch-only wallet/)
+  })
+
+  it('pairs with the installed wallet (drives the Connect button)', () => {
+    expect(typeof metamask.pairWallet).toBe('function')
+  })
+
+  it('classifies an EIP-1193 declined popup (code 4001) as a user rejection', () => {
+    expect(isUserRejection({ code: 4001 })).toBe(true)
+    expect(isUserRejection({ code: -32002 })).toBe(false)
+    expect(isUserRejection(new Error('boom'))).toBe(false)
   })
 
   it('is browser-direct keyless (the polymarket shape): no direct flag, not blocked', () => {

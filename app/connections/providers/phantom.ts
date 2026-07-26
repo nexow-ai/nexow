@@ -26,7 +26,8 @@ import {
   walletPosition,
   type WalletHolding
 } from './lib/wallet'
-import type { MarketProvider, ProviderConnection, ValidateResult } from './lib/types'
+import { requestPhantomAccount } from './lib/injectedWallets'
+import type { MarketProvider, ProviderConnection, ValidateResult, WalletPairing } from './lib/types'
 
 const JUP_BASE = 'https://lite-api.jup.ag'
 
@@ -179,6 +180,12 @@ export const phantom: MarketProvider = {
     await fetchBalances(address)
     const accounts: ConnectionAccount[] = [{ id: address, label: shortAddress(address), currency: 'USD' }]
     return { accounts }
+  },
+  // Pair with the installed wallet: Phantom's own popup approves sharing the
+  // public key — nothing is typed in and nothing is ever signed.
+  async pairWallet(): Promise<WalletPairing> {
+    const { address } = await requestPhantomAccount()
+    return { address: normalizeSolanaAddress(address) }
   },
   // A wallet is not a candle source; the two market methods exist only to satisfy
   // the provider interface and point the caller at account()/positions() instead.

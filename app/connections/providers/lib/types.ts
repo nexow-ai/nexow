@@ -49,6 +49,13 @@ export interface ValidateResult {
   accounts?: ConnectionAccount[]
 }
 
+/** What pairing with an installed wallet resolves: the consented public address
+ *  plus any provider-specific meta (e.g. the wallet's current chain). */
+export interface WalletPairing {
+  address: string
+  meta?: Record<string, string>
+}
+
 /** A stored connection: the user's key + provider-specific metadata. */
 export interface ProviderConnection {
   providerId: string
@@ -91,6 +98,14 @@ export interface MarketProvider {
   /** Validate the key and discover what it can reach (environment + accounts).
    *  Throws with a human-readable message on invalid input. */
   validate?: (input: { apiKey: string; meta: Record<string, string> }) => Promise<ValidateResult>
+  /** Pair with the user's INSTALLED wallet (browser extension, or the wallet
+   *  app's in-app browser on mobile) to obtain the public address with the
+   *  user's consent — the wallet's own approval popup, no typed-in address.
+   *  Present only for WALLET venues; its presence drives the "Connect <wallet>"
+   *  button in the connect form. Read-only by design: the request is for the
+   *  address (and current chain), NEVER for signatures or transactions. Throws
+   *  with guidance when no wallet is detected or the user declines. */
+  pairWallet?: () => Promise<WalletPairing>
   fetchHistory: (params: DataParams, conn: ProviderConnection | null) => Promise<Candle[]>
   subscribe: (
     params: DataParams,

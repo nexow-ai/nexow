@@ -27,7 +27,8 @@ import {
   walletPosition,
   type WalletHolding
 } from './lib/wallet'
-import type { MarketProvider, ProviderConnection, ValidateResult } from './lib/types'
+import { requestEvmAccount } from './lib/injectedWallets'
+import type { MarketProvider, ProviderConnection, ValidateResult, WalletPairing } from './lib/types'
 
 /** One supported EVM chain: its Blockscout instance + native coin symbol. */
 export interface EvmChain {
@@ -52,6 +53,22 @@ const MAX_TOKEN_POSITIONS = 50
 
 const NOT_A_FEED =
   'MetaMask is a watch-only wallet — read it with ctx.data.account() / ctx.data.positions(), not history()/subscribe().'
+
+/** EIP-155 chain id (as the wallet's hex eth_chainId) → our chain key, for the
+ *  chains this connector supports. Pairing uses it to preselect the network the
+ *  wallet is currently on; an unlisted chain falls back to Ethereum. */
+export const EVM_CHAIN_IDS: Record<string, string> = {
+  '0x1': 'ethereum',
+  '0x2105': 'base',
+  '0xa4b1': 'arbitrum',
+  '0xa': 'optimism',
+  '0x89': 'polygon'
+}
+
+/** Map a wallet-reported eth_chainId to a supported chain key (default ethereum). */
+export function chainFromChainId(chainId: string | null | undefined): string {
+  return EVM_CHAIN_IDS[(chainId || '').toLowerCase()] ?? 'ethereum'
+}
 
 /** Resolve the chain a connection targets from its stored meta. Empty/missing
  *  means Ethereum; an unknown value throws (silently reading the wrong chain
@@ -186,6 +203,12 @@ export const metamask: MarketProvider = {
     await blockscoutGet<BlockscoutAddress>(chain, `/addresses/${address}`)
     const accounts: ConnectionAccount[] = [{ id: address, label: shortAddress(address), currency: 'USD' }]
     return { accounts }
+  },
+  // Pair with the installed wallet: MetaMask's own popup approves sharing the
+  // address, and the wallet's current network preselects the chain to read.
+  async pairWallet(): Promise<WalletPairing> {
+    const { address, chainId } = await requestEvmAccount()
+    return { address: normalizeEvmAddress(address), meta: { chain: chainFromChainId(chainId) } }
   },
   // A wallet is not a candle source; the two market methods exist only to satisfy
   // the provider interface and point the caller at account()/positions() instead.

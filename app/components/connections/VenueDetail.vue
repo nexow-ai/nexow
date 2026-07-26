@@ -92,6 +92,29 @@ function connectionErrorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+// Wallet venues pair with the INSTALLED wallet (extension popup / wallet app's
+// in-app browser): the wallet itself approves sharing the address, then the
+// normal add-connection flow runs with it. The manual field below stays as the
+// watch-any-address fallback.
+const canPairWallet = !!provider?.pairWallet
+
+async function onPairWallet() {
+  if (!provider?.pairWallet) return
+  busy.value = true
+  error.value = ''
+  try {
+    const pairing = await provider.pairWallet()
+    credentials.apiKey = pairing.address
+    for (const [k, v] of Object.entries(pairing.meta ?? {})) credentials[k] = v
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+    busy.value = false
+    return
+  }
+  busy.value = false
+  await onAdd()
+}
+
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
     error.value = t('connections.apiKeyRequired')
@@ -367,6 +390,27 @@ async function onAdd() {
       <!-- Add connection form -->
       <div class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
         <span class="text-[11px] font-medium text-muted">{{ $t('connections.detail.addConnection') }}</span>
+        <template v-if="canPairWallet">
+          <UButton
+            icon="i-lucide-wallet"
+            color="primary"
+            variant="soft"
+            size="xs"
+            block
+            :loading="busy"
+            @click="onPairWallet"
+          >
+            {{ t('connections.detail.connectWallet', { name: venue.name }) }}
+          </UButton>
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.connectWalletHint') }}
+          </p>
+          <div class="flex items-center gap-2">
+            <div class="h-px flex-1 bg-default" />
+            <span class="text-[10px] text-dimmed">{{ t('connections.detail.connectWalletOr') }}</span>
+            <div class="h-px flex-1 bg-default" />
+          </div>
+        </template>
         <template v-for="f in fields" :key="f.key">
           <USelect
             v-if="f.type === 'select'"
