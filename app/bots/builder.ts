@@ -10,10 +10,13 @@ import {
   PROCESSORS,
   DELIVERIES,
   defaultDeliveriesFor,
+  normalizeDbSink,
   normalizeDeliveries,
+  parseSinkTable,
   type ProcessorKind,
   type BotSpec,
   type BotSource,
+  type BotDbSink,
   type Delivery
 } from '~/bots/contract'
 
@@ -41,7 +44,7 @@ export const HUB_LAYOUT: HubNodeDef[] = [
   { id: 'processor', group: 'processor', icon: 'i-lucide-bot', x: 50, y: 50 },
   { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 76, y: 20 },
   { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 88, y: 50 },
-  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 76, y: 80, comingSoon: true }
+  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 76, y: 80 }
 ]
 
 /** Radius of the dashed orbit guide ring (0–100 space) the orbit nodes sit on. */
@@ -55,22 +58,22 @@ export interface HubEdge {
 }
 
 /** Which connectors light up: both inputs always feed the bot; the bot feeds EACH
- *  wired delivery target (a bot can fan to several at once). The DB output stays
- *  dormant until it's built. */
+ *  wired delivery target (a bot can fan to several at once). */
 export function hubEdges(deliveries: Delivery[]): HubEdge[] {
   return [
     { id: 'e-source', from: 'source', to: 'processor', active: true },
     { id: 'e-trigger', from: 'trigger', to: 'processor', active: true },
     { id: 'e-notify', from: 'processor', to: 'out-notify', active: deliveries.includes('notify') },
     { id: 'e-bus', from: 'processor', to: 'out-bus', active: deliveries.includes('bus') },
-    { id: 'e-db', from: 'processor', to: 'out-db', active: false }
+    { id: 'e-db', from: 'processor', to: 'out-db', active: deliveries.includes('db') }
   ]
 }
 
-/** The delivery target an output node maps to (null for non-delivery / coming-soon). */
+/** The delivery target an output node maps to (null for a non-delivery node). */
 export function deliveryForNode(id: BotNodeId): Delivery | null {
   if (id === 'out-notify') return 'notify'
   if (id === 'out-bus') return 'bus'
+  if (id === 'out-db') return 'db'
   return null
 }
 
@@ -153,8 +156,21 @@ export interface BotBuilder {
   topic: string
   /** Heartbeat cadence ('5m' '15m' '1h' '4h' '1d'). */
   schedule: string
-  /** Where the bot fans its signals — one or more outputs (inbox / widgets). */
+  /** Where the bot fans its signals — one or more outputs (inbox / widgets / database). */
   delivery: Delivery[]
+  /** Destination for `db` delivery. Null until the user picks one; required before
+   *  a bot with `db` wired can be saved (the column has the matching constraint). */
+  dbSink: BotDbSink | null
+}
+
+/** Why a draft can't be saved yet, as a `bots.*` i18n leaf — or null when it can.
+ *  Only covers what validateSpec can't see: the spec knows nothing about delivery,
+ *  so the sink invariant ('db' wired ⇒ a complete destination) is checked here. */
+export function deliveryConfigError(b: BotBuilder): string | null {
+  if (!b.delivery.includes('db')) return null
+  if (!b.dbSink?.connectionId) return 'dbSinkNoConnection'
+  if (!parseSinkTable(b.dbSink.table)) return 'dbSinkBadTable'
+  return null
 }
 
 // Plain string[] (not `as const`) so <USelect> infers a string model-value.
@@ -171,7 +187,8 @@ export function emptyBuilder(): BotBuilder {
     params: defaultParams('threshold'),
     topic: 'alert',
     schedule: '15m',
-    delivery: defaultDeliveriesFor('threshold')
+    delivery: defaultDeliveriesFor('threshold'),
+    dbSink: null
   }
 }
 
@@ -199,7 +216,14 @@ export function builderToSpec(b: BotBuilder): BotSpec {
 
 /** Load an existing saved bot row back into the working draft for editing. Accepts
  *  a legacy single-string delivery or the current string[] set (normalized). */
-export function rowToBuilder(row: { id: string; title: string; schedule: string; delivery: string | string[]; spec: unknown }): BotBuilder {
+export function rowToBuilder(row: {
+  id: string
+  title: string
+  schedule: string
+  delivery: string | string[]
+  spec: unknown
+  db_sink?: unknown
+}): BotBuilder {
   const spec = row.spec as BotSpec
   return {
     id: row.id,
@@ -209,7 +233,8 @@ export function rowToBuilder(row: { id: string; title: string; schedule: string;
     params: spec.params ?? {},
     topic: spec.signal?.topic ?? 'alert',
     schedule: row.schedule || '15m',
-    delivery: normalizeDeliveries(row.delivery)
+    delivery: normalizeDeliveries(row.delivery),
+    dbSink: normalizeDbSink(row.db_sink)
   }
 }
 
