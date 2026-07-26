@@ -17,11 +17,22 @@
     },
     "tabs": {
       "discover": "Descubrir",
+      "you": "Tú",
+      "dao": "DAO",
       "following": "Siguiendo",
       "contacts": "Contactos",
-      "people": "Personas",
       "marketplace": "Mercado",
       "messages": "Mensajes"
+    },
+    "you": {
+      "signedOutTitle": "Tu rincón de la comunidad",
+      "signedOutBody": "Inicia sesión para ver aquí tu perfil, publicaciones e interacciones.",
+      "signIn": "Iniciar sesión"
+    },
+    "dao": {
+      "title": "Nexow DAO",
+      "body": "Gobernanza comunitaria para Nexow: propón, vota y da forma a lo que se construye.",
+      "comingSoon": "Próximamente"
     },
     "feed": {
       "scopeEveryone": "Todos",
@@ -44,7 +55,9 @@
       "placeholder": "Buscar publicaciones o personas…",
       "postsPlaceholder": "Buscar publicaciones de este perfil…",
       "clear": "Borrar búsqueda",
+      "button": "Buscar personas y publicaciones",
       "empty": "Ninguna persona ni publicación coincide con tu búsqueda.",
+      "emptyPosts": "Ninguna publicación coincide con tu búsqueda.",
       "people": "Personas",
       "posts": "Publicaciones"
     },

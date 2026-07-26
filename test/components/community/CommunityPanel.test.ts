@@ -21,15 +21,19 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community')
-    // Discover is the panel home button; People stays as the social tab.
-    for (const label of ['Discover', 'People']) {
+    // The three real tabs: Discover / You / DAO.
+    for (const label of ['Discover', 'You', 'DAO']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
-    // Marketplace moved to Widgets; Messages moved to the floating dock.
+    // People collapsed into the search popover; Marketplace moved to Widgets;
+    // Messages moved to the floating dock.
+    expect(wrapper.find('button[aria-label="People"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Marketplace"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Contacts"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Following"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
+    // The people/post search trigger sits in the tab row.
+    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {

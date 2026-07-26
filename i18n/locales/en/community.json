@@ -17,11 +17,22 @@
     },
     "tabs": {
       "discover": "Discover",
+      "you": "You",
+      "dao": "DAO",
       "following": "Following",
       "contacts": "Contacts",
-      "people": "People",
       "marketplace": "Marketplace",
       "messages": "Messages"
+    },
+    "you": {
+      "signedOutTitle": "Your corner of the community",
+      "signedOutBody": "Sign in to see your profile, posts and interactions here.",
+      "signIn": "Sign in"
+    },
+    "dao": {
+      "title": "Nexow DAO",
+      "body": "Community governance for Nexow — propose, vote and shape what gets built.",
+      "comingSoon": "Coming soon"
     },
     "feed": {
       "scopeEveryone": "Everyone",
@@ -44,7 +55,9 @@
       "placeholder": "Search posts or people…",
       "postsPlaceholder": "Search this profile's posts…",
       "clear": "Clear search",
+      "button": "Search people and posts",
       "empty": "No people or posts match your search.",
+      "emptyPosts": "No posts match your search.",
       "people": "People",
       "posts": "Posts"
     },

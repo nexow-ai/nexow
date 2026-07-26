@@ -2,9 +2,11 @@ import { useAuth } from '~/composables/account/useAuth'
 import { useAccount } from '~/composables/ui-chrome/useAccount'
 
 export const COMMUNITY_ICON = 'i-lucide-users'
-// 'messages' is accepted for backward compat (old deep links / callers) but is
-// routed to the floating Messages popup by CommunityPanel.
-export type CommunityOpenTarget = 'discover' | 'following' | 'people' | 'messages' | 'inbox'
+// Real tabs are 'discover' | 'you' | 'dao'. The rest are accepted for backward
+// compat (old deep links / callers) and routed by CommunityPanel: 'following'
+// → Discover in following scope, 'people' → Discover with the search popover
+// open, 'messages'/'inbox' → the floating dock popups.
+export type CommunityOpenTarget = 'discover' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
 
 let profileNavigationTimer: number | null = null
 

@@ -1,19 +1,18 @@
 <script setup lang="ts">
 // The Community side panel: a tabbed social surface.
-//  - Discover:    global latest feed (public, browsable signed-out)
-//  - Following:   posts from people the viewer follows (signed-in only)
-//  - People:      user discovery / search + follow
-//  - Messages:    opened from the floating dock, private DMs + social relations
-// Discover/Following share one useCommunityFeed instance; switching reloads with
-// the matching mode. Per-action auth: reads are public, actions call openAuth.
-// (Your own profile lives in Account → Profile.)
+//  - Discover:  global latest feed (public, browsable signed-out); a scope pill
+//               narrows it to followed authors for signed-in viewers
+//  - You:       the viewer's own profile (sign-in prompt when anonymous)
+//  - DAO:       Nexow DAO placeholder
+// People/post search lives in a popover off the tab row (was the People tab);
+// Messages and notifications live in the floating dock popups. Per-action auth:
+// reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedView } from '~/composables/community/useCommunityFeed'
-import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'people'
+type CommunityTab = 'discover' | 'you' | 'dao'
 /** Feed scope inside the Discover tab: everyone vs followed authors only. */
 type FeedScope = 'discover' | 'following'
 
@@ -31,44 +30,26 @@ const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
-const search = useCommunitySearch()
 const { t } = useI18n({ useScope: 'global' })
 
 // Likes/reactions/comments run through the shared interactions store the post
 // cards inject — writes are auth-gated there (signed-out taps open the modal).
-const panelPostIds = computed(() => {
-  const ids = feed.items.value.map((item) => item.id)
-  const seen = new Set(ids)
-  for (const item of search.results.value) {
-    if (!seen.has(item.id)) ids.push(item.id)
-  }
-  return ids
-})
+const panelPostIds = computed(() => feed.items.value.map(item => item.id))
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(panelPostIds))
 
 // Follow stays feed-level: it fans out across every post by the author.
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
   if (!uid) return openAuth('email')
-  const next = !post.following_author
   const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
   if (error) {
     notify({ level: 'error', title: t('community.actions.followFailed') })
-    return
   }
-  // Mirror onto search results — the feed's toggle only flips its own window.
-  for (const it of search.results.value) {
-    if (it.profile_id === post.profile_id) it.following_author = next
-  }
-}
-
-async function onFollowPerson(person: CommunityPerson) {
-  if (!auth.userId.value) return openAuth('email')
-  const { error } = await search.togglePersonFollow(person)
-  if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
 }
 
 const tab = ref<CommunityTab>('discover')
+// People/post search popover anchored to the tab row (used to be a tab).
+const searchOpen = ref(false)
 // Everyone vs following-only, a toggle inside the feed (used to be a separate
 // tab). Sticky while the panel lives; signed-out users only get 'discover'.
 const scope = ref<FeedScope>('discover')
@@ -119,11 +100,13 @@ const exploreFocus = ref<string | null>(null)
 // truth.
 const route = useRoute()
 const router = useRouter()
-const URL_TABS: readonly CommunityTab[] = ['discover', 'people']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'you', 'dao']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'widget']
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
-// the following scope of the Discover feed under the same `tab` param.
+// the following scope of the Discover feed under the same `tab` param. 'people'
+// stopped being a tab too: those links land on Discover with the search popover
+// open.
 function applyRequestedTab(requested: string) {
   closeProfilePeek()
   if ((URL_TABS as readonly string[]).includes(requested)) {
@@ -131,6 +114,9 @@ function applyRequestedTab(requested: string) {
   } else if (requested === 'following') {
     tab.value = 'discover'
     scope.value = 'following'
+  } else if (requested === 'people') {
+    tab.value = 'discover'
+    searchOpen.value = true
   } else if (requested === 'marketplace') {
     tab.value = 'discover'
   } else if (requested === 'messages') {
@@ -229,17 +215,12 @@ function onClearTag() {
 }
 
 const tabItems = computed(() => [
-  { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' }
+  { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
+  { value: 'you' as const, label: t('community.tabs.you'), icon: 'i-lucide-circle-user' },
+  { value: 'dao' as const, label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
 ])
 
-const isFeedTab = computed(() => tab.value === 'discover')
-
-// Feed search is global across posts and people; it replaces the current feed tab
-// while the query is active.
-const searchActive = computed(() => isFeedTab.value && search.active.value)
-
 const emptyText = computed(() => {
-  if (searchActive.value) return t('community.search.empty')
   if (feed.tag.value) return t('community.feed.emptyTag')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
@@ -258,7 +239,7 @@ function onFilterChange(next: FeedView) {
   void feed.setFilter(next)
 }
 
-const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
+const exploreActive = computed(() => view.value === 'explore')
 
 // Switching scope reloads the feed — drop an open Explore sub-feed so the
 // mosaic reflects the new window instead of anchoring on a stale post.
@@ -365,7 +346,11 @@ watch(
         class="flex min-h-0 w-full flex-1 flex-col"
         :class="expanded ? 'mx-auto max-w-2xl border-x border-default' : ''"
       >
-      <UiPanelTabs v-model="tab" :items="tabItems" :fill="false" />
+      <UiPanelTabs v-model="tab" :items="tabItems">
+        <template #trailing>
+          <CommunitySearchPopover v-model:open="searchOpen" />
+        </template>
+      </UiPanelTabs>
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <!-- Profile peek: someone else's profile slid over the active tab, with
@@ -396,25 +381,18 @@ watch(
           </div>
         </div>
 
+        <Transition v-else name="community-tab" mode="out-in">
+        <div :key="tab" class="h-full overflow-hidden">
         <div
-          v-else-if="tab === 'discover'"
+          v-if="tab === 'discover'"
           class="flex h-full flex-col"
         >
-          <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2.5 py-1.5">
-            <CommunityPublicSearchInput
-              v-model="search.query.value"
-              input-class="flex-1"
-              :placeholder="t('community.search.placeholder')"
-              :clear-label="t('community.search.clear')"
-              @clear="search.clear()"
-            />
-          </div>
           <CommunityComposer
-            v-if="auth.isAuthenticated.value && scope === 'discover' && !searchActive"
+            v-if="auth.isAuthenticated.value && scope === 'discover'"
             @posted="feed.refreshNewest()"
           />
           <div
-            v-if="feed.tag.value && !searchActive"
+            v-if="feed.tag.value"
             class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-1.5"
           >
             <UIcon name="i-lucide-hash" class="size-3.5 shrink-0 text-primary" />
@@ -434,7 +412,7 @@ watch(
           <!-- Feed scope: everyone vs followed authors (signed-in only), on top
                of whatever content view is selected below. -->
           <div
-            v-if="auth.isAuthenticated.value && !searchActive"
+            v-if="auth.isAuthenticated.value"
             class="flex shrink-0 justify-center px-3 pt-2"
             role="group"
             :aria-label="t('community.feed.scopeLabel')"
@@ -457,7 +435,6 @@ watch(
             </div>
           </div>
           <CommunityFeedFilters
-            v-if="!searchActive"
             :model-value="view"
             widgets-link-out
             @update:model-value="onFilterChange"
@@ -474,15 +451,6 @@ watch(
               :empty-text="emptyText"
               @load-more="feed.loadMore()"
               @follow="onFollow"
-            />
-            <CommunitySearchResults
-              v-else-if="searchActive"
-              :people="search.peopleResults.value"
-              :posts="search.results.value"
-              :loading="search.loading.value"
-              :empty-text="emptyText"
-              @follow-post="onFollow"
-              @follow-person="onFollowPerson"
             />
             <CommunityFeed
               v-else
@@ -506,7 +474,7 @@ watch(
               leave-to-class="opacity-0"
             >
               <div
-                v-if="openingVisible && communityOpen && !searchActive"
+                v-if="openingVisible && communityOpen"
                 class="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-default/70 backdrop-blur-[2px]"
                 role="status"
                 aria-live="polite"
@@ -525,7 +493,10 @@ watch(
           </div>
         </div>
 
-        <CommunityPeople v-else-if="tab === 'people'" />
+        <CommunityYouTab v-else-if="tab === 'you'" />
+        <CommunityDaoTab v-else />
+        </div>
+        </Transition>
       </div>
       </div>
     </div>
@@ -533,6 +504,35 @@ watch(
 </template>
 
 <style scoped>
+.community-tab-enter-active,
+.community-tab-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.community-tab-enter-from {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.community-tab-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-tab-enter-active,
+  .community-tab-leave-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .community-tab-enter-from,
+  .community-tab-leave-to {
+    transform: none;
+  }
+}
+
 .community-opening-bar {
   animation: community-opening-progress 0.9s ease-in-out infinite;
 }
