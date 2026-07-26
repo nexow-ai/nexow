@@ -201,6 +201,10 @@ export function useWidgetAI(widgetId: string) {
      *  so the server can record a durable build job (a disconnect mid-build then
      *  finishes in the background instead of losing the turn). */
     userText?: string
+    /** This turn's idempotency key. Sent to the server so the turn can be cancelled by
+     *  key (the client never learns the job id) and so a rescue can recognize a turn it
+     *  has already persisted instead of appending a duplicate version and charging twice. */
+    turnId?: string
     onText?: (full: string) => void
     /** Composer toggles (see useWidgetChatPrefs). */
     fast?: boolean
@@ -272,6 +276,7 @@ export function useWidgetAI(widgetId: string) {
           // Durable-build job fields (platform mode): bind the turn to this widget so
           // a disconnect requeues it for the server-side sweep instead of losing it.
           widgetId,
+          turnId: input.turnId,
           label: input.userText?.slice(0, 200),
           userText: input.userText?.slice(0, 8000)
         },
@@ -346,8 +351,24 @@ export function useWidgetAI(widgetId: string) {
     }
   }
 
-  /** Cancel the in-flight generation for this widget (Stop button). */
-  function abort(): void {
+  /**
+   * Cancel the in-flight generation for this widget (Stop button).
+   *
+   * `turnId` MUST be passed for a platform-mode chat turn. Aborting the fetch cancels the
+   * response body, which fires the server route's stream-cancel handler — and that handler
+   * cannot distinguish Stop from a tab close or a dead network, so it used to requeue the
+   * turn: the sweep re-ran it, re-charged the credit gate, and resurrected a turn the client
+   * had already retracted from the thread. Telling the server FIRST that this was deliberate
+   * is what makes Stop actually stop. Fire-and-forget and ordered before the abort so the
+   * request leaves before the connection is torn down.
+   */
+  function abort(turnId?: string): void {
+    if (turnId) {
+      void $fetch('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
+        // Best-effort. Worst case the sweep re-runs the turn (the old behaviour), and
+        // persistBuildResult's turn-id idempotency stops it duplicating anything.
+      })
+    }
     abortWidgetGeneration(widgetId)
   }
 

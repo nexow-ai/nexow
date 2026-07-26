@@ -86,6 +86,8 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
     if (actions.length) message.actions = actions
   }
   if (typeof raw.thinking === 'string') message.thinking = raw.thinking
+  // Durable: the server's rescue path reads it to avoid re-persisting a turn.
+  if (typeof raw.turnId === 'string') message.turnId = raw.turnId
   if (typeof raw.error === 'boolean') message.error = raw.error
   // `retryable` IS durable: it is the only flag the UI keys the Retry affordance on
   // (PromptChat's `m.error && m.retryable` test). Dropping it turned a recoverable

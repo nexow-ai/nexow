@@ -26,7 +26,8 @@ import { sanitizeCode } from '../../app/codegen/sanitize'
 import { venueFromDocPath } from '../../app/codegen/activity'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
-import { MAX_CHAT_MESSAGES, newId, pruneVersions } from '../../app/widgets/db/prune'
+import { newId } from '../../app/widgets/db/prune'
+import { WIDGET_CHILD_SEP } from '../../app/sync/docTypes'
 import { loadServerDoc } from './connectionDocs'
 import { openCreditGateForUser, estimateTokens } from './billing/credits'
 import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
@@ -50,6 +51,9 @@ export interface WidgetBuildPayload {
   /** The raw user message of this turn, uncapped — becomes the version prompt and
    *  (if the client's send-time persist never flushed) the user chat turn. */
   userText?: string
+  /** The turn's idempotency key, carried so a detached re-run stamps the same value and
+   *  a second rescue recognizes the turn as already persisted. */
+  turnId?: string | null
 }
 
 const MAX_DOC_CHARS = 16000
@@ -63,7 +67,7 @@ export const BUILD_LEASE_MS = CODEGEN_TIMEOUT_MS + 60_000
 /** Insert the job row for a starting chat build turn ('running', route-held lease). */
 export async function createBuildJob(
   db: Db,
-  input: { userId: string; widgetId: string; payload: WidgetBuildPayload }
+  input: { userId: string; widgetId: string; payload: WidgetBuildPayload; turnId?: string | null }
 ): Promise<string | null> {
   const { data, error } = await db
     .from('widget_build_jobs')
@@ -72,6 +76,9 @@ export async function createBuildJob(
       widget_id: input.widgetId,
       status: 'running',
       payload: input.payload as unknown as Json,
+      // The turn's idempotency key: lets the client cancel BY TURN (it does not know the
+      // job id) and lets the persist path recognize a turn it already recorded.
+      turn_id: input.turnId ?? null,
       lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
     })
     .select('id')
@@ -101,15 +108,47 @@ export async function markJobError(db: Db, jobId: string, message: string): Prom
   if (error) console.error('[widget-build] mark error failed', jobId, error)
 }
 
-/** Client went away mid-run: hand the job to the sweep for a detached re-run. */
+/**
+ * Client went away mid-run: hand the job to the sweep for a detached re-run.
+ *
+ * A stream cancel cannot distinguish an intentional Stop from a dead connection, so this
+ * must NOT requeue a turn the user cancelled — doing so re-ran the build, re-charged the
+ * credit gate, and resurrected a turn the client had already retracted from the thread.
+ * The client marks the turn 'cancelled' (cancel_widget_build) before aborting; the status
+ * filter below is what makes that stick, because 'cancelled' is terminal.
+ */
 export async function requeueJob(db: Db, jobId: string): Promise<void> {
   const { error } = await db
     .from('widget_build_jobs')
     .update({ status: 'queued', lease_until: null })
     .eq('id', jobId)
-    // Never requeue a job that already settled (done/error raced the disconnect).
+    // Never requeue a job that already settled (done/error/cancelled raced the disconnect).
     .eq('status', 'running')
+    .is('cancelled_at', null)
   if (error) console.error('[widget-build] requeue failed', jobId, error)
+}
+
+/** Mark a turn cancelled from server code (the route's own cancel path can also reach
+ *  this when it already knows the client asked to stop). Terminal — the sweep skips it. */
+export async function markJobCancelled(db: Db, jobId: string): Promise<void> {
+  const { error } = await db
+    .from('widget_build_jobs')
+    .update({ status: 'cancelled', cancelled_at: new Date().toISOString(), lease_until: null })
+    .eq('id', jobId)
+    .in('status', ['queued', 'running'])
+  if (error) console.error('[widget-build] mark cancelled failed', jobId, error)
+}
+
+/** Has this job been cancelled while we were streaming? Read right before a requeue, so a
+ *  Stop that arrives during the run still wins the race against the disconnect handler. */
+export async function jobWasCancelled(db: Db, jobId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from('widget_build_jobs')
+    .select('status, cancelled_at')
+    .eq('id', jobId)
+    .maybeSingle()
+  if (error) return false
+  return data?.status === 'cancelled' || !!data?.cancelled_at
 }
 
 /** Best-effort live phase for cross-device progress (fire-and-forget). */
@@ -123,20 +162,69 @@ function pushPhase(db: Db, jobId: string, phase: string): void {
     })
 }
 
-/** Read the user's replicated widget record (user_docs, collection 'widget').
- *  Returns undefined when absent, null when TOMBSTONED (widget was deleted). */
+/**
+ * Read the user's replicated widget record, ASSEMBLED from the three collections a
+ * widget is stored as: the 'widget' head, one 'widget-version' doc per version and one
+ * 'widget-chat' doc per message (see WIDGET_CHILD_SEP in app/sync/docTypes).
+ *
+ * Returns undefined when absent, null when TOMBSTONED (widget was deleted).
+ *
+ * Pre-split heads still carry `versions`/`chat` inline; those are used as a fallback,
+ * exactly as the client's assembleRecord does, so this server keeps working against
+ * accounts that have not been touched since the split.
+ */
 async function readWidgetDoc(db: Db, userId: string, widgetId: string): Promise<WidgetRecord | undefined | null> {
-  const { data, error } = await db
-    .from('user_docs')
-    .select('data, deleted')
-    .eq('user_id', userId)
-    .eq('collection', 'widget')
-    .eq('doc_id', widgetId)
-    .maybeSingle()
-  if (error) throw new Error(`widget doc read failed: ${error.message}`)
-  if (!data) return undefined
-  if (data.deleted) return null
-  return (data.data ?? undefined) as WidgetRecord | undefined
+  const childPrefix = `${widgetId}${WIDGET_CHILD_SEP}`
+  const [head, children] = await Promise.all([
+    db
+      .from('user_docs')
+      .select('data, deleted')
+      .eq('user_id', userId)
+      .eq('collection', 'widget')
+      .eq('doc_id', widgetId)
+      .maybeSingle(),
+    db
+      .from('user_docs')
+      .select('collection, doc_id, data, deleted')
+      .eq('user_id', userId)
+      .in('collection', ['widget-version', 'widget-chat'])
+      .like('doc_id', `${childPrefix}%`)
+  ])
+  if (head.error) throw new Error(`widget doc read failed: ${head.error.message}`)
+  if (children.error) throw new Error(`widget child docs read failed: ${children.error.message}`)
+  if (head.data?.deleted) return null
+
+  const inline = (head.data?.data ?? undefined) as WidgetRecord | undefined
+  const versions: WidgetVersion[] = []
+  const chat: { seq: number, message: WidgetChatMessage }[] = []
+  for (const row of children.data ?? []) {
+    if (row.deleted) continue
+    if (row.collection === 'widget-version') {
+      const v = (row.data as { version?: WidgetVersion } | null)?.version
+      if (v) versions.push(v)
+    } else {
+      const d = row.data as { seq?: number, message?: WidgetChatMessage } | null
+      if (d?.message) chat.push({ seq: Number(d.seq ?? 0), message: d.message })
+    }
+  }
+  if (!head.data && !versions.length && !chat.length) return undefined
+
+  versions.sort((a, b) => a.createdAt - b.createdAt)
+  chat.sort((a, b) => a.seq - b.seq)
+  const mergedChat = chat.length ? chat.map((c) => c.message) : (inline?.chat ?? [])
+  return {
+    ...(inline ?? { widgetId, versions: [], activeVersionId: null }),
+    widgetId,
+    versions: versions.length ? versions : (inline?.versions ?? []),
+    activeVersionId: inline?.activeVersionId ?? null,
+    ...(mergedChat.length ? { chat: mergedChat } : {})
+  }
+}
+
+/** How many chat messages the widget already has, so appended messages get the next
+ *  `seq` values (thread order is carried explicitly — message ids are uuids). */
+function nextChatSeq(record: WidgetRecord): number {
+  return (record.chat ?? []).length
 }
 
 /**
@@ -158,6 +246,9 @@ export async function persistBuildResult(
     actions: WidgetChatAction[]
     usage: TokenUsage | null
     durationMs: number
+    /** The turn's idempotency key. When the stored thread already contains a message
+     *  stamped with it, this turn was already persisted and nothing is appended. */
+    turnId?: string | null
   }
 ): Promise<{ versionId: string | null }> {
   const existing = await readWidgetDoc(db, args.userId, args.widgetId)
@@ -166,7 +257,24 @@ export async function persistBuildResult(
     ? structuredClone(existing)
     : { widgetId: args.widgetId, versions: [], activeVersionId: null }
 
-  // Version append — mirrors cloudDb.addVersion.
+  // IDEMPOTENCY. A rescue of a run that actually SUCCEEDED used to append a second
+  // identical version and a second assistant reply, and charge again: the attached run
+  // could complete while markJobDone failed (its error was only logged) or while cancel()
+  // never fired (silent TCP death, device sleep), leaving the row 'running' until its
+  // lease expired and the sweep re-ran the whole turn. De-duping "only the user turn" was
+  // not enough, because the give-away is the ASSISTANT side. The turn id makes it explicit.
+  if (args.turnId) {
+    const already = (record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'assistant')
+    if (already) {
+      const built = (record.chat ?? []).find((m) => m.turnId === args.turnId && m.versionId)
+      return { versionId: built?.versionId ?? null }
+    }
+  }
+
+  const writes: { collection: string, doc_id: string, data: Json }[] = []
+
+  // Version append — ONE new 'widget-version' doc; no other version is rewritten, so a
+  // concurrent append from a device cannot be clobbered by this one (or vice versa).
   let version: WidgetVersion | null = null
   if (args.code) {
     version = {
@@ -177,18 +285,31 @@ export async function persistBuildResult(
       parentId: record.activeVersionId ?? undefined,
       usage: args.usage ?? undefined
     }
-    record.versions = pruneVersions([...record.versions, version], version.id)
     record.activeVersionId = version.id
+    writes.push({
+      collection: 'widget-version',
+      doc_id: `${args.widgetId}${WIDGET_CHILD_SEP}${version.id}`,
+      data: { widgetId: args.widgetId, version } as unknown as Json
+    })
   }
 
-  // Thread append — mirrors useWidgetChat.send's settled patch + persist.
-  const chat: WidgetChatMessage[] = [...(record.chat ?? [])]
-  const last = chat[chat.length - 1]
+  // Thread append — mirrors useWidgetChat.send's settled patch + persist, as per-message
+  // docs so two writers append instead of overwriting.
+  let seq = nextChatSeq(record)
+  const chatDoc = (message: WidgetChatMessage) => {
+    writes.push({
+      collection: 'widget-chat',
+      doc_id: `${args.widgetId}${WIDGET_CHILD_SEP}${message.id}`,
+      data: { widgetId: args.widgetId, seq: seq++, message } as unknown as Json
+    })
+  }
+
+  const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
   if (args.userText && (!last || last.role !== 'user' || last.content !== args.userText)) {
-    chat.push({ id: newId(), role: 'user', content: args.userText })
+    chatDoc({ id: newId(), role: 'user', content: args.userText, ...(args.turnId ? { turnId: args.turnId } : {}) })
   }
   const { content, options } = parseAssistantOptions(args.text)
-  chat.push({
+  chatDoc({
     id: newId(),
     role: 'assistant',
     content: content || args.text,
@@ -197,22 +318,29 @@ export async function persistBuildResult(
     thinking: args.thinking.trim() || undefined,
     usage: args.usage && totalTokens(args.usage) > 0 ? args.usage : undefined,
     durationMs: args.durationMs,
+    ...(args.turnId ? { turnId: args.turnId } : {}),
     ...(version
       ? { builtVersion: true, versionId: version.id, builtAt: version.createdAt }
       : {})
   })
-  record.chat = chat.length > MAX_CHAT_MESSAGES ? chat.slice(chat.length - MAX_CHAT_MESSAGES) : chat
+
+  // The head carries only the active pointer (+ whatever it already had). Spread the
+  // existing head so nothing it holds — meta, provenance — is dropped, and strip the
+  // legacy inline arrays now that the content lives in child docs.
+  const head: WidgetRecord = { ...record, versions: [], activeVersionId: record.activeVersionId }
+  delete (head as { chat?: unknown }).chat
+  writes.push({ collection: 'widget', doc_id: args.widgetId, data: head as unknown as Json })
 
   const { error } = await db.from('user_docs').upsert(
-    {
+    writes.map((w) => ({
       user_id: args.userId,
-      collection: 'widget',
-      doc_id: args.widgetId,
-      data: record as unknown as Json,
+      collection: w.collection,
+      doc_id: w.doc_id,
+      data: w.data,
       deleted: false,
       // A non-tab origin: every device's replicator sees a foreign change and pulls.
       origin: 'server:widget-build'
-    },
+    })),
     { onConflict: 'user_id,collection,doc_id' }
   )
   if (error) throw new Error(`widget doc write failed: ${error.message}`)
@@ -326,6 +454,9 @@ export async function executeBuildJob(db: Db, job: JobRow): Promise<void> {
     const { versionId } = await persistBuildResult(db, {
       userId: job.user_id,
       widgetId: job.widget_id,
+      // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
+      // as already recorded and appends nothing (rather than a duplicate version + reply).
+      turnId: job.turn_id ?? payload.turnId ?? null,
       userText: (payload.userText ?? '').trim(),
       text,
       code: capturedCode ? sanitizeCode(capturedCode) : null,

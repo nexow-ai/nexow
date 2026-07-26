@@ -61,6 +61,22 @@ export function useWidgetChat(widgetId: () => string) {
 
   const messages = chatMessages
   const sending = computed(() => generating.value)
+  /** The turn currently in flight, so Stop can name it when telling the server the
+   *  cancel was intentional (see useWidgetAI.abort). */
+  let _activeTurnId: string | null = null
+
+  /**
+   * Tell the server this turn's result is durably persisted on the client, so its build job
+   * can settle. Fire-and-forget: if it never lands, the job's lease simply expires and the
+   * sweep re-runs the turn — which is safe, because the server's persist is idempotent on
+   * turnId and will append nothing.
+   */
+  function ackTurn(turnId: string, versionId?: string): void {
+    _activeTurnId = null
+    void $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } }).catch(() => {
+      // Never surface: the user has their widget, and the fallback is a no-op re-run.
+    })
+  }
   /** A detached (server-side) build is running for this widget — started here before
    *  a disconnect, or on another device entirely. */
   const backgroundBuilding = computed(() => !!builds.value[widgetId()] && !generating.value)
@@ -114,10 +130,17 @@ export function useWidgetChat(widgetId: () => string) {
     // turn settles cleanly, so a failed/interrupted build can be retried with the
     // same screenshot instead of silently losing it (the bytes only live here).
     const staged = attachments.staged.value.slice()
+    // This turn's IDEMPOTENCY KEY. Stamped on both messages and sent to the server so:
+    //  * Stop can cancel the turn by key (the client never learns the job id), instead of
+    //    the server guessing from a stream cancel that it shares with tab-close;
+    //  * a server-side rescue can recognize a turn it already persisted, instead of
+    //    appending a duplicate version and a duplicate reply and charging twice.
+    const turnId = uid()
     const userMsg = {
       id: uid(),
       role: 'user' as const,
       content: t,
+      turnId,
       ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
     }
     const asstId = uid()
@@ -126,8 +149,10 @@ export function useWidgetChat(widgetId: () => string) {
       userMsg,
       // pendingSince stamps when this turn took ownership of the thread, so hydrate()
       // can tell a live turn from a bubble abandoned by a crashed/unmounted one.
-      { id: asstId, role: 'assistant', content: '', pending: true, pendingSince: Date.now() }
+      { id: asstId, role: 'assistant', content: '', turnId, pending: true, pendingSince: Date.now() }
     ]
+    // The live turn, so stop() can tell the server this Stop was deliberate.
+    _activeTurnId = turnId
     // Persist the user turn NOW (persist drops the pending placeholder): if the
     // tab/device dies mid-build, the conversation survives the reload — hydrate()
     // then offers an "interrupted, retry" card instead of a blank widget.
@@ -210,6 +235,7 @@ export function useWidgetChat(widgetId: () => string) {
         // Platform mode records a durable build job under this widget: a disconnect
         // mid-build requeues the turn server-side instead of losing it.
         userText: t,
+        turnId,
         // The dial maps onto the AI layer's two flags: fast skips extended thinking,
         // deep raises the output effort, balanced is thinking at the model's default.
         fast: prefs.value.reasoningLevel === 'fast',
@@ -252,9 +278,17 @@ export function useWidgetChat(widgetId: () => string) {
           error: issues.length > 0
         })
         persist()
+        // Second phase of the durable handoff: the result is now committed HERE, so the
+        // job may finally be called done. The server deliberately no longer marks it done
+        // when the stream closes — at that moment the only copy was still in this browser,
+        // and a 'done' job is one the sweep will never rescue.
+        ackTurn(turnId, built?.id)
         return { builtVersion: true }
       }
       persist()
+      // An ASK turn (a clarifying question, no code) is a completed turn too: it is
+      // persisted, so nothing needs rescuing.
+      ackTurn(turnId)
       return { builtVersion: false }
     } catch (e) {
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
@@ -290,6 +324,9 @@ export function useWidgetChat(widgetId: () => string) {
       // the thread as locally owned forever, so the panel can never be repaired by a
       // reload-free path. Keyed on the message still being pending right now, so it
       // cannot clobber the success or error patches.
+      // This turn is no longer in flight, whatever happened to it. Cleared here (not just
+      // in ackTurn) so a Stop pressed AFTER a failed turn can't cancel an unrelated job.
+      if (_activeTurnId === turnId) _activeTurnId = null
       if (chatMessages.value.some((m) => m.id === asstId && m.pending)) {
         patch(asstId, { content: '', pending: false, error: true, retryable: true })
         persist()
@@ -343,7 +380,11 @@ export function useWidgetChat(widgetId: () => string) {
     hydrate,
     sending,
     backgroundBuilding,
-    stop: ai.abort,
+    // Stop names the live turn so the server knows the cancel was DELIBERATE. Without
+    // that, the stream cancel is indistinguishable from a tab close, and the turn was
+    // requeued — re-running the build, re-charging the gate, and resurrecting a turn this
+    // client had already retracted from the thread.
+    stop: () => ai.abort(_activeTurnId ?? undefined),
     reset,
     // Version read/actions the chat panel surfaces (compact history + restore), plus
     // the first-prompt/auto-title hooks — all from the one shared versions instance.

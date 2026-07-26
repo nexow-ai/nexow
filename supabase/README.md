@@ -15,7 +15,7 @@ supabase db push        # applies supabase/migrations/*.sql in order
 Highlights (the files are self-documenting; numbering is strictly ordered, `0031` is a
 deliberate gap — never reuse a version key). Every migration uses the four-digit
 sequence: a stretch of them briefly carried CLI-style `<timestamp>_` names and was
-renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers,
+renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0064` after `0063`),
 never `supabase migration new`** (which would mint a timestamp again):
 
 | File | Creates |
@@ -33,6 +33,7 @@ never `supabase migration new`** (which would mint a timestamp again):
 | `0059_vault_key_fingerprint.sql` | `user_secrets.key_fingerprint` — records WHICH `NUXT_SECRETS_KEY` sealed each row, so a deployment configured with different key material diagnoses itself (`GET /api/vault/health`) instead of surfacing as a venue rejecting an API call. Additive and nullable; the routes tolerate its absence, so applying it is not deploy-order sensitive. |
 | `0060_bot_db_sink.sql` | Bots' DATABASE delivery: `'db'` joins the `bots.delivery` allow-list and `bots.db_sink` (`{connectionId, table}`) names where those rows go. `bots_db_sink_chk` makes "delivers to a database, target unknown" unrepresentable. Deploy-order sensitive in one direction: apply BEFORE shipping the code, or saving a bot with the database output wired fails the old check constraint. |
 | `0061_marketplace_assets.sql` | **The marketplace's version history.** `marketplace_assets` is an append-only row per PUBLICATION of a widget, screen or workspace, carrying `root_id`/`parent_id`/`version` (a git-style DAG: an author's own follow-up continues their line, somebody else's remake branches) plus denormalized `author_username` / `origin_author_username` stamps so credit outlives renames and deleted accounts. A trigger freezes every column except `install_count`, `unlisted` and `post_id` — history cannot be rewritten, only added to. `publish_marketplace_asset()` is the sole writer (stamps identity from `auth.uid()`, resolves the lineage, optionally writes the announcement post); `browse_marketplace_assets()` returns one card per creator per lineage; `marketplace_asset_history()` returns the whole chain; `marketplace_asset_install()` hands out the runnable payload and counts the download. `sanitize_asset_payload()` is the publish boundary (code only — prompts and private build history never leave the author), and `asset_preview()` is what catalogue cards and feed posts get instead of code. Also extends `profile_posts.kind` to `screen`/`workspace` and backfills every already-published widget post as v1 of its own lineage. |
+| `0063_widget_build_jobs_cancel.sql` | Cancellable, idempotent widget builds: `turn_id` + `cancelled_at` on `widget_build_jobs`, terminal `'cancelled'` status, and security-definer `cancel_widget_build` / `ack_widget_build` RPCs. Stop no longer requeues/recharges a turn, and a lease-expiry rescue cannot append a duplicate version after the client already persisted the result. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).

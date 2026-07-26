@@ -107,6 +107,11 @@ export interface WidgetChatMessage {
    *  exists so a reconcile can tell a live turn from a placeholder abandoned by a
    *  turn that died, instead of honouring `pending` forever. */
   pendingSince?: number
+  /** Idempotency key of the build turn that produced this message. Durable, and the
+   *  thing that lets a server-side rescue recognize a turn it has already recorded:
+   *  without it, a rescue of a run that actually succeeded appended a duplicate version
+   *  and a duplicate reply, and charged the user twice. */
+  turnId?: string
   /** True when this turn ended in an error (shown in an error style). */
   error?: boolean
   /** A transient/transport failure (network, timeout) — show a Retry affordance.

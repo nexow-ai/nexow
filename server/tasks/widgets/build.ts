@@ -44,6 +44,10 @@ export default defineTask({
       .from('widget_build_jobs')
       .select('*')
       .or(dueFilter)
+      // A turn the user cancelled on purpose is NEVER re-run. 'cancelled' is terminal so it
+      // cannot match dueFilter, but the explicit null check also covers a job cancelled
+      // between being queued and being claimed.
+      .is('cancelled_at', null)
       .order('created_at', { ascending: true })
       .limit(BATCH)
 
@@ -66,6 +70,7 @@ export default defineTask({
         })
         .eq('id', row.id)
         .or(dueFilter)
+        .is('cancelled_at', null)
         .select('id, attempts')
       if (claimError || !claimed?.length) continue
 
