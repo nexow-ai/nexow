@@ -203,6 +203,11 @@ export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | 
   return clone(assembleRecord(widgetId))
 }
 
+/** Every widget id this account has a record for — see the IndexedDB twin for why. */
+export async function getAllWidgetIds(): Promise<string[]> {
+  return allWidgetIds()
+}
+
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
   const rec = assembleRecord(widgetId)
   if (!rec || !rec.activeVersionId) return null

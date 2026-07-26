@@ -75,6 +75,8 @@
     "deleteSavedWidget": "Delete saved widget",
     "addCopyToCanvas": "Add copy to canvas",
     "draftBadge": "Draft",
+    "recoveredWidget": "Recovered widget",
+    "recoveredCount": "Recovered {n} widget that was missing from your screens | Recovered {n} widgets that were missing from your screens",
     "resumeDraft": "Resume conversation on canvas",
     "noGroups": "No groups yet. Shift-click widgets and choose “Group selected”, or right-click a widget → “Group with…”.",
     "groupWidgetsOnScreen": "{count} widget · {name} | {count} widgets · {name}",

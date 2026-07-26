@@ -7,6 +7,7 @@
 import {
   copyThumbnail,
   deleteWidgetRecord,
+  getAllWidgetIds,
   getWidgetRecord,
   saveToLibrary,
   getLibrary,
@@ -27,6 +28,7 @@ let _libraryCrossTabBound = false
 export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links'
 
 export function useWidgetLibrary() {
+  const { t } = useI18n({ useScope: 'global' })
   /** Reactive mirror of the persisted widget library (loaded on demand). */
   const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
   // Whether the side panel is expanded. Shared state so the header button and
@@ -123,6 +125,50 @@ export function useWidgetLibrary() {
     await deleteWidgetRecord(widget.id)
   }
 
+  /**
+   * Rescue widget records that no screen references any more, by archiving them into the
+   * library where the user can find and redeploy them.
+   *
+   * WHY ORPHANS HAPPEN. A widget's existence on the canvas lives ONLY in the layout blob, and
+   * the link is one-directional: a screen names its widget ids, but a record carries no screen.
+   * The two also have different durability windows — the layout row and the widget doc flush
+   * separately. So the record can land while the layout push does not (tab closed inside its
+   * debounce, a failed upsert, a lost concurrent write), and the server's build sweep can even
+   * CREATE a record for a widget whose box never made it. The result was a permanently
+   * unreachable widget: its code and its whole conversation intact in storage, rendered by
+   * nothing, and surfaced by no UI at all — indistinguishable, to the user, from the work
+   * having been destroyed.
+   *
+   * Recovery is deliberately non-destructive and idempotent: archiving reuses the normal
+   * snapshot path (so an already-archived orphan dedupes on its active code), and the record is
+   * then removed only because the library copy now holds it. Returns how many were rescued.
+   */
+  async function recoverOrphans(placedWidgetIds: Iterable<string>): Promise<number> {
+    if (!import.meta.client) return 0
+    const placed = new Set(placedWidgetIds)
+    let rescued = 0
+    let ids: string[] = []
+    try {
+      ids = await getAllWidgetIds()
+    } catch {
+      return 0
+    }
+    for (const id of ids) {
+      if (placed.has(id)) continue
+      const rec = await getWidgetRecord(id)
+      // Nothing worth rescuing (and nothing to lose): let the normal delete path clean it.
+      if (!rec || (!rec.versions.length && !rec.chat?.length)) continue
+      const title = rec.meta?.description?.slice(0, 60) || t('library.recoveredWidget')
+      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat)
+      if (!entry) continue
+      await copyThumbnail(id, entry.id).catch(() => {})
+      await deleteWidgetRecord(id)
+      rescued++
+    }
+    if (rescued) library.value = await getLibrary()
+    return rescued
+  }
+
   /** True when closing this widget would destroy an unarchivable conversation —
    *  i.e. it has a thread but no built version yet. Drives the close confirmation:
    *  a draft IS archived, but it stops being a live widget on the canvas, so the
@@ -157,6 +203,7 @@ export function useWidgetLibrary() {
     saveWidgetToLibrary,
     archiveWidget,
     widgetIsDraft,
+    recoverOrphans,
     renameLibrary,
     removeFromLibrary
   }

@@ -454,6 +454,22 @@ export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | 
   return (await db()).get(STORE, widgetId)
 }
 
+/**
+ * Every widget id this account has a record for.
+ *
+ * Needed because a widget's EXISTENCE on the canvas lives in the layout blob, one-directional:
+ * a screen names its widget ids, but a record carries no screen. So if the layout push is lost
+ * — a tab closed inside its debounce, a failed upsert, a lost concurrent write — while the
+ * widget's own record DID land (and the server's build sweep can even create one), the record
+ * becomes permanently unreachable: nothing renders it and no UI can surface it. Enumerating
+ * records is what lets the app notice and recover them (see useWidgetLibrary.recoverOrphans).
+ */
+export async function getAllWidgetIds(): Promise<string[]> {
+  if (isCloudMode()) return cloud.getAllWidgetIds()
+  const keys = await (await db()).getAllKeys(STORE)
+  return keys.map((k) => String(k))
+}
+
 /** The currently active version of a widget, or null if none generated yet. */
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
   if (isCloudMode()) return cloud.getActiveVersion(widgetId)

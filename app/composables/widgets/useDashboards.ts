@@ -1019,6 +1019,28 @@ export function useDashboards() {
     target.widgets.push(w)
   }
 
+  /**
+   * Rescue widget records that no screen references, archiving them into the library.
+   *
+   * A widget's presence on the canvas lives ONLY in the layout tree, so a lost layout push
+   * (tab closed inside its debounce, a failed upsert, a lost concurrent write) — or the
+   * server-side build sweep creating a record for a widget whose box never landed — leaves a
+   * record nothing renders and no UI can reach. This is the only place that can spot it,
+   * because it needs BOTH the full set of placed ids (here) and the record store (the library).
+   *
+   * Enumerates across EVERY workspace, not just the active one: a widget on another
+   * workspace's screen is placed, and treating it as an orphan would archive a live widget.
+   */
+  async function recoverOrphanWidgets(): Promise<number> {
+    const placed = new Set<string>()
+    for (const ws of workspaces.value) {
+      for (const d of ws.dashboards) {
+        for (const w of d.widgets) placed.add(w.id)
+      }
+    }
+    return useWidgetLibrary().recoverOrphans(placed)
+  }
+
   /** Deploy a copy of an already-open widget (dragged from the panel). */
   async function deployFromWidget(widgetId: string, at?: { x: number; y: number }) {
     const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
@@ -1554,6 +1576,7 @@ export function useDashboards() {
     deployFromLibrary,
     deployWidgetArtifact,
     deployFromWidget,
+    recoverOrphanWidgets,
     highlightWidgetId,
     reloadFromStorage,
     focusWidget,

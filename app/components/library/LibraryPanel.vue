@@ -6,7 +6,10 @@
 // its own top-level panel now, see components/marketplace/MarketplacePanel.vue.)
 import type { LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
 
+import { notify } from '~/utils/notify'
+
 const { libraryOpen, loadLibrary, libraryTabRequest } = useWidgetLibrary()
+const { recoverOrphanWidgets } = useDashboards()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
@@ -34,7 +37,18 @@ const tabItems = computed(() => [
 // Refresh every persisted store whenever the panel is opened.
 watch(libraryOpen, (v) => {
   if (v) {
-    void loadLibrary()
+    // First, rescue any widget record no screen references any more, so it appears in the
+    // library rather than being unreachable. Orphans arise when the layout push is lost while
+    // the widget's own record lands (the two have separate durability windows), or when the
+    // server-side build sweep creates a record for a widget whose box never made it. Opening
+    // this panel is the natural moment: it is exactly where a user looks for a widget they
+    // think they lost, and it avoids any boot-order coupling. Idempotent and non-destructive.
+    void recoverOrphanWidgets()
+      .then((n) => {
+        if (n > 0) notify({ level: 'info', title: t('library.recoveredCount', { n }) })
+      })
+      .catch(() => {})
+      .finally(() => { void loadLibrary() })
     void loadGroupLibrary()
     void loadScreenLibrary()
     void loadWorkspaceLibrary()
