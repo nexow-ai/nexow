@@ -65,6 +65,59 @@ describe('usePersistedBooleanState', () => {
   })
 })
 
+describe('usePersistedJsonState', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('restores a saved JSON value and round-trips writes', async () => {
+    localStorage.setItem('nexow-test-json-a', JSON.stringify({ a: { x: 2, y: 1 } }))
+
+    const Probe = defineComponent({
+      setup() {
+        const spans = usePersistedJsonState<Record<string, { x: number, y: number }>>(
+          'nexow-test-json-a',
+          () => ({})
+        )
+        function grow() {
+          spans.value = { ...spans.value, b: { x: 1, y: 2 } }
+        }
+        return { spans, grow }
+      },
+      template: '<button @click="grow">{{ Object.keys(spans).join(",") }}</button>'
+    })
+
+    const wrapper = await mountSuspended(Probe)
+    expect(wrapper.text()).toBe('a')
+    await wrapper.find('button').trigger('click')
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem('nexow-test-json-a')!)).toEqual({
+      a: { x: 2, y: 1 },
+      b: { x: 1, y: 2 }
+    })
+  })
+
+  it('falls back to the default on corrupted or invalid saved values', async () => {
+    localStorage.setItem('nexow-test-json-b', '{not json')
+    localStorage.setItem('nexow-test-json-c', JSON.stringify({ bad: true }))
+
+    const isSpanMap = (v: unknown): v is Record<string, never> =>
+      typeof v === 'object' && v !== null && Object.keys(v).length === 0
+
+    const Probe = defineComponent({
+      setup() {
+        const corrupted = usePersistedJsonState<Record<string, never>>('nexow-test-json-b', () => ({}))
+        const invalid = usePersistedJsonState<Record<string, never>>('nexow-test-json-c', () => ({}), isSpanMap)
+        return { corrupted, invalid }
+      },
+      template: '<span>{{ Object.keys(corrupted).length }}-{{ Object.keys(invalid).length }}</span>'
+    })
+
+    const wrapper = await mountSuspended(Probe)
+    expect(wrapper.text()).toBe('0-0')
+  })
+})
+
 describe('usePersistedNullableStringState', () => {
   beforeEach(() => {
     localStorage.clear()

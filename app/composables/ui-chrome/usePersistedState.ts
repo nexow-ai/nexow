@@ -68,6 +68,29 @@ export function usePersistedStringState<T extends string>(
   return state
 }
 
+/** JSON-serialized prefs (objects / arrays). Corrupted or invalid saved values
+ *  fall back to the default. Note: the persistence watch is shallow — setters
+ *  must replace the value, not mutate it in place. */
+export function usePersistedJsonState<T>(
+  key: string,
+  defaultValue: () => T,
+  valid?: (v: unknown) => v is T
+) {
+  const state = useState<T>(key, defaultValue)
+  bindPersistence(key, state, {
+    serialize: (v) => JSON.stringify(v),
+    deserialize: (s) => {
+      try {
+        const parsed = JSON.parse(s) as unknown
+        return !valid || valid(parsed) ? parsed as T : defaultValue()
+      } catch {
+        return defaultValue()
+      }
+    }
+  })
+  return state
+}
+
 /** Re-read a boolean pref from its backing store (after importBundle on account switch). */
 export function reloadPersistedBooleanState(key: string, defaultValue = false) {
   const state = useState<boolean>(key, () => defaultValue)
