@@ -8,14 +8,23 @@
 //
 // One undo snapshot per install, so "add this workspace" is a single Ctrl+Z.
 
-import { createWidgetRecord, newId, type WidgetVersion } from '~/widgets/db'
+import { createWidgetRecord, newId, saveToLibrary, type WidgetVersion } from '~/widgets/db'
 import { addLink, addLinkVersion, setLinkEnabled } from '~/widgets/db/linkDb'
-import type { ScreenPayload, WorkspaceArtifact } from '~/marketplace/assetTypes'
+import {
+  originFromInstall,
+  parseScreenArtifact,
+  parseWorkspaceArtifact,
+  type AssetKind,
+  type ScreenPayload,
+  type WorkspaceArtifact
+} from '~/marketplace/assetTypes'
+import type { WidgetArtifact } from '~/types/profileFeed'
+import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
 import { buildScreen, buildScreens, uniqueName, type ScreenBuild } from '~/marketplace/install'
 import type { Workspace } from '~/composables/widgets/useDashboards'
 
 export function useAssetInstall() {
-  const { workspaces, activeWorkspace, setActive, setActiveWorkspace, snapshot } = useDashboards()
+  const { workspaces, activeWorkspace, setActive, setActiveWorkspace, snapshot, deployWidgetArtifact } = useDashboards()
 
   /** Write the code records + links a built screen needs, before it is displayed. */
   async function materialize(build: ScreenBuild) {
@@ -98,5 +107,63 @@ export function useAssetInstall() {
     return workspace.id
   }
 
-  return { installScreen, installWorkspace }
+  // ---- Installing straight from the marketplace ------------------------------
+
+  const { fetchForInstall } = useMarketplaceAssets()
+  const { addScreenEntry } = useScreenLibrary()
+  const { addWorkspaceEntry } = useWorkspaceLibrary()
+  const { loadLibrary } = useWidgetLibrary()
+
+  /**
+   * Install a published asset by id: pull its runnable payload (which also counts
+   * the download), then either put it to work on the canvas or file it in the
+   * matching library. Either way the copy is STAMPED with the version it came from,
+   * so editing and republishing it continues that lineage instead of forking a new
+   * one — for the canvas path that means also filing a saved copy, since the live
+   * canvas has nowhere to carry provenance.
+   *
+   * Returns the asset kind on success (callers show a kind-specific toast), or null.
+   */
+  async function installFromMarketplace(
+    assetId: string,
+    target: 'canvas' | 'library'
+  ): Promise<AssetKind | null> {
+    const result = await fetchForInstall(assetId)
+    if (!result) return null
+    const origin = originFromInstall(result, Date.now())
+    const meta = { description: result.description, category: result.category, tags: result.tags }
+
+    if (result.kind === 'widget') {
+      const artifact = result.payload as WidgetArtifact
+      if (target === 'canvas') {
+        await deployWidgetArtifact(artifact)
+      } else {
+        await saveToLibrary({ ...libraryInputFromArtifact(artifact), origin })
+        await loadLibrary()
+      }
+      return 'widget'
+    }
+
+    if (result.kind === 'screen') {
+      const artifact = parseScreenArtifact(result.payload)
+      if (!artifact) return null
+      if (target === 'canvas' && !(await installScreen(artifact))) return null
+      await addScreenEntry({ title: artifact.title || result.title, screen: artifact, meta, origin })
+      return 'screen'
+    }
+
+    const artifact = parseWorkspaceArtifact(result.payload)
+    if (!artifact) return null
+    if (target === 'canvas' && !(await installWorkspace(artifact))) return null
+    await addWorkspaceEntry({
+      title: artifact.title || result.title,
+      ...(artifact.icon ? { icon: artifact.icon } : {}),
+      screens: artifact.screens,
+      meta,
+      origin
+    })
+    return 'workspace'
+  }
+
+  return { installScreen, installWorkspace, installFromMarketplace }
 }
