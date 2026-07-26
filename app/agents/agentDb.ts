@@ -1,6 +1,6 @@
-// IndexedDB persistence for Agents. Agents are local-first (like widgets and
-// connections) — created and configured in the browser and staged here until the
-// Cloudflare Worker runtime lands. Records are keyed by the agent `id`.
+// Persistence for Agents + their persistent memory. Records are keyed by the
+// agent `id`; memory records share that id (one memory doc per agent), written by
+// the Test tab here and by deployed runs server-side (origin 'server:agent-run').
 //
 // No secrets are stored yet, so (unlike connectionDb) nothing is sealed. If a harness
 // later holds a credential, seal just that field with deviceVault the way

@@ -1,15 +1,11 @@
 // Turning a built Agent into an actual run. The builder (contract.ts) is the
 // staging ground — a name, an accent, a harness of enabled/disabled pieces, and
-// free-form instructions. To make an agent *workable* right now (before the
-// deferred Cloudflare Worker runtime lands) we run it locally: the browser talks
-// straight to Anthropic with the user's own key (private/BYOK mode, the same
-// transport codegen uses in useAnthropicStream).
-//
-// This module is the pure, DOM-free leaf of that run path: it turns an Agent's
-// spec into the two things a chat completion needs — a composed system prompt and
-// a concrete model id — plus the chat message shape. Kept side-effect-free and
-// unit-tested (no crypto/Date/network); the composable useAgentRun drives the
-// actual streaming call with these.
+// free-form instructions. This module is the pure, DOM-free leaf of the run path:
+// the composed system prompt (composeAgentSystemPrompt for the real tool-wired
+// loop; the legacy composeSystemPrompt fallback below it), the resolved model id,
+// and the chat message/timeline shapes. Kept side-effect-free and unit-tested (no
+// crypto/Date/network); useAgentRun drives the interactive loop with these and
+// server/utils/agentRunner.ts drives the deployed one.
 
 import { AGENT_MODELS, HARNESSES, type Agent, type AgentModel, type HarnessConfig } from './contract'
 import type { AgentToolsConfig } from './deployContract'

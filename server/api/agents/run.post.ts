@@ -1,8 +1,11 @@
-// Agents platform-mode transport. Keeps the operator's Anthropic key server-side and
-// streams ONE agent chat turn back to the browser as plain text, with a usage trailer
+// LEGACY agents platform-mode transport — superseded by /api/agents/stream (the
+// NDJSON per-round proxy behind the tool loop). Kept one release as a fallback for
+// stale client bundles that still POST here; delete once those age out.
+//
+// Streams ONE agent chat turn back to the browser as plain text, with a usage trailer
 // (USAGE_MARKER + JSON) appended after the last text byte — the same shape the codegen
-// proxy uses, so the client reads it with splitUsageTrailer. Unlike Copilot there are no
-// tools here (the agent runner is a plain chat completion), so the stream is just text.
+// proxy uses, so the client reads it with splitUsageTrailer. No tools on this route
+// (it predates the loop), so the stream is just text.
 //
 // Credits: metered exactly like the other platform routes — reserve worst-case before the
 // call, settle the real token usage after (two-phase, clamped to the hold). In private/
