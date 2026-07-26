@@ -110,6 +110,7 @@
       "placeholder": "Describe the widget you want…",
       "followUpPlaceholder": "Ask for a change, or answer above…",
       "send": "Send",
+      "crafting": "Crafting…",
       "built": "Widget updated",
       "versionGone": "That version is no longer in this widget’s history",
       "versions": "Versions ({count})",

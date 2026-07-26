@@ -863,11 +863,15 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
             </div>
             <div
               v-else
-              class="composer-generating flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted"
+              class="composer-generating flex min-w-0 items-center gap-2"
               aria-live="polite"
+              :aria-label="$t('widget.chat.crafting')"
             >
-              <UIcon name="i-lucide-loader-circle" class="size-3.5 shrink-0 animate-spin text-primary" />
-              <span class="truncate">{{ $t('widget.activity.thinking') }}</span>
+              <!-- Own mark — not the bubble's spinner + "Thinking…". -->
+              <span class="composer-eq" aria-hidden="true">
+                <i /><i /><i /><i />
+              </span>
+              <span class="truncate text-[11px] font-medium tracking-wide text-primary/80">{{ $t('widget.chat.crafting') }}</span>
             </div>
 
             <UButton
@@ -1190,6 +1194,34 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   cursor: default;
 }
 
+/* Composer busy mark — equalizer bars, distinct from the bubble's spin + "Thinking…". */
+.composer-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.composer-eq i {
+  display: block;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--ui-primary);
+  transform-origin: bottom center;
+  animation: composer-eq 0.9s ease-in-out infinite;
+}
+
+.composer-eq i:nth-child(1) { animation-delay: 0ms; height: 55%; }
+.composer-eq i:nth-child(2) { animation-delay: 120ms; height: 100%; }
+.composer-eq i:nth-child(3) { animation-delay: 240ms; height: 70%; }
+.composer-eq i:nth-child(4) { animation-delay: 360ms; height: 40%; }
+
+@keyframes composer-eq {
+  0%, 100% { transform: scaleY(0.45); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chat-caret {
     animation: none;
@@ -1199,6 +1231,10 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   }
   .composer-box--anim {
     transition: none;
+  }
+  .composer-eq i {
+    animation: none;
+    opacity: 0.8;
   }
 }
 </style>
