@@ -15,7 +15,7 @@ supabase db push        # applies supabase/migrations/*.sql in order
 Highlights (the files are self-documenting; numbering is strictly ordered, `0031` is a
 deliberate gap — never reuse a version key). Every migration uses the four-digit
 sequence: a stretch of them briefly carried CLI-style `<timestamp>_` names and was
-renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0065` after `0064`),
+renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0066` after `0065`),
 never `supabase migration new`** (which would mint a timestamp again):
 
 | File | Creates |
@@ -35,6 +35,7 @@ never `supabase migration new`** (which would mint a timestamp again):
 | `0061_marketplace_assets.sql` | **The marketplace's version history.** `marketplace_assets` is an append-only row per PUBLICATION of a widget, screen or workspace, carrying `root_id`/`parent_id`/`version` (a git-style DAG: an author's own follow-up continues their line, somebody else's remake branches) plus denormalized `author_username` / `origin_author_username` stamps so credit outlives renames and deleted accounts. A trigger freezes every column except `install_count`, `unlisted` and `post_id` — history cannot be rewritten, only added to. `publish_marketplace_asset()` is the sole writer (stamps identity from `auth.uid()`, resolves the lineage, optionally writes the announcement post); `browse_marketplace_assets()` returns one card per creator per lineage; `marketplace_asset_history()` returns the whole chain; `marketplace_asset_install()` hands out the runnable payload and counts the download. `sanitize_asset_payload()` is the publish boundary (code only — prompts and private build history never leave the author), and `asset_preview()` is what catalogue cards and feed posts get instead of code. Also extends `profile_posts.kind` to `screen`/`workspace` and backfills every already-published widget post as v1 of its own lineage. |
 | `0063_widget_build_jobs_cancel.sql` | Cancellable, idempotent widget builds: `turn_id` + `cancelled_at` on `widget_build_jobs`, terminal `'cancelled'` status, and security-definer `cancel_widget_build` / `ack_widget_build` RPCs. Stop no longer requeues/recharges a turn, and a lease-expiry rescue cannot append a duplicate version after the client already persisted the result. |
 | `0064_widget_build_jobs_byok.sql` | BYOK/private-mode build presence: `widget_build_jobs.byok` plus `start_byok_widget_build` / `reap_expired_byok_builds`. Browser-run turns never hit the server proxy, so without a marker peers show a false "interrupted" card and can start a second paid turn; the sweep must never claim these rows (no key to re-run them). |
+| `0065_artifact_sanitize_at_rest.sql` | Close the raw-artifact leak: sanitize widget `profile_posts.artifact` on write (trigger + backfill) so private prompts/usage never sit in an anon-readable table; freeze published artifacts and narrow the UPDATE grant so PostgREST cannot rewrite code or forge `install_count`. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).
