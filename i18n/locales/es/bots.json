@@ -132,12 +132,17 @@
     "buildManually": "O empieza desde cero",
     "recipeApplied": "Plantilla cargada — todo lo de abajo está relleno. Ajusta lo que quieras y pulsa Crear.",
     "nextSteps": {
-      "title": "Siguiente: crear y activar",
-      "body": "Crear guarda el bot en pausa. Activa el interruptor de la tarjeta para arrancar el latido."
+      "title": "Siguiente: desplegar",
+      "body": "Desplegar confirma tu bot con una prueba en vivo y puede arrancarlo de inmediato — páusalo cuando quieras desde su tarjeta."
     },
     "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir creando bots, o añade tu propia clave de Anthropic en Ajustes → General.",
-    "generate": "Generar bot",
+    "generate": "Generar",
     "generating": "Generando…",
+    "deploy": "Desplegar bot",
+    "deployTitle": "¿Desplegar este bot?",
+    "deployStartNow": "Empezar de inmediato",
+    "deployStartNowHint": "Arranca el latido en cuanto se despliegue — desactívalo para guardarlo en pausa.",
+    "deployConfirm": "Desplegar",
     "titlePlaceholder": "Nombre del bot",
     "schedule": "Cada",
     "every": "cada",
@@ -145,6 +150,7 @@
     "create": "Crear bot",
     "createdToast": "Bot creado",
     "createdToastBody": "«{title}» está guardado y en pausa. Actívalo para arrancar el latido.",
+    "createdToastBodyLive": "«{title}» está en marcha — su primer latido ya está en camino.",
     "createdToastEnable": "Activar",
     "createFailed": "No se pudo crear el bot",
     "savedToast": "Cambios guardados",
@@ -175,16 +181,47 @@
       "busDesc": "Envía datos en vivo a los widgets del panel.",
       "dbDesc": "Añade cada señal como una fila en tu base de datos.",
       "dbSetupCta": "Configurar el destino de la base de datos…",
+      "webhookDesc": "Envía cada señal por POST a una URL — Discord, Slack, tu propio servidor.",
+      "webhookSetupCta": "Configurar la URL del webhook…",
+      "webhookHint": "Cada señal se envía como JSON con los campos botId, bot, topic, firedAt y payload.",
       "connectBroker": "Conectar un bróker",
       "noConditionDigest": "Sin condición — este bot envía una instantánea en cada comprobación, un feed constante para widgets.",
       "noConditionTrade": "Sin condición que ajustar — dispara cuando se abre una operación nueva en la cuenta vigilada.",
-      "topicHint": "El nombre del evento al que se suscriben los widgets. El valor por defecto vale salvo que conectes widgets personalizados."
+      "topicHint": "El nombre del evento al que se suscriben los widgets. El valor por defecto vale salvo que conectes widgets personalizados.",
+      "now": "{symbol} está ahora en",
+      "useCurrent": "Usar el actual",
+      "noiseHint": "Esto avisará a tu bandeja en cada comprobación. Con frecuencias rápidas, solo Widgets mantiene el feed sin el ruido."
+    },
+    "preview": {
+      "test": "Probar con datos en vivo",
+      "testing": "Probando con datos en vivo…",
+      "matched": "La condición se cumple ahora mismo — este movimiento te habría avisado.",
+      "notMatched": "Vigilando — la condición no se cumple ahora mismo. Te avisará cuando cruce.",
+      "feedOk": "Feed OK — aquí va la última instantánea.",
+      "serverOk": "Cuenta accesible — vigilando operaciones nuevas.",
+      "serverFired": "Emitió {n} señal(es) en una ejecución de prueba.",
+      "serverError": "La ejecución de prueba falló.",
+      "badProvider": "Este proveedor no se puede probar desde el navegador.",
+      "metric": {
+        "lastClose": "último cierre",
+        "observed": "observado",
+        "changePct": "cambio",
+        "rsi": "RSI",
+        "ratio": "vol × prom",
+        "fastMa": "MA rápida",
+        "slowMa": "MA lenta",
+        "trend": "tendencia",
+        "high": "máximo",
+        "low": "mínimo"
+      }
     },
     "summary": {
       "frame": "Cada {schedule}: {action} → {targets}",
       "threshold": "avisar cuando el {field} de {symbol} esté {op} {value}",
       "change": "avisar cuando {symbol} se mueva {direction} un {pct}% en {lookback} velas",
       "crossover": "avisar cuando la MA{fast} de {symbol} cruce la MA{slow}",
+      "rsi": "avisar cuando el RSI({period}) de {symbol} esté {direction} {level}",
+      "volumeSpike": "avisar cuando {symbol} negocie {factor}× su volumen promedio",
       "digest": "enviar una instantánea de {symbol}",
       "newTrade": "avisar cuando se abra una operación nueva en {name}"
     },
@@ -197,7 +234,9 @@
     "dir": {
       "up": "al alza",
       "down": "a la baja",
-      "both": "en cualquier dirección"
+      "both": "en cualquier dirección",
+      "below": "por debajo de",
+      "above": "por encima de"
     },
     "expand": "Ampliar",
     "builderTitle": "Crear bot",
@@ -220,6 +259,8 @@
     "dbSinkBadTable": "Ese nombre de tabla no es válido — usa letras, dígitos y guiones bajos, opcionalmente esquema.tabla.",
     "dbDdlHint": "Crea primero esta tabla",
     "dbCopyDdl": "Copiar CREATE TABLE",
+    "webhookBadUrl": "Usa una URL https:// pública.",
+    "webhookSinkBadUrl": "Añade una URL https:// de webhook válida, o desconecta la salida Webhook.",
     "heartbeatHint": "Se ejecuta con esta frecuencia (heartbeat).",
     "eventHint": "Revisa la cuenta en cada ejecución y se dispara con operaciones nuevas.",
     "accountSource": "cuenta",
@@ -230,12 +271,15 @@
       "processor": "Procesador",
       "outNotify": "Bandeja",
       "outBus": "Widgets",
+      "outWebhook": "Webhook",
       "outDb": "Base de datos"
     },
     "proc": {
       "threshold": "Umbral",
       "change": "% Cambio",
       "crossover": "Cruce de medias",
+      "rsi": "Nivel de RSI",
+      "volume-spike": "Pico de volumen",
       "digest": "Resumen",
       "new-trade": "Nueva operación"
     },
@@ -243,6 +287,8 @@
       "threshold": "Se dispara cuando un precio cruza un nivel fijo.",
       "change": "Se dispara cuando el precio se mueve al menos N% en una ventana.",
       "crossover": "Se dispara cuando una media rápida cruza una lenta.",
+      "rsi": "Se dispara cuando el RSI entra en zona de sobreventa o sobrecompra.",
+      "volume-spike": "Se dispara cuando una vela negocia varias veces su volumen promedio.",
       "digest": "Emite una instantánea en cada ejecución: un feed continuo para widgets.",
       "new-trade": "Se dispara cuando se abre una operación en una cuenta conectada."
     },
@@ -253,6 +299,7 @@
       "connection": "Cuenta",
       "database": "Base de datos",
       "table": "Tabla",
+      "webhookUrl": "URL del webhook",
       "schedule": "Cada",
       "processor": "Tipo",
       "topic": "Tema de la señal",
@@ -266,7 +313,10 @@
       "pct": "Porcentaje %",
       "direction": "Dirección",
       "fast": "Periodo rápido",
-      "slow": "Periodo lento"
+      "slow": "Periodo lento",
+      "period": "Periodo RSI",
+      "level": "Nivel (0–100)",
+      "factor": "Factor de pico (× prom)"
     },
     "mc": {
       "launch": "Centro de control",

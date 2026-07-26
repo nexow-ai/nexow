@@ -153,11 +153,11 @@ describe('rowToBuilder', () => {
 })
 
 describe('layout + schemas', () => {
-  it('has 6 unique hub nodes, all of them selectable', () => {
-    expect(HUB_LAYOUT).toHaveLength(6)
-    expect(new Set(HUB_LAYOUT.map((n) => n.id)).size).toBe(6)
-    // `comingSoon` is still the mechanism for future outputs (Telegram, webhooks),
-    // but nothing on the hub is gated by it now that the database output ships.
+  it('has 7 unique hub nodes, all of them selectable', () => {
+    expect(HUB_LAYOUT).toHaveLength(7)
+    expect(new Set(HUB_LAYOUT.map((n) => n.id)).size).toBe(7)
+    // `comingSoon` is still the mechanism for future outputs (e.g. Telegram),
+    // but nothing on the hub is gated by it — database and webhook both ship.
     expect(HUB_LAYOUT.filter((n) => n.comingSoon)).toHaveLength(0)
   })
 

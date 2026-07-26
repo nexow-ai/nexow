@@ -116,6 +116,14 @@
         "title": "BTC digest",
         "body": "Heartbeat snapshot every 15m for widgets + inbox."
       },
+      "rsiOversold": {
+        "title": "RSI oversold",
+        "body": "Fire when BTC's hourly RSI(14) sinks below 30."
+      },
+      "volSpike": {
+        "title": "Volume spike",
+        "body": "Catch SOLUSDT trading 3× its average volume."
+      },
       "dailyClose": {
         "title": "Daily close report",
         "body": "One BTC summary after each daily close — high, low, and change."
@@ -132,12 +140,17 @@
     "buildManually": "Or start from scratch",
     "recipeApplied": "Template loaded — everything below is filled in. Tweak anything, then Create.",
     "nextSteps": {
-      "title": "Next: create & enable",
-      "body": "Create saves the bot paused. Flip the switch on the card below to start the heartbeat."
+      "title": "Next: deploy",
+      "body": "Deploy confirms your bot with a live test and can start it immediately — pause it any time from its card."
     },
     "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep building bots — or add your own Anthropic key in Settings → General.",
-    "generate": "Generate bot",
+    "generate": "Generate",
     "generating": "Generating…",
+    "deploy": "Deploy bot",
+    "deployTitle": "Deploy this bot?",
+    "deployStartNow": "Start immediately",
+    "deployStartNowHint": "Begin the heartbeat as soon as it's deployed — turn off to save it paused.",
+    "deployConfirm": "Deploy",
     "titlePlaceholder": "Bot name",
     "schedule": "Every",
     "every": "every",
@@ -145,6 +158,7 @@
     "create": "Create bot",
     "createdToast": "Bot created",
     "createdToastBody": "“{title}” is saved and paused. Enable it to start the heartbeat.",
+    "createdToastBodyLive": "“{title}” is live — its first heartbeat is on the way.",
     "createdToastEnable": "Enable",
     "createFailed": "Couldn't create the bot",
     "savedToast": "Changes saved",
@@ -175,16 +189,47 @@
       "busDesc": "Pushes live data into dashboard widgets.",
       "dbDesc": "Appends each signal as a row in your database.",
       "dbSetupCta": "Set up the database destination…",
+      "webhookDesc": "POSTs each signal to a URL — Discord, Slack, your own server.",
+      "webhookSetupCta": "Set up the webhook URL…",
+      "webhookHint": "Each signal is POSTed as JSON with botId, bot, topic, firedAt and payload fields.",
       "connectBroker": "Connect a broker",
       "noConditionDigest": "No condition — this bot sends a snapshot on every check, a steady feed for widgets.",
       "noConditionTrade": "No condition to tune — it fires whenever a new trade opens in the watched account.",
-      "topicHint": "The event name widgets subscribe to. The default is fine unless you're wiring custom widgets."
+      "topicHint": "The event name widgets subscribe to. The default is fine unless you're wiring custom widgets.",
+      "now": "{symbol} is now at",
+      "useCurrent": "Use current",
+      "noiseHint": "This will ping your inbox on every single check. For fast schedules, Widgets-only keeps the feed without the noise."
+    },
+    "preview": {
+      "test": "Test with live data",
+      "testing": "Testing against live data…",
+      "matched": "Condition is met right now — this move would have alerted you.",
+      "notMatched": "Watching — the condition isn't met right now. You'll be alerted when it crosses.",
+      "feedOk": "Feed OK — here's the latest snapshot.",
+      "serverOk": "Account reachable — watching for new trades.",
+      "serverFired": "Fired {n} signal(s) on a live test run.",
+      "serverError": "The test run failed.",
+      "badProvider": "This venue can't be tested from the browser.",
+      "metric": {
+        "lastClose": "last close",
+        "observed": "observed",
+        "changePct": "change",
+        "rsi": "RSI",
+        "ratio": "vol × avg",
+        "fastMa": "fast MA",
+        "slowMa": "slow MA",
+        "trend": "trend",
+        "high": "high",
+        "low": "low"
+      }
     },
     "summary": {
       "frame": "Every {schedule}: {action} → {targets}",
       "threshold": "alert when {symbol} {field} is {op} {value}",
       "change": "alert when {symbol} moves {direction} by {pct}% within {lookback} candles",
       "crossover": "alert when {symbol}'s {fast}-MA crosses the {slow}-MA",
+      "rsi": "alert when {symbol}'s RSI({period}) is {direction} {level}",
+      "volumeSpike": "alert when {symbol} trades {factor}× its average volume",
       "digest": "send a {symbol} snapshot",
       "newTrade": "alert when a new trade opens on {name}"
     },
@@ -197,7 +242,9 @@
     "dir": {
       "up": "up",
       "down": "down",
-      "both": "up or down"
+      "both": "up or down",
+      "below": "below",
+      "above": "above"
     },
     "expand": "Expand",
     "builderTitle": "Build bot",
@@ -220,6 +267,8 @@
     "dbSinkBadTable": "That table name isn't valid — use letters, digits and underscores, optionally schema.table.",
     "dbDdlHint": "Create this table first",
     "dbCopyDdl": "Copy CREATE TABLE",
+    "webhookBadUrl": "Use a public https:// URL.",
+    "webhookSinkBadUrl": "Add a valid https:// webhook URL, or unwire the Webhook output.",
     "heartbeatHint": "Runs on a heartbeat at this cadence.",
     "eventHint": "Checks the account each run and fires on new trades.",
     "accountSource": "account",
@@ -230,12 +279,15 @@
       "processor": "Processor",
       "outNotify": "Inbox",
       "outBus": "Widgets",
+      "outWebhook": "Webhook",
       "outDb": "Database"
     },
     "proc": {
       "threshold": "Threshold",
       "change": "% Change",
       "crossover": "MA Crossover",
+      "rsi": "RSI level",
+      "volume-spike": "Volume spike",
       "digest": "Digest",
       "new-trade": "New trade"
     },
@@ -243,6 +295,8 @@
       "threshold": "Fires when a price field crosses a fixed level.",
       "change": "Fires when price moves by at least N% over a lookback window.",
       "crossover": "Fires when a fast moving average crosses a slow one.",
+      "rsi": "Fires when the RSI enters an oversold or overbought zone.",
+      "volume-spike": "Fires when a candle trades several times its average volume.",
       "digest": "Emits a snapshot every run — a heartbeat feed for widgets.",
       "new-trade": "Fires when a new trade opens in a connected account."
     },
@@ -253,6 +307,7 @@
       "connection": "Account",
       "database": "Database",
       "table": "Table",
+      "webhookUrl": "Webhook URL",
       "schedule": "Every",
       "processor": "Type",
       "topic": "Signal topic",
@@ -266,7 +321,10 @@
       "pct": "Percent %",
       "direction": "Direction",
       "fast": "Fast period",
-      "slow": "Slow period"
+      "slow": "Slow period",
+      "period": "RSI period",
+      "level": "Level (0–100)",
+      "factor": "Spike factor (× avg)"
     },
     "mc": {
       "launch": "Mission Control",

@@ -37,6 +37,8 @@ import BotAiComposer from './BotAiComposer.vue'
 import BotStarterRecipes from './BotStarterRecipes.vue'
 import BotHub from './BotHub.vue'
 import BotGuidedForm from './BotGuidedForm.vue'
+import BotSpecPreview from './BotSpecPreview.vue'
+import { summarizeBuilder } from '~/bots/summary'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
@@ -251,15 +253,51 @@ async function generate(fromVanish?: string) {
   }
 }
 
-async function saveBot() {
-  if (saving.value) return
+// ── deploy confirmation ───────────────────────────────────────────────────────
+// The single primary CTA: the form's "Deploy bot" opens this dialog — the bot in
+// one sentence, a live test against real data, and a start-immediately switch —
+// and Deploy inside it is what actually creates. Editing skips it (Save is Save).
+const deployOpen = ref(false)
+const startEnabled = ref(true)
+const deploySummary = computed(() => {
+  const isAccount = !!builder.source.connectionId
+  const name = isAccount
+    ? (accountCloudConns.value.find((c) => c.id === builder.source.connectionId)?.label || builder.source.provider)
+    : (builder.source.symbol || '—')
+  return summarizeBuilder(builder, t, name)
+})
+
+/** Validate the draft; surface the reason inline and return false if unsaveable. */
+function draftValid(): boolean {
   const check = validateSpec(builderToSpec(builder))
-  if (!check.ok) { saveError.value = check.error; return }
-  // validateSpec covers the processor spec; delivery config (the db sink) sits
-  // outside it, and the bots table has a matching constraint — so catch it here
-  // with a message instead of letting Postgres reject the insert.
+  if (!check.ok) { saveError.value = check.error; return false }
+  // validateSpec covers the processor spec; delivery config (the db/webhook
+  // sinks) sits outside it, and the bots table has matching constraints — so
+  // catch it here with a message instead of letting Postgres reject the insert.
   const deliveryErr = deliveryConfigError(builder)
-  if (deliveryErr) { saveError.value = t('bots.' + deliveryErr); return }
+  if (deliveryErr) { saveError.value = t('bots.' + deliveryErr); return false }
+  return true
+}
+
+function onFormSave() {
+  if (editing.value) { void saveBot(); return }
+  if (!draftValid()) return
+  saveError.value = ''
+  startEnabled.value = true
+  deployOpen.value = true
+}
+
+async function confirmDeploy() {
+  const ok = await saveBot({ enable: startEnabled.value })
+  if (ok) {
+    deployOpen.value = false
+    expanded.value = false
+  }
+}
+
+async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
+  if (saving.value) return false
+  if (!draftValid()) return false
   saving.value = true
   saveError.value = ''
   const payload = {
@@ -275,7 +313,9 @@ async function saveBot() {
   // the save itself failing.
   let saved: BotRow | null = null
   try {
-    saved = wasEditing ? await store.update(builder.id!, payload) : await store.create(payload)
+    saved = wasEditing
+      ? await store.update(builder.id!, payload)
+      : await store.create({ ...payload, enabled: opts?.enable ?? false })
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Could not save'
     saveError.value = msg
@@ -291,7 +331,7 @@ async function saveBot() {
   } finally {
     saving.value = false
   }
-  if (!saved) return
+  if (!saved) return false
   if (wasEditing) {
     toast.add({ title: t('bots.savedToast'), icon: 'i-lucide-check', color: 'primary' })
   } else {
@@ -300,26 +340,40 @@ async function saveBot() {
     newBot()
     await revealCreated(saved)
   }
+  return true
 }
 
-/** Confirm a create: toast (with one-tap enable, since bots are saved paused),
- *  then scroll the new card into view and flag it for a highlight. */
+/** Confirm a create: toast (one-tap enable when deployed paused, plus a one-tap
+ *  monitor dashboard), then scroll the new card into view and highlight it. */
 async function revealCreated(row: BotRow) {
   justCreatedId.value = row.id
   toast.add({
     title: t('bots.createdToast'),
-    description: t('bots.createdToastBody', { title: row.title }),
+    description: t(row.enabled ? 'bots.createdToastBodyLive' : 'bots.createdToastBody', { title: row.title }),
     icon: 'i-lucide-rocket',
     color: 'primary',
-    actions: [{
-      label: t('bots.createdToastEnable'),
-      icon: 'i-lucide-power',
-      color: 'primary',
-      onClick: () => {
-        const live = bots.value.find((b) => b.id === row.id)
-        if (live && !live.enabled) void toggle(live)
+    actions: [
+      ...(row.enabled
+        ? []
+        : [{
+            label: t('bots.createdToastEnable'),
+            icon: 'i-lucide-power',
+            color: 'primary' as const,
+            onClick: () => {
+              const live = bots.value.find((b) => b.id === row.id)
+              if (live && !live.enabled) void toggle(live)
+            }
+          }]),
+      {
+        label: t('bots.createMonitor'),
+        icon: 'i-lucide-layout-dashboard',
+        color: 'neutral' as const,
+        onClick: () => {
+          const live = bots.value.find((b) => b.id === row.id)
+          if (live) void createMonitor(live)
+        }
       }
-    }]
+    ]
   })
   await nextTick()
   document.querySelector<HTMLElement>(`[data-bot-card="${row.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -670,7 +724,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     @pick-processor="onPickProcessor"
                     @toggle-delivery="onToggleDelivery"
                     @connect="focusCloudConnections"
-                    @save="saveBot"
+                    @save="onFormSave"
                     @new-bot="newBot"
                   />
 
@@ -788,6 +842,49 @@ function fmtPayload(payload: Record<string, unknown>): string {
           </div>
         </template>
 
+        <!-- Deploy confirmation: the bot in one sentence, a live test against real
+             data, and the start-immediately switch. THE create step — the form's
+             Deploy button only opens this. -->
+        <UiModal
+          v-model:open="deployOpen"
+          :title="$t('bots.deployTitle')"
+          :description="builder.title || $t('bots.titlePlaceholder')"
+          :ui="{ content: 'max-w-md' }"
+        >
+          <template #body>
+            <div class="flex flex-col gap-3" data-bots-deploy-modal>
+              <div class="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-2">
+                <UIcon name="i-lucide-audio-lines" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+                <p class="min-w-0 text-[12px] leading-snug text-highlighted">{{ deploySummary }}</p>
+              </div>
+
+              <BotSpecPreview :builder="builder" auto />
+
+              <div class="flex items-center justify-between gap-2 rounded-lg border border-default px-2.5 py-2">
+                <div class="min-w-0">
+                  <p class="text-[12px] font-medium text-highlighted">{{ $t('bots.deployStartNow') }}</p>
+                  <p class="text-[10px] leading-snug text-dimmed">{{ $t('bots.deployStartNowHint') }}</p>
+                </div>
+                <USwitch v-model="startEnabled" size="sm" />
+              </div>
+
+              <p v-if="saveError" class="text-[11px] text-error">{{ saveError }}</p>
+
+              <div class="flex items-center justify-end gap-2">
+                <UButton :label="$t('bots.cloudConsentCancel')" color="neutral" variant="ghost" size="xs" @click="deployOpen = false" />
+                <UButton
+                  :label="$t('bots.deployConfirm')"
+                  icon="i-lucide-rocket"
+                  color="primary"
+                  size="xs"
+                  :loading="saving"
+                  @click="confirmDeploy"
+                />
+              </div>
+            </div>
+          </template>
+        </UiModal>
+
         <!-- Full-canvas builder: the same shared draft, with room to wire it up. -->
         <UiModal
           v-model:open="expanded"
@@ -826,7 +923,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
                   @pick-processor="onPickProcessor"
                   @toggle-delivery="onToggleDelivery"
                   @connect="() => { expanded = false; focusCloudConnections() }"
-                  @save="saveBot"
+                  @save="onFormSave"
                   @new-bot="newBot"
                 />
               </div>

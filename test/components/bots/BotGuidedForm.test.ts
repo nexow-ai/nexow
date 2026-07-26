@@ -57,19 +57,35 @@ describe('BotGuidedForm', () => {
   it('wires an output from its delivery card switch', async () => {
     const wrapper = await mountSuspended(BotGuidedForm, { props: base })
     const switches = wrapper.findAll('button[role="switch"]')
-    expect(switches).toHaveLength(3)
-    // notify / bus / db, in order — bus is unwired on the default draft.
+    expect(switches).toHaveLength(4)
+    // notify / bus / webhook / db, in order — bus is unwired on the default draft.
     await switches[1]!.trigger('click')
     expect(wrapper.emitted('toggleDelivery')?.[0]).toEqual(['bus'])
   })
 
-  it('holds the last output and the unconfigured database switch', async () => {
+  it('holds the last output and the destination-less webhook/database switches', async () => {
     const wrapper = await mountSuspended(BotGuidedForm, { props: base })
     const switches = wrapper.findAll('button[role="switch"]')
     // notify is the only wired output → can't be turned off.
     expect(switches[0]!.attributes('disabled')).toBeDefined()
-    // db has no destination yet → can't be turned on.
+    // webhook and db have no destination yet → can't be turned on.
     expect(switches[2]!.attributes('disabled')).toBeDefined()
+    expect(switches[3]!.attributes('disabled')).toBeDefined()
+  })
+
+  it('reveals the webhook URL field and emits its patch; a valid URL unlocks the switch', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const cta = wrapper.findAll('button').find((b) => b.text().includes('Set up the webhook URL'))
+    await cta!.trigger('click')
+    const url = wrapper.findAll('input').find((i) => (i.attributes('placeholder') ?? '').startsWith('https://discord'))
+    await url!.setValue('https://example.com/hook')
+    const patches = wrapper.emitted('patch') as Array<[{ webhookSink?: { url: string } }]>
+    expect(patches?.at(-1)?.[0].webhookSink?.url).toBe('https://example.com/hook')
+
+    const wired = await mountSuspended(BotGuidedForm, {
+      props: { ...base, builder: { ...emptyBuilder(), webhookSink: { url: 'https://example.com/hook' } } }
+    })
+    expect(wired.findAll('button[role="switch"]')[2]!.attributes('disabled')).toBeUndefined()
   })
 
   it('nudges to connect a database when none exists', async () => {
@@ -85,7 +101,7 @@ describe('BotGuidedForm', () => {
     // Wired db → destination fields are open, with the CREATE TABLE helper.
     expect(wrapper.text()).toContain('Create this table first')
     const switches = wrapper.findAll('button[role="switch"]')
-    expect(switches[2]!.attributes('disabled')).toBeUndefined()
+    expect(switches[3]!.attributes('disabled')).toBeUndefined()
   })
 
   it('explains no-condition processors instead of showing params', async () => {
@@ -115,10 +131,10 @@ describe('BotGuidedForm', () => {
     expect(patches?.at(-1)?.[0].topic).toBe('my-alert')
   })
 
-  it('emits save and newBot from the action row', async () => {
+  it('emits save from the single Deploy CTA and newBot from the reset', async () => {
     const wrapper = await mountSuspended(BotGuidedForm, { props: base })
-    const save = wrapper.findAll('button').find((b) => b.text().includes('Create bot'))
-    await save!.trigger('click')
+    const deploy = wrapper.findAll('button').find((b) => b.text().includes('Deploy bot'))
+    await deploy!.trigger('click')
     expect(wrapper.emitted('save')).toBeTruthy()
     const fresh = wrapper.findAll('button').find((b) => b.text().trim() === 'New')
     await fresh!.trigger('click')

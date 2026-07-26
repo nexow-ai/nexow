@@ -104,11 +104,13 @@ defineExpose({
       <div class="flex items-center justify-between gap-2 border-t border-default/80 bg-default/40 px-2.5 py-2">
         <span class="hidden text-[10px] text-dimmed sm:inline">{{ t('bots.promptSubmitHint') }}</span>
         <span class="text-[10px] text-dimmed sm:hidden">⌘↵</span>
+        <!-- Deliberately NOT the primary solid button: generating only fills the
+             form — the one primary CTA of the Build flow is the form's Deploy. -->
         <UButton
           :label="generating ? t('bots.generating') : t('bots.generate')"
           icon="i-lucide-wand-sparkles"
           color="primary"
-          variant="solid"
+          variant="subtle"
           size="sm"
           :loading="generating"
           :disabled="!modelValue.trim()"

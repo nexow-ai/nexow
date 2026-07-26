@@ -16,10 +16,12 @@ import {
   type BotBuilder,
   type ParamField
 } from '~/bots/builder'
-import { KEYLESS_PROVIDER_IDS } from '~/bots/keylessProviders'
+import { KEYLESS_PROVIDERS, KEYLESS_PROVIDER_IDS } from '~/bots/keylessProviders'
 import { isCloudDbProvider } from '~/bots/dbProviders'
-import { parseSinkTable, sinkTableDdl, type ProcessorKind, type Delivery } from '~/bots/contract'
+import { parseSinkTable, parseWebhookUrl, sinkTableDdl, type ProcessorKind, type Delivery } from '~/bots/contract'
+import { summarizeBuilder } from '~/bots/summary'
 import type { CloudConnection } from '~/composables/bots/useBotConnections'
+import BotSpecPreview from './BotSpecPreview.vue'
 
 const props = withDefaults(defineProps<{
   builder: BotBuilder
@@ -81,37 +83,7 @@ const watchedName = computed(() => {
   return c?.label || props.builder.source.provider
 })
 
-const summaryAction = computed(() => {
-  const b = props.builder
-  const p = b.params
-  const symbol = watchedName.value
-  switch (b.processor) {
-    case 'threshold':
-      return t('bots.summary.threshold', { symbol, field: String(p.field ?? 'close'), op: t('bots.op.' + String(p.op ?? 'gt')), value: String(p.value ?? 0) })
-    case 'change':
-      return t('bots.summary.change', { symbol, direction: t('bots.dir.' + String(p.direction ?? 'both')), pct: String(p.pct ?? 0), lookback: String(p.lookback ?? 0) })
-    case 'crossover':
-      return t('bots.summary.crossover', { symbol, fast: String(p.fast ?? 9), slow: String(p.slow ?? 21) })
-    case 'digest':
-      return t('bots.summary.digest', { symbol })
-    case 'new-trade':
-      return t('bots.summary.newTrade', { name: symbol })
-  }
-  return ''
-})
-
-const summaryTargets = computed(() => {
-  const label: Record<Delivery, string> = {
-    notify: t('bots.node.outNotify'),
-    bus: t('bots.node.outBus'),
-    db: t('bots.node.outDb')
-  }
-  return props.builder.delivery.map((d) => label[d]).join(' + ')
-})
-
-const summary = computed(() =>
-  t('bots.summary.frame', { schedule: props.builder.schedule, action: summaryAction.value, targets: summaryTargets.value })
-)
+const summary = computed(() => summarizeBuilder(props.builder, t, watchedName.value))
 
 // ── delivery targets ──────────────────────────────────────────────────────────
 const dbConns = computed(() => props.connections.filter((c) => isCloudDbProvider(c.providerId)))
@@ -143,6 +115,15 @@ async function copyDdl() {
   } catch { /* clipboard blocked — the snippet is on screen to select by hand */ }
 }
 
+// --- webhook target ---
+const webhookUrl = computed(() => props.builder.webhookSink?.url ?? '')
+// Only complain once they've typed something — an empty field isn't a mistake yet.
+const webhookInvalid = computed(() => webhookUrl.value.trim() !== '' && !parseWebhookUrl(webhookUrl.value))
+const webhookReady = computed(() => !!parseWebhookUrl(webhookUrl.value))
+function setWebhook(url: string) {
+  emit('patch', { webhookSink: { url } })
+}
+
 interface DeliveryOption {
   d: Delivery
   icon: string
@@ -152,22 +133,75 @@ interface DeliveryOption {
 const deliveryOptions = computed<DeliveryOption[]>(() => [
   { d: 'notify', icon: 'i-lucide-bell', label: t('bots.node.outNotify'), desc: t('bots.form.notifyDesc') },
   { d: 'bus', icon: 'i-lucide-layout-dashboard', label: t('bots.node.outBus'), desc: t('bots.form.busDesc') },
+  { d: 'webhook', icon: 'i-lucide-webhook', label: t('bots.node.outWebhook'), desc: t('bots.form.webhookDesc') },
   { d: 'db', icon: 'i-lucide-database', label: t('bots.node.outDb'), desc: t('bots.form.dbDesc') }
 ])
 
 const isWired = (d: Delivery) => props.builder.delivery.includes(d)
 // The last wired output can't be turned off — a bot must keep somewhere to send
-// to — and the database output can't be turned ON before it has a destination
-// (that would save a bot that drops every signal).
+// to — and the database/webhook outputs can't be turned ON before they have a
+// destination (that would save a bot that drops every signal).
 function switchDisabled(d: Delivery): boolean {
   if (isWired(d)) return props.builder.delivery.length === 1
-  return d === 'db' && !sinkReady.value
+  if (d === 'db') return !sinkReady.value
+  if (d === 'webhook') return !webhookReady.value
+  return false
 }
 
 // Show the database destination fields while the user is setting the output up,
 // not only after it's wired (they need the fields to make it wireable at all).
 const dbSetupOpen = ref(false)
 const showDbSetup = computed(() => isWired('db') || dbSetupOpen.value)
+const webhookSetupOpen = ref(false)
+const showWebhookSetup = computed(() => isWired('webhook') || webhookSetupOpen.value || webhookUrl.value !== '')
+
+// A fast digest into the inbox is a ping every few minutes — flag it before the
+// user regrets their first bot.
+const noisyInbox = computed(() =>
+  props.builder.processor === 'digest'
+  && props.builder.delivery.includes('notify')
+  && ['5m', '15m'].includes(props.builder.schedule)
+)
+
+// --- live market context: what is this symbol doing right now? ---
+const livePrice = ref<number | null>(null)
+let priceTimer: ReturnType<typeof setTimeout> | null = null
+async function fetchLivePrice() {
+  // Unit tests and SSR must not hit the venue's public API.
+  if (import.meta.env.MODE === 'test' || !import.meta.client) return
+  if (isAccount.value) { livePrice.value = null; return }
+  const { provider, symbol, interval } = props.builder.source
+  const venue = KEYLESS_PROVIDERS[provider]
+  if (!venue || !symbol) { livePrice.value = null; return }
+  try {
+    const candles = await venue.fetchHistory({ symbol, interval: interval ?? '1h', limit: 2 }, null)
+    livePrice.value = candles[candles.length - 1]?.close ?? null
+  } catch { livePrice.value = null }
+}
+watch(
+  () => [props.builder.source.provider, props.builder.source.symbol, props.builder.source.interval, isAccount.value],
+  () => {
+    if (priceTimer) clearTimeout(priceTimer)
+    priceTimer = setTimeout(() => { void fetchLivePrice() }, 500)
+  },
+  { immediate: true }
+)
+onUnmounted(() => { if (priceTimer) clearTimeout(priceTimer) })
+
+/** A sensible alert level near the current price (rounded to a few sig figs). */
+const roundedLive = computed(() => {
+  const p = livePrice.value
+  return p == null ? null : Number(p.toPrecision(p >= 100 ? 5 : 4))
+})
+// Seed the threshold level from the live price while it's still the meaningless
+// default 0 — templates and user edits (any non-zero value) are never touched.
+watch(livePrice, (p) => {
+  if (p == null) return
+  if (props.builder.processor === 'threshold' && Number(props.builder.params.value ?? 0) === 0) {
+    setParam('value', roundedLive.value)
+  }
+})
+const fmtPrice = (p: number) => p.toLocaleString('en-US', { maximumFractionDigits: p >= 1 ? 2 : 6 })
 
 // ── advanced disclosure (signal topic — the only jargon left) ─────────────────
 const advancedOpen = ref(false)
@@ -278,6 +312,19 @@ const advancedOpen = ref(false)
             />
           </label>
         </div>
+        <!-- Live context: what the watched symbol is doing right now. -->
+        <p v-if="livePrice != null && !isAccount" class="flex flex-wrap items-center gap-1.5 text-[11px] text-dimmed" data-bots-live-price>
+          {{ t('bots.form.now', { symbol: builder.source.symbol ?? '' }) }}
+          <span class="font-mono text-highlighted">{{ fmtPrice(livePrice) }}</span>
+          <button
+            v-if="builder.processor === 'threshold'"
+            type="button"
+            class="rounded-full border border-default px-1.5 py-0.5 text-[10px] transition hover:border-primary/40 hover:text-primary"
+            @click="setParam('value', roundedLive)"
+          >
+            {{ t('bots.form.useCurrent') }}
+          </button>
+        </p>
       </section>
 
       <!-- How often to check -->
@@ -286,11 +333,12 @@ const advancedOpen = ref(false)
           <UIcon name="i-lucide-timer" class="size-3.5 text-primary" />
           <span class="text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.cadence') }}</span>
         </header>
+        <!-- No fill in the roomy overlay: its half-width column would truncate labels. -->
         <UiSegmentedControl
           :model-value="builder.schedule"
           :items="scheduleItems"
           size="xs"
-          fill
+          :fill="!expanded"
           @update:model-value="emit('patch', { schedule: String($event) })"
         />
         <p class="text-[11px] leading-snug text-dimmed">{{ isAccount ? t('bots.eventHint') : t('bots.heartbeatHint') }}</p>
@@ -320,6 +368,32 @@ const advancedOpen = ref(false)
               @update:model-value="emit('toggleDelivery', o.d)"
             />
           </div>
+
+          <!-- Webhook destination: the HTTPS endpoint each signal is POSTed to. -->
+          <template v-if="o.d === 'webhook'">
+            <button
+              v-if="!showWebhookSetup"
+              type="button"
+              class="-mt-1 self-start pl-1 text-[11px] text-dimmed transition hover:text-primary"
+              @click="webhookSetupOpen = true"
+            >
+              {{ t('bots.form.webhookSetupCta') }}
+            </button>
+            <div v-else class="-mt-1 flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-[11px] font-medium text-muted">{{ t('bots.field.webhookUrl') }}</span>
+                <UInput
+                  :model-value="webhookUrl"
+                  size="xs"
+                  type="url"
+                  placeholder="https://discord.com/api/webhooks/…"
+                  @update:model-value="setWebhook(String($event))"
+                />
+              </label>
+              <p v-if="webhookInvalid" class="text-[10px] text-error">{{ t('bots.webhookBadUrl') }}</p>
+              <p v-else class="text-[10px] leading-snug text-dimmed">{{ t('bots.form.webhookHint') }}</p>
+            </div>
+          </template>
 
           <!-- Database destination: which connected database, and which table. -->
           <template v-if="o.d === 'db'">
@@ -377,6 +451,10 @@ const advancedOpen = ref(false)
             </div>
           </template>
         </div>
+        <p v-if="noisyInbox" class="flex items-start gap-1.5 text-[11px] leading-snug text-warning" data-bots-noise-hint>
+          <UIcon name="i-lucide-bell-ring" class="mt-0.5 size-3.5 shrink-0" />
+          {{ t('bots.form.noiseHint') }}
+        </p>
       </section>
 
       <!-- Advanced (signal topic) -->
@@ -406,16 +484,19 @@ const advancedOpen = ref(false)
       </section>
     </div>
 
-    <!-- Save / reset -->
+    <!-- Try it against live data before deploying. -->
+    <BotSpecPreview :builder="builder" />
+
+    <!-- Deploy / reset -->
     <div class="flex flex-col gap-1.5">
       <p v-if="saveError" class="truncate text-xs text-error" :title="saveError">{{ saveError }}</p>
       <div class="flex items-center gap-2" :class="allowNew ? 'justify-between' : 'justify-end'">
         <UButton v-if="allowNew" :label="t('bots.newBot')" icon="i-lucide-file-plus-2" color="neutral" variant="ghost" size="xs" @click="emit('newBot')" />
         <UButton
-          :label="editing ? t('bots.save') : t('bots.create')"
+          :label="editing ? t('bots.save') : t('bots.deploy')"
           :icon="editing ? 'i-lucide-check' : 'i-lucide-rocket'"
           color="primary"
-          variant="subtle"
+          :variant="editing ? 'subtle' : 'solid'"
           size="xs"
           :loading="saving"
           @click="emit('save')"
