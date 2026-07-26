@@ -246,6 +246,8 @@ export async function persistBuildResult(
     actions: WidgetChatAction[]
     usage: TokenUsage | null
     durationMs: number
+    /** Model that produced this turn, for the usage event. */
+    model?: string
     /** The turn's idempotency key. When the stored thread already contains a message
      *  stamped with it, this turn was already persisted and nothing is appended. */
     turnId?: string | null
@@ -330,6 +332,32 @@ export async function persistBuildResult(
   const head: WidgetRecord = { ...record, versions: [], activeVersionId: record.activeVersionId }
   delete (head as { chat?: unknown }).chat
   writes.push({ collection: 'widget', doc_id: args.widgetId, data: head as unknown as Json })
+
+  // Record the SPEND as a replicated usage event, exactly as the client path does via
+  // recordUsage. Detached builds wrote nothing here, so every background/rescued build was
+  // missing from Account → Usage and from the per-version token display: the credit ledger
+  // knew about the charge but the user's own spend history did not, and the two disagreed
+  // for precisely the builds the user never watched happen.
+  if (args.usage && totalTokens(args.usage) > 0) {
+    const usageId = newId()
+    writes.push({
+      collection: 'usage',
+      doc_id: usageId,
+      data: {
+        id: usageId,
+        time: Date.now(),
+        kind: 'widget',
+        // A detached run always goes through the platform proxy — a BYOK turn cannot be
+        // re-run server-side (the key never leaves the user's browser).
+        mode: 'platform',
+        model: args.model ?? '',
+        label: (args.userText || '(background build)').slice(0, 200),
+        widgetId: args.widgetId,
+        ...(version ? { versionId: version.id } : {}),
+        usage: args.usage
+      } as unknown as Json
+    })
+  }
 
   const { error } = await db.from('user_docs').upsert(
     writes.map((w) => ({
@@ -457,6 +485,7 @@ export async function executeBuildJob(db: Db, job: JobRow): Promise<void> {
       // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
       // as already recorded and appends nothing (rather than a duplicate version + reply).
       turnId: job.turn_id ?? payload.turnId ?? null,
+      model: payload.model ?? DEFAULT_CODEGEN_MODEL,
       userText: (payload.userText ?? '').trim(),
       text,
       code: capturedCode ? sanitizeCode(capturedCode) : null,
