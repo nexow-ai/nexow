@@ -43,8 +43,9 @@ let dpr = 1
 
 function startRotation() {
   stopRotation()
+  if (props.placeholders.length <= 1) return
   rotation = setInterval(() => {
-    currentPlaceholder.value = (currentPlaceholder.value + 1) % Math.max(1, props.placeholders.length)
+    currentPlaceholder.value = (currentPlaceholder.value + 1) % props.placeholders.length
   }, 3000)
 }
 
@@ -304,9 +305,9 @@ defineExpose({
     />
 
     <!-- Rotating placeholder. Hidden while the copy is dissolving so it can't flash in
-         behind the particles. -->
+         behind the particles, and while the host passes no tips (e.g. mid-build). -->
     <div
-      v-if="!modelValue && !animating"
+      v-if="!modelValue && !animating && placeholders.length"
       class="pointer-events-none absolute inset-0 z-10 flex overflow-hidden"
       :class="multiline ? 'items-start p-3' : 'items-center px-3'"
     >

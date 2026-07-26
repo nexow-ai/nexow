@@ -680,12 +680,17 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           ref="composer"
           v-model="draft"
           class="composer-input"
-          :placeholders="widgetChatPlaceholders"
+          :class="{ 'composer-input--folded': busy }"
+          :placeholders="busy ? [] : widgetChatPlaceholders"
           :disabled="disabled || busy"
           multiline
           @vanish="(text: string) => onSend(text)"
         />
-        <div ref="toolbarEl" class="composer-toolbar absolute inset-x-0 bottom-0 flex flex-col gap-1.5 pt-6">
+        <div
+          ref="toolbarEl"
+          class="composer-toolbar absolute inset-x-0 bottom-0 flex flex-col gap-1.5"
+          :class="busy ? 'pt-1.5' : 'pt-6'"
+        >
           <!-- What this turn carries: pinned connections + staged files. Stays put
                while the input folds away mid-build. -->
           <div v-if="hasContext" class="flex flex-wrap items-center gap-1">
@@ -952,6 +957,13 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   height: 100%;
   min-height: 0;
   flex-direction: column;
+}
+
+/* Mid-build the textarea is inert — hide it so rotating tips can't peek through
+   the toolbar's fade, and the box can collapse to the Stop row alone. */
+.composer-input--folded {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3)
