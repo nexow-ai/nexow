@@ -186,7 +186,7 @@ html.dark .shiki span,
 
 /* Glass surface for the bottom dock — same translucent treatment as .toast-glass,
    shaped as a full pill. The dock sits UNDER the side panels (z-[35] vs the
-   overlay stack's z-40), so it reads as chrome, not content. */
+   panel stack's z-[70]), so it reads as chrome, not content. */
 .dock-glass {
   border-radius: 9999px;
   background: linear-gradient(
@@ -260,8 +260,9 @@ html.dark .shiki span,
   border-bottom-width: 0;
 }
 
-/* Panel title bar — same height as the main header so the accent rule lands on its
-   bottom edge and content centres on the y-axis (h-8 was 2rem, one step too tall). */
+/* Panel title bar — same height as the main header so content centres on the
+   y-axis (h-8 was 2rem, one step too tall). Panels stack above the chrome
+   accent, so they keep their own bottom border in both push and overlay. */
 .chrome-panel-header {
   display: flex;
   height: var(--nexow-chrome-bar-size);
@@ -273,11 +274,6 @@ html.dark .shiki span,
   margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
   border-bottom-color: var(--ui-border);
-}
-
-/* Push mode: the accent rule is the panel title bar's bottom edge. */
-.chrome-panel-stack:not(.chrome-panel-stack--overlay) .chrome-panel-header {
-  border-bottom-width: 0;
 }
 
 /* Tab / segmented-control row below the panel title bar — matches header height. */
@@ -328,8 +324,9 @@ html.dark .shiki span,
   visibility: hidden;
 }
 
-/* Covers the whole app column and sits above both bars (the header is z-50), since
-   the line crosses from one into the other. */
+/* Covers the whole workspace row and sits above both bars (the header is z-50),
+   since the line crosses from one into the other — but BELOW the panel stack
+   (z-[70]) so the beam never paints over side-panel chrome. */
 .chrome-accent {
   position: absolute;
   inset: 0;

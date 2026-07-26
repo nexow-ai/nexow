@@ -7,7 +7,7 @@ import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 // Notifications and Messages. Geometry + configuration live in useDock (travel
 // range, panel rules, item visibility); this renders the pill, forwards the
 // drag pointer events and hosts the right-click customize menu. It sits UNDER
-// the side panels: the overlay stack (z-40) floats above its z-[35], and in
+// the side panels: the panel stack (z-[70]) floats above its z-[35], and in
 // push mode useDock stops the travel at the open panel strip's left edge.
 //
 // Messages are decoupled from the Community panel — the bubble toggles the

@@ -2,9 +2,9 @@
 //
 // It starts at the bottom of the rail's right edge, climbs, breaks to dodge around
 // the active workspace square, carries on to the header, turns along the header's
-// bottom, dodges up over the active screen tab and runs out to the app column's
-// trailing edge. In push mode (overlay off) it continues along each open panel's
-// title bar to the right end — one stroke, one comet.
+// bottom, dodges up over the active screen tab / open panel toggle and runs out to
+// the app column's trailing edge — one stroke, one comet. Side panels stack above
+// this overlay and keep their own title-bar border; the rule does not cross them.
 // The tabs draw no border of their own: the rule *is* their border on the sides that
 // face the chrome, and the side facing the canvas is left open, so an active tab
 // reads as a notch cut into the line rather than a box parked beside it.
@@ -41,7 +41,7 @@ export interface ChromeGeo {
   /** Everything on the header's rule, left to right: the active screen tab, then a
    *  tab per open panel at the trailing edge. */
   tabs: HeaderTab[]
-  /** Push-mode open panels: the header rule continues along their title bars. */
+  /** Unused: panels stack above the accent and keep their own border. */
   panelRun: { left: number, right: number } | null
   radius: number
 }
@@ -177,7 +177,8 @@ export function chromeAccentPath(geo: ChromeGeo): string {
 
     headPts.push({ x: colW, y: ay })
 
-    // Push mode: carry the same rule across each open panel's title bar to the end.
+    // Legacy: an older push-mode path continued across panel title bars. Panels
+    // now stack above the accent, so panelRun is always null.
     if (panelRun && panelRun.right > colW + EPS) {
       if (panelRun.left > colW + EPS) headPts.push({ x: panelRun.left - 0.5, y: ay })
       headPts.push({ x: panelRun.right - 0.5, y: ay })

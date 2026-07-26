@@ -8,10 +8,10 @@
 // the available travel along the bottom edge, so the pill keeps its relative
 // spot on resize and simply stays where it is dropped. The travel range is
 // where the panel rules live:
-//   - overlay mode: panels float ABOVE the dock (their stack is z-40, the pill
+//   - overlay mode: panels float ABOVE the dock (their stack is z-[70], the pill
 //     z-[35]), so the pill may slide beneath them — full-width travel;
-//   - push mode: panels are in-flow siblings with no stacking order, so the
-//     travel stops at the open panel strip's left edge instead;
+//   - push mode: panels are in-flow siblings also at z-[70], so the travel stops
+//     at the open panel strip's left edge instead;
 //   - small screens: centered and drag-disabled (like the forced switcher).
 //
 // Auto-hide (on by default, `nexow-dock-autohide`): after IDLE_COLLAPSE_MS
