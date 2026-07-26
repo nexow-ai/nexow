@@ -11,7 +11,11 @@
     "sortInstalls": "Most installed",
     "sortRecent": "Recent",
     "allCategories": "All",
-    "empty": "No widgets match — try another category or search.",
+    "empty": {
+      "widget": "No widgets match — try another category or search.",
+      "screen": "No screens match — try another category or search.",
+      "workspace": "No workspaces match — try another category or search."
+    },
     "loadMore": "Show more widgets",
     "publish": {
       "title": "Publish {name}",
@@ -37,17 +41,27 @@
     },
     "history": {
       "title": "Asset history",
-      "subtitle": "Lineage of @{name} · {count} versions",
+      "subtitle": "Lineage of {'@'}{name} · {count} versions",
       "empty": "No history for this asset yet.",
       "original": "Original",
       "remake": "Remake",
       "thisOne": "This one",
       "unlisted": "Unlisted",
-      "forkedFrom": "from @{name} v{version}",
+      "forkedFrom": "from {'@'}{name} v{version}",
       "justNow": "just now",
       "minutesAgo": "{n}m ago",
       "hoursAgo": "{n}h ago",
-      "daysAgo": "{n}d ago"
-    }
+      "daysAgo": "{n}d ago",
+      "open": "History"
+    },
+    "kinds": {
+      "widget": "Widgets",
+      "screen": "Screens",
+      "workspace": "Workspaces"
+    },
+    "addScreen": "Add screen",
+    "addWorkspace": "Add workspace",
+    "remakeOf": "Remake of {'@'}{name}",
+    "emptyLegacy": "No widgets match — try another category or search."
   }
 }
