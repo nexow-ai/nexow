@@ -104,6 +104,14 @@
         "title": "Cruce de medias",
         "body": "Alerta cuando la media rápida de BTC cruza la lenta."
       },
+      "rsiOversold": {
+        "title": "BTC RSI sobrevendido",
+        "body": "Alerta cuando el RSI de Bitcoin cae por debajo de 30 en el gráfico de 1h."
+      },
+      "volSpike": {
+        "title": "Pico de volumen SOL",
+        "body": "Alerta cuando el volumen de la última vela de Solana es 3× el promedio reciente."
+      },
       "btcDigest": {
         "title": "Resumen BTC",
         "body": "Instantánea cada 15 min para widgets + bandeja."

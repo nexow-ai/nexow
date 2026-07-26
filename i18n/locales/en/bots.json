@@ -104,6 +104,14 @@
         "title": "MA crossover",
         "body": "Alert when BTC’s fast MA crosses the slow one."
       },
+      "rsiOversold": {
+        "title": "BTC RSI oversold",
+        "body": "Alert when Bitcoin’s RSI drops below 30 on the 1h chart."
+      },
+      "volSpike": {
+        "title": "SOL volume spike",
+        "body": "Alert when Solana’s latest candle volume is 3× the recent average."
+      },
       "btcDigest": {
         "title": "BTC digest",
         "body": "Heartbeat snapshot every 15m for widgets + inbox."

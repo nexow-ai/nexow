@@ -16,7 +16,7 @@ import type { Candle } from '~/connections/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 
 /** The processors a bot can be built from (the Tier-1 catalog). */
-export type ProcessorKind = 'threshold' | 'change' | 'crossover' | 'digest' | 'new-trade'
+export type ProcessorKind = 'threshold' | 'change' | 'crossover' | 'rsi' | 'volume-spike' | 'digest' | 'new-trade'
 
 /** What data a processor operates on: keyless `candles` (Tier 1), or a keyed
  *  `account` snapshot (Tier 2 — needs a stored cloud connection). The executor
@@ -274,6 +274,108 @@ const crossover: ProcessorDef = {
   }
 }
 
+/** Cutler's RSI: simple averages of gains/losses over `period` closes (not
+ *  Wilder's recursive smoothing — a pure function of the window, so the same
+ *  candles always give the same value). Null if too few candles or a flat zero. */
+export function rsiValue(candles: Candle[], period: number): number | null {
+  if (period <= 0 || candles.length < period + 1) return null
+  let gains = 0
+  let losses = 0
+  for (let i = candles.length - period; i < candles.length; i++) {
+    const delta = candles[i]!.close - candles[i - 1]!.close
+    if (delta >= 0) gains += delta
+    else losses -= delta
+  }
+  if (gains === 0 && losses === 0) return 50
+  if (losses === 0) return 100
+  return 100 - 100 / (1 + gains / losses)
+}
+
+const rsi: ProcessorDef = {
+  kind: 'rsi',
+  dataKind: 'candles',
+  label: 'RSI level alert',
+  description: 'Emit a signal when the RSI enters an oversold/overbought zone (crosses below or above a level).',
+  params: 'period: candles (int, default 14), level: 0-100 (default 30), direction: below|above (default below)',
+  validate(p) {
+    if (p.period !== undefined && (!isPosInt(p.period) || (p.period as number) < 2)) return 'period must be an integer >= 2'
+    if (!isFiniteNum(p.level) || p.level < 0 || p.level > 100) return 'level must be a number between 0 and 100'
+    if (p.direction !== undefined && !['below', 'above'].includes(p.direction as string)) {
+      return "direction must be 'below' or 'above'"
+    }
+    return null
+  },
+  run({ spec, candles, state, now }) {
+    const logs: string[] = []
+    const period = (spec.params.period as number) ?? 14
+    const level = spec.params.level as number
+    const direction = (spec.params.direction as string) ?? 'below'
+    const value = rsiValue(candles, period)
+    if (value == null) return { state, signals: [], logs: [`need >= ${period + 1} candles`] }
+
+    const matched = direction === 'below' ? value <= level : value >= level
+    const prevMatched = state.matched === true
+    const seeded = 'matched' in state
+    const next = { ...state, matched, rsi: value, lastAt: now }
+    const last = candles[candles.length - 1]!
+
+    if (matched && !prevMatched && seeded) {
+      return {
+        state: next,
+        signals: [{ topic: spec.signal.topic, payload: { ...spec.signal.payload, symbol: spec.source.symbol, rsi: Number(value.toFixed(2)), period, level, direction, time: last.time } }],
+        logs
+      }
+    }
+    logs.push(seeded ? `no edge (rsi=${value.toFixed(2)})` : 'seeded')
+    return { state: next, signals: [], logs }
+  }
+}
+
+const volumeSpike: ProcessorDef = {
+  kind: 'volume-spike',
+  dataKind: 'candles',
+  label: 'Volume-spike alert',
+  description: 'Emit a signal when the latest candle trades at least N times the average volume of the lookback window.',
+  params: 'lookback: candles (int, default 24), factor: multiple of average volume (number > 1, default 3)',
+  validate(p) {
+    if (!isPosInt(p.lookback)) return 'lookback must be a positive integer'
+    if (!isFiniteNum(p.factor) || p.factor <= 1) return 'factor must be a number greater than 1'
+    return null
+  },
+  run({ spec, candles, state, now }) {
+    const logs: string[] = []
+    const lookback = spec.params.lookback as number
+    const factor = spec.params.factor as number
+    if (candles.length <= lookback) return { state, signals: [], logs: [`need > ${lookback} candles`] }
+
+    const last = candles[candles.length - 1]!
+    if (typeof last.volume !== 'number') return { state, signals: [], logs: ['no volume data from this source'] }
+    let sum = 0
+    let counted = 0
+    for (let i = candles.length - 1 - lookback; i < candles.length - 1; i++) {
+      const v = candles[i]!.volume
+      if (typeof v === 'number') { sum += v; counted++ }
+    }
+    if (!counted) return { state, signals: [], logs: ['no volume data from this source'] }
+    const avg = sum / counted
+    const ratio = avg === 0 ? 0 : last.volume / avg
+    const matched = avg > 0 && ratio >= factor
+    const prevMatched = state.matched === true
+    const seeded = 'matched' in state
+    const next = { ...state, matched, ratio, lastAt: now }
+
+    if (matched && !prevMatched && seeded) {
+      return {
+        state: next,
+        signals: [{ topic: spec.signal.topic, payload: { ...spec.signal.payload, symbol: spec.source.symbol, volume: last.volume, avgVolume: Number(avg.toFixed(4)), ratio: Number(ratio.toFixed(2)), factor, time: last.time } }],
+        logs
+      }
+    }
+    logs.push(seeded ? `no edge (ratio=${ratio.toFixed(2)})` : 'seeded')
+    return { state: next, signals: [], logs }
+  }
+}
+
 const digest: ProcessorDef = {
   kind: 'digest',
   dataKind: 'candles',
@@ -337,20 +439,23 @@ export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
   threshold,
   change,
   crossover,
+  rsi,
+  'volume-spike': volumeSpike,
   digest,
   'new-trade': newTrade
 }
 
 /** Where a bot's signals go: `notify` = the user's alert inbox (+ push/email
- *  later); `bus` = broadcast to widgets; `db` = appended as rows to one of the
- *  user's connected databases. A bot fans each signal to a SET of these (deliver
- *  to the inbox AND widgets at once). Delivery is bot config, not part of
- *  the processor logic, so it lives outside BotSpec. */
-export type Delivery = 'notify' | 'bus' | 'db'
+ *  later); `bus` = broadcast to widgets; `webhook` = POSTed to a URL the user
+ *  names (Discord/Slack/Telegram webhooks, their own server); `db` = appended as
+ *  rows to one of the user's connected databases. A bot fans each signal to a SET
+ *  of these (deliver to the inbox AND widgets at once). Delivery is bot config,
+ *  not part of the processor logic, so it lives outside BotSpec. */
+export type Delivery = 'notify' | 'bus' | 'webhook' | 'db'
 
 /** Every selectable delivery target, in canonical display order. Normalization
  *  keys off this so a stored set always renders/serializes the same way. */
-export const DELIVERIES: readonly Delivery[] = ['notify', 'bus', 'db']
+export const DELIVERIES: readonly Delivery[] = ['notify', 'bus', 'webhook', 'db']
 
 /** The sensible default for a processor: condition processors are alerts (notify);
  *  a digest is a steady data feed for widgets (bus). The user can override. */
@@ -459,6 +564,48 @@ export function sinkTableDdl(providerId: string, table: string): string {
     + `  fired_at timestamptz not null,\n`
     + `  payload  jsonb       not null\n`
     + `);`
+}
+
+// ── webhook sink (the `webhook` delivery target) ─────────────────────────────
+//
+// Where `webhook`-delivered signals land: an HTTPS endpoint the user names. Like
+// the db sink this is bot config, validated on BOTH sides — the client refuses to
+// wire the output without a valid URL, and the server re-checks before every POST
+// (the stored value is untrusted).
+
+/** The destination of a bot's `webhook` delivery. */
+export interface BotWebhookSink {
+  /** HTTPS endpoint each signal is POSTed to as JSON. */
+  url: string
+}
+
+/** Hosts a bot webhook may never target: the loopback/link-local/private space.
+ *  The runner executes on shared infrastructure, so a user-supplied URL must not
+ *  be able to probe it (SSRF). Hostname checks only — a DNS name that RESOLVES
+ *  privately is the platform's egress policy to stop; this rejects the cheap ones. */
+const PRIVATE_HOST_RE = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[?::1\]?|.*\.(local|internal))$/i
+
+/** Parse a user-supplied webhook URL, or null if it isn't an acceptable target:
+ *  https only, a real absolute URL, no credentials, no private/loopback host. */
+export function parseWebhookUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > 2048) return null
+  let url: URL
+  try { url = new URL(trimmed) } catch { return null }
+  if (url.protocol !== 'https:') return null
+  if (url.username || url.password) return null
+  if (PRIVATE_HOST_RE.test(url.hostname)) return null
+  return url.toString()
+}
+
+/** Coerce an untrusted stored value into a valid webhook sink, or null. A bot
+ *  whose sink fails to parse simply has no `webhook` target — the runner logs it
+ *  and the other deliveries still land. */
+export function normalizeWebhookSink(input: unknown): BotWebhookSink | null {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
+  const url = parseWebhookUrl((input as Record<string, unknown>).url)
+  return url ? { url } : null
 }
 
 // ── spec validation + dispatch ───────────────────────────────────────────────

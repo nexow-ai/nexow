@@ -30,13 +30,15 @@ export interface BotStarter {
   build: (opts?: { connection?: StarterConnection | null }) => BotBuilder
 }
 
-function base(partial: Omit<BotBuilder, 'id' | 'delivery' | 'dbSink'> & { delivery?: Delivery[]; dbSink?: BotBuilder['dbSink'] }): BotBuilder {
+function base(partial: Omit<BotBuilder, 'id' | 'delivery' | 'dbSink' | 'webhookSink'> & { delivery?: Delivery[]; dbSink?: BotBuilder['dbSink'] }): BotBuilder {
   const { delivery, dbSink, ...rest } = partial
   return {
     id: null,
     ...rest,
     delivery: delivery ?? defaultDeliveriesFor(rest.processor),
-    dbSink: dbSink ?? null
+    dbSink: dbSink ?? null,
+    // No template pre-wires a webhook — the URL is only the user's to name.
+    webhookSink: null
   }
 }
 
@@ -116,6 +118,36 @@ export const BOT_STARTERS: readonly BotStarter[] = [
       params: { fast: 9, slow: 21 },
       topic: 'btc-cross',
       schedule: '1h'
+    })
+  },
+  {
+    id: 'rsiOversold',
+    icon: 'i-lucide-activity',
+    titleKey: 'bots.starters.rsiOversold.title',
+    bodyKey: 'bots.starters.rsiOversold.body',
+    requires: 'none',
+    build: () => base({
+      title: 'BTC RSI oversold',
+      processor: 'rsi',
+      source: { provider: 'binance', symbol: 'BTCUSDT', interval: '1h' },
+      params: { period: 14, level: 30, direction: 'below' },
+      topic: 'btc-rsi',
+      schedule: '1h'
+    })
+  },
+  {
+    id: 'volSpike',
+    icon: 'i-lucide-bar-chart-3',
+    titleKey: 'bots.starters.volSpike.title',
+    bodyKey: 'bots.starters.volSpike.body',
+    requires: 'none',
+    build: () => base({
+      title: 'SOL volume spike',
+      processor: 'volume-spike',
+      source: { provider: 'binance', symbol: 'SOLUSDT', interval: '15m' },
+      params: { lookback: 24, factor: 3 },
+      topic: 'sol-volume',
+      schedule: '15m'
     })
   },
   {

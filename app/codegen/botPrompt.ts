@@ -36,6 +36,14 @@ function cloudBrokerCatalog(): string {
   return CLOUD_ACCOUNT_PROVIDER_IDS.map((id) => `- "${id}"`).join('\n')
 }
 
+/** The candle-fed processors, derived so new catalog entries appear automatically. */
+function candleKinds(): string {
+  return Object.values(PROCESSORS)
+    .filter((p) => p.dataKind === 'candles')
+    .map((p) => p.kind)
+    .join('/')
+}
+
 /** The system prompt — built once from the live catalog. */
 export const BOT_SYSTEM_PROMPT = `You configure a "bot": a small automation that runs in the cloud on a schedule, reads public market data, and emits a signal when a condition is met. You do NOT write code — you output a single JSON object (a BotSpec) and nothing else.
 
@@ -50,7 +58,7 @@ Output EXACTLY one JSON object with this shape (no markdown, no prose, no code f
 Processors:
 ${processorCatalog()}
 
-Keyless data sources (public prices — for the candle processors threshold/change/crossover/digest):
+Keyless data sources (public prices — for the candle processors ${candleKinds()}):
 ${providerCatalog()}
 
 Cloud brokers (for the "new-trade" processor — WATCH a connected broker account for newly-opened trades):
@@ -62,7 +70,7 @@ IMPORTANT — if the request needs something not covered above — a broker NOT 
 Never substitute an unrelated venue or symbol to force a spec.
 
 Rules:
-- Choose the processor that best matches the user's intent. Prefer "threshold" for price levels, "change" for percentage moves, "crossover" for moving-average crosses, "digest" for a periodic snapshot feed.
+- Choose the processor that best matches the user's intent. Prefer "threshold" for price levels, "change" for percentage moves, "crossover" for moving-average crosses, "rsi" for overbought/oversold conditions, "volume-spike" for unusual trading volume, "digest" for a periodic snapshot feed.
 - Use a symbol in the chosen venue's format and an interval it supports.
 - Keep "signal.topic" short and lowercase (e.g. "alert", "cross", "snapshot").
 - Put only the params the processor documents. Numbers must be plain numbers.
