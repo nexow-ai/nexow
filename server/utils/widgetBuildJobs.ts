@@ -21,7 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
 import { WIDGET_CHAT_SYSTEM, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL } from '../../app/codegen/widgetToolLoop'
+import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
 import { venueFromDocPath } from '../../app/codegen/activity'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
@@ -29,7 +29,7 @@ import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/cod
 import { MAX_CHAT_MESSAGES, newId, pruneVersions } from '../../app/widgets/db/prune'
 import { loadServerDoc } from './connectionDocs'
 import { openCreditGateForUser, estimateTokens } from './billing/credits'
-import { CODEGEN_TIMEOUT_MS } from './requestGuards'
+import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -37,7 +37,9 @@ type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
 /** The full chat request, stored on the job so a detached re-run needs nothing from
  *  the client. Mirrors the generate route's chat-mode body. */
 export interface WidgetBuildPayload {
-  messages: { role: 'user' | 'assistant'; content: string }[]
+  /** The conversation as sent; the current turn carries content blocks when the
+   *  user attached files, so a detached re-run still sees the same screenshot. */
+  messages: ChatTurn[]
   docIndex?: { id: string; name: string; paths: string[] }[]
   fast?: boolean
   deep?: boolean
@@ -239,7 +241,7 @@ export async function executeBuildJob(db: Db, job: JobRow): Promise<void> {
   if (!apiKey) throw new Error('Anthropic API key not configured')
 
   const model = payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL
-  const inputChars = messages.reduce((n, m) => n + (m.content?.length ?? 0), 0)
+  const inputChars = chatInputChars(messages)
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
 

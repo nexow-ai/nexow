@@ -9,13 +9,24 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL } from '../../../app/codegen/widgetToolLoop'
+import {
+  runWidgetToolLoop,
+  WIDGET_DOC_TOOLS,
+  WIDGET_CHAT_TOOLS,
+  WEB_SEARCH_TOOL,
+  type ChatTurn
+} from '../../../app/codegen/widgetToolLoop'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { encodeActivity } from '../../../app/codegen/activity'
 import { loadServerDoc } from '../../utils/connectionDocs'
-import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody, validateWidgetChatBody } from '../../utils/requestGuards'
+import {
+  CODEGEN_TIMEOUT_MS,
+  chatInputChars,
+  validateWidgetGenerateBody,
+  validateWidgetChatBody
+} from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { upstreamAiError } from '../../utils/aiProviderError'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
@@ -30,9 +41,10 @@ interface GenerateBody {
   docIndex?: { id: string; name: string; paths: string[] }[]
   model?: string
   /** Chat mode: the full conversation (prior turns as plain text + the current user
-   *  turn already built with its context). When present the route runs the chat loop
+   *  turn already built with its context — a content-block list when that turn
+   *  carries attachments). When present the route runs the chat loop
    *  (WIDGET_CHAT_SYSTEM + write_widget) instead of one-shot generation. */
-  messages?: { role: 'user' | 'assistant'; content: string }[]
+  messages?: ChatTurn[]
   /** Short human label for the credit-ledger event (the raw user message). */
   label?: string
   /** Fast-response toggle: skip extended thinking for a quicker/cheaper reply. */
@@ -98,9 +110,8 @@ export default defineEventHandler(async (event) => {
         providers: body?.providers,
         docIndex: body?.docIndex
       })
-  const inputChars = isChat
-    ? (body.messages ?? []).reduce((n, m) => n + (m.content?.length ?? 0), 0)
-    : userContent.length
+  // Attachments make this more than a sum of string lengths — see chatInputChars.
+  const inputChars = isChat ? chatInputChars(body.messages) : userContent.length
   // Short label for the credit-ledger event (chat sends the raw user message).
   const label = isChat ? ((body.label ?? '').trim().slice(0, 200) || 'widget chat') : prompt
 
