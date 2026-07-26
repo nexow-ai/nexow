@@ -17,12 +17,15 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to deploy agents' })
   const userId = authUserId(user)
 
-  const body = await readBody<{ spec?: unknown }>(event)
+  const body = await readBody<{ spec?: unknown, paused?: boolean }>(event)
   const validated = validateAgentDeploySpec(body?.spec)
   if (!validated.ok) {
     throw createError({ statusCode: 400, statusMessage: `Invalid agent spec: ${validated.error}` })
   }
   const spec = validated.spec
+  // Privacy-mode deactivation restores deployments PAUSED — nothing runs (or
+  // spends) until the user explicitly resumes.
+  const paused = body?.paused === true
 
   const db = serviceRoleClient()
 
@@ -60,10 +63,10 @@ export default defineEventHandler(async (event) => {
       id: spec.agentId,
       user_id: userId,
       snapshot: spec as unknown as Json,
-      enabled: true,
-      pause_reason: null,
+      enabled: !paused,
+      pause_reason: paused ? 'user' : null,
       // First run promptly (next sweep minute); manual cadence waits for run-now.
-      next_run_at: spec.cadence === 'manual' ? null : new Date().toISOString(),
+      next_run_at: paused || spec.cadence === 'manual' ? null : new Date().toISOString(),
       attempts: 0,
       manual_requested: false,
       lease_until: null,

@@ -131,6 +131,15 @@ export async function getAgentMemory(id: string): Promise<AgentMemoryRecord | nu
   return (await (await db()).get(MEMORY_STORE, id)) ?? null
 }
 
+/** All memory records (privacy-mode hand-carry into cloud docs on deactivation). */
+export async function listAgentMemories(): Promise<AgentMemoryRecord[]> {
+  if (isCloudMode()) {
+    return cacheGetAll<AgentMemoryRecord>('agent-memory').map((m) => structuredClone(m))
+  }
+  if (typeof indexedDB === 'undefined') return []
+  return (await db()).getAll(MEMORY_STORE)
+}
+
 /** Insert or replace an agent's memory. Same JSON-snapshot rule as putAgent. */
 export async function putAgentMemory(record: AgentMemoryRecord): Promise<boolean> {
   const plain = JSON.parse(JSON.stringify(record)) as AgentMemoryRecord
