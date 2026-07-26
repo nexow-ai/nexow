@@ -28,7 +28,6 @@ let _libraryCrossTabBound = false
 export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links'
 
 export function useWidgetLibrary() {
-  const { t } = useI18n({ useScope: 'global' })
   /** Reactive mirror of the persisted widget library (loaded on demand). */
   const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
   // Whether the side panel is expanded. Shared state so the header button and
@@ -158,7 +157,15 @@ export function useWidgetLibrary() {
       const rec = await getWidgetRecord(id)
       // Nothing worth rescuing (and nothing to lose): let the normal delete path clean it.
       if (!rec || (!rec.versions.length && !rec.chat?.length)) continue
-      const title = rec.meta?.description?.slice(0, 60) || t('library.recoveredWidget')
+      // Name it from what the widget itself knows, NOT from an i18n string: this composable
+      // is instantiated inside useDashboards, so taking an i18n dependency here would force
+      // an i18n context on every consumer of the dashboard store. The first user message is
+      // also simply a better label than "Recovered widget" — it is how the user thinks of it.
+      const firstAsk = rec.chat?.find((m) => m.role === 'user')?.content?.trim()
+      const title = rec.meta?.description?.slice(0, 60)
+        || firstAsk?.slice(0, 60)
+        || rec.versions[0]?.prompt?.slice(0, 60)
+        || 'Widget'
       const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat)
       if (!entry) continue
       await copyThumbnail(id, entry.id).catch(() => {})
