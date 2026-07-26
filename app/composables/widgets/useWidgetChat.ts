@@ -77,6 +77,17 @@ export function useWidgetChat(widgetId: () => string) {
       // Never surface: the user has their widget, and the fallback is a no-op re-run.
     })
   }
+
+  /** Drop this widget from the local active-jobs mirror immediately. Realtime refresh
+   *  will converge; without this, a Failed-to-fetch that left the job "running" keeps
+   *  `backgroundBuilding` true and both disables Retry and makes send() a no-op. */
+  function clearBuildMirror(): void {
+    if (!builds.value[widgetId()]) return
+    const next = { ...builds.value }
+    delete next[widgetId()]
+    builds.value = next
+  }
+
   /** A detached (server-side) build is running for this widget — started here before
    *  a disconnect, or on another device entirely. */
   const backgroundBuilding = computed(() => !!builds.value[widgetId()] && !generating.value)
@@ -364,8 +375,17 @@ export function useWidgetChat(widgetId: () => string) {
         persist()
         return null
       }
-      // A transport/network failure is transient — flag it retryable so the UI can
-      // offer a Retry button instead of a dead end.
+      // Disconnect while a durable job is still active: the turn is NOT dead — drop the
+      // pending assistant so the background-build bubble can own the tail. Painting a
+      // "Failed to fetch" card here used to disable Retry for as long as the job mirror
+      // stayed set (send/retry both no-op while `builds[widgetId]` is truthy).
+      if (builds.value[widgetId()]) {
+        chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId)
+        persist()
+        return null
+      }
+      // A transport/network failure with nothing running server-side is transient —
+      // flag it retryable so the UI can offer a Retry button instead of a dead end.
       patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true, retryable: true })
       persist()
       return null
@@ -389,17 +409,24 @@ export function useWidgetChat(widgetId: () => string) {
   /** Retry the last turn (after a transient failure): drop the failed assistant
    *  reply and its user message, then resend that message so a fresh turn runs. */
   async function retry(): Promise<{ builtVersion: boolean } | null> {
-    if (generating.value || builds.value[widgetId()]) return null
+    if (generating.value) return null
     // Walk back to the most recent user message (the turn that failed is last).
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
       if (chatMessages.value[i]!.role === 'user') { idx = i; break }
     }
     if (idx < 0) return null
-    const text = chatMessages.value[idx]!.content
+    const userMsg = chatMessages.value[idx]!
+    const text = userMsg.content
+    // A Failed-to-fetch (or interrupted) turn can leave the durable job "running".
+    // Cancel it and clear the local mirror BEFORE send(), which otherwise no-ops
+    // while `builds[widgetId]` is set — that was the "Retry does nothing" bug.
+    if (userMsg.turnId) ai.abort(userMsg.turnId)
+    clearBuildMirror()
     // Remove that user message and everything after it (the failed assistant bubble);
     // send() re-appends a clean pair.
     chatMessages.value = chatMessages.value.slice(0, idx)
+    persist()
     return send(text)
   }
 

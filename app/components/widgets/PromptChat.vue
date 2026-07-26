@@ -456,7 +456,9 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
     actions.push({
       label: t('widget.chat.retry'),
       icon: 'i-lucide-rotate-cw',
-      disabled: busy.value || props.disabled,
+      // Don't gate on backgroundBuilding — a Failed-to-fetch can leave a stale job
+      // mirror that would permanently disable Retry while send() still no-ops.
+      disabled: sending.value || naming.value || props.disabled,
       onSelect: () => { void onRetry() }
     })
   }
@@ -520,7 +522,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               variant="soft"
               class="mt-2 gap-1"
               icon="i-lucide-rotate-cw"
-              :disabled="busy || disabled"
+              :disabled="sending || naming || disabled"
+              :aria-label="$t('widget.chat.retry')"
               @click="onRetry"
             >
               {{ $t('widget.chat.retry') }}
@@ -838,7 +841,14 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 <span class="composer-toggle-label">{{ b.label }}</span>
               </button>
             </div>
-            <span v-else />
+            <div
+              v-else
+              class="composer-generating flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted"
+              aria-live="polite"
+            >
+              <UIcon name="i-lucide-loader-circle" class="size-3.5 shrink-0 animate-spin text-primary" />
+              <span class="truncate">{{ $t('widget.activity.thinking') }}</span>
+            </div>
 
             <UButton
               v-if="!sending"
