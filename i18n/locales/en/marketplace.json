@@ -19,8 +19,8 @@
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
       "updateOf": "Update of your v{version}",
       "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
-      "remakeOf": "Remake of @{name}'s v{version}",
-      "remakeNote": "Credit goes back to @{origin}. Your remake is listed as its own asset.",
+      "remakeOf": "Remake of {'@'}{name}'s v{version}",
+      "remakeNote": "Credit goes back to {'@'}{origin}. Your remake is listed as its own asset.",
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "What does this dashboard help with?",
       "categoryLabel": "Category",
@@ -31,7 +31,23 @@
       "bodyPlaceholder": "Optional note for the feed post…",
       "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
       "publish": "Publish",
-      "publishUpdate": "Publish update"
+      "publishUpdate": "Publish update",
+      "failed": "Couldn’t publish that asset",
+      "published": "Published as v{version}"
+    },
+    "history": {
+      "title": "Asset history",
+      "subtitle": "Lineage of @{name} · {count} versions",
+      "empty": "No history for this asset yet.",
+      "original": "Original",
+      "remake": "Remake",
+      "thisOne": "This one",
+      "unlisted": "Unlisted",
+      "forkedFrom": "from @{name} v{version}",
+      "justNow": "just now",
+      "minutesAgo": "{n}m ago",
+      "hoursAgo": "{n}h ago",
+      "daysAgo": "{n}d ago"
     }
   }
 }

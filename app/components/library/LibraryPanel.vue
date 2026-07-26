@@ -10,6 +10,8 @@ const { libraryOpen, loadLibrary, libraryTabRequest } = useWidgetLibrary()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
+const { loadScreenLibrary } = useScreenLibrary()
+const { loadWorkspaceLibrary } = useWorkspaceLibrary()
 const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n({ useScope: 'global' })
@@ -24,6 +26,8 @@ const tabItems = computed(() => [
   { value: 'on-canvas', label: t('library.tabOnCanvas'), icon: 'i-lucide-crosshair' },
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },
   { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
+  { value: 'screens', label: t('library.tabScreens'), icon: 'i-lucide-layout-dashboard' },
+  { value: 'workspaces', label: t('library.tabWorkspaces'), icon: 'i-lucide-layers' },
   { value: 'links', label: t('library.tabLinks'), icon: 'i-lucide-link' }
 ])
 
@@ -32,6 +36,8 @@ watch(libraryOpen, (v) => {
   if (v) {
     void loadLibrary()
     void loadGroupLibrary()
+    void loadScreenLibrary()
+    void loadWorkspaceLibrary()
     void loadThumbnails()
     void loadLinks()
   }
@@ -80,6 +86,8 @@ watch(libraryOpen, (v) => {
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
         <LibrarySavedTab v-else-if="tab === 'library'" />
         <LibraryGroupsTab v-else-if="tab === 'groups'" />
+        <LibraryScreensTab v-else-if="tab === 'screens'" />
+        <LibraryWorkspacesTab v-else-if="tab === 'workspaces'" />
         <LibraryLinksTab v-else />
       </div>
     </div>

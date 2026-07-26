@@ -23,7 +23,7 @@ import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTa
 let _libraryCrossTabBound = false
 
 /** Tabs of the widgets side panel (LibraryPanel). */
-export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'links'
+export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links'
 
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */

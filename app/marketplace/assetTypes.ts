@@ -110,6 +110,33 @@ export interface ScreenPreview {
   boxes: AssetBox[]
 }
 
+/**
+ * The wireframe of a screen payload: free widgets plus group boxes (a group's
+ * MEMBERS are drawn by their group, not individually — their geometry is relative to
+ * the group's content area, so painting them on the canvas frame would scatter them).
+ * The same projection asset_preview() does server-side, for payloads already on the
+ * device (saved screens, which never round-trip through the server).
+ */
+export function screenBoxes(payload: ScreenPayload): AssetBox[] {
+  return [
+    ...payload.widgets
+      .filter((w) => !w.groupRef)
+      .map((w) => ({ title: w.title, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh })),
+    ...payload.groups.map((g) => ({ title: g.title, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, group: true }))
+  ]
+}
+
+/** Local (no round-trip) equivalent of a server preview, for saved entries. */
+export function screenPreviewOf(payload: ScreenPayload): ScreenPreview {
+  return {
+    title: payload.title,
+    widgetCount: payload.widgets.length,
+    groupCount: payload.groups.length,
+    linkCount: payload.links.length,
+    boxes: screenBoxes(payload)
+  }
+}
+
 export interface ScreenAssetPreview extends ScreenPreview {
   kind: 'screen'
   /** Present on feed posts, where the card needs the asset to install from. */

@@ -35,6 +35,28 @@
         "title": "Grupos guardados",
         "body": "Cuando cierras un grupo se archiva aquí. Vuelve a añadirlo para recrear sus widgets en cualquier pantalla.",
         "hint": "Cierra un grupo en el lienzo para guardarlo para más tarde."
+      },
+      "screens": {
+        "title": "Pantallas de este espacio",
+        "body": "Cada pantalla es un panel completo. Guárdala para reutilizar sus widgets, grupos y enlaces.",
+        "hint": "Abre una pantalla y guárdala desde esta pestaña.",
+        "action": "Añadir widget"
+      },
+      "savedScreens": {
+        "title": "Pantallas guardadas",
+        "body": "Paneles completos archivados de tu espacio. Añade uno para crear una pantalla nueva.",
+        "hint": "Guarda una pantalla activa arriba para empezar la biblioteca."
+      },
+      "workspaces": {
+        "title": "Tus espacios",
+        "body": "Un espacio son varias pantallas bajo un nombre: la unidad más grande que puedes guardar o publicar.",
+        "hint": "Cambia de espacio en la barra lateral y guárdalo aquí.",
+        "action": "Añadir widget"
+      },
+      "savedWorkspaces": {
+        "title": "Espacios guardados",
+        "body": "Configuraciones multipantalla archivadas. Abrir una crea un espacio nuevo.",
+        "hint": "Guarda un espacio activo arriba para empezar la biblioteca."
       }
     },
     "onCanvas": "En el lienzo · {count}",
@@ -91,6 +113,43 @@
     "deleteSelectedTitle": "Eliminar widgets seleccionados",
     "deleteSelectedDesc": "¿Eliminar definitivamente {n} widget guardado? No se puede deshacer. | ¿Eliminar definitivamente {n} widgets guardados? No se puede deshacer.",
     "editedNow": "editado ahora mismo",
-    "editedAgo": "editado hace {time}"
+    "editedAgo": "editado hace {time}",
+    "tabScreens": "Pantallas",
+    "tabWorkspaces": "Espacios",
+    "screens": {
+      "onWorkspace": "En {name} · {count}",
+      "saved": "Pantallas guardadas · {count}",
+      "nothingToSave": "Aún no hay nada que guardar en esta pantalla",
+      "added": "Añadida “{name}” como pantalla nueva",
+      "addFailed": "No se pudo añadir esa pantalla",
+      "widgetCount": "{n} widget | {n} widgets",
+      "linkCount": "{n} enlace | {n} enlaces",
+      "goToScreen": "Ir a la pantalla",
+      "save": "Guardar pantalla en la biblioteca",
+      "publishedVersion": "Publicada como v{version}",
+      "delete": "Eliminar pantalla guardada",
+      "publish": "Publicar en el mercado",
+      "addToCanvas": "Añadir como pantalla nueva",
+      "origin": "Remake de @{name}",
+      "deleteTitle": "¿Eliminar pantalla guardada?",
+      "deleteDesc": "Esto elimina permanentemente “{title}” de tu biblioteca. No se puede deshacer.",
+      "savedAs": "Guardada “{name}”"
+    },
+    "workspaces": {
+      "live": "Espacios · {count}",
+      "saved": "Espacios guardados · {count}",
+      "nothingToSave": "Aún no hay nada que guardar en este espacio",
+      "added": "Abierto “{name}” como espacio nuevo",
+      "addFailed": "No se pudo abrir ese espacio",
+      "screenCount": "{n} pantalla | {n} pantallas",
+      "goTo": "Cambiar a este espacio",
+      "save": "Guardar espacio en la biblioteca",
+      "delete": "Eliminar espacio guardado",
+      "publish": "Publicar en el mercado",
+      "add": "Abrir como espacio nuevo",
+      "deleteTitle": "¿Eliminar espacio guardado?",
+      "deleteDesc": "Esto elimina permanentemente “{title}” de tu biblioteca. No se puede deshacer.",
+      "savedAs": "Guardado “{name}”"
+    }
   }
 }

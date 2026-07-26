@@ -677,6 +677,8 @@ export async function saveToLibrary(input: {
   versions: WidgetVersion[]
   activeVersionId: string | null
   meta?: WidgetMeta
+  /** Set when the entry is a marketplace install — see LibraryEntry.origin. */
+  origin?: AssetOrigin
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -689,10 +691,25 @@ export async function saveToLibrary(input: {
     activeVersionId: input.activeVersionId,
     createdAt: now,
     updatedAt: now,
-    ...(input.meta ? { meta: input.meta } : {})
+    ...(input.meta ? { meta: input.meta } : {}),
+    ...(input.origin ? { origin: input.origin } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry
+}
+
+/** Record the published version a library entry now corresponds to, so a later
+ *  publish of it descends from that version instead of starting a new lineage. */
+export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): Promise<void> {
+  if (isCloudMode()) return cloud.stampLibraryEntryOrigin(id, origin)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  if (!entry) return
+  entry.origin = origin
+  entry.updatedAt = Date.now()
+  await tx.store.put(entry)
+  await tx.done
 }
 
 /** Every saved widget, most recently updated first. */

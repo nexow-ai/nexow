@@ -19,8 +19,8 @@
       "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
       "updateOf": "Actualización de tu v{version}",
       "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",
-      "remakeOf": "Remake de la v{version} de @{name}",
-      "remakeNote": "El crédito vuelve a @{origin}. Tu remake se lista como un activo propio.",
+      "remakeOf": "Remake de la v{version} de {'@'}{name}",
+      "remakeNote": "El crédito vuelve a {'@'}{origin}. Tu remake se lista como un activo propio.",
       "descriptionLabel": "Descripción",
       "descriptionPlaceholder": "¿Para qué sirve este panel?",
       "categoryLabel": "Categoría",
@@ -31,7 +31,23 @@
       "bodyPlaceholder": "Nota opcional para el post del feed…",
       "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
       "publish": "Publicar",
-      "publishUpdate": "Publicar actualización"
+      "publishUpdate": "Publicar actualización",
+      "failed": "No se pudo publicar ese activo",
+      "published": "Publicado como v{version}"
+    },
+    "history": {
+      "title": "Historial del activo",
+      "subtitle": "Linaje de @{name} · {count} versiones",
+      "empty": "Aún no hay historial para este activo.",
+      "original": "Original",
+      "remake": "Remake",
+      "thisOne": "Este",
+      "unlisted": "No listado",
+      "forkedFrom": "de @{name} v{version}",
+      "justNow": "ahora mismo",
+      "minutesAgo": "hace {n} min",
+      "hoursAgo": "hace {n} h",
+      "daysAgo": "hace {n} d"
     }
   }
 }

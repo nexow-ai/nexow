@@ -225,6 +225,7 @@ export async function saveToLibrary(input: {
   versions: WidgetVersion[]
   activeVersionId: string | null
   meta?: WidgetMeta
+  origin?: AssetOrigin
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -234,10 +235,17 @@ export async function saveToLibrary(input: {
     activeVersionId: input.activeVersionId,
     createdAt: now,
     updatedAt: now,
-    ...(input.meta ? { meta: clone(input.meta) } : {})
+    ...(input.meta ? { meta: clone(input.meta) } : {}),
+    ...(input.origin ? { origin: clone(input.origin) } : {})
   }
   enqueueDoc('library', entry.id, entry)
   return entry
+}
+
+export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): Promise<void> {
+  const entry = cacheGet<LibraryEntry>('library', id)
+  if (!entry) return
+  enqueueDoc('library', id, { ...clone(entry), origin: clone(origin), updatedAt: Date.now() })
 }
 
 export async function getLibrary(): Promise<LibraryEntry[]> {
