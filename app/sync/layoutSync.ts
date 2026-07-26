@@ -32,10 +32,25 @@ let _channel: RealtimeChannel | null = null
 let _channelSeq = 0
 let _pushTimer: ReturnType<typeof setTimeout> | null = null
 let _retryTimer: ReturnType<typeof setTimeout> | null = null
+let _reconcileTimer: ReturnType<typeof setTimeout> | null = null
 let _pending: WorkspacesBlob | null = null
 let _lastPushedJson = ''
 let _rev = 0
 let _lifecycleBound = false
+/**
+ * Whether this device has successfully READ the authoritative row (or established that
+ * there isn't one). Until then pushing is refused.
+ *
+ * Without this, a failed initial fetch was merely console.warned: `_uid` was set, `_rev`
+ * stayed 0, and useDashboards fell through to a fresh default workspace. The first
+ * mutation then pushed that empty layout as rev 1 and destroyed the real cloud layout —
+ * so one transient network error at boot could wipe every widget from every device. A
+ * device that does not know the current state must not be allowed to define it.
+ */
+let _reconciled = false
+/** This tab's writer identity, for recognizing our own realtime echoes by IDENTITY
+ *  rather than by rev (see the 20260726180000 migration for why rev cannot do it). */
+const _origin = `${Math.random().toString(36).slice(2, 10)}:${Date.now().toString(36)}`
 
 /** Refresh the warm-boot cache from a cloud-adopted blob without echoing the
  *  write into the settings mirror machinery. */
@@ -62,10 +77,40 @@ function scheduleRetry(): void {
   }, RETRY_MS)
 }
 
+/** Keep re-reading the authoritative row after a failed initial fetch. Until one
+ *  succeeds this device stays read-only (see `_reconciled`), so recovering matters:
+ *  otherwise the user's layout changes are held in memory for the whole session. */
+function scheduleReconcileRetry(uid: string): void {
+  if (_reconcileTimer) return
+  _reconcileTimer = setTimeout(() => {
+    _reconcileTimer = null
+    void (async () => {
+      const client = syncClient()
+      if (!client || _uid !== uid || _reconciled) return
+      const { data, error } = await client
+        .from(TABLE)
+        .select('layout, rev')
+        .eq('user_id', uid)
+        .maybeSingle()
+      if (error) {
+        scheduleReconcileRetry(uid)
+        return
+      }
+      _reconciled = true
+      if (data) adoptRemote(data)
+      // Anything the user changed while we were read-only can now be pushed.
+      void flushLayoutPush()
+    })()
+  }, RETRY_MS)
+}
+
 /** Queue a (debounced) direct push of the layout blob. No-op unless the sync is
- *  started (cloud mode, signed in) and the content actually changed. */
+ *  started (cloud mode, signed in), reconciled against the cloud, and the content
+ *  actually changed. */
 export function queueLayoutPush(blob: WorkspacesBlob): void {
   if (!_uid) return
+  // Never let a device that hasn't read the authoritative row overwrite it.
+  if (!_reconciled) return
   if (JSON.stringify(blob) === _lastPushedJson) return
   _pending = blob
   if (_pushTimer) clearTimeout(_pushTimer)
@@ -75,8 +120,16 @@ export function queueLayoutPush(blob: WorkspacesBlob): void {
   }, PUSH_DEBOUNCE_MS)
 }
 
-/** Push a pending blob now (debounce cancelled). Failures keep the blob pending
- *  and retry — visibly, not silently. */
+/**
+ * Push a pending blob now (debounce cancelled). Failures keep the blob pending and
+ * retry — visibly, not silently.
+ *
+ * The write is a COMPARE-AND-SET against the rev we last saw. Losing means another
+ * device wrote in the meantime: we adopt its row (which the RPC hands back) instead of
+ * overwriting it, and re-queue our own blob so the local change is re-applied on top of
+ * the newer base. The previous unconditional upsert made concurrent edits a coin flip
+ * whose loser was deleted with no trace.
+ */
 export async function flushLayoutPush(): Promise<void> {
   if (_pushTimer) {
     clearTimeout(_pushTimer)
@@ -84,22 +137,40 @@ export async function flushLayoutPush(): Promise<void> {
   }
   const uid = _uid
   const blob = _pending
-  if (!uid || !blob) return
+  if (!uid || !blob || !_reconciled) return
   const client = syncClient()
   if (!client) return
-  const rev = _rev + 1
-  const { error } = await client
-    .from(TABLE)
-    .upsert({ user_id: uid, layout: blob, rev, updated_at: new Date().toISOString() })
+
+  const { data, error } = await client.rpc('push_workspace_layout', {
+    p_layout: blob as unknown as Record<string, unknown>,
+    p_expected_rev: _rev,
+    p_origin: _origin
+  })
   if (error) {
     console.warn('[layout-sync] push failed, will retry:', error.message)
     scheduleRetry()
     return
   }
-  _rev = rev
-  _lastPushedJson = JSON.stringify(blob)
-  // A newer blob may have been queued while the upsert was in flight.
+
+  const result = Array.isArray(data) ? data[0] : data
+  if (!result) {
+    scheduleRetry()
+    return
+  }
+
+  if (result.won) {
+    _rev = Number(result.rev ?? _rev + 1)
+    _lastPushedJson = JSON.stringify(blob)
+    if (_pending === blob) _pending = null
+    return
+  }
+
+  // Somebody else's write is authoritative. Adopt it, then let the local change be
+  // re-derived on top of the newer base by the next mutation/flush.
+  console.warn('[layout-sync] push lost a concurrent write — adopting the newer layout')
+  adoptRemote(result as { layout?: unknown; rev?: number | null })
   if (_pending === blob) _pending = null
+  scheduleRetry()
 }
 
 /**
@@ -126,18 +197,29 @@ export async function startLayoutSync(
     .eq('user_id', uid)
     .maybeSingle()
   if (!error && data) {
+    _reconciled = true
     adoptRemote(data)
-  } else if (!error && !data && import.meta.client) {
-    // First cutover for this account: seed the row from the device cache so the
-    // existing workspace becomes the cloud truth.
-    try {
-      const raw = localStorage.getItem(WORKSPACES_KEY)
-      if (raw) queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
-    } catch {
-      /* unreadable cache — the first real mutation will seed instead */
+  } else if (!error && !data) {
+    // No row for this account yet. We now KNOW the cloud state (it's empty), so pushing
+    // is safe; the CAS insert path (expected rev 0) tolerates a concurrent seeder.
+    _reconciled = true
+    if (import.meta.client) {
+      // First cutover for this account: seed the row from the device cache so the
+      // existing workspace becomes the cloud truth.
+      try {
+        const raw = localStorage.getItem(WORKSPACES_KEY)
+        if (raw) queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
+      } catch {
+        /* unreadable cache — the first real mutation will seed instead */
+      }
     }
   } else if (error) {
-    console.warn('[layout-sync] initial fetch failed:', error.message)
+    // Do NOT set _reconciled: this device does not know the cloud state, so it must not
+    // be allowed to define it. The canvas still works from the warm-boot cache; pushes
+    // stay disabled until a retry succeeds. Previously this was warn-and-continue, and
+    // the empty default canvas that followed was pushed as rev 1 over the real layout.
+    console.warn('[layout-sync] initial fetch failed — layout is read-only until it succeeds:', error.message)
+    scheduleReconcileRetry(uid)
   }
 
   _channel = client
