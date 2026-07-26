@@ -124,6 +124,8 @@
       "scope": "Use for",
       "remove": "Remove",
       "default": "Default",
+      "keyUnreadable": "Key unreadable",
+      "keyUnreadableHint": "This connection's saved credentials could not be decrypted here, so its widgets can't reach the venue. Re-enter the key below to restore it.",
       "errors": {
         "duplicateLabel": "A connection named \"{label}\" already exists for {venue}.",
         "duplicateApiKey": "This API key is already saved for {venue}."

@@ -19,6 +19,18 @@ import { executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widge
 // the next minute's sweep picks them up.
 const BATCH = 3
 const MAX_ATTEMPTS = 3
+/**
+ * Wall-clock budget for ONE sweep invocation.
+ *
+ * BATCH jobs run SEQUENTIALLY at up to CODEGEN_TIMEOUT_MS (120s) each, so a full batch could
+ * need ~6 minutes — far longer than a scheduled invocation should hold. That mattered because
+ * `attempts` was incremented at CLAIM time: if the Worker was evicted or cut short after
+ * claiming, the counter had already advanced with ZERO work done, and three such evictions
+ * exhausted MAX_ATTEMPTS and terminally marked a build "kept failing" without the model ever
+ * having been called. Stopping before we claim work we cannot finish is what makes the attempt
+ * counter mean "we tried" rather than "we looked at it".
+ */
+const SWEEP_BUDGET_MS = 150_000
 // Settled jobs are kept briefly for status queries, then swept out.
 const SETTLED_RETENTION_MS = 24 * 60 * 60 * 1000
 
@@ -30,7 +42,17 @@ export default defineTask({
   async run() {
     const supabase = serviceRoleClient()
     const nowIso = new Date().toISOString()
-    const summary: { due: number; ok: number; failed: number; requeued: number; error?: string } = {
+    const summary: {
+      due: number
+      ok: number
+      failed: number
+      requeued: number
+      /** BYOK markers whose browser went away (never re-run, only cleared). */
+      reaped?: number
+      /** Due jobs left for the next sweep because this one ran out of wall clock. */
+      deferred?: number
+      error?: string
+    } = {
       due: 0,
       ok: 0,
       failed: 0,
@@ -44,6 +66,15 @@ export default defineTask({
       .from('widget_build_jobs')
       .select('*')
       .or(dueFilter)
+      // A turn the user cancelled on purpose is NEVER re-run. 'cancelled' is terminal so it
+      // cannot match dueFilter, but the explicit null check also covers a job cancelled
+      // between being queued and being claimed.
+      .is('cancelled_at', null)
+      // A BYOK turn runs in the user's browser against their own key, which never leaves it.
+      // The row exists only so other devices can SEE the build; claiming it would burn
+      // attempts on a turn this server has no credentials to run and then mark the user's
+      // healthy build failed. Expired BYOK markers are reaped separately (see below).
+      .eq('byok', false)
       .order('created_at', { ascending: true })
       .limit(BATCH)
 
@@ -54,7 +85,15 @@ export default defineTask({
     const rows = data ?? []
     summary.due = rows.length
 
+    const startedAt = Date.now()
     for (const row of rows) {
+      // Don't claim work this invocation cannot finish. A claim we abandon still costs the job
+      // an attempt (see SWEEP_BUDGET_MS), and three abandoned claims terminally fail a build
+      // the model was never called for. Leftovers stay due and the next minute picks them up.
+      if (Date.now() - startedAt > SWEEP_BUDGET_MS) {
+        summary.deferred = (summary.deferred ?? 0) + 1
+        continue
+      }
       // Optimistic claim: take the lease only if the job is still due. A raced
       // (already-claimed) job comes back empty and is skipped.
       const { data: claimed, error: claimError } = await supabase
@@ -66,6 +105,7 @@ export default defineTask({
         })
         .eq('id', row.id)
         .or(dueFilter)
+        .is('cancelled_at', null)
         .select('id, attempts')
       if (claimError || !claimed?.length) continue
 
@@ -94,6 +134,15 @@ export default defineTask({
         }
       }
     }
+
+    // Reap BYOK markers whose browser went away. These are never CLAIMED (no key to run
+    // them with) but they must not linger 'running' forever: every device would keep showing
+    // "building…" and send()'s turn lock would keep the user out of their own widget. Marking
+    // them errored is the honest outcome — the build really is gone — and the thread falls
+    // back to its retryable "interrupted" card.
+    const { data: reaped, error: reapError } = await supabase.rpc('reap_expired_byok_builds')
+    if (reapError) console.warn('[widgets:build] byok reap failed', reapError.message)
+    else if (typeof reaped === 'number' && reaped > 0) summary.reaped = reaped
 
     // Sweep out settled jobs past retention (best-effort).
     await supabase

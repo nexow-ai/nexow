@@ -52,6 +52,43 @@ async function getKey(event?: H3Event): Promise<CryptoKey> {
   return cachedKey
 }
 
+/** Domain separator, versioned so the fingerprint scheme can change without being
+ *  mistaken for a key change. */
+const FINGERPRINT_DOMAIN = 'nexow:vault-key-fingerprint:v1'
+const FINGERPRINT_HEX_CHARS = 8
+
+let cachedFingerprint: string | null = null
+let cachedFingerprintFrom: string | null = null
+
+/**
+ * A short, NON-SECRET identifier for the configured key — "which key", never "what
+ * key". Two deployments pointed at the same Supabase project but configured with
+ * different NUXT_SECRETS_KEY material produce rows only one of them can read, and
+ * AES-GCM reports that as an auth-tag failure indistinguishable from corruption.
+ * Stamping this on every row (and serving it from /api/vault/health) turns that
+ * silent, misattributed failure into a two-value comparison.
+ *
+ * Safe to expose: SHA-256 over a domain separator plus the DERIVED digest (not the
+ * material), truncated to 32 bits — enough to tell keys apart, far too little to
+ * work backwards from. Returns '' when no key is configured.
+ */
+export async function keyFingerprint(event?: H3Event): Promise<string> {
+  const material = secretMaterial(event)
+  if (!material) return ''
+  if (cachedFingerprint && cachedFingerprintFrom === material) return cachedFingerprint
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material))
+  const outer = await crypto.subtle.digest(
+    'SHA-256',
+    new Uint8Array([...new TextEncoder().encode(FINGERPRINT_DOMAIN), ...new Uint8Array(digest)]) as BufferSource
+  )
+  cachedFingerprint = [...new Uint8Array(outer)]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, FINGERPRINT_HEX_CHARS)
+  cachedFingerprintFrom = material
+  return cachedFingerprint
+}
+
 function toB64(bytes: Uint8Array): string {
   let s = ''
   for (const b of bytes) s += String.fromCharCode(b)

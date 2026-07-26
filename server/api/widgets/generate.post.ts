@@ -9,18 +9,29 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL } from '../../../app/codegen/widgetToolLoop'
+import {
+  runWidgetToolLoop,
+  WIDGET_DOC_TOOLS,
+  WIDGET_CHAT_TOOLS,
+  WEB_SEARCH_TOOL,
+  type ChatTurn
+} from '../../../app/codegen/widgetToolLoop'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { encodeActivity } from '../../../app/codegen/activity'
 import { loadServerDoc } from '../../utils/connectionDocs'
-import { CODEGEN_TIMEOUT_MS, validateWidgetGenerateBody, validateWidgetChatBody } from '../../utils/requestGuards'
+import {
+  CODEGEN_TIMEOUT_MS,
+  chatInputChars,
+  validateWidgetGenerateBody,
+  validateWidgetChatBody
+} from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { upstreamAiError } from '../../utils/aiProviderError'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { createBuildJob, markJobDone, markJobError, requeueJob } from '../../utils/widgetBuildJobs'
+import { createBuildJob, jobWasCancelled, markJobError, requeueJob, requeueTimeoutOnce } from '../../utils/widgetBuildJobs'
 
 interface GenerateBody {
   prompt?: string
@@ -29,10 +40,14 @@ interface GenerateBody {
   providers?: GenProvider[]
   docIndex?: { id: string; name: string; paths: string[] }[]
   model?: string
+  /** The turn's idempotency key (chat mode). Lets the client cancel this turn by name and
+   *  lets a server-side rescue recognize a turn it already persisted. */
+  turnId?: string
   /** Chat mode: the full conversation (prior turns as plain text + the current user
-   *  turn already built with its context). When present the route runs the chat loop
+   *  turn already built with its context — a content-block list when that turn
+   *  carries attachments). When present the route runs the chat loop
    *  (WIDGET_CHAT_SYSTEM + write_widget) instead of one-shot generation. */
-  messages?: { role: 'user' | 'assistant'; content: string }[]
+  messages?: ChatTurn[]
   /** Short human label for the credit-ledger event (the raw user message). */
   label?: string
   /** Fast-response toggle: skip extended thinking for a quicker/cheaper reply. */
@@ -98,9 +113,8 @@ export default defineEventHandler(async (event) => {
         providers: body?.providers,
         docIndex: body?.docIndex
       })
-  const inputChars = isChat
-    ? (body.messages ?? []).reduce((n, m) => n + (m.content?.length ?? 0), 0)
-    : userContent.length
+  // Attachments make this more than a sum of string lengths — see chatInputChars.
+  const inputChars = isChat ? chatInputChars(body.messages) : userContent.length
   // Short label for the credit-ledger event (chat sends the raw user message).
   const label = isChat ? ((body.label ?? '').trim().slice(0, 200) || 'widget chat') : prompt
 
@@ -136,12 +150,32 @@ export default defineEventHandler(async (event) => {
     isChat && typeof body.widgetId === 'string' && body.widgetId.length > 0 && body.widgetId.length <= 128
       ? body.widgetId
       : null
-  const jobDb = widgetId ? serviceRoleClient() : null
+  // serviceRoleClient() THROWS when the server key is missing/rotated. It used to run
+  // unguarded here — after openCreditGate had already reserved credits — so a
+  // misconfigured key turned every widget chat build into a 500 with a dangling credit
+  // hold, which is the opposite of the "best-effort, never blocks the generation" contract
+  // this bookkeeping is supposed to honour (and which createBuildJob itself honours for
+  // insert failures). Degrade to the old connection-bound behaviour instead.
+  let jobDb: ReturnType<typeof serviceRoleClient> | null = null
+  if (widgetId) {
+    try {
+      jobDb = serviceRoleClient()
+    } catch (err) {
+      console.error('[widget-build] no service-role client — durable builds disabled for this request', err)
+      jobDb = null
+    }
+  }
+  // The turn's idempotency key: the client generates it so it can cancel BY TURN (it never
+  // learns the job id) and so a rescue can recognize a turn it already persisted.
+  const turnId = typeof body.turnId === 'string' && body.turnId.length > 0 && body.turnId.length <= 200
+    ? body.turnId
+    : null
   let jobId: string | null = null
   if (jobDb && widgetId) {
     jobId = await createBuildJob(jobDb, {
       userId: gate.userId,
       widgetId,
+      turnId,
       payload: {
         messages: body.messages ?? [],
         docIndex: body.docIndex,
@@ -150,6 +184,7 @@ export default defineEventHandler(async (event) => {
         webSearch: body.webSearch,
         model,
         label,
+        turnId,
         userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined
       }
     })
@@ -234,9 +269,17 @@ export default defineEventHandler(async (event) => {
         // Settle the real usage BEFORE closing the stream so the Worker stays alive
         // through the ledger write (post-close async work can be dropped on Workers).
         await gate.finish({ usage, outChars, label })
-        // Attached completion: the connected client commits the result itself, so the
-        // job is simply settled (no server-side persist — that's the detached path).
-        if (jobDb && jobId) await markJobDone(jobDb, jobId)
+        // Attached completion. The job is deliberately NOT marked 'done' here: at this
+        // moment the only copy of the result is still in the browser (the client commits
+        // the version + chat turn afterwards, behind its outbox debounce). Marking 'done'
+        // now opened a window in which a finished build existed nowhere durable AND the
+        // sweep would never rescue it, because the sweep only scans queued / expired-running.
+        //
+        // Instead the lease is left to run. Either the client acks (it calls
+        // /api/widgets/ack once the version is committed → 'done'), or the lease expires and
+        // the sweep re-runs the turn — which is now safe, because persistBuildResult
+        // recognizes an already-recorded turn by its turnId and appends nothing.
+        // "Done" therefore means "somebody durably has this", not "the bytes left the Worker".
         // Total spend (all turns) rides at the end of the stream behind the usage
         // marker — the client transport strips it and records the accounting event.
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
@@ -247,11 +290,17 @@ export default defineEventHandler(async (event) => {
         if (!cancelled) {
           await gate.finish({ usage, outChars, label })
           if (jobDb && jobId) {
-            // Our own timeout abort means the run STALLED, not that it's invalid —
-            // hand it to the sweep for a detached retry (attempt-capped there). A
-            // genuine upstream failure is terminal for the job; the client's error
-            // card offers the manual Retry.
-            if (ac.signal.aborted) await requeueJob(jobDb, jobId)
+            // OUR OWN TIMEOUT is not the same failure as a dead connection, and treating it as
+            // one was expensive: the sweep re-ran the entire turn up to MAX_ATTEMPTS times,
+            // each opening a fresh credit gate and spending a full turn's tokens, with nothing
+            // from the timed-out attempt reused. A prompt that simply does not fit in
+            // CODEGEN_TIMEOUT_MS therefore cost up to 4x and took minutes to reach a terminal
+            // error — and re-running it was never going to make it fit.
+            //
+            // So: hand a timeout to the sweep ONCE (a genuinely stalled upstream can succeed on
+            // a second try), then stop and say what actually happened. A dead connection still
+            // requeues normally — that is the cancel() path, not this one.
+            if (ac.signal.aborted) await requeueTimeoutOnce(jobDb, jobId)
             else await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
           }
           controller.error(upstreamAiError(err, '/api/widgets/generate'))
@@ -264,12 +313,20 @@ export default defineEventHandler(async (event) => {
       cancelled = true
       clearTimeout(timeout)
       ac.abort()
-      // Client went away mid-generation — settle whatever was already spent (finish
-      // is idempotent and never throws), then REQUEUE the job so the widgets:build
-      // sweep re-runs the turn detached and the closed app still gets its widget.
-      // waitUntil keeps the Worker alive for both writes.
-      const p = gate.finish({ usage, outChars, label }).then(() => {
-        if (jobDb && jobId) return requeueJob(jobDb, jobId)
+      // The consumer went away. This handler is shared by THREE different events — the
+      // user pressing Stop, the tab closing, and the network dying — and the stream cannot
+      // tell them apart. Requeueing unconditionally meant a Stop re-ran the turn detached,
+      // re-charged the gate, and resurrected a turn the client had already retracted from
+      // the thread. So: settle whatever was spent (finish is idempotent and never throws),
+      // then requeue ONLY if the user did not cancel on purpose.
+      //
+      // requeueJob also filters on cancelled_at, so a Stop landing between this read and
+      // the update still wins; the read just avoids the pointless round trip.
+      // waitUntil keeps the Worker alive for the writes.
+      const p = gate.finish({ usage, outChars, label }).then(async () => {
+        if (!jobDb || !jobId) return
+        if (await jobWasCancelled(jobDb, jobId)) return
+        await requeueJob(jobDb, jobId)
       })
       event.waitUntil?.(p)
     }

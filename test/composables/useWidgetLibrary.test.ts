@@ -5,7 +5,7 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 // deterministically without a real DB.
 const db = vi.hoisted(() => ({
   entries: [] as Array<{ id: string; title: string; versions: unknown[]; activeVersionId: string | null; updatedAt: number }>,
-  records: {} as Record<string, { versions: { id: string; code: string }[]; activeVersionId: string | null }>
+  records: {} as Record<string, { versions: { id: string; code: string }[]; activeVersionId: string | null; chat?: { id: string; role: string; content: string }[] }>
 }))
 
 vi.mock('~/widgets/db', () => ({
@@ -66,6 +66,58 @@ describe('useWidgetLibrary', () => {
     await archiveWidget({ id: 'empty', title: 'Empty' })
     expect(saveToLibrary).not.toHaveBeenCalled()
     expect(deleteWidgetRecord).toHaveBeenCalledWith('empty')
+  })
+
+  // Regression: "empty" used to mean `!versions.length`, which predated `chat` on the
+  // record. A widget closed mid-conversation fell straight through to the delete, and
+  // in cloud mode that tombstone replicated — destroying the thread on every device.
+  it('archiveWidget archives a version-less widget that still has a conversation', async () => {
+    db.records['draft'] = {
+      versions: [],
+      activeVersionId: null,
+      chat: [{ id: 'm1', role: 'user', content: 'a BTC chart please' }]
+    }
+    const { archiveWidget, library } = useWidgetLibrary()
+    await archiveWidget({ id: 'draft', title: 'Untitled' })
+
+    expect(saveToLibrary).toHaveBeenCalledTimes(1)
+    expect(saveToLibrary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Untitled',
+        versions: [],
+        chat: [{ id: 'm1', role: 'user', content: 'a BTC chart please' }]
+      })
+    )
+    // Still removed from the canvas — but the conversation now lives in the library.
+    expect(deleteWidgetRecord).toHaveBeenCalledWith('draft')
+    expect(library.value.some((e) => e.title === 'Untitled')).toBe(true)
+  })
+
+  // The dedupe key is the ACTIVE CODE, which is undefined for every draft. Matching on
+  // it would make `undefined === undefined` collapse all drafts onto the first one, so
+  // each subsequent archived conversation would be silently thrown away.
+  it('archives each draft separately instead of deduping them onto one entry', async () => {
+    const { archiveWidget, library } = useWidgetLibrary()
+    db.records['d1'] = { versions: [], activeVersionId: null, chat: [{ id: 'm1', role: 'user', content: 'first' }] }
+    db.records['d2'] = { versions: [], activeVersionId: null, chat: [{ id: 'm2', role: 'user', content: 'second' }] }
+
+    await archiveWidget({ id: 'd1', title: 'Draft one' })
+    await archiveWidget({ id: 'd2', title: 'Draft two' })
+
+    expect(saveToLibrary).toHaveBeenCalledTimes(2)
+    expect(library.value.map((e) => e.title).sort()).toEqual(['Draft one', 'Draft two'])
+  })
+
+  it('widgetIsDraft distinguishes an unbuilt conversation from a built widget', async () => {
+    const { widgetIsDraft } = useWidgetLibrary()
+    db.records['d'] = { versions: [], activeVersionId: null, chat: [{ id: 'm', role: 'user', content: 'hi' }] }
+    db.records['built'] = { versions: [{ id: 'v1', code: 'C' }], activeVersionId: 'v1' }
+    db.records['blank'] = { versions: [], activeVersionId: null }
+
+    expect(await widgetIsDraft('d')).toBe(true)
+    expect(await widgetIsDraft('built')).toBe(false)
+    expect(await widgetIsDraft('blank')).toBe(false)
+    expect(await widgetIsDraft('missing')).toBe(false)
   })
 
   it('renameLibrary and removeFromLibrary update both the DB and reactive state', async () => {

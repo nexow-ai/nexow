@@ -1,0 +1,67 @@
+{
+  "marketplace": {
+    "title": "Marketplace",
+    "close": "Close marketplace",
+    "searchPlaceholder": "Search widgets, tags, creators…",
+    "sortLabel": "Sort by",
+    "connectorLabel": "Connector",
+    "allConnectors": "All connectors",
+    "expandPreview": "Expand preview",
+    "closePreview": "Close preview",
+    "sortInstalls": "Most installed",
+    "sortRecent": "Recent",
+    "allCategories": "All",
+    "empty": {
+      "widget": "No widgets match — try another category or search.",
+      "screen": "No screens match — try another category or search.",
+      "workspace": "No workspaces match — try another category or search."
+    },
+    "loadMore": "Show more widgets",
+    "publish": {
+      "title": "Publish {name}",
+      "summaryScreen": "{widgets} widgets on this screen",
+      "summaryWorkspace": "{screens} screens · {widgets} widgets",
+      "updateOf": "Update of your v{version}",
+      "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
+      "remakeOf": "Remake of {'@'}{name}'s v{version}",
+      "remakeNote": "Credit goes back to {'@'}{origin}. Your remake is listed as its own asset.",
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "What does this dashboard help with?",
+      "categoryLabel": "Category",
+      "tagsLabel": "Tags",
+      "tagsPlaceholder": "tags, comma-separated",
+      "shareToFeed": "Also post to the community feed",
+      "shareToFeedHint": "The asset is always listed in the marketplace; this adds a feed post announcing it.",
+      "bodyPlaceholder": "Optional note for the feed post…",
+      "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
+      "publish": "Publish",
+      "publishUpdate": "Publish update",
+      "failed": "Couldn’t publish that asset",
+      "published": "Published as v{version}"
+    },
+    "history": {
+      "title": "Asset history",
+      "subtitle": "Lineage of {'@'}{name} · {count} versions",
+      "empty": "No history for this asset yet.",
+      "original": "Original",
+      "remake": "Remake",
+      "thisOne": "This one",
+      "unlisted": "Unlisted",
+      "forkedFrom": "from {'@'}{name} v{version}",
+      "justNow": "just now",
+      "minutesAgo": "{n}m ago",
+      "hoursAgo": "{n}h ago",
+      "daysAgo": "{n}d ago",
+      "open": "History"
+    },
+    "kinds": {
+      "widget": "Widgets",
+      "screen": "Screens",
+      "workspace": "Workspaces"
+    },
+    "addScreen": "Add screen",
+    "addWorkspace": "Add workspace",
+    "remakeOf": "Remake of {'@'}{name}",
+    "emptyLegacy": "No widgets match — try another category or search."
+  }
+}

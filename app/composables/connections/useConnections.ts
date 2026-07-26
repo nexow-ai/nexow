@@ -96,8 +96,11 @@ export function useConnections() {
     const map: Record<string, Connection> = {}
     for (const c of all) {
       const prev = degraded && !Object.keys(c.credentials).length ? connections.value[c.id] : undefined
+      // Carrying the previous credentials over also RETIRES the driver's
+      // `credentialsUnavailable` marker: this tab can still reach the venue, so
+      // leaving the flag set would block a connection that demonstrably works.
       map[c.id] = prev && Object.keys(prev.credentials).length
-        ? { ...c, credentials: prev.credentials }
+        ? { ...c, credentials: prev.credentials, credentialsUnavailable: false }
         : c
     }
     connections.value = map
@@ -313,17 +316,56 @@ export function useConnections() {
    * card already covers every connected venue, so this just keeps the heavy API
    * notes out of unrelated requests. Omit `relevantTo` to load every brief.
    */
+  /**
+   * Every venue the model is told is CONNECTED — stored connections PLUS keyless venues.
+   *
+   * The two halves used to disagree, and the disagreement was exactly the keyless set.
+   * `isVenueConnected` (and therefore providerInfo, and therefore the prompt's "Connected
+   * data connections (prefer these)" list) treats a keyless venue as connected, because it
+   * is: binance, kraken, bitmex, deribit, kalshi and polymarket need no credential. But
+   * briefs and reference docs were attached by walking `connections` — STORED credential
+   * rows — which a keyless venue never has. So the model was told "you are connected to
+   * Binance, prefer it" while being given no API brief and an EMPTY doc index for it: with
+   * no docs, one-shot generation passes `tools: []` and every get_venue_doc call in chat
+   * answers "Choose one of: (none)". It flew blind on precisely the venues that work with
+   * zero setup — the ones a new user is most likely to ask for.
+   */
+  function connectedVenueIds(relevantTo?: string): string[] {
+    const seen = new Set<string>()
+    const ids: string[] = []
+    const consider = (venueId: string) => {
+      if (seen.has(venueId)) return
+      seen.add(venueId)
+      if (relevantTo !== undefined && !venueMatchesQuery(venueId, relevantTo)) return
+      ids.push(venueId)
+    }
+    for (const conn of Object.values(connections.value)) consider(conn.venueId)
+    for (const [venueId, provider] of Object.entries(PROVIDERS)) {
+      if (provider && !provider.requiresKey) consider(venueId)
+    }
+    return ids
+  }
+
   async function connectedVenueBriefs(relevantTo?: string): Promise<{ id: string; brief: string }[]> {
+    return venueBriefs(connectedVenueIds(relevantTo))
+  }
+
+  /**
+   * Briefs for an EXPLICIT venue list, connected or not — what the widget chat's
+   * connections picker pins to a conversation. Keyless venues (public market data,
+   * no credential) never appear in `connections`, so the connected-only path above
+   * can't reach them at all; this is the one that can.
+   */
+  async function venueBriefs(venueIds: string[]): Promise<{ id: string; brief: string }[]> {
     const out: { id: string; brief: string }[] = []
     const seen = new Set<string>()
-    for (const conn of Object.values(connections.value)) {
-      if (seen.has(conn.venueId)) continue
-      seen.add(conn.venueId)
-      if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
-      const docPath = getVenue(conn.venueId)?.docs?.[0]
+    for (const venueId of venueIds) {
+      if (seen.has(venueId)) continue
+      seen.add(venueId)
+      const docPath = getVenue(venueId)?.docs?.[0]
       if (!docPath) continue
       const brief = await loadBrief(docPath, 3000)
-      if (brief) out.push({ id: conn.venueId, brief })
+      if (brief) out.push({ id: venueId, brief })
     }
     return out
   }
@@ -337,18 +379,24 @@ export function useConnections() {
    * so a crypto prompt never lists OANDA's v20 tree.
    */
   function connectedVenueDocs(relevantTo?: string): { id: string; name: string; paths: string[] }[] {
+    // Same set as the briefs — keyless venues included (see connectedVenueIds).
+    return venueDocs(connectedVenueIds(relevantTo))
+  }
+
+  /** Doc index for an EXPLICIT venue list (see venueBriefs) — the reference trees
+   *  the model may pull via get_venue_doc for the connections pinned to a chat. */
+  function venueDocs(venueIds: string[]): { id: string; name: string; paths: string[] }[] {
     const all = listDocs()
     const out: { id: string; name: string; paths: string[] }[] = []
     const seen = new Set<string>()
-    for (const conn of Object.values(connections.value)) {
-      if (seen.has(conn.venueId)) continue
-      seen.add(conn.venueId)
-      if (relevantTo !== undefined && !venueMatchesQuery(conn.venueId, relevantTo)) continue
-      const venue = getVenue(conn.venueId)
+    for (const venueId of venueIds) {
+      if (seen.has(venueId)) continue
+      seen.add(venueId)
+      const venue = getVenue(venueId)
       const root = venue?.docs?.[0]?.split('/')[0]
       if (!venue || !root) continue
       const paths = all.filter((p) => p.startsWith(`${root}/`))
-      if (paths.length) out.push({ id: conn.venueId, name: venue.name, paths })
+      if (paths.length) out.push({ id: venueId, name: venue.name, paths })
     }
     return out
   }
@@ -367,6 +415,8 @@ export function useConnections() {
     providerInfo,
     connectedVenueBriefs,
     connectedVenueDocs,
+    venueBriefs,
+    venueDocs,
     reloadFromStorage
   }
 }

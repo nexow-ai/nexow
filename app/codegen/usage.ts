@@ -99,6 +99,11 @@ export function formatTokens(n: number): string {
   return String(Math.round(n))
 }
 
+/** 'claude-opus-4-8' → 'opus-4-8' — enough to tell models apart in a tight row. */
+export function shortModel(id: string): string {
+  return id.replace(/^claude-/, '')
+}
+
 /** Compact wall-clock for one AI turn: 840ms, 3.2s, 1m 05s. */
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`

@@ -56,8 +56,60 @@ describe('BotNodeDrawer', () => {
     expect(wrapper.emitted('toggleDelivery')?.[0]).toEqual(['bus'])
   })
 
-  it('shows the coming-soon note for the database output', async () => {
-    const wrapper = await mountSuspended(BotNodeDrawer, { props: { ...base, node: 'out-db' } })
-    expect(wrapper.text()).toContain('coming soon')
+  describe('database output', () => {
+    const dbConn = {
+      id: 'conn-1',
+      providerId: 'postgres',
+      label: 'Warehouse',
+      environment: null,
+      accountId: null,
+      createdAt: '2026-07-26T00:00:00Z'
+    }
+
+    it('asks for a database connection first, and holds the switch until there is one', async () => {
+      const wrapper = await mountSuspended(BotNodeDrawer, { props: { ...base, node: 'out-db' } })
+      expect(wrapper.text()).toContain('Enable a database')
+      expect(wrapper.find('button[role="switch"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('offers only database connections here — a broker is not a destination', async () => {
+      const broker = { ...dbConn, id: 'conn-2', providerId: 'oanda', label: 'OANDA demo' }
+      const wrapper = await mountSuspended(BotNodeDrawer, {
+        props: { ...base, connections: [dbConn, broker], node: 'out-db' }
+      })
+      expect(wrapper.text()).not.toContain('Enable a database')
+      expect(wrapper.text()).not.toContain('OANDA demo')
+    })
+
+    it('emits a dbSink patch when the table is typed', async () => {
+      const wrapper = await mountSuspended(BotNodeDrawer, {
+        props: { ...base, connections: [dbConn], node: 'out-db' }
+      })
+      await wrapper.find('input[placeholder="bot_signals"]').setValue('analytics.signals')
+      const patches = wrapper.emitted('patch') as Array<[{ dbSink?: { table?: string } }]>
+      expect(patches?.at(-1)?.[0].dbSink?.table).toBe('analytics.signals')
+    })
+
+    it('rejects a table name that could not be safely quoted', async () => {
+      const builder = { ...emptyBuilder(), dbSink: { connectionId: 'conn-1', table: 'sig; drop table users' } }
+      const wrapper = await mountSuspended(BotNodeDrawer, {
+        props: { builder, connections: [dbConn], node: 'out-db' }
+      })
+      expect(wrapper.text()).toContain('letters, digits and underscores')
+      expect(wrapper.find('button[role="switch"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('wires the output once a connection and a valid table are set', async () => {
+      const builder = { ...emptyBuilder(), dbSink: { connectionId: 'conn-1', table: 'bot_signals' } }
+      const wrapper = await mountSuspended(BotNodeDrawer, {
+        props: { builder, connections: [dbConn], node: 'out-db' }
+      })
+      // The CREATE TABLE for the picked venue is offered, so the shape isn't a guess.
+      expect(wrapper.text()).toContain('jsonb')
+      const sw = wrapper.find('button[role="switch"]')
+      expect(sw.attributes('disabled')).toBeUndefined()
+      await sw.trigger('click')
+      expect(wrapper.emitted('toggleDelivery')?.[0]).toEqual(['db'])
+    })
   })
 })

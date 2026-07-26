@@ -17,10 +17,7 @@ useAppShortcuts()
 // dashboard (see the wrapper below).
 const { overlayActive, openPanelsWidth, isPhone } = usePanelBehavior()
 const route = useRoute()
-const { communityOpen, closeCommunity } = useCommunity()
-const communityOverlaySettling = ref(false)
-let communityOverlayTimer: ReturnType<typeof setTimeout> | null = null
-const panelStackOverlay = computed(() => overlayActive.value || communityOpen.value || communityOverlaySettling.value)
+const { closeCommunity } = useCommunity()
 
 // Ease the app column wider when overlay floats panels so the header's
 // ResizeObserver ramps width instead of jumping (pairs with staged release).
@@ -34,21 +31,6 @@ watch(overlayActive, (on) => {
   else {
     overlayMargin.value = 0
   }
-})
-
-watch(communityOpen, (open) => {
-  if (communityOverlayTimer) clearTimeout(communityOverlayTimer)
-  communityOverlaySettling.value = true
-  if (!open) {
-    communityOverlayTimer = setTimeout(() => {
-      communityOverlaySettling.value = false
-      communityOverlayTimer = null
-    }, 220)
-  }
-})
-
-onBeforeUnmount(() => {
-  if (communityOverlayTimer) clearTimeout(communityOverlayTimer)
 })
 
 watch(
@@ -107,15 +89,15 @@ watch(
     </div>
 
     <!-- Side panels: one mount, repositioned for push vs overlay (no v-if swap). -->
-    <UiPanelStack :overlay="panelStackOverlay" />
+    <UiPanelStack :overlay="overlayActive" />
 
     <!-- The fast-action toolbar's free-floating dock: rides the canvas perimeter
          (header / rail border / window floor / panels' border) at z-30, below the
          panels. Fixed-positioned off the viewport, so it lives here at the root. -->
     <HeaderToolbarDock />
 
-    <!-- The chrome's accent rule: rail, header, and (in push mode) open panel title
-         bars — one path so the comet never hand-offs between segments. -->
+    <!-- The chrome's accent rule: rail + header (panels stack above it and keep
+         their own title-bar border) — one path so the comet never hand-offs. -->
     <UiChromeAccent />
 
     <!-- First-sign-in AI provider choice when a local key already exists. -->

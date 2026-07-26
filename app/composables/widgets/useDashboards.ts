@@ -2,7 +2,11 @@ import { effectScope } from 'vue'
 import {
   getWidgetRecord,
   createWidgetRecord,
+  isDraftEntry,
+  setWidgetChat,
   type LibraryEntry,
+  type WidgetChatMessage,
+  type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
 import {
@@ -20,6 +24,7 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
+import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
@@ -824,6 +829,46 @@ export function useDashboards() {
   }
 
   /**
+   * The toolbar's layout tool: re-arrange the whole screen into a balanced,
+   * gapless composition. Every top-level box (free widget or group) is re-ordered
+   * in reading order and re-sized to fill the canvas edge to edge; group members
+   * follow their box for free (their fractions are group-relative). Individually
+   * locked boxes stay exactly where they are and the rest are packed around them.
+   * One undo step, no cascade. Returns how many boxes actually moved.
+   */
+  function applyAutoLayout(style: LayoutStyle = 'auto', dashboardId?: string): number {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return 0
+    const free = d.widgets.filter((w) => !w.groupId)
+    const groups = d.groups ?? []
+    const boxes: LayoutBox[] = [
+      ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked, hidden: w.hidden })),
+      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
+    ]
+    if (boxes.length < 2) return 0
+
+    const byId = new Map<string, Widget | Group>()
+    for (const w of free) byId.set(w.id, w)
+    for (const g of groups) byId.set(g.id, g)
+
+    const same = (a: FracGeom, p: FracGeom) =>
+      Math.abs(a.fx - p.fx) < 1e-4 && Math.abs(a.fy - p.fy) < 1e-4
+      && Math.abs(a.fw - p.fw) < 1e-4 && Math.abs(a.fh - p.fh) < 1e-4
+
+    const moved = autoLayout(boxes, bounds(), style).filter((p) => {
+      const target = byId.get(p.id)
+      return !!target && !same(target, p)
+    })
+    if (!moved.length) return 0
+
+    snapshot()
+    for (const p of moved) {
+      Object.assign(byId.get(p.id)!, { fx: p.fx, fy: p.fy, fw: p.fw, fh: p.fh })
+    }
+    return moved.length
+  }
+
+  /**
    * Trade the canvas rects of two top-level boxes (free widget or group) — the
    * reflow (small-screen) arrange gesture: dropping box A onto box B swaps their
    * spots in the flow order AND in the free-canvas layout. Swapping whole rects
@@ -902,13 +947,23 @@ export function useDashboards() {
     versions: WidgetVersion[],
     activeVersionId: string | null,
     at?: { x: number; y: number },
-    fromThumbId?: string
+    fromThumbId?: string,
+    /** Restore this conversation onto the new widget. ONLY for resuming an archived
+     *  DRAFT (a thread with no build yet) — a genuine copy must never inherit the
+     *  source's conversation, which is exactly why createWidgetRecord drops it. */
+    resumeChat?: WidgetChatMessage[],
+    /** Discovery metadata describing the copied code (carried, unlike the chat). */
+    meta?: WidgetMeta
   ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId)
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta)
+    // Resuming a draft: the conversation IS the payload, so write it explicitly.
+    // View.vue then finds a chat with no code and opens the thread rather than the
+    // welcome hero, so the user picks the build up where they left off.
+    if (resumeChat?.length) await setWidgetChat(newId, resumeChat)
     // Clone the source's rendered preview onto the copy so its panel row shows an
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
@@ -917,9 +972,12 @@ export function useDashboards() {
     d.widgets.push({ id: newId, title, ...geom })
   }
 
-  /** Deploy a saved library widget as a fresh, independent copy. */
+  /** Deploy a saved library widget as a fresh, independent copy — or, for a DRAFT
+   *  entry (an archived conversation with no build yet), resume that conversation on
+   *  a fresh widget so a widget closed mid-chat can be picked back up. */
   async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
-    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id)
+    const resumeChat = isDraftEntry(entry) ? entry.chat : undefined
+    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id, resumeChat, entry.meta)
   }
 
   /**
@@ -928,10 +986,10 @@ export function useDashboards() {
    * local library), so its panel row re-captures a preview on first codegen.
    */
   async function deployWidgetArtifact(
-    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null },
+    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null; meta?: WidgetMeta },
     at?: { x: number; y: number }
   ) {
-    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at)
+    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at, undefined, undefined, artifact.meta)
   }
 
   /**
@@ -959,6 +1017,28 @@ export function useDashboards() {
     source.widgets.splice(idx, 1)
     Object.assign(w, nextSlotGeometry(occupancy(target), bounds(), { avoidTiny: avoidTinySlot() }))
     target.widgets.push(w)
+  }
+
+  /**
+   * Rescue widget records that no screen references, archiving them into the library.
+   *
+   * A widget's presence on the canvas lives ONLY in the layout tree, so a lost layout push
+   * (tab closed inside its debounce, a failed upsert, a lost concurrent write) — or the
+   * server-side build sweep creating a record for a widget whose box never landed — leaves a
+   * record nothing renders and no UI can reach. This is the only place that can spot it,
+   * because it needs BOTH the full set of placed ids (here) and the record store (the library).
+   *
+   * Enumerates across EVERY workspace, not just the active one: a widget on another
+   * workspace's screen is placed, and treating it as an orphan would archive a live widget.
+   */
+  async function recoverOrphanWidgets(): Promise<number> {
+    const placed = new Set<string>()
+    for (const ws of workspaces.value) {
+      for (const d of ws.dashboards) {
+        for (const w of d.widgets) placed.add(w.id)
+      }
+    }
+    return useWidgetLibrary().recoverOrphans(placed)
   }
 
   /** Deploy a copy of an already-open widget (dragged from the panel). */
@@ -1463,6 +1543,7 @@ export function useDashboards() {
     addWidget,
     addImageWidget,
     arrangeWidgets,
+    applyAutoLayout,
     swapBoxes,
     removeWidget,
     toggleLock,
@@ -1495,6 +1576,7 @@ export function useDashboards() {
     deployFromLibrary,
     deployWidgetArtifact,
     deployFromWidget,
+    recoverOrphanWidgets,
     highlightWidgetId,
     reloadFromStorage,
     focusWidget,

@@ -1,6 +1,6 @@
 -- Mentions: close two gaps.
 --
---  1. Reply/mention double-notify: since 'reply' notifications (20260723090000),
+--  1. Reply/mention double-notify: since 'reply' notifications (0051),
 --     replying to X's comment while @mentioning X produced BOTH a 'reply' and a
 --     'mention'. Same rule 0044 applied to the post owner: the structural
 --     notification wins — mentions now also skip the parent comment's author.

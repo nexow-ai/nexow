@@ -1,10 +1,18 @@
 // Smoke tests for the Explore mosaic: tile kinds render from feed items and
 // each tile links to its post permalink.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreGrid from '~/components/community/ExploreGrid.vue'
 import type { CommunityFeedItem } from '~/types/profileFeed'
+
+// The anchored-post jump runs on a 60ms timer that touches `document`. The component
+// clears it in onBeforeUnmount — but a wrapper left mounted at the end of the file
+// never gets there, so the timer fires AFTER vitest tears the environment down and
+// throws "document is not defined" as an unhandled error that fails the whole run
+// (attributed to whichever file happened to be running at the time).
+enableAutoUnmount(afterEach)
 
 function item(id: string, over: Partial<CommunityFeedItem> = {}): CommunityFeedItem {
   return {

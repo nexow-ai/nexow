@@ -124,6 +124,8 @@
       "scope": "Usar para",
       "remove": "Eliminar",
       "default": "Predeterminada",
+      "keyUnreadable": "Clave ilegible",
+      "keyUnreadableHint": "Las credenciales guardadas de esta conexión no se han podido descifrar aquí, así que sus widgets no pueden acceder al proveedor. Vuelve a introducir la clave abajo para restaurarla.",
       "errors": {
         "duplicateLabel": "Ya existe una conexión llamada \"{label}\" para {venue}.",
         "duplicateApiKey": "Esta clave API ya está guardada para {venue}."

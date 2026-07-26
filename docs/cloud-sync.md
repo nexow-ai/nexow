@@ -54,7 +54,9 @@ One generic table, `public.user_docs` (migration 0039):
 Every durable client entity is one row. Collections: `workspaces` (the tree meta,
 single doc), `screen` (one per dashboard — widgets geometry + groups, so group
 operations stay atomic and two monitors editing different screens never clobber each
-other), `widget` (full record: versions + chat), `library`, `group`, `link`, `state`
+other), `widget` (full record: versions + chat), `library`, `group`, `screen-lib` /
+`workspace-lib` (SAVED screens/workspaces — publishable copies of a dashboard setup,
+named `-lib` because `screen`/`workspaces` above are the LIVE tree), `link`, `state`
 (ctx.setState), `thumbnail`, `usage`, `settings` (one doc per durable localStorage
 key), `agent`, `copilot` (attachments stripped), `connection` (metadata only, no
 credentials), `bots-stash` (privacy-mode parking). Widget **logs** are deliberately
@@ -162,6 +164,35 @@ guard scope `vault`); the owner lists/deletes directly under RLS. Plaintext exis
 only in the owner's browser memory (the adapters and browser-direct venues need it)
 and transits TLS. Privacy mode: the original deviceVault path — non-extractable
 per-device AES key, sealed rows in IndexedDB, nothing in the cloud.
+
+**Which key sealed a row (`key_fingerprint`).** `key_version` covers a *deliberate*
+rotation. The accidental one it can't express: two deployments pointed at the same
+Supabase project with **different** `NUXT_SECRETS_KEY` material — a dev worker and a
+laptop, staging and prod. Rows written by one are undecryptable by the other, and
+AES-GCM can only report that as an auth-tag failure identical to a corrupt row.
+Downstream the secret is simply *absent*, so the connection behind it fails with a
+venue-shaped `400 "Missing <Venue> API key"` and the venue takes the blame for a
+deployment misconfiguration.
+
+So every row is stamped with `key_fingerprint`: the first 8 hex chars of
+`SHA-256("nexow:vault-key-fingerprint:v1" ‖ SHA-256(material))` — domain-separated,
+double-hashed, truncated to 32 bits. It says *which* key, never what it is, so it is
+safe to serve. `/api/vault/list` returns it alongside `undecryptable`, and
+**`GET /api/vault/health`** answers it on demand: hit that route on each environment
+while signed in and compare `keyFingerprint`. Equal ⇒ the key isn't your problem.
+Different ⇒ it is, and `undecryptable` counts what it costs. The client turns a
+mismatch into an explicit toast naming both keys, because the fix is the operator's
+(align `NUXT_SECRETS_KEY`) — re-entering the credential would only break the other
+environment.
+
+Both reads and writes tolerate a database where the column doesn't exist yet
+(migrations are applied by hand): the fingerprint is dropped and reported as
+`unknown` rather than taking out credential storage. See `server/utils/vaultRows.ts`.
+
+A connection whose secrets can't be read is then marked `credentialsUnavailable` at
+the persistence boundary (`connectionDb`) and **refused** at the runtime boundary
+(`app/connections/credentials.ts`), so no venue is ever asked to explain our own
+missing key. The Connections panel badges it with a re-enter prompt.
 
 **Cross-device freshness.** `user_secrets` is deliberately **not** in the realtime
 publication (ciphertext rows, service-role writes), and each tab hydrates the vault

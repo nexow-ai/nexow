@@ -62,6 +62,8 @@
     "cleanDashboardConfirm": "Clean dashboard?",
     "cleanDashboardDescription": "This removes all {count} widget(s) from “{name}”. This can't be undone.",
     "removeAll": "Remove all",
+    "removeWidgetConfirm": "Remove widget?",
+    "removeWidgetDescription": "“{name}” will be removed from this screen and archived in your library, so you can add it back later.",
     "screenEmpty": "This screen is empty",
     "selectedCount": "{count} selected",
     "cancel": "Cancel",
@@ -82,7 +84,9 @@
       "notConnected": "Not connected",
       "connect": "Connect",
       "custom": "Custom source",
-      "customHint": "This widget fetches its own data"
+      "customHint": "This widget fetches its own data",
+      "customBlocked": "Blocked network call",
+      "customBlockedHint": "Widgets cannot fetch directly — use ctx.data.http() for public APIs, or connect the venue."
     },
     "promptPlaceholder": "Describe the widget — e.g. 'BTC/USDT 1h candlestick chart with a 20-period moving average'",
     "regenerate": "Regenerate",
@@ -106,7 +110,9 @@
       "placeholder": "Describe the widget you want…",
       "followUpPlaceholder": "Ask for a change, or answer above…",
       "send": "Send",
+      "crafting": "Crafting…",
       "built": "Widget updated",
+      "versionGone": "That version is no longer in this widget’s history",
       "versions": "Versions ({count})",
       "resizeComposer": "Resize prompt input",
       "errorTitle": "Couldn't reach the AI",
@@ -126,13 +132,33 @@
         "edit": "Edit",
         "copied": "Copied to clipboard"
       },
-      "reasoning": {
-        "fast": "Fast",
-        "fastHint": "Skip extended thinking — the quickest build",
-        "balanced": "Balanced",
-        "balancedHint": "Think before building, at the model's default effort",
-        "deep": "Deep",
-        "deepHint": "Reason harder — best for complex widgets"
+      "attach": {
+        "add": "Add context",
+        "image": "Image",
+        "pdf": "PDF",
+        "text": "Markdown or text",
+        "remove": "Remove {name}",
+        "reject": {
+          "unsupported": "{name} isn't a supported file — attach an image, a PDF, or a text/markdown file.",
+          "tooLarge": "{name} is too large to attach.",
+          "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
+          "readFailed": "Couldn't read {name}."
+        }
+      },
+      "connections": {
+        "title": "Connections",
+        "search": "Search connections…",
+        "noMatches": "No connections match that.",
+        "groupConnected": "Your connections",
+        "groupKeyless": "Public data — no key needed",
+        "groupNeedsKey": "Needs an API key",
+        "connected": "Connected",
+        "connectedCount": "{count} accounts",
+        "keyless": "No key needed",
+        "needsKey": "Needs a key",
+        "addKeyHint": "Add an API key for this venue",
+        "pinnedHint": "{name} docs and context are attached to this chat",
+        "remove": "Remove {name} from this chat"
       },
       "toggles": {
         "web": "Web",

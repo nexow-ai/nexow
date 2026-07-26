@@ -18,9 +18,9 @@ type CommunityTab = 'discover' | 'people'
 type FeedScope = 'discover' | 'following'
 
 const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
-// The Widgets filter chip links out to the Widgets panel's Marketplace tab
-// (the widget ribbon) instead of filtering the feed in place.
-const { openLibraryTab } = useWidgetLibrary()
+// The Widgets filter chip links out to the Marketplace panel (the browsable
+// widget catalogue) instead of filtering the feed in place.
+const { openMarketplace } = useMarketplacePanel()
 // DMs and notifications live in the floating dock popups now — old
 // ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
 // routed there.
@@ -78,10 +78,10 @@ watch(tab, (next) => {
   closeProfilePeek()
 }, { immediate: true })
 
-// Immersive mode: the open panel covers the app area (viewport-fixed, above the
-// panel stack's z-40) and the tab surface centers in a readable column.
+// Immersive mode: the open panel covers the app area (viewport-fixed, above
+// sibling panels in the stack) and the tab surface centers in a readable column.
+// Push vs overlay chrome matches every other side panel (overlayActive only).
 const expanded = computed(() => communityOpen.value && communityExpanded.value)
-const floating = computed(() => overlayActive.value || communityOpen.value)
 const openingVisible = ref(false)
 let openingTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -295,8 +295,8 @@ watch(
   <aside
     class="shrink-0 overflow-hidden"
     :class="[
-      expanded ? 'fixed bottom-0 left-0 right-0 top-7 z-50 bg-default' : 'relative h-full',
-      !expanded && floating ? 'bg-default/80 backdrop-blur shadow-2xl' : '',
+      expanded ? 'fixed bottom-0 left-0 right-0 top-7 z-[80] bg-default' : 'relative h-full',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : '',
       !expanded ? 'bg-default' : '',
       communityOpen && !expanded ? 'border-l border-default' : '',
       expanded ? 'border-t border-default' : '',
@@ -367,7 +367,7 @@ watch(
       >
       <UiPanelTabs v-model="tab" :items="tabItems" :fill="false" />
 
-      <div class="min-h-0 flex-1 overflow-hidden">
+      <div class="relative min-h-0 flex-1 overflow-hidden">
         <!-- Profile peek: someone else's profile slid over the active tab, with
              the feed kept mounted behind. Back returns exactly where you were;
              the full page stays one click away. -->
@@ -461,9 +461,9 @@ watch(
             :model-value="view"
             widgets-link-out
             @update:model-value="onFilterChange"
-            @open-widgets="openLibraryTab('marketplace')"
+            @open-widgets="openMarketplace()"
           />
-          <div class="min-h-0 flex-1">
+          <div class="relative min-h-0 flex-1">
             <CommunityExploreGrid
               v-if="exploreActive"
               v-model:focused="exploreFocus"
@@ -495,6 +495,33 @@ watch(
               @load-more="feed.loadMore()"
               @follow="onFollow"
             />
+            <!-- Opening splash covers the feed/results surface only — header,
+                 tabs, search, composer and filters stay interactive. -->
+            <Transition
+              enter-active-class="transition duration-150 ease-out"
+              enter-from-class="opacity-0"
+              enter-to-class="opacity-100"
+              leave-active-class="transition duration-200 ease-in"
+              leave-from-class="opacity-100"
+              leave-to-class="opacity-0"
+            >
+              <div
+                v-if="openingVisible && communityOpen && !searchActive"
+                class="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-default/70 backdrop-blur-[2px]"
+                role="status"
+                aria-live="polite"
+              >
+                <div class="absolute left-0 right-0 top-0 h-1 overflow-hidden bg-primary/10">
+                  <div class="community-opening-bar h-full w-1/3 bg-primary" />
+                </div>
+                <div class="flex h-full items-center justify-center px-6">
+                  <div class="flex min-w-44 items-center gap-3 rounded-full border border-default bg-default/90 px-4 py-2 shadow-lg">
+                    <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-primary" />
+                    <span class="text-xs font-medium text-highlighted">{{ t('community.navigation.openingCommunity') }}</span>
+                  </div>
+                </div>
+              </div>
+            </Transition>
           </div>
         </div>
 
@@ -502,31 +529,6 @@ watch(
       </div>
       </div>
     </div>
-    <Transition
-      enter-active-class="transition duration-150 ease-out"
-      enter-from-class="opacity-0"
-      enter-to-class="opacity-100"
-      leave-active-class="transition duration-200 ease-in"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
-    >
-      <div
-        v-if="openingVisible && communityOpen"
-        class="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-default/70 backdrop-blur-[2px]"
-        role="status"
-        aria-live="polite"
-      >
-        <div class="absolute left-0 right-0 top-0 h-1 overflow-hidden bg-primary/10">
-          <div class="community-opening-bar h-full w-1/3 bg-primary" />
-        </div>
-        <div class="flex h-full items-center justify-center px-6">
-          <div class="flex min-w-44 items-center gap-3 rounded-full border border-default bg-default/90 px-4 py-2 shadow-lg">
-            <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-primary" />
-            <span class="text-xs font-medium text-highlighted">{{ t('community.navigation.openingCommunity') }}</span>
-          </div>
-        </div>
-      </div>
-    </Transition>
   </aside>
 </template>
 

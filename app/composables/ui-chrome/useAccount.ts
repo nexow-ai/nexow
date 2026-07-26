@@ -1,5 +1,5 @@
 /** Tabs of the account side panel (AccountPanel). */
-export type AccountPanelTab = 'profile' | 'plans'
+export type AccountPanelTab = 'profile' | 'usage' | 'plans'
 
 export function useAccount() {
   const accountOpen = usePersistedBooleanState('nexow-account-open')

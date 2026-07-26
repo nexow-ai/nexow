@@ -1,8 +1,17 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount } from '@vue/test-utils'
 import { EditorView } from '@codemirror/view'
 
 const { default: CodeEditor } = await import('~/components/code/CodeEditor.vue')
+
+// A CodeMirror view schedules its own DOM measure/update passes. A wrapper left
+// mounted at the end of the file never runs the component's onBeforeUnmount →
+// view.destroy(), so a pending pass can fire AFTER vitest tears the environment
+// down — throwing "document is not defined" as an unhandled error that fails the
+// whole run (attributed to whatever file happened to be running). Unmounting after
+// each test is what cancels that work.
+enableAutoUnmount(afterEach)
 
 function editorView(wrapper: Awaited<ReturnType<typeof mountSuspended>>): EditorView {
   const el = wrapper.find('.cm-editor').element as HTMLElement

@@ -53,6 +53,8 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   copilot: 380,
   account: 320,
   community: 320,
+  // Marketplace cards carry a live preview strip — a touch wider so they read.
+  marketplace: 360,
   themes: 320,
   settings: 320
 }
@@ -72,6 +74,7 @@ export function usePanelBehavior() {
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
+  const { marketplaceOpen } = useMarketplacePanel()
   const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
 
@@ -84,6 +87,7 @@ export function usePanelBehavior() {
     copilot: copilotOpen,
     account: accountOpen,
     community: communityOpen,
+    marketplace: marketplaceOpen,
     themes: themesOpen,
     settings: settingsOpen
   }

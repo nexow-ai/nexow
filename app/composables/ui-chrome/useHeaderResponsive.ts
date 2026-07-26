@@ -1,18 +1,16 @@
 // useHeaderResponsive — the single source of truth for the header's responsive /
 // overflow behaviour. One hand-rolled ResizeObserver watches the <header> root and
 // drives a STAGED, priority-ordered degradation as the header narrows:
-//   stage 1 — the toolbar collapses to a single trigger + popover. The toolbar
-//             hangs under the bar in its own tray (see HeaderBar) and is never
-//             reported here, so its `save` term is 0 and this stage frees no
-//             header width — it only tidies the tray when the bar is tight;
-//   stage 2 — the sidebar panel buttons collapse to a single trigger + popover;
-//   stage 3 — the full wordmark renders as the square icon (view only — it never
+//   stage 1 — the sidebar panel buttons collapse to a single trigger + popover;
+//   stage 2 — the full wordmark renders as the square icon (view only — it never
 //             mutates the saved Appearance `logo` pref);
 //   then    — only once even a fully-collapsed chrome can't fit them, the screen
 //             tabs overflow into a "+N" popover.
-// The chrome is always sacrificed (sidebar → logo) BEFORE the tabs, so every
-// screen tab stays visible as long as possible. While any stage is active the
-// header's own padding + gaps tighten to reclaim more space.
+// The floating toolbar is independent of this system (users can dock it and
+// show/hide tools themselves). The chrome is always sacrificed (sidebar → logo)
+// BEFORE the tabs, so every screen tab stays visible as long as possible. While
+// any stage is active the header's own padding + gaps tighten to reclaim more
+// space.
 //
 // Two width sources, kept deliberately separate to avoid a ResizeObserver feedback
 // loop:
@@ -49,11 +47,9 @@ export interface HeaderResponsiveApi {
   measured: Ref<boolean>
   /** True while any collapse stage is active (drives the header's tighter padding). */
   compact: ComputedRef<boolean>
-  /** Stage 1: the toolbar is collapsed to a popover. */
-  toolbarCollapsed: ComputedRef<boolean>
-  /** Stage 2: the sidebar panel buttons are collapsed to a popover. */
+  /** Stage 1: the sidebar panel buttons are collapsed to a popover. */
   sidebarCollapsed: ComputedRef<boolean>
-  /** The brand variant to render (downgrades full→short at stage 3). */
+  /** The brand variant to render (downgrades full→short at stage 2). */
   brandMode: ComputedRef<LogoMode>
   /** Which screen tabs are visible vs. overflowed. */
   tabLayout: ComputedRef<TabLayout>
@@ -96,10 +92,7 @@ function build(): HeaderResponsiveApi {
     expandedChromeW: 0, // non-tab width when everything is expanded (stage decision)
     tabRegionW: 0, // the tab nav's live width (drives the tab fit)
     // Width reclaimed by each collapse stage, snapshotted while expanded so the
-    // decision stays internally consistent with expandedChromeW. saveToolbar is
-    // pinned at 0: the toolbar hangs under the bar in its own tray, so collapsing
-    // it frees no header width (stage 1 only tidies the tray).
-    saveToolbar: 0,
+    // decision stays internally consistent with expandedChromeW.
     saveSidebar: 0,
     saveLogo: 0,
     tabGapW: 4, // gap-1 between tabs
@@ -110,7 +103,7 @@ function build(): HeaderResponsiveApi {
   const tabWidths = ref<Map<string, number>>(new Map())
   const interactionLock = ref(0)
 
-  // The collapse stage (0..3) + tab layout we currently render. Updated from the
+  // The collapse stage (0..2) + tab layout we currently render. Updated from the
   // raw computeds below only while unlocked, so nothing reshuffles under an open
   // popover / drag / rename.
   const appliedStage = ref(0)
@@ -150,24 +143,23 @@ function build(): HeaderResponsiveApi {
     return sum
   })
 
-  // Cumulative savings by stage: [none, +toolbar, +sidebar, +logo].
+  // Cumulative savings by stage: [none, +sidebar, +logo].
   function cumulativeSavings() {
-    const s1 = metrics.saveToolbar
-    const s2 = s1 + metrics.saveSidebar
-    const s3 = s2 + metrics.saveLogo
-    return [0, s1, s2, s3]
+    const s1 = metrics.saveSidebar
+    const s2 = s1 + metrics.saveLogo
+    return [0, s1, s2]
   }
 
-  // Minimum collapse stage (0..3) that lets every tab fit at width `avail`. If even
-  // a fully-collapsed chrome can't fit them all, returns 3 (collapse everything;
+  // Minimum collapse stage (0..2) that lets every tab fit at width `avail`. If even
+  // a fully-collapsed chrome can't fit them all, returns 2 (collapse everything;
   // the tabs then overflow) — chrome is always sacrificed before the tabs.
   function stageFor(avail: number): number {
     if (avail <= 0 || metrics.expandedChromeW <= 0) return 0
     const region0 = avail - metrics.expandedChromeW
     const sav = cumulativeSavings()
     const need = tabsAllW.value
-    for (let k = 0; k <= 3; k++) if (region0 + sav[k]! >= need) return k
-    return 3
+    for (let k = 0; k <= 2; k++) if (region0 + sav[k]! >= need) return k
+    return 2
   }
 
   const rawStage = computed(() => {
@@ -243,8 +235,8 @@ function build(): HeaderResponsiveApi {
   // expanded width), so a panel-count change while collapsed only perturbs the
   // "expand fully" decision — which itself re-seeds on reaching stage 0, self-
   // healing in a frame. The rarer case — changing the logo pref to 'full' while
-  // already collapsed on a narrow screen — is the one exception: saveLogo (a stage-3
-  // term) doesn't cancel at stages 1-2, so the decision keeps believing the brand is
+  // already collapsed on a narrow screen — is the one exception: saveLogo (a stage-2
+  // term) doesn't cancel at stage 1, so the decision keeps believing the brand is
   // short and can leave the wordmark shown while tabs overflow, until the next
   // stage-0 visit (widening the window) re-seeds. Rare, self-healing; not worth the
   // incremental brand-width bookkeeping (re-measuring while collapsed would fold the
@@ -387,10 +379,9 @@ function build(): HeaderResponsiveApi {
   return {
     measured,
     compact: computed(() => appliedStage.value >= 1),
-    toolbarCollapsed: computed(() => appliedStage.value >= 1),
-    sidebarCollapsed: computed(() => appliedStage.value >= 2),
+    sidebarCollapsed: computed(() => appliedStage.value >= 1),
     brandMode: computed<LogoMode>(() =>
-      appliedStage.value >= 3 && prefs.value.logo === 'full' ? 'short' : prefs.value.logo
+      appliedStage.value >= 2 && prefs.value.logo === 'full' ? 'short' : prefs.value.logo
     ),
     tabLayout: computed(() => appliedTabLayout.value),
     registerHeaderEl,
@@ -409,7 +400,6 @@ function serverStub(): HeaderResponsiveApi {
   return {
     measured: ref(false),
     compact: computed(() => false),
-    toolbarCollapsed: computed(() => false),
     sidebarCollapsed: computed(() => false),
     brandMode: computed<LogoMode>(() => prefs.value.logo),
     tabLayout: computed(() => ({

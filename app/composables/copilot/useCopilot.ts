@@ -476,10 +476,24 @@ export function useCopilot() {
         }
         const built = await chat.send(text)
         if (!built?.builtVersion) {
-          // No code (connected-mode error, or the model asked instead of building):
-          // don't strand an empty shell on the canvas. On a disconnect this line never
-          // runs — the reload path leaves the shell for the sweep to fill.
+          // Two very different outcomes reach here. The widget agent legitimately
+          // replies with a CLARIFYING QUESTION instead of building (send() returns
+          // { builtVersion: false }) — that is a live conversation, not a failure, so
+          // removing the widget would destroy the question and the user's own turn
+          // along with it. Only tear the shell down when nothing was persisted at all.
           const reason = chat.error.value?.trim()
+          const asked = chat.messages.value.some((m) => m.role === 'assistant' && !m.error && m.content.trim())
+          if (asked) {
+            const question = [...chat.messages.value].reverse().find((m) => m.role === 'assistant' && m.content.trim())
+            widgetView.set(created.id, 'prompt')
+            return {
+              id: created.id,
+              title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title,
+              question: question?.content.trim()
+            }
+          }
+          // On a disconnect this line never runs — the reload path leaves the shell
+          // for the sweep to fill.
           dashboards.removeWidget(d.id, created.id)
           throw new Error(reason ? `Widget generation failed: ${reason}` : 'Widget generation did not produce code')
         }

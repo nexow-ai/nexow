@@ -195,7 +195,15 @@ describe('applyRemoteRows', () => {
     expect(applied).toEqual([['nexow-locale'], ['nexow-locale']])
   })
 
-  it('workspaces/screen rows rewrite the mirror and hand the adopter the assembled blob', () => {
+  // LEGACY collections. Since the workspace_layouts cutover, public.workspace_layouts is
+  // the authoritative layout home; 'workspaces'/'screen' rows are pre-cutover data, still
+  // WRITTEN today by the first-boot legacy migration (shred.bundleToDocs) and by
+  // privacy-mode deactivation. They refresh the warm-boot mirror — which is what
+  // startLayoutSync seeds a missing cloud row from — but they must NEVER be adopted into
+  // the live canvas: doing so fed a stale pre-cutover tree into useDashboards, which then
+  // pushed it straight into the authoritative row and reset the layout ACCOUNT-WIDE. One
+  // device finishing a privacy→cloud move was enough to wipe everyone's canvas.
+  it('workspaces/screen rows rewrite the mirror but are NOT adopted into the live canvas', () => {
     const blobs: unknown[] = []
     registerWorkspacesAdopter((blob) => blobs.push(blob))
 
@@ -210,20 +218,28 @@ describe('applyRemoteRows', () => {
       schemaVersion: 3,
       workspaces: [{ id: 'ws1', name: 'Main', dashboards: [screen] }]
     }
-    // One adoption per batch, with the blob assembled from tree + screen docs.
-    expect(blobs).toEqual([expected])
-    // The mirror backs the synchronous boot path — it must hold the same blob.
+    // The mirror backs the synchronous boot path and the layoutSync seed.
     expect(JSON.parse(localStorage.getItem(WORKSPACES_KEY)!)).toEqual(expected)
+    // The canvas is left alone — adoption now comes only from workspace_layouts.
+    expect(blobs).toEqual([])
 
-    // A screen-only change re-assembles against the cached tree and re-adopts.
+    // A screen-only change still re-assembles the mirror against the cached tree.
     applyRemoteRows([row('screen', 'd1', { ...screen, name: 'Renamed' }, { updatedAt: iso(3) })])
-    expect(blobs).toHaveLength(2)
-    const second = blobs[1] as { workspaces: { dashboards: { name: string }[] }[] }
-    expect(second.workspaces[0]!.dashboards[0]!.name).toBe('Renamed')
-    expect(JSON.parse(localStorage.getItem(WORKSPACES_KEY)!)).toEqual(blobs[1])
+    const mirrored = JSON.parse(localStorage.getItem(WORKSPACES_KEY)!) as {
+      workspaces: { dashboards: { name: string }[] }[]
+    }
+    expect(mirrored.workspaces[0]!.dashboards[0]!.name).toBe('Renamed')
+    expect(blobs).toEqual([])
   })
 
-  it('layout rows without a tree doc clear the mirror and never call the adopter', () => {
+  // Regression: this branch used to `removeItem` the mirror key. Post-cutover NOTHING
+  // writes the legacy collections for a normal account, so assembling returned null on
+  // EVERY cloud boot and this deleted the key useDashboards reads at boot and layoutSync
+  // seeds from. On the happy path adoptRemote rewrote it moments later and hid the damage;
+  // when the workspace_layouts fetch failed, the device had no layout anywhere, booted an
+  // empty canvas, and pushed that over the real cloud layout. "Legacy docs have nothing to
+  // say" is not "this user has no layout", so it must be a no-op.
+  it('layout rows without a tree doc leave the warm-boot mirror intact', () => {
     localStorage.setItem(WORKSPACES_KEY, '{"stale":true}')
     const adopter = vi.fn()
     registerWorkspacesAdopter(adopter)
@@ -232,7 +248,7 @@ describe('applyRemoteRows', () => {
     applyRemoteRows([row('screen', 'd9', { id: 'd9', name: 'Orphan', widgets: [] }, { updatedAt: iso(1) })])
 
     expect(adopter).not.toHaveBeenCalled()
-    expect(localStorage.getItem(WORKSPACES_KEY)).toBeNull()
+    expect(localStorage.getItem(WORKSPACES_KEY)).toBe('{"stale":true}')
     expect(cacheGet('screen', 'd9')).toBeDefined() // the doc itself still landed
   })
 
@@ -276,5 +292,23 @@ describe('applyRemoteRows', () => {
     expect(applied).toEqual([['c1', 'c2']])
     expect(cacheGet('connection', 'c1')).toEqual({ id: 'c1', venueId: 'oanda' })
     expect(cacheGet('connection', 'c2')).toEqual({ id: 'c2', venueId: 'kraken' })
+  })
+
+  // The 'widget' collection had NO applier registered anywhere in the app, so a remote
+  // widget doc reached only the per-id ping — whose sole thread-adopting subscriber lived
+  // in a component mounted only when the widget was ALREADY showing its chat. A
+  // conversation or a finished background build arriving from another device was
+  // therefore invisible until a full page reload. app/plugins/widget-applier.client.ts
+  // registers the missing applier; this pins the dispatch it depends on.
+  it('fans widget rows out through registerCollectionApplier so a remote thread can be adopted', () => {
+    const applied: string[][] = []
+    registerCollectionApplier('widget', (ids) => applied.push([...ids]))
+
+    applyRemoteRows([
+      row('widget', 'w1', { widgetId: 'w1', versions: [], activeVersionId: null, chat: [{ id: 'm1', role: 'user', content: 'hi' }] }, { updatedAt: iso(1) }),
+      row('widget', 'w2', { widgetId: 'w2', versions: [], activeVersionId: null }, { updatedAt: iso(2) })
+    ])
+
+    expect(applied).toEqual([['w1', 'w2']])
   })
 })

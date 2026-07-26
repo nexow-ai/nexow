@@ -10,11 +10,23 @@
 // decrypt (rotated NUXT_SECRETS_KEY / corrupt ciphertext) is SKIPPED, not fatal —
 // its name is returned in `undecryptable` so the client can prompt for re-entry
 // instead of losing every other secret behind one bad row.
+//
+// Alongside the names the response carries `keyFingerprint` (the key THIS deployment
+// is configured with) and `undecryptableFingerprints` (the keys that actually WROTE
+// the bad rows). The failure this answers is a deployment holding different key
+// material than the one that saved the row — dev worker vs laptop, staging vs prod —
+// which AES-GCM can only report as an auth-tag failure indistinguishable from
+// corruption. Two fingerprints side by side name it outright.
 
 import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { cloudSecretsConfigured, decryptSecret } from '../../utils/secretBox'
+import { cloudSecretsConfigured, decryptSecret, keyFingerprint } from '../../utils/secretBox'
+import { selectVaultRows, type VaultRow } from '../../utils/vaultRows'
+
+/** Rows written before the fingerprint column existed carry null; report them as
+ *  'unknown' so they're never confused with a real fingerprint. */
+const UNKNOWN_FINGERPRINT = 'unknown'
 
 export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event)
@@ -26,22 +38,30 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = serviceRoleClient()
-  const { data, error } = await supabase
-    .from('user_secrets')
-    .select('name, ciphertext, iv')
-    .eq('user_id', userId)
-  if (error) throw createError({ statusCode: 500, statusMessage: 'Could not read the vault' })
+  let data: VaultRow[]
+  try {
+    data = await selectVaultRows(supabase as never, userId)
+  } catch {
+    throw createError({ statusCode: 500, statusMessage: 'Could not read the vault' })
+  }
 
   const secrets: { name: string; value: string }[] = []
   const undecryptable: string[] = []
-  for (const row of data ?? []) {
+  const fingerprints = new Set<string>()
+  for (const row of data) {
     try {
       secrets.push({ name: row.name, value: await decryptSecret(row.ciphertext, row.iv, event) })
     } catch {
       // GCM auth-tag failure (wrong/rotated key) or corrupt row — unusable secret.
       undecryptable.push(row.name)
+      fingerprints.add(row.key_fingerprint || UNKNOWN_FINGERPRINT)
     }
   }
 
-  return { secrets, undecryptable }
+  return {
+    secrets,
+    undecryptable,
+    keyFingerprint: await keyFingerprint(event),
+    undecryptableFingerprints: [...fingerprints]
+  }
 })

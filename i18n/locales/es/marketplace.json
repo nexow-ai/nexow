@@ -1,0 +1,67 @@
+{
+  "marketplace": {
+    "title": "Mercado",
+    "close": "Cerrar mercado",
+    "searchPlaceholder": "Buscar widgets, etiquetas, creadores…",
+    "sortLabel": "Ordenar por",
+    "connectorLabel": "Conector",
+    "allConnectors": "Todos los conectores",
+    "expandPreview": "Ampliar vista previa",
+    "closePreview": "Cerrar vista previa",
+    "sortInstalls": "Más instalados",
+    "sortRecent": "Recientes",
+    "allCategories": "Todos",
+    "empty": {
+      "widget": "Ningún widget coincide — prueba otra categoría o búsqueda.",
+      "screen": "Ninguna pantalla coincide — prueba otra categoría o búsqueda.",
+      "workspace": "Ningún espacio coincide — prueba otra categoría o búsqueda."
+    },
+    "loadMore": "Ver más widgets",
+    "publish": {
+      "title": "Publicar {name}",
+      "summaryScreen": "{widgets} widgets en esta pantalla",
+      "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
+      "updateOf": "Actualización de tu v{version}",
+      "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",
+      "remakeOf": "Remake de la v{version} de {'@'}{name}",
+      "remakeNote": "El crédito vuelve a {'@'}{origin}. Tu remake se lista como un activo propio.",
+      "descriptionLabel": "Descripción",
+      "descriptionPlaceholder": "¿Para qué sirve este panel?",
+      "categoryLabel": "Categoría",
+      "tagsLabel": "Etiquetas",
+      "tagsPlaceholder": "etiquetas, separadas por comas",
+      "shareToFeed": "También publicar en el feed de la comunidad",
+      "shareToFeedHint": "El activo siempre aparece en el mercado; esto añade un post anunciándolo.",
+      "bodyPlaceholder": "Nota opcional para el post del feed…",
+      "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
+      "publish": "Publicar",
+      "publishUpdate": "Publicar actualización",
+      "failed": "No se pudo publicar ese activo",
+      "published": "Publicado como v{version}"
+    },
+    "history": {
+      "title": "Historial del activo",
+      "subtitle": "Linaje de {'@'}{name} · {count} versiones",
+      "empty": "Aún no hay historial para este activo.",
+      "original": "Original",
+      "remake": "Remake",
+      "thisOne": "Este",
+      "unlisted": "No listado",
+      "forkedFrom": "de {'@'}{name} v{version}",
+      "justNow": "ahora mismo",
+      "minutesAgo": "hace {n} min",
+      "hoursAgo": "hace {n} h",
+      "daysAgo": "hace {n} d",
+      "open": "Historial"
+    },
+    "kinds": {
+      "widget": "Widgets",
+      "screen": "Pantallas",
+      "workspace": "Espacios"
+    },
+    "addScreen": "Añadir pantalla",
+    "addWorkspace": "Añadir espacio",
+    "remakeOf": "Remake de {'@'}{name}",
+    "emptyLegacy": "Ningún widget coincide — prueba otra categoría o búsqueda."
+  }
+}

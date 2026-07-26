@@ -315,7 +315,20 @@ async function onAdd() {
               <span v-if="i === 0" class="rounded bg-primary/15 px-1 py-0.5 text-[9px] text-primary">
                 {{ $t('connections.detail.default') }}
               </span>
+              <!-- The record survived but its secrets didn't: say so HERE, where the
+                   fix (re-enter the key) is, instead of letting every widget on this
+                   venue fail with a message that blames the venue. -->
+              <span
+                v-if="c.credentialsUnavailable"
+                class="flex items-center gap-1 rounded bg-error/15 px-1 py-0.5 text-[9px] font-medium text-error"
+              >
+                <UIcon name="i-lucide-key-round" class="size-2.5 shrink-0" />
+                {{ t('connections.detail.keyUnreadable') }}
+              </span>
             </div>
+            <p v-if="c.credentialsUnavailable" class="mt-1 text-[10px] leading-snug text-error">
+              {{ t('connections.detail.keyUnreadableHint') }}
+            </p>
             <!-- Accounts this credential reaches. >1 -> click to set the default. -->
             <div v-if="c.accounts?.length" class="mt-1 flex flex-col gap-0.5">
               <button

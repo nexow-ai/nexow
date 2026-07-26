@@ -11,7 +11,7 @@
 import { chromeAccentPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
-const { overlayActive, openPanelsWidth } = usePanelBehavior()
+const { openPanelsWidth } = usePanelBehavior()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 
 const rootEl = ref<HTMLElement | null>(null)
@@ -62,26 +62,8 @@ function read(): boolean {
       return { left: r.left, right: r.right, top: r.top }
     })
 
-  // Push mode only — overlay panels sit below the header, so the rule stays on the
-  // main bar. Extend it across each open panel's title bar to the trailing edge.
-  let panelRun: { left: number, right: number } | null = null
-  if (!overlayActive.value && openPanelsWidth.value > 0) {
-    const stack = host.querySelector('.chrome-panel-stack')
-    const headers = stack
-      ? [...stack.querySelectorAll('aside')]
-          .filter((el) => el.getBoundingClientRect().width > 0)
-          .map((el) => el.querySelector('.chrome-panel-header'))
-          .filter((el): el is Element => !!el)
-          .map((el) => rel(el.getBoundingClientRect()))
-      : []
-    if (headers.length) {
-      panelRun = {
-        left: Math.min(...headers.map((h) => h.left)),
-        right: Math.max(...headers.map((h) => h.right))
-      }
-    }
-  }
-
+  // Panels stack above this accent (z-[70] > z-60) and keep their own title-bar
+  // border — the rule stays on the app chrome (rail + header + open toggles).
   const next: ChromeGeo = {
     width: box.width,
     height: box.height,
@@ -95,7 +77,7 @@ function read(): boolean {
       ? { top: rel(squareRect).top, bottom: rel(squareRect).bottom, left: rel(squareRect).left }
       : null,
     tabs,
-    panelRun,
+    panelRun: null,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
     radius: radiusEl.value?.getBoundingClientRect().width ?? 0
@@ -173,7 +155,7 @@ onBeforeUnmount(() => {
   if (rafId != null) cancelAnimationFrame(rafId)
 })
 
-watch([railDocked, overlayActive, openPanelsWidth], scheduleMeasure)
+watch([railDocked, openPanelsWidth], scheduleMeasure)
 </script>
 
 <template>

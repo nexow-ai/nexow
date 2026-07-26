@@ -12,8 +12,9 @@
 // Bots are cloud automations and cannot run in privacy mode: activation snapshots
 // their specs into localStorage (`nexow-bots-stash` — an OWNED key, so it rides
 // privacy-mode backup files) and deletes the rows; deactivation re-inserts them
-// PAUSED. Broker credentials (bot_connections) can only be deleted — the server
-// never returns them — so the user must re-enter them after returning to cloud.
+// PAUSED. Cloud connection credentials (bot_connections — brokers a bot reads and
+// databases it writes to) can only be deleted, since the server never returns them,
+// so the user must re-enter them after returning to cloud.
 //
 // Local writes that apply cloud state or wipe the device run inside
 // withMirrorSuppressedAsync so they never echo back into the outbox.
@@ -27,7 +28,7 @@ import {
   startDocFeed,
   teardownCloudReplication
 } from '~/sync/replicator'
-import { bundleToDocs, docsToBundle } from '~/sync/shred'
+import { bundleToDocs, docsToBundle, type WorkspacesBlob } from '~/sync/shred'
 import type { DocWrite } from '~/sync/docTypes'
 import { META_MIGRATED_DOC_ID, META_STORAGE_MODE_DOC_ID } from '~/sync/docTypes'
 import {
@@ -37,7 +38,7 @@ import {
   setVaultSecrets,
   type VaultSecret
 } from '~/sync/vault'
-import { installLocalMirrorReplication, withMirrorSuppressedAsync } from '~/sync/localMirror'
+import { installLocalMirrorReplication, withMirrorSuppressedAsync, WORKSPACES_KEY } from '~/sync/localMirror'
 import { liveUid, syncClient } from '~/sync/session'
 import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
 import { saveRecoverySnapshot } from '~/backup/recovery'
@@ -94,7 +95,7 @@ export interface DeactivatePrivacySummary {
 }
 
 /** Thrown when a move fails AFTER the point of no return for bots: their cloud rows
- *  and broker credentials are already deleted (irreversibly, by design), so the UI
+ *  and cloud connection credentials are already deleted (irreversibly, by design), so the UI
  *  must not claim "nothing was lost". Everything else was reverted/untouched. */
 export class BotsAlreadyRemovedError extends Error {}
 
@@ -140,7 +141,7 @@ export function mergeVaultSecretsIntoBundle(bundle: BackupBundle, secrets: Vault
 
 /**
  * Snapshot the account's bots into the localStorage stash, then delete the cloud
- * rows (bots + bot_connections). Broker credentials cannot be stashed — the server
+ * rows (bots + bot_connections). Those credentials cannot be stashed — the server
  * never returns them — so deleting bot_connections is irreversible by design.
  * An existing stash is only overwritten when this run actually read rows, so a
  * retry after a partial failure can't clobber the original snapshot with [].
@@ -160,13 +161,13 @@ export async function stashAndDeleteBots(client: SupabaseClient, userId: string)
   if (delBots.error) throw new Error(`Could not remove your bots from the cloud: ${delBots.error.message}`)
   const delConns = await client.from('bot_connections').delete().eq('user_id', userId)
   if (delConns.error) {
-    throw new Error(`Could not remove your broker credentials from the cloud: ${delConns.error.message}`)
+    throw new Error(`Could not remove your cloud connection credentials: ${delConns.error.message}`)
   }
   return rows.length
 }
 
 /**
- * Re-create the stashed bots, PAUSED (their broker credentials were deleted on
+ * Re-create the stashed bots, PAUSED (their cloud connection credentials were deleted on
  * activation and must be re-entered before enabling). Clears the stash only after
  * a successful insert; throws otherwise so the caller can keep the stash for a
  * retry.
@@ -196,6 +197,11 @@ export async function restoreStashedBots(client: SupabaseClient, userId: string)
       spec: r.spec ?? {},
       schedule: typeof r.schedule === 'string' ? r.schedule : '*/15 * * * *',
       delivery: Array.isArray(r.delivery) ? r.delivery : [],
+      // Carry the database sink back too: a bot with 'db' delivery and no sink is
+      // rejected by bots_db_sink_chk, which would fail the whole restore insert.
+      // Its connection id dangles until the user re-enables that database — the
+      // same deal as the broker credentials, and the bot comes back paused anyway.
+      db_sink: r.db_sink ?? null,
       enabled: false
     }))
   if (inserts.length) {
@@ -332,7 +338,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
       .update({ storage_mode: 'local' })
       .eq('id', userId)
     if (profileError) {
-      // Past step 7: the bots and their broker credentials are already gone from
+      // Past step 7: the bots and their cloud credentials are already gone from
       // the cloud (unrecoverable by design) — surface that honestly instead of the
       // generic "nothing was lost" copy.
       throw new BotsAlreadyRemovedError(
@@ -504,6 +510,28 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   onProgress?.('hydrate')
   await hydrateFromCloud() // rewrites the localStorage mirrors from the cloud
   startDocFeed(userId)
+
+  // Publish the layout this device carried out of privacy mode to its AUTHORITATIVE home
+  // (public.workspace_layouts) rather than leaving it to a side effect.
+  //
+  // Deactivation writes legacy 'workspaces'/'screen' docs, and the replicator used to
+  // adopt those into the live canvas — which then pushed them into workspace_layouts. That
+  // incidental route is gone (it was also the bug: it let a stale pre-cutover blob from
+  // ANY device clobber the authoritative layout account-wide). hydrateFromCloud has just
+  // rebuilt the localStorage mirror from those docs, so pushing it here is the explicit,
+  // scoped version of the same intent — and it goes through the compare-and-set, so a
+  // peer editing concurrently is merged against instead of overwritten.
+  try {
+    const { queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const raw = localStorage.getItem(WORKSPACES_KEY)
+    if (raw) {
+      queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
+      await flushLayoutPush()
+    }
+  } catch (err) {
+    // Non-fatal: the mirror is correct, so the first canvas mutation pushes it instead.
+    console.warn('[nexow] could not publish the layout after leaving privacy mode', err)
+  }
   // Dynamic import: rehydrateWorkspace drags the whole composable layer with it,
   // which node-env tests of this module's pure halves must not load.
   const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')

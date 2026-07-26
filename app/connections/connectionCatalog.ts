@@ -421,6 +421,23 @@ const ASSET_CLASS_SYNONYMS: Record<string, string[]> = {
   prediction_markets: ['prediction', 'predictions', 'event contract']
 }
 
+/**
+ * Relevance words for venues whose usefulness ISN'T an asset class.
+ *
+ * ASSET_CLASS_SYNONYMS is a market-data vocabulary, and `asset_classes` is empty for
+ * database, vector and social venues — so those venues could only ever match by their own
+ * id or name. "query my database for last week of trades" did not match `clickhouse`;
+ * "show the latest posts from my channel" did not match `telegram`. The model then got the
+ * bare capability card with no brief and, worse, an empty doc index — which makes the
+ * prompt's own instruction to "consult its reference doc (get_venue_doc) before relying on a
+ * specific filter shape" impossible to follow, because that path isn't in the allowed set.
+ */
+const VENUE_KIND_SYNONYMS: Record<string, string[]> = {
+  db: ['database', 'sql', 'query', 'table', 'tables', 'rows', 'warehouse', 'analytics'],
+  vector: ['vector', 'vectors', 'embedding', 'embeddings', 'similarity', 'semantic', 'rag', 'collection', 'collections'],
+  social: ['social', 'post', 'posts', 'message', 'messages', 'feed', 'channel', 'channels', 'tweet', 'tweets', 'video', 'videos']
+}
+
 /** Does `query` plausibly target this venue? Matches the venue id or name, any of
  *  its provider symbol examples, or an asset-class keyword — case-insensitive and
  *  whole-word (keeping `_` and `/` so EUR_USD / BTC/USD stay intact; multi-word
@@ -435,6 +452,9 @@ export function venueMatchesQuery(venueId: string, query: string): boolean {
   const needles = [venueId.toLowerCase(), venue.name.toLowerCase()]
   for (const s of PROVIDERS[venueId]?.spec?.symbolExamples ?? []) needles.push(s.toLowerCase())
   for (const ac of venue.asset_classes) for (const w of ASSET_CLASS_SYNONYMS[ac] ?? [ac]) needles.push(w)
+  // Non-market venues (databases, vector stores, social) have no asset classes, so without
+  // this they could only match their own id/name — see VENUE_KIND_SYNONYMS.
+  for (const w of VENUE_KIND_SYNONYMS[venue.kind ?? ''] ?? []) needles.push(w)
   const words = new Set(q.split(/[^a-z0-9/_]+/).filter(Boolean))
   return needles.some((n) => (n.includes(' ') ? q.includes(n) : words.has(n)))
 }

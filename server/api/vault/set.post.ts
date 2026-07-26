@@ -16,8 +16,9 @@
 import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { cloudSecretsConfigured, encryptSecret } from '../../utils/secretBox'
+import { cloudSecretsConfigured, encryptSecret, keyFingerprint } from '../../utils/secretBox'
 import { FIELD_CAPS, isVaultSecretName } from '../../utils/requestGuards'
+import { isMissingFingerprintColumn } from '../../utils/vaultRows'
 
 interface SetBody {
   name?: unknown
@@ -47,14 +48,26 @@ export default defineEventHandler(async (event) => {
   }
 
   const { ciphertext, iv } = await encryptSecret(value, event)
+  // Stamp WHICH key sealed this row. Not a secret (see secretBox.keyFingerprint) —
+  // it exists so a row another deployment can't decrypt says why, instead of
+  // surfacing as a bare auth-tag failure that gets blamed on the venue.
+  const key_fingerprint = await keyFingerprint(event)
 
   const supabase = serviceRoleClient()
-  const { error } = await supabase
-    .from('user_secrets')
-    .upsert(
-      { user_id: userId, name, ciphertext, iv, key_version: 1, updated_at: new Date().toISOString() },
-      { onConflict: 'user_id,name' }
-    )
+  const base = { user_id: userId, name, ciphertext, iv, key_version: 1, updated_at: new Date().toISOString() }
+  const upsert = (row: Record<string, unknown>) =>
+    supabase.from('user_secrets').upsert(row as never, { onConflict: 'user_id,name' })
+
+  let { error } = await upsert({ ...base, key_fingerprint })
+  // Deploy-order tolerance: the fingerprint column arrives in a migration the
+  // operator applies by hand, so this code can legitimately reach a database that
+  // doesn't have it yet (PostgREST 42703 / PGRST204). Saving a credential must not
+  // depend on that ordering — drop the diagnostic field and store the secret, which
+  // is the part that matters. The next write once the column exists stamps it.
+  if (isMissingFingerprintColumn(error)) {
+    console.warn('[vault] user_secrets.key_fingerprint is missing — apply 0059_vault_key_fingerprint.sql')
+    ;({ error } = await upsert(base))
+  }
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not store the secret' })
 
   return { ok: true }

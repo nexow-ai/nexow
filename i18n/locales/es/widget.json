@@ -62,6 +62,8 @@
     "cleanDashboardConfirm": "¿Limpiar panel?",
     "cleanDashboardDescription": "Esto elimina los {count} widget(s) de «{name}». Esta acción no se puede deshacer.",
     "removeAll": "Eliminar todos",
+    "removeWidgetConfirm": "¿Eliminar widget?",
+    "removeWidgetDescription": "«{name}» se quitará de esta pantalla y se archivará en tu biblioteca, para que puedas volver a añadirlo más tarde.",
     "screenEmpty": "Esta pantalla está vacía",
     "selectedCount": "{count} seleccionados",
     "cancel": "Cancelar",
@@ -82,7 +84,9 @@
       "notConnected": "Sin conectar",
       "connect": "Conectar",
       "custom": "Fuente personalizada",
-      "customHint": "Este widget obtiene sus propios datos"
+      "customHint": "Este widget obtiene sus propios datos",
+      "customBlocked": "Llamada de red bloqueada",
+      "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor."
     },
     "promptPlaceholder": "Describe el widget — p. ej. 'gráfico de velas de BTC/USDT en 1h con una media móvil de 20 periodos'",
     "regenerate": "Regenerar",
@@ -106,7 +110,9 @@
       "placeholder": "Describe el widget que quieres…",
       "followUpPlaceholder": "Pide un cambio o responde arriba…",
       "send": "Enviar",
+      "crafting": "Creando…",
       "built": "Widget actualizado",
+      "versionGone": "Esa versión ya no está en el historial de este widget",
       "versions": "Versiones ({count})",
       "resizeComposer": "Redimensionar el campo de prompt",
       "errorTitle": "No se pudo contactar con la IA",
@@ -126,13 +132,33 @@
         "edit": "Editar",
         "copied": "Copiado al portapapeles"
       },
-      "reasoning": {
-        "fast": "Rápido",
-        "fastHint": "Omite el razonamiento extendido — la construcción más rápida",
-        "balanced": "Equilibrado",
-        "balancedHint": "Razona antes de construir, con el esfuerzo por defecto del modelo",
-        "deep": "Profundo",
-        "deepHint": "Razona más a fondo — mejor para widgets complejos"
+      "attach": {
+        "add": "Añadir contexto",
+        "image": "Imagen",
+        "pdf": "PDF",
+        "text": "Markdown o texto",
+        "remove": "Quitar {name}",
+        "reject": {
+          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF o un archivo de texto/markdown.",
+          "tooLarge": "{name} es demasiado grande para adjuntarlo.",
+          "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
+          "readFailed": "No se pudo leer {name}."
+        }
+      },
+      "connections": {
+        "title": "Conexiones",
+        "search": "Buscar conexiones…",
+        "noMatches": "Ninguna conexión coincide.",
+        "groupConnected": "Tus conexiones",
+        "groupKeyless": "Datos públicos — sin clave",
+        "groupNeedsKey": "Necesita clave API",
+        "connected": "Conectada",
+        "connectedCount": "{count} cuentas",
+        "keyless": "Sin clave",
+        "needsKey": "Necesita clave",
+        "addKeyHint": "Añadir una clave API para este proveedor",
+        "pinnedHint": "La documentación y el contexto de {name} están adjuntos a este chat",
+        "remove": "Quitar {name} de este chat"
       },
       "toggles": {
         "web": "Web",

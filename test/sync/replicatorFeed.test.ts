@@ -16,7 +16,6 @@ import {
   applyRemoteRows,
   feedStatus,
   hydrateFromCloud,
-  registerWorkspacesAdopter,
   startDocFeed,
   stopDocFeed,
   __resetReplicator
@@ -25,7 +24,7 @@ import { cacheGetAll, cacheHas, watermark, __resetDocCache } from '~/sync/cache'
 import { __resetOutbox } from '~/sync/outbox'
 import { setSyncSession } from '~/sync/session'
 import { setStorageMode } from '~/sync/mode'
-import { __resetLocalMirror } from '~/sync/localMirror'
+import { __resetLocalMirror, WORKSPACES_KEY } from '~/sync/localMirror'
 import type { DocRow } from '~/sync/docTypes'
 
 const USER = 'user-feed'
@@ -208,8 +207,18 @@ describe('delta pull', () => {
   it('a multi-page pull fans out once, with the cache complete (tree never precedes its screens)', async () => {
     await hydrateFromCloud() // empty account — watermark blank
 
-    const adopted: { workspaces: { dashboards: { id: string }[] }[] }[] = []
-    registerWorkspacesAdopter((blob) => adopted.push(blob as never))
+    // The layout mirror write is the observable fan-out for the legacy layout collections.
+    // (It used to be the workspaces ADOPTER, but legacy rows are deliberately no longer
+    // adopted into the live canvas — public.workspace_layouts is the authoritative home,
+    // and adopting pre-cutover rows let a stale blob reset the layout account-wide. The
+    // property under test here is unchanged: a multi-page pull applies as ONE batch, so a
+    // tree doc never fans out before the screens it references.)
+    const mirrorWrites: string[] = []
+    const setItem = localStorage.setItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((k: string, v: string) => {
+      if (k === WORKSPACES_KEY) mirrorWrites.push(v)
+      setItem(k, v)
+    })
 
     // Page 1: the tree (earliest timestamp) + filler; page 2: the screen it references.
     serverRows.push(
@@ -225,14 +234,16 @@ describe('delta pull', () => {
 
     goLive()
     await vi.waitFor(() => {
-      expect(adopted.length).toBeGreaterThan(0)
+      expect(mirrorWrites.length).toBeGreaterThan(0)
     })
 
-    // ONE adoption for the whole pull, and it already contains the page-2 screen.
-    expect(adopted).toHaveLength(1)
-    expect(adopted[0]!.workspaces[0]!.dashboards.map((d) => d.id)).toEqual(['s-late'])
+    // ONE fan-out for the whole pull, and it already contains the page-2 screen.
+    expect(mirrorWrites).toHaveLength(1)
+    const blob = JSON.parse(mirrorWrites[0]!) as { workspaces: { dashboards: { id: string }[] }[] }
+    expect(blob.workspaces[0]!.dashboards.map((d) => d.id)).toEqual(['s-late'])
     expect(cacheHas('screen', 's-late')).toBe(true)
     expect(cacheGetAll('state')).toHaveLength(520)
+    spy.mockRestore()
   })
 
   // Regression: deltaPull returned the in-flight promise, so an event whose

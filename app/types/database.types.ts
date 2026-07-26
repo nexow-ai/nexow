@@ -244,18 +244,21 @@ export interface Database {
           user_id: string
           layout: Json
           rev: number
+          origin: string | null
           updated_at: string
         }
         Insert: {
           user_id: string
           layout: Json
           rev?: number
+          origin?: string | null
           updated_at?: string
         }
         Update: {
           user_id?: string
           layout?: Json
           rev?: number
+          origin?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -420,6 +423,7 @@ export interface Database {
           ciphertext: string
           iv: string
           key_version: number
+          key_fingerprint: string | null
           updated_at: string
         }
         Insert: {
@@ -428,6 +432,7 @@ export interface Database {
           ciphertext: string
           iv: string
           key_version?: number
+          key_fingerprint?: string | null
           updated_at?: string
         }
         Update: {
@@ -436,6 +441,7 @@ export interface Database {
           ciphertext?: string
           iv?: string
           key_version?: number
+          key_fingerprint?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -452,6 +458,9 @@ export interface Database {
           attempts: number
           lease_until: string | null
           version_id: string | null
+          turn_id: string | null
+          byok: boolean
+          cancelled_at: string | null
           created_at: string
           updated_at: string
         }
@@ -466,6 +475,9 @@ export interface Database {
           attempts?: number
           lease_until?: string | null
           version_id?: string | null
+          turn_id?: string | null
+          byok?: boolean
+          cancelled_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -480,6 +492,9 @@ export interface Database {
           attempts?: number
           lease_until?: string | null
           version_id?: string | null
+          turn_id?: string | null
+          byok?: boolean
+          cancelled_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -499,6 +514,7 @@ export interface Database {
           schedule: string
           enabled: boolean
           delivery: string[]
+          db_sink: Json | null
           state: Json
           last_run_at: string | null
           last_status: string | null
@@ -520,6 +536,7 @@ export interface Database {
           schedule?: string
           enabled?: boolean
           delivery?: string[]
+          db_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -541,6 +558,7 @@ export interface Database {
           schedule?: string
           enabled?: boolean
           delivery?: string[]
+          db_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -1184,6 +1202,57 @@ export interface Database {
         }
         Relationships: []
       }
+      // Append-only publication history for shareable assets (widget / screen /
+      // workspace). Rows are immutable apart from install_count, unlisted and the
+      // announcement-post pointer — hence the narrow Update shape.
+      marketplace_assets: {
+        Row: {
+          id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          author_id: string | null
+          author_username: string
+          origin_author_id: string | null
+          origin_author_username: string
+          title: string
+          description: string
+          category: string
+          tags: Json
+          connectors: Json
+          payload: Json
+          install_count: number
+          unlisted: boolean
+          post_id: string | null
+          published_at: string
+        }
+        Insert: {
+          id?: string
+          kind: string
+          root_id: string
+          parent_id?: string | null
+          version?: number
+          author_id?: string | null
+          author_username?: string
+          origin_author_id?: string | null
+          origin_author_username?: string
+          title?: string
+          description?: string
+          category?: string
+          tags?: Json
+          connectors?: Json
+          payload: Json
+          install_count?: number
+          unlisted?: boolean
+          post_id?: string | null
+          published_at?: string
+        }
+        Update: {
+          unlisted?: boolean
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1332,6 +1401,128 @@ export interface Database {
           author_avatar_url: string | null
           artifact: Json
         }[]
+      }
+      // ---- Marketplace assets (widget / screen / workspace lineage) ----
+      start_byok_widget_build: {
+        Args: {
+          p_widget_id: string
+          p_turn_id: string
+          p_lease_seconds?: number
+        }
+        Returns: boolean
+      }
+      reap_expired_byok_builds: {
+        Args: Record<string, never>
+        Returns: number
+      }
+      cancel_widget_build: {
+        Args: {
+          p_turn_id: string
+        }
+        Returns: boolean
+      }
+      ack_widget_build: {
+        Args: {
+          p_turn_id: string
+          p_version_id?: string | null
+        }
+        Returns: boolean
+      }
+      push_workspace_layout: {
+        Args: {
+          p_layout: Json
+          p_expected_rev: number
+          p_origin?: string | null
+        }
+        Returns: {
+          layout: Json
+          rev: number
+          origin: string | null
+          won: boolean
+        }[]
+      }
+      publish_marketplace_asset: {
+        Args: {
+          p_kind: string
+          p_payload: Json
+          p_description?: string
+          p_category?: string
+          p_tags?: Json
+          p_connectors?: Json
+          p_parent_id?: string | null
+          p_body?: string | null
+          p_share_to_feed?: boolean
+        }
+        Returns: {
+          asset_id: string
+          post_id: string | null
+          version: number
+          root_id: string
+          published_at: string
+        }[]
+      }
+      browse_marketplace_assets: {
+        Args: {
+          p_kind?: string | null
+          p_query?: string | null
+          p_category?: string | null
+          p_connector?: string | null
+          p_sort?: string
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          title: string
+          description: string
+          category: string
+          tags: Json
+          connectors: Json
+          install_count: number
+          published_at: string
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          origin_author_username: string
+          is_remake: boolean
+          lineage_size: number
+          preview: Json
+          post_id: string | null
+        }[]
+      }
+      browse_marketplace_connectors: {
+        Args: { p_kind?: string | null }
+        Returns: {
+          connector: string
+          n: number
+        }[]
+      }
+      marketplace_asset_history: {
+        Args: { p_asset_id: string }
+        Returns: {
+          asset_id: string
+          parent_id: string | null
+          root_id: string
+          kind: string
+          version: number
+          title: string
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          install_count: number
+          unlisted: boolean
+          published_at: string
+        }[]
+      }
+      marketplace_asset_install: {
+        Args: { p_asset_id: string }
+        Returns: Json
       }
       profile_activity: {
         Args: {

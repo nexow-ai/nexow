@@ -11,9 +11,17 @@
 export type DocCollection =
   | 'workspaces' // the workspace tree meta (single doc, doc_id 'tree')
   | 'screen' // one doc per dashboard: widgets geometry + groups (group ops stay atomic)
-  | 'widget' // WidgetRecord — versions + chat, pruned client-side as today
+  // A widget is replicated as THREE collections, not one row. See WIDGET_CHILD_SEP.
+  | 'widget' // the widget HEAD: activeVersionId + meta (+ inline versions/chat on legacy rows)
+  | 'widget-version' // one doc per version — append-only, immutable
+  | 'widget-chat' // one doc per chat message — append-only
   | 'library' // LibraryEntry
   | 'group' // GroupLibraryEntry
+  // Saved SCREENS / WORKSPACES (ScreenLibraryEntry / WorkspaceLibraryEntry): copies
+  // of a dashboard setup, publishable to the marketplace. Named '-lib' because
+  // 'screen' and 'workspaces' above already mean the LIVE layout tree.
+  | 'screen-lib'
+  | 'workspace-lib'
   | 'link' // Link (inter-widget glue code)
   | 'state' // per-widget ctx.setState payload
   | 'thumbnail' // rendered preview (small JPEG data URL)
@@ -49,6 +57,45 @@ export interface DocWrite {
 export const TREE_DOC_ID = 'tree'
 
 /**
+ * Separator in a child doc's id: `<widgetId>:<childId>` for the 'widget-version' and
+ * 'widget-chat' collections.
+ *
+ * WHY A WIDGET IS THREE COLLECTIONS. It used to be ONE row holding the head, the whole
+ * chat thread and every code version. That single row was the unit of replication AND the
+ * unit of last-writer-wins conflict resolution, which broke in four ways at once:
+ *
+ *  1. Two writers could not both survive. Every mutation rebuilt the entire record from
+ *     the local cache and upserted it, so a peer's chat turn and the build sweep's
+ *     committed version could not coexist — whoever flushed last silently erased the
+ *     other's turns AND versions. `versions` is an append-only list; LWW is simply the
+ *     wrong merge for it.
+ *  2. Write amplification. A one-line chat message re-uploaded every version's full code.
+ *     A widget with 100 iterations re-sent all 100 code bodies per keystroke-batch.
+ *  3. The record grew without bound. pruneVersions protects the active version's whole
+ *     parent chain, and every caller sets parentId to the previous active version — so
+ *     the chain IS the entire history and the 50-cap never fired for real usage.
+ *  4. Latency coupling. The chat (small, urgent, user-authored) shared a debounce tier
+ *     with code versions (large, rare), so the first message waited a full second.
+ *
+ * Per-message and per-version docs are append-only by construction: two devices adding
+ * different messages touch different doc_ids, so both land with no merge at all. That is
+ * exactly what conversation→code→version traceability needs.
+ */
+export const WIDGET_CHILD_SEP = ':'
+
+/** Compose a child doc id. */
+export function widgetChildId(widgetId: string, childId: string): string {
+  return `${widgetId}${WIDGET_CHILD_SEP}${childId}`
+}
+
+/** The widget a child doc belongs to, or null if the id isn't a child id. Splits on the
+ *  FIRST separator: widget ids are uuids (no colon), child ids never introduce one. */
+export function widgetIdOfChild(docId: string): string | null {
+  const i = docId.indexOf(WIDGET_CHILD_SEP)
+  return i > 0 ? docId.slice(0, i) : null
+}
+
+/**
  * Trailing-debounce flush window per collection (ms). Tiers mirror the churn profile
  * the old snapshot sync learned the hard way (telemetry must not hammer the network):
  * layout/settings are interactive and small → fast; widget records are heavy but
@@ -58,8 +105,18 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   workspaces: 400,
   screen: 400,
   widget: 1000,
+  // A chat message is small, user-authored and the thing a second device is waiting to
+  // see, so it gets the FASTEST tier in the app. It used to share the 1000ms 'widget'
+  // tier with multi-megabyte code records purely because it lived in the same row — which
+  // is why the very first message had a full second in which closing the tab lost it.
+  'widget-chat': 150,
+  // Versions are immutable once written, so there is nothing to coalesce; get them
+  // durable promptly (a build is expensive to lose) without being interactive-urgent.
+  'widget-version': 400,
   library: 1000,
   group: 1000,
+  'screen-lib': 1000,
+  'workspace-lib': 1000,
   link: 1000,
   settings: 500,
   agent: 1000,
@@ -71,6 +128,38 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   'bots-stash': 500,
   meta: 500
 }
+
+/**
+ * Collections whose queued writes are JOURNALLED to localStorage, so a tab that dies
+ * before its debounce window elapses replays them on the next boot instead of losing
+ * them.
+ *
+ * Why not everything: the queue is serialized synchronously on each enqueue, so
+ * journalling the telemetry tiers would mean re-serializing base64 thumbnails and
+ * ctx.state blobs several times a second for data nobody misses. The rule is "would a
+ * user notice this was gone?" — authored content yes, derived/telemetry no.
+ *
+ * `state` is a deliberate omission despite being user-affecting: it is re-derivable by
+ * the widget on next run, and it is the highest-churn collection in the app.
+ */
+export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCollection>([
+  'workspaces',
+  'screen',
+  'widget',
+  'widget-chat',
+  'widget-version',
+  'library',
+  'group',
+  'screen-lib',
+  'workspace-lib',
+  'link',
+  'settings',
+  'agent',
+  'copilot',
+  'connection',
+  'bots-stash',
+  'meta'
+])
 
 /** doc_ids in the `meta` collection. Never mirrored to localStorage, never part of
  *  a bundle — pure account-level sync bookkeeping. */

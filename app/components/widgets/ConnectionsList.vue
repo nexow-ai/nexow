@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Presentational list of one widget's connection rows (venue logo + name +
-// account status, plus a "Custom source" row for non-bridge fetches). Rendered as
+// account status, plus and a BLOCKED-egress warning for non-bridge fetches). Rendered as
 // the hover detail behind each header connection logo (WidgetConnectionsIcons) —
 // a single venue per popover, or the merged remainder behind the "+N" overflow.
 import type { VenueRow, WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
@@ -8,6 +8,7 @@ import { useVenueConnectorLink } from '~/composables/connections/useVenueConnect
 
 defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
 
+const { t } = useI18n({ useScope: 'global' })
 const { openVenueConnector } = useVenueConnectorLink()
 </script>
 
@@ -66,21 +67,27 @@ const { openVenueConnector } = useVenueConnectorLink()
       </div>
     </li>
 
-    <li v-if="custom" class="rounded-md p-1.5 bg-elevated/50">
+    <!-- A direct fetch/WebSocket in the widget's code. This used to be presented as a
+         working data source ("Custom source — this widget fetches its own data"), which was
+         the opposite of the truth: the sandbox sets connect-src 'none', so those calls always
+         fail. The row reassured the user at exactly the moment their widget was broken, and
+         PostCard showed the same chip to everyone browsing the published widget. It is an
+         ERROR, and it names the fix (ctx.data.http). -->
+    <li v-if="custom" class="rounded-md p-1.5 bg-error/10 ring-1 ring-inset ring-error/30">
       <div class="flex items-center gap-2">
         <span class="flex size-6 shrink-0 items-center justify-center rounded bg-elevated">
-          <UIcon name="i-lucide-globe" class="size-3.5 text-muted" />
+          <UIcon name="i-lucide-unplug" class="size-3.5 text-error" />
         </span>
-        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">
-          {{ $t('widget.connections.custom') }}
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-error">
+          {{ t('widget.connections.customBlocked') }}
         </span>
       </div>
       <div class="mt-1 flex flex-col gap-0.5 pl-8">
         <template v-if="custom.hosts.length">
-          <div v-for="h in custom.hosts" :key="h" class="truncate text-[11px] text-muted">{{ h }}</div>
+          <div v-for="h in custom.hosts" :key="h" class="truncate text-[11px] text-muted line-through">{{ h }}</div>
         </template>
-        <div v-else class="text-[11px] text-dimmed">
-          {{ $t('widget.connections.customHint') }}
+        <div class="text-[11px] text-dimmed">
+          {{ t('widget.connections.customBlockedHint') }}
         </div>
       </div>
     </li>

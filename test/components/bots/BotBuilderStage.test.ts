@@ -29,7 +29,9 @@ describe('BotBuilderStage', () => {
     expect(wrapper.text()).toContain('User')
     expect(wrapper.text()).toContain('Source')
     expect(wrapper.text()).toContain('Tap a node below to configure each step')
-    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(5)
+    // All six hub nodes are pickable — the database output shipped, so nothing on
+    // the stage is gated behind `comingSoon` any more.
+    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(6)
   })
 
   it('emits select when a node chip is clicked', async () => {

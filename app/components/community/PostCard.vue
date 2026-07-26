@@ -94,6 +94,11 @@ const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_a
 const supabase = useSupabaseClient<Database>()
 const { deployWidgetArtifact } = useDashboards()
 const widgetArtifact = computed(() => props.post.kind === 'widget' ? parseWidgetArtifact(props.post.artifact) : null)
+// Screens and workspaces are the marketplace's larger units; their attachment card
+// owns its own preview + install actions (MarketplaceAssetPostAttachment).
+const assetPostKind = computed<'screen' | 'workspace' | null>(() =>
+  props.post.kind === 'screen' || props.post.kind === 'workspace' ? props.post.kind : null
+)
 const widgetVersionCount = computed(() => widgetArtifact.value ? artifactVersionCount(widgetArtifact.value) : 0)
 const installCount = computed(() => props.post.install_count ?? 0)
 const adding = ref(false)
@@ -177,13 +182,28 @@ async function importArtifact(): Promise<WidgetArtifact | null> {
   return widgetArtifact.value
 }
 
+// Widget posts published since the marketplace-lineage migration carry the id of the
+// asset version they announce. Installing through it is what stamps the local copy
+// with its provenance, so editing and resharing continues the chain instead of
+// forking a new one. Legacy posts have no asset and keep the original import path.
+const { installFromMarketplace } = useAssetInstall()
+const widgetAssetId = computed<string | null>(() => {
+  const id = (props.post.artifact as { assetId?: unknown } | null)?.assetId
+  return typeof id === 'string' && id ? id : null
+})
+
 async function addToLibrary() {
   if (!widgetArtifact.value || added.value || adding.value) return
   adding.value = true
   try {
-    const art = await importArtifact()
-    if (!art) throw new Error('no artifact')
-    await saveToLibrary(libraryInputFromArtifact(art))
+    if (widgetAssetId.value) {
+      if (!(await installFromMarketplace(widgetAssetId.value, 'library'))) throw new Error('unavailable')
+      props.post.install_count = installCount.value + 1
+    } else {
+      const art = await importArtifact()
+      if (!art) throw new Error('no artifact')
+      await saveToLibrary(libraryInputFromArtifact(art))
+    }
     added.value = true
     notifyInstalled(t('community.artifact.added'))
   } catch {
@@ -197,9 +217,14 @@ async function addToCanvas() {
   if (!widgetArtifact.value || deploying.value) return
   deploying.value = true
   try {
-    const art = await importArtifact()
-    if (!art) throw new Error('no artifact')
-    await deployWidgetArtifact(libraryInputFromArtifact(art))
+    if (widgetAssetId.value) {
+      if (!(await installFromMarketplace(widgetAssetId.value, 'canvas'))) throw new Error('unavailable')
+      props.post.install_count = installCount.value + 1
+    } else {
+      const art = await importArtifact()
+      if (!art) throw new Error('no artifact')
+      await deployWidgetArtifact(libraryInputFromArtifact(art))
+    }
     notifyInstalled(t('community.artifact.deployed'))
   } catch {
     notify({ level: 'error', title: t('community.artifact.deployFailed') })
@@ -605,6 +630,15 @@ function commentsLeave(el: Element) {
         />
       </figure>
     </div>
+
+    <!-- Screen / workspace posts: the layout wireframe + install actions. Their
+         artifact is a preview (no code), so there is nothing to sandbox here. -->
+    <MarketplaceAssetPostAttachment
+      v-if="assetPostKind"
+      :kind="assetPostKind"
+      :artifact="post.artifact"
+      :install-count="installCount"
+    />
 
     <div
       v-if="widgetArtifact"

@@ -2,12 +2,19 @@
 // The widgets side panel shell: header, the On canvas / Library / Groups / Links
 // tab bar, and the active tab body. Each tab owns its own data + actions; this
 // file only loads the persisted stores when the panel opens and switches between them.
+// (Browsing community-published widgets used to be a Marketplace tab here — it is
+// its own top-level panel now, see components/marketplace/MarketplacePanel.vue.)
 import type { LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
 
+import { notify } from '~/utils/notify'
+
 const { libraryOpen, loadLibrary, libraryTabRequest } = useWidgetLibrary()
+const { recoverOrphanWidgets } = useDashboards()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
+const { loadScreenLibrary } = useScreenLibrary()
+const { loadWorkspaceLibrary } = useWorkspaceLibrary()
 const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n({ useScope: 'global' })
@@ -21,16 +28,30 @@ watch(libraryTabRequest, (req) => {
 const tabItems = computed(() => [
   { value: 'on-canvas', label: t('library.tabOnCanvas'), icon: 'i-lucide-crosshair' },
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },
-  { value: 'marketplace', label: t('library.tabMarketplace'), icon: 'i-lucide-store' },
   { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
+  { value: 'screens', label: t('library.tabScreens'), icon: 'i-lucide-layout-dashboard' },
+  { value: 'workspaces', label: t('library.tabWorkspaces'), icon: 'i-lucide-layers' },
   { value: 'links', label: t('library.tabLinks'), icon: 'i-lucide-link' }
 ])
 
 // Refresh every persisted store whenever the panel is opened.
 watch(libraryOpen, (v) => {
   if (v) {
-    void loadLibrary()
+    // First, rescue any widget record no screen references any more, so it appears in the
+    // library rather than being unreachable. Orphans arise when the layout push is lost while
+    // the widget's own record lands (the two have separate durability windows), or when the
+    // server-side build sweep creates a record for a widget whose box never made it. Opening
+    // this panel is the natural moment: it is exactly where a user looks for a widget they
+    // think they lost, and it avoids any boot-order coupling. Idempotent and non-destructive.
+    void recoverOrphanWidgets()
+      .then((n) => {
+        if (n > 0) notify({ level: 'info', title: t('library.recoveredCount', { n }) })
+      })
+      .catch(() => {})
+      .finally(() => { void loadLibrary() })
     void loadGroupLibrary()
+    void loadScreenLibrary()
+    void loadWorkspaceLibrary()
     void loadThumbnails()
     void loadLinks()
   }
@@ -74,16 +95,13 @@ watch(libraryOpen, (v) => {
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div
         class="min-h-0 flex-1"
-        :class="tab === 'marketplace'
-          ? 'overflow-hidden'
-          : tab === 'library'
-            ? 'overflow-hidden p-2'
-            : 'overflow-y-auto p-2'"
+        :class="tab === 'library' ? 'overflow-hidden p-2' : 'overflow-y-auto p-2'"
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
         <LibrarySavedTab v-else-if="tab === 'library'" />
-        <LibraryMarketplaceTab v-else-if="tab === 'marketplace'" />
         <LibraryGroupsTab v-else-if="tab === 'groups'" />
+        <LibraryScreensTab v-else-if="tab === 'screens'" />
+        <LibraryWorkspacesTab v-else-if="tab === 'workspaces'" />
         <LibraryLinksTab v-else />
       </div>
     </div>

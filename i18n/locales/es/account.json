@@ -256,7 +256,15 @@
       "creditsReserved": "{n} reservados",
       "creditsPlan": "Plan",
       "creditsUsed": "{n} créditos usados",
-      "creditsShort": "{n} cr"
+      "creditsShort": "{n} cr",
+      "charts": {
+        "dailyTitle": "Gasto diario",
+        "peak": "máx. {n}",
+        "today": "Hoy",
+        "mixTitle": "Mezcla de tokens",
+        "modelsTitle": "Por modelo",
+        "otherModels": "Otros ({n})"
+      }
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",
