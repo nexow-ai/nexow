@@ -52,7 +52,7 @@ const center = posById.processor
 function nodeActive(id: BotNodeId): boolean {
   if (id === 'out-notify') return props.builder.delivery.includes('notify')
   if (id === 'out-bus') return props.builder.delivery.includes('bus')
-  if (id === 'out-db') return false
+  if (id === 'out-db') return props.builder.delivery.includes('db')
   return true
 }
 

@@ -6,7 +6,7 @@
 // state/last_run/next_run — those are advanced by the executor.
 
 import type { Database, Json } from '~/types/database.types'
-import type { BotSpec, Delivery } from '~/bots/contract'
+import type { BotDbSink, BotSpec, Delivery } from '~/bots/contract'
 
 export type BotRow = Database['public']['Tables']['bots']['Row']
 
@@ -52,7 +52,13 @@ export function useBots() {
     }
   }
 
-  async function create(input: { title: string; spec: BotSpec; schedule: string; delivery: Delivery[] }): Promise<BotRow> {
+  async function create(input: {
+    title: string
+    spec: BotSpec
+    schedule: string
+    delivery: Delivery[]
+    dbSink?: BotDbSink | null
+  }): Promise<BotRow> {
     if (!userId.value) throw new Error('Sign in to create bots')
     const { data, error } = await supabase
       .from('bots')
@@ -63,6 +69,7 @@ export function useBots() {
         spec: input.spec as unknown as Json,
         schedule: input.schedule,
         delivery: input.delivery,
+        db_sink: (input.dbSink ?? null) as unknown as Json,
         enabled: false
       })
       .select('*')
@@ -74,13 +81,21 @@ export function useBots() {
 
   async function update(
     id: string,
-    patch: Partial<{ title: string; schedule: string; enabled: boolean; spec: BotSpec; delivery: Delivery[] }>
+    patch: Partial<{
+      title: string
+      schedule: string
+      enabled: boolean
+      spec: BotSpec
+      delivery: Delivery[]
+      dbSink: BotDbSink | null
+    }>
   ): Promise<BotRow> {
     const row: Database['public']['Tables']['bots']['Update'] = { updated_at: new Date().toISOString() }
     if (patch.title !== undefined) row.title = patch.title
     if (patch.schedule !== undefined) row.schedule = patch.schedule
     if (patch.enabled !== undefined) row.enabled = patch.enabled
     if (patch.delivery !== undefined) row.delivery = patch.delivery
+    if (patch.dbSink !== undefined) row.db_sink = patch.dbSink as unknown as Json
     if (patch.spec !== undefined) row.spec = patch.spec as unknown as Json
     const { data, error } = await supabase
       .from('bots')
