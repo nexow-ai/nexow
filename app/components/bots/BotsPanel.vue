@@ -267,7 +267,8 @@ async function saveBot() {
     spec: check.spec,
     schedule: builder.schedule,
     delivery: builder.delivery,
-    dbSink: builder.dbSink ? { ...builder.dbSink } : null
+    dbSink: builder.dbSink ? { ...builder.dbSink } : null,
+    webhookSink: builder.webhookSink ? { ...builder.webhookSink } : null
   }
   const wasEditing = builder.id !== null
   // Held outside the try so a hiccup while CONFIRMING a save can't be mistaken for
@@ -446,6 +447,7 @@ function rowSummary(c: BotRow): string {
 const DELIVERY_ICON: Record<Delivery, string> = {
   notify: 'i-lucide-bell',
   bus: 'i-lucide-layout-dashboard',
+  webhook: 'i-lucide-webhook',
   db: 'i-lucide-database'
 }
 const deliveriesOf = (c: BotRow): Delivery[] => normalizeDeliveries(c.delivery)
@@ -743,7 +745,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
                         :key="d"
                         :name="DELIVERY_ICON[d]"
                         class="size-3"
-                        :title="d === 'bus' ? $t('bots.deliveryBus') : $t('bots.deliveryNotify')"
+                        :title="$t('bots.mc.outputs.' + (d === 'notify' ? 'inbox' : d === 'bus' ? 'widgets' : d))"
                       />
                     </span>
                     <span v-if="c.last_run_at" class="ml-auto shrink-0">{{ relTime(c.last_run_at) }}</span>

@@ -6,7 +6,7 @@
 // state/last_run/next_run — those are advanced by the executor.
 
 import type { Database, Json } from '~/types/database.types'
-import type { BotDbSink, BotSpec, Delivery } from '~/bots/contract'
+import type { BotDbSink, BotSpec, BotWebhookSink, Delivery } from '~/bots/contract'
 
 export type BotRow = Database['public']['Tables']['bots']['Row']
 
@@ -58,6 +58,9 @@ export function useBots() {
     schedule: string
     delivery: Delivery[]
     dbSink?: BotDbSink | null
+    webhookSink?: BotWebhookSink | null
+    /** Deploy running immediately (default: saved paused). */
+    enabled?: boolean
   }): Promise<BotRow> {
     if (!userId.value) throw new Error('Sign in to create bots')
     const { data, error } = await supabase
@@ -70,7 +73,8 @@ export function useBots() {
         schedule: input.schedule,
         delivery: input.delivery,
         db_sink: (input.dbSink ?? null) as unknown as Json,
-        enabled: false
+        webhook_sink: (input.webhookSink ?? null) as unknown as Json,
+        enabled: input.enabled ?? false
       })
       .select('*')
       .single()
@@ -88,6 +92,7 @@ export function useBots() {
       spec: BotSpec
       delivery: Delivery[]
       dbSink: BotDbSink | null
+      webhookSink: BotWebhookSink | null
     }>
   ): Promise<BotRow> {
     const row: Database['public']['Tables']['bots']['Update'] = { updated_at: new Date().toISOString() }
@@ -96,6 +101,7 @@ export function useBots() {
     if (patch.enabled !== undefined) row.enabled = patch.enabled
     if (patch.delivery !== undefined) row.delivery = patch.delivery
     if (patch.dbSink !== undefined) row.db_sink = patch.dbSink as unknown as Json
+    if (patch.webhookSink !== undefined) row.webhook_sink = patch.webhookSink as unknown as Json
     if (patch.spec !== undefined) row.spec = patch.spec as unknown as Json
     const { data, error } = await supabase
       .from('bots')

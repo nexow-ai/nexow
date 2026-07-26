@@ -44,11 +44,13 @@ const deliveries = computed<Delivery[]>(() => (props.bot ? normalizeDeliveries(p
 const DELIVERY_ICON: Record<Delivery, string> = {
   notify: 'i-lucide-bell',
   bus: 'i-lucide-layout-dashboard',
+  webhook: 'i-lucide-webhook',
   db: 'i-lucide-database'
 }
 const DELIVERY_LABEL: Record<Delivery, string> = {
   notify: 'bots.mc.outputs.inbox',
   bus: 'bots.mc.outputs.widgets',
+  webhook: 'bots.mc.outputs.webhook',
   db: 'bots.mc.outputs.database'
 }
 
@@ -158,7 +160,8 @@ async function saveEdit() {
       spec: check.spec,
       schedule: builder.schedule,
       delivery: builder.delivery,
-      dbSink: builder.dbSink ? { ...builder.dbSink } : null
+      dbSink: builder.dbSink ? { ...builder.dbSink } : null,
+      webhookSink: builder.webhookSink ? { ...builder.webhookSink } : null
     })
     editOpen.value = false
   } catch (e) {
