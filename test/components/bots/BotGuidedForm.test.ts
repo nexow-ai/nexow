@@ -1,0 +1,133 @@
+import { describe, it, expect } from 'vitest'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import BotGuidedForm from '~/components/bots/BotGuidedForm.vue'
+import { emptyBuilder, withProcessor } from '~/bots/builder'
+import type { Delivery } from '~/bots/contract'
+
+const base = {
+  builder: emptyBuilder(),
+  connections: [],
+  saving: false,
+  saveError: '',
+  editing: false
+}
+
+const dbConn = {
+  id: 'conn-1',
+  providerId: 'postgres',
+  label: 'Warehouse',
+  environment: null,
+  accountId: null,
+  createdAt: '2026-07-26T00:00:00Z'
+}
+
+describe('BotGuidedForm', () => {
+  it('shows every section at once, with the bot read back as a sentence', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    // Section headers — nothing hidden behind node taps.
+    expect(wrapper.text()).toContain('What kind of bot')
+    expect(wrapper.text()).toContain('What to watch')
+    expect(wrapper.text()).toContain('When to fire')
+    expect(wrapper.text()).toContain('How often to check')
+    expect(wrapper.text()).toContain('Where alerts go')
+    expect(wrapper.text()).toContain('Advanced')
+    // The live summary reads the default threshold draft in plain language.
+    expect(wrapper.get('[data-bots-summary]').text())
+      .toBe('Every 15m: alert when BTCUSDT close is above 0 → Inbox')
+    // The processor description is visible inline.
+    expect(wrapper.text()).toContain('Fires when a price field crosses a fixed level.')
+  })
+
+  it('edits the symbol and emits a source patch', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const symbol = wrapper.findAll('input').find((i) => i.attributes('placeholder') === 'BTCUSDT')
+    await symbol!.setValue('ETHUSDT')
+    const patches = wrapper.emitted('patch') as Array<[{ source?: { symbol?: string } }]>
+    expect(patches?.at(-1)?.[0].source?.symbol).toBe('ETHUSDT')
+  })
+
+  it('edits a condition param and emits a params patch', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const value = wrapper.find('input[type="number"]')
+    await value.setValue('4000')
+    const patches = wrapper.emitted('patch') as Array<[{ params?: { value?: number } }]>
+    expect(patches?.at(-1)?.[0].params?.value).toBe(4000)
+  })
+
+  it('wires an output from its delivery card switch', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const switches = wrapper.findAll('button[role="switch"]')
+    expect(switches).toHaveLength(3)
+    // notify / bus / db, in order — bus is unwired on the default draft.
+    await switches[1]!.trigger('click')
+    expect(wrapper.emitted('toggleDelivery')?.[0]).toEqual(['bus'])
+  })
+
+  it('holds the last output and the unconfigured database switch', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const switches = wrapper.findAll('button[role="switch"]')
+    // notify is the only wired output → can't be turned off.
+    expect(switches[0]!.attributes('disabled')).toBeDefined()
+    // db has no destination yet → can't be turned on.
+    expect(switches[2]!.attributes('disabled')).toBeDefined()
+  })
+
+  it('nudges to connect a database when none exists', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const nudge = wrapper.findAll('button').find((b) => b.text().includes('Enable a database'))
+    await nudge!.trigger('click')
+    expect(wrapper.emitted('connect')?.[0]).toEqual(['db'])
+  })
+
+  it('reveals the database destination fields once set up, and enables the switch when ready', async () => {
+    const builder = { ...emptyBuilder(), delivery: ['notify', 'db'] as Delivery[], dbSink: { connectionId: 'conn-1', table: 'bot_signals' } }
+    const wrapper = await mountSuspended(BotGuidedForm, { props: { ...base, builder, connections: [dbConn] } })
+    // Wired db → destination fields are open, with the CREATE TABLE helper.
+    expect(wrapper.text()).toContain('Create this table first')
+    const switches = wrapper.findAll('button[role="switch"]')
+    expect(switches[2]!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('explains no-condition processors instead of showing params', async () => {
+    const builder = { ...withProcessor(emptyBuilder(), 'digest') }
+    const wrapper = await mountSuspended(BotGuidedForm, { props: { ...base, builder } })
+    expect(wrapper.text()).toContain('sends a snapshot on every check')
+    expect(wrapper.find('input[type="number"]').exists()).toBe(false)
+  })
+
+  it('walks an account bot without a broker to the connections card', async () => {
+    const builder = { ...withProcessor(emptyBuilder(), 'new-trade') }
+    const wrapper = await mountSuspended(BotGuidedForm, { props: { ...base, builder } })
+    const cta = wrapper.findAll('button').find((b) => b.text().includes('Connect a broker'))
+    await cta!.trigger('click')
+    expect(wrapper.emitted('connect')?.[0]).toEqual(['account'])
+  })
+
+  it('keeps the topic behind the Advanced disclosure', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const toggle = wrapper.get('button[data-bots-advanced-toggle]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    const topic = wrapper.findAll('input').find((i) => i.attributes('placeholder') === 'alert')
+    await topic!.setValue('my-alert')
+    const patches = wrapper.emitted('patch') as Array<[{ topic?: string }]>
+    expect(patches?.at(-1)?.[0].topic).toBe('my-alert')
+  })
+
+  it('emits save and newBot from the action row', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    const save = wrapper.findAll('button').find((b) => b.text().includes('Create bot'))
+    await save!.trigger('click')
+    expect(wrapper.emitted('save')).toBeTruthy()
+    const fresh = wrapper.findAll('button').find((b) => b.text().trim() === 'New')
+    await fresh!.trigger('click')
+    expect(wrapper.emitted('newBot')).toBeTruthy()
+  })
+
+  it('hides the New button when allowNew is off (Mission Control edit modal)', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: { ...base, editing: true, allowNew: false } })
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'New')).toBe(false)
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Save changes'))).toBe(true)
+  })
+})

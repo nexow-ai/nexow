@@ -72,12 +72,18 @@
     "promptExamples": {
       "btc": "avísame cuando BTC caiga un 5% en una hora",
       "eth": "avísame cuando ETH cierre por encima de 4000",
+      "sol": "avísame cuando SOL suba un 8% en dos horas",
       "digest": "envíame un resumen del precio de BTC cada 15 minutos",
-      "trade": "avísame cuando se abra una operación nueva en mi cuenta OANDA"
+      "trade": "avísame cuando se abra una operación nueva en mi cuenta OANDA",
+      "archive": "guarda una instantánea de BTC en mi base de datos cada hora"
     },
     "starters": {
-      "title": "Prueba una receta lista",
-      "subtitle": "Un toque rellena un bot que funciona — sin IA. Ajústalo y pulsa Crear.",
+      "title": "Empieza con una plantilla",
+      "subtitle": "Un toque rellena un bot que funciona — sin IA. Ajusta lo que quieras y pulsa Crear.",
+      "readyGroup": "Listas para usar — sin claves",
+      "connectedGroup": "Con tus conexiones",
+      "lockedAccount": "Conecta un bróker para desbloquear",
+      "lockedDb": "Conecta una base de datos para desbloquear",
       "btcDrop": {
         "title": "Alerta de caída BTC",
         "body": "Aviso en bandeja si BTCUSDT cae un 5% en ~1 hora."
@@ -86,22 +92,37 @@
         "title": "Nivel de ETH",
         "body": "Dispara cuando ETHUSDT cierre por encima de 4000."
       },
-      "btcDigest": {
-        "title": "Resumen BTC",
-        "body": "Instantánea cada 15 min para widgets + bandeja."
+      "btc100k": {
+        "title": "BTC rompe los 100k",
+        "body": "Un aviso de celebración cuando BTC cierre por encima de 100.000."
+      },
+      "solPump": {
+        "title": "Subidón de SOL",
+        "body": "Detecta a SOLUSDT subiendo un 8% en ~2 horas."
       },
       "maCross": {
         "title": "Cruce de medias",
         "body": "Alerta cuando la media rápida de BTC cruza la lenta."
       },
+      "btcDigest": {
+        "title": "Resumen BTC",
+        "body": "Instantánea cada 15 min para widgets + bandeja."
+      },
+      "dailyClose": {
+        "title": "Informe de cierre diario",
+        "body": "Un resumen de BTC tras cada cierre diario — máximo, mínimo y variación."
+      },
       "newTrade": {
-        "title": "Nueva operación OANDA",
-        "body": "Vigila tu cuenta OANDA en la nube por operaciones nuevas."
+        "title": "Alerta de operación nueva",
+        "body": "Vigila una cuenta de bróker conectada y avisa cuando se abre una operación."
+      },
+      "dbLogger": {
+        "title": "Archivo en tu base de datos",
+        "body": "Añade una instantánea horaria de BTC como filas en tu propia base de datos."
       }
     },
-    "buildManually": "O monta el flujo a mano",
-    "hideManual": "Ocultar constructor manual",
-    "recipeApplied": "Receta cargada — ajusta cualquier nodo y pulsa Crear bot.",
+    "buildManually": "O empieza desde cero",
+    "recipeApplied": "Plantilla cargada — todo lo de abajo está relleno. Ajusta lo que quieras y pulsa Crear.",
     "nextSteps": {
       "title": "Siguiente: crear y activar",
       "body": "Crear guarda el bot en pausa. Activa el interruptor de la tarjeta para arrancar el latido."
@@ -133,44 +154,42 @@
     "signalsEmitted": "{n} señal(es) emitidas",
     "buildHint": "Descríbelo o constrúyelo abajo.",
     "describeTitle": "Descríbelo con IA",
-    "selectNode": "Toca un nodo para configurarlo.",
-    "workflow": "Flujo",
-    "seq": {
-      "ariaLabel": "Diagrama de secuencia del flujo de creación del bot",
-      "hint": "Toca un nodo abajo para configurar cada paso.",
-      "user": "Usuario",
-      "source": "Fuente",
-      "trigger": "Disparador",
-      "processor": "Bot",
-      "delivery": "Entrega",
-      "ai": "IA",
-      "cloud": "Nube",
-      "configureSource": "Configurar fuente de datos",
-      "wireSource": "Conectar feed de datos",
-      "configureTrigger": "Definir latido",
-      "wireTrigger": "Programar cada {schedule}",
-      "configureProcessor": "Definir lógica de alerta",
-      "wireDelivery": "Conectar salidas",
-      "readyToSave": "Listo para desplegar",
-      "persistCreate": "Crear bot",
-      "persistUpdate": "Guardar cambios",
-      "savedCreate": "Bot desplegado",
-      "savedUpdate": "Cambios guardados",
-      "aiPrompt": "Describir alerta",
-      "aiThinking": "Analizando descripción",
-      "aiWriting": "Generando especificación",
-      "validate": "Validar especificación",
-      "specReady": "Especificación lista — {processor}",
-      "progress": "{done} / {total} pasos",
-      "phase": {
-        "idle": "Empezar a crear",
-        "configuring": "Configurando",
-        "generating": "Generando con IA",
-        "validating": "Validando especificación",
-        "saving": "Desplegando",
-        "done": "Completado",
-        "error": "Error"
-      }
+    "formTitle": "Tu bot",
+    "editingTitle": "Editando · {title}",
+    "form": {
+      "identity": "Qué tipo de bot",
+      "watch": "Qué vigilar",
+      "condition": "Cuándo disparar",
+      "cadence": "Cada cuánto comprobar",
+      "sendTo": "A dónde van las alertas",
+      "advanced": "Avanzado",
+      "notifyDesc": "Las alertas llegan a tu bandeja de Bots.",
+      "busDesc": "Envía datos en vivo a los widgets del panel.",
+      "dbDesc": "Añade cada señal como una fila en tu base de datos.",
+      "dbSetupCta": "Configurar el destino de la base de datos…",
+      "connectBroker": "Conectar un bróker",
+      "noConditionDigest": "Sin condición — este bot envía una instantánea en cada comprobación, un feed constante para widgets.",
+      "noConditionTrade": "Sin condición que ajustar — dispara cuando se abre una operación nueva en la cuenta vigilada.",
+      "topicHint": "El nombre del evento al que se suscriben los widgets. El valor por defecto vale salvo que conectes widgets personalizados."
+    },
+    "summary": {
+      "frame": "Cada {schedule}: {action} → {targets}",
+      "threshold": "avisar cuando el {field} de {symbol} esté {op} {value}",
+      "change": "avisar cuando {symbol} se mueva {direction} un {pct}% en {lookback} velas",
+      "crossover": "avisar cuando la MA{fast} de {symbol} cruce la MA{slow}",
+      "digest": "enviar una instantánea de {symbol}",
+      "newTrade": "avisar cuando se abra una operación nueva en {name}"
+    },
+    "op": {
+      "gt": "por encima de",
+      "lt": "por debajo de",
+      "gte": "en o por encima de",
+      "lte": "en o por debajo de"
+    },
+    "dir": {
+      "up": "al alza",
+      "down": "a la baja",
+      "both": "en cualquier dirección"
     },
     "expand": "Ampliar",
     "builderTitle": "Crear bot",

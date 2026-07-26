@@ -72,12 +72,18 @@
     "promptExamples": {
       "btc": "tell me when BTC drops 5% in an hour",
       "eth": "alert me when ETH closes above 4000",
+      "sol": "ping me when SOL pumps 8% in two hours",
       "digest": "send me a BTC price digest every 15 minutes",
-      "trade": "alert me when a new trade opens on my OANDA account"
+      "trade": "alert me when a new trade opens on my OANDA account",
+      "archive": "log a BTC snapshot to my database every hour"
     },
     "starters": {
-      "title": "Try a ready recipe",
-      "subtitle": "One tap fills a working bot — no AI needed. Tweak it, then Create.",
+      "title": "Start from a template",
+      "subtitle": "One tap fills a working bot — no AI needed. Tweak anything, then Create.",
+      "readyGroup": "Ready to run — no keys needed",
+      "connectedGroup": "With your connections",
+      "lockedAccount": "Connect a broker to unlock",
+      "lockedDb": "Connect a database to unlock",
       "btcDrop": {
         "title": "BTC drop alert",
         "body": "Inbox ping when BTCUSDT falls 5% over ~1 hour."
@@ -86,22 +92,37 @@
         "title": "ETH level watch",
         "body": "Fire when ETHUSDT closes above 4000."
       },
-      "btcDigest": {
-        "title": "BTC digest",
-        "body": "Heartbeat snapshot every 15m for widgets + inbox."
+      "btc100k": {
+        "title": "BTC breaks 100k",
+        "body": "One celebratory ping the moment BTC closes above 100,000."
+      },
+      "solPump": {
+        "title": "SOL pump alert",
+        "body": "Catch SOLUSDT ripping 8% up within ~2 hours."
       },
       "maCross": {
         "title": "MA crossover",
         "body": "Alert when BTC’s fast MA crosses the slow one."
       },
+      "btcDigest": {
+        "title": "BTC digest",
+        "body": "Heartbeat snapshot every 15m for widgets + inbox."
+      },
+      "dailyClose": {
+        "title": "Daily close report",
+        "body": "One BTC summary after each daily close — high, low, and change."
+      },
       "newTrade": {
-        "title": "New OANDA trade",
-        "body": "Watch your cloud OANDA account for newly opened trades."
+        "title": "New trade alert",
+        "body": "Watch a connected broker account and ping you when a trade opens."
+      },
+      "dbLogger": {
+        "title": "Archive to your database",
+        "body": "Append an hourly BTC snapshot as rows in your own database."
       }
     },
-    "buildManually": "Or wire the workflow by hand",
-    "hideManual": "Hide manual builder",
-    "recipeApplied": "Recipe loaded — tweak any node, then Create bot.",
+    "buildManually": "Or start from scratch",
+    "recipeApplied": "Template loaded — everything below is filled in. Tweak anything, then Create.",
     "nextSteps": {
       "title": "Next: create & enable",
       "body": "Create saves the bot paused. Flip the switch on the card below to start the heartbeat."
@@ -133,44 +154,42 @@
     "signalsEmitted": "{n} signal(s) emitted",
     "buildHint": "Describe it, or build it below.",
     "describeTitle": "Describe it with AI",
-    "selectNode": "Tap a node to configure it.",
-    "workflow": "Workflow",
-    "seq": {
-      "ariaLabel": "Bot creation workflow sequence diagram",
-      "hint": "Tap a node below to configure each step.",
-      "user": "User",
-      "source": "Source",
-      "trigger": "Trigger",
-      "processor": "Bot",
-      "delivery": "Delivery",
-      "ai": "AI",
-      "cloud": "Cloud",
-      "configureSource": "Configure data source",
-      "wireSource": "Wire data feed",
-      "configureTrigger": "Set heartbeat",
-      "wireTrigger": "Schedule every {schedule}",
-      "configureProcessor": "Define alert logic",
-      "wireDelivery": "Wire outputs",
-      "readyToSave": "Ready to deploy",
-      "persistCreate": "Create bot",
-      "persistUpdate": "Save changes",
-      "savedCreate": "Bot deployed",
-      "savedUpdate": "Changes saved",
-      "aiPrompt": "Describe alert",
-      "aiThinking": "Analyzing prompt",
-      "aiWriting": "Generating spec",
-      "validate": "Validate spec",
-      "specReady": "Spec ready — {processor}",
-      "progress": "{done} / {total} steps",
-      "phase": {
-        "idle": "Start building",
-        "configuring": "Configuring",
-        "generating": "Generating with AI",
-        "validating": "Validating spec",
-        "saving": "Deploying",
-        "done": "Complete",
-        "error": "Error"
-      }
+    "formTitle": "Your bot",
+    "editingTitle": "Editing · {title}",
+    "form": {
+      "identity": "What kind of bot",
+      "watch": "What to watch",
+      "condition": "When to fire",
+      "cadence": "How often to check",
+      "sendTo": "Where alerts go",
+      "advanced": "Advanced",
+      "notifyDesc": "Alerts land in your Bots inbox.",
+      "busDesc": "Pushes live data into dashboard widgets.",
+      "dbDesc": "Appends each signal as a row in your database.",
+      "dbSetupCta": "Set up the database destination…",
+      "connectBroker": "Connect a broker",
+      "noConditionDigest": "No condition — this bot sends a snapshot on every check, a steady feed for widgets.",
+      "noConditionTrade": "No condition to tune — it fires whenever a new trade opens in the watched account.",
+      "topicHint": "The event name widgets subscribe to. The default is fine unless you're wiring custom widgets."
+    },
+    "summary": {
+      "frame": "Every {schedule}: {action} → {targets}",
+      "threshold": "alert when {symbol} {field} is {op} {value}",
+      "change": "alert when {symbol} moves {direction} by {pct}% within {lookback} candles",
+      "crossover": "alert when {symbol}'s {fast}-MA crosses the {slow}-MA",
+      "digest": "send a {symbol} snapshot",
+      "newTrade": "alert when a new trade opens on {name}"
+    },
+    "op": {
+      "gt": "above",
+      "lt": "below",
+      "gte": "at or above",
+      "lte": "at or below"
+    },
+    "dir": {
+      "up": "up",
+      "down": "down",
+      "both": "up or down"
     },
     "expand": "Expand",
     "builderTitle": "Build bot",

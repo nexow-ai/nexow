@@ -20,15 +20,19 @@ const composer = ref<{ vanishAndSubmit: () => void; focus: () => void } | null>(
 const placeholders = computed(() => [
   t('bots.promptExamples.btc'),
   t('bots.promptExamples.eth'),
+  t('bots.promptExamples.sol'),
   t('bots.promptExamples.digest'),
-  t('bots.promptExamples.trade')
+  t('bots.promptExamples.trade'),
+  t('bots.promptExamples.archive')
 ])
 
 const examples = computed(() => [
   { icon: 'i-lucide-trending-down', text: t('bots.promptExamples.btc') },
   { icon: 'i-lucide-gauge', text: t('bots.promptExamples.eth') },
+  { icon: 'i-lucide-rocket', text: t('bots.promptExamples.sol') },
   { icon: 'i-lucide-newspaper', text: t('bots.promptExamples.digest') },
-  { icon: 'i-lucide-briefcase', text: t('bots.promptExamples.trade') }
+  { icon: 'i-lucide-briefcase', text: t('bots.promptExamples.trade') },
+  { icon: 'i-lucide-database-backup', text: t('bots.promptExamples.archive') }
 ])
 
 function onVanish(text: string) {

@@ -2,7 +2,7 @@
 // The right rail of Mission Control: everything about the selected bot. Reads its
 // config (source · heartbeat · outputs), exposes the fleet controls (run now / pause
 // / edit / delete), and shows its live run history — a clickable sparkline that
-// drives the logs viewer below. Editing reuses the EXISTING builder (BotBuilderStage
+// drives the logs viewer below. Editing reuses the EXISTING editor (BotGuidedForm
 // + the pure app/bots/builder helpers) inside a nested modal, so there's no second
 // bot editor to keep in sync. When nothing is selected it shows a gentle hint.
 import type { BotRow, RunResult } from '~/composables/bots/useBots'
@@ -18,12 +18,12 @@ import {
   toggleDelivery,
   sourceSummary,
   isAccountProcessor,
-  type BotBuilder,
-  type BotNodeId
+  deliveryConfigError,
+  type BotBuilder
 } from '~/bots/builder'
 import BotRunSparkline from './BotRunSparkline.vue'
 import BotLogsViewer from './BotLogsViewer.vue'
-import BotBuilderStage from '../BotBuilderStage.vue'
+import BotGuidedForm from '../BotGuidedForm.vue'
 
 const props = defineProps<{
   bot: BotRow | null
@@ -124,17 +124,15 @@ async function remove() {
   } catch { /* refetch surfaces state */ }
 }
 
-// ── edit (reuses the existing visual builder) ────────────────────────────────
+// ── edit (reuses the existing guided form) ───────────────────────────────────
 const editOpen = ref(false)
 const builder = reactive<BotBuilder>(emptyBuilder())
-const selectedNode = ref<BotNodeId | null>('processor')
 const saving = ref(false)
 const saveError = ref('')
 
 function openEdit() {
   if (!props.bot) return
   Object.assign(builder, rowToBuilder(props.bot))
-  selectedNode.value = 'processor'
   saveError.value = ''
   void cloud.load()
   editOpen.value = true
@@ -147,6 +145,11 @@ async function saveEdit() {
   if (!props.bot || saving.value) return
   const check = validateSpec(builderToSpec(builder))
   if (!check.ok) { saveError.value = check.error; return }
+  // Same guard as the panel: a wired db output needs a complete destination, and
+  // the bots table enforces it — catch it here with a message instead of letting
+  // Postgres reject the update.
+  const deliveryErr = deliveryConfigError(builder)
+  if (deliveryErr) { saveError.value = t('bots.' + deliveryErr); return }
   saving.value = true
   saveError.value = ''
   try {
@@ -154,7 +157,8 @@ async function saveEdit() {
       title: builder.title || 'Untitled bot',
       spec: check.spec,
       schedule: builder.schedule,
-      delivery: builder.delivery
+      delivery: builder.delivery,
+      dbSink: builder.dbSink ? { ...builder.dbSink } : null
     })
     editOpen.value = false
   } catch (e) {
@@ -258,7 +262,7 @@ async function saveEdit() {
       </div>
     </div>
 
-    <!-- Edit modal — reuses the existing builder stage. -->
+    <!-- Edit modal — reuses the existing guided form. -->
     <UiModal
       v-model:open="editOpen"
       :title="bot.title"
@@ -266,21 +270,18 @@ async function saveEdit() {
       :ui="{ content: 'max-w-3xl' }"
     >
       <template #body>
-        <BotBuilderStage
+        <BotGuidedForm
           expanded
           editing
+          :allow-new="false"
           :builder="builder"
-          :selected="selectedNode"
           :connections="cloud.connections.value"
           :saving="saving"
           :save-error="saveError"
-          @select="selectedNode = selectedNode === $event ? null : $event"
           @patch="onPatch"
           @pick-processor="onPickProcessor"
           @toggle-delivery="onToggleDelivery"
-          @close-drawer="selectedNode = null"
           @save="saveEdit"
-          @new-bot="() => {}"
         />
       </template>
     </UiModal>
