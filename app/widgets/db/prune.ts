@@ -38,6 +38,12 @@ export function pruneVersions<T extends PrunableVersion>(
   if (versions.length <= max) return versions
   const byId = new Map(versions.map((v) => [v.id, v]))
   const keep = new Set<string>()
+  // The GENESIS version is never dropped. Pruning walks oldest-first, so the very first
+  // version is the first casualty — and that is precisely the one carrying the widget's origin
+  // provenance (who created it, from which upstream marketplace version, at what cost). An
+  // attributable history that discards its own first entry is not attributable. It is also one
+  // row, so protecting it costs nothing.
+  if (versions[0]) keep.add(versions[0].id)
   // Protect the active version and every ancestor of it.
   let cur: string | null | undefined = activeVersionId
   while (cur && byId.has(cur) && !keep.has(cur)) {
