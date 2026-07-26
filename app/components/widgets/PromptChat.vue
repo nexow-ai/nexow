@@ -5,8 +5,9 @@ import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
-import { useWidgetChat, BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetChat'
+import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetThread'
 import {
   ATTACHMENT_ACCEPT,
   useWidgetChatAttachments,

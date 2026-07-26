@@ -57,7 +57,6 @@ vi.mock('~/composables/widgets/useWidgetChatAttachments', async (importOriginal)
 }))
 
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
-  BACKGROUND_BUILD_MSG_ID: 'background-build',
   useWidgetChat: vi.fn(() => ({
     messages,
     send,

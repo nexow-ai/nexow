@@ -46,9 +46,8 @@ function mergeDocIndex(a: DocIndex, b: DocIndex): DocIndex {
 
 // The thread's shared-state reconcile lives in ~/composables/widgets/useWidgetThread so
 // the replication layer can drive it without instantiating this composable (which also
-// pulls in the AI client, connections and prefs). Re-exported for existing importers.
-import { BACKGROUND_BUILD_MSG_ID, hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
-export { BACKGROUND_BUILD_MSG_ID }
+// pulls in the AI client, connections and prefs).
+import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
 export function useWidgetChat(widgetId: () => string) {
   const { chatMessages, generating } = useWidgetGeneration(widgetId())
