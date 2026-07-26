@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import HeaderToolbar from '~/components/header/HeaderToolbar.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
@@ -27,6 +27,24 @@ describe('HeaderToolbar', () => {
 
     await addBtn.trigger('click')
     expect(activeDashboard.value?.widgets.length).toBe(before + 1)
+  })
+
+  it('offers the layout tool, disabled until the screen has boxes to arrange', async () => {
+    const { addDashboard, addWidget, setActive, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const screen = addDashboard()
+    setActive(screen.id)
+
+    const wrapper = await mountSuspended(HeaderToolbar)
+    const button = () => wrapper.find('button[aria-label="Arrange layout"]')
+    expect(button().exists()).toBe(true)
+    // Nothing on the screen yet → nothing to arrange.
+    expect(button().attributes('disabled')).toBeDefined()
+
+    addWidget(screen.id)
+    addWidget(screen.id)
+    await nextTick()
+    expect(button().attributes('disabled')).toBeUndefined()
   })
 
   it('exposes a color-mode toggle button that flips the preference', async () => {

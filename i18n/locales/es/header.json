@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
+      "autoLayout": "Organizar diseño",
       "screenshot": "Capturar panel",
       "undo": "Deshacer",
       "redo": "Rehacer",
@@ -52,6 +53,19 @@
       "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones",
+      "layouts": {
+        "hint": "Reordena y redimensiona cada widget para llenar la pantalla.",
+        "auto": "Automático",
+        "autoHint": "Filas equilibradas que conservan tus tamaños",
+        "grid": "Cuadrícula",
+        "gridHint": "Mosaicos iguales",
+        "focus": "Foco",
+        "focusHint": "Un widget protagonista y el resto al lado",
+        "columns": "Columnas",
+        "columnsHint": "En paralelo, a toda altura",
+        "rows": "Filas",
+        "rowsHint": "Apiladas, a todo ancho"
+      },
       "dockTop": "Anclar arriba",
       "dockRight": "Anclar a la derecha",
       "dockBottom": "Anclar abajo",

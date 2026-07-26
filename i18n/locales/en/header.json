@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
+      "autoLayout": "Arrange layout",
       "screenshot": "Screenshot dashboard",
       "undo": "Undo",
       "redo": "Redo",
@@ -52,6 +53,19 @@
       "cloudSync": "Cloud sync",
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions",
+      "layouts": {
+        "hint": "Reorders and resizes every widget to fill the screen.",
+        "auto": "Auto",
+        "autoHint": "Balanced rows that keep your sizes",
+        "grid": "Grid",
+        "gridHint": "Equal tiles",
+        "focus": "Focus",
+        "focusHint": "One hero widget, the rest beside it",
+        "columns": "Columns",
+        "columnsHint": "Side by side, full height",
+        "rows": "Rows",
+        "rowsHint": "Stacked, full width"
+      },
       "dockTop": "Dock top",
       "dockRight": "Dock right",
       "dockBottom": "Dock bottom",

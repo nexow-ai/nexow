@@ -9,6 +9,7 @@
 // `edge` names the ring edge the dock sits on: it drives the layout axis (vertical on
 // left/right) and which way tooltips/popovers open (toward the canvas interior).
 import type { ToolbarEdge } from '~/composables/ui-chrome/useToolbarPosition'
+import { LAYOUT_STYLES, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 
 const props = withDefaults(defineProps<{ edge?: ToolbarEdge }>(), { edge: 'top' })
 
@@ -19,6 +20,7 @@ const menuSide = computed(
 
 const {
   addWidget,
+  applyAutoLayout,
   toggleLock,
   activeDashboard,
   undo,
@@ -50,7 +52,27 @@ interface ToolbarButton {
   variant: 'solid' | 'ghost'
   disabled?: boolean
   active?: boolean
+  /** Inline-only enhancement: the button opens this popover instead of firing
+   *  onClick. Collapsed/merged mode has no room for it and falls back to onClick. */
+  popover?: 'layout'
   onClick: () => unknown
+}
+
+// ---- Layout tool -----------------------------------------------------------
+// Rearranges the whole screen into a full-bleed composition (see
+// utils/dashboard/autoLayout). One undo step, so trying a style costs nothing.
+const layoutOpen = ref(false)
+
+/** Top-level boxes on the active screen — nothing to arrange below two. */
+const arrangeableCount = computed(() => {
+  const d = activeDashboard.value
+  if (!d) return 0
+  return d.widgets.filter(w => !w.groupId).length + (d.groups?.length ?? 0)
+})
+
+function runLayout(style: LayoutStyle) {
+  layoutOpen.value = false
+  applyAutoLayout(style)
 }
 
 function screenshotErrorKey(error: unknown): 'unsupported' | 'failed' | 'cancelled' {
@@ -139,6 +161,18 @@ function toolbarButton(id: string): ToolbarButton | null {
         variant: 'ghost',
         onClick: () => addWidget()
       }
+    case 'auto-layout':
+      return {
+        id,
+        icon: 'i-lucide-layout-dashboard',
+        tooltip: t('header.toolbar.autoLayout'),
+        kbds: kbdsFor('auto-layout'),
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: !!activeDashboard.value?.locked || arrangeableCount.value < 2,
+        popover: 'layout',
+        onClick: () => applyAutoLayout('auto')
+      }
     case 'screenshot':
       return {
         id,
@@ -223,6 +257,8 @@ const merged = computed(() => toolbarCollapsed.value && toolbarButtons.value.len
 // anchor while its popover is open.
 const popoverOpen = ref(false)
 watch(popoverOpen, (open) => { open ? lock() : unlock() })
+// The layout picker hangs off an inline button, so it takes the same lock.
+watch(layoutOpen, (open) => { open ? lock() : unlock() })
 
 function runAction(btn: ToolbarButton) {
   if (btn.disabled) return
@@ -230,7 +266,10 @@ function runAction(btn: ToolbarButton) {
   popoverOpen.value = false
 }
 
-onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
+onBeforeUnmount(() => {
+  if (popoverOpen.value) unlock()
+  if (layoutOpen.value) unlock()
+})
 </script>
 
 <template>
@@ -276,27 +315,72 @@ onBeforeUnmount(() => { if (popoverOpen.value) unlock() })
       </template>
     </UPopover>
 
-    <!-- Inline: the 0..5 fast-action buttons. -->
+    <!-- Inline: the 0..6 fast-action buttons. -->
     <template v-else-if="toolbarButtons.length">
-      <UTooltip
-        v-for="btn in toolbarButtons"
-        :key="btn.id"
-        :text="btn.tooltip"
-        :kbds="btn.kbds"
-        :content="{ side: menuSide }"
-      >
-        <UButton
-          :icon="btn.icon"
-          :color="btn.color"
-          :variant="btn.variant"
-          size="xs"
-          square
-          :disabled="btn.disabled"
-          :aria-label="btn.tooltip"
-          :class="btn.active ? 'bg-elevated' : ''"
-          @click="runAction(btn)"
-        />
-      </UTooltip>
+      <template v-for="btn in toolbarButtons" :key="btn.id">
+        <!-- Layout tool: the button opens the arrangement picker instead of
+             firing straight away, so a style is one click either way. -->
+        <UPopover
+          v-if="btn.popover === 'layout'"
+          v-model:open="layoutOpen"
+          :content="{ side: menuSide, align: 'center' }"
+        >
+          <UTooltip :text="btn.tooltip" :kbds="btn.kbds" :content="{ side: menuSide }">
+            <UButton
+              :icon="btn.icon"
+              :color="btn.color"
+              :variant="btn.variant"
+              size="xs"
+              square
+              :disabled="btn.disabled"
+              :aria-label="btn.tooltip"
+              :class="layoutOpen ? 'bg-elevated' : ''"
+            />
+          </UTooltip>
+
+          <template #content>
+            <div class="flex w-64 flex-col p-1">
+              <p class="px-2 pb-1 pt-1.5 text-xs text-muted">
+                {{ t('header.toolbar.layouts.hint') }}
+              </p>
+              <button
+                v-for="style in LAYOUT_STYLES"
+                :key="style.style"
+                type="button"
+                class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated"
+                @click="runLayout(style.style)"
+              >
+                <UIcon :name="style.icon" class="mt-0.5 size-4 shrink-0" />
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate">{{ t(`header.toolbar.layouts.${style.labelKey}`) }}</span>
+                  <span class="truncate text-xs text-dimmed">
+                    {{ t(`header.toolbar.layouts.${style.labelKey}Hint`) }}
+                  </span>
+                </span>
+              </button>
+            </div>
+          </template>
+        </UPopover>
+
+        <UTooltip
+          v-else
+          :text="btn.tooltip"
+          :kbds="btn.kbds"
+          :content="{ side: menuSide }"
+        >
+          <UButton
+            :icon="btn.icon"
+            :color="btn.color"
+            :variant="btn.variant"
+            size="xs"
+            square
+            :disabled="btn.disabled"
+            :aria-label="btn.tooltip"
+            :class="btn.active ? 'bg-elevated' : ''"
+            @click="runAction(btn)"
+          />
+        </UTooltip>
+      </template>
     </template>
 
     <!-- Every action hidden: popover lists all tools (click); the dock wrapper's

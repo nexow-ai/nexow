@@ -20,6 +20,7 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
+import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
@@ -824,6 +825,46 @@ export function useDashboards() {
   }
 
   /**
+   * The toolbar's layout tool: re-arrange the whole screen into a balanced,
+   * gapless composition. Every top-level box (free widget or group) is re-ordered
+   * in reading order and re-sized to fill the canvas edge to edge; group members
+   * follow their box for free (their fractions are group-relative). Individually
+   * locked boxes stay exactly where they are and the rest are packed around them.
+   * One undo step, no cascade. Returns how many boxes actually moved.
+   */
+  function applyAutoLayout(style: LayoutStyle = 'auto', dashboardId?: string): number {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return 0
+    const free = d.widgets.filter((w) => !w.groupId)
+    const groups = d.groups ?? []
+    const boxes: LayoutBox[] = [
+      ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked, hidden: w.hidden })),
+      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
+    ]
+    if (boxes.length < 2) return 0
+
+    const byId = new Map<string, Widget | Group>()
+    for (const w of free) byId.set(w.id, w)
+    for (const g of groups) byId.set(g.id, g)
+
+    const same = (a: FracGeom, p: FracGeom) =>
+      Math.abs(a.fx - p.fx) < 1e-4 && Math.abs(a.fy - p.fy) < 1e-4
+      && Math.abs(a.fw - p.fw) < 1e-4 && Math.abs(a.fh - p.fh) < 1e-4
+
+    const moved = autoLayout(boxes, bounds(), style).filter((p) => {
+      const target = byId.get(p.id)
+      return !!target && !same(target, p)
+    })
+    if (!moved.length) return 0
+
+    snapshot()
+    for (const p of moved) {
+      Object.assign(byId.get(p.id)!, { fx: p.fx, fy: p.fy, fw: p.fw, fh: p.fh })
+    }
+    return moved.length
+  }
+
+  /**
    * Trade the canvas rects of two top-level boxes (free widget or group) — the
    * reflow (small-screen) arrange gesture: dropping box A onto box B swaps their
    * spots in the flow order AND in the free-canvas layout. Swapping whole rects
@@ -1463,6 +1504,7 @@ export function useDashboards() {
     addWidget,
     addImageWidget,
     arrangeWidgets,
+    applyAutoLayout,
     swapBoxes,
     removeWidget,
     toggleLock,
