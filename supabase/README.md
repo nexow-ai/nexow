@@ -15,7 +15,7 @@ supabase db push        # applies supabase/migrations/*.sql in order
 Highlights (the files are self-documenting; numbering is strictly ordered, `0031` is a
 deliberate gap — never reuse a version key). Every migration uses the four-digit
 sequence: a stretch of them briefly carried CLI-style `<timestamp>_` names and was
-renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0067` after `0066`),
+renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0068` after `0067`),
 never `supabase migration new`** (which would mint a timestamp again):
 
 | File | Creates |
@@ -37,6 +37,7 @@ never `supabase migration new`** (which would mint a timestamp again):
 | `0064_widget_build_jobs_byok.sql` | BYOK/private-mode build presence: `widget_build_jobs.byok` plus `start_byok_widget_build` / `reap_expired_byok_builds`. Browser-run turns never hit the server proxy, so without a marker peers show a false "interrupted" card and can start a second paid turn; the sweep must never claim these rows (no key to re-run them). |
 | `0065_artifact_sanitize_at_rest.sql` | Close the raw-artifact leak: sanitize widget `profile_posts.artifact` on write (trigger + backfill) so private prompts/usage never sit in an anon-readable table; freeze published artifacts and narrow the UPDATE grant so PostgREST cannot rewrite code or forge `install_count`. |
 | `0066_reap_byok_builds_grant.sql` | Grant `service_role` execute on `reap_expired_byok_builds()` (0064 revoked PUBLIC but omitted the grant, so the widgets:build sweep logged permission denied every minute). |
+| `0067_marketplace_install_dedupe.sql` | Count marketplace installs from unique `(asset_id, installer_id)` rows so `install_count` cannot be inflated by anon spam or reinstalls; anonymous callers still receive the payload but do not move ranking. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).
