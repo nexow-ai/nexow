@@ -171,6 +171,7 @@ const data = {
   upsert: (params) => request('upsert', params),
   delete: (params) => request('delete', params),
   feed: (params) => request('feed', params),
+  http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
@@ -319,7 +320,13 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response' || m.type === 'embed:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
-  else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
+  // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
+  // logged. It used to dead-end in console.error, so a widget that only subscribes (no
+  // history() call) had no way to learn its stream had died: it rendered blank forever with
+  // no user-visible cause, and could not show the "Connect <provider>" message the codegen
+  // prompt asks it to. The second argument is additive, so existing one-arg callbacks are
+  // unaffected — they simply keep ignoring it.
+  else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); try { cb(null, { message: String(m.error) }); } catch(e){ console.error(e); } console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
   else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
 });

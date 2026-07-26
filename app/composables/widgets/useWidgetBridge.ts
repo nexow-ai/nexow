@@ -14,6 +14,7 @@ import type {
   DbScrollParams,
   DbSearchParams,
   DbUpsertParams,
+  HttpParams,
   OrderParams,
   QueryParams,
   SocialFeedParams
@@ -82,7 +83,7 @@ export function useWidgetBridge(opts: {
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   dispose(): void
 } {
-  const { connections, runtimeConnFor } = useConnections()
+  const { connections, runtimeConnFor, isVenueConnected } = useConnections()
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
   const orderConfirm = useOrderConfirm()
@@ -94,7 +95,11 @@ export function useWidgetBridge(opts: {
   // Resolve a data request to its provider + the user's connection (if any). The
   // host holds the keys; the iframe only ever sees the resulting candles.
   function resolve(params: DataParams): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
-    const id = params.provider || defaultProviderFor(params.symbol)
+    // Pass the connectedness probe so an omitted `provider` resolves to a venue the user
+    // actually has. Without it the old shape heuristic sent AAPL / SPY / EURUSD to Binance
+    // whatever they had connected, and the failure surfaced as "invalid symbol" — blaming the
+    // symbol for what was really a venue-selection bug.
+    const id = params.provider || defaultProviderFor(params.symbol, isVenueConnected)
     const provider = PROVIDERS[id]
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
     const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
@@ -543,6 +548,28 @@ export function useWidgetBridge(opts: {
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'http') {
+        // A public, KEYLESS HTTP GET. The only ctx.data method that needs no connection at
+        // all: it exists because the sandbox blocks the widget's own network entirely
+        // (`connect-src 'none'`), so without it a widget could not read any public endpoint
+        // the connector registry doesn't cover — which is a large share of what people ask
+        // for, and used to fail silently.
+        //
+        // Every safety rule (https only, no private/loopback/metadata hosts, no credentials
+        // forwarded, one revalidated redirect, size + time caps, cache + coalescing) is
+        // enforced SERVER-side in server/utils/openHttp — never here, where model-authored
+        // params could influence it.
+        const params = m.params as HttpParams
+        Promise.resolve()
+          .then((): Promise<unknown> => $fetch('/api/connections/http', { method: 'POST', body: params }))
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({
+            type: 'data:response',
+            reqId: m.reqId,
+            // Surface the server's reason (blocked host, timeout, too large) rather than a
+            // bare "failed", so the widget — and the agent reading its logs — can act on it.
+            error: String(err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? err)
+          }))
       } else {
         // Always answer the reqId — an unrecognized method would otherwise leave
         // the widget's request promise pending forever (silent hang).
