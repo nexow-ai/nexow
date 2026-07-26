@@ -356,6 +356,7 @@
         "tabs": {
           "posts": "Posts",
           "widgets": "Widgets",
+          "boards": "Boards",
           "replies": "Replies",
           "likes": "Likes"
         },
