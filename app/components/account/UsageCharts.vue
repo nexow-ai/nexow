@@ -239,14 +239,32 @@ function modelPct(credits: number): number {
 </template>
 
 <style scoped>
-/* One hue, stepped toward the panel surface: separation is by lightness alone,
-   which survives every kind of colour-vision deficiency and any user accent. */
+/* One hue, three steps, taken from the accent's own generated ramp
+   (--ui-color-primary-*, which useAppearance rewrites for any accent the user
+   picks). Separation is by lightness alone, so it survives every kind of
+   colour-vision deficiency.
+   Two things this deliberately is NOT:
+   - not a tint toward --ui-bg: color-mix(in oklch, …) interpolates the hue
+     angle too, and against a faintly blue dark surface that walks a green
+     accent through teal to blue — a rainbow ramp by accident;
+   - not one ramp flipped for dark mode: each mode picks its own steps, so the
+     faintest one still clears the surface it sits on (a 30%-alpha tint of a
+     light accent is invisible on white). Step 1 is always the step furthest
+     from the surface. */
 .usage-charts {
-  --u-mark: color-mix(in oklch, var(--ui-primary) 78%, var(--ui-bg));
-  --u-mark-hi: var(--ui-primary);
-  --u-step-1: var(--ui-primary);
-  --u-step-2: color-mix(in oklch, var(--ui-primary) 62%, var(--ui-bg));
-  --u-step-3: color-mix(in oklch, var(--ui-primary) 38%, var(--ui-bg));
+  --u-mark: var(--ui-color-primary-600);
+  --u-mark-hi: var(--ui-color-primary-700);
+  --u-step-1: var(--ui-color-primary-700);
+  --u-step-2: var(--ui-color-primary-600);
+  --u-step-3: var(--ui-color-primary-500);
+}
+
+html.dark .usage-charts {
+  --u-mark: var(--ui-color-primary-400);
+  --u-mark-hi: var(--ui-color-primary-300);
+  --u-step-1: var(--ui-color-primary-400);
+  --u-step-2: var(--ui-color-primary-500);
+  --u-step-3: var(--ui-color-primary-600);
 }
 
 .day-bar {
