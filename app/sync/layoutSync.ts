@@ -228,9 +228,18 @@ export async function startLayoutSync(
       'postgres_changes',
       { event: '*', schema: 'public', table: TABLE, filter: `user_id=eq.${uid}` },
       (payload) => {
-        const row = payload.new as { layout?: unknown; rev?: number | null } | null
+        const row = payload.new as { layout?: unknown; rev?: number | null; origin?: string | null } | null
         if (!row?.layout) return
-        // rev ≤ what this tab already pushed/adopted = our own echo (or stale).
+        // Our OWN write, recognized by writer identity. This used to be `rev <= _rev`,
+        // which conflated "my echo" with "a peer's write that happens to carry the same
+        // number" — precisely the case two devices produce when they push concurrently,
+        // so the losing device discarded the winning layout and diverged forever.
+        if (row.origin && row.origin === _origin) {
+          // Still track the rev so our next CAS uses the right expectation.
+          _rev = Math.max(_rev, Number(row.rev ?? 0))
+          return
+        }
+        // A peer's write. Older-or-equal revs are genuinely stale (out-of-order delivery).
         if (Number(row.rev ?? 0) <= _rev) return
         adoptRemote(row)
       }
@@ -262,6 +271,10 @@ export function stopLayoutSync(): void {
     clearTimeout(_retryTimer)
     _retryTimer = null
   }
+  if (_reconcileTimer) {
+    clearTimeout(_reconcileTimer)
+    _reconcileTimer = null
+  }
   if (_channel) {
     void syncClient()?.removeChannel(_channel)
     _channel = null
@@ -271,4 +284,6 @@ export function stopLayoutSync(): void {
   _pending = null
   _lastPushedJson = ''
   _rev = 0
+  // The next account must re-read before it may write.
+  _reconciled = false
 }
