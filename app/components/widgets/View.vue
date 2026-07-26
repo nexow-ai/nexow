@@ -201,20 +201,36 @@ function maybeRestoreWelcome() {
   view.set(props.widget.id, 'ui')
 }
 
-// The mirror of maybeRestoreWelcome for (re)mounts: a codeless widget that
-// already has a conversation (this session, after a reload, or synced from
-// another device) — or a build running server-side — comes back up showing its
-// chat, not the welcome hero.
+// The mirror of maybeRestoreWelcome: a codeless widget that already has a conversation
+// (this session, after a reload, or synced from another device) — or a build running
+// server-side — shows its chat, not the welcome hero.
+//
+// This used to run ONLY from onMounted / widget-id change, which made it a one-shot
+// mount-time restore. That lost every ordering where the conversation arrives AFTER the
+// box: on a second device the layout tier (400-500ms) beats the widget-doc tier
+// (1000ms), so the box always mounted first. It is now also driven by the watcher below
+// and by the remote-change handler, so "this widget has something to show" is derived
+// state rather than a lucky mount.
 async function maybeRestoreConversation() {
   if (props.isLocked || activeCode.value || viewMode.value === 'prompt') return
-  const hasThread =
-    generation.chatMessages.value.length > 0 ||
-    !!builds.value[props.widget.id] ||
-    !!(await getWidgetRecord(props.widget.id))?.chat?.length
-  if (hasThread && !activeCode.value && !props.isLocked) {
-    view.set(props.widget.id, 'prompt')
-  }
+  if (!(await widgetHasThread(props.widget.id))) return
+  // Re-check after the await: code may have landed, or the user may have opened the
+  // panel themselves, while we were reading the record.
+  if (activeCode.value || props.isLocked || viewMode.value === 'prompt') return
+  view.set(props.widget.id, 'prompt')
 }
+
+// A conversation appearing, or a build starting on ANOTHER device, must reveal itself on
+// an already-mounted box. `builds` is the cross-device job mirror (useWidgetBuildJobs)
+// and `chatMessages` is the shared thread the widget applier reconciles on remote
+// arrival — watching both is what turns cross-device visibility from "on next mount"
+// into "live". Reading .length keeps the watcher off deep-array churn.
+watch(
+  () => [generation.chatMessages.value.length, !!builds.value[props.widget.id]] as const,
+  ([len, building]) => {
+    if (len || building) void maybeRestoreConversation()
+  }
+)
 
 function onDocumentPointerDown(e: PointerEvent) {
   if (linkPick.sourceId.value || selection.selecting.value) return
@@ -257,10 +273,17 @@ onMounted(() => {
     // build (background job / another device) completing: show the result, exactly
     // like the local revision watcher does. Later refinements keep the view as-is.
     const hadCode = !!activeCode.value
-    void loadCode().then(() => {
+    void loadCode().then(async () => {
       if (!hadCode && activeCode.value && viewMode.value === 'prompt' && !generation.generating.value) {
         view.set(props.widget.id, 'ui')
+        return
       }
+      // No code arrived — but the change may have been a CONVERSATION (a peer's first
+      // chat turn, or a background build's assistant reply). This branch used to be
+      // absent, so a chat-only remote change was a silent no-op and the box stayed a
+      // welcome hero. The applier has already reconciled the shared thread by now; this
+      // is what makes the widget actually show it.
+      if (!activeCode.value) await maybeRestoreConversation()
     })
   })
 })
