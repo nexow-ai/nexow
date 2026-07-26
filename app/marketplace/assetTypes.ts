@@ -1,0 +1,404 @@
+// The shareable-asset model: what a published widget / screen / workspace looks
+// like on the wire, and the provenance stamp an installed copy carries.
+//
+// Three kinds share one lineage (see supabase/migrations/*_marketplace_assets.sql):
+//
+//   widget     one widget's active code            (the original marketplace unit)
+//   screen     a complete dashboard configuration  — widgets, groups, links, layout
+//   workspace  several screens under one name
+//
+// A payload carries only what is needed to RUN the thing: geometry and code. Prompts,
+// chat threads and private version history never leave the author's device — the
+// server sanitizer enforces that independently, this module just never collects them.
+//
+// `ref` fields are payload-local handles, not real ids: groups and links point at
+// widgets by ref, and installing remaps every ref to a fresh local id (see install.ts).
+
+import type { WidgetArtifact } from '~/types/profileFeed'
+
+export type AssetKind = 'widget' | 'screen' | 'workspace'
+
+/** Every asset kind, for tab bars and filter chips (display order). */
+export const ASSET_KINDS: readonly AssetKind[] = ['widget', 'screen', 'workspace'] as const
+
+/** One widget inside a published screen. */
+export interface AssetWidget {
+  ref: string
+  title: string
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+  /** The published (active) code — a render(ctx) module. */
+  code: string
+  /** Set when this widget is a member of a group in the same payload. */
+  groupRef?: string
+  locked?: boolean
+  headerHidden?: boolean
+  hidden?: boolean
+  contentZoom?: number
+}
+
+/** A group box inside a published screen (tabs / mosaic / frozen layout). */
+export interface AssetGroup {
+  ref: string
+  title: string
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+  layout: 'tabs' | 'mosaic' | 'group'
+  memberRefs: string[]
+  activeMemberRef?: string
+  locked?: boolean
+  headerHidden?: boolean
+}
+
+/** An inter-widget link travelling with the screen that owns both endpoints. */
+export interface AssetLink {
+  sourceRef: string
+  targetRef: string
+  title: string
+  code: string
+  enabled: boolean
+  bidirectional?: boolean
+}
+
+/** A complete screen: the unit both a screen asset and a workspace asset are made of. */
+export interface ScreenPayload {
+  title: string
+  widgets: AssetWidget[]
+  groups: AssetGroup[]
+  links: AssetLink[]
+  allowXScroll?: boolean
+  allowYScroll?: boolean
+}
+
+export interface ScreenArtifact extends ScreenPayload {
+  kind: 'screen'
+}
+
+export interface WorkspaceArtifact {
+  kind: 'workspace'
+  title: string
+  icon?: string
+  screens: ScreenPayload[]
+}
+
+/** Anything publishable. */
+export type AssetPayload = WidgetArtifact | ScreenArtifact | WorkspaceArtifact
+
+// ---------------------------------------------------------------------------------
+// Previews — what the catalogue and feed render WITHOUT downloading any code.
+// ---------------------------------------------------------------------------------
+
+/** One box of a layout wireframe (a free widget, or a whole group). */
+export interface AssetBox {
+  title?: string | null
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+  group?: boolean
+}
+
+export interface ScreenPreview {
+  title: string
+  widgetCount: number
+  groupCount: number
+  linkCount: number
+  boxes: AssetBox[]
+}
+
+export interface ScreenAssetPreview extends ScreenPreview {
+  kind: 'screen'
+  /** Present on feed posts, where the card needs the asset to install from. */
+  assetId?: string
+}
+
+export interface WorkspaceAssetPreview {
+  kind: 'workspace'
+  title: string
+  icon?: string
+  screenCount: number
+  screens: ScreenPreview[]
+  assetId?: string
+}
+
+export type AssetPreview = WidgetArtifact | ScreenAssetPreview | WorkspaceAssetPreview
+
+// ---------------------------------------------------------------------------------
+// Provenance
+// ---------------------------------------------------------------------------------
+
+/**
+ * The stamp an installed copy keeps: which exact published version it came from,
+ * who published that, and who started the lineage. Re-publishing an entry that has
+ * one passes `assetId` as the parent, which is what makes the marketplace history a
+ * chain instead of a pile of unrelated uploads.
+ */
+export interface AssetOrigin {
+  kind: AssetKind
+  /** The exact version installed — the parent of anything published from this copy. */
+  assetId: string
+  /** The lineage root (the original). */
+  rootId: string
+  version: number
+  authorId?: string | null
+  /** Publisher of the installed version (the most recent remaker). */
+  authorUsername: string
+  /** The creator the lineage started with. */
+  originAuthorUsername: string
+  /** ISO publication time of the installed version. */
+  publishedAt?: string
+  /** When this device installed it. */
+  installedAt: number
+}
+
+/** What marketplace_asset_install() hands back. */
+export interface AssetInstallResult {
+  assetId: string
+  kind: AssetKind
+  rootId: string
+  parentId: string | null
+  version: number
+  authorId: string | null
+  authorUsername: string
+  originAuthorUsername: string
+  title: string
+  description: string
+  category: string
+  tags: string[]
+  connectors: string[]
+  publishedAt: string
+  payload: AssetPayload
+}
+
+/** One node of a lineage, as the history view renders it. */
+export interface AssetHistoryNode {
+  assetId: string
+  parentId: string | null
+  rootId: string
+  kind: AssetKind
+  version: number
+  title: string
+  authorId: string | null
+  authorUsername: string | null
+  authorDisplayName: string | null
+  authorAvatarUrl: string | null
+  installCount: number
+  unlisted: boolean
+  publishedAt: string
+}
+
+// ---------------------------------------------------------------------------------
+// Parsing (server payloads are `Json` — narrow them before use)
+// ---------------------------------------------------------------------------------
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function num(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+}
+
+function parseWidgets(value: unknown): AssetWidget[] {
+  if (!Array.isArray(value)) return []
+  const out: AssetWidget[] = []
+  for (const raw of value) {
+    if (!isObject(raw) || typeof raw.ref !== 'string' || !raw.ref) continue
+    out.push({
+      ref: raw.ref,
+      title: str(raw.title),
+      fx: num(raw.fx, 0),
+      fy: num(raw.fy, 0),
+      fw: num(raw.fw, 0.25),
+      fh: num(raw.fh, 0.25),
+      code: str(raw.code),
+      ...(typeof raw.groupRef === 'string' && raw.groupRef ? { groupRef: raw.groupRef } : {}),
+      ...(raw.locked === true ? { locked: true } : {}),
+      ...(raw.headerHidden === true ? { headerHidden: true } : {}),
+      ...(raw.hidden === true ? { hidden: true } : {}),
+      ...(typeof raw.contentZoom === 'number' ? { contentZoom: raw.contentZoom } : {})
+    })
+  }
+  return out
+}
+
+function parseGroups(value: unknown): AssetGroup[] {
+  if (!Array.isArray(value)) return []
+  const out: AssetGroup[] = []
+  for (const raw of value) {
+    if (!isObject(raw) || typeof raw.ref !== 'string' || !raw.ref) continue
+    const layout = raw.layout === 'tabs' || raw.layout === 'mosaic' ? raw.layout : 'group'
+    out.push({
+      ref: raw.ref,
+      title: str(raw.title),
+      fx: num(raw.fx, 0),
+      fy: num(raw.fy, 0),
+      fw: num(raw.fw, 0.5),
+      fh: num(raw.fh, 0.5),
+      layout,
+      memberRefs: strings(raw.memberRefs),
+      ...(typeof raw.activeMemberRef === 'string' && raw.activeMemberRef
+        ? { activeMemberRef: raw.activeMemberRef }
+        : {}),
+      ...(raw.locked === true ? { locked: true } : {}),
+      ...(raw.headerHidden === true ? { headerHidden: true } : {})
+    })
+  }
+  return out
+}
+
+function parseLinks(value: unknown): AssetLink[] {
+  if (!Array.isArray(value)) return []
+  const out: AssetLink[] = []
+  for (const raw of value) {
+    if (!isObject(raw)) continue
+    const sourceRef = str(raw.sourceRef)
+    const targetRef = str(raw.targetRef)
+    if (!sourceRef || !targetRef) continue
+    out.push({
+      sourceRef,
+      targetRef,
+      title: str(raw.title),
+      code: str(raw.code),
+      enabled: raw.enabled !== false,
+      ...(raw.bidirectional === true ? { bidirectional: true } : {})
+    })
+  }
+  return out
+}
+
+export function parseScreenPayload(value: unknown): ScreenPayload | null {
+  if (!isObject(value)) return null
+  const widgets = parseWidgets(value.widgets)
+  const groups = parseGroups(value.groups)
+  if (!widgets.length && !groups.length) return null
+  return {
+    title: str(value.title),
+    widgets,
+    groups,
+    links: parseLinks(value.links),
+    ...(value.allowXScroll === true ? { allowXScroll: true } : {}),
+    ...(value.allowYScroll === true ? { allowYScroll: true } : {})
+  }
+}
+
+export function parseScreenArtifact(value: unknown): ScreenArtifact | null {
+  if (!isObject(value) || value.kind !== 'screen') return null
+  const payload = parseScreenPayload(value)
+  return payload ? { kind: 'screen', ...payload } : null
+}
+
+export function parseWorkspaceArtifact(value: unknown): WorkspaceArtifact | null {
+  if (!isObject(value) || value.kind !== 'workspace') return null
+  const screens = Array.isArray(value.screens)
+    ? value.screens.map(parseScreenPayload).filter((s): s is ScreenPayload => !!s)
+    : []
+  if (!screens.length) return null
+  return {
+    kind: 'workspace',
+    title: str(value.title),
+    ...(typeof value.icon === 'string' && value.icon ? { icon: value.icon } : {}),
+    screens
+  }
+}
+
+function parseScreenPreview(value: unknown): ScreenPreview | null {
+  if (!isObject(value)) return null
+  const boxes: AssetBox[] = Array.isArray(value.boxes)
+    ? value.boxes.filter(isObject).map((b) => ({
+        title: typeof b.title === 'string' ? b.title : null,
+        fx: num(b.fx, 0),
+        fy: num(b.fy, 0),
+        fw: num(b.fw, 0.25),
+        fh: num(b.fh, 0.25),
+        ...(b.group === true ? { group: true } : {})
+      }))
+    : []
+  return {
+    title: str(value.title),
+    widgetCount: num(value.widgetCount, 0),
+    groupCount: num(value.groupCount, 0),
+    linkCount: num(value.linkCount, 0),
+    boxes
+  }
+}
+
+/** Narrow a browse/feed preview payload. Widget previews stay full artifacts (their
+ *  card runs a live sandbox); screens and workspaces are wireframes + counts. */
+export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview | null {
+  if (kind === 'widget') {
+    return isObject(value) && value.kind === 'widget' ? (value as unknown as WidgetArtifact) : null
+  }
+  if (!isObject(value)) return null
+  if (kind === 'screen') {
+    const preview = parseScreenPreview(value)
+    return preview
+      ? { kind: 'screen', ...preview, ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
+      : null
+  }
+  const screens = Array.isArray(value.screens)
+    ? value.screens.map(parseScreenPreview).filter((s): s is ScreenPreview => !!s)
+    : []
+  return {
+    kind: 'workspace',
+    title: str(value.title),
+    ...(typeof value.icon === 'string' && value.icon ? { icon: value.icon } : {}),
+    screenCount: num(value.screenCount, screens.length),
+    screens,
+    ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {})
+  }
+}
+
+/** Narrow the install RPC's response (the runnable payload + its stamps). */
+export function parseInstallResult(value: unknown): AssetInstallResult | null {
+  if (!isObject(value)) return null
+  const kind = value.kind
+  if (kind !== 'widget' && kind !== 'screen' && kind !== 'workspace') return null
+  if (typeof value.assetId !== 'string') return null
+  const payload = value.payload
+  if (!isObject(payload)) return null
+  return {
+    assetId: value.assetId,
+    kind,
+    rootId: str(value.rootId) || value.assetId,
+    parentId: typeof value.parentId === 'string' ? value.parentId : null,
+    version: num(value.version, 1),
+    authorId: typeof value.authorId === 'string' ? value.authorId : null,
+    authorUsername: str(value.authorUsername),
+    originAuthorUsername: str(value.originAuthorUsername),
+    title: str(value.title),
+    description: str(value.description),
+    category: str(value.category) || 'other',
+    tags: strings(value.tags),
+    connectors: strings(value.connectors),
+    publishedAt: str(value.publishedAt),
+    payload: payload as unknown as AssetPayload
+  }
+}
+
+/** The provenance stamp to persist on the local copy an install produced. */
+export function originFromInstall(result: AssetInstallResult, installedAt: number): AssetOrigin {
+  return {
+    kind: result.kind,
+    assetId: result.assetId,
+    rootId: result.rootId,
+    version: result.version,
+    authorId: result.authorId,
+    authorUsername: result.authorUsername,
+    originAuthorUsername: result.originAuthorUsername,
+    publishedAt: result.publishedAt,
+    installedAt
+  }
+}

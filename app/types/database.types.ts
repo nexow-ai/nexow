@@ -1190,6 +1190,57 @@ export interface Database {
         }
         Relationships: []
       }
+      // Append-only publication history for shareable assets (widget / screen /
+      // workspace). Rows are immutable apart from install_count, unlisted and the
+      // announcement-post pointer — hence the narrow Update shape.
+      marketplace_assets: {
+        Row: {
+          id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          author_id: string | null
+          author_username: string
+          origin_author_id: string | null
+          origin_author_username: string
+          title: string
+          description: string
+          category: string
+          tags: Json
+          connectors: Json
+          payload: Json
+          install_count: number
+          unlisted: boolean
+          post_id: string | null
+          published_at: string
+        }
+        Insert: {
+          id?: string
+          kind: string
+          root_id: string
+          parent_id?: string | null
+          version?: number
+          author_id?: string | null
+          author_username?: string
+          origin_author_id?: string | null
+          origin_author_username?: string
+          title?: string
+          description?: string
+          category?: string
+          tags?: Json
+          connectors?: Json
+          payload: Json
+          install_count?: number
+          unlisted?: boolean
+          post_id?: string | null
+          published_at?: string
+        }
+        Update: {
+          unlisted?: boolean
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1338,6 +1389,90 @@ export interface Database {
           author_avatar_url: string | null
           artifact: Json
         }[]
+      }
+      // ---- Marketplace assets (widget / screen / workspace lineage) ----
+      publish_marketplace_asset: {
+        Args: {
+          p_kind: string
+          p_payload: Json
+          p_description?: string
+          p_category?: string
+          p_tags?: Json
+          p_connectors?: Json
+          p_parent_id?: string | null
+          p_body?: string | null
+          p_share_to_feed?: boolean
+        }
+        Returns: {
+          asset_id: string
+          post_id: string | null
+          version: number
+          root_id: string
+          published_at: string
+        }[]
+      }
+      browse_marketplace_assets: {
+        Args: {
+          p_kind?: string | null
+          p_query?: string | null
+          p_category?: string | null
+          p_connector?: string | null
+          p_sort?: string
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          title: string
+          description: string
+          category: string
+          tags: Json
+          connectors: Json
+          install_count: number
+          published_at: string
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          origin_author_username: string
+          is_remake: boolean
+          lineage_size: number
+          preview: Json
+          post_id: string | null
+        }[]
+      }
+      browse_marketplace_connectors: {
+        Args: { p_kind?: string | null }
+        Returns: {
+          connector: string
+          n: number
+        }[]
+      }
+      marketplace_asset_history: {
+        Args: { p_asset_id: string }
+        Returns: {
+          asset_id: string
+          parent_id: string | null
+          root_id: string
+          kind: string
+          version: number
+          title: string
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          install_count: number
+          unlisted: boolean
+          published_at: string
+        }[]
+      }
+      marketplace_asset_install: {
+        Args: { p_asset_id: string }
+        Returns: Json
       }
       profile_activity: {
         Args: {
