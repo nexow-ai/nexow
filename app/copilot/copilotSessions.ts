@@ -120,4 +120,5 @@ export function resetSessions(): void {
   for (const s of registry.values()) s.controller?.abort()
   registry.clear()
   runningIds.clear()
+  rev.value++
 }
