@@ -398,8 +398,11 @@ const demoAgent = (() => {
           />
         </div>
 
-        <!-- Test: chat with the agent as configured (runs locally, BYOK). -->
-        <AgentsRunChat v-else :agent="activeAgent" class="min-h-0 flex-1" />
+        <!-- Test: the real tool loop, right here in the browser. -->
+        <AgentsRunChat v-else-if="tab === 'test'" :agent="activeAgent" class="min-h-0 flex-1" />
+
+        <!-- Runs: deployed + test run history. -->
+        <AgentsRunsTimeline v-else :agent="activeAgent" class="min-h-0 flex-1" />
 
         <!-- Footer -->
         <div class="flex shrink-0 items-center gap-2 border-t border-default px-3 py-2">
@@ -411,16 +414,93 @@ const demoAgent = (() => {
             :label="$t('agents.delete')"
             @click="removeActive"
           />
-          <UButton
-            class="ml-auto"
-            icon="i-lucide-cloud-upload"
-            color="primary"
-            variant="subtle"
-            size="xs"
-            :label="$t('agents.deploy')"
-            @click="onDeploy"
-          />
+
+          <!-- Deployed: status pill + management menu. -->
+          <template v-if="deployInfo && deployStatus">
+            <UBadge
+              class="ml-auto"
+              :color="deployStatus.color"
+              variant="subtle"
+              size="sm"
+              :label="t('agents.deployCtl.' + deployStatus.key) + (deployNeedsUpdate ? ' · ' + t('agents.deployCtl.stale') : '')"
+            />
+            <UDropdownMenu :items="deployMenuItems">
+              <UButton
+                icon="i-lucide-settings-2"
+                color="neutral"
+                variant="soft"
+                size="xs"
+                square
+                :aria-label="t('agents.deployCtl.manage')"
+              />
+            </UDropdownMenu>
+          </template>
+
+          <!-- Not deployed: the real Deploy action (cloud accounts only). -->
+          <UTooltip v-else :text="canDeploy ? '' : (auth.userId.value ? t('agents.deployCtl.needsCloud') : t('agents.deployCtl.needsAuth'))" :disabled="canDeploy">
+            <UButton
+              class="ml-auto"
+              icon="i-lucide-cloud-upload"
+              color="primary"
+              variant="subtle"
+              size="xs"
+              :label="$t('agents.deploy')"
+              :disabled="!canDeploy"
+              @click="deployModalOpen = true"
+            />
+          </UTooltip>
         </div>
+
+        <!-- Deploy confirm: what goes live, on what cadence, on whose dime. -->
+        <UiModal
+          v-model:open="deployModalOpen"
+          :title="t('agents.deployCtl.confirmTitle', { name: activeAgent.name })"
+          :description="t('agents.deployCtl.confirmBody')"
+        >
+          <template #body>
+            <div v-if="deployPreview" class="flex flex-col gap-2 text-[13px]">
+              <div class="flex items-center gap-2">
+                <UIcon name="i-lucide-zap" class="size-3.5 text-muted" />
+                <span class="text-muted">{{ t('agents.deployCtl.cadence') }}</span>
+                <span class="ml-auto font-medium text-highlighted">{{ deployPreview.cadence }}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <UIcon name="i-lucide-cpu" class="size-3.5 text-muted" />
+                <span class="text-muted">{{ t('agents.deployCtl.model') }}</span>
+                <span class="ml-auto font-mono text-[12px] text-highlighted">{{ deployPreview.model }}</span>
+              </div>
+              <div class="flex items-start gap-2">
+                <UIcon name="i-lucide-wrench" class="mt-0.5 size-3.5 text-muted" />
+                <span class="text-muted">{{ t('agents.deployCtl.tools') }}</span>
+                <span class="ml-auto max-w-[60%] text-right text-highlighted">
+                  {{ deployPreview.grants.length ? deployPreview.grants.join(', ') : t('agents.deployCtl.noTools') }}
+                </span>
+              </div>
+              <p class="rounded-lg bg-elevated/60 px-2.5 py-2 text-[12px] leading-snug text-muted">
+                {{ t('agents.deployCtl.creditsNote') }}
+              </p>
+              <p
+                v-if="deployPreview.unattendedTrading"
+                class="rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-2 text-[12px] leading-snug text-warning"
+              >
+                {{ t('agents.deployCtl.tradingWarning') }}
+              </p>
+            </div>
+          </template>
+          <template #footer>
+            <div class="flex w-full items-center justify-end gap-2">
+              <UButton color="neutral" variant="ghost" size="sm" :label="t('agents.deployCtl.cancel')" @click="deployModalOpen = false" />
+              <UButton
+                color="primary"
+                size="sm"
+                icon="i-lucide-cloud-upload"
+                :label="deployInfo ? t('agents.deployCtl.update') : $t('agents.deploy')"
+                :loading="deployBusy"
+                @click="confirmDeploy"
+              />
+            </div>
+          </template>
+        </UiModal>
       </template>
     </div>
   </aside>
