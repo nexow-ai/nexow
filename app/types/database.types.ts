@@ -244,18 +244,21 @@ export interface Database {
           user_id: string
           layout: Json
           rev: number
+          origin: string | null
           updated_at: string
         }
         Insert: {
           user_id: string
           layout: Json
           rev?: number
+          origin?: string | null
           updated_at?: string
         }
         Update: {
           user_id?: string
           layout?: Json
           rev?: number
+          origin?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -455,6 +458,8 @@ export interface Database {
           attempts: number
           lease_until: string | null
           version_id: string | null
+          turn_id: string | null
+          cancelled_at: string | null
           created_at: string
           updated_at: string
         }
@@ -469,6 +474,8 @@ export interface Database {
           attempts?: number
           lease_until?: string | null
           version_id?: string | null
+          turn_id?: string | null
+          cancelled_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -483,6 +490,8 @@ export interface Database {
           attempts?: number
           lease_until?: string | null
           version_id?: string | null
+          turn_id?: string | null
+          cancelled_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1391,6 +1400,32 @@ export interface Database {
         }[]
       }
       // ---- Marketplace assets (widget / screen / workspace lineage) ----
+      cancel_widget_build: {
+        Args: {
+          p_turn_id: string
+        }
+        Returns: boolean
+      }
+      ack_widget_build: {
+        Args: {
+          p_turn_id: string
+          p_version_id?: string | null
+        }
+        Returns: boolean
+      }
+      push_workspace_layout: {
+        Args: {
+          p_layout: Json
+          p_expected_rev: number
+          p_origin?: string | null
+        }
+        Returns: {
+          layout: Json
+          rev: number
+          origin: string | null
+          won: boolean
+        }[]
+      }
       publish_marketplace_asset: {
         Args: {
           p_kind: string
