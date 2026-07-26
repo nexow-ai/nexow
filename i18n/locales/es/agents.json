@@ -130,7 +130,9 @@
         "test": "Chat de prueba"
       },
       "tokens": "{n} tokens",
-      "errorCredits": "Sin créditos de IA: el agente se pausó solo. Recarga y reanuda."
+      "errorCredits": "Sin créditos de IA: el agente se pausó solo. Recarga y reanuda.",
+      "errorProvider": "El proveedor de IA de la plataforma no estaba disponible; no se gastó ninguno de tus créditos. Ya estamos avisados.",
+      "errorRateLimited": "La IA de la plataforma se limitó brevemente; la próxima ejecución programada lo reintentará."
     },
     "toolsCfg": {
       "testOnly": "Solo pestaña Probar",

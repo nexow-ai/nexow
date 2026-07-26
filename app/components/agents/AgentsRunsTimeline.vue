@@ -141,7 +141,12 @@ function steps(events: AgentRunEvent[]): AgentRunEvent[] {
             {{ run.summary }}
           </p>
           <p v-if="run.error" class="text-[11px] text-error">
-            {{ run.error === 'insufficient-credits' ? t('agents.runs.errorCredits') : run.error }}
+            {{
+              run.error === 'insufficient-credits' ? t('agents.runs.errorCredits')
+              : run.error === 'ai_provider_unavailable' ? t('agents.runs.errorProvider')
+              : run.error === 'ai_provider_rate_limited' ? t('agents.runs.errorRateLimited')
+              : run.error
+            }}
           </p>
         </div>
       </li>

@@ -130,7 +130,9 @@
         "test": "Test chat"
       },
       "tokens": "{n} tokens",
-      "errorCredits": "Out of AI credits — the agent paused itself. Top up and resume."
+      "errorCredits": "Out of AI credits — the agent paused itself. Top up and resume.",
+      "errorProvider": "The platform AI provider was unavailable — none of your credits were spent. We've been notified.",
+      "errorRateLimited": "The platform AI was briefly rate-limited — the next scheduled run will retry."
     },
     "toolsCfg": {
       "testOnly": "Test tab only",

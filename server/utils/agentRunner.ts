@@ -30,6 +30,7 @@ import { AGENT_RUN_MAX_TOKENS, composeAgentSystemPrompt, type AgentRunEvent } fr
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '~/codegen/usage'
 import { makeServerDataExecutor } from './agentData'
+import { AI_PROVIDER_RATE_LIMITED, AI_PROVIDER_UNAVAILABLE, upstreamAiError } from './aiProviderError'
 import { estimateTokens, openCreditGateForUser } from './billing/credits'
 import { CODEGEN_TIMEOUT_MS } from './requestGuards'
 
@@ -132,6 +133,19 @@ export function makeRunEventRecorder() {
   }
 
   return { onEvent, settled, text: () => finalText }
+}
+
+/** The run-record error text for a failed loop. Operator-side provider failures
+ *  (out of funds, bad key, provider down) must not surface with the provider's
+ *  own wording — "credit balance too low" reads as if the USER's Nexow credits
+ *  were gone. upstreamAiError does the classification (and the loud server-side
+ *  log the operator will actually see); we store its stable marker so the Runs
+ *  timeline can phrase it honestly. Everything else keeps its diagnosable detail. */
+function agentRunErrorText(err: unknown): string {
+  const mapped = upstreamAiError(err, 'task:agents:tick') as { statusMessage?: string, message: string }
+  if (mapped.statusMessage === AI_PROVIDER_UNAVAILABLE) return AI_PROVIDER_UNAVAILABLE
+  if (mapped.statusMessage === AI_PROVIDER_RATE_LIMITED) return AI_PROVIDER_RATE_LIMITED
+  return err instanceof Error ? err.message : String(err)
 }
 
 /** Read the agent's persistent memory doc ('' when absent). */
@@ -402,7 +416,7 @@ async function runDeployment(db: Db, row: DeploymentRow): Promise<void> {
       usage,
       error: ac.signal.aborted
         ? `run timed out after ${Math.round(AGENT_RUN_TIMEOUT_MS / 1000)}s`
-        : err instanceof Error ? err.message : String(err)
+        : agentRunErrorText(err)
     }
   } finally {
     clearTimeout(timeout)
