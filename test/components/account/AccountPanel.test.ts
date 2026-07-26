@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AccountPanel from '~/components/account/AccountPanel.vue'
 import { useAccount } from '~/composables/ui-chrome/useAccount'
@@ -28,6 +28,13 @@ describe('AccountPanel', () => {
     const wrapper = await openPanel()
     await tabButton(wrapper, 'Plans').trigger('click')
     expect(wrapper.text()).toContain('Choose your plan')
+  })
+
+  it('switches to the Usage tab and shows the empty usage history', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Usage').trigger('click')
+    // Fresh DB -> no events; the IndexedDB load is async, so poll for the result.
+    await vi.waitFor(() => expect(wrapper.text()).toContain('No AI usage yet'))
   })
 
   it('has no Messages tab — DMs moved to Community → Messages', async () => {
