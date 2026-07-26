@@ -23,12 +23,15 @@ export interface BotStarter {
   build: (opts?: { connection?: StarterConnection | null }) => BotBuilder
 }
 
-function base(partial: Omit<BotBuilder, 'id' | 'delivery'> & { delivery?: Delivery[] }): BotBuilder {
+function base(partial: Omit<BotBuilder, 'id' | 'delivery' | 'dbSink'> & { delivery?: Delivery[] }): BotBuilder {
   const { delivery, ...rest } = partial
   return {
     id: null,
     ...rest,
-    delivery: delivery ?? defaultDeliveriesFor(rest.processor)
+    delivery: delivery ?? defaultDeliveriesFor(rest.processor),
+    // Recipes never preselect a database — that needs a connection + table only the
+    // user can name, so the db output stays unwired until they open it.
+    dbSink: null
   }
 }
 
