@@ -486,11 +486,14 @@ describe('cloud-default end to end', () => {
 
     // Cache → store seam.
     expect((await getWidgetRecord('w-remote'))!.versions[0]!.code).toBe('// w-remote')
-    // Workspaces mirror rewritten and adopted in place.
+    // The workspaces MIRROR is rewritten from the legacy rows (it backs the synchronous
+    // boot read and layoutSync's seed for an account with no cloud layout row yet)...
     const blob = parseTree(localStorage.getItem(WORKSPACES_KEY)!)
     expect(blob.workspaces[0]!.dashboards.map((d) => d.id)).toEqual(['s-remote'])
-    expect(adopted.length).toBeGreaterThan(0)
-    expect(adopted.at(-1)!.workspaces[0]!.dashboards).toHaveLength(1)
+    // ...but legacy rows are NOT adopted into the live canvas. public.workspace_layouts is
+    // the authoritative home; adopting pre-cutover 'workspaces'/'screen' rows fed a stale
+    // tree into useDashboards, which pushed it into that row and reset every device.
+    expect(adopted).toEqual([])
     // Settings fan-out: mirror written, applier pinged with the changed key.
     expect(localStorage.getItem('nexow-locale')).toBe('es')
     expect(appliedSettingKeys).toContain('nexow-locale')

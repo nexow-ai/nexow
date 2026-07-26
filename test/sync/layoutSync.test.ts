@@ -1,0 +1,241 @@
+// @vitest-environment happy-dom
+//
+// The workspace layout's dedicated write path, against a scriptable Supabase stub.
+//
+// The layout is a single whole-blob row per user, so its concurrency rules are the only
+// thing standing between two devices and permanent divergence. Three failures used to be
+// possible, all of which destroyed a user's canvas silently:
+//
+//   * A device that never READ the row was still allowed to write it, so one failed fetch
+//     at boot let the empty default canvas overwrite the real cloud layout at rev 1.
+//   * The push had no precondition, so two devices that both adopted rev N both wrote
+//     rev N+1 and whoever landed second erased the other's widgets.
+//   * `rev` was ALSO the echo filter, so the losing device dropped the winning row as
+//     "its own echo" and kept its stale tree forever — the divergence never healed.
+//
+// What is pinned here is the repaired contract: read-before-write, compare-and-set on
+// rev, and echo suppression by writer IDENTITY.
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { ref } from 'vue'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { setSyncSession } from '~/sync/session'
+import { __resetLocalMirror, WORKSPACES_KEY } from '~/sync/localMirror'
+import { flushLayoutPush, queueLayoutPush, startLayoutSync, stopLayoutSync } from '~/sync/layoutSync'
+import type { WorkspacesBlob } from '~/sync/shred'
+
+const USER = 'layout-user'
+
+function blob(...names: string[]): WorkspacesBlob {
+  return {
+    workspaces: names.map((n, i) => ({
+      id: `ws-${i}`,
+      name: n,
+      dashboards: [{ id: `d-${i}`, name: n, widgets: [], groups: [] }]
+    })),
+    activeWorkspaceId: 'ws-0'
+  } as unknown as WorkspacesBlob
+}
+
+// ---- scriptable Supabase stub -----------------------------------------------------
+
+interface Server {
+  row: { layout: unknown, rev: number, origin: string | null } | null
+  /** Fail the next N selects (models a transient fetch failure at boot). */
+  failSelects: number
+  rpcCalls: { layout: unknown, expected: number, origin: string | null }[]
+  realtime: ((row: { layout: unknown, rev: number, origin: string | null }) => void) | null
+}
+
+const server: Server = { row: null, failSelects: 0, rpcCalls: [], realtime: null }
+
+function makeClient() {
+  return {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => {
+            if (server.failSelects > 0) {
+              server.failSelects--
+              return { data: null, error: { message: 'network down' } }
+            }
+            return { data: server.row, error: null }
+          }
+        })
+      })
+    }),
+    // Mirrors public.push_workspace_layout: conditional on the expected rev.
+    rpc: async (_name: string, args: { p_layout: unknown, p_expected_rev: number, p_origin: string | null }) => {
+      server.rpcCalls.push({ layout: args.p_layout, expected: args.p_expected_rev, origin: args.p_origin })
+      if (args.p_expected_rev <= 0) {
+        if (!server.row) {
+          server.row = { layout: args.p_layout, rev: 1, origin: args.p_origin }
+          return { data: [{ ...server.row, won: true }], error: null }
+        }
+        return { data: [{ ...server.row, won: false }], error: null }
+      }
+      if (server.row && server.row.rev === args.p_expected_rev) {
+        server.row = { layout: args.p_layout, rev: server.row.rev + 1, origin: args.p_origin }
+        return { data: [{ ...server.row, won: true }], error: null }
+      }
+      return { data: [{ ...(server.row ?? { layout: null, rev: 0, origin: null }), won: false }], error: null }
+    },
+    channel: () => {
+      const ch = {
+        on: (_e: string, _f: unknown, cb: (payload: { new: unknown }) => void) => {
+          server.realtime = (row) => cb({ new: row })
+          return ch
+        },
+        subscribe: () => ch
+      }
+      return ch
+    },
+    removeChannel: async () => {}
+  } as unknown as SupabaseClient
+}
+
+let adopted: WorkspacesBlob[] = []
+const adopt = (b: WorkspacesBlob) => { adopted.push(b) }
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  server.row = null
+  server.failSelects = 0
+  server.rpcCalls = []
+  server.realtime = null
+  adopted = []
+  __resetLocalMirror()
+  localStorage.clear()
+  setSyncSession(makeClient(), ref({ sub: USER }))
+})
+
+afterEach(() => {
+  stopLayoutSync()
+  vi.useRealTimers()
+})
+
+describe('startLayoutSync', () => {
+  it('adopts the authoritative row and tracks its rev', async () => {
+    server.row = { layout: blob('Cloud'), rev: 7, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+
+    expect(adopted).toHaveLength(1)
+    expect(JSON.stringify(adopted[0])).toBe(JSON.stringify(blob('Cloud')))
+    // The next push must build on rev 7.
+    queueLayoutPush(blob('Edited'))
+    await flushLayoutPush()
+    expect(server.rpcCalls.at(-1)?.expected).toBe(7)
+  })
+
+  it('seeds a missing row from the device cache', async () => {
+    localStorage.setItem(WORKSPACES_KEY, JSON.stringify(blob('Local')))
+    await startLayoutSync(USER, adopt)
+    await flushLayoutPush()
+
+    expect(server.row?.rev).toBe(1)
+    expect(JSON.stringify(server.row?.layout)).toBe(JSON.stringify(blob('Local')))
+  })
+
+  // The whole-workspace loss path: a transient fetch failure must not license a write.
+  it('refuses to push when the initial fetch failed — the cloud layout survives', async () => {
+    server.row = { layout: blob('Real cloud layout'), rev: 4, origin: 'other:1' }
+    server.failSelects = 1
+    await startLayoutSync(USER, adopt)
+
+    // The canvas ran and the user changed something (or booted an empty default).
+    queueLayoutPush(blob('Empty default'))
+    await vi.advanceTimersByTimeAsync(600)
+    await flushLayoutPush()
+
+    expect(server.rpcCalls).toEqual([])
+    expect(JSON.stringify(server.row?.layout)).toBe(JSON.stringify(blob('Real cloud layout')))
+    expect(server.row?.rev).toBe(4)
+  })
+
+  it('recovers once a retried read succeeds, then flushes what the user changed', async () => {
+    server.row = { layout: blob('Cloud'), rev: 2, origin: 'other:1' }
+    server.failSelects = 1
+    await startLayoutSync(USER, adopt)
+
+    queueLayoutPush(blob('Mine'))
+    expect(server.rpcCalls).toEqual([])
+
+    // The reconcile retry fires and succeeds.
+    await vi.advanceTimersByTimeAsync(5100)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(adopted.length).toBeGreaterThan(0)
+    // Writes are enabled again.
+    queueLayoutPush(blob('Mine again'))
+    await flushLayoutPush()
+    expect(server.rpcCalls.length).toBeGreaterThan(0)
+  })
+})
+
+describe('compare-and-set', () => {
+  it('a push that loses a concurrent write adopts the winner instead of clobbering it', async () => {
+    server.row = { layout: blob('Base'), rev: 3, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+    adopted = []
+
+    // Another device writes while we are still holding rev 3.
+    server.row = { layout: blob('Peer wrote this'), rev: 4, origin: 'peer:9' }
+
+    queueLayoutPush(blob('Mine'))
+    await flushLayoutPush()
+
+    // Our CAS was rejected, so the peer's layout is still authoritative...
+    expect(JSON.stringify(server.row.layout)).toBe(JSON.stringify(blob('Peer wrote this')))
+    expect(server.row.rev).toBe(4)
+    // ...and we adopted it rather than diverging.
+    expect(JSON.stringify(adopted.at(-1))).toBe(JSON.stringify(blob('Peer wrote this')))
+  })
+
+  it('a push that wins advances the rev it will use next time', async () => {
+    server.row = { layout: blob('Base'), rev: 1, origin: null }
+    await startLayoutSync(USER, adopt)
+
+    queueLayoutPush(blob('One'))
+    await flushLayoutPush()
+    expect(server.row?.rev).toBe(2)
+
+    queueLayoutPush(blob('Two'))
+    await flushLayoutPush()
+    expect(server.row?.rev).toBe(3)
+    expect(server.rpcCalls.at(-1)?.expected).toBe(2)
+  })
+})
+
+describe('echo suppression', () => {
+  it('ignores our OWN realtime row by writer identity', async () => {
+    server.row = { layout: blob('Base'), rev: 1, origin: null }
+    await startLayoutSync(USER, adopt)
+    queueLayoutPush(blob('Mine'))
+    await flushLayoutPush()
+    const ourOrigin = server.rpcCalls.at(-1)!.origin
+    adopted = []
+
+    server.realtime?.({ layout: blob('Mine'), rev: 2, origin: ourOrigin })
+    expect(adopted).toEqual([])
+  })
+
+  // The divergence bug: a peer's write carrying a rev this device also reached must be
+  // adopted, not discarded as an echo. Identity is what distinguishes them.
+  it('adopts a PEER row even when its rev is one this device could have produced', async () => {
+    server.row = { layout: blob('Base'), rev: 1, origin: null }
+    await startLayoutSync(USER, adopt)
+    adopted = []
+
+    server.realtime?.({ layout: blob('Peer'), rev: 2, origin: 'peer:9' })
+    expect(JSON.stringify(adopted.at(-1))).toBe(JSON.stringify(blob('Peer')))
+  })
+
+  it('still drops genuinely stale peer rows (out-of-order delivery)', async () => {
+    server.row = { layout: blob('Base'), rev: 5, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+    adopted = []
+
+    server.realtime?.({ layout: blob('Old'), rev: 4, origin: 'peer:9' })
+    expect(adopted).toEqual([])
+  })
+})

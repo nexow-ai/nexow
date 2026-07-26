@@ -28,7 +28,7 @@ import {
   startDocFeed,
   teardownCloudReplication
 } from '~/sync/replicator'
-import { bundleToDocs, docsToBundle } from '~/sync/shred'
+import { bundleToDocs, docsToBundle, type WorkspacesBlob } from '~/sync/shred'
 import type { DocWrite } from '~/sync/docTypes'
 import { META_MIGRATED_DOC_ID, META_STORAGE_MODE_DOC_ID } from '~/sync/docTypes'
 import {
@@ -38,7 +38,7 @@ import {
   setVaultSecrets,
   type VaultSecret
 } from '~/sync/vault'
-import { installLocalMirrorReplication, withMirrorSuppressedAsync } from '~/sync/localMirror'
+import { installLocalMirrorReplication, withMirrorSuppressedAsync, WORKSPACES_KEY } from '~/sync/localMirror'
 import { liveUid, syncClient } from '~/sync/session'
 import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
 import { saveRecoverySnapshot } from '~/backup/recovery'
@@ -510,6 +510,28 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   onProgress?.('hydrate')
   await hydrateFromCloud() // rewrites the localStorage mirrors from the cloud
   startDocFeed(userId)
+
+  // Publish the layout this device carried out of privacy mode to its AUTHORITATIVE home
+  // (public.workspace_layouts) rather than leaving it to a side effect.
+  //
+  // Deactivation writes legacy 'workspaces'/'screen' docs, and the replicator used to
+  // adopt those into the live canvas — which then pushed them into workspace_layouts. That
+  // incidental route is gone (it was also the bug: it let a stale pre-cutover blob from
+  // ANY device clobber the authoritative layout account-wide). hydrateFromCloud has just
+  // rebuilt the localStorage mirror from those docs, so pushing it here is the explicit,
+  // scoped version of the same intent — and it goes through the compare-and-set, so a
+  // peer editing concurrently is merged against instead of overwritten.
+  try {
+    const { queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const raw = localStorage.getItem(WORKSPACES_KEY)
+    if (raw) {
+      queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
+      await flushLayoutPush()
+    }
+  } catch (err) {
+    // Non-fatal: the mirror is correct, so the first canvas mutation pushes it instead.
+    console.warn('[nexow] could not publish the layout after leaving privacy mode', err)
+  }
   // Dynamic import: rehydrateWorkspace drags the whole composable layer with it,
   // which node-env tests of this module's pure halves must not load.
   const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')
