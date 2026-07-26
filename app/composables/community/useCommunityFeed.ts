@@ -14,8 +14,12 @@ import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedi
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 
 // 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
-// gallery) — no following filter, kind = 'widget'.
-export type FeedMode = 'discover' | 'following' | 'marketplace'
+// gallery) — no following filter, kind = 'widget'. 'contacts' narrows the feed to
+// mutual follows (profile_contacts on the server).
+export type FeedMode = 'discover' | 'contacts' | 'following' | 'marketplace'
+
+/** The user-facing scope pill on the Discover feed (marketplace is not a scope). */
+export type FeedScope = Exclude<FeedMode, 'marketplace'>
 
 /** Post-type filter for Discover / Following (Marketplace is widget-only). */
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'

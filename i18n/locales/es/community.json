@@ -39,6 +39,7 @@
       "scopeLabel": "Alcance del feed",
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
       "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
+      "emptyContacts": "Aquí aparecerán las publicaciones de tus contactos. Cuando tú y otra persona os seguís mutuamente, se convierte en un contacto.",
       "emptyMarketplace": "Aún no hay widgets compartidos. Adjunta un widget a una publicación para compartir uno.",
       "emptyImages": "Aún no hay publicaciones con imágenes.",
       "emptyVideos": "Aún no hay publicaciones con vídeos.",
@@ -68,6 +69,9 @@
       "images": "Imágenes",
       "videos": "Vídeos",
       "widgets": "Widgets"
+    },
+    "explore": {
+      "resizeTile": "Cambiar tamaño"
     },
     "time": {
       "now": "ahora"

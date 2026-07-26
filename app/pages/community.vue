@@ -5,7 +5,7 @@
 // comment, follow, report — stays auth-gated and opens the signup modal.
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
-import type { FeedView } from '~/composables/community/useCommunityFeed'
+import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
@@ -29,8 +29,14 @@ provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const searchActive = computed(() => search.active.value)
 
+// Everyone / contacts / following for signed-in visitors (the same pill as the
+// panel); anonymous browsing is Discover-only.
+const scope = ref<FeedScope>('discover')
+
 const emptyText = computed(() => {
   if (searchActive.value) return t('community.search.empty')
+  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
   if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
@@ -78,13 +84,26 @@ async function onFollowPerson(person: CommunityPerson) {
 }
 
 onMounted(() => {
-  void feed.loadInitial('discover')
+  void feed.loadInitial(scope.value)
   feed.startRealtime()
 })
 
-// Signing in (or out) changes the per-viewer flags baked into the feed rows.
-watch(() => auth.userId.value, () => {
-  if (import.meta.client) void feed.loadInitial('discover', feed.filter.value)
+// Scope switches reload the feed; signing in (or out) changes the per-viewer
+// flags baked into the rows — and signing out drops the scope back to everyone
+// (the pill is auth-only).
+watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => {
+  if (!import.meta.client) return
+  if (!uid && currentScope !== 'discover') {
+    scope.value = 'discover'
+    return
+  }
+  void feed.loadInitial(currentScope, feed.filter.value)
+})
+
+// Switching scope reloads the feed — drop an open Explore sub-feed so the
+// mosaic reflects the new window instead of anchoring on a stale post.
+watch(scope, () => {
+  exploreFocus.value = null
 })
 
 useHead(() => ({
@@ -157,6 +176,11 @@ useHead(() => ({
               @clear="search.clear()"
             />
           </div>
+          <CommunityFeedScope
+            v-if="auth.isAuthenticated.value && !searchActive"
+            v-model="scope"
+            class="pb-1"
+          />
           <CommunityFeedFilters
             v-if="!searchActive"
             :model-value="view"

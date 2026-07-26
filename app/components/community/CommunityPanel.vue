@@ -9,12 +9,10 @@
 // reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
-import type { FeedMode, FeedView } from '~/composables/community/useCommunityFeed'
+import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 type CommunityTab = 'discover' | 'you' | 'dao'
-/** Feed scope inside the Discover tab: everyone vs followed authors only. */
-type FeedScope = 'discover' | 'following'
 
 const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
 // The Widgets filter chip links out to the Marketplace panel (the browsable
@@ -50,8 +48,9 @@ async function onFollow(post: CommunityFeedItem) {
 const tab = ref<CommunityTab>('discover')
 // People/post search popover anchored to the tab row (used to be a tab).
 const searchOpen = ref(false)
-// Everyone vs following-only, a toggle inside the feed (used to be a separate
-// tab). Sticky while the panel lives; signed-out users only get 'discover'.
+// Everyone / contacts / following, a toggle inside the feed (following used to
+// be a separate tab). Sticky while the panel lives; signed-out users only get
+// 'discover'.
 const scope = ref<FeedScope>('discover')
 watch(tab, (next) => {
   communityActiveTab.value = next
@@ -111,9 +110,9 @@ function applyRequestedTab(requested: string) {
   closeProfilePeek()
   if ((URL_TABS as readonly string[]).includes(requested)) {
     tab.value = requested as CommunityTab
-  } else if (requested === 'following') {
+  } else if (requested === 'following' || requested === 'contacts') {
     tab.value = 'discover'
-    scope.value = 'following'
+    scope.value = requested
   } else if (requested === 'people') {
     tab.value = 'discover'
     searchOpen.value = true
@@ -140,9 +139,10 @@ watch(targetTabRequest, (request) => {
 })
 
 // What the `tab` query param encodes: the active tab, except the Discover feed
-// in following scope keeps its old 'following' deep-link value.
+// in a narrowed scope keeps the scope as its deep-link value ('following' is
+// also the old Following-tab link format).
 const urlTab = computed(() =>
-  tab.value === 'discover' && scope.value === 'following' ? 'following' : tab.value
+  tab.value === 'discover' && scope.value !== 'discover' ? scope.value : tab.value
 )
 
 watch(
@@ -222,6 +222,7 @@ const tabItems = computed(() => [
 
 const emptyText = computed(() => {
   if (feed.tag.value) return t('community.feed.emptyTag')
+  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
@@ -255,7 +256,7 @@ watch(
   () => [communityOpen.value, tab.value, scope.value, auth.isAuthenticated.value] as const,
   ([open, currentTab, currentScope, authed]) => {
     if (!import.meta.client) return
-    if (!authed && currentScope === 'following') {
+    if (!authed && currentScope !== 'discover') {
       scope.value = 'discover'
       return
     }
@@ -409,31 +410,9 @@ watch(
               @click="onClearTag"
             />
           </div>
-          <!-- Feed scope: everyone vs followed authors (signed-in only), on top
-               of whatever content view is selected below. -->
-          <div
-            v-if="auth.isAuthenticated.value"
-            class="flex shrink-0 justify-center px-3 pt-2"
-            role="group"
-            :aria-label="t('community.feed.scopeLabel')"
-          >
-            <div class="flex items-center gap-0.5 rounded-full bg-elevated/50 p-0.5 ring-1 ring-inset ring-default">
-              <button
-                v-for="s in (['discover', 'following'] as const)"
-                :key="s"
-                type="button"
-                class="flex h-6 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-                :class="scope === s
-                  ? 'bg-default text-highlighted shadow-xs'
-                  : 'text-muted hover:text-highlighted'"
-                :aria-pressed="scope === s"
-                @click="scope = s"
-              >
-                <UIcon :name="s === 'discover' ? 'i-lucide-globe' : 'i-lucide-orbit'" class="size-3.5 shrink-0" />
-                <span>{{ s === 'discover' ? t('community.feed.scopeEveryone') : t('community.tabs.following') }}</span>
-              </button>
-            </div>
-          </div>
+          <!-- Feed scope: everyone / contacts / following (signed-in only), on
+               top of whatever content view is selected below. -->
+          <CommunityFeedScope v-if="auth.isAuthenticated.value" v-model="scope" />
           <CommunityFeedFilters
             :model-value="view"
             widgets-link-out
