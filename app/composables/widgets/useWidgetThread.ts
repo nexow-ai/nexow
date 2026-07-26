@@ -136,13 +136,12 @@ export async function hydrateWidgetThread(widgetId: string): Promise<boolean> {
 }
 
 /**
- * Does this widget have anything to show in its chat view — a thread in memory, a
- * thread on disk, or a build running (here or on another device)? Used to decide
- * whether a codeless widget shows its conversation or the welcome hero.
+ * Does this widget have anything to show in its chat view — a thread in memory, or a
+ * build running (here or on another device)? Synchronous on purpose: callers must be
+ * able to ask this on a hot path (e.g. a document pointerdown handler) without an async
+ * read, and hydrateWidgetThread is what makes the in-memory answer authoritative.
  */
-export async function widgetHasThread(widgetId: string): Promise<boolean> {
-  const { chatMessages } = useWidgetGeneration(widgetId)
-  if (chatMessages.value.length) return true
-  if (useWidgetBuildState().value[widgetId]) return true
-  return !!(await getWidgetRecord(widgetId))?.chat?.length
+export function widgetHasThread(widgetId: string): boolean {
+  if (useWidgetGeneration(widgetId).chatMessages.value.length) return true
+  return !!useWidgetBuildState().value[widgetId]
 }

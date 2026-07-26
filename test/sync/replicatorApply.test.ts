@@ -277,4 +277,22 @@ describe('applyRemoteRows', () => {
     expect(cacheGet('connection', 'c1')).toEqual({ id: 'c1', venueId: 'oanda' })
     expect(cacheGet('connection', 'c2')).toEqual({ id: 'c2', venueId: 'kraken' })
   })
+
+  // The 'widget' collection had NO applier registered anywhere in the app, so a remote
+  // widget doc reached only the per-id ping — whose sole thread-adopting subscriber lived
+  // in a component mounted only when the widget was ALREADY showing its chat. A
+  // conversation or a finished background build arriving from another device was
+  // therefore invisible until a full page reload. app/plugins/widget-applier.client.ts
+  // registers the missing applier; this pins the dispatch it depends on.
+  it('fans widget rows out through registerCollectionApplier so a remote thread can be adopted', () => {
+    const applied: string[][] = []
+    registerCollectionApplier('widget', (ids) => applied.push([...ids]))
+
+    applyRemoteRows([
+      row('widget', 'w1', { widgetId: 'w1', versions: [], activeVersionId: null, chat: [{ id: 'm1', role: 'user', content: 'hi' }] }, { updatedAt: iso(1) }),
+      row('widget', 'w2', { widgetId: 'w2', versions: [], activeVersionId: null }, { updatedAt: iso(2) })
+    ])
+
+    expect(applied).toEqual([['w1', 'w2']])
+  })
 })

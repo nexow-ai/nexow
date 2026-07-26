@@ -10,7 +10,6 @@
 // running-widget view and the user later toggles back to keep iterating.
 
 import { computed } from 'vue'
-import type { WidgetChatMessage } from '~/widgets/db'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
@@ -20,7 +19,7 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
-import { getWidgetRecord, setWidgetChat } from '~/widgets/db'
+import { setWidgetChat } from '~/widgets/db'
 
 let _uidCounter = 0
 function uid(): string {

@@ -10,6 +10,7 @@ import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { getWidgetRecord } from '~/widgets/db'
+import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
@@ -213,10 +214,20 @@ function maybeRestoreWelcome() {
 // state rather than a lucky mount.
 async function maybeRestoreConversation() {
   if (props.isLocked || activeCode.value || viewMode.value === 'prompt') return
-  if (!(await widgetHasThread(props.widget.id))) return
+  // Adopt the stored thread into shared state BEFORE flipping the view. The order
+  // matters: the view used to flip first and leave PromptChat to hydrate on mount, so
+  // for the whole duration of that async read `chatMessages` was still empty — and any
+  // pointerdown anywhere on the page ran maybeRestoreWelcome, saw an "empty" widget, and
+  // flipped it straight back to the hero. The just-restored conversation disappeared and
+  // was never shown again. Hydrating first makes the two checks agree at every instant.
+  await hydrateWidgetThread(props.widget.id)
   // Re-check after the await: code may have landed, or the user may have opened the
-  // panel themselves, while we were reading the record.
-  if (activeCode.value || props.isLocked || viewMode.value === 'prompt') return
+  // panel themselves, while we were reading the record. Read the mode through view.get
+  // rather than the computed — TS narrows `viewMode.value` to 'ui' from the guard above
+  // and cannot model a ref changing across an await, so it would call this comparison
+  // impossible. The freshness is exactly the point.
+  if (activeCode.value || props.isLocked || view.get(props.widget.id) === 'prompt') return
+  if (!generation.chatMessages.value.length && !builds.value[props.widget.id]) return
   view.set(props.widget.id, 'prompt')
 }
 
