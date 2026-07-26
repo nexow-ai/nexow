@@ -15,6 +15,7 @@
     "agents": "Agents",
     "account": "Account",
     "community": "Community",
+    "marketplace": "Marketplace",
     "settings": "Settings",
     "moreActions": "More actions",
     "panels": "Panels",
@@ -31,6 +32,7 @@
       "agents": "AI agents with a harness — memory, skills, tools and a model — running in the cloud. Deploy coming soon.",
       "account": "Your profile, plan, token usage and cloud sync.",
       "community": "Explore and share dashboards and widgets from the community.",
+      "marketplace": "Browse widgets shared by the community — search by category or connector, preview them live and add them to your canvas.",
       "settings": "Appearance, language, keyboard shortcuts and privacy."
     },
     "info": {

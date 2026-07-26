@@ -16,6 +16,7 @@ defineProps<{
   >
     <AccountPanel />
     <CommunityPanel />
+    <MarketplacePanel />
     <CopilotPanel />
     <LibraryPanel />
     <BotsPanel />

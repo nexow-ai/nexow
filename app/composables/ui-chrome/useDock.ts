@@ -44,7 +44,7 @@ export function useDockVisibility() {
 /** Panel shortcuts the dock can host (same ids as PANEL_ACTIONS; they toggle
  *  their side panel and render on the dashboard route only, like the panels). */
 export const DOCK_PANEL_ITEMS = [
-  'account', 'community', 'library', 'bots',
+  'account', 'community', 'marketplace', 'library', 'bots',
   'agents', 'connectors', 'themes', 'settings'
 ] as const
 

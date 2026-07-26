@@ -2,6 +2,8 @@
 // The widgets side panel shell: header, the On canvas / Library / Groups / Links
 // tab bar, and the active tab body. Each tab owns its own data + actions; this
 // file only loads the persisted stores when the panel opens and switches between them.
+// (Browsing community-published widgets used to be a Marketplace tab here — it is
+// its own top-level panel now, see components/marketplace/MarketplacePanel.vue.)
 import type { LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
 
 const { libraryOpen, loadLibrary, libraryTabRequest } = useWidgetLibrary()
@@ -21,7 +23,6 @@ watch(libraryTabRequest, (req) => {
 const tabItems = computed(() => [
   { value: 'on-canvas', label: t('library.tabOnCanvas'), icon: 'i-lucide-crosshair' },
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },
-  { value: 'marketplace', label: t('library.tabMarketplace'), icon: 'i-lucide-store' },
   { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
   { value: 'links', label: t('library.tabLinks'), icon: 'i-lucide-link' }
 ])
@@ -74,15 +75,10 @@ watch(libraryOpen, (v) => {
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div
         class="min-h-0 flex-1"
-        :class="tab === 'marketplace'
-          ? 'overflow-hidden'
-          : tab === 'library'
-            ? 'overflow-hidden p-2'
-            : 'overflow-y-auto p-2'"
+        :class="tab === 'library' ? 'overflow-hidden p-2' : 'overflow-y-auto p-2'"
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
         <LibrarySavedTab v-else-if="tab === 'library'" />
-        <LibraryMarketplaceTab v-else-if="tab === 'marketplace'" />
         <LibraryGroupsTab v-else-if="tab === 'groups'" />
         <LibraryLinksTab v-else />
       </div>

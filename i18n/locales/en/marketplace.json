@@ -1,0 +1,17 @@
+{
+  "marketplace": {
+    "title": "Marketplace",
+    "close": "Close marketplace",
+    "searchPlaceholder": "Search widgets, tags, creators…",
+    "sortLabel": "Sort by",
+    "connectorLabel": "Connector",
+    "allConnectors": "All connectors",
+    "expandPreview": "Expand preview",
+    "closePreview": "Close preview",
+    "sortInstalls": "Most installed",
+    "sortRecent": "Recent",
+    "allCategories": "All",
+    "empty": "No widgets match — try another category or search.",
+    "loadMore": "Show more widgets"
+  }
+}

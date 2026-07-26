@@ -1,6 +1,6 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Account / Community / Copilot | Widgets / Bots / Agents | Connectors / Themes /
-// Settings). Each button can be hidden/shown from the panel strip's right-click menu; open/close state lives in
+// (Account / Community / Marketplace / Copilot | Widgets / Bots / Agents | Connectors /
+// Themes / Settings). Each button can be hidden/shown from the panel strip's right-click menu; open/close state lives in
 // the individual panel composables, while this owns only the button catalogue +
 // per-button visibility.
 //
@@ -22,6 +22,10 @@ export interface PanelActionDef {
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
   { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
+  // Marketplace: the browsable catalogue of community-published widgets (used to
+  // be a tab of the widgets panel). Sits next to Community — one panel for the
+  // social feed, one for the things people share.
+  { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store' },
   // Copilot: the AI chat assistant (currently a "Coming soon" mock).
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
@@ -40,7 +44,7 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
 
 /** Panel ids in each header group, in strip order. */
 export const PANEL_GROUPS: string[][] = [
-  ['account', 'community', 'copilot'],
+  ['account', 'community', 'marketplace', 'copilot'],
   ['library', 'bots', 'agents'],
   ['connectors', 'themes', 'settings']
 ]

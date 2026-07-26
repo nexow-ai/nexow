@@ -15,6 +15,7 @@
     "agents": "Agentes",
     "account": "Cuenta",
     "community": "Comunidad",
+    "marketplace": "Mercado",
     "settings": "Ajustes",
     "moreActions": "Más acciones",
     "panels": "Paneles",
@@ -31,6 +32,7 @@
       "agents": "Agentes de IA con un arnés —memoria, habilidades, herramientas y un modelo— en la nube. El despliegue llegará pronto.",
       "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
       "community": "Explora y comparte paneles y widgets de la comunidad.",
+      "marketplace": "Explora los widgets compartidos por la comunidad — busca por categoría o conector, pruébalos en vivo y añádelos a tu panel.",
       "settings": "Apariencia, idioma, atajos de teclado y privacidad."
     },
     "info": {

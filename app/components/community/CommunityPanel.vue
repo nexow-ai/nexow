@@ -18,9 +18,9 @@ type CommunityTab = 'discover' | 'people'
 type FeedScope = 'discover' | 'following'
 
 const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
-// The Widgets filter chip links out to the Widgets panel's Marketplace tab
-// (the widget ribbon) instead of filtering the feed in place.
-const { openLibraryTab } = useWidgetLibrary()
+// The Widgets filter chip links out to the Marketplace panel (the browsable
+// widget catalogue) instead of filtering the feed in place.
+const { openMarketplace } = useMarketplacePanel()
 // DMs and notifications live in the floating dock popups now — old
 // ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
 // routed there.
@@ -461,7 +461,7 @@ watch(
             :model-value="view"
             widgets-link-out
             @update:model-value="onFilterChange"
-            @open-widgets="openLibraryTab('marketplace')"
+            @open-widgets="openMarketplace()"
           />
           <div class="min-h-0 flex-1">
             <CommunityExploreGrid

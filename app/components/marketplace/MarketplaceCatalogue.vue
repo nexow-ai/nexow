@@ -1,10 +1,9 @@
 <script setup lang="ts">
-// The Marketplace tab of the widgets panel: a browsable widget CATALOGUE —
-// category chips, text search, install/recency sort — instead of the old raw
-// post feed. Cards act directly: add a copy to the canvas or save to the
-// library, riding the same import RPC as the feed's Add button so
-// install_count keeps counting. Data comes from browse_widget_posts (public
-// read, discover-feed visibility).
+// The body of the Marketplace panel: a browsable widget CATALOGUE — category
+// chips, text search, install/recency sort — instead of the old raw post feed.
+// Cards act directly: add a copy to the canvas or save to the library, riding
+// the same import RPC as the feed's Add button so install_count keeps counting.
+// Data comes from browse_widget_posts (public read, discover-feed visibility).
 import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { parseWidgetArtifact, libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
@@ -78,7 +77,7 @@ async function loadConnectors() {
       value: c.connector,
       label: `${(PROVIDERS as Record<string, { name?: string }>)[c.connector]?.name ?? c.connector} (${c.n})`
     }))
-    connectorItems.value = [{ value: 'all', label: t('library.catalogue.allConnectors') }, ...found]
+    connectorItems.value = [{ value: 'all', label: t('marketplace.allConnectors') }, ...found]
   } catch {
     connectorItems.value = []
   }
@@ -130,8 +129,8 @@ onBeforeUnmount(() => {
 })
 
 const sortItems = computed(() => [
-  { value: 'installs' as const, label: t('library.catalogue.sortInstalls') },
-  { value: 'recent' as const, label: t('library.catalogue.sortRecent') }
+  { value: 'installs' as const, label: t('marketplace.sortInstalls') },
+  { value: 'recent' as const, label: t('marketplace.sortRecent') }
 ])
 
 function categoryLabel(slug: string): string {
@@ -208,7 +207,7 @@ async function addToLibrary(row: CatalogueRow) {
         icon="i-lucide-search"
         size="xs"
         class="min-w-0 flex-1"
-        :placeholder="t('library.catalogue.searchPlaceholder')"
+        :placeholder="t('marketplace.searchPlaceholder')"
       />
       <USelect
         v-if="connectorItems.length > 1"
@@ -217,7 +216,7 @@ async function addToLibrary(row: CatalogueRow) {
         value-key="value"
         size="xs"
         class="w-32 shrink-0"
-        :aria-label="t('library.catalogue.connectorLabel')"
+        :aria-label="t('marketplace.connectorLabel')"
       />
       <USelect
         v-model="sort"
@@ -225,7 +224,7 @@ async function addToLibrary(row: CatalogueRow) {
         value-key="value"
         size="xs"
         class="w-28 shrink-0"
-        :aria-label="t('library.catalogue.sortLabel')"
+        :aria-label="t('marketplace.sortLabel')"
       />
     </div>
 
@@ -239,7 +238,7 @@ async function addToLibrary(row: CatalogueRow) {
           : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
         @click="category = null"
       >
-        {{ t('library.catalogue.allCategories') }}
+        {{ t('marketplace.allCategories') }}
       </button>
       <button
         v-for="c in WIDGET_CATEGORIES"
@@ -263,7 +262,7 @@ async function addToLibrary(row: CatalogueRow) {
 
       <div v-else-if="!rows.length" class="flex flex-col items-center gap-2 p-8 text-center">
         <UIcon name="i-lucide-store" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('library.catalogue.empty') }}</p>
+        <p class="text-sm text-muted">{{ t('marketplace.empty') }}</p>
       </div>
 
       <div v-else class="flex flex-col gap-1.5 pb-2">
@@ -279,7 +278,7 @@ async function addToLibrary(row: CatalogueRow) {
             v-if="artifactOf(row)"
             type="button"
             class="group/preview relative block h-28 w-full cursor-zoom-in border-b border-default"
-            :aria-label="t('library.catalogue.expandPreview')"
+            :aria-label="t('marketplace.expandPreview')"
             @click="openPreview(row)"
           >
             <CommunityWidgetPreview
@@ -359,7 +358,7 @@ async function addToLibrary(row: CatalogueRow) {
 
         <div v-if="!done" class="flex justify-center py-2">
           <UButton
-            :label="t('library.catalogue.loadMore')"
+            :label="t('marketplace.loadMore')"
             color="neutral"
             variant="ghost"
             size="3xs"
@@ -396,7 +395,7 @@ async function addToLibrary(row: CatalogueRow) {
               variant="ghost"
               size="xs"
               square
-              :aria-label="t('library.catalogue.closePreview')"
+              :aria-label="t('marketplace.closePreview')"
               @click="expanded = null"
             />
           </div>

@@ -181,7 +181,7 @@ function createWidget() {
           : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
         @click="category = null"
       >
-        {{ $t('library.catalogue.allCategories') }}
+        {{ $t('library.allCategories') }}
       </button>
       <button
         v-for="c in presentCategories"

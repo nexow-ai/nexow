@@ -4,7 +4,7 @@
 // generating. Decorative motion honours prefers-reduced-motion.
 defineProps<{ disabled?: boolean }>()
 
-const { openLibraryTab } = useWidgetLibrary()
+const { openMarketplace } = useMarketplacePanel()
 
 const GLOW_COLORS = [
   '#ec4899', // pink
@@ -201,7 +201,7 @@ const ctaGradient = {
       <button
         type="button"
         class="mt-0.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        @click.stop="openLibraryTab('marketplace')"
+        @click.stop="openMarketplace()"
       >
         <UIcon name="i-lucide-store" class="size-3.5" />
         {{ $t('widget.emptyHeroBrowse') }}
