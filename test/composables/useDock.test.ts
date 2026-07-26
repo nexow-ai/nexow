@@ -136,7 +136,6 @@ describe('useDock items and popup anchoring', () => {
   })
 
   it('anchors popups to the pill, clamped fully on-screen', async () => {
-
     const dock = await mountDock(1200)
     // Docked right: popup right edge tracks the dock's (1200 − 1188 = 12).
     expect(dock.popupRight(384)).toBe(12)
@@ -145,5 +144,67 @@ describe('useDock items and popup anchoring', () => {
     // to 1200 − 384 − 12 so its left edge stays on-screen.
     dock.setPos(0)
     expect(dock.popupRight(384)).toBe(804)
+  })
+})
+
+describe('useDock auto-hide', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1200 })
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('folds into the puck once idle, keeping the anchored edge put', async () => {
+    const dock = await mountDock(1200)
+    dock.armIdle()
+    expect(dock.collapsed.value).toBe(false)
+
+    vi.advanceTimersByTime(2500)
+    expect(dock.collapsed.value).toBe(true)
+    // sm puck = 36px button + 12px padding + 2px border; docked right, so the
+    // right edge stays at 1188 and only the left one moves in.
+    expect(dock.renderedWidth.value).toBe(50)
+    expect(dock.dockRight.value).toBe(1188)
+    expect(dock.dockLeft.value).toBe(1138)
+    dock.cancelIdle()
+  })
+
+  it('holds the pill open while something needs it, then resumes the countdown', async () => {
+    const dock = await mountDock(1200)
+    dock.hold(true) // pointer inside / popup open / drag in flight
+    vi.advanceTimersByTime(10_000)
+    expect(dock.collapsed.value).toBe(false)
+
+    dock.hold(false)
+    vi.advanceTimersByTime(2500)
+    expect(dock.collapsed.value).toBe(true)
+
+    dock.wake() // hover on the puck
+    expect(dock.collapsed.value).toBe(false)
+    vi.advanceTimersByTime(2499)
+    expect(dock.collapsed.value).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(dock.collapsed.value).toBe(true)
+    dock.cancelIdle()
+  })
+
+  it('pins the pill open when auto-hide is switched off', async () => {
+    const dock = await mountDock(1200)
+    dock.toggleAutoHide()
+    expect(dock.autoHide.value).toBe(false)
+
+    vi.advanceTimersByTime(10_000)
+    expect(dock.collapsed.value).toBe(false)
+    expect(dock.renderedWidth.value).toBe(200)
+
+    dock.toggleAutoHide()
+    vi.advanceTimersByTime(2500)
+    expect(dock.collapsed.value).toBe(true)
+    dock.cancelIdle()
   })
 })
