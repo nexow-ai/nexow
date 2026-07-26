@@ -479,6 +479,9 @@ watch(
       </div>
       </div>
     </div>
+
+    <!-- "Save to board" flow for the post cards' overflow menus. -->
+    <CommunityBoardPickerModal />
   </aside>
 </template>
 

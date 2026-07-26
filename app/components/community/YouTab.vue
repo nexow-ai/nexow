@@ -1,10 +1,97 @@
 <script setup lang="ts">
-// The viewer's own corner of the Community panel. Signed out it's a sign-in
-// prompt (reads are public, this tab is inherently yours); signed in it shows
-// your public profile. Moodboards land here next.
+// The viewer's own corner of the Community panel: compact profile hero, then
+// inner tabs — the merged activity feed (posts + comments + likes via the
+// profile_activity RPC) and one tab per moodboard, with inline board creation.
+// Signed out it's a sign-in prompt (this tab is inherently yours).
+import { notify } from '~/utils/notify'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
+
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const boardsStore = useProfileBoards()
+const activity = useProfileActivity()
+
+const profile = computed(() => auth.profile.value)
+
+// 'feed' or a board id.
+const innerTab = ref<string>('feed')
+
+const activeBoard = computed(() =>
+  boardsStore.boards.value.find((board) => board.id === innerTab.value) ?? null
+)
+
+// Likes/reactions for the activity tiles run through their own store scoped to
+// the loaded activity window (the panel's store only covers Discover's feed).
+const activityPostIds = computed(() => [...new Set(activity.items.value.map((item) => item.post_id))])
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(activityPostIds))
+
+watch(
+  () => [auth.isAuthenticated.value, profile.value?.id ?? null] as const,
+  ([authed, id]) => {
+    if (!import.meta.client || !authed || !id) return
+    void boardsStore.loadOwnBoards()
+    void activity.loadInitial(id, null)
+  },
+  { immediate: true }
+)
+
+// Opening a board tab loads its items; a deleted board falls back to the feed.
+watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {
+  if (current === 'feed') return
+  if (!boards.some((board) => board.id === current)) {
+    innerTab.value = 'feed'
+    return
+  }
+  void boardsStore.loadItems(current)
+}, { immediate: true })
+
+const tabItems = computed(() => [
+  { value: 'feed', label: t('community.you.feedTab'), icon: 'i-lucide-activity' },
+  ...boardsStore.boards.value.map((board) => ({
+    value: board.id,
+    label: board.title,
+    icon: board.visibility === 'private' ? 'i-lucide-lock' : 'i-lucide-layout-dashboard'
+  }))
+])
+
+// Inline board creation from the tab row.
+const createOpen = ref(false)
+const newTitle = ref('')
+const creating = ref(false)
+
+async function createBoard() {
+  if (creating.value || !newTitle.value.trim()) return
+  creating.value = true
+  const { board, error } = await boardsStore.createBoard(newTitle.value)
+  creating.value = false
+  if (error === 'notSignedIn') return
+  if (error || !board) {
+    notify({ level: 'error', title: t('community.boards.createFailed') })
+    return
+  }
+  newTitle.value = ''
+  createOpen.value = false
+  innerTab.value = board.id
+}
+
+// Activity endless scroll.
+const activitySentinel = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) void activity.loadMore()
+  }, { rootMargin: '300px' })
+  watch(activitySentinel, (el, prev) => {
+    if (prev) observer?.unobserve(prev)
+    if (el) observer?.observe(el)
+  }, { immediate: true })
+})
+onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
@@ -22,7 +109,96 @@ const { openAuth } = useAuthModal()
       @click="openAuth('email')"
     />
   </div>
-  <div v-else class="h-full min-h-0 overflow-y-auto">
-    <AccountPublicProfile editable panel />
+
+  <div v-else class="flex h-full min-h-0 flex-col">
+    <CommunityYouHero />
+
+    <!-- Feed + one tab per board + inline create -->
+    <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
+      <div class="min-w-0 flex-1 overflow-x-auto">
+        <UiSegmentedControl
+          :model-value="innerTab"
+          :items="tabItems"
+          size="xs"
+          @update:model-value="innerTab = $event ?? 'feed'"
+        />
+      </div>
+      <UPopover v-model:open="createOpen" :content="{ side: 'bottom', align: 'end', sideOffset: 6 }">
+        <UButton
+          icon="i-lucide-plus"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          square
+          :aria-label="t('community.boards.newBoard')"
+        />
+        <template #content>
+          <div class="flex w-64 items-center gap-1.5 p-1.5">
+            <UInput
+              v-model="newTitle"
+              size="xs"
+              class="flex-1"
+              :placeholder="t('community.boards.newBoardPlaceholder')"
+              :maxlength="80"
+              autofocus
+              @keydown.enter.prevent="createBoard"
+            />
+            <UButton
+              size="xs"
+              color="primary"
+              icon="i-lucide-plus"
+              :loading="creating"
+              :disabled="!newTitle.trim()"
+              :aria-label="t('community.boards.newBoard')"
+              @click="createBoard"
+            />
+          </div>
+        </template>
+      </UPopover>
+    </div>
+
+    <!-- Active board -->
+    <CommunityBoardView
+      v-if="activeBoard"
+      :key="activeBoard.id"
+      :board="activeBoard"
+      :items="boardsStore.itemsFor(activeBoard.id)"
+      owner
+      class="min-h-0 flex-1"
+      @deleted="innerTab = 'feed'"
+    />
+
+    <!-- Merged activity feed -->
+    <div v-else class="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+      <div
+        v-if="activity.loading.value && !activity.items.value.length"
+        class="flex justify-center py-8"
+      >
+        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+      </div>
+      <div
+        v-else-if="!activity.items.value.length"
+        class="flex flex-col items-center justify-center gap-2 py-10 text-center"
+      >
+        <UIcon name="i-lucide-activity" class="size-8 text-dimmed" />
+        <p class="text-sm text-muted">{{ t('community.you.feedEmpty') }}</p>
+      </div>
+      <template v-else>
+        <AccountProfileActivityTile
+          v-for="item in activity.items.value"
+          :key="`${item.activity_type}-${item.post_id}-${item.activity_at}`"
+          :item="item"
+          :owner-name="profile?.display_name || profile?.username || ''"
+          :owner-username="profile?.username"
+          :owner-avatar="profile?.avatar_url"
+          :owner-accent-color="profile?.accent_color"
+          interactive
+        />
+        <div ref="activitySentinel" class="h-px" />
+        <div v-if="activity.loadingMore.value" class="flex justify-center py-4">
+          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        </div>
+      </template>
+    </div>
   </div>
 </template>
