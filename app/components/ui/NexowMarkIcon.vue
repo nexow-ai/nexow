@@ -1,11 +1,17 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   size?: 'sm' | 'md' | 'lg'
+  /** Escape hatch for hosts on their own size scale (the dock's puck): a size-*
+   *  class that replaces the preset. Fallthrough `class` can't do this — it lands
+   *  on the wrapper, not the masked spans. */
+  sizeClass?: string
 }>(), {
-  size: 'sm'
+  size: 'sm',
+  sizeClass: undefined
 })
 
 const sizeClass = computed(() => {
+  if (props.sizeClass) return props.sizeClass
   switch (props.size) {
     case 'lg': return 'size-10'
     // The header's brand. Sized to clear the bar's accent rule rather than fill the

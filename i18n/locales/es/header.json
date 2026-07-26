@@ -5,6 +5,7 @@
     "autohideHeader": "Ocultar cabecera automáticamente",
     "autohideWorkspace": "Ocultar barra de espacios automáticamente",
     "showToolbar": "Mostrar barra de herramientas",
+    "showDock": "Mostrar dock",
     "fullscreen": "Pantalla completa",
     "connectors": "Conectores",
     "library": "Widgets",

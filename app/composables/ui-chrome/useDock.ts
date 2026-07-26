@@ -18,7 +18,7 @@
 // without interaction the pill tucks itself into a single round puck, and
 // hovering / focusing / tapping it brings the full pill back. The countdown is
 // owned here (module-level timer, restarted by wake()); Dock.vue feeds it the
-// reasons to stay open through setHeld() — pointer inside, keyboard focus, a
+// reasons to stay open through hold() — pointer inside, keyboard focus, a
 // drag in flight, an anchored popup or the customize menu.
 //
 // Persistence mirrors useToolbarPosition: useState + module guard +
@@ -28,6 +28,18 @@ const POS_KEY = 'nexow-dock-pos'
 const ITEMS_KEY = 'nexow-dock-items'
 const SIZE_KEY = 'nexow-dock-size'
 const AUTOHIDE_KEY = 'nexow-dock-autohide'
+const VISIBLE_KEY = 'nexow-dock-visible'
+
+/** Whether the dock renders at all — the header's right-click menu owns this,
+ *  next to "Show toolbar". Split out so the header doesn't pull in the dock's
+ *  geometry just to read one flag. Device-local, like every other dock pref. */
+export function useDockVisibility() {
+  const dockVisible = usePersistedBooleanState(VISIBLE_KEY, true)
+  function toggleDockVisible() {
+    dockVisible.value = !dockVisible.value
+  }
+  return { dockVisible, toggleDockVisible }
+}
 
 /** Panel shortcuts the dock can host (same ids as PANEL_ACTIONS; they toggle
  *  their side panel and render on the dashboard route only, like the panels). */
@@ -135,9 +147,10 @@ export function useDock() {
     if (viewportW.value === 0) viewportW.value = window.innerWidth
   }
 
-  // Measured pill width; the component's ResizeObserver keeps it current as
-  // items toggle and compact flips (it stops measuring while collapsed, so the
-  // expanded width survives the fold).
+  // Unfolded pill width. The component measures its ITEM ROW (whose size is
+  // content-driven either way) and adds the pill's chrome, so this stays right
+  // as items toggle — and while folded, where the container's own width is the
+  // puck's.
   const dockWidth = useState('nexow-dock-width', () => DEFAULT_WIDTH)
   const dragging = useState('nexow-dock-dragging', () => false)
 
@@ -164,19 +177,29 @@ export function useDock() {
     }, IDLE_COLLAPSE_MS)
   }
 
-  /** Unfold the pill and restart the countdown (hover, tap, any use of it). */
+  /** Unfold the pill and restart the countdown (hover, tap, focus). */
   function wake() {
     collapsed.value = false
     armIdle()
   }
 
-  /** Hold the pill open; releasing the last hold restarts the countdown. */
-  function setHeld(on: boolean) {
+  /** Fold it now — the menu's "Minimize dock", checked. */
+  function minimize() {
+    collapsed.value = true
+    cancelIdle()
+  }
+
+  function toggleMinimized() {
+    if (collapsed.value) wake()
+    else minimize()
+  }
+
+  /** Suspend the countdown while something is using the pill (pointer inside,
+   *  open popup, drag, menu). Deliberately does NOT unfold: only a real wake
+   *  does, so minimizing from the menu isn't undone the moment it closes. */
+  function hold(on: boolean) {
     held.value = on
-    if (on) {
-      collapsed.value = false
-      cancelIdle()
-    }
+    if (on) cancelIdle()
     else armIdle()
   }
 
@@ -292,7 +315,8 @@ export function useDock() {
     setPos, nudge, resetPosition,
     onPointerDown, onPointerMove, onPointerUp,
     visibleItems, isItemVisible, toggleItem,
-    collapsed, autoHide, wake, setHeld, armIdle, cancelIdle, toggleAutoHide,
+    collapsed, autoHide, wake, minimize, toggleMinimized, hold,
+    armIdle, cancelIdle, toggleAutoHide,
     popupRight
   }
 }
@@ -320,12 +344,16 @@ export function reloadDockPrefs() {
     size.value = saved && isDockSize(saved) ? saved : 'sm'
   }
   catch { size.value = 'sm' }
-  const autoHide = useState<boolean>(AUTOHIDE_KEY, () => true)
-  try {
-    const saved = localStorage.getItem(AUTOHIDE_KEY)
-    autoHide.value = saved != null ? saved === 'true' : true
+  for (const [key, state] of [
+    [AUTOHIDE_KEY, useState<boolean>(AUTOHIDE_KEY, () => true)],
+    [VISIBLE_KEY, useState<boolean>(VISIBLE_KEY, () => true)]
+  ] as const) {
+    try {
+      const saved = localStorage.getItem(key)
+      state.value = saved != null ? saved === 'true' : true
+    }
+    catch { state.value = true }
   }
-  catch { autoHide.value = true }
   // Show the incoming account its dock before it tucks away again.
   useState<boolean>('nexow-dock-collapsed', () => false).value = false
 }

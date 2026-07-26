@@ -28,6 +28,7 @@ const contacts = useCommunityContacts()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
 const dock = useDock()
+const { dockVisible } = useDockVisibility()
 const { edge: toolbarEdge } = useToolbarPosition()
 const { trayVisible: toolbarTrayVisible } = useToolbar()
 const { setPanelOpen, isPanelOpen } = usePanelBehavior()
@@ -43,7 +44,10 @@ const dockBottom = computed(() =>
     : DOCK_BOTTOM_GAP
 )
 
-const visible = computed(() => auth.isAuthenticated.value)
+// Signed-in, and not switched off from the header's right-click menu. The
+// popups it hosts stay mounted either way — they anchor to the pill's spot but
+// don't need it on screen.
+const visible = computed(() => auth.isAuthenticated.value && dockVisible.value)
 const onDashboard = computed(() => route.path === '/')
 const messagesUnread = computed(() => contacts.totalUnread.value + dmGroups.unreadGroupCount.value)
 
@@ -99,18 +103,30 @@ function openCopilot() {
   copilotOpen.value = true
 }
 
-// Keep the measured pill width current as items toggle / compact flips (the
-// travel math depends on it). Plain ref — useTemplateRef breaks mountSuspended.
-// Measurements pause while collapsed: the puck's width is known up front, and
-// letting it overwrite dockWidth would lose the width to unfold back to.
+// The pill is width-driven so folding can animate: the container gets an
+// explicit width (the row's natural size, or the puck's) and the row inside
+// keeps its own, so it clips away instead of reflowing. Measuring the ROW —
+// not the container, whose width we now dictate — is what keeps that honest,
+// and it stays correct while folded, so an item toggled from the menu still
+// lands the right unfolded width. Plain refs — useTemplateRef breaks
+// mountSuspended.
 const dockEl = ref<HTMLElement | null>(null)
+const rowEl = ref<HTMLElement | null>(null)
+// The pill's own chrome around the row: p-1.5 both sides plus the 1px border
+// (border-box, so it counts) — same arithmetic as useDock's COLLAPSED_WIDTHS.
+const PILL_CHROME = 14
+// The explicit width only goes on once the row has been measured, so the first
+// paint can't clip itself against the pre-measure guess.
+const measured = ref(false)
 let widthObserver: ResizeObserver | null = null
-watch(dockEl, (el) => {
+watch(rowEl, (el) => {
   widthObserver?.disconnect()
   widthObserver = null
   if (!el) return
   const measure = () => {
-    if (el.offsetWidth && !dock.collapsed.value) dock.dockWidth.value = el.offsetWidth
+    if (!el.offsetWidth) return
+    dock.dockWidth.value = el.offsetWidth + PILL_CHROME
+    measured.value = true
   }
   measure()
   if (typeof ResizeObserver !== 'undefined') {
@@ -129,7 +145,7 @@ const keepOpen = computed(() =>
   hovering.value || focusWithin.value || dock.dragging.value
   || messagesOpen.value || notificationsOpen.value || menu.open.value
 )
-watch(keepOpen, (on) => dock.setHeld(on), { immediate: true })
+watch(keepOpen, (on) => dock.hold(on), { immediate: true })
 // Anything that unfolds the pill from outside (account switch, the pref flip)
 // still owes it a countdown, so it doesn't stay open forever.
 watch(collapsed, (folded) => {
@@ -137,23 +153,27 @@ watch(collapsed, (folded) => {
 })
 onBeforeUnmount(() => dock.cancelIdle())
 
-// Folding changes the pill's width, so its computed left jumps with it. Drop
-// the left transition for that beat — otherwise the puck slides in from where
-// the pill used to start, and unfolding overshoots off the viewport edge.
-const snapping = ref(false)
-let snapTimer: ReturnType<typeof setTimeout> | null = null
-watch(collapsed, () => {
-  snapping.value = true
-  if (snapTimer) clearTimeout(snapTimer)
-  snapTimer = setTimeout(() => { snapping.value = false }, 60)
-})
-onBeforeUnmount(() => { if (snapTimer) clearTimeout(snapTimer) })
+// Fold / unfold animation. `left` is a linear function of the width (the pill
+// hangs off its travel fraction), so transitioning both with the same curve
+// holds the anchored edge — and the puck pinned to it — perfectly still while
+// the glass closes onto it. The row and the puck cross-fade: whichever is
+// arriving waits out the leaver's fade before it starts.
+// Opening decelerates — the pill rushes out and settles; closing runs the
+// standard ease-in-out so the glass eases shut instead of snapping.
+const morph = computed(() => collapsed.value
+  ? 'transition-[left,bottom,width] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none'
+  : 'transition-[left,bottom,width] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none')
 
-// Touch has no hover to leave, so a tap is a one-shot wake (it restarts the
-// countdown) rather than a hold.
+// Arriving unfolds it; the hold only keeps the countdown at bay. Touch has no
+// hover to leave, so a tap wakes it without ever holding.
 function onPointerEnter(e: PointerEvent) {
-  if (e.pointerType === 'touch') dock.wake()
-  else hovering.value = true
+  if (e.pointerType !== 'touch') hovering.value = true
+  dock.wake()
+}
+
+function onFocusIn() {
+  focusWithin.value = true
+  dock.wake()
 }
 
 function onFocusOut(e: FocusEvent) {
@@ -161,13 +181,6 @@ function onFocusOut(e: FocusEvent) {
   if (next instanceof Node && dockEl.value?.contains(next)) return
   focusWithin.value = false
 }
-
-// The puck carries whatever the folded bubbles would have shown, so a DM or an
-// inbox item still announces itself from the corner.
-const puckUnread = computed(() =>
-  (dock.isItemVisible('notifications') ? notifications.unreadCount.value : 0)
-  + (dock.isItemVisible('messages') ? messagesUnread.value : 0)
-)
 
 function onGripKey(e: KeyboardEvent) {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -183,8 +196,15 @@ const BUTTON_CLASSES: Record<DockSize, string> = {
 const ICON_CLASSES: Record<DockSize, string> = {
   xs: 'size-3', sm: 'size-3.5', md: 'size-4', lg: 'size-4.5', xl: 'size-5'
 }
+// The folded puck wears the Nexow mark (favicon, light/dark), a step up from the
+// lucide glyphs — the PNG carries its own padding, so it reads smaller at the
+// same box.
+const MARK_CLASSES: Record<DockSize, string> = {
+  xs: 'size-4', sm: 'size-5', md: 'size-5.5', lg: 'size-6', xl: 'size-7'
+}
 const buttonSize = computed(() => BUTTON_CLASSES[dock.size.value])
 const iconSize = computed(() => ICON_CLASSES[dock.size.value])
+const markSize = computed(() => MARK_CLASSES[dock.size.value])
 
 // UChip size variants tie height == font-size (fine for a bare dot, useless for
 // "9+"). Override the badge so the count stays small and padded inside the pill.
@@ -270,15 +290,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     ref="dockEl"
     data-testid="dock"
     :data-collapsed="collapsed ? '' : undefined"
-    class="dock-glass fixed z-[35] flex touch-none select-none items-center gap-1 p-1.5"
-    :class="[
-      dock.dragging.value ? 'cursor-grabbing' : '',
-      dock.dragging.value || snapping ? '' : 'transition-[left,bottom] duration-200 ease-out'
-    ]"
-    :style="{ left: `${dock.dockLeft.value}px`, bottom: `${dockBottom}px` }"
+    class="dock-glass fixed z-[35] flex touch-none select-none items-center justify-end overflow-hidden p-1.5"
+    :class="dock.dragging.value ? 'cursor-grabbing' : morph"
+    :style="{
+      left: `${dock.dockLeft.value}px`,
+      bottom: `${dockBottom}px`,
+      width: measured ? `${dock.renderedWidth.value}px` : undefined
+    }"
     @pointerenter="onPointerEnter"
     @pointerleave="hovering = false"
-    @focusin="focusWithin = true"
+    @focusin="onFocusIn"
     @focusout="onFocusOut"
     @pointerdown="dock.onPointerDown"
     @pointermove="dock.onPointerMove"
@@ -286,27 +307,34 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     @pointercancel="dock.onPointerUp"
     @contextmenu.prevent="menu.show($event.clientX, $event.clientY)"
   >
-    <UChip
-      v-if="collapsed"
-      :show="puckUnread > 0"
-      color="primary"
-      inset
-      :text="puckUnread > 9 ? '9+' : String(puckUnread)"
-      :ui="dockChipUi"
+    <!-- Folded: just the puck, pinned to the anchored edge so it stays put while
+         the glass closes onto it, and out of the flow so it never widens the
+         pill. Deliberately badge-free — the whole point of the fold is a quiet
+         corner, so unread counts wait until it unfolds. -->
+    <button
+      type="button"
+      data-dock-puck
+      class="absolute right-1.5 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
+      :class="[buttonSize, collapsed
+        ? 'opacity-100 delay-150 duration-200'
+        : 'pointer-events-none opacity-0 duration-100']"
+      :inert="!collapsed || undefined"
+      :aria-label="t('dock.expand')"
+      @click="dock.wake()"
     >
-      <button
-        type="button"
-        data-dock-puck
-        class="grid place-items-center rounded-full text-highlighted transition-colors hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        :class="buttonSize"
-        :aria-label="t('dock.expand')"
-        @click="dock.wake()"
-      >
-        <UIcon name="i-lucide-dock" :class="iconSize" />
-      </button>
-    </UChip>
+      <UiNexowMarkIcon :size-class="markSize" />
+    </button>
 
-    <template v-else>
+    <!-- The row keeps its natural width (shrink-0) and hangs off the pill's
+         right edge, so folding clips it away instead of squashing it. -->
+    <div
+      ref="rowEl"
+      class="flex shrink-0 items-center gap-1 transition-opacity motion-reduce:transition-none"
+      :class="collapsed
+        ? 'pointer-events-none opacity-0 duration-100'
+        : 'opacity-100 delay-100 duration-200'"
+      :inert="collapsed || undefined"
+    >
       <button
         v-if="!dock.isSmallScreen.value"
         type="button"
@@ -390,7 +418,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
           </button>
         </UChip>
       </UTooltip>
-    </template>
+    </div>
   </div>
 
   <UiContextMenu

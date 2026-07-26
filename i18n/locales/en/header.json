@@ -5,6 +5,7 @@
     "autohideHeader": "Autohide the header",
     "autohideWorkspace": "Autohide the workspace sidebar",
     "showToolbar": "Show toolbar",
+    "showDock": "Show dock",
     "fullscreen": "Full screen",
     "connectors": "Connectors",
     "library": "Widgets",
