@@ -14,26 +14,22 @@
 // The RPC is security definer and filters on auth.uid(), so a caller can only cancel their
 // own turn and no service-role key is needed here.
 
-import { z } from 'zod'
 import { serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 
-const bodySchema = z.object({
-  turnId: z.string().min(1).max(200)
-})
-
 export default defineEventHandler(async (event) => {
-  const parsed = bodySchema.safeParse(await readBody(event))
-  if (!parsed.success) {
+  const body = await readBody<{ turnId?: unknown }>(event)
+  const turnId = typeof body?.turnId === 'string' ? body.turnId.trim() : ''
+  if (!turnId || turnId.length > 200) {
     throw createError({ statusCode: 400, statusMessage: 'turnId is required' })
   }
 
   const client = await serverSupabaseClient<Database>(event)
-  const { data, error } = await client.rpc('cancel_widget_build', { p_turn_id: parsed.data.turnId })
+  const { data, error } = await client.rpc('cancel_widget_build', { p_turn_id: turnId })
   if (error) {
     // Never fail the user's Stop over bookkeeping: the local abort has already happened and
     // is what they actually see. Worst case the sweep re-runs the turn, which is the old
-    // behaviour — so this degrades rather than breaking.
+    // behaviour — and persistBuildResult's turn-id idempotency stops it duplicating anything.
     console.warn('[widget-build] cancel failed', error.message)
     return { cancelled: false }
   }

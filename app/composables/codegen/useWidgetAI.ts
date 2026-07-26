@@ -69,8 +69,39 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
 export { sanitizeCode } from '~/codegen/sanitize'
 import { sanitizeCode } from '~/codegen/sanitize'
 
+/**
+ * Announce a browser-run (BYOK) build so the account's OTHER devices can see it.
+ *
+ * Durability and cross-device awareness were built entirely into the server proxy, which a
+ * private-mode turn never reaches — so `useWidgetBuildState()` stayed empty everywhere and a
+ * peer showed a FALSE "interrupted — Retry" card while the build was healthily running
+ * (tapping it started a second, separately-paid turn). This marker is presence only: the
+ * server has no key to re-run the turn, so the sweep never claims it and only reaps it if
+ * the browser goes away (see migration 0064).
+ *
+ * Best-effort throughout — losing visibility must never break the build the user is watching.
+ */
+async function announceByokBuild(widgetId: string, turnId: string): Promise<void> {
+  try {
+    const supabase = useSupabaseClient<import('~/types/database.types').Database>()
+    await supabase.rpc('start_byok_widget_build', { p_widget_id: widgetId, p_turn_id: turnId })
+  } catch {
+    /* presence is a nicety; the local build proceeds regardless */
+  }
+}
+
+/** Settle a BYOK marker once the turn finishes here (ack) or is cancelled. */
+async function settleByokBuild(turnId: string, cancelled: boolean): Promise<void> {
+  try {
+    const supabase = useSupabaseClient<import('~/types/database.types').Database>()
+    await supabase.rpc(cancelled ? 'cancel_widget_build' : 'ack_widget_build', { p_turn_id: turnId })
+  } catch {
+    /* an unsettled marker expires on its lease and is reaped */
+  }
+}
+
 export function useWidgetAI(widgetId: string) {
-  const { model } = useApiKey()
+  const { model, mode } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
   const { generating, streamedCode, error, phase, thinking, docReads, searches } = useWidgetGeneration(widgetId)
@@ -255,6 +286,17 @@ export function useWidgetAI(widgetId: string) {
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
 
+    // BYOK/private mode talks to Anthropic straight from the browser, so no server route
+    // ever sees this turn and no build job is created. Announce it ourselves: without a job
+    // row, `useWidgetBuildState()` stays empty on every device, so a peer not only fails to
+    // see the build — it synthesizes a FALSE "interrupted — Retry" card (the stored thread
+    // ends on a user message with nothing to explain it), and tapping Retry starts a second
+    // separately-paid turn. The marker is presence only; the sweep never claims it.
+    const byokTurn = mode.value === 'private' && !!input.turnId
+    if (byokTurn && input.turnId) {
+      void announceByokBuild(widgetId, input.turnId)
+    }
+
     try {
       const text = await streamCompletion({
         model: model.value,
@@ -348,6 +390,13 @@ export function useWidgetAI(widgetId: string) {
     } finally {
       generating.value = false
       endWidgetAbort(widgetId, controller)
+      // Clear the BYOK presence marker. A marker left 'running' would keep every device
+      // showing "building…" and keep send()'s one-turn-at-a-time lock engaged, locking the
+      // user out of their own widget until the lease expired. Cancelled turns are settled by
+      // abort() instead, so this only handles the completed/failed cases.
+      if (byokTurn && input.turnId && !controller.signal.aborted) {
+        void settleByokBuild(input.turnId, false)
+      }
     }
   }
 

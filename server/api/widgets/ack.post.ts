@@ -11,28 +11,27 @@
 // closed, crash, offline — the lease simply expires and the sweep re-runs the turn, which is
 // safe now that persistBuildResult is idempotent on turnId.
 
-import { z } from 'zod'
 import { serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 
-const bodySchema = z.object({
-  turnId: z.string().min(1).max(200),
-  /** The version the turn produced, when it built one — recorded on the job for tracing. */
-  versionId: z.string().min(1).max(200).optional()
-})
-
 export default defineEventHandler(async (event) => {
-  const parsed = bodySchema.safeParse(await readBody(event))
-  if (!parsed.success) {
+  const body = await readBody<{ turnId?: unknown, versionId?: unknown }>(event)
+  const turnId = typeof body?.turnId === 'string' ? body.turnId.trim() : ''
+  if (!turnId || turnId.length > 200) {
     throw createError({ statusCode: 400, statusMessage: 'turnId is required' })
   }
+  const versionId =
+    typeof body?.versionId === 'string' && body.versionId.length > 0 && body.versionId.length <= 200
+      ? body.versionId
+      : null
 
-  // Scoped by RLS to the caller's own jobs; the owner has SELECT only, so the state change
-  // goes through the same security-definer pattern as the cancel path.
+  // Scoped to the caller's own jobs by the RPC's auth.uid() filter; the owner has SELECT
+  // only on the table, so the state change goes through the same security-definer pattern
+  // as the cancel path.
   const client = await serverSupabaseClient<Database>(event)
   const { data, error } = await client.rpc('ack_widget_build', {
-    p_turn_id: parsed.data.turnId,
-    p_version_id: parsed.data.versionId ?? null
+    p_turn_id: turnId,
+    p_version_id: versionId
   })
   if (error) {
     // Best-effort: failing to ack only means the sweep may re-run the turn, and that re-run

@@ -30,7 +30,15 @@ export default defineTask({
   async run() {
     const supabase = serviceRoleClient()
     const nowIso = new Date().toISOString()
-    const summary: { due: number; ok: number; failed: number; requeued: number; error?: string } = {
+    const summary: {
+      due: number
+      ok: number
+      failed: number
+      requeued: number
+      /** BYOK markers whose browser went away (never re-run, only cleared). */
+      reaped?: number
+      error?: string
+    } = {
       due: 0,
       ok: 0,
       failed: 0,
@@ -48,6 +56,11 @@ export default defineTask({
       // cannot match dueFilter, but the explicit null check also covers a job cancelled
       // between being queued and being claimed.
       .is('cancelled_at', null)
+      // A BYOK turn runs in the user's browser against their own key, which never leaves it.
+      // The row exists only so other devices can SEE the build; claiming it would burn
+      // attempts on a turn this server has no credentials to run and then mark the user's
+      // healthy build failed. Expired BYOK markers are reaped separately (see below).
+      .eq('byok', false)
       .order('created_at', { ascending: true })
       .limit(BATCH)
 
@@ -99,6 +112,15 @@ export default defineTask({
         }
       }
     }
+
+    // Reap BYOK markers whose browser went away. These are never CLAIMED (no key to run
+    // them with) but they must not linger 'running' forever: every device would keep showing
+    // "building…" and send()'s turn lock would keep the user out of their own widget. Marking
+    // them errored is the honest outcome — the build really is gone — and the thread falls
+    // back to its retryable "interrupted" card.
+    const { data: reaped, error: reapError } = await supabase.rpc('reap_expired_byok_builds')
+    if (reapError) console.warn('[widgets:build] byok reap failed', reapError.message)
+    else if (typeof reaped === 'number' && reaped > 0) summary.reaped = reaped
 
     // Sweep out settled jobs past retention (best-effort).
     await supabase

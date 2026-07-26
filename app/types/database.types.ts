@@ -459,6 +459,7 @@ export interface Database {
           lease_until: string | null
           version_id: string | null
           turn_id: string | null
+          byok: boolean
           cancelled_at: string | null
           created_at: string
           updated_at: string
@@ -475,6 +476,7 @@ export interface Database {
           lease_until?: string | null
           version_id?: string | null
           turn_id?: string | null
+          byok?: boolean
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
@@ -491,6 +493,7 @@ export interface Database {
           lease_until?: string | null
           version_id?: string | null
           turn_id?: string | null
+          byok?: boolean
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
@@ -1400,6 +1403,18 @@ export interface Database {
         }[]
       }
       // ---- Marketplace assets (widget / screen / workspace lineage) ----
+      start_byok_widget_build: {
+        Args: {
+          p_widget_id: string
+          p_turn_id: string
+          p_lease_seconds?: number
+        }
+        Returns: boolean
+      }
+      reap_expired_byok_builds: {
+        Args: Record<string, never>
+        Returns: number
+      }
       cancel_widget_build: {
         Args: {
           p_turn_id: string

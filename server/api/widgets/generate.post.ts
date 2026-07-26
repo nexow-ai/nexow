@@ -31,7 +31,7 @@ import { readEventEnv } from '../../utils/runtimeEnv'
 import { upstreamAiError } from '../../utils/aiProviderError'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { createBuildJob, markJobDone, markJobError, requeueJob } from '../../utils/widgetBuildJobs'
+import { createBuildJob, jobWasCancelled, markJobError, requeueJob } from '../../utils/widgetBuildJobs'
 
 interface GenerateBody {
   prompt?: string
@@ -40,6 +40,9 @@ interface GenerateBody {
   providers?: GenProvider[]
   docIndex?: { id: string; name: string; paths: string[] }[]
   model?: string
+  /** The turn's idempotency key (chat mode). Lets the client cancel this turn by name and
+   *  lets a server-side rescue recognize a turn it already persisted. */
+  turnId?: string
   /** Chat mode: the full conversation (prior turns as plain text + the current user
    *  turn already built with its context — a content-block list when that turn
    *  carries attachments). When present the route runs the chat loop
