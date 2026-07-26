@@ -37,7 +37,7 @@ import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { isCloudMode } from '~/sync/mode'
-import type { Database } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
 
 export type AgentRunStatus = 'idle' | 'streaming' | 'error'
 
@@ -98,7 +98,7 @@ export function useAgentRun() {
         agent_id: agentId,
         user_id: auth.userId.value,
         topic,
-        payload,
+        payload: payload as unknown as Json,
         delivery
       })
       if (error) throw new Error(`Could not deliver the signal: ${error.message}`)
@@ -136,8 +136,8 @@ export function useAgentRun() {
         duration_ms: Date.now() - opts.startedAt,
         model: opts.model,
         summary: opts.summary.slice(0, 4000),
-        events: JSON.parse(JSON.stringify(opts.events)),
-        usage: totalTokens(opts.usage) > 0 ? opts.usage : null,
+        events: JSON.parse(JSON.stringify(opts.events)) as Json,
+        usage: totalTokens(opts.usage) > 0 ? (opts.usage as unknown as Json) : null,
         error: opts.error ?? null
       })
     } catch {
