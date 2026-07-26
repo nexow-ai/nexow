@@ -3,6 +3,7 @@
 // wiring (stored spans → col/row-span classes, grip present, click-safe).
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreGrid from '~/components/community/ExploreGrid.vue'
@@ -80,21 +81,20 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.text()).toContain('user_c')
   })
 
-  it('opens the endless sub-feed on tile click and returns via the back bar', async () => {
+  it('opens the clicked post in a big modal over the grid', async () => {
     const items = [item('a'), item('b')]
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
     await wrapper.find('a[href="/p/a"]').trigger('click')
+    await nextTick()
     expect(wrapper.emitted('update:focused')?.[0]).toEqual(['a'])
-    // Sub-feed renders full post cards instead of mosaic tiles.
-    expect(wrapper.findAll('article')).toHaveLength(2)
-
-    const back = wrapper.findAll('button').find((b) => b.text().includes('Discover'))
-    expect(back).toBeTruthy()
-    await back!.trigger('click')
-    expect(wrapper.findAll('article')).toHaveLength(0)
-    expect(wrapper.findAll('a[href^="/p/"]').length).toBeGreaterThan(0)
+    // The grid stays mounted behind the modal…
+    expect(wrapper.findAll('a[href^="/p/"]')).toHaveLength(2)
+    // …and the full post card renders in the modal (teleported to body).
+    const modalArticle = document.body.querySelector('article')
+    expect(modalArticle).toBeTruthy()
+    expect(modalArticle!.textContent).toContain('post a')
   })
 
   it('shows the empty state when there is nothing to explore', async () => {

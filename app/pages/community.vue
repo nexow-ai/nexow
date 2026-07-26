@@ -46,8 +46,7 @@ const emptyText = computed(() => {
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
 // server filter — selecting it resets the RPC filter to 'all'.
 const view = ref<FeedView>('explore')
-// Post the Explore sub-feed is anchored on (null = mosaic). While it's open
-// the sticky search/filter chrome hides so the back bar owns the top edge.
+// Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
 function onFilterChange(next: FeedView) {
@@ -100,8 +99,8 @@ watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => 
   void feed.loadInitial(currentScope, feed.filter.value)
 })
 
-// Switching scope reloads the feed — drop an open Explore sub-feed so the
-// mosaic reflects the new window instead of anchoring on a stale post.
+// Switching scope reloads the feed — close an open Explore post modal so it
+// can't anchor on a post outside the new window.
 watch(scope, () => {
   exploreFocus.value = null
 })
@@ -166,7 +165,7 @@ useHead(() => ({
          from the side margins too, with the column centered inside it. -->
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto w-full max-w-2xl pb-16">
-        <div v-if="!exploreFocus" class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
+        <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
           <div class="flex items-center gap-1.5 px-3 py-2 md:hidden">
             <CommunityPublicSearchInput
               v-model="search.query.value"

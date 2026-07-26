@@ -4,10 +4,10 @@
 // every few rows. Tiles are user-resizable: a corner grip drags a tile between
 // 1×1 / 2×1 / 1×2 / 2×2 spans (live reflow while dragging, committed to a
 // local per-post store on release). The hover overlay carries live quick
-// actions — like, react, comment. Clicking a tile opens an endless vertical
-// sub-feed inside Explore, starting at that post (cmd/middle-click still opens
-// the permalink); a back bar returns to the grid. Both views page through the
-// same feed instance via a bottom sentinel.
+// actions — like, react, comment. Clicking a tile opens the FULL POST in a
+// big modal over the grid (media carousel, live widget, reactions, comments);
+// cmd/middle-click still opens the permalink. The grid pages through the feed
+// via a bottom sentinel.
 // Layout note: rows come from grid-auto-rows in container-query units (one row
 // = one column track), so any span combination keeps tile edges aligned.
 import { notify } from '~/utils/notify'
@@ -29,8 +29,8 @@ const emit = defineEmits<{
   (e: 'follow', post: CommunityFeedItem): void
 }>()
 
-/** Id of the post the sub-feed is anchored on; null shows the grid. Exposed as
- *  a model so the parent can hide its own sticky chrome while it's open. */
+/** Id of the post open in the big modal; null = closed. Exposed as a model so
+ *  the parent can mirror it into the URL (?post=<id> deep links). */
 const focused = defineModel<string | null>('focused', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
@@ -54,8 +54,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  unmounted = true
-  if (scrollTimer) clearTimeout(scrollTimer)
   if (likePopTimer) clearTimeout(likePopTimer)
   resize.dispose()
   observer?.disconnect()
@@ -71,49 +69,15 @@ function onTileClick(event: MouseEvent, item: CommunityFeedItem) {
   openPost(item)
 }
 
-// The anchored-post jump touches `document` on a delay, so it must not outlive
-// the component: the unmount guard covers the nextTick landing after teardown,
-// and the tracked timer is cleared alongside the observer.
-let unmounted = false
-let scrollTimer: ReturnType<typeof setTimeout> | null = null
-
-function scrollToPost(postId: string) {
-  // Wait for the sub-feed to render, then jump to the anchored post.
-  void nextTick(() => {
-    if (unmounted) return
-    if (scrollTimer) clearTimeout(scrollTimer)
-    scrollTimer = setTimeout(() => {
-      scrollTimer = null
-      document.querySelector(`a[href="${publicPostPath(postId)}"]`)
-        ?.closest('article')
-        ?.scrollIntoView({ block: 'start' })
-    }, 60)
-  })
-}
-
 function openPost(item: CommunityFeedItem) {
   focused.value = item.id
-  scrollToPost(item.id)
 }
 
-// Restored anchor (deep link / coming back from a full page): the sub-feed
-// mounts with `focused` already set, before the feed has loaded — scroll once
-// the anchored post is actually in the window.
-let restoredAnchor: string | null = null
-watch(
-  () => [focused.value, props.items] as const,
-  ([id, items]) => {
-    if (!id || restoredAnchor === id) return
-    if (!items.some((item) => item.id === id)) return
-    restoredAnchor = id
-    scrollToPost(id)
-  },
-  { immediate: true }
+// The post open in the modal. A deep-linked `focused` id simply waits until
+// the feed window contains it (the modal opens once it loads).
+const focusedItem = computed(() =>
+  focused.value ? props.items.find((item) => item.id === focused.value) ?? null : null
 )
-
-function backToGrid() {
-  focused.value = null
-}
 
 function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
   return item.media[0] ?? null
@@ -193,34 +157,8 @@ function excerpt(body: string | null): string {
 </script>
 
 <template>
-  <!-- Sub-feed: the clicked post first, endless scroll through the rest -->
-  <div v-if="focused" class="flex h-full min-h-0 flex-col">
-    <div class="sticky top-0 z-20 shrink-0 border-b border-default bg-default/90 px-2 py-1.5 backdrop-blur">
-      <UButton
-        icon="i-lucide-arrow-left"
-        :label="t('community.filters.discover')"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        @click="backToGrid"
-      />
-    </div>
-    <div class="min-h-0 flex-1">
-      <CommunityFeed
-        :items="items"
-        :loading="loading"
-        :loading-more="loadingMore"
-        :done="done"
-        :error="null"
-        :empty-text="emptyText"
-        @load-more="emit('load-more')"
-        @follow="emit('follow', $event)"
-      />
-    </div>
-  </div>
-
   <!-- Mosaic -->
-  <div v-else class="explore-scroller h-full overflow-y-auto">
+  <div class="explore-scroller h-full overflow-y-auto">
     <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
       <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
     </div>
@@ -397,6 +335,34 @@ function excerpt(body: string | null): string {
       <p v-else-if="done" class="py-4 text-center text-[11px] text-dimmed">{{ $t('community.feed.end') }}</p>
     </template>
   </div>
+
+  <!-- The clicked post, big: full interactive card (media carousel, live
+       widget, reactions, comments) in a wide modal over the grid. -->
+  <UiModal
+    :open="!!focusedItem"
+    :ui="{ content: 'sm:max-w-3xl' }"
+    @update:open="(value: boolean) => { if (!value) focused = null }"
+  >
+    <template #body>
+      <CommunityPostCard
+        v-if="focusedItem"
+        :key="focusedItem.id"
+        :post="focusedItem"
+        :author-name="authorName(focusedItem)"
+        :author-username="focusedItem.author_username"
+        :author-avatar="focusedItem.author_avatar_url"
+        :author-country-code="focusedItem.author_country_code"
+        :author-accent-color="focusedItem.author_accent_color"
+        :author-profile-theme="focusedItem.author_profile_theme"
+        variant="card"
+        time-format="relative"
+        interactive
+        show-follow
+        :following="focusedItem.following_author"
+        @follow="emit('follow', focusedItem)"
+      />
+    </template>
+  </UiModal>
 </template>
 
 <style scoped>

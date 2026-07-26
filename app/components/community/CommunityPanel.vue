@@ -87,7 +87,7 @@ onBeforeUnmount(() => {
 // server filter — selecting it resets the RPC filter to 'all'. Declared before
 // the deep-link reader below so a shared/returned URL can restore them.
 const view = ref<FeedView>('explore')
-// Post the Explore sub-feed is anchored on (null = mosaic).
+// Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
 // Deep-link: /?panel=community&tab=<tab>[&view=<filter>][&post=<id>] mirrors
@@ -242,8 +242,8 @@ function onFilterChange(next: FeedView) {
 
 const exploreActive = computed(() => view.value === 'explore')
 
-// Switching scope reloads the feed — drop an open Explore sub-feed so the
-// mosaic reflects the new window instead of anchoring on a stale post.
+// Switching scope reloads the feed — close an open Explore post modal so it
+// can't anchor on a post outside the new window.
 watch(scope, () => {
   exploreFocus.value = null
 })
