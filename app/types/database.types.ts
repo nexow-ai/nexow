@@ -596,6 +596,7 @@ export interface Database {
           enabled: boolean
           delivery: string[]
           db_sink: Json | null
+          webhook_sink: Json | null
           state: Json
           last_run_at: string | null
           last_status: string | null
@@ -618,6 +619,7 @@ export interface Database {
           enabled?: boolean
           delivery?: string[]
           db_sink?: Json | null
+          webhook_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -640,6 +642,7 @@ export interface Database {
           enabled?: boolean
           delivery?: string[]
           db_sink?: Json | null
+          webhook_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
