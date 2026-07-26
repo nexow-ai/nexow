@@ -63,8 +63,11 @@ watch(
   { immediate: true }
 )
 
-const categoryItems = computed(() =>
-  WIDGET_CATEGORIES.map((c) => ({ value: c, label: t(`widget.categories.${c}`, c) }))
+// Widened to plain strings: the select's model is a free string (a payload restored
+// from an older publish may carry a category this build no longer lists), and the
+// literal union from WIDGET_CATEGORIES would reject it.
+const categoryItems = computed<{ value: string; label: string }[]>(() =>
+  WIDGET_CATEGORIES.map((c) => ({ value: c as string, label: t(`widget.categories.${c}`, c) }))
 )
 
 function tagList(): string[] {

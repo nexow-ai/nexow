@@ -43,7 +43,13 @@ const loading = ref(false)
 const done = ref(false)
 const busy = ref<string | null>(null)
 
+// Request sequence: switching kind resets the facets, which can fire a second query
+// while the first is still out. Only the newest response may write to `rows` —
+// otherwise a slow earlier page lands last and shows the previous kind's results.
+let seq = 0
+
 async function fetchPage(reset: boolean) {
+  const ticket = ++seq
   loading.value = true
   try {
     const page = await browse({
@@ -55,13 +61,15 @@ async function fetchPage(reset: boolean) {
       limit: PAGE,
       offset: reset ? 0 : rows.value.length
     })
+    if (ticket !== seq) return
     rows.value = reset ? page : [...rows.value, ...page]
     done.value = page.length < PAGE
   } catch {
+    if (ticket !== seq) return
     if (reset) rows.value = []
     done.value = true
   } finally {
-    loading.value = false
+    if (ticket === seq) loading.value = false
   }
 }
 
