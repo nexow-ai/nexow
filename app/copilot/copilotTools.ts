@@ -98,8 +98,14 @@ export interface CopilotToolDeps {
   defaultProviderFor: (symbol: string) => string
   listWidgets: () => CopilotWidgetInfo[]
   getWidgetState: (id: string) => Promise<unknown>
-  /** Generate a widget from a prompt and add it to the dashboard. */
-  createWidget: (prompt: string, title?: string, size?: CopilotSizePreset) => Promise<{ id: string, title: string }>
+  /** Generate a widget from a prompt and add it to the dashboard. `question` is set
+   *  when the widget agent asked for clarification instead of building: the widget
+   *  and its live conversation exist and must be kept — relay the question. */
+  createWidget: (
+    prompt: string,
+    title?: string,
+    size?: CopilotSizePreset
+  ) => Promise<{ id: string, title: string, question?: string }>
   /** Regenerate an existing widget from a refine prompt (previous code is kept as context). */
   refineWidget: (widgetId: string, prompt: string) => Promise<{ id: string, title: string }>
   /** Apply a declarative fractional layout to free widgets; returns how many moved. */
@@ -513,6 +519,15 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
           const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           const size = WIDGET_SIZE_PRESETS.includes(input.size as CopilotSizePreset) ? (input.size as CopilotSizePreset) : undefined
           const created = await deps.createWidget(prompt, title, size)
+          // The widget agent asked a clarifying question rather than building. The
+          // widget shell and its thread are live on the canvas — say so, so the model
+          // relays the question instead of reporting a finished widget.
+          if (created.question) {
+            return {
+              content: `Added the widget "${created.title}" (id ${created.id}) on the active screen, but it needs more detail before it can build. It asked: ${created.question}`,
+              meta: created
+            }
+          }
           return { content: `Created the widget "${created.title}" (id ${created.id}) on the active screen.`, meta: created }
         }
 
