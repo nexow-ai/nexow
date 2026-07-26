@@ -73,13 +73,23 @@ export function useWidgetLibrary() {
     title: string,
     versions: WidgetVersion[],
     activeVersionId: string | null,
-    meta?: WidgetMeta
+    meta?: WidgetMeta,
+    chat?: WidgetChatMessage[]
   ): Promise<LibraryEntry | null> {
-    if (!import.meta.client || !versions.length) return null
+    if (!import.meta.client) return null
+    // A conversation with no build yet is still worth archiving (a DRAFT) — it is
+    // the only copy of the thread once the widget's record is deleted.
+    if (!versions.length && !chat?.length) return null
     const code = activeCodeOf(versions, activeVersionId)
     const current = await getLibrary()
-    let entry = current.find((e) => activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
-    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId, meta })
+    // Dedupe identical snapshots by active code — but ONLY for entries that have
+    // code. A draft's activeCodeOf() is undefined, so matching on it would make
+    // every draft collapse onto the first one (undefined === undefined) and each
+    // subsequent archived conversation would be silently dropped.
+    let entry = code === undefined
+      ? null
+      : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
+    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat })
     library.value = await getLibrary()
     broadcastStoreChange('library')
     return entry
@@ -94,17 +104,31 @@ export function useWidgetLibrary() {
 
   /**
    * Archive a closed widget into the library (instead of losing it), then drop
-   * its now-orphaned instance record. Empty widgets carry nothing worth saving,
-   * so they're just deleted. The widget's rendered preview travels to the archived
-   * entry before the instance (and its preview) is deleted.
+   * its now-orphaned instance record. The widget's rendered preview travels to the
+   * archived entry before the instance (and its preview) is deleted.
+   *
+   * "Empty" means NO versions AND no conversation. It used to mean `!versions.length`
+   * alone, which predated `chat` on WidgetRecord: a widget closed mid-conversation
+   * (before its first build) fell straight through to deleteWidgetRecord, and in
+   * cloud mode that tombstone replicated to every device — destroying the thread
+   * account-wide with only an in-memory, session-scoped recycle bin behind it.
    */
   async function archiveWidget(widget: { id: string; title: string }) {
     const rec = await getWidgetRecord(widget.id)
-    if (rec && rec.versions.length) {
-      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta)
+    if (rec && (rec.versions.length || rec.chat?.length)) {
+      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta, rec.chat)
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
     await deleteWidgetRecord(widget.id)
+  }
+
+  /** True when closing this widget would destroy an unarchivable conversation —
+   *  i.e. it has a thread but no built version yet. Drives the close confirmation:
+   *  a draft IS archived, but it stops being a live widget on the canvas, so the
+   *  user should know rather than have it vanish. */
+  async function widgetIsDraft(widgetId: string): Promise<boolean> {
+    const rec = await getWidgetRecord(widgetId)
+    return !!rec && !rec.versions.length && !!rec.chat?.length
   }
 
   async function renameLibrary(id: string, title: string) {

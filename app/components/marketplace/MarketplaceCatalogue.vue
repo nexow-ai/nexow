@@ -15,15 +15,10 @@
 // catalogue never downloads their code — installing does.
 import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
-import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
-import { saveToLibrary } from '~/widgets/db'
 import { PROVIDERS } from '~/connections'
 import {
   ASSET_KINDS,
-  originFromInstall,
   parseAssetPreview,
-  parseScreenArtifact,
-  parseWorkspaceArtifact,
   type AssetKind,
   type ScreenAssetPreview,
   type WorkspaceAssetPreview
@@ -32,12 +27,8 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
 
 const { t } = useI18n({ useScope: 'global' })
-const { browse, connectors: browseConnectors, fetchForInstall } = useMarketplaceAssets()
-const { deployWidgetArtifact } = useDashboards()
-const { loadLibrary } = useWidgetLibrary()
-const { addScreenEntry } = useScreenLibrary()
-const { addWorkspaceEntry } = useWorkspaceLibrary()
-const { installScreen, installWorkspace } = useAssetInstall()
+const { browse, connectors: browseConnectors } = useMarketplaceAssets()
+const { installFromMarketplace } = useAssetInstall()
 
 const PAGE = 24
 
@@ -171,89 +162,29 @@ function contents(row: CatalogueAsset): string {
 
 // ---- Installing --------------------------------------------------------------
 
-/** Pull the runnable payload (and count the install). */
-async function pull(row: CatalogueAsset) {
-  const result = await fetchForInstall(row.assetId)
-  if (result) row.installCount += 1
-  return result
-}
-
-async function addToCanvas(row: CatalogueAsset) {
+async function install(row: CatalogueAsset, target: 'canvas' | 'library') {
   if (busy.value) return
-  busy.value = `canvas:${row.assetId}`
+  busy.value = `${target}:${row.assetId}`
   try {
-    const result = await pull(row)
-    if (!result) throw new Error('unavailable')
-    const origin = originFromInstall(result, Date.now())
-
-    if (row.kind === 'widget') {
-      const artifact = result.payload as WidgetArtifact
-      await deployWidgetArtifact(artifact)
-    } else if (row.kind === 'screen') {
-      const artifact = parseScreenArtifact(result.payload)
-      if (!artifact || !(await installScreen(artifact))) throw new Error('unusable')
-      // A screen installed onto the canvas is also kept as a saved configuration, so
-      // the provenance survives — the live canvas has nowhere to carry a stamp.
-      await addScreenEntry({
-        title: artifact.title || result.title,
-        screen: artifact,
-        meta: { description: result.description, category: result.category, tags: result.tags },
-        origin
-      })
-    } else {
-      const artifact = parseWorkspaceArtifact(result.payload)
-      if (!artifact || !(await installWorkspace(artifact))) throw new Error('unusable')
-      await addWorkspaceEntry({
-        title: artifact.title || result.title,
-        ...(artifact.icon ? { icon: artifact.icon } : {}),
-        screens: artifact.screens,
-        meta: { description: result.description, category: result.category, tags: result.tags },
-        origin
-      })
-    }
-    notify({ level: 'success', title: t('community.artifact.deployed') })
+    const kind = await installFromMarketplace(row.assetId, target)
+    if (!kind) throw new Error('unavailable')
+    row.installCount += 1
+    notify({
+      level: 'success',
+      title: target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
+    })
   } catch {
-    notify({ level: 'error', title: t('community.artifact.deployFailed') })
+    notify({
+      level: 'error',
+      title: target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
+    })
   } finally {
     busy.value = null
   }
 }
 
-async function addToLibrary(row: CatalogueAsset) {
-  if (busy.value) return
-  busy.value = `library:${row.assetId}`
-  try {
-    const result = await pull(row)
-    if (!result) throw new Error('unavailable')
-    const origin = originFromInstall(result, Date.now())
-    const meta = { description: result.description, category: result.category, tags: result.tags }
-
-    if (row.kind === 'widget') {
-      const artifact = result.payload as WidgetArtifact
-      await saveToLibrary({ ...libraryInputFromArtifact(artifact), origin })
-      await loadLibrary()
-    } else if (row.kind === 'screen') {
-      const artifact = parseScreenArtifact(result.payload)
-      if (!artifact) throw new Error('unusable')
-      await addScreenEntry({ title: artifact.title || result.title, screen: artifact, meta, origin })
-    } else {
-      const artifact = parseWorkspaceArtifact(result.payload)
-      if (!artifact) throw new Error('unusable')
-      await addWorkspaceEntry({
-        title: artifact.title || result.title,
-        ...(artifact.icon ? { icon: artifact.icon } : {}),
-        screens: artifact.screens,
-        meta,
-        origin
-      })
-    }
-    notify({ level: 'success', title: t('community.artifact.added') })
-  } catch {
-    notify({ level: 'error', title: t('community.artifact.addFailed') })
-  } finally {
-    busy.value = null
-  }
-}
+const addToCanvas = (row: CatalogueAsset) => install(row, 'canvas')
+const addToLibrary = (row: CatalogueAsset) => install(row, 'library')
 
 // ---- Lineage + expanded preview ----------------------------------------------
 
