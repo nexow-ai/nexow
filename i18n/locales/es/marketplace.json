@@ -12,6 +12,26 @@
     "sortRecent": "Recientes",
     "allCategories": "Todos",
     "empty": "Ningún widget coincide — prueba otra categoría o búsqueda.",
-    "loadMore": "Ver más widgets"
+    "loadMore": "Ver más widgets",
+    "publish": {
+      "title": "Publicar {name}",
+      "summaryScreen": "{widgets} widgets en esta pantalla",
+      "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
+      "updateOf": "Actualización de tu v{version}",
+      "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",
+      "remakeOf": "Remake de la v{version} de @{name}",
+      "remakeNote": "El crédito vuelve a @{origin}. Tu remake se lista como un activo propio.",
+      "descriptionLabel": "Descripción",
+      "descriptionPlaceholder": "¿Para qué sirve este panel?",
+      "categoryLabel": "Categoría",
+      "tagsLabel": "Etiquetas",
+      "tagsPlaceholder": "etiquetas, separadas por comas",
+      "shareToFeed": "También publicar en el feed de la comunidad",
+      "shareToFeedHint": "El activo siempre aparece en el mercado; esto añade un post anunciándolo.",
+      "bodyPlaceholder": "Nota opcional para el post del feed…",
+      "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
+      "publish": "Publicar",
+      "publishUpdate": "Publicar actualización"
+    }
   }
 }

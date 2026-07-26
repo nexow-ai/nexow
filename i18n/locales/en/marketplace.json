@@ -12,6 +12,26 @@
     "sortRecent": "Recent",
     "allCategories": "All",
     "empty": "No widgets match — try another category or search.",
-    "loadMore": "Show more widgets"
+    "loadMore": "Show more widgets",
+    "publish": {
+      "title": "Publish {name}",
+      "summaryScreen": "{widgets} widgets on this screen",
+      "summaryWorkspace": "{screens} screens · {widgets} widgets",
+      "updateOf": "Update of your v{version}",
+      "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
+      "remakeOf": "Remake of @{name}'s v{version}",
+      "remakeNote": "Credit goes back to @{origin}. Your remake is listed as its own asset.",
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "What does this dashboard help with?",
+      "categoryLabel": "Category",
+      "tagsLabel": "Tags",
+      "tagsPlaceholder": "tags, comma-separated",
+      "shareToFeed": "Also post to the community feed",
+      "shareToFeedHint": "The asset is always listed in the marketplace; this adds a feed post announcing it.",
+      "bodyPlaceholder": "Optional note for the feed post…",
+      "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
+      "publish": "Publish",
+      "publishUpdate": "Publish update"
+    }
   }
 }
