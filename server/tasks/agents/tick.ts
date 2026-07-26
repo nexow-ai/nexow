@@ -72,7 +72,14 @@ export default defineTask({
 
       // Optimistic claim: take the lease only if the row is still due. A raced
       // (already-claimed) row comes back empty and is skipped.
-      const { data: claimed, error: claimError } = await supabase
+      //
+      // NO `.or()` here: PostgREST v14 rejects logic-tree filters on UPDATE
+      // (42703 "column does not exist" — verified live). The SELECT above
+      // already told us WHICH branch of "lease absent or expired" this row
+      // satisfied, so re-assert that exact branch as a plain filter: a racer's
+      // claim sets a fresh lease and a settle clears it/advances next_run_at,
+      // so any state change between read and claim makes this UPDATE miss.
+      const claimQuery = supabase
         .from('agent_deployments')
         .update({
           attempts: row.attempts + 1,
@@ -81,8 +88,11 @@ export default defineTask({
         .eq('id', row.id)
         .eq('enabled', true)
         .lte('next_run_at', nowIso)
-        .or(leaseFree)
-        .select('id, attempts')
+      const { data: claimed, error: claimError } = await (
+        row.lease_until === null
+          ? claimQuery.is('lease_until', null)
+          : claimQuery.lt('lease_until', nowIso)
+      ).select('id, attempts')
       if (claimError || !claimed?.length) continue
 
       const attempts = claimed[0]!.attempts

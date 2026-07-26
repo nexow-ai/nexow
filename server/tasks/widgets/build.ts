@@ -96,7 +96,14 @@ export default defineTask({
       }
       // Optimistic claim: take the lease only if the job is still due. A raced
       // (already-claimed) job comes back empty and is skipped.
-      const { data: claimed, error: claimError } = await supabase
+      //
+      // NO `.or()` here: PostgREST v14 rejects logic-tree filters on UPDATE
+      // (42703 "column does not exist" — verified live 2026-07-27; this claim
+      // silently failed on every sweep until then, so detached builds were
+      // never re-run). The SELECT already told us which dueFilter branch the
+      // row satisfied — re-assert that branch with plain filters: a raced
+      // claim flips status/lease, so any interleaving makes this UPDATE miss.
+      const claimQuery = supabase
         .from('widget_build_jobs')
         .update({
           status: 'running',
@@ -104,9 +111,12 @@ export default defineTask({
           lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
         })
         .eq('id', row.id)
-        .or(dueFilter)
         .is('cancelled_at', null)
-        .select('id, attempts')
+      const { data: claimed, error: claimError } = await (
+        row.status === 'queued'
+          ? claimQuery.eq('status', 'queued')
+          : claimQuery.eq('status', 'running').lt('lease_until', nowIso)
+      ).select('id, attempts')
       if (claimError || !claimed?.length) continue
 
       const attempts = claimed[0]!.attempts
