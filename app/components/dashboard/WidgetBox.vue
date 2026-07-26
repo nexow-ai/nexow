@@ -184,8 +184,10 @@ function onWidgetShortcutKey(e: ForwardedShortcutKey) {
   handleWidgetShortcutKey(e, props.widget.id)
 }
 
-// Closing is non-destructive: a widget with generated code is archived into the
-// widget library, so there's nothing to confirm — it just closes.
+// Closing is non-destructive: the widget is archived into the widget library — with
+// generated code as a normal entry, or, if it was still mid-conversation, as a
+// resumable DRAFT carrying the thread (see useWidgetLibrary.archiveWidget). Either
+// way nothing is lost, so there's nothing to confirm — it just closes.
 function requestRemove() {
   emit('remove')
 }

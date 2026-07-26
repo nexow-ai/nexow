@@ -13,6 +13,7 @@ import {
   renameLibraryEntry,
   deleteLibraryEntry,
   type LibraryEntry,
+  type WidgetChatMessage,
   type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
@@ -155,6 +156,7 @@ export function useWidgetLibrary() {
     loadLibrary,
     saveWidgetToLibrary,
     archiveWidget,
+    widgetIsDraft,
     renameLibrary,
     removeFromLibrary
   }

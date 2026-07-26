@@ -2,7 +2,11 @@ import { effectScope } from 'vue'
 import {
   getWidgetRecord,
   createWidgetRecord,
+  isDraftEntry,
+  setWidgetChat,
   type LibraryEntry,
+  type WidgetChatMessage,
+  type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
 import {
@@ -943,13 +947,23 @@ export function useDashboards() {
     versions: WidgetVersion[],
     activeVersionId: string | null,
     at?: { x: number; y: number },
-    fromThumbId?: string
+    fromThumbId?: string,
+    /** Restore this conversation onto the new widget. ONLY for resuming an archived
+     *  DRAFT (a thread with no build yet) — a genuine copy must never inherit the
+     *  source's conversation, which is exactly why createWidgetRecord drops it. */
+    resumeChat?: WidgetChatMessage[],
+    /** Discovery metadata describing the copied code (carried, unlike the chat). */
+    meta?: WidgetMeta
   ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId)
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta)
+    // Resuming a draft: the conversation IS the payload, so write it explicitly.
+    // View.vue then finds a chat with no code and opens the thread rather than the
+    // welcome hero, so the user picks the build up where they left off.
+    if (resumeChat?.length) await setWidgetChat(newId, resumeChat)
     // Clone the source's rendered preview onto the copy so its panel row shows an
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
@@ -958,9 +972,12 @@ export function useDashboards() {
     d.widgets.push({ id: newId, title, ...geom })
   }
 
-  /** Deploy a saved library widget as a fresh, independent copy. */
+  /** Deploy a saved library widget as a fresh, independent copy — or, for a DRAFT
+   *  entry (an archived conversation with no build yet), resume that conversation on
+   *  a fresh widget so a widget closed mid-chat can be picked back up. */
   async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
-    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id)
+    const resumeChat = isDraftEntry(entry) ? entry.chat : undefined
+    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id, resumeChat, entry.meta)
   }
 
   /**
@@ -969,10 +986,10 @@ export function useDashboards() {
    * local library), so its panel row re-captures a preview on first codegen.
    */
   async function deployWidgetArtifact(
-    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null },
+    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null; meta?: WidgetMeta },
     at?: { x: number; y: number }
   ) {
-    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at)
+    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at, undefined, undefined, artifact.meta)
   }
 
   /**

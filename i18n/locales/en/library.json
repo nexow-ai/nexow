@@ -74,6 +74,8 @@
     "versionCount": "{count} version | {count} versions",
     "deleteSavedWidget": "Delete saved widget",
     "addCopyToCanvas": "Add copy to canvas",
+    "draftBadge": "Draft",
+    "resumeDraft": "Resume conversation on canvas",
     "noGroups": "No groups yet. Shift-click widgets and choose “Group selected”, or right-click a widget → “Group with…”.",
     "groupWidgetsOnScreen": "{count} widget · {name} | {count} widgets · {name}",
     "goToGroupScreen": "Go to group's screen",

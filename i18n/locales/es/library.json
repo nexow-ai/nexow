@@ -74,6 +74,8 @@
     "versionCount": "{count} versión | {count} versiones",
     "deleteSavedWidget": "Eliminar widget guardado",
     "addCopyToCanvas": "Añadir copia al lienzo",
+    "draftBadge": "Borrador",
+    "resumeDraft": "Retomar la conversación en el lienzo",
     "noGroups": "Aún no hay grupos. Mayús+clic en los widgets y elige «Agrupar selección», o haz clic derecho en un widget → «Agrupar con…».",
     "groupWidgetsOnScreen": "{count} widget · {name} | {count} widgets · {name}",
     "goToGroupScreen": "Ir a la pantalla del grupo",

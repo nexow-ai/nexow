@@ -5,7 +5,7 @@
 // a persisted grid ⇄ list toggle, and a selection mode for bulk deletion.
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
-import type { LibraryEntry } from '~/widgets/db'
+import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
 import { usePersistedBooleanState, usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -59,6 +59,12 @@ const entries = computed<LibraryEntry[]>(() => {
       return filtered.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
   }
 })
+
+/** A widget archived mid-conversation, before its first build: it carries the chat
+ *  thread rather than code, so it is RESUMED onto the canvas rather than copied. */
+function isDraft(entry: LibraryEntry): boolean {
+  return isDraftEntry(entry)
+}
 
 /** Compact relative "edited …" stamp ("5m", "2h", "3d", then a date). */
 function editedAgo(entry: LibraryEntry): string {
@@ -254,9 +260,17 @@ function createWidget() {
               class="size-full object-cover"
               draggable="false"
             >
-            <UIcon v-else name="i-lucide-layout-dashboard" class="size-6 text-dimmed" />
+            <UIcon
+              v-else
+              :name="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
+              class="size-6 text-dimmed"
+            />
             <span
-              v-if="entry.versions.length > 1"
+              v-if="isDraft(entry)"
+              class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-warning"
+            >{{ t('library.draftBadge') }}</span>
+            <span
+              v-else-if="entry.versions.length > 1"
               class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-primary"
             >v{{ entry.versions.length }}</span>
             <span
@@ -281,12 +295,12 @@ function createWidget() {
                 @click.stop="pendingDelete = entry"
               />
               <UButton
-                icon="i-lucide-plus"
+                :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
                 color="neutral"
                 variant="ghost"
                 size="3xs"
                 square
-                :aria-label="$t('library.addCopyToCanvas')"
+                :aria-label="isDraft(entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
                 @click.stop="deployFromLibrary(entry)"
               />
             </div>
