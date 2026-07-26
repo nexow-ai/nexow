@@ -263,6 +263,7 @@ export function nodeForParticipant(id: SeqParticipantId, builder: BotBuilder): B
     case 'delivery':
       if (builder.delivery.includes('notify')) return 'out-notify'
       if (builder.delivery.includes('bus')) return 'out-bus'
+      if (builder.delivery.includes('db')) return 'out-db'
       return 'out-notify'
     default: return null
   }
