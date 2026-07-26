@@ -54,6 +54,7 @@ import {
   type CopilotStatus
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
+import { closeTab, isTabIdList, sanitizeTabIds, withTab } from '~/copilot/copilotTabs'
 import {
   ensureSession,
   getSession,
@@ -124,6 +125,25 @@ export function useCopilot() {
   // opening another thread never interrupts it. The composable exposes the ACTIVE
   // session's refs as the view below, so consumers see the same shape as before.
 
+  // The open-thread TAB STRIP. `activeId` is which thread is on screen; this is which
+  // ones are reachable in one click above it. Persisted so the strip survives a reload,
+  // and deliberately separate from `conversations` (History): a tab is a view, closing
+  // one never deletes the conversation.
+  const openTabIdsRaw = usePersistedJsonState<string[]>('nexow-copilot-tabs', () => [], isTabIdList)
+  const openTabIds = computed<string[]>(() => sanitizeTabIds(openTabIdsRaw.value))
+
+  function setTabs(ids: string[]): void {
+    // Replace, never mutate — usePersistedJsonState's write watch is shallow.
+    openTabIdsRaw.value = ids
+  }
+
+  /** Make `id` a tab if it isn't one already. Every entry point onto a thread goes
+   *  through here, so whatever is on screen is always represented in the strip. */
+  function openTab(id: string): void {
+    const next = withTab(openTabIds.value, id)
+    if (next.length !== openTabIds.value.length) setTabs(next)
+  }
+
   /** The session for the current view, minting an id + empty session on first use. */
   function activeSession(): CopilotSession {
     let id = activeId.value
@@ -131,6 +151,7 @@ export function useCopilot() {
       id = copilotUid()
       activeId.value = id
     }
+    openTab(id)
     return ensureSession(id)
   }
 
@@ -151,6 +172,25 @@ export function useCopilot() {
   const anyStreaming = computed(() => runningIds.size > 0)
   const isRunning = (id: string) => runningIds.has(id)
 
+  /** A tab's label. The saved conversation carries the title persistSession derived
+   *  from the first user turn; a thread that hasn't been sent yet has no saved row, so
+   *  fall back to its live transcript and finally to "New chat". */
+  function tabTitle(id: string): string {
+    const saved = conversations.value.find((c) => c.id === id)
+    if (saved?.title.trim()) return saved.title
+    const firstUser = getSession(id)?.messages.value.find((m) => m.role === 'user')
+    const typed = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text?.trim()
+    return typed ? typed.slice(0, 60) : t('copilot.newChat')
+  }
+
+  /** The open threads, in the order they were opened — what the tab strip renders. */
+  const tabs = computed(() => openTabIds.value.map((id) => ({
+    id,
+    title: tabTitle(id),
+    running: runningIds.has(id),
+    active: id === activeId.value
+  })))
+
   // ── Hydration + persistence ──────────────────────────────────────────────
 
   async function hydrate() {
@@ -158,6 +198,9 @@ export function useCopilot() {
     hydrated = true
     try {
       conversations.value = await listConversations()
+      // Upgrade path: a thread left active by a build that predates the tab strip has
+      // no tab, which would render an empty strip over a full transcript.
+      if (activeId.value) openTab(activeId.value)
       if (activeId.value && !getSession(activeId.value)) {
         const c = await getConversation(activeId.value)
         if (c) {
@@ -631,6 +674,7 @@ export function useCopilot() {
     const id = copilotUid()
     ensureSession(id)
     activeId.value = id
+    openTab(id)
     pending.value = []
     copilotTab.value = 'chat'
   }
@@ -656,9 +700,27 @@ export function useCopilot() {
       } else ensureSession(id)
     }
     activeId.value = id
+    openTab(id)
     if (prev && prev !== id) dropSessionIfIdle(prev)
     const s = getSession(id)
     if (s?.reasoningLevel) setReasoning(s.reasoningLevel)
+  }
+
+  /**
+   * Close a tab. The conversation is NOT deleted — it stays in History and reopens
+   * with its transcript — and a turn still in flight keeps running in the background
+   * (the header pulse and the History badge report it). Closing the last tab opens a
+   * fresh thread so the panel always has somewhere to type.
+   */
+  function closeThreadTab(id: string): void {
+    const wasActive = activeId.value === id
+    const next = closeTab(openTabIds.value, id, activeId.value)
+    setTabs(next.ids)
+    // A never-sent scratch thread has nothing to reopen — drop its empty session too.
+    dropSessionIfIdle(id)
+    if (!wasActive) return
+    if (next.activeId) void openConversation(next.activeId)
+    else newChat()
   }
 
   async function deleteConversationById(id: string) {
@@ -669,10 +731,15 @@ export function useCopilot() {
       s.discarded = true
       s.controller?.abort()
     }
+    const wasActive = activeId.value === id
+    const next = closeTab(openTabIds.value, id, activeId.value)
+    setTabs(next.ids)
     await deleteConversation(id)
     conversations.value = conversations.value.filter((c) => c.id !== id)
     markStopped(id)
-    if (activeId.value === id) newChat()
+    if (!wasActive) return
+    if (next.activeId) await openConversation(next.activeId)
+    else newChat()
   }
 
   // ── Widget context-menu entry points (unchanged) ─────────────────────────
@@ -716,6 +783,13 @@ export function useCopilot() {
     conversations.value = []
     const savedActive = localStorage.getItem('nexow-copilot-active')
     activeId.value = savedActive || null
+    // Tabs are per-account too: the incoming account must not inherit the previous
+    // one's strip (its ids would resolve to conversations this account can't read).
+    try {
+      setTabs(sanitizeTabIds(JSON.parse(localStorage.getItem('nexow-copilot-tabs') ?? '[]')))
+    } catch {
+      setTabs([])
+    }
     hydrated = false
     await hydrate()
   }
@@ -732,6 +806,7 @@ export function useCopilot() {
     copilotPrefs,
     conversations,
     activeId,
+    tabs,
     sessionUsage,
     open,
     addAttachment,
@@ -745,6 +820,7 @@ export function useCopilot() {
     newChat,
     loadConversations,
     openConversation,
+    closeThreadTab,
     deleteConversationById,
     stageImage,
     sendWidgetImage,
