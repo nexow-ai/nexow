@@ -28,25 +28,11 @@ function uid(): string {
   return c?.randomUUID ? c.randomUUID() : `m-${Date.now()}-${++_uidCounter}`
 }
 
-/** The synthetic in-memory bubble shown while a DETACHED build (background job) is
- *  running for the widget. Pending, so persist() never stores it. */
-export const BACKGROUND_BUILD_MSG_ID = 'background-build'
-
-/**
- * How long a `pending` assistant bubble may claim ownership of the thread before
- * hydrate() stops honouring it. Only reached when `generating` is already false —
- * i.e. no turn is actually running — so this is purely about not latching forever on
- * a placeholder whose turn died. Generous enough to never race a live build handing
- * off between the stream ending and the version being committed.
- */
-const PENDING_OWNERSHIP_TTL_MS = 5 * 60_000
-
-/** A pending bubble with no live turn behind it (see PENDING_OWNERSHIP_TTL_MS).
- *  Bubbles predating the stamp are treated as expired — they can only come from a
- *  session that is already over. */
-function pendingExpired(m: WidgetChatMessage): boolean {
-  return Date.now() - (m.pendingSince ?? 0) > PENDING_OWNERSHIP_TTL_MS
-}
+// The thread's shared-state reconcile lives in ~/composables/widgets/useWidgetThread so
+// the replication layer can drive it without instantiating this composable (which also
+// pulls in the AI client, connections and prefs). Re-exported for existing importers.
+import { BACKGROUND_BUILD_MSG_ID, pendingExpired } from '~/composables/widgets/useWidgetThread'
+export { BACKGROUND_BUILD_MSG_ID }
 
 export function useWidgetChat(widgetId: () => string) {
   const { chatMessages, generating } = useWidgetGeneration(widgetId())
@@ -85,70 +71,18 @@ export function useWidgetChat(widgetId: () => string) {
     })
   }
 
-  /** Decorate a persisted thread for display: settle flags, then synthesize the
-   *  tail. A thread ending on a user turn either has a DETACHED build still running
-   *  (→ a pending "building in the background" bubble) or was cut off before the
-   *  turn settled (→ a retryable "interrupted" card — never a silently unanswered
-   *  question). */
-  function decorate(stored: WidgetChatMessage[]): WidgetChatMessage[] {
-    const thread = stored.map((m) => ({ ...m, pending: false }))
-    const last = thread[thread.length - 1]
-    if (last?.role !== 'user' || generating.value) return thread
-    if (builds.value[widgetId()]) {
-      thread.push({ id: BACKGROUND_BUILD_MSG_ID, role: 'assistant', content: '', pending: true })
-    } else {
-      thread.push({ id: uid(), role: 'assistant', content: '', pending: false, error: true, retryable: true, interrupted: true })
-    }
-    return thread
-  }
-
-  /** Identity of the settled conversation, ignoring transients (pending bubbles,
-   *  synthesized interrupted cards) — the signal for "did someone else settle a
-   *  turn we haven't seen?". */
-  function settledIds(msgs: WidgetChatMessage[]): string {
-    return msgs
-      .filter((m) => !m.pending && !m.interrupted)
-      .map((m) => m.id)
-      .join('|')
-  }
-
   /**
    * Hydrate the thread from the store — and RECONCILE when it's already in memory.
    * A background build finishing (or another device settling a turn) rewrites the
    * persisted record while this tab holds a stale copy; adopting the stored thread
-   * whenever its settled turns differ keeps every device converged. Skipped while a
-   * LOCAL turn is live (it owns the thread and persists on settle). Idempotent and
+   * whenever its settled turns differ keeps every device converged. Idempotent and
    * cheap — callers ping it freely (mount, job transitions, store-change pings).
+   *
+   * The reconcile itself lives in useWidgetThread, because the replication layer has
+   * to be able to run it for a widget whose chat panel is not mounted.
    */
   async function hydrate(): Promise<void> {
-    if (generating.value) return
-    const rec = await getWidgetRecord(widgetId())
-    const stored = rec?.chat ?? []
-    if (!chatMessages.value.length) {
-      if (stored.length) chatMessages.value = decorate(stored)
-      return
-    }
-    // A real local pending turn (not our synthetic background bubble) owns the thread.
-    // Ownership EXPIRES: an abandoned placeholder (its turn threw somewhere unforeseen,
-    // or its composable instance was torn down mid-flight) would otherwise lock this
-    // widget's thread out of every reconcile for the rest of the session. `generating`
-    // is already false here, so a bubble older than the cutoff has no live turn behind
-    // it — treat the store as authoritative and adopt it.
-    if (chatMessages.value.some((m) => m.pending && m.id !== BACKGROUND_BUILD_MSG_ID && !pendingExpired(m))) return
-    if (stored.length && settledIds(stored) !== settledIds(chatMessages.value)) {
-      chatMessages.value = decorate(stored)
-      return
-    }
-    // Same settled turns — but the TAIL may need to flip (job appeared → pending
-    // bubble; job settled with no result → interrupted card; and vice versa).
-    const decorated = decorate(stored.length ? stored : chatMessages.value.filter((m) => !m.pending && !m.interrupted))
-    if (settledIds(decorated) === settledIds(chatMessages.value)) {
-      const lastNow = chatMessages.value[chatMessages.value.length - 1]
-      const lastNext = decorated[decorated.length - 1]
-      const nowTail = lastNow?.id === BACKGROUND_BUILD_MSG_ID ? 'building' : lastNow?.interrupted ? 'interrupted' : 'settled'
-      const nextTail = lastNext?.id === BACKGROUND_BUILD_MSG_ID ? 'building' : lastNext?.interrupted ? 'interrupted' : 'settled'
-      if (nowTail !== nextTail) chatMessages.value = decorated
-    }
+    await hydrateWidgetThread(widgetId())
   }
 
   /** Send one user message: append the turn, stream the assistant reply, and — if the
