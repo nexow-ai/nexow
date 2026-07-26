@@ -4,11 +4,17 @@
 // (useDashboards) — can gate on it without calling useState()/usePersistedBooleanState
 // (which need the Nuxt app instance and would throw in a message/storage handler).
 //
-// The reactive source of truth is usePersistedBooleanState(REALTIME_SYNC_KEY) in
-// useSync; a watch there mirrors every change into setRealtimeSyncEnabled(). We also
-// seed from localStorage at module load so early handlers read the persisted value
-// before that watch first runs. Key is under `nexow-sync-*` → device-local, excluded
-// from the sync bundle (like the auto-sync / secrets prefs).
+// STATE OF THIS PREFERENCE. It has no in-app UI. The docstring here used to say the reactive
+// source of truth was usePersistedBooleanState(REALTIME_SYNC_KEY) inside useSync, with a watch
+// mirroring changes in — but useSync was deleted in the cloud-default rewrite, so nothing in the
+// app ever called the setter and the flag was frozen at whatever the module-load seed produced.
+// The gates that read it (crossTab, useDashboards) were therefore unreachable-by-design
+// branches, and a future settings toggle would have silently not worked.
+//
+// It is kept rather than deleted because the capability is real and tested (turning off live
+// cross-tab propagation), and setRealtimeSyncEnabled now PERSISTS — so wiring a toggle to it is
+// a UI change only. Key is under `nexow-sync-*` → device-local, excluded from the sync bundle
+// (like the auto-sync / secrets prefs).
 
 export const REALTIME_SYNC_KEY = 'nexow-sync-realtime'
 
@@ -19,9 +25,21 @@ export function realtimeSyncEnabled(): boolean {
   return _enabled
 }
 
-/** Mirror the reactive preference into this plain flag (called from useSync's watch). */
+/**
+ * Set the preference, and persist it so the module-load seed agrees on the next boot.
+ *
+ * It previously only assigned the in-memory flag, on the assumption that a reactive owner was
+ * writing localStorage separately. That owner no longer exists, so without persisting here a
+ * change would silently revert on reload.
+ */
 export function setRealtimeSyncEnabled(value: boolean): void {
   _enabled = value
+  if (!import.meta.client) return
+  try {
+    localStorage.setItem(REALTIME_SYNC_KEY, value ? 'true' : 'false')
+  } catch {
+    /* the in-memory flag still holds for this session */
+  }
 }
 
 // Seed from localStorage on the client so handlers bound before useSync's watch runs
