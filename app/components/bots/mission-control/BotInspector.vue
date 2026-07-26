@@ -41,8 +41,16 @@ const cloud = useBotConnections()
 
 const spec = computed(() => (props.bot?.spec as unknown as BotSpec | null) ?? null)
 const deliveries = computed<Delivery[]>(() => (props.bot ? normalizeDeliveries(props.bot.delivery) : []))
-const DELIVERY_ICON: Record<Delivery, string> = { notify: 'i-lucide-bell', bus: 'i-lucide-layout-dashboard' }
-const DELIVERY_LABEL: Record<Delivery, string> = { notify: 'bots.mc.outputs.inbox', bus: 'bots.mc.outputs.widgets' }
+const DELIVERY_ICON: Record<Delivery, string> = {
+  notify: 'i-lucide-bell',
+  bus: 'i-lucide-layout-dashboard',
+  db: 'i-lucide-database'
+}
+const DELIVERY_LABEL: Record<Delivery, string> = {
+  notify: 'bots.mc.outputs.inbox',
+  bus: 'bots.mc.outputs.widgets',
+  db: 'bots.mc.outputs.database'
+}
 
 // Runs for this bot (the shared store filters cheaply), newest first.
 const botRuns = computed<RunRow[]>(() =>

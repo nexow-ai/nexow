@@ -12,8 +12,14 @@ import {
   runProcessor,
   scheduleToMs,
   defaultDeliveryFor,
+  normalizeDbSink,
+  normalizeDeliveries,
+  parseSinkTable,
+  sinkTableDdl,
+  DELIVERIES,
   PROCESSORS,
   MAX_SOURCE_LIMIT,
+  SINK_COLUMNS,
   type BotSpec
 } from '~/bots/contract'
 import type { Candle } from '~/connections/contract'
@@ -207,6 +213,85 @@ describe('defaultDeliveryFor', () => {
     expect(defaultDeliveryFor('change')).toBe('notify')
     expect(defaultDeliveryFor('crossover')).toBe('notify')
     expect(defaultDeliveryFor('digest')).toBe('bus')
+  })
+})
+
+describe('database delivery', () => {
+  it('offers db as a delivery target and normalizes it like the others', () => {
+    expect(DELIVERIES).toContain('db')
+    expect(normalizeDeliveries(['db', 'notify'])).toEqual(['notify', 'db']) // canonical order
+    expect(normalizeDeliveries('db')).toEqual(['db'])
+  })
+
+  it('is never a default — a bot only writes to a database when asked to', () => {
+    for (const kind of Object.keys(PROCESSORS)) {
+      expect(defaultDeliveryFor(kind as keyof typeof PROCESSORS)).not.toBe('db')
+    }
+  })
+})
+
+describe('parseSinkTable', () => {
+  it('accepts a bare or singly-qualified identifier', () => {
+    expect(parseSinkTable('bot_signals')).toEqual(['bot_signals'])
+    expect(parseSinkTable('analytics.bot_signals')).toEqual(['analytics', 'bot_signals'])
+    expect(parseSinkTable('  sig  ')).toEqual(['sig'])
+  })
+
+  it('rejects anything that is not a plain identifier — this is the only guard between bot config and SQL', () => {
+    for (const bad of [
+      'bot signals',
+      'bot_signals; drop table users',
+      "bot_signals') , ('",
+      '"quoted"',
+      '`quoted`',
+      'a.b.c',
+      '.leading',
+      'trailing.',
+      '1numeric',
+      'sig--comment',
+      '',
+      '   ',
+      'x'.repeat(64),
+      42,
+      null,
+      { table: 'sig' }
+    ]) {
+      expect(parseSinkTable(bad as unknown), String(bad)).toBeNull()
+    }
+  })
+})
+
+describe('normalizeDbSink', () => {
+  it('keeps a complete, well-formed sink', () => {
+    expect(normalizeDbSink({ connectionId: 'c1', table: 'public.sig' })).toEqual({ connectionId: 'c1', table: 'public.sig' })
+  })
+
+  it('drops anything incomplete or malformed rather than half-configuring a write', () => {
+    expect(normalizeDbSink(null)).toBeNull()
+    expect(normalizeDbSink({})).toBeNull()
+    expect(normalizeDbSink({ connectionId: 'c1' })).toBeNull()
+    expect(normalizeDbSink({ table: 'sig' })).toBeNull()
+    expect(normalizeDbSink({ connectionId: '  ', table: 'sig' })).toBeNull()
+    expect(normalizeDbSink({ connectionId: 'c1', table: 'sig; drop table t' })).toBeNull()
+    expect(normalizeDbSink([{ connectionId: 'c1', table: 'sig' }])).toBeNull()
+  })
+})
+
+describe('sinkTableDdl', () => {
+  it('names every column the sink writes, per dialect', () => {
+    const pg = sinkTableDdl('postgres', 'sig')
+    const ch = sinkTableDdl('clickhouse', 'sig')
+    for (const col of SINK_COLUMNS) {
+      expect(pg).toContain(col)
+      expect(ch).toContain(col)
+    }
+    expect(pg).toContain('jsonb')
+    expect(ch).toContain('MergeTree')
+  })
+
+  it('falls back to a placeholder name rather than echoing an invalid one', () => {
+    expect(sinkTableDdl('postgres', 'sig; drop table t')).toContain('bot_signals')
+    expect(sinkTableDdl('postgres', 'sig; drop table t')).not.toContain('drop table')
   })
 })
 

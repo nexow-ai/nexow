@@ -17,6 +17,11 @@
 //   * Every value is bound: parameters for Postgres, a JSONEachRow body for
 //     ClickHouse. Signal payloads never reach the SQL text.
 //
+// The destination host comes from the user's own stored connection and is reached
+// directly, private addresses included — the same trust model (and the same reason)
+// as the widget query proxies and the Tier-2 account fetch: it is their database,
+// and the point is to reach it. clickhouseBaseUrl still rejects non-http(s) schemes.
+//
 // The pure parts (identifier quoting, statement building, row mapping) are split
 // out and unit-tested; only writeSinkRows touches the network.
 

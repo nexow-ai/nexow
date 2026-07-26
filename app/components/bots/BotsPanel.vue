@@ -242,7 +242,10 @@ async function generate(fromVanish?: string) {
       params: spec.params ?? {},
       topic: spec.signal?.topic ?? 'alert',
       schedule: '15m',
-      delivery: defaultDeliveriesFor(spec.processor)
+      delivery: defaultDeliveriesFor(spec.processor),
+      // Codegen picks the processor + source; a database destination needs a
+      // connection and table only the user can name, so it starts unwired.
+      dbSink: null
     })
     visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify']
     selectedNode.value = 'processor'

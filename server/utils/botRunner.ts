@@ -119,6 +119,10 @@ export interface PersistedRun {
   outcome: RunOutcome
   runId: string | null
   durationMs: number
+  /** The executor's logs PLUS whatever delivery added (the db sink writes here).
+   *  Callers should surface this rather than `outcome.logs`, which stops at the
+   *  processor and so would hide a failing sink from a manual "Run now". */
+  logs: RunLog[]
 }
 
 /** Run `row` and persist its effects. `now` is the run's logical timestamp (unix
@@ -201,5 +205,5 @@ export async function runAndPersistBot(
     )
   }
 
-  return { outcome, runId: runRow?.id ?? null, durationMs }
+  return { outcome, runId: runRow?.id ?? null, durationMs, logs }
 }
