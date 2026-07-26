@@ -38,7 +38,14 @@ vi.mock('~/composables/copilot/useCopilot', () => ({
     regenerate: api.regenerate,
     stop: api.stop,
     attachFiles: vi.fn(),
-    removeAttachment: vi.fn()
+    removeAttachment: vi.fn(),
+    // The nested thread-tab strip reads these off the same composable. An empty
+    // `tabs` renders no strip, keeping these cases about the transcript + composer
+    // (CopilotThreadTabs.test.ts covers the strip itself).
+    tabs: ref([]),
+    openConversation: vi.fn(),
+    closeThreadTab: vi.fn(),
+    newChat: vi.fn()
   })
 }))
 
