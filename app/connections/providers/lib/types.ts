@@ -54,6 +54,11 @@ export interface ProviderConnection {
   providerId: string
   apiKey: string
   meta?: Record<string, string>
+  /** Set when the connection is KNOWN to exist but its secrets could not be read
+   *  on this device (cloud vault unreachable / encrypted under another deployment's
+   *  NUXT_SECRETS_KEY, or a rotated local device key). The host refuses the call
+   *  instead of sending empty credentials upstream — see ~/connections/credentials. */
+  credentialsUnavailable?: boolean
 }
 
 /** A field the connect form should collect besides the API key. */

@@ -51,6 +51,14 @@ export interface Connection {
   defaultAccountId?: string
   status: ConnectionStatus
   connectedAt: number
+  /** TRANSIENT, never persisted: the record exists and is known to HAVE secrets,
+   *  but this device could not read them (cloud vault unreachable / row encrypted
+   *  under a different NUXT_SECRETS_KEY, or an undecryptable local device seal).
+   *  `credentials` is then `{}` — which is indistinguishable from "no key needed"
+   *  unless we say so, and sending it upstream earns a generic 400 that reads like
+   *  the venue rejected us. The persistence drivers set this; the runtime refuses
+   *  the call (see ~/connections/credentials). */
+  credentialsUnavailable?: boolean
 }
 
 /** A sensible default label when the user doesn't provide one (and on migration). */
@@ -90,5 +98,10 @@ export function toRuntimeConn(c: Connection, accountId?: string): ProviderConnec
   if (c.environment) meta.environment = c.environment === 'demo' ? 'practice' : 'live'
   const account = accountId ?? c.defaultAccountId ?? c.accounts?.[0]?.id
   if (account) meta.accountId = account
-  return { providerId: c.venueId, apiKey: apiKey ?? '', meta }
+  const conn: ProviderConnection = { providerId: c.venueId, apiKey: apiKey ?? '', meta }
+  // Carry the unreadable-secrets marker onto the runtime view so the one thing
+  // holding it (the persistence driver) reaches the one thing that can refuse the
+  // request (the host bridge), without every adapter re-deriving it.
+  if (c.credentialsUnavailable) conn.credentialsUnavailable = true
+  return conn
 }
