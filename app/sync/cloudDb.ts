@@ -84,12 +84,20 @@ export async function addVersion(
   }
   const existing = cacheGet<WidgetRecord>('widget', widgetId)
   const versions = existing ? [...clone(existing.versions), version] : [version]
-  const record: WidgetRecord = {
-    widgetId,
-    versions: pruneVersions(versions, version.id),
-    activeVersionId: version.id,
-    chat: existing ? clone(existing.chat) : undefined
-  }
+  // SPREAD the existing record rather than re-listing its fields. Enumerating them
+  // by hand silently dropped every field not on the list — `meta` was wiped on every
+  // build (usually masked because View.vue re-derives it a beat later with an AI
+  // call), and any provenance/attribution field added later would go the same way.
+  // The server's detached writer already does it this way (persistBuildResult
+  // structuredClones the record), so this also makes the two writers agree.
+  const record: WidgetRecord = existing
+    ? {
+        ...clone(existing),
+        widgetId,
+        versions: pruneVersions(versions, version.id),
+        activeVersionId: version.id
+      }
+    : { widgetId, versions: [version], activeVersionId: version.id }
   enqueueDoc('widget', widgetId, record)
   return version
 }
@@ -141,7 +149,8 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
 export async function createWidgetRecord(
   newWidgetId: string,
   versions: WidgetVersion[],
-  activeVersionId: string | null
+  activeVersionId: string | null,
+  meta?: WidgetMeta
 ): Promise<void> {
   versions = pruneVersions(clone(versions), activeVersionId)
   const idMap = new Map<string, string>()
@@ -151,10 +160,13 @@ export async function createWidgetRecord(
     id: idMap.get(v.id)!,
     parentId: v.parentId ? idMap.get(v.parentId) : undefined
   }))
+  // Field-by-field ON PURPOSE — see the IndexedDB twin: a copy must not inherit the
+  // source's conversation, but `meta` describes the code, which IS copied.
   const record: WidgetRecord = {
     widgetId: newWidgetId,
     versions: cloned,
-    activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null
+    activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null,
+    ...(meta ? { meta: clone(meta) } : {})
   }
   enqueueDoc('widget', newWidgetId, record)
 }

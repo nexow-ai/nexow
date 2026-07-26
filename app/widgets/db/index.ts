@@ -82,9 +82,15 @@ export interface WidgetChatMessage {
   thinking?: string
   /** True while the assistant reply is still streaming. */
   pending?: boolean
+  /** When this turn claimed the thread (epoch ms). Transient, never persisted — it
+   *  exists so a reconcile can tell a live turn from a placeholder abandoned by a
+   *  turn that died, instead of honouring `pending` forever. */
+  pendingSince?: number
   /** True when this turn ended in an error (shown in an error style). */
   error?: boolean
-  /** A transient/transport failure (network, timeout) — show a Retry affordance. */
+  /** A transient/transport failure (network, timeout) — show a Retry affordance.
+   *  Persisted: the failure outlives the session that hit it, so the recovery
+   *  affordance has to as well. */
   retryable?: boolean
   /** The turn never settled — the page/device closed mid-build. Synthesized on
    *  hydrate when the stored thread ends on a user message; shown as a retryable
@@ -327,6 +333,13 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   }
   if (typeof raw.thinking === 'string') message.thinking = raw.thinking
   if (typeof raw.error === 'boolean') message.error = raw.error
+  // `retryable` IS durable: it is the only flag the UI keys the Retry affordance on
+  // (PromptChat's `m.error && m.retryable` test). Dropping it turned a recoverable
+  // failed turn into a dead red bubble after any reload — and because the stored
+  // thread then ended on an ASSISTANT message, decorate()'s interrupted-card fallback
+  // never fired either, so the turn became unrecoverable from the UI entirely.
+  // Only `true` is stored: `false` is the default and carries no information.
+  if (raw.retryable === true) message.retryable = true
   if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
   if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
   const usage = plainUsage(raw.usage)
@@ -467,14 +480,19 @@ export async function addVersion(
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
   const versions = existing ? [...existing.versions, version] : [version]
-  const record: WidgetRecord = {
-    widgetId,
-    versions: pruneVersions(versions, version.id),
-    activeVersionId: version.id,
-    // Preserve the chat thread across a new version write (the record is rebuilt
-    // from scratch here, so it must be carried forward explicitly).
-    chat: existing?.chat
-  }
+  // SPREAD the existing record rather than re-listing its fields. Enumerating them
+  // by hand meant every field not on the list was silently dropped on each build —
+  // `chat` was carried forward explicitly, but `meta` was not (and neither would any
+  // provenance/attribution field added later). Spreading makes "keep what you don't
+  // touch" the default instead of something each new field must opt into.
+  const record: WidgetRecord = existing
+    ? {
+        ...existing,
+        widgetId,
+        versions: pruneVersions(versions, version.id),
+        activeVersionId: version.id
+      }
+    : { widgetId, versions: [version], activeVersionId: version.id }
   try {
     await tx.store.put(record)
     await tx.done
@@ -990,9 +1008,13 @@ export async function deleteWorkspaceLibraryEntry(id: string): Promise<void> {
 export async function createWidgetRecord(
   newWidgetId: string,
   versions: WidgetVersion[],
-  activeVersionId: string | null
+  activeVersionId: string | null,
+  /** Discovery metadata to carry onto the copy. Without it a deployed library or
+   *  marketplace widget arrives with no description/category/tags, and re-publishing
+   *  it pays for a fresh AI meta generation that may describe it differently. */
+  meta?: WidgetMeta
 ): Promise<void> {
-  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId)
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain.
   versions = pruneVersions(versions, activeVersionId)
   const idMap = new Map<string, string>()
@@ -1002,10 +1024,14 @@ export async function createWidgetRecord(
     id: idMap.get(v.id)!,
     parentId: v.parentId ? idMap.get(v.parentId) : undefined
   }))
+  // Built field-by-field ON PURPOSE (unlike addVersion, which spreads): a copy must
+  // NOT inherit the source's conversation — the thread belongs to the widget it was
+  // typed into. `meta` is carried because it describes the code, which IS copied.
   const record: WidgetRecord = {
     widgetId: newWidgetId,
     versions: cloned,
-    activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null
+    activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null,
+    ...(meta ? { meta } : {})
   }
   await (await db()).put(STORE, record)
 }
