@@ -24,6 +24,38 @@ const retry = vi.fn(async () => ({ builtVersion: false }))
 const editLastPrompt = vi.fn(() => 'edited prompt')
 const hydrate = vi.fn(async () => {})
 
+// Composer context: the connections pinned to this conversation and the files
+// staged on the next turn. Both are per-widget stores of their own, mocked here so
+// the component test drives them directly instead of through localStorage + a
+// FileReader.
+const prefs = ref<any>({ reasoningLevel: 'fast', webSearch: false, venueIds: [] })
+const toggleVenue = vi.fn((id: string) => {
+  const list = prefs.value.venueIds as string[]
+  prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
+})
+const stagedAttachments = ref<any[]>([])
+const removeAttachment = vi.fn()
+
+vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
+  useWidgetChatPrefs: vi.fn(() => ({
+    prefs,
+    toggle: vi.fn(),
+    setReasoning: vi.fn(),
+    toggleVenue,
+    clearVenues: vi.fn()
+  }))
+}))
+
+vi.mock('~/composables/widgets/useWidgetChatAttachments', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useWidgetChatAttachments: vi.fn(() => ({
+    staged: stagedAttachments,
+    addFiles: vi.fn(async () => ({ accepted: [], rejected: [] })),
+    remove: removeAttachment,
+    clear: vi.fn()
+  }))
+}))
+
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
   BACKGROUND_BUILD_MSG_ID: 'background-build',
   useWidgetChat: vi.fn(() => ({
@@ -67,6 +99,8 @@ beforeEach(() => {
   history.value = []
   record.value = null
   isFirstPrompt.value = false
+  prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+  stagedAttachments.value = []
   vi.clearAllMocks()
   generateTitle.mockResolvedValue('BTC Candles')
 })
@@ -164,19 +198,65 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
 
-  // The reasoning dial: Fast by default, the other levels one click away.
-  it('renders the reasoning dial with Fast selected and switches level on click', async () => {
-    localStorage.clear()
+  // The composer offers CONTEXT (files + connections) rather than a reasoning dial:
+  // how hard to think is a knob that cost a toolbar row for little gain, so it went.
+  it('offers the "+" context menu and no reasoning dial', async () => {
     const wrapper = await mount()
-    const level = (label: string) => wrapper.find(`button[aria-label="${label}"]`)
+    expect(wrapper.find('button.composer-plus').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Fast"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Deep"]').exists()).toBe(false)
+  })
 
-    expect(level('Fast').attributes('aria-pressed')).toBe('true')
-    expect(level('Balanced').attributes('aria-pressed')).toBe('false')
-    expect(level('Deep').exists()).toBe(true)
+  it('chips the connections pinned to this conversation, and unpins one on click', async () => {
+    prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: ['binance'] }
+    const wrapper = await mount()
+    const chip = wrapper.find('.context-chip')
+    expect(chip.exists()).toBe(true)
+    expect(chip.text()).toContain('Binance')
 
-    await level('Deep').trigger('click')
-    expect(level('Deep').attributes('aria-pressed')).toBe('true')
-    expect(level('Fast').attributes('aria-pressed')).toBe('false')
+    await chip.find('.context-chip-x').trigger('click')
+    expect(toggleVenue).toHaveBeenCalledWith('binance')
+  })
+
+  it('chips the files staged for the next turn, and drops one on click', async () => {
+    stagedAttachments.value = [{ id: 'f1', kind: 'image', name: 'mock.png', mediaType: 'image/png', data: 'AAA', url: 'data:image/png;base64,AAA' }]
+    const wrapper = await mount()
+    const chip = wrapper.find('.context-chip')
+    expect(chip.text()).toContain('mock.png')
+
+    await chip.find('.context-chip-x').trigger('click')
+    expect(removeAttachment).toHaveBeenCalledWith('f1')
+  })
+
+  // Mid-build the composer folds to what the turn carries plus the way out of it.
+  it('while sending, keeps the context chips but drops every control except Stop', async () => {
+    prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: ['binance'] }
+    stagedAttachments.value = [{ id: 'f1', kind: 'pdf', name: 'spec.pdf', mediaType: 'application/pdf', data: 'AAA' }]
+    sending.value = true
+    const wrapper = await mount()
+
+    expect(wrapper.findAll('.context-chip')).toHaveLength(2)
+    // No unpin/remove affordances either — the turn already carries them.
+    expect(wrapper.find('.context-chip-x').exists()).toBe(false)
+    expect(wrapper.find('button.composer-plus').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
+    // Tips and the textarea itself fold away — only the Stop strip stays.
+    expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Design a trend analysis dashboard')
+  })
+
+  it('lists the files a past user turn was sent with', async () => {
+    messages.value = [
+      {
+        id: 'u1',
+        role: 'user',
+        content: 'copy this layout',
+        attachments: [{ id: 'a1', kind: 'image', name: 'screenshot.png', mediaType: 'image/png' }]
+      }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).toContain('screenshot.png')
   })
 
   // What each reply cost — so turning reasoning on has a visible price tag.
