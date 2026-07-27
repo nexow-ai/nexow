@@ -130,3 +130,45 @@ describe('no dynamic code execution in the executor', () => {
     expect(src).not.toMatch(/new\s+Function/)
   })
 })
+
+describe('executeBot — wallet (keyless public address)', () => {
+  const walletSpec = {
+    processor: 'wallet-balance',
+    source: { provider: 'metamask', address: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045', chain: 'ethereum' },
+    params: { pct: 10 },
+    signal: { topic: 'wallet' }
+  }
+  const snapshot = (nav: number) => async () => ({
+    address: '0xd8da6bf26964af9d7eed9e03e53415d37aa96045',
+    nav,
+    balance: nav,
+    positionCount: 1,
+    txs: []
+  })
+
+  it('fetches the snapshot via the injected wallet fetcher and fires on a big move', async () => {
+    const seed = await executeBot(
+      { spec: walletSpec, state: {}, schedule: '15m' },
+      { now: 1, fetchWallet: snapshot(1000) }
+    )
+    expect(seed.status).toBe('ok')
+    expect(seed.signals).toHaveLength(0)
+
+    const fired = await executeBot(
+      { spec: walletSpec, state: seed.state, schedule: '15m' },
+      { now: 2, fetchWallet: snapshot(1500) }
+    )
+    expect(fired.status).toBe('ok')
+    expect(fired.signals).toHaveLength(1)
+    expect(fired.signals[0]!.payload).toMatchObject({ nav: 1500, baseline: 1000 })
+  })
+
+  it('captures a wallet fetch failure as an error outcome', async () => {
+    const out = await executeBot(
+      { spec: walletSpec, state: {}, schedule: '15m' },
+      { now: 1, fetchWallet: async () => { throw new Error('chain unreachable') } }
+    )
+    expect(out.status).toBe('error')
+    expect(out.error).toBe('chain unreachable')
+  })
+})

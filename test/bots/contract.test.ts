@@ -427,3 +427,119 @@ describe('normalizeWebhookSink', () => {
     expect(normalizeWebhookSink(['https://example.com'])).toBeNull()
   })
 })
+
+// ── wallet processors (keyless public-address watchers) ──────────────────────
+
+const EVM_ADDR = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
+const SOL_ADDR = '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9'
+
+const walletSpec = (processor: string, params: Record<string, unknown> = {}, source: Record<string, unknown> = {}): BotSpec => {
+  const r = validateSpec({
+    processor,
+    source: { provider: 'metamask', address: EVM_ADDR, chain: 'ethereum', ...source },
+    params,
+    signal: { topic: 'wallet' }
+  })
+  if (!r.ok) throw new Error(r.error)
+  return r.spec
+}
+
+const snap = (nav: number, txIds: string[] = []) => ({
+  address: EVM_ADDR.toLowerCase(),
+  nav,
+  balance: nav,
+  positionCount: 1,
+  txs: txIds.map((id) => ({ id, text: `tx ${id}`, time: 100 }))
+})
+
+describe('validateSpec — wallet sources', () => {
+  it('normalizes an EVM wallet spec (lowercased address, chain kept)', () => {
+    const r = validateSpec({
+      processor: 'wallet-balance',
+      source: { provider: 'metamask', address: EVM_ADDR, chain: 'base' },
+      params: { pct: 5 },
+      signal: { topic: 'w' }
+    })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.spec.source).toEqual({ provider: 'metamask', address: EVM_ADDR.toLowerCase(), chain: 'base' })
+  })
+
+  it('accepts a base58 phantom address (case preserved) for wallet-balance', () => {
+    const r = validateSpec({
+      processor: 'wallet-balance',
+      source: { provider: 'phantom', address: SOL_ADDR },
+      params: { pct: 10 },
+      signal: { topic: 'w' }
+    })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.spec.source.address).toBe(SOL_ADDR)
+  })
+
+  it('rejects phantom for wallet-activity (no keyless tx feed)', () => {
+    const r = validateSpec({
+      processor: 'wallet-activity',
+      source: { provider: 'phantom', address: SOL_ADDR },
+      params: {},
+      signal: { topic: 'w' }
+    })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toMatch(/EVM wallets only/)
+  })
+
+  it('rejects bad addresses, non-wallet venues, and junk chains', () => {
+    const bad = (source: Record<string, unknown>, params: Record<string, unknown> = { pct: 5 }) =>
+      validateSpec({ processor: 'wallet-balance', source, params, signal: { topic: 'w' } })
+    expect(bad({ provider: 'metamask', address: 'nope' }).ok).toBe(false)
+    expect(bad({ provider: 'metamask' }).ok).toBe(false)
+    expect(bad({ provider: 'binance', address: EVM_ADDR }).ok).toBe(false)
+    expect(bad({ provider: 'metamask', address: EVM_ADDR, chain: 'not a chain!!' }).ok).toBe(false)
+    expect(bad({ provider: 'phantom', address: EVM_ADDR }).ok).toBe(false)
+  })
+})
+
+describe('wallet-activity processor', () => {
+  it('seeds on the first run, then fires once per NEW transaction', () => {
+    const spec = walletSpec('wallet-activity')
+    const seed = runProcessor(spec, [], {}, 1, undefined, snap(100, ['a', 'b']))
+    expect(seed.signals).toHaveLength(0)
+    expect(seed.state.knownTxIds).toEqual(['a', 'b'])
+
+    const fire = runProcessor(spec, [], seed.state, 2, undefined, snap(100, ['c', 'a', 'b']))
+    expect(fire.signals).toHaveLength(1)
+    expect(fire.signals[0]!.payload).toMatchObject({ txId: 'c', text: 'tx c', address: EVM_ADDR.toLowerCase() })
+
+    const quiet = runProcessor(spec, [], fire.state, 3, undefined, snap(100, ['c', 'a', 'b']))
+    expect(quiet.signals).toHaveLength(0)
+  })
+})
+
+describe('wallet-balance processor (baseline-reset)', () => {
+  it('seeds a baseline, fires on a ±pct move, and re-anchors', () => {
+    const spec = walletSpec('wallet-balance', { pct: 10 })
+    const seed = runProcessor(spec, [], {}, 1, undefined, snap(1000))
+    expect(seed.signals).toHaveLength(0)
+    expect(seed.state.baselineNav).toBe(1000)
+
+    const small = runProcessor(spec, [], seed.state, 2, undefined, snap(1050))
+    expect(small.signals).toHaveLength(0)
+    expect(small.state.baselineNav).toBe(1000)
+
+    const fire = runProcessor(spec, [], small.state, 3, undefined, snap(1200))
+    expect(fire.signals).toHaveLength(1)
+    expect(fire.signals[0]!.payload).toMatchObject({ nav: 1200, baseline: 1000, changePct: 20 })
+    expect(fire.state.baselineNav).toBe(1200)
+
+    const down = runProcessor(spec, [], fire.state, 4, undefined, snap(1000))
+    expect(down.signals).toHaveLength(1)
+    expect(down.signals[0]!.payload).toMatchObject({ changePct: Number((-200 / 12).toFixed(4)) })
+  })
+
+  it('re-seeds silently when the wallet reads empty (baseline 0)', () => {
+    const spec = walletSpec('wallet-balance', { pct: 10 })
+    const zero = runProcessor(spec, [], {}, 1, undefined, snap(0))
+    expect(zero.signals).toHaveLength(0)
+    const back = runProcessor(spec, [], zero.state, 2, undefined, snap(500))
+    expect(back.signals).toHaveLength(0)
+    expect(back.state.baselineNav).toBe(500)
+  })
+})
