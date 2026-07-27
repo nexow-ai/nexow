@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.1](https://github.com/nexow-ai/nexow/compare/v0.7.0...v0.7.1) (2026-07-27)
+
+
+### Bug Fixes
+
+* **release:** use micromatch catch-all so every commit type patches ([9239ecb](https://github.com/nexow-ai/nexow/commit/9239ecb22903f50cb41d09e825e7e33c7a925e49))
+
 # [0.7.0-dev.3](https://github.com/nexow-ai/nexow/compare/v0.7.0-dev.2...v0.7.0-dev.3) (2026-07-27)
 
 
