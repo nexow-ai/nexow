@@ -101,6 +101,74 @@ describe('useDashboards', () => {
     expect(c).toMatchObject(cBefore) // untouched
   })
 
+  it('applyAutoLayout tidies every top-level box into a full-bleed layout', async () => {
+    const { dashboards, addDashboard, addWidget, applyAutoLayout, arrangeWidgets, setCanvasSize, canUndo, undo }
+      = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    addWidget(d.id)
+    // A sloppy overlapping pile, plus a group box that must be arranged too.
+    const [a, b, c] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.02, fy: 0.02, fw: 0.4, fh: 0.4 },
+        { id: b!.id, fx: 0.1, fy: 0.1, fw: 0.4, fh: 0.4 },
+        { id: c!.id, fx: 0.2, fy: 0.2, fw: 0.4, fh: 0.4 }
+      ],
+      d.id
+    )
+    d.groups = [{ id: 'g1', fx: 0.7, fy: 0.7, fw: 0.25, fh: 0.25, title: 'G', layout: 'group', memberIds: [] }]
+
+    const before = { id: a!.id, fx: a!.fx, fy: a!.fy }
+    const moved = applyAutoLayout('grid', d.id)
+    expect(moved).toBe(4) // 3 widgets + the group box
+    for (const box of [...d.widgets, ...d.groups]) {
+      expect(box.fx).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fy).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fx + box.fw).toBeLessThanOrEqual(1 + 1e-6)
+      expect(box.fy + box.fh).toBeLessThanOrEqual(1 + 1e-6)
+    }
+    // The whole canvas is covered (areas sum to ~1, seams aside).
+    const area = [...d.widgets, ...d.groups].reduce((s, x) => s + x.fw * x.fh, 0)
+    expect(area).toBeGreaterThan(0.98)
+    expect(area).toBeLessThan(1.03)
+
+    // One undo step puts the pile back. (undo swaps in a fresh state tree, so the
+    // screen has to be looked up again rather than through the stale `d`.)
+    expect(canUndo.value).toBe(true)
+    expect(await undo()).toBe(true)
+    const restored = dashboards.value.find((x) => x.id === d.id)!
+    expect(restored.widgets.find((w) => w.id === before.id))
+      .toMatchObject({ fx: before.fx, fy: before.fy })
+  })
+
+  it('applyAutoLayout leaves locked boxes and a locked screen alone', () => {
+    const { addDashboard, addWidget, applyAutoLayout, arrangeWidgets, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.25, fh: 1 },
+        { id: b!.id, fx: 0.3, fy: 0.3, fw: 0.3, fh: 0.3 }
+      ],
+      d.id
+    )
+    a!.locked = true
+    const pinned = { fx: a!.fx, fy: a!.fy, fw: a!.fw, fh: a!.fh }
+    expect(applyAutoLayout('auto', d.id)).toBe(1)
+    expect(a).toMatchObject(pinned)
+    expect(b!.fx).toBeGreaterThan(0.2) // packed into the free column beside it
+
+    // A locked screen refuses outright.
+    d.locked = true
+    expect(applyAutoLayout('auto', d.id)).toBe(0)
+  })
+
   it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
     const { addDashboard, addWidget, arrangeWidgets, swapBoxes, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)

@@ -16,12 +16,22 @@ import type { Candle } from '~/connections/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 
 /** The processors a bot can be built from (the Tier-1 catalog). */
-export type ProcessorKind = 'threshold' | 'change' | 'crossover' | 'digest' | 'new-trade'
+export type ProcessorKind =
+  | 'threshold'
+  | 'change'
+  | 'crossover'
+  | 'rsi'
+  | 'volume-spike'
+  | 'digest'
+  | 'new-trade'
+  | 'wallet-activity'
+  | 'wallet-balance'
 
-/** What data a processor operates on: keyless `candles` (Tier 1), or a keyed
- *  `account` snapshot (Tier 2 — needs a stored cloud connection). The executor
- *  fetches the right one from a processor's `dataKind`. */
-export type ProcessorDataKind = 'candles' | 'account'
+/** What data a processor operates on: keyless `candles` (Tier 1), a keyed
+ *  `account` snapshot (Tier 2 — needs a stored cloud connection), or a keyless
+ *  `wallet` snapshot (a PUBLIC address watched via Blockscout / Jupiter — no
+ *  credential at all). The executor fetches the right one from `dataKind`. */
+export type ProcessorDataKind = 'candles' | 'account' | 'wallet'
 
 /** A normalized open trade — the unit the new-trade (account) processor diffs on. */
 export interface OpenTrade {
@@ -35,9 +45,11 @@ export interface OpenTrade {
 }
 
 /** Where a bot reads its data from. Candle processors set symbol/interval;
- *  account processors set connectionId (the stored cloud broker to watch). */
+ *  account processors set connectionId (the stored cloud broker to watch);
+ *  wallet processors set a public address (+ chain for EVM wallets). */
 export interface BotSource {
-  /** Connected venue id, e.g. 'binance' (candles) or 'oanda' (account). */
+  /** Connected venue id, e.g. 'binance' (candles), 'oanda' (account), or
+   *  'metamask' (wallet). */
   provider: string
   /** Candle processors: instrument in the venue's own format. */
   symbol?: string
@@ -49,6 +61,44 @@ export interface BotSource {
   connectionId?: string
   /** Account processors: a specific sub-account id, if the connection reaches many. */
   account?: string
+  /** Wallet processors: the PUBLIC address to watch (0x… for EVM wallets,
+   *  base58 for phantom). Not a credential — it holds no signing power. */
+  address?: string
+  /** Wallet processors (EVM only): which chain to read, e.g. 'ethereum' 'base'.
+   *  Defaults to ethereum; an unknown value fails at fetch time. */
+  chain?: string
+}
+
+/** Wallet venues a bot can watch, split by how the snapshot is fetched. Ledger
+ *  is EVM here because its watch-only path is a pasted EVM address. */
+export const WALLET_BOT_EVM_PROVIDERS = ['metamask', 'coinbase_wallet', 'trust_wallet', 'ledger'] as const
+export const WALLET_BOT_PROVIDERS = [...WALLET_BOT_EVM_PROVIDERS, 'phantom'] as const
+
+export function isWalletBotProvider(id: string): boolean {
+  return (WALLET_BOT_PROVIDERS as readonly string[]).includes(id)
+}
+
+/** One recent wallet transaction, pre-rendered for alerts. */
+export interface WalletTxBrief {
+  id: string
+  /** Human line, e.g. 'Sent 0.25 ETH to 0x12…cd'. */
+  text: string
+  /** Unix seconds, 0 when unknown. */
+  time: number
+}
+
+/** What the executor fetches for a wallet processor: a keyless snapshot of the
+ *  watched address (USD values from public indexers, txs newest-first). */
+export interface WalletSnapshot {
+  address: string
+  /** Total portfolio USD value. */
+  nav: number
+  /** Native-coin sleeve USD value. */
+  balance: number
+  positionCount: number
+  /** Recent transactions, newest first. Empty for venues with no keyless
+   *  transaction feed (phantom). */
+  txs: WalletTxBrief[]
 }
 
 /** The signal emitted when a processor fires. */
@@ -82,6 +132,9 @@ export interface ProcessorInput {
   /** Account processors read this (the connection's open trades); candle
    *  processors ignore it. */
   trades?: OpenTrade[]
+  /** Wallet processors read this (the watched address's keyless snapshot);
+   *  other processors ignore it. */
+  wallet?: WalletSnapshot
   /** Prior server-authoritative state (edge detection lives here). */
   state: Record<string, unknown>
   /** Run timestamp (unix ms) — passed in so the module stays deterministic/testable. */
@@ -274,6 +327,108 @@ const crossover: ProcessorDef = {
   }
 }
 
+/** Cutler's RSI: simple averages of gains/losses over `period` closes (not
+ *  Wilder's recursive smoothing — a pure function of the window, so the same
+ *  candles always give the same value). Null if too few candles or a flat zero. */
+export function rsiValue(candles: Candle[], period: number): number | null {
+  if (period <= 0 || candles.length < period + 1) return null
+  let gains = 0
+  let losses = 0
+  for (let i = candles.length - period; i < candles.length; i++) {
+    const delta = candles[i]!.close - candles[i - 1]!.close
+    if (delta >= 0) gains += delta
+    else losses -= delta
+  }
+  if (gains === 0 && losses === 0) return 50
+  if (losses === 0) return 100
+  return 100 - 100 / (1 + gains / losses)
+}
+
+const rsi: ProcessorDef = {
+  kind: 'rsi',
+  dataKind: 'candles',
+  label: 'RSI level alert',
+  description: 'Emit a signal when the RSI enters an oversold/overbought zone (crosses below or above a level).',
+  params: 'period: candles (int, default 14), level: 0-100 (default 30), direction: below|above (default below)',
+  validate(p) {
+    if (p.period !== undefined && (!isPosInt(p.period) || (p.period as number) < 2)) return 'period must be an integer >= 2'
+    if (!isFiniteNum(p.level) || p.level < 0 || p.level > 100) return 'level must be a number between 0 and 100'
+    if (p.direction !== undefined && !['below', 'above'].includes(p.direction as string)) {
+      return "direction must be 'below' or 'above'"
+    }
+    return null
+  },
+  run({ spec, candles, state, now }) {
+    const logs: string[] = []
+    const period = (spec.params.period as number) ?? 14
+    const level = spec.params.level as number
+    const direction = (spec.params.direction as string) ?? 'below'
+    const value = rsiValue(candles, period)
+    if (value == null) return { state, signals: [], logs: [`need >= ${period + 1} candles`] }
+
+    const matched = direction === 'below' ? value <= level : value >= level
+    const prevMatched = state.matched === true
+    const seeded = 'matched' in state
+    const next = { ...state, matched, rsi: value, lastAt: now }
+    const last = candles[candles.length - 1]!
+
+    if (matched && !prevMatched && seeded) {
+      return {
+        state: next,
+        signals: [{ topic: spec.signal.topic, payload: { ...spec.signal.payload, symbol: spec.source.symbol, rsi: Number(value.toFixed(2)), period, level, direction, time: last.time } }],
+        logs
+      }
+    }
+    logs.push(seeded ? `no edge (rsi=${value.toFixed(2)})` : 'seeded')
+    return { state: next, signals: [], logs }
+  }
+}
+
+const volumeSpike: ProcessorDef = {
+  kind: 'volume-spike',
+  dataKind: 'candles',
+  label: 'Volume-spike alert',
+  description: 'Emit a signal when the latest candle trades at least N times the average volume of the lookback window.',
+  params: 'lookback: candles (int, default 24), factor: multiple of average volume (number > 1, default 3)',
+  validate(p) {
+    if (!isPosInt(p.lookback)) return 'lookback must be a positive integer'
+    if (!isFiniteNum(p.factor) || p.factor <= 1) return 'factor must be a number greater than 1'
+    return null
+  },
+  run({ spec, candles, state, now }) {
+    const logs: string[] = []
+    const lookback = spec.params.lookback as number
+    const factor = spec.params.factor as number
+    if (candles.length <= lookback) return { state, signals: [], logs: [`need > ${lookback} candles`] }
+
+    const last = candles[candles.length - 1]!
+    if (typeof last.volume !== 'number') return { state, signals: [], logs: ['no volume data from this source'] }
+    let sum = 0
+    let counted = 0
+    for (let i = candles.length - 1 - lookback; i < candles.length - 1; i++) {
+      const v = candles[i]!.volume
+      if (typeof v === 'number') { sum += v; counted++ }
+    }
+    if (!counted) return { state, signals: [], logs: ['no volume data from this source'] }
+    const avg = sum / counted
+    const ratio = avg === 0 ? 0 : last.volume / avg
+    const matched = avg > 0 && ratio >= factor
+    const prevMatched = state.matched === true
+    const seeded = 'matched' in state
+    const next = { ...state, matched, ratio, lastAt: now }
+
+    if (matched && !prevMatched && seeded) {
+      return {
+        state: next,
+        signals: [{ topic: spec.signal.topic, payload: { ...spec.signal.payload, symbol: spec.source.symbol, volume: last.volume, avgVolume: Number(avg.toFixed(4)), ratio: Number(ratio.toFixed(2)), factor, time: last.time } }],
+        logs
+      }
+    }
+    logs.push(seeded ? `no edge (ratio=${ratio.toFixed(2)})` : 'seeded')
+    return { state: next, signals: [], logs }
+  }
+}
+
 const digest: ProcessorDef = {
   kind: 'digest',
   dataKind: 'candles',
@@ -332,24 +487,98 @@ const newTrade: ProcessorDef = {
   }
 }
 
+const walletActivity: ProcessorDef = {
+  kind: 'wallet-activity',
+  dataKind: 'wallet',
+  label: 'Wallet activity alert',
+  description:
+    'Emit a signal when a new transaction appears on a watched wallet address (EVM wallets, watch-only by public address).',
+  params: '(none)',
+  validate() { return null },
+  run({ spec, wallet, state, now }) {
+    const txs = wallet?.txs ?? []
+    // Track a bounded window of seen ids — the fetch returns newest-first, so
+    // anything not in the known set is genuinely new since the last sweep.
+    const currentIds = txs.map((t) => t.id).slice(0, 100)
+    const next = { knownTxIds: currentIds, lastAt: now }
+    // First run seeds the known set without firing (history isn't "new").
+    if (!Array.isArray(state.knownTxIds)) return { state: next, signals: [], logs: ['seeded'] }
+    const known = new Set(state.knownTxIds as string[])
+    const fresh = txs.filter((t) => !known.has(t.id))
+    const signals = fresh.map((t) => ({
+      topic: spec.signal.topic,
+      payload: { ...spec.signal.payload, address: wallet?.address, txId: t.id, text: t.text, time: t.time }
+    }))
+    return { state: next, signals, logs: signals.length ? [] : ['no new transactions'] }
+  }
+}
+
+const walletBalance: ProcessorDef = {
+  kind: 'wallet-balance',
+  dataKind: 'wallet',
+  label: 'Wallet balance change',
+  description:
+    'Emit a signal when a watched wallet’s total USD value moves by at least N% from the last alerted level (watch-only by public address).',
+  params: 'pct: number > 0 (percent move of total USD value since the last alert)',
+  validate(p) {
+    if (!isFiniteNum(p.pct) || p.pct <= 0) return 'pct must be a positive number'
+    return null
+  },
+  run({ spec, wallet, state, now }) {
+    const pct = spec.params.pct as number
+    const nav = wallet?.nav ?? 0
+    // Baseline-reset semantics (not edge-triggered): each alert re-anchors the
+    // baseline, so the bot fires once per N% leg of a move, not on every sweep.
+    const baseline = typeof state.baselineNav === 'number' ? state.baselineNav : null
+    if (baseline === null || baseline <= 0) {
+      // Seed (or re-seed after the wallet emptied) without firing.
+      return { state: { baselineNav: nav, lastAt: now }, signals: [], logs: ['seeded'] }
+    }
+    const changePct = ((nav - baseline) / baseline) * 100
+    if (Math.abs(changePct) >= pct) {
+      return {
+        state: { baselineNav: nav, lastAt: now },
+        signals: [{
+          topic: spec.signal.topic,
+          payload: {
+            ...spec.signal.payload,
+            address: wallet?.address,
+            nav: Number(nav.toFixed(2)),
+            baseline: Number(baseline.toFixed(2)),
+            changePct: Number(changePct.toFixed(4))
+          }
+        }],
+        logs: []
+      }
+    }
+    return { state: { baselineNav: baseline, lastAt: now }, signals: [], logs: [`no move (change=${changePct.toFixed(2)}%)`] }
+  }
+}
+
 /** The processor catalog, keyed by kind. */
 export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
   threshold,
   change,
   crossover,
+  rsi,
+  'volume-spike': volumeSpike,
   digest,
-  'new-trade': newTrade
+  'new-trade': newTrade,
+  'wallet-activity': walletActivity,
+  'wallet-balance': walletBalance
 }
 
 /** Where a bot's signals go: `notify` = the user's alert inbox (+ push/email
- *  later); `bus` = broadcast to widgets. A bot fans each signal to a SET of these
- *  (deliver to the inbox AND widgets at once). Delivery is bot config, not part of
- *  the processor logic, so it lives outside BotSpec. */
-export type Delivery = 'notify' | 'bus'
+ *  later); `bus` = broadcast to widgets; `webhook` = POSTed to a URL the user
+ *  names (Discord/Slack/Telegram webhooks, their own server); `db` = appended as
+ *  rows to one of the user's connected databases. A bot fans each signal to a SET
+ *  of these (deliver to the inbox AND widgets at once). Delivery is bot config,
+ *  not part of the processor logic, so it lives outside BotSpec. */
+export type Delivery = 'notify' | 'bus' | 'webhook' | 'db'
 
 /** Every selectable delivery target, in canonical display order. Normalization
  *  keys off this so a stored set always renders/serializes the same way. */
-export const DELIVERIES: readonly Delivery[] = ['notify', 'bus']
+export const DELIVERIES: readonly Delivery[] = ['notify', 'bus', 'webhook', 'db']
 
 /** The sensible default for a processor: condition processors are alerts (notify);
  *  a digest is a steady data feed for widgets (bus). The user can override. */
@@ -371,6 +600,135 @@ export function normalizeDeliveries(input: unknown): Delivery[] {
   const raw = Array.isArray(input) ? input : input == null ? [] : [input]
   const out = DELIVERIES.filter((d) => raw.includes(d))
   return out.length ? out : ['notify']
+}
+
+// ── database sink (the `db` delivery target) ─────────────────────────────────
+//
+// Where `db`-delivered signals land: a table in one of the user's connected
+// databases, reached through a stored cloud connection (bot_connections). Like
+// `delivery` itself this is bot config, not processor logic, so it lives beside
+// the delivery set rather than inside BotSpec.
+
+/** The destination of a bot's `db` delivery. */
+export interface BotDbSink {
+  /** The stored cloud database connection to write through (bot_connections id). */
+  connectionId: string
+  /** Destination table, optionally qualified (`schema.table` / `database.table`). */
+  table: string
+}
+
+/** Postgres' identifier ceiling; ClickHouse's is far higher, so this bounds both. */
+export const SINK_IDENT_MAX = 63
+
+/** A bare, unquoted SQL identifier. Deliberately narrow: no quotes, no dots, no
+ *  whitespace, no operators — so a validated part can be quoted and interpolated
+ *  into an INSERT with nothing left to escape. */
+const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_$]*$/
+
+/** Split a user-supplied table reference into validated identifier parts, or null
+ *  if it isn't one. Accepts `table` or `qualifier.table` — nothing deeper, and
+ *  nothing that isn't a plain identifier.
+ *
+ *  This is the ONLY thing standing between bot config and a table name spliced
+ *  into SQL (a table can't be a bind parameter), so it rejects rather than
+ *  sanitizes: anything it doesn't fully recognize never reaches a database. */
+export function parseSinkTable(raw: unknown): string[] | null {
+  if (typeof raw !== 'string') return null
+  const parts = raw.trim().split('.')
+  if (parts.length < 1 || parts.length > 2) return null
+  for (const p of parts) {
+    if (!p || p.length > SINK_IDENT_MAX || !IDENT_RE.test(p)) return null
+  }
+  return parts
+}
+
+/** Coerce an untrusted stored value into a valid sink, or null. A bot whose sink
+ *  fails to parse simply has no `db` target — the runner logs it and the other
+ *  deliveries still land. */
+export function normalizeDbSink(input: unknown): BotDbSink | null {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
+  const raw = input as Record<string, unknown>
+  const connectionId = typeof raw.connectionId === 'string' ? raw.connectionId.trim() : ''
+  const table = typeof raw.table === 'string' ? raw.table.trim() : ''
+  if (!connectionId || !parseSinkTable(table)) return null
+  return { connectionId, table }
+}
+
+/** The columns a bot writes, in order. Fixed on purpose: the user creates the
+ *  table (we never issue DDL), so the shape has to be knowable up front — it's
+ *  what `sinkTableDdl` hands them to run. */
+export const SINK_COLUMNS = ['bot_id', 'topic', 'fired_at', 'payload'] as const
+
+/** One row appended per emitted signal. */
+export interface SinkRow {
+  bot_id: string
+  topic: string
+  /** ISO-8601 UTC instant the signal fired. */
+  fired_at: string
+  /** The signal payload, serialized (jsonb in Postgres, a JSON String in ClickHouse). */
+  payload: string
+}
+
+/** The CREATE TABLE the user runs before wiring this sink, per database. Shown in
+ *  the builder so "create the table yourself" isn't a guessing game. */
+export function sinkTableDdl(providerId: string, table: string): string {
+  const name = parseSinkTable(table) ? table : 'bot_signals'
+  if (providerId === 'clickhouse') {
+    return `CREATE TABLE ${name} (\n`
+      + `  bot_id   String,\n`
+      + `  topic    String,\n`
+      + `  fired_at DateTime64(3, 'UTC'),\n`
+      + `  payload  String\n`
+      + `) ENGINE = MergeTree\nORDER BY (bot_id, fired_at)`
+  }
+  return `create table ${name} (\n`
+    + `  bot_id   uuid        not null,\n`
+    + `  topic    text        not null,\n`
+    + `  fired_at timestamptz not null,\n`
+    + `  payload  jsonb       not null\n`
+    + `);`
+}
+
+// ── webhook sink (the `webhook` delivery target) ─────────────────────────────
+//
+// Where `webhook`-delivered signals land: an HTTPS endpoint the user names. Like
+// the db sink this is bot config, validated on BOTH sides — the client refuses to
+// wire the output without a valid URL, and the server re-checks before every POST
+// (the stored value is untrusted).
+
+/** The destination of a bot's `webhook` delivery. */
+export interface BotWebhookSink {
+  /** HTTPS endpoint each signal is POSTed to as JSON. */
+  url: string
+}
+
+/** Hosts a bot webhook may never target: the loopback/link-local/private space.
+ *  The runner executes on shared infrastructure, so a user-supplied URL must not
+ *  be able to probe it (SSRF). Hostname checks only — a DNS name that RESOLVES
+ *  privately is the platform's egress policy to stop; this rejects the cheap ones. */
+const PRIVATE_HOST_RE = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[?::1\]?|.*\.(local|internal))$/i
+
+/** Parse a user-supplied webhook URL, or null if it isn't an acceptable target:
+ *  https only, a real absolute URL, no credentials, no private/loopback host. */
+export function parseWebhookUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > 2048) return null
+  let url: URL
+  try { url = new URL(trimmed) } catch { return null }
+  if (url.protocol !== 'https:') return null
+  if (url.username || url.password) return null
+  if (PRIVATE_HOST_RE.test(url.hostname)) return null
+  return url.toString()
+}
+
+/** Coerce an untrusted stored value into a valid webhook sink, or null. A bot
+ *  whose sink fails to parse simply has no `webhook` target — the runner logs it
+ *  and the other deliveries still land. */
+export function normalizeWebhookSink(input: unknown): BotWebhookSink | null {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
+  const url = parseWebhookUrl((input as Record<string, unknown>).url)
+  return url ? { url } : null
 }
 
 // ── spec validation + dispatch ───────────────────────────────────────────────
@@ -395,11 +753,40 @@ export function validateSpec(input: unknown): ValidateResult {
   if (!isObj(source)) return { ok: false, error: 'spec.source is required' }
   if (!nonEmptyStr(source.provider)) return { ok: false, error: 'source.provider is required' }
 
-  // Account processors (Tier 2) reference a stored cloud connection; candle
-  // processors (Tier 1) reference a keyless symbol + interval.
+  // Account processors (Tier 2) reference a stored cloud connection; wallet
+  // processors reference a keyless PUBLIC address; candle processors (Tier 1)
+  // reference a keyless symbol + interval.
   const isAccount = proc.dataKind === 'account'
+  const isWallet = proc.dataKind === 'wallet'
   let normalizedSource: BotSource
-  if (isAccount) {
+  if (isWallet) {
+    if (!isWalletBotProvider(source.provider as string)) {
+      return { ok: false, error: `source.provider '${String(source.provider)}' is not a watchable wallet venue` }
+    }
+    const provider = (source.provider as string).trim()
+    if (proc.kind === 'wallet-activity' && provider === 'phantom') {
+      return { ok: false, error: 'phantom has no keyless transaction feed — wallet-activity works with EVM wallets only' }
+    }
+    if (!nonEmptyStr(source.address)) return { ok: false, error: 'source.address is required for wallet processors' }
+    const rawAddress = source.address.trim()
+    if (provider === 'phantom') {
+      // base58 pubkey — case-SENSITIVE, so it is never lowercased.
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawAddress)) {
+        return { ok: false, error: 'source.address must be a base58 Solana address' }
+      }
+    } else if (!/^0x[0-9a-fA-F]{40}$/.test(rawAddress)) {
+      return { ok: false, error: 'source.address must be a 0x… EVM address' }
+    }
+    const address = provider === 'phantom' ? rawAddress : rawAddress.toLowerCase()
+    if (source.chain !== undefined && (typeof source.chain !== 'string' || !/^[a-z0-9_]{1,24}$/.test(source.chain.trim()))) {
+      return { ok: false, error: 'source.chain must be a short chain key (e.g. ethereum, base)' }
+    }
+    normalizedSource = {
+      provider,
+      address,
+      ...(nonEmptyStr(source.chain) ? { chain: source.chain.trim() } : {})
+    }
+  } else if (isAccount) {
     if (!isCloudAccountProvider(source.provider)) {
       return { ok: false, error: `source.provider '${source.provider}' can't be watched in the cloud` }
     }
@@ -446,16 +833,18 @@ export function validateSpec(input: unknown): ValidateResult {
 }
 
 /** Run a validated spec's processor over the fetched candles + prior state.
- *  Pure: no I/O, no eval. The caller (server runtime) supplies candles/state/now
- *  and persists the returned state + signals. */
+ *  Pure: no I/O, no eval. The caller (server runtime) supplies
+ *  candles/state/now (+ trades/wallet per dataKind) and persists the returned
+ *  state + signals. */
 export function runProcessor(
   spec: BotSpec,
   candles: Candle[],
   state: Record<string, unknown>,
   now: number,
-  trades?: OpenTrade[]
+  trades?: OpenTrade[],
+  wallet?: WalletSnapshot
 ): ProcessorOutput {
-  return PROCESSORS[spec.processor].run({ spec, candles, trades, state, now })
+  return PROCESSORS[spec.processor].run({ spec, candles, trades, wallet, state, now })
 }
 
 // ── scheduling ───────────────────────────────────────────────────────────────

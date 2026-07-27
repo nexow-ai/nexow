@@ -36,6 +36,7 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 const { autoHide, toggleAutoHide } = useHeaderChrome()
 const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 const { trayVisible, toggleTray } = useToolbar()
+const { dockVisible, toggleDockVisible } = useDockVisibility()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
 const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
@@ -73,6 +74,13 @@ const headerMenuItems = computed<ContextMenuItem[][]>(() => [
       checked: trayVisible.value,
       kbds: kbdsFor('toggle-toolbar'),
       onSelect: () => toggleTray()
+    },
+    {
+      label: t('header.showDock'),
+      icon: 'i-lucide-dock',
+      type: 'checkbox' as const,
+      checked: dockVisible.value,
+      onSelect: () => toggleDockVisible()
     },
     {
       label: t('header.panelButtons.showLabels'),

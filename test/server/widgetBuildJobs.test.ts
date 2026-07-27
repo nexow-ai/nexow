@@ -1,0 +1,365 @@
+// @vitest-environment node
+//
+// The SERVER half of the widget creator: server/utils/widgetBuildJobs.ts.
+//
+// This code had no tests at all, which mattered because it is the half nobody watches — it runs
+// after the browser has gone away, and its whole purpose is that a build survives that. Every
+// guarantee below was previously unverified, and each one had a real bug:
+//
+//   * persistBuildResult writes the widget in its SPLIT form (head + one 'widget-version' doc +
+//     one 'widget-chat' doc per message). It used to write the monolithic inline record, which
+//     after the split would have been read only as a legacy fallback — i.e. silently ignored for
+//     any widget that already had child docs.
+//   * It is IDEMPOTENT on the turn id. Without that, a rescue of a run that actually SUCCEEDED
+//     (markJobDone failed, or the disconnect handler never fired) appended a second identical
+//     version and a second assistant reply, and charged the user again.
+//   * It records the SPEND. Detached builds wrote no usage event, so background builds were
+//     missing from the user's own spend history while the credit ledger had charged them.
+//   * requeueJob must never resurrect a turn the user cancelled on purpose.
+//   * A timeout is requeued at most ONCE — it used to be retried up to MAX_ATTEMPTS times, each
+//     a full paid re-run, for a prompt that was never going to fit in the time limit.
+//
+// Harness follows test/server/vault.test.ts: Nitro auto-imports on globalThis, an in-memory
+// service-role table, and no network.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+interface DocRow {
+  user_id: string
+  collection: string
+  doc_id: string
+  data: unknown
+  deleted: boolean
+  origin: string | null
+}
+
+interface JobRow {
+  id: string
+  user_id: string
+  widget_id: string
+  status: string
+  payload: Record<string, unknown>
+  turn_id: string | null
+  cancelled_at: string | null
+  byok: boolean
+  attempts: number
+  lease_until: string | null
+  version_id: string | null
+  error: string | null
+  phase: string | null
+}
+
+const store = vi.hoisted(() => ({
+  docs: [] as DocRow[],
+  jobs: [] as JobRow[]
+}))
+
+vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
+
+/**
+ * A deliberately small PostgREST stand-in: only the query shapes this module actually uses.
+ * Building a general fake would hide which shapes are relied on.
+ */
+function makeDb() {
+  return {
+    from(table: string) {
+      if (table === 'user_docs') {
+        return {
+          select: () => ({
+            eq: (_c1: string, uid: string) => ({
+              eq: (_c2: string, collection: string) => ({
+                eq: (_c3: string, docId: string) => ({
+                  maybeSingle: async () => ({
+                    data: store.docs.find(
+                      (d) => d.user_id === uid && d.collection === collection && d.doc_id === docId
+                    ) ?? null,
+                    error: null
+                  })
+                })
+              }),
+              in: (_c: string, collections: string[]) => ({
+                like: async (_col: string, pattern: string) => {
+                  const prefix = pattern.replace(/%$/, '')
+                  return {
+                    data: store.docs.filter(
+                      (d) => d.user_id === uid && collections.includes(d.collection) && d.doc_id.startsWith(prefix)
+                    ),
+                    error: null
+                  }
+                }
+              })
+            })
+          }),
+          upsert: async (rows: DocRow[]) => {
+            for (const row of Array.isArray(rows) ? rows : [rows]) {
+              const i = store.docs.findIndex(
+                (d) => d.user_id === row.user_id && d.collection === row.collection && d.doc_id === row.doc_id
+              )
+              if (i >= 0) store.docs[i] = { ...row }
+              else store.docs.push({ ...row })
+            }
+            return { error: null }
+          }
+        }
+      }
+      if (table === 'widget_build_jobs') {
+        // Chainable filter builder; the terminal await resolves the matched set.
+        const filters: ((j: JobRow) => boolean)[] = []
+        let patch: Partial<JobRow> | null = null
+        const api = {
+          update(p: Partial<JobRow>) { patch = p; return api },
+          select() { return api },
+          eq(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] === val); return api },
+          in(col: keyof JobRow, vals: unknown[]) { filters.push((j) => vals.includes(j[col])); return api },
+          is(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] === val); return api },
+          async maybeSingle() {
+            const hit = store.jobs.find((j) => filters.every((f) => f(j)))
+            return { data: hit ?? null, error: null }
+          },
+          then(resolve: (v: { data: JobRow[]; error: null }) => unknown) {
+            const matched = store.jobs.filter((j) => filters.every((f) => f(j)))
+            if (patch) for (const j of matched) Object.assign(j, patch)
+            return Promise.resolve({ data: matched, error: null }).then(resolve)
+          }
+        }
+        return api
+      }
+      throw new Error(`unexpected table ${table}`)
+    }
+  } as never
+}
+
+function seedJob(over: Partial<JobRow> = {}): JobRow {
+  const job: JobRow = {
+    id: 'job-1',
+    user_id: 'u1',
+    widget_id: 'w1',
+    status: 'running',
+    payload: {},
+    turn_id: 'turn-1',
+    cancelled_at: null,
+    byok: false,
+    attempts: 0,
+    lease_until: null,
+    version_id: null,
+    error: null,
+    phase: null,
+    ...over
+  }
+  store.jobs.push(job)
+  return job
+}
+
+const docsOf = (collection: string) => store.docs.filter((d) => d.collection === collection && !d.deleted)
+
+beforeEach(() => {
+  store.docs = []
+  store.jobs = []
+})
+
+describe('persistBuildResult — writes the SPLIT form', () => {
+  it('creates a head, one version doc and one chat doc per message', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+
+    const { versionId } = await persistBuildResult(db, {
+      userId: 'u1',
+      widgetId: 'w1',
+      turnId: 'turn-1',
+      userText: 'a BTC chart',
+      text: 'Built it.',
+      code: 'export async function render(ctx){}',
+      thinking: '',
+      actions: [],
+      usage: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      durationMs: 1234,
+      model: 'claude-test'
+    })
+
+    expect(versionId).toBeTruthy()
+
+    // The version lives in its OWN doc, keyed `<widgetId>:<versionId>` — not inline on the head,
+    // which after the split would only be read as a legacy fallback.
+    const versions = docsOf('widget-version')
+    expect(versions).toHaveLength(1)
+    expect(versions[0]!.doc_id).toBe(`w1:${versionId}`)
+    expect((versions[0]!.data as { version: { code: string } }).version.code).toContain('render')
+
+    // The user turn and the assistant reply are separate docs, so a device appending its own
+    // message cannot be clobbered by this write.
+    const chat = docsOf('widget-chat')
+    expect(chat).toHaveLength(2)
+    const messages = chat.map((d) => (d.data as { message: { role: string } }).message)
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+
+    // The head carries the active pointer and no inline arrays.
+    const head = docsOf('widget').find((d) => d.doc_id === 'w1')!
+    expect((head.data as { activeVersionId: string }).activeVersionId).toBe(versionId)
+    expect((head.data as { versions: unknown[] }).versions).toEqual([])
+    expect(head.data).not.toHaveProperty('chat')
+
+    // Written with a server origin so every device treats it as a foreign change and pulls.
+    expect(head.origin).toBe('server:widget-build')
+  })
+
+  it('records the spend as a usage event', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    await persistBuildResult(makeDb(), {
+      userId: 'u1',
+      widgetId: 'w1',
+      turnId: 'turn-1',
+      userText: 'chart',
+      text: 'done',
+      code: 'code',
+      thinking: '',
+      actions: [],
+      usage: { inputTokens: 5, outputTokens: 7, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      durationMs: 1,
+      model: 'claude-test'
+    })
+
+    // Detached builds used to write nothing here, so the user's own spend history disagreed
+    // with the credit ledger for exactly the builds they never watched happen.
+    const usage = docsOf('usage')
+    expect(usage).toHaveLength(1)
+    const ev = usage[0]!.data as { kind: string; mode: string; widgetId: string; usage: { outputTokens: number } }
+    expect(ev).toMatchObject({ kind: 'widget', mode: 'platform', widgetId: 'w1' })
+    expect(ev.usage.outputTokens).toBe(7)
+  })
+
+  it('appends an ASK turn (no code) without creating a version', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    const { versionId } = await persistBuildResult(makeDb(), {
+      userId: 'u1',
+      widgetId: 'w1',
+      turnId: 'turn-1',
+      userText: 'a chart',
+      text: 'Which exchange?',
+      code: null,
+      thinking: '',
+      actions: [],
+      usage: null,
+      durationMs: 1
+    })
+    expect(versionId).toBeNull()
+    expect(docsOf('widget-version')).toHaveLength(0)
+    expect(docsOf('widget-chat')).toHaveLength(2)
+  })
+
+  it('refuses to resurrect a widget the user deleted', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    store.docs.push({ user_id: 'u1', collection: 'widget', doc_id: 'w1', data: null, deleted: true, origin: null })
+    await expect(
+      persistBuildResult(makeDb(), {
+        userId: 'u1', widgetId: 'w1', turnId: 't', userText: 'x', text: 'y',
+        code: 'c', thinking: '', actions: [], usage: null, durationMs: 1
+      })
+    ).rejects.toThrow(/deleted/i)
+  })
+})
+
+describe('persistBuildResult — idempotency on the turn id', () => {
+  it('a second persist of the SAME turn appends nothing and charges nothing', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const args = {
+      userId: 'u1',
+      widgetId: 'w1',
+      turnId: 'turn-1',
+      userText: 'a BTC chart',
+      text: 'Built it.',
+      code: 'CODE',
+      thinking: '',
+      actions: [],
+      usage: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      durationMs: 1,
+      model: 'claude-test'
+    } as const
+
+    const first = await persistBuildResult(db, { ...args })
+    expect(docsOf('widget-version')).toHaveLength(1)
+    expect(docsOf('widget-chat')).toHaveLength(2)
+    expect(docsOf('usage')).toHaveLength(1)
+
+    // The exact scenario: the attached run completed, but markJobDone failed (its error was only
+    // logged) or cancel() never fired, so the row stayed 'running' until its lease expired and
+    // the sweep re-ran the whole turn. Before the turn id existed this appended a SECOND
+    // identical version and a second reply, and opened a second credit gate.
+    const second = await persistBuildResult(db, { ...args })
+
+    expect(second.versionId).toBe(first.versionId)
+    expect(docsOf('widget-version')).toHaveLength(1)
+    expect(docsOf('widget-chat')).toHaveLength(2)
+    expect(docsOf('usage')).toHaveLength(1)
+  })
+
+  it('a DIFFERENT turn on the same widget still appends', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const base = {
+      userId: 'u1', widgetId: 'w1', text: 'ok', code: 'C',
+      thinking: '', actions: [], usage: null, durationMs: 1
+    } as const
+    await persistBuildResult(db, { ...base, turnId: 'turn-1', userText: 'first' })
+    await persistBuildResult(db, { ...base, turnId: 'turn-2', userText: 'second' })
+    expect(docsOf('widget-version')).toHaveLength(2)
+    expect(docsOf('widget-chat')).toHaveLength(4)
+  })
+})
+
+describe('job lifecycle', () => {
+  it('requeueJob hands a disconnected run back to the sweep', async () => {
+    const { requeueJob } = await import('~~/server/utils/widgetBuildJobs')
+    const job = seedJob({ status: 'running' })
+    await requeueJob(makeDb(), job.id)
+    expect(job.status).toBe('queued')
+    expect(job.lease_until).toBeNull()
+  })
+
+  it('requeueJob NEVER resurrects a turn the user cancelled', async () => {
+    const { requeueJob } = await import('~~/server/utils/widgetBuildJobs')
+    // Stop marks the turn cancelled before aborting; the stream-cancel handler then runs and
+    // must not undo that. Requeueing it re-ran the build, re-charged the gate, and brought back
+    // a turn the client had already removed from the thread.
+    const job = seedJob({ status: 'cancelled', cancelled_at: new Date().toISOString() })
+    await requeueJob(makeDb(), job.id)
+    expect(job.status).toBe('cancelled')
+  })
+
+  it('markJobCancelled is terminal and only touches a live job', async () => {
+    const { markJobCancelled } = await import('~~/server/utils/widgetBuildJobs')
+    const live = seedJob({ id: 'j-live', status: 'running' })
+    const done = seedJob({ id: 'j-done', status: 'done' })
+    const db = makeDb()
+    await markJobCancelled(db, live.id)
+    await markJobCancelled(db, done.id)
+    expect(live.status).toBe('cancelled')
+    expect(done.status).toBe('done') // acking/finishing must not be undone
+  })
+
+  it('jobWasCancelled sees both the status and the stamp', async () => {
+    const { jobWasCancelled } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    seedJob({ id: 'j1', status: 'running', cancelled_at: null })
+    seedJob({ id: 'j2', status: 'running', cancelled_at: new Date().toISOString() })
+    expect(await jobWasCancelled(db, 'j1')).toBe(false)
+    expect(await jobWasCancelled(db, 'j2')).toBe(true)
+  })
+
+  it('a timeout is requeued ONCE, then failed with a reason', async () => {
+    const { requeueTimeoutOnce } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+
+    // First timeout: worth one retry — a stalled upstream often clears.
+    const first = seedJob({ id: 'j-fresh', status: 'running', attempts: 0 })
+    await requeueTimeoutOnce(db, first.id)
+    expect(first.status).toBe('queued')
+
+    // Second: re-running was never going to make an over-long prompt fit, and each attempt is a
+    // full paid turn. Stop, and say something the user can act on.
+    const again = seedJob({ id: 'j-again', status: 'running', attempts: 1 })
+    await requeueTimeoutOnce(db, again.id)
+    expect(again.status).toBe('error')
+    expect(again.error).toMatch(/time limit/i)
+  })
+})

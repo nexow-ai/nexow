@@ -184,8 +184,11 @@ function onWidgetShortcutKey(e: ForwardedShortcutKey) {
   handleWidgetShortcutKey(e, props.widget.id)
 }
 
-// Closing is non-destructive: a widget with generated code is archived into the
-// widget library, so there's nothing to confirm — it just closes.
+// Closing is non-destructive: the widget is archived into the widget library — with
+// generated code as a normal entry, or, if it was still mid-conversation, as a
+// resumable DRAFT carrying the thread (see useWidgetLibrary.archiveWidget). Nothing
+// is lost, but removal is easy to trigger by accident (close button, menu item and a
+// bare backspace all land here), so DashboardCanvas confirms before it acts on this.
 function requestRemove() {
   emit('remove')
 }
@@ -218,7 +221,7 @@ function sendDataToCopilot() {
 const compose = useCommunityCompose()
 const widgetLibrary = useWidgetLibrary()
 
-async function shareToMarketplace() {
+async function shareToCommunity() {
   if (!auth.userId.value) {
     openAuth('email')
     return
@@ -227,7 +230,7 @@ async function shareToMarketplace() {
   try {
     const entry = await widgetLibrary.saveWidgetToLibrary(props.widget.id, props.widget.title)
     if (!entry) {
-      notify({ level: 'error', title: t('widget.shareToMarketplaceNoCode') })
+      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
       return
     }
 
@@ -236,11 +239,11 @@ async function shareToMarketplace() {
     compose.open()
     notify({
       level: 'success',
-      title: t('widget.shareToMarketplaceStaged', { name: props.widget.title || t('community.compose.widget') }),
+      title: t('widget.shareToCommunityStaged', { name: props.widget.title || t('community.compose.widget') }),
       force: true
     })
   } catch {
-    notify({ level: 'error', title: t('widget.shareToMarketplaceError') })
+    notify({ level: 'error', title: t('widget.shareToCommunityError') })
   }
 }
 
@@ -505,7 +508,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-view="view.toggle(widget.id)"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
-      @share="shareToMarketplace"
+      @share="shareToCommunity"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
     />

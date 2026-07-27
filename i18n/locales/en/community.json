@@ -17,18 +17,125 @@
     },
     "tabs": {
       "discover": "Discover",
+      "you": "You",
+      "dao": "DAO",
       "following": "Following",
       "contacts": "Contacts",
-      "people": "People",
       "marketplace": "Marketplace",
       "messages": "Messages"
+    },
+    "you": {
+      "signedOutTitle": "Your corner of the community",
+      "signedOutBody": "Sign in to see your profile, posts and interactions here.",
+      "signIn": "Sign in",
+      "feedTab": "Feed",
+      "inboxTab": "Inbox",
+      "feedEmpty": "Your posts and interactions will show up here.",
+      "feedEmptyFiltered": "No activity of this kind yet.",
+      "activityFilter": {
+        "all": "All",
+        "posts": "Posts",
+        "comments": "Comments",
+        "likes": "Likes"
+      },
+      "inbox": {
+        "empty": "Comments, replies and mentions land here so you can answer them on the spot.",
+        "deleted": "This comment is no longer available.",
+        "replied": "Answered",
+        "openPost": "Open post",
+        "markRead": "Mark as read"
+      },
+      "editProfile": "Edit profile",
+      "viewPublic": "View public profile"
+    },
+    "boards": {
+      "newBoard": "New board",
+      "newBoardPlaceholder": "Board name…",
+      "createFailed": "Could not create the board.",
+      "rename": "Rename board",
+      "renameSave": "Save",
+      "renameCancel": "Cancel",
+      "renameFailed": "Could not rename the board.",
+      "makePublic": "Make public",
+      "makePrivate": "Make private",
+      "publicHint": "Public — anyone can see this board on your profile.",
+      "privateHint": "Private — only you can see this board.",
+      "visibilityFailed": "Could not update board visibility.",
+      "menu": "Board options",
+      "delete": "Delete board",
+      "deleteConfirmTitle": "Delete this board?",
+      "deleteConfirmBody": "\"{board}\" and everything on it will be removed. Pinned posts stay in the feed.",
+      "deleteFailed": "Could not delete the board.",
+      "addWidget": "Add widget",
+      "addWidgetFailed": "Could not add the widget.",
+      "widgetLimit": "This board is at its live-widget limit.",
+      "uploadMedia": "Upload",
+      "unsupportedFile": "Only image and video files are supported.",
+      "fileTooLarge": "That file is too large.",
+      "uploadFailed": "Could not upload the file.",
+      "removeItem": "Remove from board",
+      "removeFailed": "Could not remove the item.",
+      "resizeFailed": "Could not resize the item.",
+      "emptyOwner": "Nothing here yet. Add a widget, upload media, or save posts from the feed.",
+      "emptyViewer": "This board is empty.",
+      "pinGone": "This post was removed.",
+      "pickerTitle": "Save to board",
+      "pickerEmpty": "No boards yet — create your first one below.",
+      "saved": "Saved to {board}.",
+      "alreadySaved": "Already on {board}.",
+      "saveFailed": "Could not save the post."
+    },
+    "dao": {
+      "eyebrow": "Governance",
+      "title": "Nexow DAO",
+      "body": "Own the roadmap. The community proposes, votes and funds what gets built next.",
+      "comingSoon": "Coming soon",
+      "pillars": {
+        "propose": {
+          "title": "Propose",
+          "body": "Pitch features, integrations and rules — anyone can put an idea on the ballot."
+        },
+        "vote": {
+          "title": "Vote",
+          "body": "Transparent, public votes decide what the community builds next."
+        },
+        "treasury": {
+          "title": "Treasury",
+          "body": "A shared treasury funds the bounties and grants the community votes in."
+        },
+        "rewards": {
+          "title": "Creator rewards",
+          "body": "Builders earn a share when the DAO ships and promotes their work."
+        }
+      },
+      "preview": {
+        "title": "First ballots",
+        "badge": "Preview",
+        "for": "{n}% for",
+        "votes": "{n} votes",
+        "proposals": {
+          "p1": {
+            "title": "Fund a community widget bounty program",
+            "tag": "Treasury"
+          },
+          "p2": {
+            "title": "Revenue share for marketplace creators",
+            "tag": "Rewards"
+          },
+          "p3": {
+            "title": "Open-source the widget runtime",
+            "tag": "Roadmap"
+          }
+        }
+      },
+      "footer": "Shaped in the open with the community — details land here first."
     },
     "feed": {
       "scopeEveryone": "Everyone",
       "scopeLabel": "Feed scope",
       "emptyDiscover": "No posts yet. Be the first to share something.",
       "emptyFollowing": "Posts from people you follow will show up here.",
-      "emptyMarketplace": "No shared widgets yet. Attach a widget to a post to share one.",
+      "emptyContacts": "Posts from your contacts will show up here. When you and someone follow each other, they become a contact.",
       "emptyImages": "No image posts yet.",
       "emptyVideos": "No video posts yet.",
       "emptyWidgets": "No widget posts yet.",
@@ -44,7 +151,9 @@
       "placeholder": "Search posts or people…",
       "postsPlaceholder": "Search this profile's posts…",
       "clear": "Clear search",
+      "button": "Search people and posts",
       "empty": "No people or posts match your search.",
+      "emptyPosts": "No posts match your search.",
       "people": "People",
       "posts": "Posts"
     },
@@ -55,6 +164,9 @@
       "images": "Images",
       "videos": "Videos",
       "widgets": "Widgets"
+    },
+    "explore": {
+      "resizeTile": "Resize tile"
     },
     "time": {
       "now": "now"
@@ -76,6 +188,7 @@
       "likes": "Likes",
       "comments": "Comments",
       "moreActions": "More actions",
+      "saveToBoard": "Save to board",
       "copyLink": "Copy link",
       "linkCopied": "Post link copied.",
       "edited": "edited",
@@ -87,6 +200,15 @@
         "expired": "Posts can only be edited within 1 hour of publishing.",
         "failed": "Could not update post."
       }
+    },
+    "share": {
+      "share": "Share",
+      "native": "Share via…",
+      "email": "Email",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied.",
+      "postTitle": "Post by {name} on Nexow",
+      "profileTitle": "Check out {name} on Nexow"
     },
     "compose": {
       "placeholder": "Share something with the community…",
@@ -229,17 +351,22 @@
       "loadMore": "Show older notifications",
       "osOn": "Desktop notifications on",
       "osOff": "Enable desktop notifications",
+      "newFollowerTitle": "New follower 🎉",
+      "newLikeTitle": "New like ❤️",
+      "newCommentTitle": "New comment 💬",
       "actions": {
         "like": "liked your post",
         "comment": "commented on your post",
         "follow": "followed you",
         "mention": "mentioned you",
-        "reply": "replied to your comment"
+        "reply": "replied to your comment",
+        "install": "installed your asset"
       },
       "clearAll": "Clear all",
       "clearAllConfirm": "Sure?",
       "delete": "Delete notification",
-      "close": "Close notifications"
+      "close": "Close notifications",
+      "newInstallTitle": "New install 📦"
     },
     "publicPage": {
       "dashboard": "Dashboard",

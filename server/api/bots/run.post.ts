@@ -51,14 +51,16 @@ export default defineEventHandler(async (event) => {
     .single()
   if (error || !row) throw createError({ statusCode: 404, statusMessage: 'Bot not found' })
 
-  const { outcome, runId, durationMs } = await runAndPersistBot(supabase, row, Date.now())
+  const { outcome, runId, durationMs, logs } = await runAndPersistBot(supabase, row, Date.now())
   return {
     mode: 'run',
     runId,
     durationMs,
     status: outcome.status,
     signals: outcome.signals,
-    logs: outcome.logs,
+    // The persisted logs, not outcome.logs — so a failed database delivery shows up
+    // in the "Run now" result instead of only in the run record.
+    logs,
     error: outcome.error ?? null
   }
 })

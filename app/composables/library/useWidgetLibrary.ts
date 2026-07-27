@@ -7,12 +7,14 @@
 import {
   copyThumbnail,
   deleteWidgetRecord,
+  getAllWidgetIds,
   getWidgetRecord,
   saveToLibrary,
   getLibrary,
   renameLibraryEntry,
   deleteLibraryEntry,
   type LibraryEntry,
+  type WidgetChatMessage,
   type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
@@ -23,7 +25,7 @@ import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTa
 let _libraryCrossTabBound = false
 
 /** Tabs of the widgets side panel (LibraryPanel). */
-export type LibraryPanelTab = 'on-canvas' | 'library' | 'marketplace' | 'groups' | 'links'
+export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links'
 
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */
@@ -73,13 +75,23 @@ export function useWidgetLibrary() {
     title: string,
     versions: WidgetVersion[],
     activeVersionId: string | null,
-    meta?: WidgetMeta
+    meta?: WidgetMeta,
+    chat?: WidgetChatMessage[]
   ): Promise<LibraryEntry | null> {
-    if (!import.meta.client || !versions.length) return null
+    if (!import.meta.client) return null
+    // A conversation with no build yet is still worth archiving (a DRAFT) — it is
+    // the only copy of the thread once the widget's record is deleted.
+    if (!versions.length && !chat?.length) return null
     const code = activeCodeOf(versions, activeVersionId)
     const current = await getLibrary()
-    let entry = current.find((e) => activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
-    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId, meta })
+    // Dedupe identical snapshots by active code — but ONLY for entries that have
+    // code. A draft's activeCodeOf() is undefined, so matching on it would make
+    // every draft collapse onto the first one (undefined === undefined) and each
+    // subsequent archived conversation would be silently dropped.
+    let entry = code === undefined
+      ? null
+      : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
+    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat })
     library.value = await getLibrary()
     broadcastStoreChange('library')
     return entry
@@ -94,17 +106,83 @@ export function useWidgetLibrary() {
 
   /**
    * Archive a closed widget into the library (instead of losing it), then drop
-   * its now-orphaned instance record. Empty widgets carry nothing worth saving,
-   * so they're just deleted. The widget's rendered preview travels to the archived
-   * entry before the instance (and its preview) is deleted.
+   * its now-orphaned instance record. The widget's rendered preview travels to the
+   * archived entry before the instance (and its preview) is deleted.
+   *
+   * "Empty" means NO versions AND no conversation. It used to mean `!versions.length`
+   * alone, which predated `chat` on WidgetRecord: a widget closed mid-conversation
+   * (before its first build) fell straight through to deleteWidgetRecord, and in
+   * cloud mode that tombstone replicated to every device — destroying the thread
+   * account-wide with only an in-memory, session-scoped recycle bin behind it.
    */
   async function archiveWidget(widget: { id: string; title: string }) {
     const rec = await getWidgetRecord(widget.id)
-    if (rec && rec.versions.length) {
-      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta)
+    if (rec && (rec.versions.length || rec.chat?.length)) {
+      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta, rec.chat)
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
     await deleteWidgetRecord(widget.id)
+  }
+
+  /**
+   * Rescue widget records that no screen references any more, by archiving them into the
+   * library where the user can find and redeploy them.
+   *
+   * WHY ORPHANS HAPPEN. A widget's existence on the canvas lives ONLY in the layout blob, and
+   * the link is one-directional: a screen names its widget ids, but a record carries no screen.
+   * The two also have different durability windows — the layout row and the widget doc flush
+   * separately. So the record can land while the layout push does not (tab closed inside its
+   * debounce, a failed upsert, a lost concurrent write), and the server's build sweep can even
+   * CREATE a record for a widget whose box never made it. The result was a permanently
+   * unreachable widget: its code and its whole conversation intact in storage, rendered by
+   * nothing, and surfaced by no UI at all — indistinguishable, to the user, from the work
+   * having been destroyed.
+   *
+   * Recovery is deliberately non-destructive and idempotent: archiving reuses the normal
+   * snapshot path (so an already-archived orphan dedupes on its active code), and the record is
+   * then removed only because the library copy now holds it. Returns how many were rescued.
+   */
+  async function recoverOrphans(placedWidgetIds: Iterable<string>): Promise<number> {
+    if (!import.meta.client) return 0
+    const placed = new Set(placedWidgetIds)
+    let rescued = 0
+    let ids: string[] = []
+    try {
+      ids = await getAllWidgetIds()
+    } catch {
+      return 0
+    }
+    for (const id of ids) {
+      if (placed.has(id)) continue
+      const rec = await getWidgetRecord(id)
+      // Nothing worth rescuing (and nothing to lose): let the normal delete path clean it.
+      if (!rec || (!rec.versions.length && !rec.chat?.length)) continue
+      // Name it from what the widget itself knows, NOT from an i18n string: this composable
+      // is instantiated inside useDashboards, so taking an i18n dependency here would force
+      // an i18n context on every consumer of the dashboard store. The first user message is
+      // also simply a better label than "Recovered widget" — it is how the user thinks of it.
+      const firstAsk = rec.chat?.find((m) => m.role === 'user')?.content?.trim()
+      const title = rec.meta?.description?.slice(0, 60)
+        || firstAsk?.slice(0, 60)
+        || rec.versions[0]?.prompt?.slice(0, 60)
+        || 'Widget'
+      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat)
+      if (!entry) continue
+      await copyThumbnail(id, entry.id).catch(() => {})
+      await deleteWidgetRecord(id)
+      rescued++
+    }
+    if (rescued) library.value = await getLibrary()
+    return rescued
+  }
+
+  /** True when closing this widget would destroy an unarchivable conversation —
+   *  i.e. it has a thread but no built version yet. Drives the close confirmation:
+   *  a draft IS archived, but it stops being a live widget on the canvas, so the
+   *  user should know rather than have it vanish. */
+  async function widgetIsDraft(widgetId: string): Promise<boolean> {
+    const rec = await getWidgetRecord(widgetId)
+    return !!rec && !rec.versions.length && !!rec.chat?.length
   }
 
   async function renameLibrary(id: string, title: string) {
@@ -131,6 +209,8 @@ export function useWidgetLibrary() {
     loadLibrary,
     saveWidgetToLibrary,
     archiveWidget,
+    widgetIsDraft,
+    recoverOrphans,
     renameLibrary,
     removeFromLibrary
   }

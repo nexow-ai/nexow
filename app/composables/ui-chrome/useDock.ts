@@ -8,11 +8,18 @@
 // the available travel along the bottom edge, so the pill keeps its relative
 // spot on resize and simply stays where it is dropped. The travel range is
 // where the panel rules live:
-//   - overlay mode: panels float ABOVE the dock (their stack is z-40, the pill
+//   - overlay mode: panels float ABOVE the dock (their stack is z-[70], the pill
 //     z-[35]), so the pill may slide beneath them — full-width travel;
-//   - push mode: panels are in-flow siblings with no stacking order, so the
-//     travel stops at the open panel strip's left edge instead;
+//   - push mode: panels are in-flow siblings also at z-[70], so the travel stops
+//     at the open panel strip's left edge instead;
 //   - small screens: centered and drag-disabled (like the forced switcher).
+//
+// Auto-hide (on by default, `nexow-dock-autohide`): after IDLE_COLLAPSE_MS
+// without interaction the pill tucks itself into a single round puck, and
+// hovering / focusing / tapping it brings the full pill back. The countdown is
+// owned here (module-level timer, restarted by wake()); Dock.vue feeds it the
+// reasons to stay open through hold() — pointer inside, keyboard focus, a
+// drag in flight, an anchored popup or the customize menu.
 //
 // Persistence mirrors useToolbarPosition: useState + module guard +
 // localStorage (per-account preference — travels in the sync bundle).
@@ -20,11 +27,24 @@
 const POS_KEY = 'nexow-dock-pos'
 const ITEMS_KEY = 'nexow-dock-items'
 const SIZE_KEY = 'nexow-dock-size'
+const AUTOHIDE_KEY = 'nexow-dock-autohide'
+const VISIBLE_KEY = 'nexow-dock-visible'
+
+/** Whether the dock renders at all — the header's right-click menu owns this,
+ *  next to "Show toolbar". Split out so the header doesn't pull in the dock's
+ *  geometry just to read one flag. Device-local, like every other dock pref. */
+export function useDockVisibility() {
+  const dockVisible = usePersistedBooleanState(VISIBLE_KEY, true)
+  function toggleDockVisible() {
+    dockVisible.value = !dockVisible.value
+  }
+  return { dockVisible, toggleDockVisible }
+}
 
 /** Panel shortcuts the dock can host (same ids as PANEL_ACTIONS; they toggle
  *  their side panel and render on the dashboard route only, like the panels). */
 export const DOCK_PANEL_ITEMS = [
-  'account', 'community', 'library', 'bots',
+  'account', 'community', 'marketplace', 'library', 'bots',
   'agents', 'connectors', 'themes', 'settings'
 ] as const
 
@@ -53,6 +73,19 @@ const EDGE_GAP = 12
 // Pre-measure width guess so the first paint lands near the true corner spot
 // (the component's ResizeObserver corrects it right after mount).
 const DEFAULT_WIDTH = 160
+// Collapsed footprint per size: the puck button (BUTTON_CLASSES in Dock.vue)
+// plus a tight 3px ring and the 1px border on each side — deliberately less
+// breathing room than the expanded pill's p-1.5, so the folded dock reads as a
+// logo button rather than a blob with something in it. The component pins the
+// puck at the matching `right-1`, and squares the box off with the same number,
+// so it is a true circle at every size. Known up front rather than measured, so
+// the anchored edge stays put on the very frame the pill folds — a
+// ResizeObserver correction lands a frame late and reads as a jump.
+const COLLAPSED_WIDTHS: Record<DockSize, number> = {
+  xs: 36, sm: 44, md: 52, lg: 56, xl: 64
+}
+/** Idle time before the pill folds into the puck. */
+const IDLE_COLLAPSE_MS = 2500
 
 function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n))
@@ -65,6 +98,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 let _posInitialized = false
+let _idleTimer: ReturnType<typeof setTimeout> | null = null
 
 export function useDock() {
   const route = useRoute()
@@ -81,6 +115,7 @@ export function useDock() {
   // everyone. Persisted like usePanels' nexow-panels-hidden record.
   const itemOverrides = useState<Partial<Record<DockItemId, boolean>>>(ITEMS_KEY, () => ({}))
   const size = usePersistedStringState<DockSize>(SIZE_KEY, 'sm', isDockSize)
+  const autoHide = usePersistedBooleanState(AUTOHIDE_KEY, true)
 
   if (import.meta.client && !_posInitialized) {
     _posInitialized = true
@@ -115,10 +150,68 @@ export function useDock() {
     if (viewportW.value === 0) viewportW.value = window.innerWidth
   }
 
-  // Measured pill width; the component's ResizeObserver keeps it current as
-  // items toggle and compact flips.
+  // Unfolded pill width. The component measures its ITEM ROW (whose size is
+  // content-driven either way) and adds the pill's chrome, so this stays right
+  // as items toggle — and while folded, where the container's own width is the
+  // puck's.
   const dockWidth = useState('nexow-dock-width', () => DEFAULT_WIDTH)
   const dragging = useState('nexow-dock-dragging', () => false)
+
+  // ---- auto-hide ------------------------------------------------------------
+
+  /** Folded into the single round puck. */
+  const collapsed = useState('nexow-dock-collapsed', () => false)
+  /** Something wants the pill open right now (hover, focus, drag, popup). */
+  const held = useState('nexow-dock-held', () => false)
+
+  function cancelIdle() {
+    if (!_idleTimer) return
+    clearTimeout(_idleTimer)
+    _idleTimer = null
+  }
+
+  /** (Re)start the countdown. No-op while held open or with auto-hide off. */
+  function armIdle() {
+    cancelIdle()
+    if (!import.meta.client || !autoHide.value || held.value) return
+    _idleTimer = setTimeout(() => {
+      _idleTimer = null
+      if (!held.value) collapsed.value = true
+    }, IDLE_COLLAPSE_MS)
+  }
+
+  /** Unfold the pill and restart the countdown (hover, tap, focus). */
+  function wake() {
+    collapsed.value = false
+    armIdle()
+  }
+
+  /** Fold it now — the menu's "Minimize dock", checked. */
+  function minimize() {
+    collapsed.value = true
+    cancelIdle()
+  }
+
+  function toggleMinimized() {
+    if (collapsed.value) wake()
+    else minimize()
+  }
+
+  /** Suspend the countdown while something is using the pill (pointer inside,
+   *  open popup, drag, menu). Deliberately does NOT unfold: only a real wake
+   *  does, so minimizing from the menu isn't undone the moment it closes. */
+  function hold(on: boolean) {
+    held.value = on
+    if (on) cancelIdle()
+    else armIdle()
+  }
+
+  /** Flip the preference; turning it off pins the pill open for good. */
+  function toggleAutoHide() {
+    autoHide.value = !autoHide.value
+    if (autoHide.value) armIdle()
+    else wake()
+  }
 
   // ---- travel range ---------------------------------------------------------
 
@@ -128,19 +221,23 @@ export function useDock() {
   const reservedRight = computed(() =>
     onDashboard.value && !overlayActive.value ? openPanelsWidth.value : 0
   )
+  /** On-screen footprint: the measured pill, or the puck while collapsed. */
+  const renderedWidth = computed(() =>
+    collapsed.value ? COLLAPSED_WIDTHS[size.value] : dockWidth.value
+  )
   const travel = computed(() => Math.max(
     0,
-    viewportW.value - reservedRight.value - dockWidth.value - EDGE_GAP * 2
+    viewportW.value - reservedRight.value - renderedWidth.value - EDGE_GAP * 2
   ))
 
   /** Resolved left offset (px) of the pill. */
   const dockLeft = computed(() => {
     if (isSmallScreen.value) {
-      return Math.max(EDGE_GAP, Math.round((viewportW.value - dockWidth.value) / 2))
+      return Math.max(EDGE_GAP, Math.round((viewportW.value - renderedWidth.value) / 2))
     }
     return Math.round(EDGE_GAP + clamp01(pos.value) * travel.value)
   })
-  const dockRight = computed(() => dockLeft.value + dockWidth.value)
+  const dockRight = computed(() => dockLeft.value + renderedWidth.value)
 
   function setPos(next: number) {
     pos.value = clamp01(next)
@@ -217,10 +314,12 @@ export function useDock() {
   return {
     pos, size, dragging, dockWidth,
     isSmallScreen, viewportW,
-    travel, dockLeft, dockRight,
+    travel, dockLeft, dockRight, renderedWidth,
     setPos, nudge, resetPosition,
     onPointerDown, onPointerMove, onPointerUp,
     visibleItems, isItemVisible, toggleItem,
+    collapsed, autoHide, wake, minimize, toggleMinimized, hold,
+    armIdle, cancelIdle, toggleAutoHide,
     popupRight
   }
 }
@@ -248,4 +347,16 @@ export function reloadDockPrefs() {
     size.value = saved && isDockSize(saved) ? saved : 'sm'
   }
   catch { size.value = 'sm' }
+  for (const [key, state] of [
+    [AUTOHIDE_KEY, useState<boolean>(AUTOHIDE_KEY, () => true)],
+    [VISIBLE_KEY, useState<boolean>(VISIBLE_KEY, () => true)]
+  ] as const) {
+    try {
+      const saved = localStorage.getItem(key)
+      state.value = saved != null ? saved === 'true' : true
+    }
+    catch { state.value = true }
+  }
+  // Show the incoming account its dock before it tucks away again.
+  useState<boolean>('nexow-dock-collapsed', () => false).value = false
 }

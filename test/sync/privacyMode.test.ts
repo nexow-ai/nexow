@@ -165,7 +165,8 @@ describe('bots stash round-trip', () => {
       kind: 'processor',
       spec: { steps: [] },
       schedule: '*/5 * * * *',
-      delivery: ['inbox'],
+      delivery: ['inbox', 'db'],
+      db_sink: { connectionId: 'c1', table: 'public.sig' },
       enabled: true,
       state: { runs: 42 },
       created_at: '2026-01-01T00:00:00Z'
@@ -205,10 +206,14 @@ describe('bots stash round-trip', () => {
       kind: 'processor',
       spec: { steps: [] },
       schedule: '*/5 * * * *',
-      delivery: ['inbox'],
+      delivery: ['inbox', 'db'],
+      // The database destination has to come back with it: bots_db_sink_chk rejects
+      // 'db' delivery without a sink, which would fail the whole restore insert.
+      db_sink: { connectionId: 'c1', table: 'public.sig' },
       enabled: false
     })
     expect('state' in b1).toBe(false)
+    expect(state.inserted.find((r) => r.id === 'b2')!.db_sink).toBeNull()
     expect(state.inserted.every((r) => r.enabled === false)).toBe(true)
   })
 

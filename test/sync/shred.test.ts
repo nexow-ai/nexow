@@ -204,7 +204,19 @@ function makeBundle(local: Record<string, string>): BackupBundle {
       state: [{ widgetId: 'w-free', state: { count: 3 } }],
       groups: [{ id: 'glib-1', title: 'Pair', layout: 'mosaic', members: [], createdAt: 3, updatedAt: 4 }],
       usage: [{ id: 'u-1', tokens: 123 }],
-      thumbnails: [{ id: 'w-free', dataUrl: 'data:image/jpeg;base64,AAA', updatedAt: 5 }]
+      thumbnails: [{ id: 'w-free', dataUrl: 'data:image/jpeg;base64,AAA', updatedAt: 5 }],
+      screenLibrary: [
+        {
+          id: 'slib-1',
+          title: 'Desk',
+          screen: { title: 'Desk', widgets: [], groups: [], links: [] },
+          createdAt: 6,
+          updatedAt: 7
+        }
+      ],
+      workspaceLibrary: [
+        { id: 'wlib-1', title: 'Trading', screens: [], createdAt: 8, updatedAt: 9 }
+      ]
     },
     connections: [conn1, conn2],
     secrets: [{ name: 'anthropic', value: 'sk-ant-test' }]
@@ -243,14 +255,36 @@ describe('bundleToDocs', () => {
   const find = (c: DocCollection, id: string) => writes.find((w) => w.collection === c && w.docId === id)
 
   it('explodes every store into per-entity docs and shreds the workspaces blob', () => {
-    expect(find('widget', 'w-free')?.data).toEqual(bundle.widgets.widgets[0])
-    expect(find('widget', 'w-chart')?.data).toEqual(bundle.widgets.widgets[1])
+    // A widget DECOMPOSES: the head keeps only the active pointer (+ meta), while each
+    // version and each chat message becomes its own doc. See WIDGET_CHILD_SEP — the old
+    // single row was both the replication unit and the LWW conflict unit, which made two
+    // writers unable to both survive and re-uploaded every version's code on any change.
+    // An empty chat is omitted rather than stored as [].
+    expect(find('widget', 'w-free')?.data).toEqual({
+      widgetId: 'w-free',
+      versions: [],
+      activeVersionId: bundle.widgets.widgets[0]!.activeVersionId ?? null
+    })
+    expect(find('widget', 'w-chart')?.data).toEqual({
+      widgetId: 'w-chart',
+      versions: [],
+      activeVersionId: bundle.widgets.widgets[1]!.activeVersionId ?? null
+    })
+    // ...and the versions live in their own collection, keyed `<widgetId>:<versionId>`.
+    for (const rec of bundle.widgets.widgets) {
+      for (const v of rec.versions) {
+        expect(find('widget-version', `${rec.widgetId}:${v.id}`)?.data)
+          .toEqual({ widgetId: rec.widgetId, version: v })
+      }
+    }
     expect(find('library', 'lib-1')?.data).toEqual(bundle.widgets.library[0])
     expect(find('link', 'link-1')?.data).toEqual(bundle.widgets.links[0])
     expect(find('state', 'w-free')?.data).toEqual(bundle.widgets.state[0])
     expect(find('group', 'glib-1')?.data).toEqual(bundle.widgets.groups[0])
     expect(find('usage', 'u-1')?.data).toEqual(bundle.widgets.usage![0])
     expect(find('thumbnail', 'w-free')?.data).toEqual(bundle.widgets.thumbnails![0])
+    expect(find('screen-lib', 'slib-1')?.data).toEqual(bundle.widgets.screenLibrary![0])
+    expect(find('workspace-lib', 'wlib-1')?.data).toEqual(bundle.widgets.workspaceLibrary![0])
 
     // the blob shreds into tree + one doc per screen
     expect(find('workspaces', TREE_DOC_ID)).toBeTruthy()
@@ -268,6 +302,7 @@ describe('bundleToDocs', () => {
     expect(new Set(writes.map((w) => w.collection))).toEqual(
       new Set([
         'widget', 'library', 'link', 'state', 'group', 'usage', 'thumbnail',
+        'screen-lib', 'workspace-lib',
         'workspaces', 'screen', 'settings', 'connection'
       ])
     )
@@ -294,13 +329,23 @@ describe('bundleToDocs', () => {
 
     expect(out.format).toBe('nexow-backup')
     expect(out.exportedAt).toBe(4242)
-    expect(out.widgets.widgets).toEqual(bundle.widgets.widgets)
+    // The decompose→assemble round trip restores whole WidgetRecords: a bundle is the
+    // portable shape (it also restores into the monolithic IndexedDB driver), so the
+    // three-collection storage form must not leak into it. An empty `chat` normalizes away.
+    expect(out.widgets.widgets).toEqual(
+      bundle.widgets.widgets.map((r) => {
+        const { chat, ...rest } = r
+        return chat?.length ? { ...rest, chat } : rest
+      })
+    )
     expect(out.widgets.library).toEqual(bundle.widgets.library)
     expect(out.widgets.links).toEqual(bundle.widgets.links)
     expect(out.widgets.state).toEqual(bundle.widgets.state)
     expect(out.widgets.groups).toEqual(bundle.widgets.groups)
     expect(out.widgets.usage).toEqual(bundle.widgets.usage)
     expect(out.widgets.thumbnails).toEqual(bundle.widgets.thumbnails)
+    expect(out.widgets.screenLibrary).toEqual(bundle.widgets.screenLibrary)
+    expect(out.widgets.workspaceLibrary).toEqual(bundle.widgets.workspaceLibrary)
     expect(out.widgets.logs).toEqual([]) // logs never rode the cloud
 
     // the workspaces blob reassembles to the exact original content

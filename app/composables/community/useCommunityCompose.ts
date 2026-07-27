@@ -1,8 +1,13 @@
-// The Community composer: publish a post (text + up to 8 image/video files) to
-// the signed-in user's own profile feed. It writes the same profile_posts /
-// profile_post_media rows + storage layout as useProfileFeed.createPost, but
-// standalone (no owner-feed load / realtime side effects) since the Community
-// panel only needs to publish and then refresh the aggregated feed.
+// The Community composer: publish a post (text + up to 8 image/video files,
+// optionally a widget) to the signed-in user's own profile feed. It writes the
+// same profile_posts / profile_post_media rows + storage layout as
+// useProfileFeed.createPost, but standalone (no owner-feed load / realtime side
+// effects) since the Community panel only needs to publish and then refresh the
+// aggregated feed.
+//
+// Posting here is a COMMUNITY act: a widget attachment rides the post as an
+// artifact and never mints a marketplace asset. Listing in the marketplace is
+// the library's separate, explicit "Publish to marketplace" action.
 //
 // Draft state is shared via useState so the widget context menu ("Send image /
 // data to new post") and CommunityComposer talk to one draft.
@@ -11,9 +16,8 @@ import type { Database, Json } from '~/types/database.types'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
 import { getWidgetState } from '~/widgets/db'
-import { getVenue } from '~/connections/connectionCatalog'
-import { scanWidgetCode } from '~/connections/scanWidgetCode'
-import { PROVIDERS } from '~/connections'
+import { feedWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { notify } from '~/utils/notify'
@@ -73,9 +77,7 @@ export function useCommunityCompose() {
     const ids = new Set<string>()
     if (sourceWidgetId) for (const u of usageFor(sourceWidgetId)) ids.add(u.venueId)
     const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
-    for (const id of scanWidgetCode(code).venueIds) {
-      if (PROVIDERS[id] || getVenue(id)) ids.add(id)
-    }
+    for (const id of detectWidgetConnectors(code)) ids.add(id)
     return [...ids]
   }
 
@@ -190,13 +192,19 @@ export function useCommunityCompose() {
 
     posting.value = true
     try {
+      // A widget attachment is a COMMUNITY post, not a marketplace listing: the
+      // artifact (active version's code + reviewed metadata, history stripped)
+      // rides the profile_posts row directly. Publishing to the marketplace is
+      // the library's separate "Publish to marketplace" action.
+      const artifactRow = attached ? feedWidgetArtifact(attached) : null
+      if (attached && !artifactRow) return { error: 'failed' }
       const { data: post, error: postErr } = await supabase
         .from('profile_posts')
         .insert({
           profile_id: uid,
           body: text || null,
-          kind: attached ? 'widget' : 'text',
-          artifact: attached ? (attached as unknown as Json) : null
+          kind: artifactRow ? 'widget' : 'text',
+          artifact: artifactRow ? (artifactRow as unknown as Json) : null
         })
         .select()
         .single()

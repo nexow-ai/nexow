@@ -1,0 +1,46 @@
+name: Branch promotion
+
+# Soft gate for the promote path while the private repo is on GitHub Free
+# (classic branch protection / rulesets need Pro/Team). Once Pro is available,
+# mirror these as required rulesets and keep this workflow as defense in depth.
+#
+#   feature/* → dev → stg → main
+#
+# Uses pull_request_target so the check runs from the base branch workflow even
+# when the head branch omits this file. Only reads github.base_ref / head_ref —
+# no checkout of untrusted PR code.
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+    branches: [main, stg]
+
+jobs:
+  guard:
+    name: Enforce promotion path
+    runs-on: ubuntu-latest
+    steps:
+      - name: Allow only the promote path
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          case "$BASE" in
+            stg)
+              if [ "$HEAD" != "dev" ]; then
+                echo "::error::PRs into stg must come from dev (got '$HEAD' → stg)."
+                exit 1
+              fi
+              ;;
+            main)
+              if [ "$HEAD" != "stg" ]; then
+                echo "::error::PRs into main must come from stg (got '$HEAD' → main)."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unexpected base branch '$BASE'."
+              exit 1
+              ;;
+          esac
+          echo "OK: $HEAD → $BASE"

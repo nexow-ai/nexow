@@ -4,7 +4,7 @@
 // its own lifetime totals then one row per generation, newest first.
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
 import type { UsageEvent } from '~/account/usageDb'
-import { addUsage, formatTokens, totalTokens, zeroUsage } from '~/codegen/usage'
+import { addUsage, formatTokens, shortModel, zeroUsage } from '~/codegen/usage'
 import { creditsFor } from '~/codegen/credits'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
@@ -74,11 +74,6 @@ const KIND_LABEL: Record<UsageEvent['kind'], string> = {
 
 function kindLabel(kind: UsageEvent['kind']): string {
   return KIND_LABEL[kind]
-}
-
-/** 'claude-opus-4-8' → 'opus-4-8' — enough to tell models apart in a tight row. */
-function shortModel(id: string): string {
-  return id.replace(/^claude-/, '')
 }
 
 function shortTime(ts: number): string {
@@ -157,6 +152,9 @@ function shortTime(ts: number): string {
         </div>
       </div>
     </div>
+
+    <!-- Charts over the same slice the totals above describe. -->
+    <AccountUsageCharts :events="areaEvents" />
 
     <!-- Event history for the active area, newest first. -->
     <div>

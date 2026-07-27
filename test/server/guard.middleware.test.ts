@@ -9,6 +9,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
+import { MAX_BODY_BYTES } from '~~/server/utils/requestGuards'
 
 let reqIp = '0.0.0.0'
 let reqXff: string | undefined
@@ -191,17 +192,28 @@ describe('server guard middleware', () => {
   })
 
   it('rejects an over-cap codegen body (413) and allows one within the cap', () => {
-    const over = String(512 * 1024 + 1)
+    // Read the cap from the source of truth rather than restating it: it is sized to
+    // the payload of the day (it grew to megabytes when widget-chat attachments
+    // started riding a build turn), and a hard-coded copy here only ever goes stale.
+    const over = String(MAX_BODY_BYTES.codegen + 1)
     expect(
       statusOf(() => guard(event('/api/widgets/generate', { ip: 'sz1', headers: { 'content-length': over } })))
     ).toBe(413)
     expect(
-      statusOf(() => guard(event('/api/widgets/generate', { ip: 'sz2', headers: { 'content-length': '2048' } })))
+      statusOf(() =>
+        guard(event('/api/widgets/generate', {
+          ip: 'sz2',
+          headers: { 'content-length': String(MAX_BODY_BYTES.codegen) }
+        }))
+      )
     ).toBeUndefined()
   })
 
   it('applies the smaller connector body cap', () => {
-    const overConnection = String(32 * 1024 + 1) // within codegen cap, over connector cap
+    // The relationship that matters: a body a build turn may legitimately send must
+    // still be refused on a connector route.
+    expect(MAX_BODY_BYTES.connection).toBeLessThan(MAX_BODY_BYTES.codegen)
+    const overConnection = String(MAX_BODY_BYTES.connection + 1)
     expect(
       statusOf(() =>
         guard(event('/api/connections/binance', { ip: 'cz1', headers: { 'content-length': overConnection } }))

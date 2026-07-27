@@ -9,10 +9,19 @@
 //
 // Module-level refs (not useState): the state is driven from plugins before the app
 // mounts and read by the splash plugin outside component setup.
+//
+// 'ready' means data is in memory and AppWorkspace MAY mount — the splash plugin
+// still waits a nextTick + two animation frames so that surface has painted before
+// the overlay fades (suspense alone resolves against the empty pending placeholder).
 
 import { ref, type Ref } from 'vue'
 
 export type AppBootState = 'pending' | 'wall' | 'hydrating' | 'ready' | 'error'
+
+/** States that mount a real surface under the splash (see pages/index.vue). */
+export function isSettledBoot(state: AppBootState): boolean {
+  return state === 'ready' || state === 'error' || state === 'wall'
+}
 
 const _state: Ref<AppBootState> = ref('pending')
 const _error: Ref<string | null> = ref(null)

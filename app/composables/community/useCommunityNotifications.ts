@@ -10,6 +10,10 @@ import type { CommentAuthor, CommunityNotification, ProfileNotification } from '
 
 const PAGE_SIZE = 50
 
+/** The answerable subset: notification types the You tab's inbox surfaces for
+ *  an inline reply. Likes and follows are informational and stay popup-only. */
+export const ANSWERABLE_NOTIFICATION_TYPES = ['comment', 'reply', 'mention'] as const
+
 const items = ref<CommunityNotification[]>([])
 const loading = ref(false)
 const loadingMore = ref(false)

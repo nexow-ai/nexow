@@ -64,6 +64,59 @@ function clearTransientUiState() {
   useState('nexow-copilot-pending', () => []).value = []
   useState('nexow-copilot-conversations', () => []).value = []
   useState('nexow:widget-conn-usage', () => ({})).value = {}
+  clearPerWidgetState()
+}
+
+/**
+ * Reset the PER-WIDGET useState entries, whose keys are dynamic (`…-<widgetId>`) and so could
+ * never be listed by hand above.
+ *
+ * This mattered on a reload-free account switch: the outgoing account's conversations, streamed
+ * code and drafts stayed in memory, and hydrateWidgetThread deliberately PREFERS a non-empty
+ * in-memory thread over the store — so for any colliding widget id the new account would be
+ * shown the previous account's conversation. Only clearWidgetGeneration touched these keys, and
+ * it is called on widget REMOVAL, which a switch is not.
+ *
+ * Enumerated from Nuxt's own state payload so a newly-added per-widget key is covered
+ * automatically rather than needing to be remembered here.
+ */
+function clearPerWidgetState(): void {
+  const PREFIXES = [
+    'nexow-widget-chat-',
+    'nexow-widget-generating-',
+    'nexow-widget-streamed-',
+    'nexow-widget-generror-',
+    'nexow-widget-revision-',
+    'nexow-widget-phase-',
+    'nexow-widget-thinking-',
+    'nexow-widget-docreads-',
+    'nexow-widget-searches-',
+    'nexow-widget-draft-'
+  ]
+  let keys: string[] = []
+  try {
+    keys = Object.keys(useNuxtApp().payload.state ?? {})
+  } catch {
+    return
+  }
+  for (const raw of keys) {
+    // Nuxt namespaces useState keys in the payload with a leading '$s'.
+    const key = raw.startsWith('$s') ? raw.slice(2) : raw
+    if (!PREFIXES.some((p) => key.startsWith(p))) continue
+    const state = useState<unknown>(key, () => undefined)
+    // Reset to the empty shape for whatever this key holds: arrays → [], strings → '',
+    // booleans/numbers → their falsy value, objects → null.
+    const current = state.value
+    state.value = Array.isArray(current)
+      ? []
+      : typeof current === 'string'
+        ? ''
+        : typeof current === 'number'
+          ? 0
+          : typeof current === 'boolean'
+            ? false
+            : null
+  }
 }
 
 /** Reset bot/agent cloud lists so the next open re-fetches for the new user. */

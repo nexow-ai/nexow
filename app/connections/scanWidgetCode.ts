@@ -32,6 +32,23 @@ const MODULE_CDN_HOSTS = new Set([
 // is deliberately excluded — that's a module load, covered by MODULE_CDN_HOSTS.
 const NETWORK_PRIMITIVE = /\b(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\(/
 
+/** Each direct network primitive the code uses, named for a diagnostic.
+ *
+ *  These CANNOT work: the sandbox sets `connect-src 'none'`. The regex above already
+ *  existed for the connections popover, but nothing ever treated a hit as a DEFECT — so
+ *  generated code that reached for fetch() shipped, rendered blank, and told nobody why.
+ *  lintWidgetCode now uses this, which is also what feeds the repair turn. */
+export function detectDirectNetworkCalls(code: string): string[] {
+  if (!code) return []
+  const found: string[] = []
+  for (const api of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest'] as const) {
+    if (new RegExp(`\\b${api}\\s*\\(`).test(code)) found.push(`${api}()`)
+  }
+  // sendBeacon is blocked by the same directive but reads differently in code.
+  if (/\bsendBeacon\s*\(/.test(code)) found.push('navigator.sendBeacon()')
+  return found
+}
+
 export function scanWidgetCode(code: string): ScannedConnections {
   if (!code) return { venueIds: [], custom: null }
 

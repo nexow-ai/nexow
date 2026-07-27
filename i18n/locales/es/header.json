@@ -5,6 +5,7 @@
     "autohideHeader": "Ocultar cabecera automáticamente",
     "autohideWorkspace": "Ocultar barra de espacios automáticamente",
     "showToolbar": "Mostrar barra de herramientas",
+    "showDock": "Mostrar dock",
     "fullscreen": "Pantalla completa",
     "connectors": "Conectores",
     "library": "Widgets",
@@ -14,6 +15,7 @@
     "agents": "Agentes",
     "account": "Cuenta",
     "community": "Comunidad",
+    "marketplace": "Mercado",
     "settings": "Ajustes",
     "moreActions": "Más acciones",
     "panels": "Paneles",
@@ -30,6 +32,7 @@
       "agents": "Agentes de IA con un arnés —memoria, habilidades, herramientas y un modelo— en la nube. El despliegue llegará pronto.",
       "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
       "community": "Explora y comparte paneles y widgets de la comunidad.",
+      "marketplace": "Explora los widgets compartidos por la comunidad — busca por categoría o conector, pruébalos en vivo y añádelos a tu panel.",
       "settings": "Apariencia, idioma, atajos de teclado y privacidad."
     },
     "info": {
@@ -39,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
+      "autoLayout": "Organizar diseño",
       "screenshot": "Capturar panel",
       "undo": "Deshacer",
       "redo": "Rehacer",
@@ -49,6 +53,19 @@
       "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones",
+      "layouts": {
+        "hint": "Reordena y redimensiona cada widget para llenar la pantalla.",
+        "auto": "Automático",
+        "autoHint": "Filas equilibradas que conservan tus tamaños",
+        "grid": "Cuadrícula",
+        "gridHint": "Mosaicos iguales",
+        "focus": "Foco",
+        "focusHint": "Un widget protagonista y el resto al lado",
+        "columns": "Columnas",
+        "columnsHint": "En paralelo, a toda altura",
+        "rows": "Filas",
+        "rowsHint": "Apiladas, a todo ancho"
+      },
       "dockTop": "Anclar arriba",
       "dockRight": "Anclar a la derecha",
       "dockBottom": "Anclar abajo",

@@ -51,7 +51,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
  *  prompt + previous code (+ for links, two widget sources), so they get more
  *  headroom; title and connection bodies are tiny (a prompt / keys + path + query). */
 export const MAX_BODY_BYTES: Record<GuardScope, number> = {
-  codegen: 512 * 1024,
+  // Headroom for widget-chat attachments (a screenshot / PDF spec staged on a turn)
+  // on top of the prompt + previous code. The client downscales images and refuses
+  // anything past FIELD_CAPS.attachmentsBase64Total, and the per-field validators
+  // re-check it after parsing — this cap only has to bound what gets buffered.
+  codegen: 3 * 1024 * 1024,
   title: 32 * 1024,
   connection: 32 * 1024,
   community: 32 * 1024,
@@ -89,7 +93,13 @@ export const FIELD_CAPS = {
   reportVersion: 64,
   reportDiagnostics: 4_000,
   vaultValue: 32 * 1024, // one secret's plaintext (a connection's credential JSON / BYOK key)
-  vaultNames: 100 // names per delete request
+  vaultNames: 100, // names per delete request
+  // Widget-chat attachments (images / PDFs the user staged on a turn). The client
+  // downscales images and refuses anything past these numbers before it posts
+  // (useWidgetChatAttachments); these are the server's own copy of that contract.
+  messageBlocks: 8, // content blocks in one turn (media + the built text)
+  attachmentBase64: 1_600_000, // one encoded file
+  attachmentsBase64Total: 2_200_000 // all media in one request
 } as const
 
 /** Map a request path to the scope it falls under, or null if it isn't guarded.
@@ -168,7 +178,12 @@ export function validateWidgetGenerateBody(body: unknown): Violation | null {
 /** Validate a POST /api/widgets/generate body in CHAT mode (carries `messages`).
  *  Bounds the conversation size — turn count and each turn's length — plus the same
  *  docIndex caps as one-shot generation, so a chat request can't inflate the
- *  (operator-key-spending) call any more than one-shot can. */
+ *  (operator-key-spending) call any more than one-shot can.
+ *
+ *  A turn's `content` is either the plain built text or, when the user attached
+ *  files, a list of Anthropic content blocks; the block form is capped by count and
+ *  by encoded payload size (per file and per request) so an attachment can't be used
+ *  to smuggle an arbitrarily large upstream call past the per-field text cap. */
 export function validateWidgetChatBody(body: unknown): Violation | null {
   const b = asRecord(body)
   const checks: (Violation | null)[] = [
@@ -180,12 +195,64 @@ export function validateWidgetChatBody(body: unknown): Violation | null {
     capString('userText', b.userText, FIELD_CAPS.prompt)
   ]
   if (Array.isArray(b.messages)) {
-    for (const m of b.messages) checks.push(capString('messages.content', asRecord(m).content, FIELD_CAPS.code))
+    let mediaTotal = 0
+    for (const m of b.messages) {
+      const content = asRecord(m).content
+      if (!Array.isArray(content)) {
+        checks.push(capString('messages.content', content, FIELD_CAPS.code))
+        continue
+      }
+      checks.push(capArray('messages.content', content, FIELD_CAPS.messageBlocks))
+      for (const block of content) {
+        const bl = asRecord(block)
+        checks.push(capString('messages.content.text', bl.text, FIELD_CAPS.code))
+        const data = asRecord(bl.source).data
+        if (typeof data !== 'string') continue
+        checks.push(capString('messages.content.source.data', data, FIELD_CAPS.attachmentBase64))
+        mediaTotal += data.length
+      }
+    }
+    if (mediaTotal > FIELD_CAPS.attachmentsBase64Total) {
+      checks.push({
+        statusCode: 413,
+        message: `attachments exceed the ${FIELD_CAPS.attachmentsBase64Total}-character limit`
+      })
+    }
   }
   if (Array.isArray(b.docIndex)) {
     for (const d of b.docIndex) checks.push(capArray('docIndex.paths', asRecord(d).paths, FIELD_CAPS.docPaths))
   }
   return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/**
+ * Character weight of a chat conversation, for the credit gate's input estimate.
+ *
+ * Plain-text turns count their own length. Media blocks do NOT: base64 is ~50x
+ * denser per token than prose, so counting it verbatim would reserve tens of
+ * thousands of credits for one screenshot. The divisors convert encoded length to
+ * the equivalent number of PROSE characters the gate's chars-per-token maths
+ * expects — an image near the resolution cap is ~1.6k tokens, a PDF page ~2-3k.
+ */
+export function chatInputChars(messages: unknown): number {
+  if (!Array.isArray(messages)) return 0
+  let chars = 0
+  for (const m of messages) {
+    const content = asRecord(m).content
+    if (typeof content === 'string') {
+      chars += content.length
+      continue
+    }
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      const bl = asRecord(block)
+      if (typeof bl.text === 'string') chars += bl.text.length
+      const data = asRecord(bl.source).data
+      if (typeof data !== 'string') continue
+      chars += bl.type === 'document' ? data.length / 8 : data.length / 52
+    }
+  }
+  return Math.ceil(chars)
 }
 
 /** Validate a POST /api/links/generate body. */

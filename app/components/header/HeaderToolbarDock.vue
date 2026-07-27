@@ -7,7 +7,7 @@
 // component is the surface: a rounded tray flush to its edge, flanked by grab grips,
 // with the right-click show/hide + dock menu.
 //
-// It sits at z-30 — under the panels (z-40) and the two chrome bars — so an open panel
+// It sits at z-30 — under the panels (z-[70]) and the two chrome bars — so an open panel
 // always paints over it, and it's constrained to the panels' left border anyway so the
 // two never actually overlap. Fixed positioning uses viewport coords, matching the ring.
 import type { ContextMenuItem } from '@nuxt/ui'

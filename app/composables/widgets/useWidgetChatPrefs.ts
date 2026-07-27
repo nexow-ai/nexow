@@ -4,10 +4,16 @@
 //
 //   - reasoningLevel: fast / balanced / deep → thinking + output effort.
 //   - webSearch:      expose Anthropic's web_search server tool during a build.
+//   - venueIds:       connections the user PINNED to this conversation, so their
+//                     briefs and reference-doc tree are injected whatever the turn
+//                     says (the automatic relevance match only covers venues the
+//                     message plausibly names — see useWidgetChat).
 //
-// Fast is the DEFAULT: extended thinking added many seconds to every build for little
-// gain on the typical "make me a chart" widget, and a slow creator is the thing users
-// feel first. Reasoning stays one click away for the widgets that actually need it.
+// Fast is the DEFAULT and is now the only level the composer produces: the dial cost
+// a row of the toolbar for a choice that added many seconds to every build for little
+// gain on the typical "make me a chart" widget. `reasoningLevel` stays in the model —
+// it is synced across devices and still drives the request — so a widget that was set
+// to Deep before keeps building that way.
 //
 // The dial replaces an earlier pair of mutually-exclusive `fastResponse`/`deepThink`
 // booleans (which could express "neither", a state with no name) and mirrors the
@@ -26,6 +32,8 @@ export function isWidgetReasoningLevel(v: unknown): v is WidgetReasoningLevel {
 interface ChatPrefs {
   reasoningLevel: WidgetReasoningLevel
   webSearch: boolean
+  /** Venue ids pinned to this widget's conversation (order = pick order). */
+  venueIds: string[]
 }
 
 /** The legacy shape: a mutually-exclusive boolean pair, before the dial. */
@@ -35,7 +43,7 @@ interface LegacyChatPrefs {
 }
 
 const STORAGE_KEY = 'nexow-widget-chat-prefs'
-const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: false }
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
 let _initialized = false
 
 /**
@@ -53,7 +61,13 @@ function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): 
   const level = isWidgetReasoningLevel(raw.reasoningLevel)
     ? raw.reasoningLevel
     : raw.deepThink ? 'deep' : 'fast'
-  return { reasoningLevel: level, webSearch: raw.webSearch ?? DEFAULTS.webSearch }
+  return {
+    reasoningLevel: level,
+    webSearch: raw.webSearch ?? DEFAULTS.webSearch,
+    // Defensive: this blob also arrives from another device via the settings
+    // applier, so a malformed/absent list must degrade to "nothing pinned".
+    venueIds: Array.isArray(raw.venueIds) ? raw.venueIds.filter((v): v is string => typeof v === 'string') : []
+  }
 }
 
 export function useWidgetChatPrefs(widgetId: string | (() => string)) {
@@ -90,5 +104,37 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     all.value = { ...all.value, [id()]: { ...prefs.value, [key]: !prefs.value[key] } }
   }
 
-  return { prefs, toggle, setReasoning }
+  /** Pin / unpin a connection for this conversation. */
+  function toggleVenue(venueId: string): void {
+    const current = prefs.value.venueIds
+    const next = current.includes(venueId) ? current.filter((v) => v !== venueId) : [...current, venueId]
+    all.value = { ...all.value, [id()]: { ...prefs.value, venueIds: next } }
+  }
+
+  function clearVenues(): void {
+    all.value = { ...all.value, [id()]: { ...prefs.value, venueIds: [] } }
+  }
+
+  return { prefs, toggle, setReasoning, toggleVenue, clearVenues }
+}
+
+/** Re-read the whole widgetId → prefs map from localStorage — account switch, or
+ *  another device changing a widget's composer settings (the settings applier).
+ *  Entries go through hydrateEntry so a remote legacy blob upgrades on arrival. */
+export function reloadWidgetChatPrefs(): void {
+  if (!import.meta.client) return
+  const all = useState<Record<string, ChatPrefs>>(STORAGE_KEY, () => ({}))
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) {
+      all.value = {}
+      return
+    }
+    const parsed = JSON.parse(saved) as Record<string, Partial<ChatPrefs> & LegacyChatPrefs>
+    const out: Record<string, ChatPrefs> = {}
+    for (const [wid, entry] of Object.entries(parsed)) out[wid] = hydrateEntry(entry)
+    all.value = out
+  } catch {
+    all.value = {}
+  }
 }

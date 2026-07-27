@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
 // Unit tests for the cloud-mode secrets vault routes
-// `server/api/vault/{set.post,list.get,delete.post}.ts`.
+// `server/api/vault/{set.post,list.get,delete.post,health.get}.ts`.
 //
 // Same harness as the connection-proxy tests: install the Nitro auto-imports
 // (`defineEventHandler`, `createError`, `readBody`) on globalThis, then import
@@ -28,7 +28,11 @@ interface SecretRow {
 // vi.hoisted so the hoisted vi.mock factories close over the same objects the
 // tests mutate per case.
 const authState = vi.hoisted(() => ({ user: { sub: 'user-1' } as { sub?: string } | null }))
-const db = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>() }))
+// `noFingerprintColumn` simulates a database the key_fingerprint migration hasn't
+// reached yet — the state deployed code can legitimately meet, since the operator
+// applies migrations by hand.
+const db = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>(), noFingerprintColumn: false }))
+const MISSING_COLUMN = { code: '42703', message: 'column user_secrets.key_fingerprint does not exist' }
 
 vi.mock('#supabase/server', () => ({
   serverSupabaseUser: vi.fn(async () => authState.user)
@@ -40,14 +44,18 @@ vi.mock('~~/server/utils/supabaseService', () => ({
       if (table !== 'user_secrets') throw new Error(`unexpected table ${table}`)
       return {
         upsert: async (row: SecretRow) => {
+          if (db.noFingerprintColumn && 'key_fingerprint' in row) return { error: MISSING_COLUMN }
           db.rows.set(`${row.user_id}:${row.name}`, row as unknown as Record<string, unknown>)
           return { error: null }
         },
-        select: (_cols: string) => ({
-          eq: async (_col: string, uid: string) => ({
-            data: [...db.rows.values()].filter((r) => r.user_id === uid),
-            error: null
-          })
+        select: (cols: string) => ({
+          eq: async (_col: string, uid: string) => {
+            if (db.noFingerprintColumn && cols.includes('key_fingerprint')) return { data: null, error: MISSING_COLUMN }
+            return {
+              data: [...db.rows.values()].filter((r) => r.user_id === uid),
+              error: null
+            }
+          }
         }),
         delete: () => ({
           eq: (_col: string, uid: string) => ({
@@ -77,17 +85,20 @@ type Handler = (event: unknown) => Promise<unknown>
 let setSecret: Handler
 let listSecrets: Handler
 let deleteSecrets: Handler
+let vaultHealth: Handler
 
 beforeAll(async () => {
   setSecret = (await import('~~/server/api/vault/set.post')).default as unknown as Handler
   listSecrets = (await import('~~/server/api/vault/list.get')).default as unknown as Handler
   deleteSecrets = (await import('~~/server/api/vault/delete.post')).default as unknown as Handler
+  vaultHealth = (await import('~~/server/api/vault/health.get')).default as unknown as Handler
 })
 
 beforeEach(() => {
   process.env.NUXT_SECRETS_KEY = 'vault-test-secret-material'
   authState.user = { sub: 'user-1' }
   db.rows.clear()
+  db.noFingerprintColumn = false
   bodyToReturn = undefined
 })
 
@@ -217,6 +228,59 @@ describe('POST /api/vault/set + GET /api/vault/list', () => {
     expect(res.secrets).toEqual([{ name: 'anthropic', value: 'still-good' }])
   })
 
+  it('stamps the key fingerprint on every row it writes', async () => {
+    const { keyFingerprint } = await import('~~/server/utils/secretBox')
+    bodyToReturn = { name: 'anthropic', value: 'sk-ant-1' }
+    await setSecret(fakeEvent())
+
+    const row = db.rows.get('user-1:anthropic') as { key_fingerprint?: string }
+    expect(row.key_fingerprint).toBe(await keyFingerprint())
+    expect(row.key_fingerprint).toMatch(/^[0-9a-f]{8}$/)
+  })
+
+  // The diagnosis that turns "the venue is rejecting us" into "this deployment has
+  // the wrong key": which key wrote the row we can't read, vs which we hold.
+  it('reports the deployment key and the keys that wrote the rows it cannot read', async () => {
+    const { keyFingerprint } = await import('~~/server/utils/secretBox')
+    bodyToReturn = { name: 'anthropic', value: 'still-good' }
+    await setSecret(fakeEvent())
+    db.rows.set('user-1:connection:from-other-deployment', {
+      user_id: 'user-1',
+      name: 'connection:from-other-deployment',
+      ciphertext: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      iv: 'AAAAAAAAAAAAAAAA',
+      key_version: 1,
+      key_fingerprint: 'deadbeef',
+      updated_at: new Date().toISOString()
+    })
+
+    const res = (await listSecrets(fakeEvent())) as {
+      undecryptable: string[]
+      keyFingerprint: string
+      undecryptableFingerprints: string[]
+    }
+    expect(res.undecryptable).toEqual(['connection:from-other-deployment'])
+    expect(res.undecryptableFingerprints).toEqual(['deadbeef'])
+    expect(res.keyFingerprint).toBe(await keyFingerprint())
+    // Different values ⇒ misconfiguration, not corruption. That distinction is the
+    // whole payload.
+    expect(res.keyFingerprint).not.toBe('deadbeef')
+  })
+
+  it('reports a pre-fingerprint row as "unknown" rather than inventing one', async () => {
+    db.rows.set('user-1:connection:legacy', {
+      user_id: 'user-1',
+      name: 'connection:legacy',
+      ciphertext: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      iv: 'AAAAAAAAAAAAAAAA',
+      key_version: 1,
+      key_fingerprint: null,
+      updated_at: new Date().toISOString()
+    })
+    const res = (await listSecrets(fakeEvent())) as { undecryptableFingerprints: string[] }
+    expect(res.undecryptableFingerprints).toEqual(['unknown'])
+  })
+
   it('only lists the caller\'s rows', async () => {
     db.rows.set('user-2:anthropic', {
       user_id: 'user-2',
@@ -263,5 +327,136 @@ describe('POST /api/vault/delete', () => {
     authState.user = { sub: 'user-1' }
     process.env.NUXT_SECRETS_KEY = ''
     await expect(deleteSecrets(fakeEvent())).rejects.toMatchObject({ statusCode: 503 })
+  })
+})
+
+// The route that makes an environment mismatch a ten-second check instead of an
+// afternoon: hit it on each deployment, compare one field.
+describe('GET /api/vault/health', () => {
+  it('reports a healthy vault: every row readable, no mismatch', async () => {
+    const { keyFingerprint } = await import('~~/server/utils/secretBox')
+    bodyToReturn = { name: 'anthropic', value: 'sk-ant-1' }
+    await setSecret(fakeEvent())
+    bodyToReturn = { name: 'connection:oanda-1', value: JSON.stringify({ apiKey: 'tok' }) }
+    await setSecret(fakeEvent())
+
+    const res = (await vaultHealth(fakeEvent())) as Record<string, unknown>
+    expect(res.configured).toBe(true)
+    expect(res.keyFingerprint).toBe(await keyFingerprint())
+    expect(res.rows).toBe(2)
+    expect(res.readable).toBe(2)
+    expect(res.undecryptable).toBe(0)
+    expect(res.undecryptableFingerprints).toEqual([])
+  })
+
+  it('names the foreign key when rows were sealed elsewhere', async () => {
+    bodyToReturn = { name: 'anthropic', value: 'sk-ant-1' }
+    await setSecret(fakeEvent())
+    db.rows.set('user-1:connection:elsewhere', {
+      user_id: 'user-1',
+      name: 'connection:elsewhere',
+      ciphertext: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      iv: 'AAAAAAAAAAAAAAAA',
+      key_version: 1,
+      key_fingerprint: 'deadbeef',
+      updated_at: new Date().toISOString()
+    })
+
+    const res = (await vaultHealth(fakeEvent())) as Record<string, unknown>
+    expect(res.rows).toBe(2)
+    expect(res.readable).toBe(1)
+    expect(res.undecryptable).toBe(1)
+    expect(res.undecryptableNames).toEqual(['connection:elsewhere'])
+    expect(res.undecryptableFingerprints).toEqual(['deadbeef'])
+    expect(res.keyFingerprint).not.toBe('deadbeef')
+  })
+
+  // Deliberately NOT a 503 like its siblings: "no key configured here" is one of
+  // the answers this route exists to give, and failing closed would hide it.
+  it('answers configured:false instead of 503 when no key is set', async () => {
+    process.env.NUXT_SECRETS_KEY = ''
+    const res = (await vaultHealth(fakeEvent())) as Record<string, unknown>
+    expect(res.configured).toBe(false)
+    expect(res.keyFingerprint).toBe('')
+    expect(res.undecryptable).toBe(0)
+  })
+
+  it('still requires a session', async () => {
+    authState.user = null
+    await expect(vaultHealth(fakeEvent())).rejects.toMatchObject({ statusCode: 401 })
+  })
+
+  it('only counts the caller\'s rows', async () => {
+    db.rows.set('user-2:anthropic', {
+      user_id: 'user-2',
+      name: 'anthropic',
+      ciphertext: 'x',
+      iv: 'y',
+      key_version: 1,
+      key_fingerprint: 'deadbeef',
+      updated_at: new Date().toISOString()
+    })
+    const res = (await vaultHealth(fakeEvent())) as Record<string, unknown>
+    expect(res.rows).toBe(0)
+    expect(res.undecryptable).toBe(0)
+  })
+})
+
+// The migration that adds key_fingerprint is applied by hand, so deployed code can
+// meet a database without the column. A diagnostic that isn't there yet must never
+// cost the user their credentials — storing and reading secrets has to keep working
+// either way, or the fix becomes a worse outage than the bug.
+describe('a database without the key_fingerprint column', () => {
+  beforeEach(() => {
+    db.noFingerprintColumn = true
+  })
+
+  it('still stores the secret, dropping only the diagnostic field', async () => {
+    bodyToReturn = { name: 'anthropic', value: 'sk-ant-1' }
+    expect(await setSecret(fakeEvent())).toEqual({ ok: true })
+
+    const row = db.rows.get('user-1:anthropic') as Record<string, unknown>
+    expect(row).toBeDefined()
+    expect(row).not.toHaveProperty('key_fingerprint')
+    expect(row.ciphertext).toBeTruthy()
+  })
+
+  it('still lists and decrypts every secret', async () => {
+    bodyToReturn = { name: 'anthropic', value: 'sk-ant-1' }
+    await setSecret(fakeEvent())
+
+    const res = (await listSecrets(fakeEvent())) as {
+      secrets: { name: string; value: string }[]
+      undecryptableFingerprints: string[]
+    }
+    expect(res.secrets).toEqual([{ name: 'anthropic', value: 'sk-ant-1' }])
+    expect(res.undecryptableFingerprints).toEqual([])
+  })
+
+  it('still answers health, reporting the row as readable', async () => {
+    bodyToReturn = { name: 'anthropic', value: 'sk-ant-1' }
+    await setSecret(fakeEvent())
+
+    const res = (await vaultHealth(fakeEvent())) as Record<string, unknown>
+    expect(res.configured).toBe(true)
+    expect(res.rows).toBe(1)
+    expect(res.readable).toBe(1)
+  })
+
+  it('reports an unreadable row as "unknown" rather than failing the whole read', async () => {
+    db.rows.set('user-1:connection:stale', {
+      user_id: 'user-1',
+      name: 'connection:stale',
+      ciphertext: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      iv: 'AAAAAAAAAAAAAAAA',
+      key_version: 1,
+      updated_at: new Date().toISOString()
+    })
+    const res = (await listSecrets(fakeEvent())) as {
+      undecryptable: string[]
+      undecryptableFingerprints: string[]
+    }
+    expect(res.undecryptable).toEqual(['connection:stale'])
+    expect(res.undecryptableFingerprints).toEqual(['unknown'])
   })
 })

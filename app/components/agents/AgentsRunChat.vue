@@ -1,12 +1,14 @@
 <script setup lang="ts">
-// The "Test" view of the builder: a real conversation with the agent as configured.
-// Runs via useAgentRun — browser-direct Anthropic in private/BYOK mode, or the
-// credit-gated /api/agents/run proxy in platform mode — so the agent is workable now
-// without the deferred cloud runtime. The transcript is per-agent and in-memory
-// (session-scoped); switching agents shows that agent's own chat. In private mode with
-// no API key we nudge the user to Settings → General rather than silently failing.
+// The "Test" view of the builder: a real agentic conversation with the agent as
+// configured — the tool loop runs here (browser-direct Anthropic in private/BYOK
+// mode, the credit-gated /api/agents/stream proxy in platform mode) and each
+// assistant turn renders as a step timeline: tool calls, web searches, and the
+// streamed answer. The transcript is per-agent and in-memory (session-scoped);
+// switching agents shows that agent's own chat. In private mode with no API key we
+// nudge the user to Settings → General rather than silently failing.
 import type { Agent } from '~/agents/contract'
-import { resolveRunModel } from '~/agents/runContract'
+import { resolveRunModel, type AgentChatMessage, type AgentRunEvent } from '~/agents/runContract'
+import { agentToolKind, agentToolTitle } from '~/agents/agentTools'
 import { useSettings } from '~/composables/settings/useSettings'
 
 const props = defineProps<{ agent: Agent }>()
@@ -40,8 +42,8 @@ function scrollToBottom() {
   })
 }
 
-// Follow the stream + new turns to the bottom.
-watch(() => messages.value.map((m) => m.content).join('|'), scrollToBottom)
+// Follow the stream + new turns (and new tool steps) to the bottom.
+watch(() => messages.value.map((m) => `${m.content}:${m.events?.length ?? 0}`).join('|'), scrollToBottom)
 watch(() => props.agent.id, scrollToBottom)
 
 async function submit() {
@@ -56,6 +58,41 @@ const examples = computed(() => [
   t('agents.run.example2'),
   t('agents.run.example3')
 ])
+
+// ── Step-timeline helpers ──
+
+/** Lucide icon per tool kind (agentToolKind). */
+const KIND_ICONS: Record<string, string> = {
+  search: 'i-lucide-globe',
+  db: 'i-lucide-database',
+  market: 'i-lucide-chart-candlestick',
+  social: 'i-lucide-message-circle',
+  vector: 'i-lucide-box',
+  account: 'i-lucide-wallet',
+  widget: 'i-lucide-layout-grid',
+  link: 'i-lucide-link',
+  build: 'i-lucide-hammer',
+  trade: 'i-lucide-arrow-left-right',
+  plug: 'i-lucide-plug',
+  memory: 'i-lucide-database',
+  signal: 'i-lucide-zap'
+}
+function toolIcon(name: string): string {
+  return KIND_ICONS[agentToolKind(name)] ?? 'i-lucide-wrench'
+}
+
+/** Whether a settled assistant turn already shows its text via text events (so the
+ *  content fallback would be a duplicate). */
+function hasTextEvents(m: AgentChatMessage): boolean {
+  return !!m.events?.some((e) => e.type === 'text' && e.text)
+}
+
+/** A short one-liner for a step chip (query for searches, title for tools). */
+function stepLabel(e: AgentRunEvent): string {
+  if (e.type === 'search') return e.query ? `${t('agents.run.stepSearch')} · ${e.query}` : t('agents.run.stepSearch')
+  if (e.type === 'tool') return agentToolTitle(e.name)
+  return ''
+}
 </script>
 
 <template>
@@ -139,12 +176,39 @@ const examples = computed(() => [
                 <UIcon :name="agent.icon" class="size-3.5" />
               </span>
               <div class="min-w-0 flex-1 text-[13px]">
+                <!-- Step timeline: tool/search chips interleaved with streamed text. -->
+                <template v-for="e in m.events ?? []" :key="e.id">
+                  <CodeMarkdownBody v-if="e.type === 'text' && e.text" :source="e.text" class="text-default" />
+                  <div
+                    v-else-if="e.type !== 'text'"
+                    class="my-1 flex items-center gap-1.5 rounded-md border border-default bg-elevated/50 px-2 py-1"
+                  >
+                    <UIcon
+                      :name="e.type === 'search' ? KIND_ICONS.search! : toolIcon(e.name)"
+                      class="size-3 shrink-0 text-muted"
+                    />
+                    <span class="truncate font-mono text-[11px] text-muted">{{ stepLabel(e) }}</span>
+                    <span v-if="e.type === 'search' && e.status === 'done'" class="text-[10px] text-dimmed">
+                      {{ t('agents.run.stepResults', { n: e.results.length }) }}
+                    </span>
+                    <UIcon
+                      :name="e.status === 'running' ? 'i-lucide-loader-2' : e.status === 'error' ? 'i-lucide-x' : 'i-lucide-check'"
+                      class="ml-auto size-3 shrink-0"
+                      :class="e.status === 'running' ? 'animate-spin text-dimmed' : e.status === 'error' ? 'text-error' : 'text-success'"
+                    />
+                  </div>
+                </template>
+
+                <!-- Fallback text: error notes, stopped/empty markers, legacy turns. -->
                 <CodeMarkdownBody
-                  v-if="m.content"
+                  v-if="m.content && (m.error || !hasTextEvents(m))"
                   :source="m.content"
                   :class="m.error ? 'text-error' : 'text-default'"
                 />
-                <span v-else class="inline-flex gap-1 py-1 text-dimmed">
+                <span
+                  v-else-if="!m.content && !(m.events ?? []).length"
+                  class="inline-flex gap-1 py-1 text-dimmed"
+                >
                   <span class="typing-dot">●</span>
                   <span class="typing-dot" style="animation-delay: 0.15s">●</span>
                   <span class="typing-dot" style="animation-delay: 0.3s">●</span>

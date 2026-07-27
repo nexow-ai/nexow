@@ -53,6 +53,39 @@ describe('useWidgetChatPrefs', () => {
   })
 })
 
+// Connections the user pinned to a widget's conversation, from the composer's
+// "+" → Connections picker. Order is pick order, so the chips don't reshuffle.
+describe('pinned connections', () => {
+  it('pins nothing by default', async () => {
+    const { prefs } = await freshPrefs()
+    expect(prefs.value.venueIds).toEqual([])
+  })
+
+  it('toggles a venue on and back off, preserving pick order', async () => {
+    const { prefs, toggleVenue } = await freshPrefs()
+    toggleVenue('kalshi')
+    toggleVenue('oanda')
+    expect(prefs.value.venueIds).toEqual(['kalshi', 'oanda'])
+    toggleVenue('kalshi')
+    expect(prefs.value.venueIds).toEqual(['oanda'])
+  })
+
+  it('clears every pin at once', async () => {
+    const { prefs, toggleVenue, clearVenues } = await freshPrefs()
+    toggleVenue('kalshi')
+    toggleVenue('oanda')
+    clearVenues()
+    expect(prefs.value.venueIds).toEqual([])
+  })
+
+  it('survives a reload, and degrades a malformed list to none', async () => {
+    saved({ w1: { reasoningLevel: 'fast', webSearch: false, venueIds: ['polygon', 42] } })
+    const { prefs } = await freshPrefs('w1')
+    // A blob written by another device (settings applier) is not trusted blindly.
+    expect(prefs.value.venueIds).toEqual(['polygon'])
+  })
+})
+
 describe('migration from the legacy fast/deep booleans', () => {
   it('carries a widget saved under the OLD default onto Fast', async () => {
     // Every widget the user ever touched has an explicit fastResponse: false written
@@ -86,7 +119,7 @@ describe('migration from the legacy fast/deep booleans', () => {
     await new Promise((r) => setTimeout(r))
 
     const written = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
-    expect(written.w1).toEqual({ reasoningLevel: 'balanced', webSearch: false })
+    expect(written.w1).toEqual({ reasoningLevel: 'balanced', webSearch: false, venueIds: [] })
   })
 
   it('falls back to Fast on a garbage level', async () => {

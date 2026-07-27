@@ -36,6 +36,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'i' },
   { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
   { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
+  { id: 'toggle-marketplace', label: 'Marketplace', group: 'Panels', defaultCombo: 'm' },
   { id: 'toggle-themes', label: 'Themes', group: 'Panels', defaultCombo: 'shift_t' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
 

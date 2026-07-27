@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // The Agents side panel — a top-level panel between Bots and Copilot. Agents are
 // richer AI entities than Bots: each carries a harness (memory / skills / model /
-// tools / knowledge / triggers) shown as a radial around a central entity. This pass
-// is local-first (IndexedDB via useAgents) and has NO auth gate; the Cloudflare
-// Worker runtime is deferred, so "Deploy" is a coming-soon nudge (like Bots/Plans).
-// Panel-shell wiring (aside width / resize handle / info menu) mirrors BotsPanel.
+// tools / knowledge / triggers) shown as a radial around a central entity. Config
+// replicates via the 'agent' doc collection; Test runs the real tool loop in the
+// browser; Deploy pushes a validated snapshot to agent_deployments, where the
+// agents:tick sweep runs it on its trigger cadence with platform credits. Panel-
+// shell wiring (aside width / resize handle / info menu) mirrors BotsPanel.
 import {
   makeAgent,
   configuredCount,
@@ -15,7 +16,10 @@ import {
   type HarnessConfig,
   type HarnessKey
 } from '~/agents/contract'
+import { buildDeploySpec, TOOL_GRANT_KEYS } from '~/agents/deployContract'
+import { AgentQuotaError } from '~/composables/agents/useAgentDeployments'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { isCloudMode } from '~/sync/mode'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -24,6 +28,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const panelInfo = usePanelInfoMenu('agents')
 const store = useAgents()
 const { agents, loaded } = store
+const auth = useAuth()
+const deployments = useAgentDeployments()
 
 const activeId = ref<string | null>(null)
 const selectedHarness = ref<HarnessKey | null>(null)
@@ -32,12 +38,13 @@ const creating = ref(false)
 const renameDraft = ref('')
 const instructionsDraft = ref('')
 
-// Build (configure the harness) vs Test (chat with the agent as configured).
-type AgentTab = 'build' | 'test'
+// Build (configure) vs Test (chat with the agent) vs Runs (deployed run history).
+type AgentTab = 'build' | 'test' | 'runs'
 const tab = ref<AgentTab>('build')
 const tabItems = computed(() => [
   { value: 'build', label: t('agents.tabs.build'), icon: 'i-lucide-sliders-horizontal' },
-  { value: 'test', label: t('agents.tabs.test'), icon: 'i-lucide-messages-square' }
+  { value: 'test', label: t('agents.tabs.test'), icon: 'i-lucide-messages-square' },
+  { value: 'runs', label: t('agents.tabs.runs'), icon: 'i-lucide-history' }
 ])
 
 function refresh() {
@@ -108,13 +115,87 @@ function setIcon(icon: string) {
 }
 
 async function removeActive() {
-  if (activeId.value) await store.remove(activeId.value)
+  if (!activeId.value) return
+  // Undeploy first (best-effort) so a deleted agent doesn't keep running.
+  if (deployments.infoFor(activeId.value)) {
+    await deployments.undeploy(activeId.value).catch(() => {})
+  }
+  await store.remove(activeId.value)
   selectedHarness.value = null
 }
 
-function onDeploy() {
-  notify({ level: 'info', title: t('agents.comingSoonTitle'), description: t('agents.deploySoon') })
+// ── Deploy (real): validated snapshot → agent_deployments → agents:tick. ──
+
+const deployInfo = computed(() => (activeAgent.value ? deployments.infoFor(activeAgent.value.id) : null))
+/** Deploy needs an account + cloud storage (privacy mode keeps everything local). */
+const canDeploy = computed(() => !!auth.userId.value && isCloudMode())
+const deployModalOpen = ref(false)
+const deployBusy = ref(false)
+
+/** Human summary of what the confirm dialog is about to push live. */
+const deployPreview = computed(() => {
+  const a = activeAgent.value
+  if (!a) return null
+  const spec = buildDeploySpec(a)
+  return {
+    cadence: spec.cadence === 'manual' ? t('agents.trigger.manual') : spec.cadence,
+    model: spec.model.replace(/^claude-/, ''),
+    grants: TOOL_GRANT_KEYS.filter((k) => spec.tools.grants[k]).map((k) => t('agents.toolsCfg.grant.' + k)),
+    memory: spec.memoryEnabled,
+    unattendedTrading: spec.tools.unattendedTrading
+  }
+})
+
+/** The live snapshot is older than the builder doc — offer "push update". */
+const deployNeedsUpdate = computed(() => {
+  const a = activeAgent.value
+  const info = deployInfo.value
+  return !!a && !!info && a.updatedAt > info.deployedAt
+})
+
+async function confirmDeploy() {
+  const a = activeAgent.value
+  if (!a) return
+  deployBusy.value = true
+  try {
+    await deployments.deploy(a)
+    deployModalOpen.value = false
+    notify({ level: 'success', title: t('agents.deployCtl.deployedTitle'), description: t('agents.deployCtl.deployedBody', { name: a.name }) })
+  } catch (err) {
+    if (err instanceof AgentQuotaError) {
+      notify({ level: 'error', title: t('agents.deployCtl.quotaTitle'), description: t('agents.deployCtl.quotaBody', { limit: err.limit }) })
+    } else {
+      notify({ level: 'error', title: t('agents.deployCtl.failedTitle'), description: err instanceof Error ? err.message : String(err) })
+    }
+  } finally {
+    deployBusy.value = false
+  }
 }
+
+const deployStatus = computed(() => {
+  const info = deployInfo.value
+  if (!info) return null
+  if (info.enabled) return { key: 'live', color: 'success' as const }
+  if (info.pauseReason === 'credits') return { key: 'pausedCredits', color: 'warning' as const }
+  return { key: 'paused', color: 'neutral' as const }
+})
+
+const deployMenuItems = computed(() => {
+  const a = activeAgent.value
+  const info = deployInfo.value
+  if (!a || !info) return []
+  const id = a.id
+  const items: { label: string, icon: string, color?: 'error', onSelect: () => void }[] = []
+  if (info.enabled) {
+    items.push({ label: t('agents.deployCtl.runNow'), icon: 'i-lucide-play', onSelect: () => { void deployments.runNow(id) } })
+    items.push({ label: t('agents.deployCtl.pause'), icon: 'i-lucide-pause', onSelect: () => { void deployments.pause(id) } })
+  } else {
+    items.push({ label: t('agents.deployCtl.resume'), icon: 'i-lucide-play', onSelect: () => { void deployments.resume(id) } })
+  }
+  items.push({ label: t('agents.deployCtl.update'), icon: 'i-lucide-cloud-upload', onSelect: () => { deployModalOpen.value = true } })
+  items.push({ label: t('agents.deployCtl.undeploy'), icon: 'i-lucide-cloud-off', color: 'error', onSelect: () => { void deployments.undeploy(id) } })
+  return [items]
+})
 
 function chipStyle(a: Agent) {
   return {
@@ -153,7 +234,6 @@ const demoAgent = (() => {
         <div class="flex items-center gap-2">
           <UIcon :name="AGENTS_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
-          <UBadge :label="$t('agents.soon')" color="primary" variant="subtle" size="sm" />
         </div>
         <UButton
           icon="i-lucide-x"
@@ -318,8 +398,11 @@ const demoAgent = (() => {
           />
         </div>
 
-        <!-- Test: chat with the agent as configured (runs locally, BYOK). -->
-        <AgentsRunChat v-else :agent="activeAgent" class="min-h-0 flex-1" />
+        <!-- Test: the real tool loop, right here in the browser. -->
+        <AgentsRunChat v-else-if="tab === 'test'" :agent="activeAgent" class="min-h-0 flex-1" />
+
+        <!-- Runs: deployed + test run history. -->
+        <AgentsRunsTimeline v-else :agent="activeAgent" class="min-h-0 flex-1" />
 
         <!-- Footer -->
         <div class="flex shrink-0 items-center gap-2 border-t border-default px-3 py-2">
@@ -331,16 +414,93 @@ const demoAgent = (() => {
             :label="$t('agents.delete')"
             @click="removeActive"
           />
-          <UButton
-            class="ml-auto"
-            icon="i-lucide-cloud-upload"
-            color="primary"
-            variant="subtle"
-            size="xs"
-            :label="$t('agents.deploy')"
-            @click="onDeploy"
-          />
+
+          <!-- Deployed: status pill + management menu. -->
+          <template v-if="deployInfo && deployStatus">
+            <UBadge
+              class="ml-auto"
+              :color="deployStatus.color"
+              variant="subtle"
+              size="sm"
+              :label="t('agents.deployCtl.' + deployStatus.key) + (deployNeedsUpdate ? ' · ' + t('agents.deployCtl.stale') : '')"
+            />
+            <UDropdownMenu :items="deployMenuItems">
+              <UButton
+                icon="i-lucide-settings-2"
+                color="neutral"
+                variant="soft"
+                size="xs"
+                square
+                :aria-label="t('agents.deployCtl.manage')"
+              />
+            </UDropdownMenu>
+          </template>
+
+          <!-- Not deployed: the real Deploy action (cloud accounts only). -->
+          <UTooltip v-else :text="canDeploy ? '' : (auth.userId.value ? t('agents.deployCtl.needsCloud') : t('agents.deployCtl.needsAuth'))" :disabled="canDeploy">
+            <UButton
+              class="ml-auto"
+              icon="i-lucide-cloud-upload"
+              color="primary"
+              variant="subtle"
+              size="xs"
+              :label="$t('agents.deploy')"
+              :disabled="!canDeploy"
+              @click="deployModalOpen = true"
+            />
+          </UTooltip>
         </div>
+
+        <!-- Deploy confirm: what goes live, on what cadence, on whose dime. -->
+        <UiModal
+          v-model:open="deployModalOpen"
+          :title="t('agents.deployCtl.confirmTitle', { name: activeAgent.name })"
+          :description="t('agents.deployCtl.confirmBody')"
+        >
+          <template #body>
+            <div v-if="deployPreview" class="flex flex-col gap-2 text-[13px]">
+              <div class="flex items-center gap-2">
+                <UIcon name="i-lucide-zap" class="size-3.5 text-muted" />
+                <span class="text-muted">{{ t('agents.deployCtl.cadence') }}</span>
+                <span class="ml-auto font-medium text-highlighted">{{ deployPreview.cadence }}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <UIcon name="i-lucide-cpu" class="size-3.5 text-muted" />
+                <span class="text-muted">{{ t('agents.deployCtl.model') }}</span>
+                <span class="ml-auto font-mono text-[12px] text-highlighted">{{ deployPreview.model }}</span>
+              </div>
+              <div class="flex items-start gap-2">
+                <UIcon name="i-lucide-wrench" class="mt-0.5 size-3.5 text-muted" />
+                <span class="text-muted">{{ t('agents.deployCtl.tools') }}</span>
+                <span class="ml-auto max-w-[60%] text-right text-highlighted">
+                  {{ deployPreview.grants.length ? deployPreview.grants.join(', ') : t('agents.deployCtl.noTools') }}
+                </span>
+              </div>
+              <p class="rounded-lg bg-elevated/60 px-2.5 py-2 text-[12px] leading-snug text-muted">
+                {{ t('agents.deployCtl.creditsNote') }}
+              </p>
+              <p
+                v-if="deployPreview.unattendedTrading"
+                class="rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-2 text-[12px] leading-snug text-warning"
+              >
+                {{ t('agents.deployCtl.tradingWarning') }}
+              </p>
+            </div>
+          </template>
+          <template #footer>
+            <div class="flex w-full items-center justify-end gap-2">
+              <UButton color="neutral" variant="ghost" size="sm" :label="t('agents.deployCtl.cancel')" @click="deployModalOpen = false" />
+              <UButton
+                color="primary"
+                size="sm"
+                icon="i-lucide-cloud-upload"
+                :label="deployInfo ? t('agents.deployCtl.update') : $t('agents.deploy')"
+                :loading="deployBusy"
+                @click="confirmDeploy"
+              />
+            </div>
+          </template>
+        </UiModal>
       </template>
     </div>
   </aside>

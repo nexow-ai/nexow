@@ -1,9 +1,12 @@
 <script setup lang="ts">
 // Public profile hero: banner, identity, social stats and the action row
-// (Follow / Message / Copy link / report-block menu). Presentational — the
+// (Follow / Message / Share / report-block menu). Presentational — the
 // page owns the state and handlers; report reasons mirror the post menu.
+// Share is self-contained: the menu (OS sheet / messengers / copy link)
+// derives its URL straight from the profile handle.
 import { countryFlagEmoji, countryName } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { publicProfileUrl } from '~/utils/profile/publicUrl'
 import type { PublicProfile } from '~/types/profileFeed'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 
@@ -24,7 +27,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'follow'): void
   (e: 'message'): void
-  (e: 'copy-link'): void
   (e: 'report', reason: ReportReason): void
   (e: 'block'): void
   (e: 'edit-avatar'): void
@@ -37,6 +39,10 @@ const { t } = useI18n({ useScope: 'global' })
 const REPORT_REASONS: ReportReason[] = ['spam', 'harassment', 'illegal', 'sexual', 'other']
 
 const displayName = computed(() => props.profile.display_name || props.profile.username || t('community.post.unnamed'))
+const shareUrl = computed(() => props.profile.username ? publicProfileUrl(props.profile.username) : '')
+const shareText = computed(() => t('community.share.profileTitle', {
+  name: props.profile.username ? `${displayName.value} (@${props.profile.username})` : displayName.value
+}))
 const countryEmoji = computed(() => countryFlagEmoji(props.profile.country_code))
 const countryTitle = computed(() => countryName(props.profile.country_code) ?? undefined)
 const accentStyle = computed(() => profileAccentRingStyle(props.profile.accent_color))
@@ -125,14 +131,13 @@ const overflowMenu = computed(() => [[
               />
             </UTooltip>
           </template>
-          <UButton
-            icon="i-lucide-link"
-            color="neutral"
-            variant="ghost"
+          <CommunityShareMenu
+            v-if="shareUrl"
+            :url="shareUrl"
+            :text="shareText"
+            :title="shareText"
+            :copied-title="t('account.profile.publicLinkCopied')"
             size="sm"
-            square
-            :aria-label="t('account.profile.hero.copyLink')"
-            @click="emit('copy-link')"
           />
           <UDropdownMenu v-if="authed && !isSelf" :items="overflowMenu" :content="{ align: 'end' }">
             <UButton

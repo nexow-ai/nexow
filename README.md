@@ -65,28 +65,40 @@ Deeper architecture notes live in [`docs/`](docs/):
   the browser where CORS allows, the per-venue CORS matrix, the security model,
   and how to add a new direct-capable venue.
 
+## Branch promotion
+
+Promote only along `dev` → `stg` → `main`. The **Branch promotion** workflow
+rejects PRs into `stg` that are not from `dev`, and PRs into `main` that are not
+from `stg`.
+
+Native GitHub branch protection / rulesets need Pro/Team on a private repo; until
+then this workflow is the enforce path. After upgrading, add matching rulesets
+(block direct pushes / force-pushes on `main` and `stg`, require the promotion
+check) so admins cannot bypass it either.
+
 ## Releasing
 
 Releases are **commit-driven** via
 [semantic-release](https://semantic-release.gitbook.io/) — there is no manual
 changelog or version bump. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`,
-`refactor:`, …); on every push to `main`, the **Release** GitHub Action:
+`chore:`, …).
 
-1. determines the next version from the commits since the last release,
-2. regenerates `CHANGELOG.md`,
-3. updates `package.json`, tags, and creates a GitHub Release,
-4. back-merges `main` into `dev` and cuts the next `dev` prerelease so both
-   branches stay on the same version baseline (e.g. `0.6.0` on `main` →
-   `0.6.0-dev.1` on `dev`).
+On every push to `dev`, the **Release** GitHub Action:
 
-Pushes to `dev` continue to cut integration prereleases (`0.6.0-dev.2`, …)
-between main promotions. `package.json` / `CHANGELOG.md` conflicts during the
-automatic back-merge are resolved in CI by keeping dev's package contents while
-adopting main's released version.
+1. treats any conventional commit as a **patch** (`0.7.0` → `0.7.1`),
+2. regenerates `CHANGELOG.md`, updates `package.json`, tags, and creates a
+   GitHub Release.
+
+Pushes to `main` only cut a release when `main` has releasable commits that are
+not already tagged (a normal `dev` → `stg` → `main` promote is usually a
+no-op), then back-merge `main` into `dev` so both branches share the same
+baseline. `package.json` / `CHANGELOG.md` conflicts during that back-merge are
+resolved in CI by keeping `dev`'s package contents while adopting `main`'s
+released version.
 
 So the changelog always reflects the commit history — never edit `CHANGELOG.md`
-by hand. While the product is pre-1.0, `feat:` and `feat!:` / `BREAKING CHANGE:`
-both cut a **minor** (`0.5.0` → `0.6.0`); `fix:` cuts a **patch**. Reserve
-`1.0.0` for the deliberate stable launch — remove the `breaking → minor` rule in
-`.releaserc.json` when you are ready to promote majors again.
+by hand. While the product is pre-1.0, `BREAKING CHANGE:` / `feat!:` still cut a
+**minor**; everything else cuts a **patch**. Reserve `1.0.0` for the deliberate
+stable launch — remove the `breaking → minor` rule in `.releaserc.json` when you
+are ready to promote majors again.

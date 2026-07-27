@@ -1,5 +1,7 @@
-/** Tabs of the account side panel (AccountPanel). */
-export type AccountPanelTab = 'profile' | 'plans'
+/** Tabs of the account side panel (AccountPanel). The editable profile moved
+ *  to Community → You; its slot became Reputation. Notices is the device-local
+ *  toast history (useNoticeHistory). */
+export type AccountPanelTab = 'reputation' | 'usage' | 'notices' | 'plans'
 
 export function useAccount() {
   const accountOpen = usePersistedBooleanState('nexow-account-open')

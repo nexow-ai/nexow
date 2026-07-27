@@ -14,6 +14,7 @@ import type {
   DbScrollParams,
   DbSearchParams,
   DbUpsertParams,
+  HttpParams,
   OrderParams,
   QueryParams,
   SocialFeedParams
@@ -22,6 +23,7 @@ import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
+import { assertCredentialsAvailable } from '~/connections/credentials'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
@@ -81,7 +83,7 @@ export function useWidgetBridge(opts: {
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   dispose(): void
 } {
-  const { connections, runtimeConnFor } = useConnections()
+  const { connections, runtimeConnFor, isVenueConnected } = useConnections()
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
   const orderConfirm = useOrderConfirm()
@@ -93,18 +95,32 @@ export function useWidgetBridge(opts: {
   // Resolve a data request to its provider + the user's connection (if any). The
   // host holds the keys; the iframe only ever sees the resulting candles.
   function resolve(params: DataParams): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
-    const id = params.provider || defaultProviderFor(params.symbol)
+    // Pass the connectedness probe so an omitted `provider` resolves to a venue the user
+    // actually has. Without it the old shape heuristic sent AAPL / SPY / EURUSD to Binance
+    // whatever they had connected, and the failure surfaced as "invalid symbol" — blaming the
+    // symbol for what was really a venue-selection bug.
+    const id = params.provider || defaultProviderFor(params.symbol, isVenueConnected)
     const provider = PROVIDERS[id]
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
     const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
-    if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
-    // Record the venue (and any pinned connection/account) so the widget's
-    // connections popover can show what it actually resolved to.
+    // Record the venue the widget ASKED FOR — before any connection check.
+    //
+    // This used to run only after the two throws below, so a venue the widget genuinely needs
+    // but is NOT connected to was never recorded. That is exactly the case the connections
+    // popover exists to surface: it already renders a "Not connected → Connect" row per venue,
+    // but it never learned about the venue, so an installed widget that needs OANDA showed an
+    // empty popover and simply failed at runtime with nothing to act on. Recording the request
+    // rather than the success is what makes that UI work.
     widgetConn.record(opts.widgetId(), {
       venueId: id,
       connectionId: params.connectionId,
       account: params.account
     })
+    if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
+    // The connection exists but this device couldn't read its secrets: refuse here
+    // rather than let empty credentials reach the venue and come back as a generic
+    // "Missing <Venue> API key" 400 that reads like the venue rejected us.
+    assertCredentialsAvailable(provider.name, conn)
     return { provider, conn }
   }
 
@@ -129,7 +145,9 @@ export function useWidgetBridge(opts: {
       const provider = PROVIDERS[id]
       if (provider?.[capability]) {
         widgetConn.record(opts.widgetId(), { venueId: id })
-        return { provider, conn: runtimeConnFor(id) }
+        const conn = runtimeConnFor(id)
+        assertCredentialsAvailable(provider.name, conn)
+        return { provider, conn }
       }
     }
     throw new Error(
@@ -536,6 +554,28 @@ export function useWidgetBridge(opts: {
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'http') {
+        // A public, KEYLESS HTTP GET. The only ctx.data method that needs no connection at
+        // all: it exists because the sandbox blocks the widget's own network entirely
+        // (`connect-src 'none'`), so without it a widget could not read any public endpoint
+        // the connector registry doesn't cover — which is a large share of what people ask
+        // for, and used to fail silently.
+        //
+        // Every safety rule (https only, no private/loopback/metadata hosts, no credentials
+        // forwarded, one revalidated redirect, size + time caps, cache + coalescing) is
+        // enforced SERVER-side in server/utils/openHttp — never here, where model-authored
+        // params could influence it.
+        const params = m.params as HttpParams
+        Promise.resolve()
+          .then((): Promise<unknown> => $fetch('/api/connections/http', { method: 'POST', body: params }))
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({
+            type: 'data:response',
+            reqId: m.reqId,
+            // Surface the server's reason (blocked host, timeout, too large) rather than a
+            // bare "failed", so the widget — and the agent reading its logs — can act on it.
+            error: String(err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? err)
+          }))
       } else {
         // Always answer the reqId — an unrecognized method would otherwise leave
         // the widget's request promise pending forever (silent hang).

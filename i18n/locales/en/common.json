@@ -1,6 +1,7 @@
 {
   "common": {
     "close": "Close",
+    "cancel": "Cancel",
     "reportBug": "Report a bug"
   }
 }

@@ -58,7 +58,8 @@
     },
     "tabs": {
       "build": "Construir",
-      "test": "Probar"
+      "test": "Probar",
+      "runs": "Ejecuciones"
     },
     "appearance": {
       "label": "Apariencia",
@@ -86,7 +87,90 @@
       "stopped": "Detenido.",
       "empty": "(sin respuesta)",
       "refused": "El sistema de seguridad del modelo rechazó esta petición. Prueba a reformularla.",
-      "error": "La ejecución falló: {msg}"
+      "error": "La ejecución falló: {msg}",
+      "needAuthInline": "Inicia sesión para ejecutar agentes con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General.",
+      "stepSearch": "web.search",
+      "stepResults": "{n} resultados"
+    },
+    "deployCtl": {
+      "live": "Activo",
+      "paused": "Pausado",
+      "pausedCredits": "Pausado — sin créditos",
+      "stale": "cambios sin desplegar",
+      "manage": "Gestionar despliegue",
+      "runNow": "Ejecutar ahora",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "update": "Publicar cambios",
+      "undeploy": "Retirar",
+      "needsAuth": "Inicia sesión para desplegar agentes en la nube.",
+      "needsCloud": "Desplegar requiere almacenamiento en la nube: el modo privado mantiene todo en este dispositivo.",
+      "confirmTitle": "Desplegar {name}",
+      "confirmBody": "La configuración actual se convierte en la instantánea activa. Editar después no cambia el agente desplegado hasta que publiques los cambios.",
+      "cadence": "Disparador",
+      "model": "Modelo",
+      "tools": "Herramientas",
+      "noTools": "ninguna",
+      "creditsNote": "Las ejecuciones programadas corren en la nube y siempre usan créditos de la plataforma, aunque pruebes con tu propia clave API.",
+      "tradingWarning": "El trading desatendido está ACTIVADO: este agente puede colocar órdenes reales sin nadie mirando, hasta su límite por ejecución.",
+      "cancel": "Cancelar",
+      "deployedTitle": "Agente desplegado",
+      "deployedBody": "{name} está activo: las ejecuciones programadas aparecen en la pestaña Ejecuciones.",
+      "quotaTitle": "Límite de despliegues alcanzado",
+      "quotaBody": "Tu plan permite {limit} agentes desplegados. Retira uno o mejora tu plan en Cuenta → Planes.",
+      "failedTitle": "El despliegue falló"
+    },
+    "runs": {
+      "needAuth": "Inicia sesión para ver las ejecuciones en la nube de este agente.",
+      "needsCloud": "El historial de ejecuciones vive en la nube: el modo privado mantiene la actividad del agente solo en este dispositivo.",
+      "empty": "Aún no hay ejecuciones. Despliega el agente (o usa Ejecutar ahora) y aparecerán aquí.",
+      "kind": {
+        "scheduled": "Programada",
+        "manual": "Manual",
+        "test": "Chat de prueba"
+      },
+      "tokens": "{n} tokens",
+      "errorCredits": "Sin créditos de IA: el agente se pausó solo. Recarga y reanuda.",
+      "errorProvider": "El proveedor de IA de la plataforma no estaba disponible; no se gastó ninguno de tus créditos. Ya estamos avisados.",
+      "errorRateLimited": "La IA de la plataforma se limitó brevemente; la próxima ejecución programada lo reintentará."
+    },
+    "toolsCfg": {
+      "testOnly": "Solo pestaña Probar",
+      "noConnection": "Sin conexión",
+      "dbConnection": "Conexión de base de datos en la nube",
+      "brokerConnection": "Conexión de bróker en la nube",
+      "connectionHint": "La usan las ejecuciones programadas. Conecta una en el panel de Bots: las credenciales se cifran en el servidor.",
+      "unattended": "Trading desatendido",
+      "unattendedHint": "Permite que las ejecuciones desplegadas coloquen órdenes de mercado reales sin nadie mirando.",
+      "maxOrders": "Máx. órdenes por ejecución",
+      "grant": {
+        "web": "Búsqueda web",
+        "market": "Datos de mercado",
+        "account": "Cuenta de bróker",
+        "db": "Base de datos",
+        "vector": "Búsqueda vectorial",
+        "social": "Redes sociales",
+        "widgets": "Widgets y pantallas",
+        "signals": "Señales y alertas",
+        "trading": "Trading"
+      },
+      "grantHint": {
+        "web": "Busca en la web en vivo con web_search de Anthropic.",
+        "market": "Velas históricas de los mercados.",
+        "account": "Balance y posiciones abiertas, solo lectura.",
+        "db": "SQL de solo lectura contra una base de datos conectada.",
+        "vector": "Busca en una base de datos vectorial conectada.",
+        "social": "Lee o busca en redes sociales conectadas.",
+        "widgets": "Lista, crea, refina y enlaza widgets del panel.",
+        "signals": "Envía señales a tu bandeja de alertas y a los widgets que escuchan el canal del agente.",
+        "trading": "Coloca o cierra órdenes. Las pruebas siempre piden tu confirmación."
+      }
+    },
+    "memoryView": {
+      "label": "Memoria almacenada",
+      "empty": "Nada guardado aún: el agente escribe aquí con memory_write.",
+      "clear": "Borrar",
+      "save": "Guardar"
     }
   }
 }

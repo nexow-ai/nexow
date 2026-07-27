@@ -24,6 +24,28 @@ export default defineAppConfig({
         { size: '3xs', square: true, class: 'p-0.5' }
       ]
     },
+    // Popover-layer components must top the MODAL layer: UiModal pins its
+    // overlay/content at z-[120]/z-[130], while Nuxt UI's default popover z
+    // is far lower — so a menu/popover/tooltip opened from inside a modal
+    // rendered BENEATH it: invisible, and the dismiss layer ate its clicks
+    // (found by the headless verify run on the Explore post modal's overflow
+    // menu). Menus close on outside interaction anyway, so a global raise is
+    // safe.
+    dropdownMenu: {
+      slots: {
+        content: 'z-[140]'
+      }
+    },
+    popover: {
+      slots: {
+        content: 'z-[140]'
+      }
+    },
+    tooltip: {
+      slots: {
+        content: 'z-[140]'
+      }
+    },
     toaster: {
       variants: {
         position: {

@@ -39,7 +39,15 @@
         "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
         "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
         "community": "Community server whose channels a bot can read (e.g. Discord).",
-        "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly."
+        "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly.",
+        "scraping_service": "Web scraping / crawling API that turns pages into structured data for agents and apps.",
+        "search_service": "Web search API for agent research, retrieval, and grounded answers.",
+        "weather_service": "Weather, climate, or air-quality data APIs (forecasts, observations, environmental feeds).",
+        "geo_service": "Geospatial / location APIs — geocoding, maps, aviation, or earth observation.",
+        "open_data": "Public open-data catalogs and free statistical / reference APIs (government, research, FX, holidays).",
+        "knowledge_service": "Encyclopedic or knowledge-base APIs for articles, summaries, and reference lookups.",
+        "news_service": "Public news and journalism APIs for headlines and article search.",
+        "wallet": "Crypto wallet tracked watch-only through its public address."
       },
       "capability": {
         "market_data": "Any connector that streams prices, history, or market feeds.",
@@ -51,7 +59,11 @@
         "db_vector": "Vector database connectors for embeddings and similarity search.",
         "social_feed": "Read a feed of posts, messages, or videos from a channel/handle.",
         "social_search": "Keyword search across a social platform's public content.",
-        "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews."
+        "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews.",
+        "web_scraping": "Crawl and extract structured content from websites for agents and pipelines.",
+        "web_search": "Query the open web and return ranked results or research snippets for agents.",
+        "open_data": "Free read-only public data — weather, FX, indicators, catalogs, and other open APIs.",
+        "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
       },
       "connectivity": ["rest", "websocket", "fix", "on_chain", "sql", "driver"],
       "region": ["US", "EU", "UK", "global", "global_ex_us", "on_chain"]

@@ -15,6 +15,8 @@ import {
   SOCIAL_CAPABILITIES,
   SOCIAL_VENUE_TYPES,
   SERVICE_CAPABILITIES,
+  SERVICE_VENUE_TYPES,
+  WALLET_CAPABILITIES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
   instrumentTypeDescriptionKey,
@@ -29,6 +31,7 @@ import {
   type CatalogVenue,
   type ConnectionsTab
 } from '~/connections/connectionCatalog'
+import { PROVIDERS } from '~/connections'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 
@@ -36,7 +39,7 @@ const props = defineProps<{
   tab: ConnectionsTab
 }>()
 
-const { ensureLoaded, connectionsForVenue } = useConnections()
+const { ensureLoaded, connectionsForVenue, isVenueConnected } = useConnections()
 const { selectedVenueId } = useConnectionsPanel()
 
 onMounted(ensureLoaded)
@@ -45,8 +48,34 @@ const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
 const selectedVenueTypes = ref<string[]>([])
+/** Saved credentials only (does not include keyless/public venues). */
 const connectedOnly = ref(false)
+/** Keyless providers that serve data without an API key. */
+const publicOnly = ref(false)
+/** Hide coming-soon / unwired venues. */
+const availableOnly = ref(false)
 const searchQuery = ref('')
+
+const quickFilters = computed(() => [
+  {
+    key: 'connected' as const,
+    active: connectedOnly.value,
+    icon: 'i-lucide-plug',
+    labelKey: 'connections.catalog.connectedOnly'
+  },
+  {
+    key: 'public' as const,
+    active: publicOnly.value,
+    icon: 'i-lucide-globe',
+    labelKey: 'connections.catalog.publicData'
+  },
+  {
+    key: 'available' as const,
+    active: availableOnly.value,
+    icon: 'i-lucide-circle-check',
+    labelKey: 'connections.catalog.availableOnly'
+  }
+])
 
 type FilterGroupKey = 'venueType' | 'capability' | 'assetClass' | 'instrumentType'
 
@@ -68,17 +97,21 @@ const tabCapabilities = computed(() =>
   props.tab === 'finance' ? FINANCE_CAPABILITIES
   : props.tab === 'socials' ? SOCIAL_CAPABILITIES
   : props.tab === 'services' ? SERVICE_CAPABILITIES
+  : props.tab === 'wallets' ? WALLET_CAPABILITIES
   : DATA_CAPABILITIES
 )
 
-// Finance and Socials both browse by provider type; the Data tab does not.
+// Finance, Socials, and Services browse by provider type; the Data tab does not.
 const tabVenueTypes = computed(() =>
   props.tab === 'socials' ? SOCIAL_VENUE_TYPES
   : props.tab === 'finance' ? FINANCE_VENUE_TYPES
+  : props.tab === 'services' ? SERVICE_VENUE_TYPES
   : []
 )
 
-const showVenueTypeFacet = computed(() => props.tab === 'finance' || props.tab === 'socials')
+const showVenueTypeFacet = computed(
+  () => props.tab === 'finance' || props.tab === 'socials' || props.tab === 'services'
+)
 
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 const normalizedSearch = computed(() => searchQuery.value.trim().toLocaleLowerCase())
@@ -90,8 +123,31 @@ const marketInstrumentTypes = computed(() =>
   showMarketFacets.value ? selectedInstrumentTypes.value : []
 )
 
-function narrowByConnected<T extends string>(ids: Set<T>, matches: (id: T) => boolean): Set<T> {
-  if (!connectedOnly.value) return ids
+function isPublicVenue(venueId: string): boolean {
+  return PROVIDERS[venueId]?.requiresKey === false
+}
+
+function hasSavedConnection(venueId: string): boolean {
+  return connectionsForVenue(venueId).length > 0
+}
+
+/** Quick chips: Available ANDs; Connected/Public OR when both are on. */
+function matchesQuickFilters(venue: CatalogVenue): boolean {
+  if (availableOnly.value && !venue.available) return false
+  const wantConnected = connectedOnly.value
+  const wantPublic = publicOnly.value
+  if (!wantConnected && !wantPublic) return true
+  const okConnected = wantConnected && hasSavedConnection(venue.id)
+  const okPublic = wantPublic && isPublicVenue(venue.id)
+  return okConnected || okPublic
+}
+
+function hasQuickFilters(): boolean {
+  return connectedOnly.value || publicOnly.value || availableOnly.value
+}
+
+function narrowByQuickFilters<T extends string>(ids: Set<T>, matches: (id: T) => boolean): Set<T> {
+  if (!hasQuickFilters()) return ids
   const narrowed = new Set<T>()
   for (const id of ids) {
     if (matches(id)) narrowed.add(id)
@@ -100,7 +156,7 @@ function narrowByConnected<T extends string>(ids: Set<T>, matches: (id: T) => bo
 }
 
 const validVenueTypes = computed(() =>
-  narrowByConnected(
+  narrowByQuickFilters(
     validVenueTypesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
@@ -114,12 +170,12 @@ const validVenueTypes = computed(() =>
         capabilities: selectedCapabilities.value,
         venueTypes: [vt],
         tab: props.tab
-      }).some((v) => connectionsForVenue(v.id).length > 0)
+      }).some((v) => matchesQuickFilters(v))
   )
 )
 
 const validCapabilities = computed(() =>
-  narrowByConnected(
+  narrowByQuickFilters(
     validCapabilitiesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
@@ -133,7 +189,7 @@ const validCapabilities = computed(() =>
         venueTypes: selectedVenueTypes.value,
         capabilities: [cap],
         tab: props.tab
-      }).some((v) => connectionsForVenue(v.id).length > 0)
+      }).some((v) => matchesQuickFilters(v))
   )
 )
 
@@ -181,6 +237,8 @@ function toggleVenueType(id: string) {
 
 function clearFilters() {
   connectedOnly.value = false
+  publicOnly.value = false
+  availableOnly.value = false
   searchQuery.value = ''
   selectedCapabilities.value = []
   selectedAssetClasses.value = []
@@ -188,15 +246,15 @@ function clearFilters() {
   selectedVenueTypes.value = []
 }
 
-function toggleConnectedOnly() {
-  connectedOnly.value = !connectedOnly.value
+function toggleQuickFilter(key: 'connected' | 'public' | 'available') {
+  if (key === 'connected') connectedOnly.value = !connectedOnly.value
+  else if (key === 'public') publicOnly.value = !publicOnly.value
+  else availableOnly.value = !availableOnly.value
   pruneSelections()
 }
 
 function countMatchingVenues(opts: Parameters<typeof filterCatalog>[0]) {
-  const list = filterBySearch(filterCatalog(opts))
-  if (!connectedOnly.value) return list.length
-  return list.filter((v) => connectionsForVenue(v.id).length > 0).length
+  return filterBySearch(filterCatalog(opts)).filter((v) => matchesQuickFilters(v)).length
 }
 
 const baseFilterOpts = computed(() => ({
@@ -258,14 +316,21 @@ const selectedFacetCount = computed(
 )
 
 const hasFilters = computed(
-  () => connectedOnly.value || normalizedSearch.value.length > 0 || selectedFacetCount.value > 0
+  () => hasQuickFilters() || normalizedSearch.value.length > 0 || selectedFacetCount.value > 0
 )
 
-const venues = computed(() => {
-  const list = filterBySearch(filterCatalog(baseFilterOpts.value))
-  if (!connectedOnly.value) return list
-  return list.filter((v) => connectionsForVenue(v.id).length > 0)
-})
+const venues = computed(() =>
+  filterBySearch(filterCatalog(baseFilterOpts.value)).filter((v) => matchesQuickFilters(v))
+)
+
+function quickChipClass(active: boolean) {
+  return [
+    'inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[10px] font-medium leading-none transition',
+    active
+      ? 'border-primary/35 bg-primary/10 text-primary'
+      : 'border-default/70 bg-default/50 text-muted hover:bg-elevated hover:text-toned'
+  ]
+}
 
 function clearSearch() {
   searchQuery.value = ''
@@ -290,26 +355,27 @@ function filterChipClass(active: boolean) {
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="flex flex-col gap-1.5 rounded-lg border border-default bg-elevated/25 p-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition"
-          :class="connectedOnly
-            ? 'border-primary/35 bg-primary/10 text-primary'
-            : 'border-default bg-default/60 text-muted hover:bg-elevated'"
-          @click="toggleConnectedOnly"
-        >
-          <UIcon name="i-lucide-plug" class="size-3 shrink-0" />
-          {{ $t('connections.catalog.connectedOnly') }}
-        </button>
-
-        <div class="flex items-center gap-2">
-          <span class="text-[11px] tabular-nums text-dimmed">{{ venues.length }}</span>
+    <div class="flex flex-col gap-1 rounded-lg border border-default bg-elevated/25 p-1">
+      <div class="flex items-center gap-1">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <button
+            v-for="chip in quickFilters"
+            :key="chip.key"
+            type="button"
+            :class="quickChipClass(chip.active)"
+            :aria-pressed="chip.active"
+            @click="toggleQuickFilter(chip.key)"
+          >
+            <UIcon :name="chip.icon" class="size-2.5 shrink-0" />
+            {{ $t(chip.labelKey) }}
+          </button>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5 pe-0.5">
+          <span class="text-[10px] tabular-nums text-dimmed">{{ venues.length }}</span>
           <button
             v-if="hasFilters"
             type="button"
-            class="text-[11px] text-primary hover:underline"
+            class="text-[10px] text-primary hover:underline"
             @click="clearFilters"
           >
             {{ $t('connections.catalog.clearFilters') }}
@@ -547,6 +613,7 @@ function filterChipClass(active: boolean) {
         :key="v.id"
         :venue="v"
         :connection-count="connectionsForVenue(v.id).length"
+        :connected="isVenueConnected(v.id)"
         @select="selectedVenueId = v.id"
       />
     </TransitionGroup>

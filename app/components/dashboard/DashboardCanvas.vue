@@ -665,6 +665,23 @@ const confirmClearOpen = ref(false)
 function confirmClear() {
   clearWidgets(props.dashboard.id)
 }
+
+// Single-widget removal confirmation. Every removal path (header close button,
+// widget context menu, the remove-widget shortcut) funnels through WidgetBox's
+// `remove` emit, so gating it here covers all three with one modal instead of
+// mounting one per widget. `pendingRemove` holds the widget until the user
+// answers so the dialog can name it.
+const pendingRemove = ref<Widget | null>(null)
+
+function requestRemoveWidget(widget: Widget) {
+  pendingRemove.value = widget
+}
+
+function confirmRemoveWidget() {
+  const widget = pendingRemove.value
+  pendingRemove.value = null
+  if (widget) removeWidget(props.dashboard.id, widget.id)
+}
 </script>
 
 <template>
@@ -727,7 +744,7 @@ function confirmClear() {
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
         @swap="swapBoxes(props.dashboard.id, w.id, $event)"
-        @remove="removeWidget(props.dashboard.id, w.id)"
+        @remove="requestRemoveWidget(w)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
         @toggle-hidden="toggleWidgetHidden(props.dashboard.id, w.id)"
@@ -800,5 +817,14 @@ function confirmClear() {
     :description="$t('widget.cleanDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
     :confirm-label="$t('widget.removeAll')"
     @confirm="confirmClear"
+  />
+
+  <UiConfirmModal
+    :open="!!pendingRemove"
+    :title="$t('widget.removeWidgetConfirm')"
+    :description="$t('widget.removeWidgetDescription', { name: pendingRemove?.title ?? '' })"
+    :confirm-label="$t('widget.removeWidget')"
+    @update:open="(v: boolean) => { if (!v) pendingRemove = null }"
+    @confirm="confirmRemoveWidget"
   />
 </template>

@@ -62,6 +62,10 @@
     "error": "Something went wrong: {msg}",
     "untitled": "Untitled chat",
     "newChat": "New chat",
+    "threads": {
+      "label": "Open chats",
+      "close": "Close {name}"
+    },
     "historyEmpty": "No saved conversations yet. Your chats will appear here.",
     "deleteConversation": "Delete conversation",
     "running": "running",

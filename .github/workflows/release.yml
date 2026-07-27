@@ -5,11 +5,11 @@ name: Release
 # and creates a GitHub Release. The "[skip actions]" in its release commit prevents
 # the Release workflow from re-triggering itself while Cloudflare Workers Builds
 # still deploys the version bump.
-#   - push to main: cuts a stable release (e.g. 1.3.0), then back-merges main
-#                   into dev and cuts the next dev prerelease so both branches
-#                   stay on the same version baseline
-#   - push to dev:  cuts a prerelease (e.g. 1.3.0-dev.1) + GitHub pre-release,
-#                   so the integration branch has installable, versioned builds
+#   - push to dev:  every releasable commit cuts a patch (e.g. 0.7.0 → 0.7.1).
+#                   Breaking changes still cut a minor while pre-1.0.
+#   - push to main: cuts a release only if main has commits not already tagged
+#                   (typical promote from stg/dev is a no-op), then back-merges
+#                   main into dev so both branches share the same baseline.
 on:
   push:
     branches: [main, dev]

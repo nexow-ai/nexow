@@ -4,7 +4,6 @@
     "close": "Close widgets",
     "tabOnCanvas": "On canvas",
     "tabLibrary": "Library",
-    "tabMarketplace": "Marketplace",
     "tabGroups": "Groups",
     "tabLinks": "Links",
     "welcome": {
@@ -36,6 +35,28 @@
         "title": "Saved groups",
         "body": "When you close a group it is archived here. Add it back to recreate its widgets on any screen.",
         "hint": "Close a group on the canvas to save it for later."
+      },
+      "screens": {
+        "title": "Screens of this workspace",
+        "body": "Each screen is a full dashboard layout. Save one to reuse its widgets, groups and links later.",
+        "hint": "Open a screen, then save it from this tab.",
+        "action": "Add widget"
+      },
+      "savedScreens": {
+        "title": "Saved screens",
+        "body": "Whole dashboards archived from your workspace. Add one back to create a new screen.",
+        "hint": "Save a live screen above to start a library."
+      },
+      "workspaces": {
+        "title": "Your workspaces",
+        "body": "A workspace is several screens under one name — the largest unit you can save or publish.",
+        "hint": "Switch workspaces from the sidebar, then save one here.",
+        "action": "Add widget"
+      },
+      "savedWorkspaces": {
+        "title": "Saved workspaces",
+        "body": "Multi-screen setups archived for reuse. Opening one creates a new workspace.",
+        "hint": "Save a live workspace above to start a library."
       }
     },
     "onCanvas": "On canvas · {count}",
@@ -49,10 +70,15 @@
     "showWidget": "Show widget",
     "savedWidgets": "Saved widgets · {count}",
     "savedWidgetsEmpty": "Edit a widget's code and it's saved here. Drag any widget onto the canvas to add a copy.",
-    "marketplaceEmpty": "No shared widgets yet.",
+    "allCategories": "All",
     "versionCount": "{count} version | {count} versions",
     "deleteSavedWidget": "Delete saved widget",
+    "publish": "Publish to marketplace",
     "addCopyToCanvas": "Add copy to canvas",
+    "draftBadge": "Draft",
+    "recoveredWidget": "Recovered widget",
+    "recoveredCount": "Recovered {n} widget that was missing from your screens | Recovered {n} widgets that were missing from your screens",
+    "resumeDraft": "Resume conversation on canvas",
     "noGroups": "No groups yet. Shift-click widgets and choose “Group selected”, or right-click a widget → “Group with…”.",
     "groupWidgetsOnScreen": "{count} widget · {name} | {count} widgets · {name}",
     "goToGroupScreen": "Go to group's screen",
@@ -93,18 +119,42 @@
     "deleteSelectedDesc": "Permanently delete {n} saved widget? This cannot be undone. | Permanently delete {n} saved widgets? This cannot be undone.",
     "editedNow": "edited just now",
     "editedAgo": "edited {time} ago",
-    "catalogue": {
-      "searchPlaceholder": "Search widgets, tags, creators…",
-      "sortLabel": "Sort by",
-      "connectorLabel": "Connector",
-      "allConnectors": "All connectors",
-      "expandPreview": "Expand preview",
-      "closePreview": "Close preview",
-      "sortInstalls": "Most installed",
-      "sortRecent": "Recent",
-      "allCategories": "All",
-      "empty": "No widgets match — try another category or search.",
-      "loadMore": "Show more widgets"
+    "tabScreens": "Screens",
+    "tabWorkspaces": "Workspaces",
+    "screens": {
+      "onWorkspace": "On {name} · {count}",
+      "saved": "Saved screens · {count}",
+      "nothingToSave": "Nothing to save on this screen yet",
+      "added": "Added “{name}” as a new screen",
+      "addFailed": "Couldn’t add that screen",
+      "widgetCount": "{n} widget | {n} widgets",
+      "linkCount": "{n} link | {n} links",
+      "goToScreen": "Go to screen",
+      "save": "Save screen to library",
+      "publishedVersion": "Published as v{version}",
+      "delete": "Delete saved screen",
+      "publish": "Publish to marketplace",
+      "addToCanvas": "Add as new screen",
+      "origin": "Remake of {'@'}{name}",
+      "deleteTitle": "Delete saved screen?",
+      "deleteDesc": "This permanently removes “{title}” from your library. This can’t be undone.",
+      "savedAs": "Saved “{name}”"
+    },
+    "workspaces": {
+      "live": "Workspaces · {count}",
+      "saved": "Saved workspaces · {count}",
+      "nothingToSave": "Nothing to save in this workspace yet",
+      "added": "Opened “{name}” as a new workspace",
+      "addFailed": "Couldn’t open that workspace",
+      "screenCount": "{n} screen | {n} screens",
+      "goTo": "Switch to workspace",
+      "save": "Save workspace to library",
+      "delete": "Delete saved workspace",
+      "publish": "Publish to marketplace",
+      "add": "Open as new workspace",
+      "deleteTitle": "Delete saved workspace?",
+      "deleteDesc": "This permanently removes “{title}” from your library. This can’t be undone.",
+      "savedAs": "Saved “{name}”"
     }
   }
 }

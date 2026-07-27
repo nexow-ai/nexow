@@ -13,8 +13,9 @@
 // `pos` is the 0..1 fraction of the travel along the current edge; `edge` names it.
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
-// (one JSON blob under the pos key). Legacy values — a bare 0..1 number (the old
-// under-header fraction) or the even older dock-side string — migrate to the top edge.
+// (one JSON blob under the pos key). Fresh installs default to the right edge,
+// vertically centered. Legacy values — a bare 0..1 number (the old under-header
+// fraction) or the even older dock-side string — migrate to the top edge.
 
 const STORAGE_KEY = 'nexow-toolbar-pos'
 // In-memory only (never written to localStorage/sync): pairs with STORAGE_KEY's pos.
@@ -36,7 +37,7 @@ export interface ToolbarPositionApi {
   pos: Ref<number>
   /** 'horizontal' on top/bottom, 'vertical' on left/right. */
   orientation: ComputedRef<'horizontal' | 'vertical'>
-  /** Resolved fixed-position style; a top-right fallback until the first measure. */
+  /** Resolved fixed-position style; a mid-right fallback until the first measure. */
   style: ComputedRef<Record<string, string>>
   dragging: Ref<boolean>
   /** Dock to a specific edge (context menu), keeping the along-edge fraction. */
@@ -70,9 +71,9 @@ function readSaved(): { edge: ToolbarEdge, pos: number } {
     if (raw != null) {
       if (raw.startsWith('{')) {
         const o = JSON.parse(raw) as { edge?: unknown, pos?: unknown }
-        const edge = isEdge(o.edge) ? o.edge : 'top'
+        const edge = isEdge(o.edge) ? o.edge : 'right'
         const pos = clamp01(Number(o.pos))
-        return { edge, pos: Number.isFinite(pos) ? pos : 1 }
+        return { edge, pos: Number.isFinite(pos) ? pos : 0.5 }
       }
       const n = Number.parseFloat(raw)
       if (Number.isFinite(n)) return { edge: 'top', pos: clamp01(n) }
@@ -82,7 +83,7 @@ function readSaved(): { edge: ToolbarEdge, pos: number } {
     if (side === 'left') return { edge: 'top', pos: 0 }
   }
   catch {}
-  return { edge: 'top', pos: 1 }
+  return { edge: 'right', pos: 0.5 }
 }
 
 function persist(edge: ToolbarEdge, pos: number) {
@@ -93,8 +94,8 @@ function persist(edge: ToolbarEdge, pos: number) {
 let _initialized = false
 
 function build(): ToolbarPositionApi {
-  const edge = useState<ToolbarEdge>(EDGE_STATE_KEY, () => 'top')
-  const pos = useState<number>(STORAGE_KEY, () => 1)
+  const edge = useState<ToolbarEdge>(EDGE_STATE_KEY, () => 'right')
+  const pos = useState<number>(STORAGE_KEY, () => 0.5)
   const dragging = ref(false)
 
   // Layout inputs — the same refs the chrome already tracks, so the ring stays live.
@@ -178,8 +179,14 @@ function build(): ToolbarPositionApi {
   )
 
   const style = computed<Record<string, string>>(() => {
-    // Until measured, anchor top-right — the historical default (pos = 1, top edge).
-    if (!ready.value) return { top: `${barSize.value}px`, right: `${EDGE_GAP}px` }
+    // Until measured, approximate mid-right — matches the fresh-install default.
+    // Avoid `transform` here: the dock uses Tailwind translate for show/hide.
+    if (!ready.value) {
+      const mid = vh.value > 0
+        ? Math.round(Math.max(barSize.value, (vh.value - barSize.value) / 2))
+        : barSize.value
+      return { top: `${mid}px`, right: `${EDGE_GAP}px` }
+    }
     const s: Record<string, string> = {}
     if (horizontal.value) {
       s.left = `${mainOffset.value}px`
@@ -281,13 +288,13 @@ function build(): ToolbarPositionApi {
 }
 
 function serverStub(): ToolbarPositionApi {
-  const edge = ref<ToolbarEdge>('top')
-  const pos = ref(1)
+  const edge = ref<ToolbarEdge>('right')
+  const pos = ref(0.5)
   return {
     edge,
     pos,
-    orientation: computed(() => 'horizontal'),
-    style: computed(() => ({ top: `${FALLBACK_BAR}px`, right: `${EDGE_GAP}px` })),
+    orientation: computed(() => 'vertical'),
+    style: computed(() => ({ top: '50%', right: `${EDGE_GAP}px` })),
     dragging: ref(false),
     setEdge: (e) => { edge.value = e },
     reportTrayEl: () => {},
@@ -308,8 +315,8 @@ export function useToolbarPosition(): ToolbarPositionApi {
 /** Re-read the toolbar position from localStorage (after importBundle on account switch). */
 export function reloadToolbarPos() {
   if (!import.meta.client) return
-  const edge = useState<ToolbarEdge>(EDGE_STATE_KEY, () => 'top')
-  const pos = useState<number>(STORAGE_KEY, () => 1)
+  const edge = useState<ToolbarEdge>(EDGE_STATE_KEY, () => 'right')
+  const pos = useState<number>(STORAGE_KEY, () => 0.5)
   const saved = readSaved()
   edge.value = saved.edge
   pos.value = saved.pos

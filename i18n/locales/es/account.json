@@ -3,10 +3,182 @@
     "title": "Cuenta",
     "close": "Cerrar cuenta",
     "moreActions": "Opciones de cuenta",
-    "tabProfile": "Perfil",
+    "tabReputation": "Reputación",
+    "reputation": {
+      "pointsLabel": "Reputación",
+      "pts": "pts",
+      "level": {
+        "bronze": "Bronce",
+        "silver": "Plata",
+        "gold": "Oro",
+        "platinum": "Platino",
+        "legend": "Leyenda"
+      },
+      "toNext": "{n} pts para {level}",
+      "maxLevel": "La cima de la montaña: estatus de leyenda.",
+      "badges": "Insignias",
+      "earnedCount": "{earned}/{total} conseguidas",
+      "progressOf": "{value}/{next}",
+      "retry": "Reintentar",
+      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad.",
+      "achievements": {
+        "pioneer": {
+          "title": "Pionero",
+          "desc": "Tiempo en Nexow: del primer día al año completo."
+        },
+        "storyteller": {
+          "title": "Narrador",
+          "desc": "Comparte publicaciones con la comunidad."
+        },
+        "crowdPleaser": {
+          "title": "Favorito del público",
+          "desc": "Consigue me gusta en tus publicaciones."
+        },
+        "conversationalist": {
+          "title": "Conversador",
+          "desc": "Escribe comentarios por toda la comunidad."
+        },
+        "hypeTrain": {
+          "title": "Tren del hype",
+          "desc": "Haz que la gente discuta (con educación) bajo tus posts."
+        },
+        "magnet": {
+          "title": "Imán",
+          "desc": "Haz crecer tus seguidores."
+        },
+        "socialButterfly": {
+          "title": "Mariposa social",
+          "desc": "Sigue a media internet. Sin remordimientos."
+        },
+        "innerCircle": {
+          "title": "Círculo íntimo",
+          "desc": "Consigue contactos de seguimiento mutuo."
+        },
+        "architect": {
+          "title": "Arquitecto",
+          "desc": "Crea widgets en tu biblioteca."
+        },
+        "shipwright": {
+          "title": "Armador",
+          "desc": "Publica en el mercado."
+        },
+        "sensation": {
+          "title": "Sensación",
+          "desc": "Consigue instalaciones de tu trabajo publicado."
+        },
+        "curator": {
+          "title": "Curador",
+          "desc": "Crea tableros en tu perfil."
+        },
+        "automator": {
+          "title": "Automatizador",
+          "desc": "Despliega bots que trabajen por ti."
+        },
+        "bugHunter": {
+          "title": "Cazabichos",
+          "desc": "Envía reportes a la comunidad. Aplasta lo raro."
+        },
+        "cheerleader": {
+          "title": "Animador/a",
+          "desc": "Lanza me gusta como confeti. Alguien tiene que hacerlo."
+        },
+        "emojiSommelier": {
+          "title": "Sumiller de emojis",
+          "desc": "Reacciona con estilo. Empareja 🔥 con el post correcto."
+        },
+        "nightOwl": {
+          "title": "Búho nocturno",
+          "desc": "Publica mientras los gráficos duermen (00:00–05:00 UTC)."
+        },
+        "penPal": {
+          "title": "Amigo por carta",
+          "desc": "Abre DMs. Sé la energía del grupo de todos."
+        },
+        "immortal": {
+          "title": "Inmortal",
+          "desc": "1.000 días en Nexow. El tiempo se rindió antes."
+        },
+        "folkHero": {
+          "title": "Héroe popular",
+          "desc": "Reúne 10.000 me gusta en tus publicaciones."
+        },
+        "luminary": {
+          "title": "Luminaria",
+          "desc": "Alcanza 1.000 seguidores. El público te encontró."
+        },
+        "blockbuster": {
+          "title": "Taquillazo",
+          "desc": "Llega a 10.000 instalaciones de tu trabajo publicado."
+        },
+        "grandArchitect": {
+          "title": "Gran arquitecto",
+          "desc": "Crea 250 widgets. La biblioteca se inclina ante ti."
+        },
+        "overmind": {
+          "title": "Mente maestra",
+          "desc": "Comanda una flota de 50 bots."
+        },
+        "oracle": {
+          "title": "Oráculo",
+          "desc": "Publica 500 posts. La historia se escribió a tu alrededor."
+        },
+        "agora": {
+          "title": "Ágora",
+          "desc": "Deja 5.000 comentarios. El foro te responde a ti."
+        },
+        "catalyst": {
+          "title": "Catalizador",
+          "desc": "Provoca 5.000 comentarios en tus publicaciones."
+        },
+        "foundry": {
+          "title": "Fundición",
+          "desc": "Publica 100 activos en el mercado. El catálogo es tuyo."
+        },
+        "pantheon": {
+          "title": "Panteón",
+          "desc": "Organiza 75 tableros. Un museo con tu nombre."
+        },
+        "dynasty": {
+          "title": "Dinastía",
+          "desc": "Forja 100 contactos mutuos. Tu círculo es una corte."
+        },
+        "warden": {
+          "title": "Guardián",
+          "desc": "Presenta 100 reportes de comunidad. El orden mantiene la paz."
+        },
+        "benefactor": {
+          "title": "Benefactor",
+          "desc": "Da 10.000 me gusta. Generosidad a escala."
+        },
+        "midnightSun": {
+          "title": "Sol de medianoche",
+          "desc": "500 posts antes del alba. El turno de noche no termina."
+        },
+        "nexus": {
+          "title": "Nexo",
+          "desc": "Abre 200 hilos de DM. Toda bandeja de entrada conduce aquí."
+        }
+      },
+      "rare": "Raras",
+      "rareUnlocked": "Conseguida",
+      "legendary": "Legendarias",
+      "legendaryUnlocked": "Conseguida",
+      "maxTier": "Al máximo",
+      "stripEmpty": "Consigue tu primera insignia",
+      "unlockedTitle": "Insignia conseguida 🎉",
+      "unlockedBody": "{tier} · {title}"
+    },
     "tabUsage": "Uso",
+    "tabNotices": "Avisos",
     "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
+    "notices": {
+      "hint": "Todas las notificaciones que la app ha mostrado en este dispositivo, las más recientes primero.",
+      "empty": "Aún no hay avisos",
+      "clear": "Borrar historial",
+      "clearConfirm": "¿Seguro?",
+      "now": "ahora"
+    },
     "messages": {
       "title": "Mensajes",
       "close": "Cerrar mensajes",
@@ -66,6 +238,20 @@
       "collapse": "Ocultar cuentas en este dispositivo",
       "addAccount": "Añadir cuenta",
       "unnamed": "Cuenta",
+      "active": "Activa",
+      "lastActiveNow": "Activa ahora",
+      "lastActiveMin": "Activa hace {n}m",
+      "lastActiveHour": "Activa hace {n}h",
+      "lastActiveDay": "Activa hace {n}d",
+      "lastActiveOn": "Activa el {date}",
+      "lastActiveUnknown": "Última actividad desconocida",
+      "stats": {
+        "contacts": "Contactos",
+        "followers": "Seguidores",
+        "likes": "Me gusta",
+        "posts": "Publicaciones",
+        "reputation": "Reputación"
+      },
       "switchingTo": "Cambiando a {account}…",
       "removeFromDevice": "Quitar {account} de este dispositivo",
       "removeTitle": "¿Quitar de este dispositivo?",
@@ -256,7 +442,15 @@
       "creditsReserved": "{n} reservados",
       "creditsPlan": "Plan",
       "creditsUsed": "{n} créditos usados",
-      "creditsShort": "{n} cr"
+      "creditsShort": "{n} cr",
+      "charts": {
+        "dailyTitle": "Gasto diario",
+        "peak": "máx. {n}",
+        "today": "Hoy",
+        "mixTitle": "Mezcla de tokens",
+        "modelsTitle": "Por modelo",
+        "otherModels": "Otros ({n})"
+      }
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",
@@ -348,6 +542,7 @@
         "tabs": {
           "posts": "Publicaciones",
           "widgets": "Widgets",
+          "boards": "Tableros",
           "replies": "Respuestas",
           "likes": "Me gusta"
         },

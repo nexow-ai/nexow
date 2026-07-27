@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Back-merge main into dev after a stable release so dev versioning stays
+ * Back-merge main into dev after a main release so dev versioning stays
  * aligned with main. Resolves package.json / CHANGELOG.md conflicts by keeping
  * dev's package contents while adopting main's released version baseline, then
- * cuts the next dev prerelease via semantic-release.
+ * runs semantic-release on dev (cuts the next patch when there are new
+ * releasable commits after the merge).
  *
  * Invoked from @semantic-release/exec successCmd on main releases only.
  */
@@ -95,7 +96,7 @@ function mergeMainIntoDev() {
   }
 }
 
-function cutDevPrerelease() {
+function cutDevRelease() {
   const result = spawnSync(
     'npx',
     ['semantic-release', '--branches', SYNC_BRANCH],
@@ -127,7 +128,7 @@ function main() {
     console.log(`${SYNC_BRANCH} already contains ${MAIN_BRANCH}`)
   }
 
-  cutDevPrerelease()
+  cutDevRelease()
 }
 
 main()

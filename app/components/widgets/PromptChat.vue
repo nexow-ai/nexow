@@ -5,10 +5,17 @@ import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
-import { useWidgetChat, BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetChat'
+import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetThread'
+import {
+  ATTACHMENT_ACCEPT,
+  useWidgetChatAttachments,
+  type AttachmentPicker
+} from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { getVenue } from '~/connections/connectionCatalog'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The conversational widget creator: a turn-based, connection-aware chat scoped to
@@ -30,17 +37,27 @@ const props = withDefaults(
 
 const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
 
+import { notify } from '~/utils/notify'
+
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, backgroundBuilding, error, history } = chat
-const { prefs, toggle, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
+const { prefs, toggle, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
+const attachments = useWidgetChatAttachments(() => props.widgetId)
+/** Files staged for the next turn (top-level so the template unwraps it). */
+const staged = attachments.staged
 const buildState = useWidgetBuildState()
 const view = useWidgetView()
 
-const draft = ref('')
+// Shared + durable per widget (see useWidgetDraft): a plain local ref meant that toggling to
+// the running-widget view — which unmounts this panel — or reloading threw away whatever the
+// user had typed but not yet sent.
+const { draft, set: setDraft, hydrate: hydrateDraft, clear: clearDraft } = useWidgetDraft(() => props.widgetId)
 // The host (PromptPanel) watches the draft to drive search-before-create —
 // matching existing widgets while the user is still describing the new one.
 watch(draft, (v) => emit('update:draft', v))
+// Read back anything typed in a previous session / before the last unmount.
+onMounted(() => { void hydrateDraft() })
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
@@ -52,18 +69,69 @@ const showVersions = ref(false)
 // Per-message "reasoning" disclosures the user has expanded.
 const openThinking = ref<Set<string>>(new Set())
 
-// How hard the model should think before building — one dial, Fast by default (see
-// useWidgetChatPrefs). Mirrors the Copilot's reasoning row.
-const reasoningLevels = computed(() => [
-  { value: 'fast' as const, icon: 'i-lucide-zap', label: t('widget.chat.reasoning.fast'), hint: t('widget.chat.reasoning.fastHint') },
-  { value: 'balanced' as const, icon: 'i-lucide-scale', label: t('widget.chat.reasoning.balanced'), hint: t('widget.chat.reasoning.balancedHint') },
-  { value: 'deep' as const, icon: 'i-lucide-brain', label: t('widget.chat.reasoning.deep'), hint: t('widget.chat.reasoning.deepHint') }
-])
-
-// Independent of the dial: Anthropic's web_search server tool during a build.
+// Anthropic's web_search server tool during a build.
 const toggleButtons = computed(() => [
   { key: 'webSearch' as const, icon: 'i-lucide-globe', on: prefs.value.webSearch, label: t('widget.chat.toggles.web'), hint: t('widget.chat.toggles.webHint') }
 ])
+
+// ── the "+" menu: what this turn carries besides the text ──
+// One popover with two views: the file pickers, and (one step deeper) the
+// connections picker. Both produce CONTEXT for the turn, so they belong behind the
+// same affordance rather than competing for room in a composer this small.
+const plusOpen = ref(false)
+const plusView = ref<'menu' | 'connections'>('menu')
+watch(plusOpen, (open) => { if (!open) plusView.value = 'menu' })
+
+const attachItems = computed(() => [
+  { kind: 'image' as const, icon: 'i-lucide-image', label: t('widget.chat.attach.image') },
+  { kind: 'pdf' as const, icon: 'i-lucide-file-text', label: t('widget.chat.attach.pdf') },
+  { kind: 'text' as const, icon: 'i-lucide-file-code-2', label: t('widget.chat.attach.text') }
+])
+
+const fileInput = ref<HTMLInputElement | null>(null)
+const fileAccept = ref<string>(ATTACHMENT_ACCEPT.image)
+
+/** Open the OS picker filtered to one kind — the menu item IS the filter, so the
+ *  user never lands in a file dialog showing files the model can't read. */
+async function pickFiles(kind: AttachmentPicker) {
+  fileAccept.value = ATTACHMENT_ACCEPT[kind]
+  plusOpen.value = false
+  await nextTick()
+  fileInput.value?.click()
+}
+
+async function onFilesPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = input.files
+  if (!files?.length) return
+  const { rejected } = await attachments.addFiles(files)
+  // Same input element for every kind, so clear it or picking the same file twice
+  // in a row fires no change event.
+  input.value = ''
+  if (!rejected.length) return
+  const toast = useToast()
+  for (const r of rejected) {
+    toast.add({ title: t(`widget.chat.attach.reject.${r.reason}`, { name: r.name }), color: 'warning', duration: 4000 })
+  }
+}
+
+function attachmentIcon(kind: 'image' | 'pdf' | 'text'): string {
+  if (kind === 'image') return 'i-lucide-image'
+  return kind === 'pdf' ? 'i-lucide-file-text' : 'i-lucide-file-code-2'
+}
+
+// The connections pinned to this conversation, resolved to their catalog identity
+// for the chips (a venue that left the catalog still shows, by id).
+const pinnedVenues = computed(() =>
+  prefs.value.venueIds.map((id) => {
+    const venue = getVenue(id)
+    return { id, name: venue?.name ?? id, logoUrl: venue?.logoUrl ?? null, logoFit: venue?.logoFit ?? 'contain' }
+  })
+)
+
+/** Anything riding the next turn besides the prose — this is what stays visible
+ *  when the composer folds away mid-build. */
+const hasContext = computed(() => pinnedVenues.value.length > 0 || staged.value.length > 0)
 
 // Hydrate the persisted thread on mount — hydrate() also RECONCILES a stale
 // in-memory copy (a background build or another device may have settled turns
@@ -109,7 +177,9 @@ watch(
 async function onSend(text?: string) {
   const msg = (text ?? draft.value).trim()
   if (!msg || busy.value || props.disabled) return
-  draft.value = ''
+  // Clears the stored copy too, and cancels any pending debounced write so it cannot
+  // resurrect the text a moment after the turn was sent.
+  clearDraft()
 
   // Send FIRST: it appends the user turn to the thread synchronously, so the
   // conversation is visible (and survives a click-away) from the very first beat.
@@ -145,7 +215,16 @@ async function onRetry() {
 // flip to the running-widget view so the user SEES the code of that commit.
 async function onShowVersion(versionId?: string) {
   if (!versionId) return
-  if (versionId !== activeVersionId.value) await chat.restore(versionId)
+  if (versionId !== activeVersionId.value) {
+    // The version can genuinely be gone — a chat chip keeps its versionId forever while local
+    // history is still pruned. Without this the view flipped anyway and showed a DIFFERENT
+    // version's code as though the click had worked.
+    const restored = await chat.restore(versionId)
+    if (!restored) {
+      notify({ level: 'warn', title: t('widget.chat.versionGone') })
+      return
+    }
+  }
   view.set(props.widgetId, 'ui')
 }
 
@@ -205,12 +284,29 @@ function toggleThinking(id: string) {
   openThinking.value = next
 }
 
-// Widget chat prompt placeholders
+// Rotating prompt placeholders — mix of markets, open public data, embeds, and tools
+// so the empty composer doesn't read as trading-only.
 const widgetChatPlaceholders = computed(() => [
-  'Create a real-time price ticker for AAPL',
-  'Build a portfolio tracker with multiple assets',
-  'Design a trend analysis dashboard',
-  'Make a candlestick chart widget'
+  t('widget.chat.placeholders.weather'),
+  t('widget.chat.placeholders.earthquakes'),
+  t('widget.chat.placeholders.news'),
+  t('widget.chat.placeholders.worldClock'),
+  t('widget.chat.placeholders.transit'),
+  t('widget.chat.placeholders.airQuality'),
+  t('widget.chat.placeholders.sports'),
+  t('widget.chat.placeholders.github'),
+  t('widget.chat.placeholders.space'),
+  t('widget.chat.placeholders.fx'),
+  t('widget.chat.placeholders.candles'),
+  t('widget.chat.placeholders.portfolio'),
+  t('widget.chat.placeholders.social'),
+  t('widget.chat.placeholders.sql'),
+  t('widget.chat.placeholders.calendar'),
+  t('widget.chat.placeholders.webEmbed'),
+  t('widget.chat.placeholders.video'),
+  t('widget.chat.placeholders.countdown'),
+  t('widget.chat.placeholders.cryptoFear'),
+  t('widget.chat.placeholders.flights')
 ])
 
 // Composer height — drag the top edge up/down to give the prompt more room.
@@ -249,15 +345,19 @@ function onComposerResizeStart(e: PointerEvent) {
 onBeforeUnmount(stopComposerResize)
 
 // While the model is thinking / responding / creating, the prompt input folds
-// away (top → bottom) so only the config toggles and the Stop button remain;
-// it springs back to its resized height once the run finishes.
+// away (top → bottom) so only what the turn carries — its connections and attached
+// files — and the Stop button remain; it springs back to its resized height once
+// the run finishes.
 const toolbarEl = ref<HTMLElement | null>(null)
 const toolbarHeight = ref(48)
 function measureToolbar() {
   if (toolbarEl.value) toolbarHeight.value = toolbarEl.value.offsetHeight
 }
+/** Room the textarea still needs below the toolbar to be worth showing at all —
+ *  a wrapped row of context chips must never squeeze the input to nothing. */
+const COMPOSER_TEXT_MIN = 44
 const effectiveComposerHeight = computed(() =>
-  busy.value ? toolbarHeight.value : composerHeight.value
+  busy.value ? toolbarHeight.value : Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
 )
 
 let toolbarObserver: ResizeObserver | null = null
@@ -270,10 +370,12 @@ onMounted(() => {
 })
 onBeforeUnmount(() => toolbarObserver?.disconnect())
 
-// Capture the toolbar's true height the instant before we fold, so a wrapped
-// toggle row is never clipped by the collapsed box.
-watch(busy, (b) => {
-  if (b) measureToolbar()
+// Re-measure across the fold: the toolbar swaps its controls for the bare Stop
+// button when a turn starts, so the collapsed box has to be sized from what is
+// actually rendered — measured after the swap, or a wrapped chip row gets clipped.
+watch(busy, async () => {
+  await nextTick()
+  measureToolbar()
 })
 
 // ── message bubble context menu ──
@@ -358,7 +460,7 @@ async function copyMessageContent(text: string) {
 async function onEditLastPrompt() {
   const text = chat.editLastPrompt()
   if (!text) return
-  draft.value = text
+  setDraft(text)
   await nextTick()
   const ta = rootEl.value?.querySelector('textarea') as HTMLTextAreaElement | null
   ta?.focus()
@@ -390,7 +492,9 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
     actions.push({
       label: t('widget.chat.retry'),
       icon: 'i-lucide-rotate-cw',
-      disabled: busy.value || props.disabled,
+      // Don't gate on backgroundBuilding — a Failed-to-fetch can leave a stale job
+      // mirror that would permanently disable Retry while send() still no-ops.
+      disabled: sending.value || naming.value || props.disabled,
       onSelect: () => { void onRetry() }
     })
   }
@@ -415,12 +519,20 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
       <template v-for="m in messages" :key="m.id">
         <!-- User bubble -->
-        <div v-if="m.role === 'user'" class="flex justify-end">
+        <div v-if="m.role === 'user'" class="flex flex-col items-end gap-1">
           <div
             class="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
             @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
           >
             {{ m.content }}
+          </div>
+          <!-- Files this turn was sent with. Metadata only — the bytes are never
+               stored on the widget record (see WidgetChatAttachment). -->
+          <div v-if="m.attachments?.length" class="flex max-w-[85%] flex-wrap justify-end gap-1">
+            <span v-for="a in m.attachments" :key="a.id" class="context-chip" :title="a.name">
+              <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+              <span class="max-w-32 truncate">{{ a.name }}</span>
+            </span>
           </div>
         </div>
 
@@ -446,7 +558,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               variant="soft"
               class="mt-2 gap-1"
               icon="i-lucide-rotate-cw"
-              :disabled="busy || disabled"
+              :disabled="sending || naming || disabled"
+              :aria-label="$t('widget.chat.retry')"
               @click="onRetry"
             >
               {{ $t('widget.chat.retry') }}
@@ -532,6 +645,25 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
               <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
             </button>
+
+            <!-- What is actually wrong with the code this turn produced. These findings were
+                 computed and then discarded: the bubble turned red and said nothing, so a
+                 widget with no render() export, a syntax error or a blocked fetch() shipped
+                 under a cheerful "I built your chart!" with the diagnosis nowhere. The next
+                 turn is now told too (see useWidgetChat.recentIssues). -->
+            <ul
+              v-if="m.issues?.length"
+              class="mt-1.5 flex flex-col gap-1 rounded-lg border border-error/30 bg-error/5 p-2"
+            >
+              <li
+                v-for="(issue, i) in m.issues"
+                :key="i"
+                class="flex items-start gap-1.5 text-[11px] leading-relaxed text-error"
+              >
+                <UIcon name="i-lucide-alert-triangle" class="mt-0.5 size-3 shrink-0" />
+                <span class="min-w-0">{{ issue }}</span>
+              </li>
+            </ul>
           </div>
 
           <!-- What this reply cost: wall-clock + tokens -->
@@ -600,80 +732,204 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
       <div
         class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default bg-default/40 focus-within:border-primary/60"
         :class="{ 'composer-box--anim': !composerResizing }"
-        :style="{ height: `${effectiveComposerHeight}px` }"
+        :style="{ height: `${effectiveComposerHeight}px`, '--composer-toolbar-h': `${toolbarHeight}px` }"
       >
         <CommonPlaceholdersAndVanishInput
           ref="composer"
-          v-model="draft"
+          :model-value="draft"
           class="composer-input"
-          :placeholders="widgetChatPlaceholders"
+          @update:model-value="setDraft"
+          :class="{ 'composer-input--folded': busy }"
+          :placeholders="busy ? [] : widgetChatPlaceholders"
           :disabled="disabled || busy"
           multiline
           @vanish="(text: string) => onSend(text)"
         />
-        <div ref="toolbarEl" class="composer-toolbar absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 pt-6">
-          <div class="composer-toggles flex flex-wrap items-center gap-1">
-            <!-- How hard to think: one dial, Fast by default -->
-            <button
-              v-for="level in reasoningLevels"
-              :key="level.value"
-              type="button"
-              class="composer-toggle"
-              :class="{ 'composer-toggle-on': prefs.reasoningLevel === level.value }"
-              :aria-pressed="prefs.reasoningLevel === level.value"
-              :aria-label="level.label"
-              :title="`${level.label} — ${level.hint}`"
-              @click="setReasoning(level.value)"
+        <div
+          ref="toolbarEl"
+          class="composer-toolbar absolute inset-x-0 bottom-0 flex flex-col gap-1.5"
+          :class="busy ? 'pt-1.5' : 'pt-6'"
+        >
+          <!-- What this turn carries: pinned connections + staged files. Stays put
+               while the input folds away mid-build. -->
+          <div v-if="hasContext" class="flex flex-wrap items-center gap-1">
+            <span
+              v-for="v in pinnedVenues"
+              :key="v.id"
+              class="context-chip"
+              :title="$t('widget.chat.connections.pinnedHint', { name: v.name })"
             >
-              <UIcon :name="level.icon" class="size-3.5" />
-              <span class="composer-toggle-label">{{ level.label }}</span>
-            </button>
-
-            <span class="composer-toggle-sep" aria-hidden="true" />
-
-            <button
-              v-for="b in toggleButtons"
-              :key="b.key"
-              type="button"
-              class="composer-toggle"
-              :class="{ 'composer-toggle-on': b.on }"
-              :aria-pressed="b.on"
-              :aria-label="b.label"
-              :title="`${b.label} — ${b.hint}`"
-              @click="toggle(b.key)"
-            >
-              <UIcon :name="b.icon" class="size-3.5" />
-              <span class="composer-toggle-label">{{ b.label }}</span>
-            </button>
-          </div>
-          <UButton
-            v-if="!sending"
-            size="xs"
-            color="primary"
-            class="shrink-0 gap-1"
-            :loading="naming"
-            :disabled="!draft.trim() || disabled"
-            :aria-label="$t('widget.chat.send')"
-            @click="composer?.vanishAndSubmit()"
-          >
-            <UIcon name="i-lucide-arrow-up" class="size-3.5" />
-            <span class="flex items-center gap-0.5">
-              <UKbd value="meta" size="sm" />
-              <UKbd value="enter" size="sm" />
+              <span
+                class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
+                :class="v.logoUrl ? (v.logoFit === 'contain' ? 'bg-white' : 'bg-default') : 'bg-elevated'"
+              >
+                <img
+                  v-if="v.logoUrl"
+                  :src="v.logoUrl"
+                  :alt="v.name"
+                  class="size-full"
+                  :class="v.logoFit === 'cover' ? 'object-cover' : 'object-contain'"
+                >
+                <span v-else class="text-[8px] font-semibold text-muted">{{ v.name.charAt(0) }}</span>
+              </span>
+              <span class="max-w-24 truncate">{{ v.name }}</span>
+              <button
+                v-if="!busy"
+                type="button"
+                class="context-chip-x"
+                :aria-label="$t('widget.chat.connections.remove', { name: v.name })"
+                @click="toggleVenue(v.id)"
+              >
+                <UIcon name="i-lucide-x" class="size-2.5" />
+              </button>
             </span>
-          </UButton>
-          <UButton
-            v-else
-            size="xs"
-            color="neutral"
-            variant="subtle"
-            icon="i-lucide-square"
-            class="shrink-0"
-            :aria-label="$t('widget.stop')"
-            @click="chat.stop()"
-          />
+
+            <span
+              v-for="a in staged"
+              :key="a.id"
+              class="context-chip"
+              :title="a.name"
+            >
+              <img
+                v-if="a.kind === 'image' && a.url"
+                :src="a.url"
+                :alt="a.name"
+                class="size-3.5 shrink-0 rounded-[3px] object-cover"
+              >
+              <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+              <span class="max-w-24 truncate">{{ a.name }}</span>
+              <button
+                v-if="!busy"
+                type="button"
+                class="context-chip-x"
+                :aria-label="$t('widget.chat.attach.remove', { name: a.name })"
+                @click="attachments.remove(a.id)"
+              >
+                <UIcon name="i-lucide-x" class="size-2.5" />
+              </button>
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <!-- Controls fold away with the input: a running turn shows only what it
+                 carries and the way to stop it. -->
+            <div v-if="!busy" class="composer-toggles flex flex-wrap items-center gap-1">
+              <UPopover v-model:open="plusOpen" :content="{ side: 'top', align: 'start', sideOffset: 6 }" :ui="{ content: 'w-72 p-1.5' }">
+                <button
+                  type="button"
+                  class="composer-plus"
+                  :class="{ 'composer-toggle-on': plusOpen }"
+                  :disabled="disabled"
+                  :aria-label="$t('widget.chat.attach.add')"
+                  :title="$t('widget.chat.attach.add')"
+                >
+                  <UIcon name="i-lucide-plus" class="size-3.5" />
+                </button>
+
+                <template #content>
+                  <!-- Step 1: what to add. -->
+                  <div v-if="plusView === 'menu'" class="flex flex-col">
+                    <button
+                      v-for="item in attachItems"
+                      :key="item.kind"
+                      type="button"
+                      class="plus-row"
+                      @click="pickFiles(item.kind)"
+                    >
+                      <UIcon :name="item.icon" class="size-3.5 shrink-0 text-muted" />
+                      <span class="flex-1 text-left">{{ item.label }}</span>
+                    </button>
+                    <span class="plus-sep" aria-hidden="true" />
+                    <button type="button" class="plus-row" @click="plusView = 'connections'">
+                      <UIcon name="i-lucide-plug" class="size-3.5 shrink-0 text-muted" />
+                      <span class="flex-1 text-left">{{ $t('widget.chat.connections.title') }}</span>
+                      <span v-if="prefs.venueIds.length" class="plus-count">{{ prefs.venueIds.length }}</span>
+                      <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-dimmed" />
+                    </button>
+                  </div>
+
+                  <!-- Step 2: which connections this conversation should know about. -->
+                  <div v-else class="flex flex-col gap-1">
+                    <button type="button" class="plus-back" @click="plusView = 'menu'">
+                      <UIcon name="i-lucide-chevron-left" class="size-3.5" />
+                      {{ $t('widget.chat.connections.title') }}
+                    </button>
+                    <WidgetsChatConnectionsPicker
+                      :selected="prefs.venueIds"
+                      @toggle="toggleVenue"
+                      @connect="plusOpen = false"
+                    />
+                  </div>
+                </template>
+              </UPopover>
+
+              <button
+                v-for="b in toggleButtons"
+                :key="b.key"
+                type="button"
+                class="composer-toggle"
+                :class="{ 'composer-toggle-on': b.on }"
+                :aria-pressed="b.on"
+                :aria-label="b.label"
+                :title="`${b.label} — ${b.hint}`"
+                @click="toggle(b.key)"
+              >
+                <UIcon :name="b.icon" class="size-3.5" />
+                <span class="composer-toggle-label">{{ b.label }}</span>
+              </button>
+            </div>
+            <div
+              v-else
+              class="composer-generating flex min-w-0 items-center gap-2"
+              aria-live="polite"
+              :aria-label="$t('widget.chat.crafting')"
+            >
+              <!-- Own mark — not the bubble's spinner + "Thinking…". -->
+              <span class="composer-eq" aria-hidden="true">
+                <i /><i /><i /><i />
+              </span>
+              <span class="truncate text-[11px] font-medium tracking-wide text-primary/80">{{ $t('widget.chat.crafting') }}</span>
+            </div>
+
+            <UButton
+              v-if="!sending"
+              size="xs"
+              color="primary"
+              class="shrink-0 gap-1"
+              :loading="naming"
+              :disabled="!draft.trim() || disabled"
+              :aria-label="$t('widget.chat.send')"
+              @click="composer?.vanishAndSubmit()"
+            >
+              <UIcon name="i-lucide-arrow-up" class="size-3.5" />
+              <span class="flex items-center gap-0.5">
+                <UKbd value="meta" size="sm" />
+                <UKbd value="enter" size="sm" />
+              </span>
+            </UButton>
+            <UButton
+              v-else
+              size="xs"
+              color="neutral"
+              variant="subtle"
+              icon="i-lucide-square"
+              class="shrink-0"
+              :aria-label="$t('widget.stop')"
+              @click="chat.stop()"
+            />
+          </div>
         </div>
       </div>
+
+      <!-- One input for every picker; `accept` is set by the menu item that opened it. -->
+      <input
+        ref="fileInput"
+        type="file"
+        multiple
+        class="hidden"
+        :accept="fileAccept"
+        @change="onFilesPicked"
+      >
     </div>
 
     <Teleport to="body">
@@ -773,16 +1029,27 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   flex-direction: column;
 }
 
+/* Mid-build the textarea is inert — hide it so rotating tips can't peek through
+   the toolbar's fade, and the box can collapse to the Stop row alone. */
+.composer-input--folded {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3)
    — insets must scale with them or the text, toggles and send button sink
    into the curves. Current values are the floor. */
+/* The bottom inset tracks the toolbar's measured height (--composer-toolbar-h),
+   because a wrapped row of context chips makes it taller than the button row
+   alone — a fixed inset would let the text slide under the chips. */
 .composer-input :deep(textarea) {
   height: 100%;
   min-height: 100%;
   border: none;
   border-radius: var(--radius-xl);
   background: transparent;
-  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2)) 3.25rem;
+  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2))
+    max(3.25rem, calc(var(--composer-toolbar-h, 3.25rem) + 0.5rem));
 }
 
 .composer-input :deep(textarea:focus) {
@@ -790,7 +1057,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 }
 
 .composer-input :deep(.absolute.inset-0) {
-  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2)) 3.25rem;
+  padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2))
+    max(3.25rem, calc(var(--composer-toolbar-h, 3.25rem) + 0.5rem));
 }
 
 .composer-toolbar {
@@ -838,17 +1106,137 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   color: var(--ui-primary);
 }
 
-/* Divides the reasoning dial from the independent toggles beside it. */
-.composer-toggle-sep {
-  width: 1px;
-  height: 0.85rem;
-  margin-inline: 0.15rem;
+/* The "+" that opens the attach / connections menu — square sibling of the pills. */
+.composer-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  background: transparent;
+  padding: 0.2rem;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.composer-plus:hover:not(:disabled) {
+  color: var(--ui-text-muted);
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+}
+
+.composer-plus:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Rows of the "+" popover (attach kinds + the connections step). */
+.plus-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 0.375rem;
+  padding: 0.3rem 0.4rem;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ui-text-highlighted);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.plus-row:hover {
+  background: var(--ui-bg-elevated);
+}
+
+.plus-sep {
+  height: 1px;
+  margin: 0.25rem 0.15rem;
   background: var(--ui-border);
+}
+
+.plus-count {
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-primary) 15%, transparent);
+  padding: 0 0.3rem;
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--ui-primary);
+}
+
+.plus-back {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 0.375rem;
+  padding: 0.2rem 0.3rem;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-text-muted);
+  cursor: pointer;
+}
+
+.plus-back:hover {
+  background: var(--ui-bg-elevated);
+}
+
+/* What the turn carries: one chip per pinned connection / attached file. */
+.context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklch, var(--ui-primary) 30%, var(--ui-border));
+  background: color-mix(in oklch, var(--ui-primary) 8%, transparent);
+  padding: 0.1rem 0.4rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-muted);
+  max-width: 100%;
+}
+
+.context-chip-x {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.12s;
+}
+
+.context-chip-x:hover {
+  color: var(--ui-text-highlighted);
 }
 
 .chat-option:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Composer busy mark — equalizer bars, distinct from the bubble's spin + "Thinking…". */
+.composer-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.composer-eq i {
+  display: block;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--ui-primary);
+  transform-origin: bottom center;
+  animation: composer-eq 0.9s ease-in-out infinite;
+}
+
+.composer-eq i:nth-child(1) { animation-delay: 0ms; height: 55%; }
+.composer-eq i:nth-child(2) { animation-delay: 120ms; height: 100%; }
+.composer-eq i:nth-child(3) { animation-delay: 240ms; height: 70%; }
+.composer-eq i:nth-child(4) { animation-delay: 360ms; height: 40%; }
+
+@keyframes composer-eq {
+  0%, 100% { transform: scaleY(0.45); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -860,6 +1248,10 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   }
   .composer-box--anim {
     transition: none;
+  }
+  .composer-eq i {
+    animation: none;
+    opacity: 0.8;
   }
 }
 </style>

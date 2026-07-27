@@ -9,7 +9,7 @@ describe('BotAiComposer', () => {
     })
 
     expect(wrapper.text()).toContain('Describe it with AI')
-    expect(wrapper.text()).toContain('Generate bot')
+    expect(wrapper.text()).toContain('Generate')
     expect(wrapper.text()).toContain('tell me when BTC drops 5% in an hour')
     expect(wrapper.find('textarea').exists()).toBe(true)
   })
@@ -19,7 +19,7 @@ describe('BotAiComposer', () => {
       props: { modelValue: 'alert me on BTC dumps', hero: true }
     })
 
-    const btn = wrapper.findAll('button').find((b) => b.text().includes('Generate bot'))
+    const btn = wrapper.findAll('button').find((b) => b.text().includes('Generate'))
     expect(btn).toBeTruthy()
     await btn!.trigger('click')
     expect(wrapper.emitted('submit')?.[0]).toEqual(['alert me on BTC dumps'])

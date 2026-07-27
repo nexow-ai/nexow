@@ -1,0 +1,83 @@
+{
+  "marketplace": {
+    "title": "Mercado",
+    "close": "Cerrar mercado",
+    "searchPlaceholder": "Buscar widgets, etiquetas, creadores…",
+    "sortLabel": "Ordenar por",
+    "connectorLabel": "Conector",
+    "allConnectors": "Todos los conectores",
+    "expandPreview": "Ampliar vista previa",
+    "closePreview": "Cerrar vista previa",
+    "sortInstalls": "Más instalados",
+    "sortRecent": "Recientes",
+    "allCategories": "Todos",
+    "empty": {
+      "widget": "Ningún widget coincide — prueba otra categoría o búsqueda.",
+      "screen": "Ninguna pantalla coincide — prueba otra categoría o búsqueda.",
+      "workspace": "Ningún espacio coincide — prueba otra categoría o búsqueda.",
+      "bot": "Ningún bot coincide — prueba otra categoría o búsqueda."
+    },
+    "loadMore": "Ver más widgets",
+    "publish": {
+      "title": "Publicar {name}",
+      "summaryScreen": "{widgets} widgets en esta pantalla",
+      "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
+      "summaryWidget": "Se publica la versión activa de este widget",
+      "updateOf": "Actualización de tu v{version}",
+      "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",
+      "remakeOf": "Remake de la v{version} de {'@'}{name}",
+      "remakeNote": "El crédito vuelve a {'@'}{origin}. Tu remake se lista como un activo propio.",
+      "descriptionLabel": "Descripción",
+      "descriptionPlaceholder": "¿Para qué sirve este panel?",
+      "categoryLabel": "Categoría",
+      "tagsLabel": "Etiquetas",
+      "tagsPlaceholder": "etiquetas, separadas por comas",
+      "shareToFeed": "También publicar en el feed de la comunidad",
+      "shareToFeedHint": "El activo siempre aparece en el mercado; esto añade un post anunciándolo.",
+      "bodyPlaceholder": "Nota opcional para el post del feed…",
+      "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
+      "botPrivacyNote": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de wallet y destinos webhook o de base de datos nunca viajan — quien instala conecta los suyos.",
+      "publish": "Publicar",
+      "publishUpdate": "Publicar actualización",
+      "failed": "No se pudo publicar ese activo",
+      "published": "Publicado como v{version}"
+    },
+    "history": {
+      "title": "Historial del activo",
+      "subtitle": "Linaje de {'@'}{name} · {count} versiones",
+      "empty": "Aún no hay historial para este activo.",
+      "original": "Original",
+      "remake": "Remake",
+      "thisOne": "Este",
+      "unlisted": "No listado",
+      "forkedFrom": "de {'@'}{name} v{version}",
+      "justNow": "ahora mismo",
+      "minutesAgo": "hace {n} min",
+      "hoursAgo": "hace {n} h",
+      "daysAgo": "hace {n} d",
+      "open": "Historial"
+    },
+    "kinds": {
+      "widget": "Widgets",
+      "screen": "Pantallas",
+      "workspace": "Espacios",
+      "bot": "Bots",
+      "agent": "Agentes",
+      "theme": "Temas"
+    },
+    "addScreen": "Añadir pantalla",
+    "addWorkspace": "Añadir espacio",
+    "addBot": "Añadir bot",
+    "botContents": "Automatización en la nube",
+    "botNeedsSetup": "Se instala en pausa — añade tu propia conexión para ejecutarlo",
+    "botAdded": "Bot añadido a tu flota, en pausa — revísalo en el panel de Bots",
+    "botAddFailed": "No se pudo añadir ese bot — inicia sesión e inténtalo de nuevo",
+    "agentsSoon": {
+      "badge": "Muy pronto",
+      "title": "El mercado de agentes está en camino",
+      "body": "Pronto podrás publicar aquí tus agentes autónomos e instalar los que comparta la comunidad — con el mismo linaje y crédito que los widgets y bots."
+    },
+    "remakeOf": "Remake de {'@'}{name}",
+    "emptyLegacy": "Ningún widget coincide — prueba otra categoría o búsqueda."
+  }
+}

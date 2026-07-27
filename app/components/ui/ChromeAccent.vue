@@ -8,10 +8,10 @@
 // them wrong. Live rects also mean a sliding bar drags its part of the line along
 // with it, since getBoundingClientRect already has the transform folded in.
 
-import { chromeAccentPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
+import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
-const { overlayActive, openPanelsWidth } = usePanelBehavior()
+const { openPanelsWidth } = usePanelBehavior()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 
 const rootEl = ref<HTMLElement | null>(null)
@@ -23,7 +23,10 @@ const geo = ref<ChromeGeo | null>(null)
 const length = ref(0)
 
 const d = computed(() => (geo.value ? chromeAccentPath(geo.value) : ''))
-const { enabled: beamOn, vars: beamVars } = useChromeAccentBeam(length)
+// The open panel stack's borders — extra runs for the beam only, phased so the
+// light splits into them the moment it comes off the rule.
+const legs = computed(() => (geo.value ? chromeAccentLegs(geo.value) : []))
+const { enabled: beamOn, vars: beamVars, legVars } = useChromeAccentBeam(length, legs)
 
 // ---- Measurement ----------------------------------------------------------
 // The chrome animates (200ms bar slides, tab-width transitions), and observers only
@@ -62,25 +65,17 @@ function read(): boolean {
       return { left: r.left, right: r.right, top: r.top }
     })
 
-  // Push mode only — overlay panels sit below the header, so the rule stays on the
-  // main bar. Extend it across each open panel's title bar to the trailing edge.
-  let panelRun: { left: number, right: number } | null = null
-  if (!overlayActive.value && openPanelsWidth.value > 0) {
-    const stack = host.querySelector('.chrome-panel-stack')
-    const headers = stack
-      ? [...stack.querySelectorAll('aside')]
-          .filter((el) => el.getBoundingClientRect().width > 0)
-          .map((el) => el.querySelector('.chrome-panel-header'))
-          .filter((el): el is Element => !!el)
-          .map((el) => rel(el.getBoundingClientRect()))
-      : []
-    if (headers.length) {
-      panelRun = {
-        left: Math.min(...headers.map((h) => h.left)),
-        right: Math.max(...headers.map((h) => h.right))
-      }
-    }
-  }
+  // The open panel stack, as one box plus its title-bar rule. The panels keep
+  // their own borders and the static rule stops at the app column — only the
+  // beam continues across them, so this feeds chromeAccentLegs alone.
+  // Any .chrome-panel-header works for the rule's y: closed panels clip their
+  // fixed-width inner column but the title bar still lays out at full height.
+  const stackEl = host.querySelector('.chrome-panel-stack')
+  const stackRect = stackEl?.getBoundingClientRect()
+  const panelHeadRect = stackEl?.querySelector('.chrome-panel-header')?.getBoundingClientRect()
+  const panel = stackRect && stackRect.width > 0 && panelHeadRect
+    ? { ...rel(stackRect), headerBottom: rel(panelHeadRect).bottom }
+    : null
 
   const next: ChromeGeo = {
     width: box.width,
@@ -95,7 +90,7 @@ function read(): boolean {
       ? { top: rel(squareRect).top, bottom: rel(squareRect).bottom, left: rel(squareRect).left }
       : null,
     tabs,
-    panelRun,
+    panel,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
     radius: radiusEl.value?.getBoundingClientRect().width ?? 0
@@ -173,7 +168,7 @@ onBeforeUnmount(() => {
   if (rafId != null) cancelAnimationFrame(rafId)
 })
 
-watch([railDocked, overlayActive, openPanelsWidth], scheduleMeasure)
+watch([railDocked, openPanelsWidth], scheduleMeasure)
 </script>
 
 <template>
@@ -184,10 +179,17 @@ watch([railDocked, overlayActive, openPanelsWidth], scheduleMeasure)
     <svg ref="svgEl" class="chrome-accent__svg" focusable="false">
       <path ref="ruleEl" class="chrome-accent__rule" :d="d" />
 
-      <template v-if="beamOn">
+      <!-- Keyed on the leg count: the junction handoff relies on every dash
+           sharing one animation start frame, so legs appearing or vanishing
+           mid-cycle remount the whole group rather than joining out of phase. -->
+      <g v-if="beamOn" :key="legs.length">
         <path class="chrome-accent__beam chrome-accent__beam--tail" :d="d" :style="beamVars" />
         <path class="chrome-accent__beam chrome-accent__beam--core" :d="d" :style="beamVars" />
-      </template>
+        <template v-for="(leg, i) in legs" :key="i">
+          <path class="chrome-accent__beam chrome-accent__beam--tail" :d="leg.d" :style="legVars" />
+          <path class="chrome-accent__beam chrome-accent__beam--core" :d="leg.d" :style="legVars" />
+        </template>
+      </g>
     </svg>
   </div>
 </template>

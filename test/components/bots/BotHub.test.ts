@@ -4,12 +4,12 @@ import BotHub from '~/components/bots/BotHub.vue'
 import { emptyBuilder } from '~/bots/builder'
 
 describe('BotHub', () => {
-  it('renders the six workflow nodes, the connector edges and the glowing center', async () => {
+  it('renders the seven workflow nodes, the connector edges and the glowing center', async () => {
     const wrapper = await mountSuspended(BotHub, { props: { builder: emptyBuilder() } })
-    // center bot + source · trigger · 3 outputs
-    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(6)
-    // 5 edges: source→bot, trigger→bot, bot→notify, bot→bus, bot→db
-    expect(wrapper.findAll('line')).toHaveLength(5)
+    // center bot + source · trigger · 4 outputs
+    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(7)
+    // 6 edges: source→bot, trigger→bot, bot→notify, bot→bus, bot→webhook, bot→db
+    expect(wrapper.findAll('line')).toHaveLength(6)
     // the big glowing center entity (its own treatment, not a plain orbit dot)
     expect(wrapper.find('.center-dot').exists()).toBe(true)
   })

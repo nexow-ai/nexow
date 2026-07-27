@@ -5,6 +5,7 @@
     "autohideHeader": "Autohide the header",
     "autohideWorkspace": "Autohide the workspace sidebar",
     "showToolbar": "Show toolbar",
+    "showDock": "Show dock",
     "fullscreen": "Full screen",
     "connectors": "Connectors",
     "library": "Widgets",
@@ -14,6 +15,7 @@
     "agents": "Agents",
     "account": "Account",
     "community": "Community",
+    "marketplace": "Marketplace",
     "settings": "Settings",
     "moreActions": "More actions",
     "panels": "Panels",
@@ -30,6 +32,7 @@
       "agents": "AI agents with a harness — memory, skills, tools and a model — running in the cloud. Deploy coming soon.",
       "account": "Your profile, plan, token usage and cloud sync.",
       "community": "Explore and share dashboards and widgets from the community.",
+      "marketplace": "Browse widgets shared by the community — search by category or connector, preview them live and add them to your canvas.",
       "settings": "Appearance, language, keyboard shortcuts and privacy."
     },
     "info": {
@@ -39,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
+      "autoLayout": "Arrange layout",
       "screenshot": "Screenshot dashboard",
       "undo": "Undo",
       "redo": "Redo",
@@ -49,6 +53,19 @@
       "cloudSync": "Cloud sync",
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions",
+      "layouts": {
+        "hint": "Reorders and resizes every widget to fill the screen.",
+        "auto": "Auto",
+        "autoHint": "Balanced rows that keep your sizes",
+        "grid": "Grid",
+        "gridHint": "Equal tiles",
+        "focus": "Focus",
+        "focusHint": "One hero widget, the rest beside it",
+        "columns": "Columns",
+        "columnsHint": "Side by side, full height",
+        "rows": "Rows",
+        "rowsHint": "Stacked, full width"
+      },
       "dockTop": "Dock top",
       "dockRight": "Dock right",
       "dockBottom": "Dock bottom",
