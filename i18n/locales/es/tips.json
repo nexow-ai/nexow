@@ -80,6 +80,190 @@
       "saveScreen": {
         "title": "Guarda pantallas para después",
         "description": "Guarda una pantalla activa en la biblioteca para reabrir ese diseño exacto otro día."
+      },
+      "joinWidgets": {
+        "title": "Une widgets en pestañas",
+        "description": "Clic derecho → Unir con… para apilar widgets en pestañas o mosaico — distinto de un Grupo fijo."
+      },
+      "mosaicTabs": {
+        "title": "Cambia pestañas ↔ mosaico",
+        "description": "En un conjunto unido, alterna entre Pestañas y Mosaico desde la cabecera del grupo."
+      },
+      "autoLayoutPresets": {
+        "title": "Auto-organiza la pantalla",
+        "description": "Barra de herramientas → Organizar diseño aplica Auto, Cuadrícula, Foco, Columnas o Filas en un solo paso reversible."
+      },
+      "hideWidgetOnCanvas": {
+        "title": "Oculta sin borrar",
+        "description": "Clic derecho en un widget → Ocultar del lienzo, y recupéralo cuando quieras en Widgets → En el lienzo."
+      },
+      "locateWidget": {
+        "title": "Encuentra un widget al instante",
+        "description": "En Widgets → En el lienzo, usa la mira en una fila para saltar a su espacio de trabajo y pantalla."
+      },
+      "lockSingleWidget": {
+        "title": "Bloquea un solo widget",
+        "description": "Bloquea un widget desde su menú para que se quede fijo mientras reorganizas el resto."
+      },
+      "hideWidgetHeader": {
+        "title": "Quita el chrome del widget",
+        "description": "Oculta la cabecera de un widget o grupo para una vista más limpia — restáurala desde el mismo menú."
+      },
+      "canvasPanScroll": {
+        "title": "Desplaza un lienzo grande",
+        "description": "Clic derecho en el lienzo vacío y permite scroll horizontal o vertical cuando los widgets se salen de la vista."
+      },
+      "resizeNeighbors": {
+        "title": "Empuja vecinos al redimensionar",
+        "description": "Activa Redimensionar widgets vecinos en Ajustes para que al arrastrar un borde se muevan los adyacentes."
+      },
+      "widgetContentZoom": {
+        "title": "Zoom del contenido",
+        "description": "Clic derecho en un widget para acercar o alejar su contenido en vivo — aparte de maximizar la caja."
+      },
+      "dropImagesOnCanvas": {
+        "title": "Suelta imágenes en el dashboard",
+        "description": "Arrastra archivos de imagen al lienzo para convertirlos en widgets sin abrir el constructor."
+      },
+      "saveWorkspace": {
+        "title": "Guarda un workspace entero",
+        "description": "Widgets → Espacios de trabajo guarda todas las pantallas bajo un nombre para reabrir el setup completo."
+      },
+      "archiveGroupOnClose": {
+        "title": "Archiva grupos al cerrar",
+        "description": "Al cerrar un grupo va a Grupos en la biblioteca — arrastra el paquete entero de vuelta a cualquier pantalla."
+      },
+      "pauseWidgetLinks": {
+        "title": "Pausa un enlace",
+        "description": "En Widgets → Enlaces, desactiva un enlace temporalmente sin borrar el cableado entre widgets."
+      },
+      "resumeDraft": {
+        "title": "Retoma un borrador",
+        "description": "Los widgets en borrador de la biblioteca te dejan retomar la conversación en el lienzo donde se quedó."
+      },
+      "jumpToScreenNumber": {
+        "title": "Salta a la pantalla 1–9",
+        "description": "Pulsa 1–9 para cambiar a esa pestaña de pantalla al instante, sin buscar en la barra."
+      },
+      "screenTabMenu": {
+        "title": "Gestiona pantallas desde las pestañas",
+        "description": "Clic derecho en una pestaña de pantalla para renombrarla, bloquearla o eliminarla sin abrir un panel."
+      },
+      "panelOverlayMode": {
+        "title": "Paneles flotantes sobre el lienzo",
+        "description": "Clic derecho en un panel lateral → Ajustes del panel para superponerlo al dashboard o abrir solo uno a la vez."
+      },
+      "moveToolbarEdge": {
+        "title": "Ancla la barra donde quieras",
+        "description": "Arrastra la barra flotante por sus asas, o clic derecho para fijarla arriba, abajo, izquierda o derecha."
+      },
+      "dockCustomize": {
+        "title": "Personaliza el dock inferior",
+        "description": "Clic derecho en el dock para fijar Copilot, Mensajes, Notificaciones, cambiar el tamaño o reducirlo al estar inactivo."
+      },
+      "sendWidgetToCopilot": {
+        "title": "Envía contexto a Copilot",
+        "description": "Clic derecho en un widget → Enviar imagen o datos a Copilot cuando quieras ayuda con lo que hay en pantalla."
+      },
+      "missionControl": {
+        "title": "Mission Control de bots",
+        "description": "Abre Mission Control desde Bots (Shift+O por defecto) para ver la flota y las ejecuciones a pantalla completa."
+      },
+      "privacyMode": {
+        "title": "Modo privacidad (solo dispositivo)",
+        "description": "Cuenta → Privacidad deja workspaces y claves solo en este navegador — sin sync en la nube y bots en pausa."
+      },
+      "backupRestore": {
+        "title": "Haz una copia de este navegador",
+        "description": "Ajustes → General → Copia y restauración exporta un archivo para mover o recuperar tus datos locales."
+      },
+      "libraryBulkSelect": {
+        "title": "Gestiona widgets en lote",
+        "description": "En la pestaña Biblioteca, activa Seleccionar widgets para borrar o gestionar muchas plantillas a la vez."
+      },
+      "reuseMatchingWidgets": {
+        "title": "Reutiliza widgets similares",
+        "description": "Al describir un widget nuevo, elige una sugerencia de la biblioteca o el Marketplace en lugar de generarlo desde cero."
+      },
+      "editWidgetCode": {
+        "title": "Edita el código directamente",
+        "description": "Abre la pestaña Código de un widget para ajustar el módulo, actualizar la versión actual o guardarla como nueva."
+      },
+      "widgetLogsTab": {
+        "title": "Depura con los logs del widget",
+        "description": "Usa la pestaña Logs de un widget para filtrar errores y avisos en tiempo de ejecución sin salir del lienzo."
+      },
+      "publishSavedLayout": {
+        "title": "Publica diseños guardados",
+        "description": "Las pantallas y workspaces guardados en la biblioteca se pueden publicar en el Marketplace para que otros los instalen."
+      },
+      "panelRightClickInfo": {
+        "title": "Descubre qué hace un panel",
+        "description": "Clic derecho dentro de un panel lateral para ver una descripción breve, ocultarlo y cambiar el diseño."
+      },
+      "panelButtonLabels": {
+        "title": "Etiqueta los botones de panel",
+        "description": "Clic derecho en la cabecera y activa Mostrar etiquetas de botones cuando los iconos solos cuesten distinguir."
+      },
+      "copilotQuickToggles": {
+        "title": "Atajos de control de Copilot",
+        "description": "Con Copilot abierto, usa Ajustes → Atajos para alternar búsqueda web, conectores, widgets o razonamiento desde el teclado."
+      },
+      "installApp": {
+        "title": "Instala Nexow",
+        "description": "Ajustes → General → Instalar app añade un acceso en la pantalla de inicio o la barra de tareas si el navegador lo permite."
+      },
+      "screenshotCropPublish": {
+        "title": "Recorta y comparte capturas",
+        "description": "Tras Capturar dashboard, recorta una región y luego Guarda o Publica desde el toast que aparece."
+      },
+      "manualCloudSync": {
+        "title": "Revisa antes de sincronizar",
+        "description": "El chip de sync en la nube puede usar Revisar y confirmar en lugar de tiempo real — útil si editas en varios dispositivos."
+      },
+      "ungroupWidgets": {
+        "title": "Desagrupa cuando necesites espacio",
+        "description": "Clic derecho en la cabecera de un grupo para desagrupar y volver a separar los widgets en el lienzo."
+      },
+      "rightClickAgain": {
+        "title": "¿Sigues olvidando el clic derecho?",
+        "description": "Metimos cosas útiles detrás del botón derecho a propósito. No porque seamos malvados. Casi."
+      },
+      "coffeeBeforeCharts": {
+        "title": "Primero el café, luego los charts",
+        "description": "Un dashboard bloqueado no te salva de operar sin cafeína. La ciencia sigue recogiendo datos."
+      },
+      "ghostWidgets": {
+        "title": "Cuidado con el widget fantasma",
+        "description": "Si un widget desapareció, probablemente está Oculto — no embrujado. Mira Widgets → En el lienzo antes de llamar al exorcista."
+      },
+      "catOnKeyboard": {
+        "title": "A los gatos les encanta el 1–9",
+        "description": "Esas teclas cambian de pantalla al instante. Tu gato ya lo sabe. Tú ibas primero, en teoría."
+      },
+      "toTheMoonLayout": {
+        "title": "A la luna… con cuidado",
+        "description": "Organizar diseño arregla un lienzo caótico en un clic. Tu P&L es otra feature request."
+      },
+      "bananaPeelUndo": {
+        "title": "Deshacer no es un estilo de vida",
+        "description": "Sí, existe Deshacer. No, no revertirá esa operación que «seguro» querías hacer. Solo el diseño."
+      },
+      "rocketBeforeReady": {
+        "title": "Despliega bots, no vibes",
+        "description": "Mission Control queda más cool cuando el bot tiene una condición de verdad. Las vibes aún no son un trigger… de momento."
+      },
+      "dramaFreePanels": {
+        "title": "Menos drama, más paneles",
+        "description": "Si tienes todos los paneles abiertos a la vez, eso no es una estrategia — es un musical. Prueba Un panel a la vez."
+      },
+      "wifiBlamesNobody": {
+        "title": "Fue el Wi‑Fi",
+        "description": "¿El sync se enfadó? Culpa primero a la red. Luego revisa el modo privacidad. Luego vuelve a culpar a la red."
+      },
+      "partyWhenItWorks": {
+        "title": "Celebra el toast verde",
+        "description": "Cuando un widget se construye a la primera, haz una captura. El tú del futuro necesitará pruebas de que existen milagros."
       }
     }
   }

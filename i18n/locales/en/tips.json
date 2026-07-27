@@ -80,6 +80,190 @@
       "saveScreen": {
         "title": "Save screens for later",
         "description": "Save a live screen to the library so you can reopen that exact layout on another day."
+      },
+      "joinWidgets": {
+        "title": "Join widgets in tabs",
+        "description": "Right-click → Join with… to stack widgets as tabs or a mosaic — different from a frozen Group layout."
+      },
+      "mosaicTabs": {
+        "title": "Flip tabs ↔ mosaic",
+        "description": "On a joined set, switch between Tabs and Mosaic from the group header for the densest view."
+      },
+      "autoLayoutPresets": {
+        "title": "Auto-arrange the screen",
+        "description": "Toolbar → Arrange layout picks Auto, Grid, Focus, Columns, or Rows and reflows everything in one undoable step."
+      },
+      "hideWidgetOnCanvas": {
+        "title": "Hide without deleting",
+        "description": "Right-click a widget → Hide from canvas, then bring it back anytime from Widgets → On canvas."
+      },
+      "locateWidget": {
+        "title": "Find a widget fast",
+        "description": "In Widgets → On canvas, use the crosshair on a row to jump to that widget’s workspace and screen."
+      },
+      "lockSingleWidget": {
+        "title": "Lock one widget",
+        "description": "Lock a single widget from its menu so it stays put while you rearrange everything else."
+      },
+      "hideWidgetHeader": {
+        "title": "Strip widget chrome",
+        "description": "Hide a widget or group header for a cleaner panel — restore it from the same context menu."
+      },
+      "canvasPanScroll": {
+        "title": "Scroll a big canvas",
+        "description": "Right-click empty canvas space and allow horizontal or vertical scroll when widgets extend past the viewport."
+      },
+      "resizeNeighbors": {
+        "title": "Push neighbors when resizing",
+        "description": "Enable Resize widget neighbors in Settings so dragging an edge nudges adjacent widgets instead of stopping."
+      },
+      "widgetContentZoom": {
+        "title": "Zoom widget content",
+        "description": "Right-click a widget to zoom its live content in or out — separate from maximizing the box."
+      },
+      "dropImagesOnCanvas": {
+        "title": "Drop images on the dashboard",
+        "description": "Drag image files onto the canvas to drop them in as widgets without opening a builder first."
+      },
+      "saveWorkspace": {
+        "title": "Save a whole workspace",
+        "description": "Widgets → Workspaces saves every screen under one name so you can reopen the full setup later."
+      },
+      "archiveGroupOnClose": {
+        "title": "Archive groups on close",
+        "description": "Close a group and it lands under Groups in the library — drag the whole bundle back onto any screen."
+      },
+      "pauseWidgetLinks": {
+        "title": "Pause a link",
+        "description": "In Widgets → Links, disable a link temporarily without deleting the wiring between widgets."
+      },
+      "resumeDraft": {
+        "title": "Resume a draft build",
+        "description": "Draft widgets in the library let you resume the conversation on the canvas where generation left off."
+      },
+      "jumpToScreenNumber": {
+        "title": "Jump to screen 1–9",
+        "description": "Press 1–9 to switch to that screen tab instantly — no need to hunt through the tab bar."
+      },
+      "screenTabMenu": {
+        "title": "Manage screens from tabs",
+        "description": "Right-click a screen tab to rename, lock, or remove that dashboard without opening a panel."
+      },
+      "panelOverlayMode": {
+        "title": "Float panels over the canvas",
+        "description": "Right-click a side panel → Panel settings to overlay the dashboard or keep one panel open at a time."
+      },
+      "moveToolbarEdge": {
+        "title": "Dock the toolbar anywhere",
+        "description": "Drag the floating toolbar by its grips, or right-click it to pin top, bottom, left, or right."
+      },
+      "dockCustomize": {
+        "title": "Customize the bottom dock",
+        "description": "Right-click the dock to pin Copilot, Messages, Notifications, change size, or shrink it when idle."
+      },
+      "sendWidgetToCopilot": {
+        "title": "Send widget context to Copilot",
+        "description": "Right-click a widget → Send image or data to Copilot when you want help with what’s on screen."
+      },
+      "missionControl": {
+        "title": "Bots Mission Control",
+        "description": "Open Mission Control from Bots (Shift+O by default) for a full-screen view of fleet health and runs."
+      },
+      "privacyMode": {
+        "title": "Privacy mode (device-only)",
+        "description": "Account → Privacy keeps workspaces and keys in this browser only — cloud sync off, cloud bots paused."
+      },
+      "backupRestore": {
+        "title": "Backup this browser",
+        "description": "Settings → General → Backup & restore exports a file so you can move or recover local data later."
+      },
+      "libraryBulkSelect": {
+        "title": "Bulk-manage saved widgets",
+        "description": "In the Library tab, turn on Select widgets to delete or manage many saved templates at once."
+      },
+      "reuseMatchingWidgets": {
+        "title": "Reuse similar widgets",
+        "description": "While describing a new widget, pick a matching library or marketplace suggestion instead of generating from scratch."
+      },
+      "editWidgetCode": {
+        "title": "Edit code directly",
+        "description": "Open a widget’s Code tab to tweak the module, then update the current version or save as a new one."
+      },
+      "widgetLogsTab": {
+        "title": "Debug from widget logs",
+        "description": "Use the Logs tab on a widget to filter runtime errors and warnings without leaving the canvas."
+      },
+      "publishSavedLayout": {
+        "title": "Publish saved layouts",
+        "description": "Saved screens and workspaces in the library can be published to the Marketplace for others to install."
+      },
+      "panelRightClickInfo": {
+        "title": "Learn what a panel does",
+        "description": "Right-click inside a side panel for a short description, a hide button, and layout toggles."
+      },
+      "panelButtonLabels": {
+        "title": "Label panel buttons",
+        "description": "Right-click the header and enable Show button labels when icon-only panel buttons are hard to tell apart."
+      },
+      "copilotQuickToggles": {
+        "title": "Copilot control shortcuts",
+        "description": "With Copilot open, use Settings → Shortcuts to toggle web search, connectors, widgets, or reasoning from the keyboard."
+      },
+      "installApp": {
+        "title": "Install Nexow",
+        "description": "Settings → General → Install app adds a home-screen or taskbar shortcut where your browser supports it."
+      },
+      "screenshotCropPublish": {
+        "title": "Crop & share captures",
+        "description": "After Screenshot dashboard, crop a region, then Save or Publish from the toast that appears."
+      },
+      "manualCloudSync": {
+        "title": "Review before syncing",
+        "description": "The cloud sync chip can use Review & confirm instead of realtime — handy when editing on multiple devices."
+      },
+      "ungroupWidgets": {
+        "title": "Ungroup when you need space",
+        "description": "Right-click a group header to ungroup and spread widgets back onto the canvas as separate boxes."
+      },
+      "rightClickAgain": {
+        "title": "Still forgetting right-click?",
+        "description": "We put useful stuff behind the right mouse button on purpose. Not because we are evil. Mostly."
+      },
+      "coffeeBeforeCharts": {
+        "title": "Coffee first, charts second",
+        "description": "A locked dashboard cannot protect you from trading before caffeine. Science is still collecting data."
+      },
+      "ghostWidgets": {
+        "title": "Beware the ghost widget",
+        "description": "If a widget vanished, it is probably Hidden — not haunted. Check Widgets → On canvas before calling an exorcist."
+      },
+      "catOnKeyboard": {
+        "title": "Cats love screen 1–9",
+        "description": "Those number keys switch screens instantly. Your cat already knows this. You were supposed to learn it first."
+      },
+      "toTheMoonLayout": {
+        "title": "To the moon… carefully",
+        "description": "Auto-arrange can fix a messy canvas in one click. Your P&L is a separate feature request."
+      },
+      "bananaPeelUndo": {
+        "title": "Undo is not a lifestyle",
+        "description": "Yes, Undo exists. No, it will not reverse that trade you definitely meant to place. Layout only."
+      },
+      "rocketBeforeReady": {
+        "title": "Deploy bots, not vibes",
+        "description": "Mission Control looks cooler when the bot actually has a condition. Vibes are not a valid trigger… yet."
+      },
+      "dramaFreePanels": {
+        "title": "Less drama, more panels",
+        "description": "If every panel is open at once, that is not a strategy — that is a musical. Try One panel at a time."
+      },
+      "wifiBlamesNobody": {
+        "title": "It was the Wi‑Fi",
+        "description": "Sync looks angry? Blame the network first. Then check Privacy mode. Then blame the network again."
+      },
+      "partyWhenItWorks": {
+        "title": "Celebrate the green toast",
+        "description": "When a widget builds on the first try, take a screenshot. Future-you will need proof that miracles happen."
       }
     }
   }

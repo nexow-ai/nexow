@@ -1,5 +1,5 @@
 // Periodic product tips as toasts. Starts once the workspace is ready, fires
-// every 15 minutes, skips when the tab is hidden, and avoids repeating the
+// every 5 minutes, skips when the tab is hidden, and avoids repeating the
 // last tip. Titles/descriptions come from the `tips` i18n namespace.
 import type { Composer } from 'vue-i18n'
 import { TIP_CATALOG, TIP_INTERVAL_MS, TIP_TOAST_DURATION_MS } from '~/tips/catalog'
