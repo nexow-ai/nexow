@@ -21,6 +21,8 @@ describe('connectionCatalog', () => {
       'social_feed',
       'social_search',
       'web_browser',
+      'web_scraping',
+      'web_search',
       'wallet_tracking'
     ])
   })
@@ -138,6 +140,31 @@ describe('connectionCatalog', () => {
       expect(services.some((v) => v.id === 'oanda')).toBe(false)
       expect(services.every((v) => v.kind === 'service')).toBe(true)
       expect(getVenue('browserbase')?.capabilities).toEqual(['web_browser'])
+    })
+
+    it('lists coming-soon browser, scraping, and search services with logos and banners', () => {
+      const expected: Array<{ id: string; capability: string }> = [
+        { id: 'browser_use', capability: 'web_browser' },
+        { id: 'steel', capability: 'web_browser' },
+        { id: 'browserless', capability: 'web_browser' },
+        { id: 'anchor_browser', capability: 'web_browser' },
+        { id: 'firecrawl', capability: 'web_scraping' },
+        { id: 'apify', capability: 'web_scraping' },
+        { id: 'bright_data', capability: 'web_scraping' },
+        { id: 'tavily', capability: 'web_search' }
+      ]
+      const services = filterCatalog({ tab: 'services' })
+      for (const { id, capability } of expected) {
+        const v = getVenue(id)
+        expect(v, id).toBeTruthy()
+        expect(v?.status, id).toBe('coming_soon')
+        expect(v?.available, id).toBe(false)
+        expect(v?.capabilities, id).toEqual([capability])
+        expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+        expect(services.some((s) => s.id === id), id).toBe(true)
+      }
+      expect(getVenue('browserbase')?.bannerLogoUrl).toBeTruthy()
     })
 
     it('derives social capabilities: feed always, search only when flagged', () => {

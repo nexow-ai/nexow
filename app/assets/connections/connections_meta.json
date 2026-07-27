@@ -40,6 +40,8 @@
         "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
         "community": "Community server whose channels a bot can read (e.g. Discord).",
         "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly.",
+        "scraping_service": "Web scraping / crawling API that turns pages into structured data for agents and apps.",
+        "search_service": "Web search API for agent research, retrieval, and grounded answers.",
         "wallet": "Crypto wallet tracked watch-only through its public address."
       },
       "capability": {
@@ -53,6 +55,8 @@
         "social_feed": "Read a feed of posts, messages, or videos from a channel/handle.",
         "social_search": "Keyword search across a social platform's public content.",
         "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews.",
+        "web_scraping": "Crawl and extract structured content from websites for agents and pipelines.",
+        "web_search": "Query the open web and return ranked results or research snippets for agents.",
         "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
       },
       "connectivity": ["rest", "websocket", "fix", "on_chain", "sql", "driver"],

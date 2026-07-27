@@ -32,6 +32,8 @@
         "social_feed": "Feed",
         "social_search": "Search",
         "web_browser": "Web browser",
+        "web_scraping": "Web scraping",
+        "web_search": "Web search",
         "wallet_tracking": "Wallet tracking"
       },
       "allAssetClasses": "All asset classes",
@@ -57,6 +59,8 @@
         "community": "Community",
         "music_platform": "Music",
         "browser_service": "Browser service",
+        "scraping_service": "Scraping service",
+        "search_service": "Search service",
         "wallet": "Wallet"
       },
       "descriptions": {
@@ -71,6 +75,8 @@
           "social_feed": "Read a feed of posts, messages, or videos from a channel or handle.",
           "social_search": "Search a platform's public posts or videos by keyword.",
           "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews.",
+          "web_scraping": "Crawl and extract structured content from websites for agents and pipelines.",
+          "web_search": "Query the open web and return ranked results or research snippets for agents.",
           "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
         },
         "assetClasses": {
@@ -108,6 +114,8 @@
           "community": "Community server whose channels a bot can read (e.g. Discord).",
           "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
           "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly.",
+          "scraping_service": "Web scraping / crawling API that turns pages into structured data for agents and apps.",
+          "search_service": "Web search API for agent research, retrieval, and grounded answers.",
           "wallet": "Crypto wallet tracked watch-only through its public address."
         }
       }

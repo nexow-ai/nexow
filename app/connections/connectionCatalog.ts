@@ -54,6 +54,8 @@ export type Capability =
   | 'social_feed'
   | 'social_search'
   | 'web_browser'
+  | 'web_scraping'
+  | 'web_search'
   | 'wallet_tracking'
 
 export type DbType = 'sql' | 'nosql' | 'vector'
@@ -146,6 +148,8 @@ export const CAPABILITIES: Capability[] = [
   'social_feed',
   'social_search',
   'web_browser',
+  'web_scraping',
+  'web_search',
   'wallet_tracking'
 ]
 
@@ -155,8 +159,8 @@ export const DB_CAPABILITIES = new Set<Capability>(['db_sql', 'db_nosql', 'db_ve
 /** Capabilities exclusive to social venues (drive the Socials tab facet). */
 export const SOCIAL_CAPABILITIES_SET = new Set<Capability>(['social_feed', 'social_search'])
 
-/** Capabilities exclusive to service venues (runtime/browser tools). */
-export const SERVICE_CAPABILITIES_SET = new Set<Capability>(['web_browser'])
+/** Capabilities exclusive to service venues (runtime/browser/scraping/search tools). */
+export const SERVICE_CAPABILITIES_SET = new Set<Capability>(['web_browser', 'web_scraping', 'web_search'])
 
 /** Capabilities exclusive to wallet venues (watch-only address tracking). */
 export const WALLET_CAPABILITIES_SET = new Set<Capability>(['wallet_tracking'])
@@ -207,6 +211,8 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   social_feed: { labelKey: 'connections.catalog.capabilities.social_feed', class: 'bg-primary/15 text-primary' },
   social_search: { labelKey: 'connections.catalog.capabilities.social_search', class: 'bg-primary/15 text-primary' },
   web_browser: { labelKey: 'connections.catalog.capabilities.web_browser', class: 'bg-primary/15 text-primary' },
+  web_scraping: { labelKey: 'connections.catalog.capabilities.web_scraping', class: 'bg-primary/15 text-primary' },
+  web_search: { labelKey: 'connections.catalog.capabilities.web_search', class: 'bg-primary/15 text-primary' },
   wallet_tracking: { labelKey: 'connections.catalog.capabilities.wallet_tracking', class: 'bg-success/15 text-success' }
 }
 
@@ -258,6 +264,8 @@ function deriveCapabilities(v: RawVenue): Capability[] {
   }
   if (v.kind === 'service') {
     if (v.venue_type === 'browser_service') return ['web_browser']
+    if (v.venue_type === 'scraping_service') return ['web_scraping']
+    if (v.venue_type === 'search_service') return ['web_search']
     return []
   }
   if (v.kind === 'wallet') return ['wallet_tracking']
@@ -300,6 +308,8 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   social_feed: 'i-lucide-message-square',
   social_search: 'i-lucide-search',
   web_browser: 'i-lucide-globe-2',
+  web_scraping: 'i-lucide-radar',
+  web_search: 'i-lucide-scan-search',
   wallet_tracking: 'i-lucide-wallet'
 }
 
@@ -329,6 +339,8 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   music_platform: 'i-lucide-music',
   community: 'i-lucide-users',
   browser_service: 'i-lucide-globe-2',
+  scraping_service: 'i-lucide-radar',
+  search_service: 'i-lucide-scan-search',
   wallet: 'i-lucide-wallet'
 }
 
@@ -348,7 +360,9 @@ const VENUE_TYPE_ORDER = [
   'video_platform',
   'music_platform',
   'community',
-  'browser_service'
+  'browser_service',
+  'scraping_service',
+  'search_service'
 ] as const
 
 export interface InstrumentType {
@@ -536,16 +550,23 @@ export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
 /** Provider types that belong to the Socials tab. */
 const SOCIAL_VENUE_TYPE_IDS = new Set(['messaging', 'social_network', 'video_platform', 'music_platform', 'community'])
 
+/** Provider types that belong to the Services tab. */
+const SERVICE_VENUE_TYPE_IDS = new Set(['browser_service', 'scraping_service', 'search_service'])
+
 /** Market venue types shown on the Finance tab (database → Data, socials → Socials, wallet → Wallets). */
 export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(
-  (vt) => vt.id !== 'database' && vt.id !== 'wallet' && !SOCIAL_VENUE_TYPE_IDS.has(vt.id)
+  (vt) =>
+    vt.id !== 'database' &&
+    vt.id !== 'wallet' &&
+    !SOCIAL_VENUE_TYPE_IDS.has(vt.id) &&
+    !SERVICE_VENUE_TYPE_IDS.has(vt.id)
 )
 
 /** Provider types shown on the Socials tab. */
 export const SOCIAL_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter((vt) => SOCIAL_VENUE_TYPE_IDS.has(vt.id))
 
 /** Provider types shown on the Services tab. */
-export const SERVICE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter((vt) => vt.id === 'browser_service')
+export const SERVICE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter((vt) => SERVICE_VENUE_TYPE_IDS.has(vt.id))
 
 /** Capability facets for the Finance tab — excludes database, social, service and wallet buckets. */
 export const FINANCE_CAPABILITIES = CAPABILITIES.filter(

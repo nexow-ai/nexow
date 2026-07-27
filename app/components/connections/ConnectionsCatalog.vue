@@ -80,7 +80,9 @@ const tabVenueTypes = computed(() =>
   : []
 )
 
-const showVenueTypeFacet = computed(() => props.tab === 'finance' || props.tab === 'socials')
+const showVenueTypeFacet = computed(
+  () => props.tab === 'finance' || props.tab === 'socials' || props.tab === 'services'
+)
 
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 const normalizedSearch = computed(() => searchQuery.value.trim().toLocaleLowerCase())

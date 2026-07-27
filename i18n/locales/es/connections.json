@@ -32,6 +32,8 @@
         "social_feed": "Feed",
         "social_search": "Búsqueda",
         "web_browser": "Navegador web",
+        "web_scraping": "Scraping web",
+        "web_search": "Búsqueda web",
         "wallet_tracking": "Seguimiento de billetera"
       },
       "allAssetClasses": "Todas las clases",
@@ -57,6 +59,8 @@
         "community": "Comunidad",
         "music_platform": "Música",
         "browser_service": "Servicio de navegador",
+        "scraping_service": "Servicio de scraping",
+        "search_service": "Servicio de búsqueda",
         "wallet": "Billetera"
       },
       "descriptions": {
@@ -71,6 +75,8 @@
           "social_feed": "Lee un feed de publicaciones, mensajes o vídeos de un canal o cuenta.",
           "social_search": "Busca por palabra clave en las publicaciones o vídeos públicos de una plataforma.",
           "web_browser": "Sesiones de navegador remoto para renderizar sitios que bloquean embeds normales o previews del servidor.",
+          "web_scraping": "Rastrea y extrae contenido estructurado de sitios web para agentes y pipelines.",
+          "web_search": "Consulta la web abierta y devuelve resultados o fragmentos de investigación para agentes.",
           "wallet_tracking": "Saldos, tenencias y actividad en modo solo lectura para una dirección pública de billetera."
         },
         "assetClasses": {
@@ -108,6 +114,8 @@
           "community": "Servidor de comunidad cuyos canales puede leer un bot (p. ej. Discord).",
           "music_platform": "Catálogo de streaming de música, lanzamientos y búsqueda (p. ej. Spotify).",
           "browser_service": "Runtime de navegador remoto para renderizar sitios web que no pueden embeberse directamente.",
+          "scraping_service": "API de scraping / crawling web que convierte páginas en datos estructurados para agentes y apps.",
+          "search_service": "API de búsqueda web para investigación de agentes, recuperación y respuestas fundamentadas.",
           "wallet": "Billetera cripto seguida en modo solo lectura a través de su dirección pública."
         }
       }

@@ -3398,6 +3398,7 @@
       "notes": "Remote browser sessions for sites that block normal embeds. Add your own Browserbase API key so Remote Browser embeds use your provider instead of a Nexow-managed key.",
       "status": "available",
       "logo": "browserbase/browserbase-icon.svg",
+      "bannerLogo": "browserbase/browserbase-banner.png",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3428,6 +3429,338 @@
             "type": "text",
             "placeholder": "Optional Browserbase project ID",
             "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "browser_use",
+      "name": "Browser Use",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "AI browser agent that can navigate sites, fill forms, and complete multi-step web tasks. Coming soon as an alternate remote-browser / agent runtime alongside Browserbase.",
+      "status": "coming_soon",
+      "logo": "browser_use/browser_use-icon.png",
+      "bannerLogo": "browser_use/browser_use-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.browser-use.com/",
+          "label": "Browser Use documentation"
+        },
+        "website": {
+          "url": "https://browser-use.com/",
+          "label": "Browser Use"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Browser Use API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "steel",
+      "name": "Steel",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open-source browser API for hosting and controlling remote Chromium sessions. Coming soon as another remote-browser provider for embeds and agent automation.",
+      "status": "coming_soon",
+      "logo": "steel/steel-icon.png",
+      "bannerLogo": "steel/steel-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.steel.dev/",
+          "label": "Steel documentation"
+        },
+        "website": {
+          "url": "https://www.steel.dev/",
+          "label": "Steel"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Steel API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "browserless",
+      "name": "Browserless",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Headless Chrome as a service (Puppeteer/Playwright compatible). Coming soon for remote browser sessions and web automation.",
+      "status": "coming_soon",
+      "logo": "browserless/browserless-icon.png",
+      "bannerLogo": "browserless/browserless-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.browserless.io/",
+          "label": "Browserless documentation"
+        },
+        "website": {
+          "url": "https://www.browserless.io/",
+          "label": "Browserless"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Browserless API token"
+          }
+        ]
+      }
+    },
+    {
+      "id": "anchor_browser",
+      "name": "Anchor Browser",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Cloud browser infrastructure for AI agents — persistent sessions, stealth, and automation APIs. Coming soon as a remote-browser provider.",
+      "status": "coming_soon",
+      "logo": "anchor_browser/anchor_browser-icon.png",
+      "bannerLogo": "anchor_browser/anchor_browser-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.anchorbrowser.io/",
+          "label": "Anchor Browser documentation"
+        },
+        "website": {
+          "url": "https://www.anchorbrowser.io/",
+          "label": "Anchor Browser"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Anchor Browser API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "firecrawl",
+      "name": "Firecrawl",
+      "kind": "service",
+      "venue_type": "scraping_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Web crawling API that turns sites into clean markdown/JSON for LLM agents. Coming soon for research widgets and agent data ingestion.",
+      "status": "coming_soon",
+      "logo": "firecrawl/firecrawl-icon.png",
+      "bannerLogo": "firecrawl/firecrawl-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.firecrawl.dev/app",
+          "label": "Create a Firecrawl API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.firecrawl.dev/",
+          "label": "Firecrawl documentation"
+        },
+        "website": {
+          "url": "https://www.firecrawl.dev/",
+          "label": "Firecrawl"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Firecrawl API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "apify",
+      "name": "Apify",
+      "kind": "service",
+      "venue_type": "scraping_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Actor platform for web scraping and automation — run store actors or your own crawlers via API. Coming soon for scheduled scrapes and agent tool calls.",
+      "status": "coming_soon",
+      "logo": "apify/apify-icon.svg",
+      "bannerLogo": "apify/apify-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://console.apify.com/account/integrations",
+          "label": "Create an Apify API token"
+        },
+        "officialDocs": {
+          "url": "https://docs.apify.com/api/v2",
+          "label": "Apify API documentation"
+        },
+        "website": {
+          "url": "https://apify.com/",
+          "label": "Apify"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Apify API token"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bright_data",
+      "name": "Bright Data",
+      "kind": "service",
+      "venue_type": "scraping_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Web data platform (proxies, unlocker, scraping browser, datasets). Coming soon for hard-to-reach sites and large-scale collection.",
+      "status": "coming_soon",
+      "logo": "bright_data/bright_data-icon.png",
+      "bannerLogo": "bright_data/bright_data-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.brightdata.com/",
+          "label": "Bright Data documentation"
+        },
+        "website": {
+          "url": "https://brightdata.com/",
+          "label": "Bright Data"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Bright Data API token"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tavily",
+      "name": "Tavily",
+      "kind": "service",
+      "venue_type": "search_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "AI-native web search API built for agents — ranked results, snippets, and research answers. Coming soon for grounded research in widgets and copilots.",
+      "status": "coming_soon",
+      "logo": "tavily/tavily-icon.png",
+      "bannerLogo": "tavily/tavily-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://app.tavily.com/home",
+          "label": "Create a Tavily API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.tavily.com/",
+          "label": "Tavily documentation"
+        },
+        "website": {
+          "url": "https://tavily.com/",
+          "label": "Tavily"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Tavily API key"
           }
         ]
       }
