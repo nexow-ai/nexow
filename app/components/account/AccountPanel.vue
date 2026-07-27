@@ -61,6 +61,7 @@ async function signOutBanked() {
 const tabItems = computed(() => [
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
+  { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
@@ -125,6 +126,7 @@ const tabItems = computed(() => [
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
         <AccountReputationTab v-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
+        <AccountNoticesTab v-else-if="tab === 'notices'" />
         <AccountPlansTab v-else />
       </div>
     </div>

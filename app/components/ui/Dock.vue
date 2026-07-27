@@ -79,6 +79,28 @@ function scheduleReputationCheck() {
   }, wait)
 }
 
+// The boot snapshot must wait for hydration: widgetsBuilt counts the local
+// widget library, and reading it mid-hydrate sees an empty store — which once
+// baselined a signed-in device at zero and made the next accurate snapshot
+// re-announce badges the user already had.
+let stopReputationBootWatch: (() => void) | null = null
+function loadReputationWhenReady() {
+  stopReputationBootWatch?.()
+  stopReputationBootWatch = null
+  if (bootState.value === 'ready') {
+    lastReputationCheck = Date.now()
+    void reputation.load()
+    return
+  }
+  stopReputationBootWatch = watch(bootState, (state) => {
+    if (state !== 'ready') return
+    stopReputationBootWatch?.()
+    stopReputationBootWatch = null
+    lastReputationCheck = Date.now()
+    void reputation.load()
+  })
+}
+
 // Badge-backing singletons (DM unread + notification inbox) follow auth, not
 // any panel: both bubbles show their unread chips on every page, so their
 // realtime feeds are wired here — the dock is always mounted (app.vue).
@@ -95,8 +117,7 @@ watch(
       notifications.startRealtime()
       // Badge unlocks earned since the last session announce at boot, not
       // only when a reputation surface happens to load (see useReputation).
-      lastReputationCheck = Date.now()
-      void reputation.load()
+      loadReputationWhenReady()
     } else {
       contacts.stopRealtime()
       dmGroups.stopRealtime()
@@ -107,6 +128,8 @@ watch(
         clearTimeout(reputationTimer)
         reputationTimer = null
       }
+      stopReputationBootWatch?.()
+      stopReputationBootWatch = null
     }
   },
   { immediate: true }
