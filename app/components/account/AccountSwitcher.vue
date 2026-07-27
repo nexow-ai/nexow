@@ -217,8 +217,9 @@ const removeLabel = computed(() => {
       >
         <span class="flex min-w-0 items-center gap-1 px-2">
           <UIcon
-            :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-            class="size-3 shrink-0 text-dimmed"
+            name="i-lucide-chevron-down"
+            class="size-3 shrink-0 text-dimmed transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            :class="expanded ? 'rotate-0' : '-rotate-90'"
           />
           <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('account.switcher.title') }}
@@ -239,8 +240,9 @@ const removeLabel = computed(() => {
     >
       <span class="flex min-w-0 items-center gap-1">
         <UIcon
-          :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-          class="size-3 shrink-0 text-dimmed"
+          name="i-lucide-chevron-down"
+          class="size-3 shrink-0 text-dimmed transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          :class="expanded ? 'rotate-0' : '-rotate-90'"
         />
         <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('account.switcher.title') }}
@@ -252,106 +254,118 @@ const removeLabel = computed(() => {
     </button>
 
     <div
-      v-show="expanded"
-      class="grid grid-cols-2 gap-1.5"
-      :class="embedded ? 'border-b border-default px-2 py-1.5' : ''"
+      class="accounts-slot"
+      :class="{ 'accounts-slot--open': expanded }"
+      :aria-hidden="!expanded"
     >
-      <div
-        v-for="a in accounts"
-        :key="a.userId"
-        class="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border transition-colors"
-        :class="isActive(a.userId)
-          ? 'border-primary/35 bg-primary/[0.06]'
-          : 'border-default bg-elevated/25 hover:border-primary/30 hover:bg-elevated/50'"
-      >
-        <button
-          type="button"
-          class="flex min-h-full w-full flex-col items-center gap-1.5 px-2 py-2.5 text-center disabled:opacity-60"
-          :disabled="busy"
-          :aria-current="isActive(a.userId) ? 'true' : undefined"
-          @click="onSwitch(a.userId)"
+      <div class="accounts-slot-inner">
+        <div
+          class="accounts-body grid grid-cols-2 gap-1.5"
+          :class="embedded ? 'border-b border-default px-2 py-1.5' : ''"
         >
-          <UAvatar
-            :src="a.avatarUrl ?? undefined"
-            :alt="accountLabel(a)"
-            size="md"
-            class="shrink-0"
-          />
-          <span class="flex w-full min-w-0 flex-col items-center gap-0.5">
-            <span class="w-full truncate text-xs font-semibold text-highlighted">
-              {{ accountTitle(a) }}
-            </span>
-            <span
-              v-if="accountSubtitle(a)"
-              class="w-full truncate text-[10px] text-muted"
-            >
-              {{ accountSubtitle(a) }}
-            </span>
-            <span
-              v-else-if="a.email && accountTitle(a) !== a.email"
-              class="w-full truncate text-[10px] text-muted"
-            >
-              {{ a.email }}
-            </span>
-          </span>
-          <span
-            v-if="isActive(a.userId)"
-            class="inline-flex items-center gap-0.5 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+          <div
+            v-for="(a, i) in accounts"
+            :key="a.userId"
+            class="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border transition-colors"
+            :class="isActive(a.userId)
+              ? 'border-primary/35 bg-primary/[0.06]'
+              : 'border-default bg-elevated/25 hover:border-primary/30 hover:bg-elevated/50'"
+            :style="{ '--stagger': `${i * 40}ms` }"
           >
-            <UIcon name="i-lucide-check" class="size-3" />
-            {{ t('account.switcher.active') }}
-          </span>
-          <UTooltip :text="t('account.switcher.stats.reputation')">
-            <span class="inline-flex items-center gap-1 text-[10px] text-dimmed">
-              <AccountReputationHex
-                icon="i-lucide-award"
-                :variant="reputationLevel(statsFor(a.userId).reputation)"
-                size="sm"
-              />
-              <span class="font-semibold tabular-nums text-highlighted">
-                {{ fmtCount(statsFor(a.userId).reputation) }}
-              </span>
-              <span>{{ t('account.reputation.pts') }}</span>
-            </span>
-          </UTooltip>
-          <span class="mt-0.5 grid w-full grid-cols-2 gap-x-1 gap-y-1">
-            <UTooltip
-              v-for="item in STAT_ITEMS"
-              :key="item.key"
-              :text="t(item.labelKey)"
+            <button
+              type="button"
+              class="flex min-h-full w-full flex-col items-center gap-1.5 px-2 py-2.5 text-center disabled:opacity-60"
+              :disabled="busy || !expanded"
+              :tabindex="expanded ? undefined : -1"
+              :aria-current="isActive(a.userId) ? 'true' : undefined"
+              @click="onSwitch(a.userId)"
             >
-              <span class="inline-flex min-w-0 items-center justify-center gap-0.5 text-[10px] text-dimmed">
-                <UIcon :name="item.icon" class="size-3 shrink-0" />
-                <span class="truncate font-medium tabular-nums text-muted">
-                  {{ fmtCount(statsFor(a.userId)[item.key]) }}
+              <UAvatar
+                :src="a.avatarUrl ?? undefined"
+                :alt="accountLabel(a)"
+                size="md"
+                class="shrink-0"
+              />
+              <span class="flex w-full min-w-0 flex-col items-center gap-0.5">
+                <span class="w-full truncate text-xs font-semibold text-highlighted">
+                  {{ accountTitle(a) }}
+                </span>
+                <span
+                  v-if="accountSubtitle(a)"
+                  class="w-full truncate text-[10px] text-muted"
+                >
+                  {{ accountSubtitle(a) }}
+                </span>
+                <span
+                  v-else-if="a.email && accountTitle(a) !== a.email"
+                  class="w-full truncate text-[10px] text-muted"
+                >
+                  {{ a.email }}
                 </span>
               </span>
-            </UTooltip>
-          </span>
-        </button>
-        <UButton
-          v-if="accounts.length > 1"
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          class="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-          :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"
-          :disabled="busy"
-          @click="requestRemove(a.userId)"
-        />
-      </div>
+              <span
+                v-if="isActive(a.userId)"
+                class="inline-flex items-center gap-0.5 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+              >
+                <UIcon name="i-lucide-check" class="size-3" />
+                {{ t('account.switcher.active') }}
+              </span>
+              <UTooltip :text="t('account.switcher.stats.reputation')">
+                <span class="inline-flex items-center gap-1 text-[10px] text-dimmed">
+                  <AccountReputationHex
+                    icon="i-lucide-award"
+                    :variant="reputationLevel(statsFor(a.userId).reputation)"
+                    size="sm"
+                  />
+                  <span class="font-semibold tabular-nums text-highlighted">
+                    {{ fmtCount(statsFor(a.userId).reputation) }}
+                  </span>
+                  <span>{{ t('account.reputation.pts') }}</span>
+                </span>
+              </UTooltip>
+              <span class="mt-0.5 grid w-full grid-cols-2 gap-x-1 gap-y-1">
+                <UTooltip
+                  v-for="item in STAT_ITEMS"
+                  :key="item.key"
+                  :text="t(item.labelKey)"
+                >
+                  <span class="inline-flex min-w-0 items-center justify-center gap-0.5 text-[10px] text-dimmed">
+                    <UIcon :name="item.icon" class="size-3 shrink-0" />
+                    <span class="truncate font-medium tabular-nums text-muted">
+                      {{ fmtCount(statsFor(a.userId)[item.key]) }}
+                    </span>
+                  </span>
+                </UTooltip>
+              </span>
+            </button>
+            <UButton
+              v-if="accounts.length > 1"
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              class="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"
+              :disabled="busy || !expanded"
+              :tabindex="expanded ? undefined : -1"
+              @click="requestRemove(a.userId)"
+            />
+          </div>
 
-      <button
-        type="button"
-        class="flex min-h-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-default px-2 py-2.5 text-muted transition-colors hover:border-primary/35 hover:bg-elevated/40 hover:text-highlighted disabled:opacity-60"
-        :disabled="busy"
-        @click="onAdd"
-      >
-        <UIcon name="i-lucide-plus" class="size-5 shrink-0" />
-        <span class="text-center text-xs">{{ t('account.switcher.addAccount') }}</span>
-      </button>
+          <button
+            type="button"
+            class="accounts-add flex min-h-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-default px-2 py-2.5 text-muted transition-colors hover:border-primary/35 hover:bg-elevated/40 hover:text-highlighted disabled:opacity-60"
+            :style="{ '--stagger': `${accounts.length * 40}ms` }"
+            :disabled="busy || !expanded"
+            :tabindex="expanded ? undefined : -1"
+            @click="onAdd"
+          >
+            <UIcon name="i-lucide-plus" class="size-5 shrink-0" />
+            <span class="text-center text-xs">{{ t('account.switcher.addAccount') }}</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <UiModal
@@ -383,3 +397,56 @@ const removeLabel = computed(() => {
     </UiModal>
   </div>
 </template>
+
+<style scoped>
+/* Jump-free disclosure: 0fr → 1fr animates row height (same recipe as PlansTab / AgentsHarnessDrawer). */
+.accounts-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
+}
+.accounts-slot--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.accounts-slot-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.accounts-body {
+  transform: translateY(-8px);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.accounts-slot--open .accounts-body {
+  transform: translateY(0);
+}
+.accounts-body > * {
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transition:
+    opacity 0.28s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: 0ms;
+}
+.accounts-slot--open .accounts-body > * {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition-delay: var(--stagger, 0ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .accounts-slot,
+  .accounts-body,
+  .accounts-body > * {
+    transition: none;
+  }
+  .accounts-body,
+  .accounts-body > * {
+    transform: none;
+  }
+}
+</style>
