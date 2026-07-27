@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.3](https://github.com/nexow-ai/nexow/compare/v0.7.2...v0.7.3) (2026-07-27)
+
+
+### Bug Fixes
+
+* **account:** stop re-announcing reputation badges after transient zeros ([110b814](https://github.com/nexow-ai/nexow/commit/110b814a8bbc45ae2419f4eb967a54795f4ac908))
+
+
+### Features
+
+* **account:** add Notices tab with device-local toast history ([abee18d](https://github.com/nexow-ai/nexow/commit/abee18d278e4edf299c4dd8d8f9857458c67a76e))
+
 ## [0.7.2](https://github.com/nexow-ai/nexow/compare/v0.7.1...v0.7.2) (2026-07-27)
 
 
