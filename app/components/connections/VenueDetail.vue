@@ -19,6 +19,7 @@ import {
 import type { ConnectionEnv, ConnectionScope } from '~/connections/connectionTypes'
 import { PROVIDERS } from '~/connections'
 import { loadDoc } from '~/connections/connectionDocs'
+import { WalletNotDetectedError } from '~/connections/providers/lib/injectedWallets'
 import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
 
@@ -107,6 +108,11 @@ async function onPairWallet() {
     credentials.apiKey = pairing.address
     for (const [k, v] of Object.entries(pairing.meta ?? {})) credentials[k] = v
   } catch (e) {
+    // Missing wallet extension already opened its install page — no error banner.
+    if (e instanceof WalletNotDetectedError) {
+      busy.value = false
+      return
+    }
     error.value = e instanceof Error ? e.message : String(e)
     busy.value = false
     return

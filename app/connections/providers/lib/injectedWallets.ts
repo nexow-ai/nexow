@@ -40,11 +40,27 @@ export interface PhantomProvider {
   connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey: { toString(): string } }>
 }
 
+/** Chrome Web Store listing — Add to Chrome installs the extension in Chromium browsers. */
+export const PHANTOM_INSTALL_URL =
+  'https://chromewebstore.google.com/detail/phantom/bfnaelmomeimhlpmgjnjophhpkkoljpa'
+
+/** Thrown when no wallet is injected. Pairing opens the install URL and callers
+ *  should treat this as a redirect, not a hard failure banner. */
+export class WalletNotDetectedError extends Error {
+  readonly installUrl: string
+  constructor(walletName: string, installUrl: string) {
+    super(`${walletName} not detected`)
+    this.name = 'WalletNotDetectedError'
+    this.installUrl = installUrl
+  }
+}
+
 /** The wallet-relevant slice of the page's global scope. */
 interface WalletGlobals {
   ethereum?: Eip1193Provider
   phantom?: { solana?: PhantomProvider }
   solana?: PhantomProvider
+  open: (url?: string, target?: string, features?: string) => Window | null
   addEventListener: (type: string, cb: (e: unknown) => void) => void
   removeEventListener: (type: string, cb: (e: unknown) => void) => void
   dispatchEvent: (e: Event) => boolean
@@ -134,9 +150,9 @@ export function detectPhantomProvider(): PhantomProvider | null {
 export async function requestPhantomAccount(): Promise<{ address: string }> {
   const provider = detectPhantomProvider()
   if (!provider) {
-    throw new Error(
-      'Phantom not detected — install the Phantom extension (or open Nexow inside the Phantom app’s browser), then try again'
-    )
+    // No extension / in-app browser — send the user straight to Phantom's install page.
+    pageGlobals()?.open(PHANTOM_INSTALL_URL, '_blank', 'noopener,noreferrer')
+    throw new WalletNotDetectedError('Phantom', PHANTOM_INSTALL_URL)
   }
   try {
     const res = await provider.connect()
