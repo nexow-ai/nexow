@@ -349,7 +349,7 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id: string | null
           comment_id: string | null
           read: boolean
@@ -359,7 +359,7 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -369,7 +369,7 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'install'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
