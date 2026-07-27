@@ -175,11 +175,18 @@ describe('connectionCatalog', () => {
       expect(getVenue('spotify')?.capabilities).toEqual(['social_feed', 'social_search'])
     })
 
-    it('marks the social venues available with a resolved logo', () => {
+    it('marks the social venues available with a resolved logo and banner', () => {
       for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
         const v = getVenue(id)
         expect(v?.available, id).toBe(true)
         expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+      }
+    })
+
+    it('resolves banner logos for wallet venues', () => {
+      for (const id of ['metamask', 'phantom', 'ledger', 'trust_wallet', 'coinbase_wallet']) {
+        expect(getVenue(id)?.bannerLogoUrl, id).toBeTruthy()
       }
     })
 

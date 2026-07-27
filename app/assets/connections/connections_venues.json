@@ -3204,6 +3204,7 @@
       "notes": "Read messages from chats and channels your bot can see via the Telegram Bot API. Add a bot token from @BotFather, then read a feed from a widget with ctx.data.feed({ provider: 'telegram' }).",
       "status": "available",
       "logo": "telegram/telegram-icon.svg",
+      "bannerLogo": "telegram/telegram-banner.png",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3258,6 +3259,7 @@
       "notes": "Read posts from a handle's timeline or search recent posts via the X API v2. Add an app Bearer token, then read from a widget with ctx.data.feed({ provider: 'twitter', query }) or ({ channel: 'handle' }).",
       "status": "available",
       "logo": "x/x-icon.svg",
+      "bannerLogo": "x/x-banner.png",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3302,6 +3304,7 @@
       "notes": "Read a channel's uploads or search videos via the YouTube Data API v3. Add an API key, then read from a widget with ctx.data.feed({ provider: 'youtube', query }) or ({ channel: 'UC...' }).",
       "status": "available",
       "logo": "youtube/youtube-icon.svg",
+      "bannerLogo": "youtube/youtube-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3348,6 +3351,7 @@
       "notes": "Read messages from server channels your bot can access via the Discord API. Add a bot token and invite it to your server, then read from a widget with ctx.data.feed({ provider: 'discord', channel: '<channelId>' }).",
       "status": "available",
       "logo": "discord/discord-icon.svg",
+      "bannerLogo": "discord/discord-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3782,6 +3786,7 @@
       "notes": "Music streaming catalog via the Spotify Web API. Search tracks or read new releases from a widget with ctx.data.feed({ provider: 'spotify', query }). Add a Client ID + Client Secret from the Spotify developer dashboard.",
       "status": "available",
       "logo": "spotify/spotify-icon.svg",
+      "bannerLogo": "spotify/spotify-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3831,6 +3836,7 @@
       "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, and USD value via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "metamask/metamask-icon.svg",
+      "bannerLogo": "metamask/metamask-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3898,6 +3904,7 @@
       "notes": "Connect the Phantom extension (or the Phantom app’s browser on mobile) — the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "phantom/phantom-icon.svg",
+      "bannerLogo": "phantom/phantom-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3937,6 +3944,7 @@
       "notes": "Watch-only tracking of accounts held on a Ledger hardware wallet by their public addresses. No signing or transfers.",
       "status": "coming_soon",
       "logo": "ledger/ledger-icon.svg",
+      "bannerLogo": "ledger/ledger-banner.webp",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3977,6 +3985,7 @@
       "notes": "Watch-only tracking of a Trust Wallet multi-chain wallet by public address. No signing or transfers.",
       "status": "coming_soon",
       "logo": "trust_wallet/trust_wallet-icon.svg",
+      "bannerLogo": "trust_wallet/trust_wallet-banner.png",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -4017,6 +4026,7 @@
       "notes": "Watch-only tracking of a self-custody Coinbase Wallet by public address (separate from the Coinbase exchange). No signing or transfers.",
       "status": "coming_soon",
       "logo": "coinbase_wallet/coinbase_wallet-icon.png",
+      "bannerLogo": "coinbase_wallet/coinbase_wallet-banner.png",
       "logoFit": "cover",
       "docs": [],
       "links": {
