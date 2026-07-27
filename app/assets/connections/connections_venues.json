@@ -3866,6 +3866,10 @@
             "value": "ethereum",
             "options": [
               {
+                "label": "All networks",
+                "value": "all"
+              },
+              {
                 "label": "Ethereum",
                 "value": "ethereum"
               },
@@ -3953,12 +3957,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Watch-only tracking of accounts held on a Ledger hardware wallet by their public addresses. No signing or transfers.",
-      "status": "coming_soon",
+      "notes": "Watch a Ledger hardware wallet’s EVM accounts by pasting their public addresses — native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). No device pairing, no keys, no signing; the Ledger itself never connects to Nexow.",
+      "status": "available",
       "logo": "ledger/ledger-icon.svg",
       "bannerLogo": "ledger/ledger-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "ledger/LEDGER.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://developers.ledger.com/",
@@ -3972,13 +3978,52 @@
       "auth": {
         "fields": [
           {
-            "key": "address",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "Public address"
+            "placeholder": "0x… — public address of a Ledger EVM account"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
+              }
+            ]
           }
-        ],
-        "multiAccount": true
+        ]
       }
     },
     {
@@ -4026,6 +4071,10 @@
             "type": "select",
             "value": "ethereum",
             "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
               {
                 "label": "Ethereum",
                 "value": "ethereum"
@@ -4104,6 +4153,10 @@
             "type": "select",
             "value": "ethereum",
             "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
               {
                 "label": "Ethereum",
                 "value": "ethereum"

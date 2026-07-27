@@ -15,7 +15,7 @@
 //     spam signal to filter on. Frozen token accounts ARE dropped (freezing is
 //     a common scam-token trait, and a frozen balance cannot be moved anyway).
 
-import type { AccountSummary, Candle, DataParams, Position } from '~/connections/contract'
+import type { AccountSummary, Candle, DataParams, Position, SocialFeedParams, SocialPost } from '~/connections/contract'
 import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { numOr } from '~/utils/num'
 import {
@@ -30,6 +30,11 @@ import { requestPhantomAccount } from './lib/injectedWallets'
 import type { MarketProvider, ProviderConnection, ValidateResult, WalletPairing } from './lib/types'
 
 const JUP_BASE = 'https://lite-api.jup.ag'
+
+/** Solana's public RPC — used ONLY for the best-effort activity feed. It
+ *  rate-limits hard and 403s many networks (notably datacenter IPs, which is
+ *  why the bots sweep can't use it), but usually answers browsers. */
+const SOLANA_RPC = 'https://api.mainnet-beta.solana.com'
 
 /** Wrapped SOL's mint — how Jupiter prices native SOL. */
 export const WSOL_MINT = 'So11111111111111111111111111111111111111112'
@@ -115,6 +120,35 @@ export function chunkMints(mints: string[], size = TOKEN_INFO_CHUNK): string[][]
   const chunks: string[][] = []
   for (let i = 0; i < mints.length; i += size) chunks.push(mints.slice(i, i + size))
   return chunks
+}
+
+/** One entry from getSignaturesForAddress. */
+export interface SolanaSignature {
+  signature?: string
+  /** Unix seconds, or null for very old / unconfirmed entries. */
+  blockTime?: number | null
+  /** Non-null when the transaction failed. */
+  err?: unknown
+  memo?: string | null
+}
+
+/** Map one signature to a feed item. Without a per-tx lookup (one extra RPC
+ *  call each — too heavy) there are no amounts, so the text is the memo when
+ *  present, else a generic line; the explorer link carries the detail. */
+export function mapSolanaSignature(sig: SolanaSignature, address: string): SocialPost | null {
+  const signature = sig.signature
+  if (!signature) return null
+  const short = shortAddress(signature)
+  let text = (sig.memo || '').trim() || `Transaction ${short}`
+  if (sig.err != null) text = `[failed] ${text}`
+  return {
+    id: signature,
+    provider: 'phantom',
+    channel: address,
+    text,
+    createdAt: typeof sig.blockTime === 'number' && sig.blockTime > 0 ? sig.blockTime : 0,
+    url: `https://solscan.io/tx/${signature}`
+  }
 }
 
 // --- Network (browser-direct, keyless) --------------------------------------
@@ -217,6 +251,25 @@ export const phantom: MarketProvider = {
   subscribe: (_params, _conn, _cb, onError) => {
     onError?.(NOT_A_FEED)
     return () => {}
+  },
+  // BEST-EFFORT activity feed via Solana's public RPC (browser-side only in
+  // practice — see SOLANA_RPC). Degrades to an EMPTY list instead of throwing:
+  // the RPC blocking a network is an availability condition, not a user error,
+  // and a wallet widget should keep rendering its balances regardless.
+  async fetchFeed(params: SocialFeedParams, conn: ProviderConnection | null): Promise<SocialPost[]> {
+    const address = walletAddress(conn)
+    const limit = Math.min(Math.max(params.limit ?? 25, 1), 50)
+    try {
+      const res = await $fetch<{ result?: SolanaSignature[] }>(SOLANA_RPC, {
+        method: 'POST',
+        body: { jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [address, { limit }] }
+      })
+      return (res?.result ?? [])
+        .map((s) => mapSolanaSignature(s, address))
+        .filter((p): p is SocialPost => p !== null)
+    } catch {
+      return []
+    }
   },
   async fetchAccount(conn: ProviderConnection | null): Promise<AccountSummary> {
     const address = walletAddress(conn)

@@ -4,8 +4,9 @@ A connection is one **public EVM address** (`0x…`) plus a **chain** — paired
 MetaMask extension or pasted. **Watch-only by design**: no signing, no orders, no
 transfers; data comes keyless from Blockscout public APIs, browser-direct.
 
-Chains: `ethereum` (default), `base`, `arbitrum`, `optimism`, `polygon`, `gnosis`,
-`zksync` — one chain per connection (the `chain` stored on it).
+Chains: `all` (aggregate every supported network — same-symbol holdings merge and
+values sum), or one of `ethereum` (default), `base`, `arbitrum`, `optimism`,
+`polygon`, `gnosis`, `zksync` — the `chain` stored on the connection.
 
 ## Surfaces (always pass `provider: 'metamask'`)
 
@@ -30,8 +31,11 @@ On-chain data has **no cost basis**, so the fields are repurposed honestly:
 | `position.marginUsed` | USD value of the holding (its portfolio weight) |
 | `position.side` | always `'long'` |
 
-Positions are the **largest 50 by USD value**; unpriced tokens (airdrop spam without a
-market rate) are dropped. `position.symbol` is the token ticker (`ETH`, `USDC`, …).
+Positions are the **largest 50 priced holdings by USD value**; unpriced tokens
+(airdrop spam without a market rate) are dropped. `position.symbol` is the token
+ticker (`ETH`, `USDC`, …). After the priced holdings come up to 10 **NFT collection
+rows** (`symbol` = `NFT:<collection>`, `units` = tokens owned, price/value 0 — NFTs
+have no reliable market price; don't chart their "value").
 
 ## Activity feed
 

@@ -3,14 +3,17 @@
 A connection is one **public Solana address** (base58) — paired from the Phantom
 extension or pasted. **Watch-only by design**: no signing, no orders, no transfers;
 data comes keyless from Jupiter public APIs (`lite-api.jup.ag`), browser-direct.
-(Solana's own public RPC blocks many networks, so it is deliberately not used.)
+(Solana's own public RPC is used ONLY for the best-effort feed below — it blocks
+many networks, so balances never depend on it.)
 
 ## Surfaces (always pass `provider: 'phantom'`)
 
 - `ctx.data.account({ provider: 'phantom' })` → `AccountSummary`
 - `ctx.data.positions({ provider: 'phantom' })` → `Position[]`
-- ❌ `feed()` — **not available** for Phantom (no keyless Solana tx history); EVM
-  wallet venues have it, Phantom does not.
+- `ctx.data.feed({ provider: 'phantom', limit: 25 })` → recent transaction signatures,
+  **best-effort**: Solana's public RPC rate-limits and blocks some networks, and the
+  feed silently returns `[]` when blocked — always render an empty state. Items carry
+  no amounts (memo or a generic line + a Solscan link), unlike the EVM wallet feeds.
 - ❌ `history()` / `subscribe()` **throw** — a wallet is not a candle source. Chart
   a held asset via a market venue instead (e.g. `provider: 'binance'`, symbol `SOLUSDT`).
 

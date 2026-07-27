@@ -5,8 +5,9 @@ The **self-custody** Coinbase Wallet — NOT the Coinbase exchange (that is the 
 plus a **chain** — paired from the extension or pasted. **Watch-only by design**: no
 signing, no orders, no transfers; data comes keyless from Blockscout public APIs.
 
-Chains: `ethereum` (default), `base`, `arbitrum`, `optimism`, `polygon`, `gnosis`,
-`zksync` — one chain per connection.
+Chains: `all` (aggregate every supported network — same-symbol holdings merge and
+values sum), or one of `ethereum` (default), `base`, `arbitrum`, `optimism`,
+`polygon`, `gnosis`, `zksync`.
 
 ## Surfaces (always pass `provider: 'coinbase_wallet'`)
 
@@ -28,6 +29,7 @@ Identical to the other EVM wallet venues; on-chain data has **no cost basis**:
 | `position.marginUsed` | USD value of the holding |
 | `position.side` | always `'long'` |
 
-Positions are the largest 50 by USD value; unpriced (spam) tokens are dropped. Feed
+Positions are the largest 50 priced holdings by USD value (unpriced spam dropped),
+followed by up to 10 `NFT:<symbol>` collection rows (zero USD — no reliable NFT price). Feed
 items are transactions ("Sent 0.25 ETH to 0x12…cd", `[failed]` prefix on errors),
 `createdAt` unix seconds, `url` → Blockscout explorer, `limit` caps at 50.

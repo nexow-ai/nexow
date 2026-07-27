@@ -76,7 +76,10 @@ const walletItems = computed(() => {
   return ids.map((id) => ({ value: id, label: WALLET_LABEL[id] ?? id }))
 })
 const walletIsEvm = computed(() => props.builder.source.provider !== 'phantom')
-const chainItems = Object.values(EVM_CHAINS).map((c) => ({ value: c.id, label: c.label }))
+const chainItems = [
+  { value: 'all', label: 'All networks' },
+  ...Object.values(EVM_CHAINS).map((c) => ({ value: c.id, label: c.label }))
+]
 
 function setSource(patch: Record<string, unknown>) {
   emit('patch', { source: { ...props.builder.source, ...patch } })

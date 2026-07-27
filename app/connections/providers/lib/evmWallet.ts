@@ -66,17 +66,28 @@ export function chainFromChainId(chainId: string | null | undefined): string {
   return EVM_CHAIN_IDS[(chainId || '').toLowerCase()] ?? 'ethereum'
 }
 
+/** The special chain value meaning "aggregate every supported network". */
+export const EVM_ALL_CHAINS_KEY = 'all'
+
 /** Resolve the chain a connection targets from its stored meta. Empty/missing
  *  means Ethereum; an unknown value throws (silently reading the wrong chain
- *  would report wrong balances). */
+ *  would report wrong balances). Does NOT accept 'all' — aggregate callers use
+ *  resolveEvmChains. */
 export function evmChain(meta?: Record<string, string> | null): EvmChain {
   const id = (meta?.chain || '').trim()
   if (!id) return EVM_CHAINS.ethereum!
   const chain = EVM_CHAINS[id]
   if (!chain) {
-    throw new Error(`Unknown EVM network "${id}" (supported: ${Object.keys(EVM_CHAINS).join(', ')})`)
+    throw new Error(`Unknown EVM network "${id}" (supported: ${EVM_ALL_CHAINS_KEY}, ${Object.keys(EVM_CHAINS).join(', ')})`)
   }
   return chain
+}
+
+/** The chain set a read fans out over: one chain, or every supported one when
+ *  the connection picked "All networks". */
+export function resolveEvmChains(meta?: Record<string, string> | null): EvmChain[] {
+  if ((meta?.chain || '').trim() === EVM_ALL_CHAINS_KEY) return Object.values(EVM_CHAINS)
+  return [evmChain(meta)]
 }
 
 /** Validate + normalize an EVM address (the only "credential" a wallet
@@ -105,6 +116,11 @@ export function unitsFromRaw(value: unknown, decimals: unknown): number | null {
 /** Spam-dusted wallets can hold thousands of tokens; cap the positions list to
  *  the largest holdings by USD value (unpriced spam is already dropped). */
 const MAX_TOKEN_POSITIONS = 50
+
+/** NFT collections have NO price/spam signal at all (unlike ERC-20s, whose
+ *  missing exchange_rate marks spam), so they are appended AFTER the priced
+ *  holdings under a hard cap instead of competing with them. */
+const MAX_NFT_POSITIONS = 10
 
 /** Feed page bounds for the activity surface. */
 const DEFAULT_FEED_LIMIT = 25
@@ -165,6 +181,49 @@ export function nativeHolding(info: BlockscoutAddress | null, chain: EvmChain): 
   return { symbol: chain.coin, units, price, usd: units * price, native: true }
 }
 
+/** One entry from `/addresses/{hash}/nft/collections` — the fields we read. */
+export interface BlockscoutNftCollection {
+  amount?: string
+  token?: {
+    symbol?: string | null
+    name?: string | null
+    type?: string
+  }
+}
+
+/** Map one NFT collection to a zero-value holding (`NFT:<symbol>` × count), or
+ *  null when it isn't a countable ERC-721/1155 collection with a name. */
+export function mapNftCollection(c: BlockscoutNftCollection): WalletHolding | null {
+  const token = c.token
+  if (!token || (token.type !== 'ERC-721' && token.type !== 'ERC-1155')) return null
+  const label = (token.symbol || token.name || '').trim()
+  if (!label) return null
+  const units = Number(c.amount)
+  if (!Number.isFinite(units) || units <= 0) return null
+  return { symbol: `NFT:${label}`, units, price: 0, usd: 0 }
+}
+
+/** Merge per-chain holding lists into one portfolio: same-symbol rows sum their
+ *  units and USD value (ETH held on three chains is one ETH row), the native
+ *  flag survives the merge, and the price is re-derived from the merged totals. */
+export function mergeEvmHoldings(lists: WalletHolding[][]): WalletHolding[] {
+  const bySymbol = new Map<string, WalletHolding>()
+  for (const list of lists) {
+    for (const h of list) {
+      const prev = bySymbol.get(h.symbol)
+      if (!prev) {
+        bySymbol.set(h.symbol, { ...h })
+        continue
+      }
+      prev.units += h.units
+      prev.usd += h.usd
+      prev.price = prev.units > 0 && prev.usd > 0 ? prev.usd / prev.units : Math.max(prev.price, h.price)
+      if (h.native) prev.native = true
+    }
+  }
+  return [...bySymbol.values()]
+}
+
 /** Map one transaction to a normalized feed item: "Sent 0.5 ETH to 0x12…cd",
  *  "Received … from …", or "Called swap on 0x…" for valueless contract calls.
  *  Failed transactions are prefixed. Null when the entry has no hash. */
@@ -222,22 +281,52 @@ async function blockscoutGet<T>(chain: EvmChain, path: string): Promise<T | null
   }
 }
 
-async function fetchEvmHoldings(chain: EvmChain, address: string): Promise<WalletHolding[]> {
-  const [info, tokens] = await Promise.all([
+/** One chain's raw holdings: priced tokens (incl. native) + NFT collections. */
+async function fetchChainHoldings(chain: EvmChain, address: string): Promise<{ tokens: WalletHolding[]; nfts: WalletHolding[] }> {
+  const [info, tokens, nftCollections] = await Promise.all([
     blockscoutGet<BlockscoutAddress>(chain, `/addresses/${address}`),
-    blockscoutGet<BlockscoutTokenBalance[]>(chain, `/addresses/${address}/token-balances`)
+    blockscoutGet<BlockscoutTokenBalance[]>(chain, `/addresses/${address}/token-balances`),
+    blockscoutGet<{ items?: BlockscoutNftCollection[] }>(chain, `/addresses/${address}/nft/collections?type=ERC-721%2CERC-1155`)
   ])
-  const holdings: WalletHolding[] = []
+  const out: WalletHolding[] = []
   const native = nativeHolding(info, chain)
-  if (native) holdings.push(native)
+  if (native) out.push(native)
   for (const t of tokens ?? []) {
     const h = mapBlockscoutToken(t)
-    if (h) holdings.push(h)
+    if (h) out.push(h)
   }
-  return sortHoldings(holdings, MAX_TOKEN_POSITIONS)
+  const nfts: WalletHolding[] = []
+  for (const c of nftCollections?.items ?? []) {
+    const h = mapNftCollection(c)
+    if (h) nfts.push(h)
+  }
+  return { tokens: out, nfts }
 }
 
-async function fetchEvmActivity(chain: EvmChain, address: string, provider: string, limit: number): Promise<SocialPost[]> {
+/** Settle a per-chain fan-out, tolerating individual instance outages: partial
+ *  data beats none for a dashboard, but if EVERY chain failed the error is real
+ *  and is re-thrown (first failure). */
+function settleChains<T>(results: PromiseSettledResult<T>[]): T[] {
+  const ok = results.filter((r): r is PromiseFulfilledResult<T> => r.status === 'fulfilled').map((r) => r.value)
+  if (!ok.length) {
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    throw failed?.reason instanceof Error ? failed.reason : new Error('wallet read failed')
+  }
+  return ok
+}
+
+/** The portfolio a connection's meta addresses: one chain, or the merged
+ *  aggregate of every supported chain for "All networks" — priced holdings
+ *  (largest first) with NFT collections appended under their own cap. */
+async function fetchEvmHoldings(meta: Record<string, string> | undefined, address: string): Promise<WalletHolding[]> {
+  const chains = resolveEvmChains(meta)
+  const perChain = settleChains(await Promise.allSettled(chains.map((c) => fetchChainHoldings(c, address))))
+  const tokens = sortHoldings(mergeEvmHoldings(perChain.map((r) => r.tokens)), MAX_TOKEN_POSITIONS)
+  const nfts = sortHoldings(mergeEvmHoldings(perChain.map((r) => r.nfts)), MAX_NFT_POSITIONS)
+  return [...tokens, ...nfts]
+}
+
+async function fetchChainActivity(chain: EvmChain, address: string, provider: string, limit: number): Promise<SocialPost[]> {
   const res = await blockscoutGet<{ items?: BlockscoutTx[] } | BlockscoutTx[]>(chain, `/addresses/${address}/transactions`)
   const items = Array.isArray(res) ? res : res?.items ?? []
   const posts: SocialPost[] = []
@@ -247,6 +336,13 @@ async function fetchEvmActivity(chain: EvmChain, address: string, provider: stri
     if (posts.length >= limit) break
   }
   return posts
+}
+
+/** Recent activity across the connection's chain (or all of them), newest first. */
+async function fetchEvmActivity(meta: Record<string, string> | undefined, address: string, provider: string, limit: number): Promise<SocialPost[]> {
+  const chains = resolveEvmChains(meta)
+  const perChain = settleChains(await Promise.allSettled(chains.map((c) => fetchChainActivity(c, address, provider, limit))))
+  return perChain.flat().sort((a, b) => b.createdAt - a.createdAt).slice(0, limit)
 }
 
 /** A keyless snapshot of one address, for the bots runtime (wallet watchers).
@@ -265,23 +361,25 @@ const SNAPSHOT_TX_LIMIT = 25
 
 /** Fetch the bot-watcher snapshot for an EVM address: holdings (nav + native
  *  sleeve) plus recent transactions, all keyless via Blockscout. Runs both in
- *  the browser and in Nitro (the bots cron sweep). */
+ *  the browser and in Nitro (the bots cron sweep). `chainKey` may be 'all'. */
 export async function fetchEvmWalletSnapshot(
   chainKey: string | undefined,
   address: string,
   providerId: string
 ): Promise<EvmWalletSnapshotResult> {
-  const chain = evmChain(chainKey ? { chain: chainKey } : undefined)
+  const meta = chainKey ? { chain: chainKey } : undefined
   const normalized = normalizeEvmAddress(address)
   const [holdings, activity] = await Promise.all([
-    fetchEvmHoldings(chain, normalized),
-    fetchEvmActivity(chain, normalized, providerId, SNAPSHOT_TX_LIMIT)
+    fetchEvmHoldings(meta, normalized),
+    fetchEvmActivity(meta, normalized, providerId, SNAPSHOT_TX_LIMIT)
   ])
-  const native = holdings.find((h) => h.native)
+  // The native sleeve may be several rows after an all-chains merge (ETH + POL
+  // + xDAI) — the balance is their sum.
+  const nativeUsd = holdings.filter((h) => h.native).reduce((s, h) => s + h.usd, 0)
   return {
     address: normalized,
     nav: holdings.reduce((s, h) => s + h.usd, 0),
-    balance: native?.usd ?? 0,
+    balance: nativeUsd,
     positionCount: holdings.length,
     txs: activity.map((p) => ({ id: p.id, text: p.text, time: p.createdAt }))
   }
@@ -292,8 +390,10 @@ export interface EvmWalletAdapterOpts {
   id: string
   name: string
   description: string
-  /** Ask the INSTALLED wallet for its address + current chain (its own popup). */
-  pair: () => Promise<{ address: string; chainId: string | null }>
+  /** Ask the INSTALLED wallet for its address + current chain (its own popup).
+   *  Omit for wallets with no injected provider (Ledger — hardware): the venue
+   *  then has no "Connect" button and is paste-an-address only. */
+  pair?: () => Promise<{ address: string; chainId: string | null }>
 }
 
 /** The address a read targets — the connection's stored address (apiKey slot),
@@ -322,18 +422,24 @@ export function makeEvmWalletProvider(opts: EvmWalletAdapterOpts): MarketProvide
     multiAccount: false,
     async validate({ apiKey, meta }): Promise<ValidateResult> {
       const address = normalizeEvmAddress(apiKey)
-      const chain = evmChain(meta)
-      // Confirm the instance is reachable; 404 (never-seen address) is still valid.
+      // 'All networks' pings Ethereum as the representative instance; a single
+      // chain pings itself. 404 (never-seen address) is still valid.
+      const chain = resolveEvmChains(meta)[0]!
       await blockscoutGet<BlockscoutAddress>(chain, `/addresses/${address}`)
       const accounts: ConnectionAccount[] = [{ id: address, label: shortAddress(address), currency: 'USD' }]
       return { accounts }
     },
     // Pair with the installed wallet: its own popup approves sharing the
     // address, and the wallet's current network preselects the chain to read.
-    async pairWallet(): Promise<WalletPairing> {
-      const { address, chainId } = await opts.pair()
-      return { address: normalizeEvmAddress(address), meta: { chain: chainFromChainId(chainId) } }
-    },
+    // Absent for wallets with no injected provider (Ledger).
+    ...(opts.pair
+      ? {
+          pairWallet: async (): Promise<WalletPairing> => {
+            const { address, chainId } = await opts.pair!()
+            return { address: normalizeEvmAddress(address), meta: { chain: chainFromChainId(chainId) } }
+          }
+        }
+      : {}),
     // A wallet is not a candle source; the two market methods exist only to
     // satisfy the provider interface and point at the account/feed surfaces.
     fetchHistory: (_params: DataParams): Promise<Candle[]> => {
@@ -345,12 +451,12 @@ export function makeEvmWalletProvider(opts: EvmWalletAdapterOpts): MarketProvide
     },
     async fetchAccount(conn: ProviderConnection | null): Promise<AccountSummary> {
       const address = storedAddress(conn, opts.name)
-      const holdings = await fetchEvmHoldings(evmChain(conn?.meta), address)
+      const holdings = await fetchEvmHoldings(conn?.meta, address)
       return walletAccountSummary(opts.id, address, holdings)
     },
     async fetchPositions(conn: ProviderConnection | null): Promise<Position[]> {
       const address = storedAddress(conn, opts.name)
-      const holdings = await fetchEvmHoldings(evmChain(conn?.meta), address)
+      const holdings = await fetchEvmHoldings(conn?.meta, address)
       return holdings.map((h) => walletPosition(opts.id, h))
     },
     // Recent on-chain activity as a normalized feed (ctx.data.feed()). The
@@ -358,7 +464,7 @@ export function makeEvmWalletProvider(opts: EvmWalletAdapterOpts): MarketProvide
     async fetchFeed(params: SocialFeedParams, conn: ProviderConnection | null): Promise<SocialPost[]> {
       const address = storedAddress(conn, opts.name)
       const limit = Math.min(Math.max(params.limit ?? DEFAULT_FEED_LIMIT, 1), MAX_FEED_LIMIT)
-      return fetchEvmActivity(evmChain(conn?.meta), address, opts.id, limit)
+      return fetchEvmActivity(conn?.meta, address, opts.id, limit)
     }
   }
 }

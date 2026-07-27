@@ -40,6 +40,7 @@ import { metamask } from '../metamask'
 import { phantom } from '../phantom'
 import { coinbaseWallet } from '../coinbase-wallet'
 import { trustWallet } from '../trust-wallet'
+import { ledger } from '../ledger'
 import { openMeteo } from '../open-meteo'
 import { frankfurter } from '../frankfurter'
 import { worldBank } from '../world-bank'
@@ -86,6 +87,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   phantom,
   coinbase_wallet: coinbaseWallet,
   trust_wallet: trustWallet,
+  ledger,
   open_meteo: openMeteo,
   frankfurter,
   world_bank: worldBank,
@@ -132,6 +134,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   phantom,
   coinbaseWallet,
   trustWallet,
+  ledger,
   openMeteo,
   frankfurter,
   worldBank,
