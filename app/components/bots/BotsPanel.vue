@@ -466,7 +466,9 @@ async function createMonitor(c: BotRow) {
 // (botAssetPayload): no connection ids, no wallet addresses, no webhook/db sinks.
 // Installers get it paused and wire in their own.
 const { publish, publishing } = useAssetPublish()
-const publishTarget = ref<BotRow | null>(null)
+// shallowRef: a deep ref over a Database Row type recurses through its Json
+// columns and trips TS2589; the target is only ever swapped whole anyway.
+const publishTarget = shallowRef<BotRow | null>(null)
 const publishOpen = ref(false)
 
 function publishBot(c: BotRow) {
