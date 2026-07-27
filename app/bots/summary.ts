@@ -27,6 +27,10 @@ export function summarizeAction(b: BotBuilder, t: Translate, watchedName: string
       return t('bots.summary.digest', { symbol })
     case 'new-trade':
       return t('bots.summary.newTrade', { name: symbol })
+    case 'wallet-activity':
+      return t('bots.summary.walletActivity', { name: symbol })
+    case 'wallet-balance':
+      return t('bots.summary.walletBalance', { name: symbol, pct: String(p.pct ?? 5) })
   }
   return ''
 }

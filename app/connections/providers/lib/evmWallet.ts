@@ -249,6 +249,44 @@ async function fetchEvmActivity(chain: EvmChain, address: string, provider: stri
   return posts
 }
 
+/** A keyless snapshot of one address, for the bots runtime (wallet watchers).
+ *  Structurally matches WalletSnapshot in ~/bots/contract — defined here so the
+ *  connections layer doesn't import the bots contract. */
+export interface EvmWalletSnapshotResult {
+  address: string
+  nav: number
+  balance: number
+  positionCount: number
+  txs: { id: string; text: string; time: number }[]
+}
+
+/** How many recent txs a bot snapshot carries (diffed server-side per sweep). */
+const SNAPSHOT_TX_LIMIT = 25
+
+/** Fetch the bot-watcher snapshot for an EVM address: holdings (nav + native
+ *  sleeve) plus recent transactions, all keyless via Blockscout. Runs both in
+ *  the browser and in Nitro (the bots cron sweep). */
+export async function fetchEvmWalletSnapshot(
+  chainKey: string | undefined,
+  address: string,
+  providerId: string
+): Promise<EvmWalletSnapshotResult> {
+  const chain = evmChain(chainKey ? { chain: chainKey } : undefined)
+  const normalized = normalizeEvmAddress(address)
+  const [holdings, activity] = await Promise.all([
+    fetchEvmHoldings(chain, normalized),
+    fetchEvmActivity(chain, normalized, providerId, SNAPSHOT_TX_LIMIT)
+  ])
+  const native = holdings.find((h) => h.native)
+  return {
+    address: normalized,
+    nav: holdings.reduce((s, h) => s + h.usd, 0),
+    balance: native?.usd ?? 0,
+    positionCount: holdings.length,
+    txs: activity.map((p) => ({ id: p.id, text: p.text, time: p.createdAt }))
+  }
+}
+
 /** What a concrete EVM wallet venue supplies on top of the shared machinery. */
 export interface EvmWalletAdapterOpts {
   id: string

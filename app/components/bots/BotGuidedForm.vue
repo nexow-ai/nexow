@@ -13,12 +13,23 @@ import {
   SCHEDULES,
   INTERVALS,
   isAccountProcessor,
+  isWalletProcessor,
+  shortWalletAddress,
   type BotBuilder,
   type ParamField
 } from '~/bots/builder'
 import { KEYLESS_PROVIDERS, KEYLESS_PROVIDER_IDS } from '~/bots/keylessProviders'
 import { isCloudDbProvider } from '~/bots/dbProviders'
-import { parseSinkTable, parseWebhookUrl, sinkTableDdl, type ProcessorKind, type Delivery } from '~/bots/contract'
+import {
+  parseSinkTable,
+  parseWebhookUrl,
+  sinkTableDdl,
+  WALLET_BOT_EVM_PROVIDERS,
+  WALLET_BOT_PROVIDERS,
+  type ProcessorKind,
+  type Delivery
+} from '~/bots/contract'
+import { EVM_CHAINS } from '~/connections/providers/lib/evmWallet'
 import { summarizeBuilder } from '~/bots/summary'
 import type { CloudConnection } from '~/composables/bots/useBotConnections'
 import BotSpecPreview from './BotSpecPreview.vue'
@@ -48,6 +59,24 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 
 const isAccount = computed(() => isAccountProcessor(props.builder.processor))
+const isWallet = computed(() => isWalletProcessor(props.builder.processor))
+
+// Wallet sources: which venues can be watched (phantom has no tx feed, so the
+// activity processor is EVM-only — mirroring validateSpec), plus the chain
+// select for EVM venues.
+const WALLET_LABEL: Record<string, string> = {
+  metamask: 'MetaMask',
+  coinbase_wallet: 'Coinbase Wallet',
+  trust_wallet: 'Trust Wallet',
+  ledger: 'Ledger',
+  phantom: 'Phantom'
+}
+const walletItems = computed(() => {
+  const ids = props.builder.processor === 'wallet-activity' ? WALLET_BOT_EVM_PROVIDERS : WALLET_BOT_PROVIDERS
+  return ids.map((id) => ({ value: id, label: WALLET_LABEL[id] ?? id }))
+})
+const walletIsEvm = computed(() => props.builder.source.provider !== 'phantom')
+const chainItems = Object.values(EVM_CHAINS).map((c) => ({ value: c.id, label: c.label }))
 
 function setSource(patch: Record<string, unknown>) {
   emit('patch', { source: { ...props.builder.source, ...patch } })
@@ -78,6 +107,10 @@ function paramItems(f: ParamField) {
 
 // ── live summary: the whole bot, read back in one plain sentence ───────────────
 const watchedName = computed(() => {
+  if (isWallet.value) {
+    const address = props.builder.source.address
+    return address ? shortWalletAddress(address) : (WALLET_LABEL[props.builder.source.provider] ?? props.builder.source.provider)
+  }
   if (!isAccount.value) return props.builder.source.symbol || '—'
   const c = accountConns.value.find((x) => x.id === props.builder.source.connectionId)
   return c?.label || props.builder.source.provider
@@ -264,6 +297,40 @@ const advancedOpen = ref(false)
             />
           </label>
         </template>
+        <template v-else-if="isWallet">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-muted">{{ t('bots.field.wallet') }}</span>
+              <USelect
+                :model-value="builder.source.provider"
+                :items="walletItems"
+                value-key="value"
+                size="xs"
+                @update:model-value="setSource({ provider: $event })"
+              />
+            </label>
+            <label v-if="walletIsEvm" class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-muted">{{ t('bots.field.network') }}</span>
+              <USelect
+                :model-value="builder.source.chain ?? 'ethereum'"
+                :items="chainItems"
+                value-key="value"
+                size="xs"
+                @update:model-value="setSource({ chain: $event })"
+              />
+            </label>
+          </div>
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-muted">{{ t('bots.field.address') }}</span>
+            <UInput
+              :model-value="builder.source.address ?? ''"
+              size="xs"
+              :placeholder="walletIsEvm ? '0x…' : t('bots.field.addressSolana')"
+              @update:model-value="setSource({ address: $event })"
+            />
+          </label>
+          <p class="text-[10px] leading-4 text-dimmed">{{ t('bots.form.walletWatchOnly') }}</p>
+        </template>
         <template v-else>
           <div class="grid grid-cols-2 gap-2">
             <label class="flex flex-col gap-1">
@@ -289,7 +356,9 @@ const advancedOpen = ref(false)
           <span class="text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.condition') }}</span>
         </header>
         <p v-if="!PROCESSOR_PARAMS[builder.processor].length" class="text-[11px] leading-snug text-dimmed">
-          {{ builder.processor === 'digest' ? t('bots.form.noConditionDigest') : t('bots.form.noConditionTrade') }}
+          {{ builder.processor === 'digest' ? t('bots.form.noConditionDigest')
+            : builder.processor === 'wallet-activity' ? t('bots.form.noConditionWalletActivity')
+            : t('bots.form.noConditionTrade') }}
         </p>
         <div v-else class="grid grid-cols-2 gap-2">
           <label v-for="f in PROCESSOR_PARAMS[builder.processor]" :key="f.key" class="flex flex-col gap-1">

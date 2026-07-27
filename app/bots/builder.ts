@@ -10,6 +10,7 @@ import {
   PROCESSORS,
   DELIVERIES,
   defaultDeliveriesFor,
+  isWalletBotProvider,
   normalizeDbSink,
   normalizeDeliveries,
   normalizeWebhookSink,
@@ -100,11 +101,13 @@ export const PROCESSOR_ICON: Record<ProcessorKind, string> = {
   rsi: 'i-lucide-activity',
   'volume-spike': 'i-lucide-bar-chart-3',
   digest: 'i-lucide-newspaper',
-  'new-trade': 'i-lucide-briefcase'
+  'new-trade': 'i-lucide-briefcase',
+  'wallet-activity': 'i-lucide-wallet',
+  'wallet-balance': 'i-lucide-wallet-cards'
 }
 
 /** Processors in menu order. */
-export const PROCESSOR_KINDS: ProcessorKind[] = ['threshold', 'change', 'crossover', 'rsi', 'volume-spike', 'digest', 'new-trade']
+export const PROCESSOR_KINDS: ProcessorKind[] = ['threshold', 'change', 'crossover', 'rsi', 'volume-spike', 'digest', 'new-trade', 'wallet-activity', 'wallet-balance']
 
 export interface ParamField {
   key: string
@@ -141,7 +144,11 @@ export const PROCESSOR_PARAMS: Record<ProcessorKind, ParamField[]> = {
     { key: 'factor', type: 'number', default: 3, min: 1 }
   ],
   digest: [],
-  'new-trade': []
+  'new-trade': [],
+  'wallet-activity': [],
+  'wallet-balance': [
+    { key: 'pct', type: 'number', default: 5, min: 0 }
+  ]
 }
 
 /** Human-friendly symbols for threshold operators (avoids i18n for terse tokens). */
@@ -149,6 +156,10 @@ export const OP_SYMBOL: Record<string, string> = { gt: '>', lt: '<', gte: '≥',
 
 export function isAccountProcessor(kind: ProcessorKind): boolean {
   return PROCESSORS[kind].dataKind === 'account'
+}
+
+export function isWalletProcessor(kind: ProcessorKind): boolean {
+  return PROCESSORS[kind].dataKind === 'wallet'
 }
 
 /** Default param values for a processor kind. */
@@ -218,12 +229,15 @@ export function emptyBuilder(): BotBuilder {
 }
 
 /** Switch the processor kind, resetting params to defaults and adjusting the source
- *  shape when crossing the candles↔account boundary. Returns a new builder. */
+ *  shape when crossing the candles↔account↔wallet boundaries. Returns a new builder. */
 export function withProcessor(b: BotBuilder, kind: ProcessorKind): BotBuilder {
   const account = isAccountProcessor(kind)
-  const source: BotSource = account
-    ? { provider: 'oanda', connectionId: b.source.connectionId ?? '', account: b.source.account }
-    : { provider: 'binance', symbol: b.source.symbol ?? 'BTCUSDT', interval: b.source.interval ?? '1h' }
+  const wallet = isWalletProcessor(kind)
+  const source: BotSource = wallet
+    ? { provider: isWalletBotProvider(b.source.provider) ? b.source.provider : 'metamask', address: b.source.address ?? '', chain: b.source.chain ?? 'ethereum' }
+    : account
+      ? { provider: 'oanda', connectionId: b.source.connectionId ?? '', account: b.source.account }
+      : { provider: 'binance', symbol: b.source.symbol ?? 'BTCUSDT', interval: b.source.interval ?? '1h' }
   return { ...b, processor: kind, params: defaultParams(kind), source, delivery: defaultDeliveriesFor(kind) }
 }
 
@@ -267,6 +281,12 @@ export function rowToBuilder(row: {
 
 /** One-line summary of the source (for the node badge + list rows). */
 export function sourceSummary(source: BotSource): string {
+  if (source.address) return `${source.provider} · ${shortWalletAddress(source.address)}`
   if (source.connectionId) return `${source.provider} · account`
   return `${source.provider} · ${source.symbol ?? '—'} · ${source.interval ?? '—'}`
+}
+
+/** 0x1234…abcd — local (this module stays a dependency-light leaf). */
+export function shortWalletAddress(a: string): string {
+  return a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a
 }

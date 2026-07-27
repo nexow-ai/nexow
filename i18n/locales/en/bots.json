@@ -105,24 +105,16 @@
         "body": "Alert when BTC’s fast MA crosses the slow one."
       },
       "rsiOversold": {
-        "title": "BTC RSI oversold",
-        "body": "Alert when Bitcoin’s RSI drops below 30 on the 1h chart."
-      },
-      "volSpike": {
-        "title": "SOL volume spike",
-        "body": "Alert when Solana’s latest candle volume is 3× the recent average."
-      },
-      "btcDigest": {
-        "title": "BTC digest",
-        "body": "Heartbeat snapshot every 15m for widgets + inbox."
-      },
-      "rsiOversold": {
         "title": "RSI oversold",
         "body": "Fire when BTC's hourly RSI(14) sinks below 30."
       },
       "volSpike": {
         "title": "Volume spike",
         "body": "Catch SOLUSDT trading 3× its average volume."
+      },
+      "btcDigest": {
+        "title": "BTC digest",
+        "body": "Heartbeat snapshot every 15m for widgets + inbox."
       },
       "dailyClose": {
         "title": "Daily close report",
@@ -198,7 +190,9 @@
       "topicHint": "The event name widgets subscribe to. The default is fine unless you're wiring custom widgets.",
       "now": "{symbol} is now at",
       "useCurrent": "Use current",
-      "noiseHint": "This will ping your inbox on every single check. For fast schedules, Widgets-only keeps the feed without the noise."
+      "noiseHint": "This will ping your inbox on every single check. For fast schedules, Widgets-only keeps the feed without the noise.",
+      "noConditionWalletActivity": "No condition to tune — it fires whenever a new transaction lands on the watched address.",
+      "walletWatchOnly": "Watch-only: a public address, no keys, no signing."
     },
     "preview": {
       "test": "Test with live data",
@@ -231,7 +225,9 @@
       "rsi": "alert when {symbol}'s RSI({period}) is {direction} {level}",
       "volumeSpike": "alert when {symbol} trades {factor}× its average volume",
       "digest": "send a {symbol} snapshot",
-      "newTrade": "alert when a new trade opens on {name}"
+      "newTrade": "alert when a new trade opens on {name}",
+      "walletActivity": "alert when {name} has a new transaction",
+      "walletBalance": "alert when {name}'s portfolio moves by {pct}%"
     },
     "op": {
       "gt": "above",
@@ -289,7 +285,9 @@
       "rsi": "RSI level",
       "volume-spike": "Volume spike",
       "digest": "Digest",
-      "new-trade": "New trade"
+      "new-trade": "New trade",
+      "wallet-activity": "Wallet activity",
+      "wallet-balance": "Wallet balance"
     },
     "procDesc": {
       "threshold": "Fires when a price field crosses a fixed level.",
@@ -298,7 +296,9 @@
       "rsi": "Fires when the RSI enters an oversold or overbought zone.",
       "volume-spike": "Fires when a candle trades several times its average volume.",
       "digest": "Emits a snapshot every run — a heartbeat feed for widgets.",
-      "new-trade": "Fires when a new trade opens in a connected account."
+      "new-trade": "Fires when a new trade opens in a connected account.",
+      "wallet-activity": "Fires when a new transaction appears on a watched wallet address.",
+      "wallet-balance": "Fires when a watched wallet's portfolio value moves by at least N%."
     },
     "field": {
       "provider": "Provider",
@@ -311,7 +311,11 @@
       "schedule": "Every",
       "processor": "Type",
       "topic": "Signal topic",
-      "title": "Name"
+      "title": "Name",
+      "wallet": "Wallet",
+      "network": "Network",
+      "address": "Address",
+      "addressSolana": "Solana address"
     },
     "param": {
       "field": "Field",

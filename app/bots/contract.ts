@@ -16,12 +16,22 @@ import type { Candle } from '~/connections/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 
 /** The processors a bot can be built from (the Tier-1 catalog). */
-export type ProcessorKind = 'threshold' | 'change' | 'crossover' | 'rsi' | 'volume-spike' | 'digest' | 'new-trade'
+export type ProcessorKind =
+  | 'threshold'
+  | 'change'
+  | 'crossover'
+  | 'rsi'
+  | 'volume-spike'
+  | 'digest'
+  | 'new-trade'
+  | 'wallet-activity'
+  | 'wallet-balance'
 
-/** What data a processor operates on: keyless `candles` (Tier 1), or a keyed
- *  `account` snapshot (Tier 2 — needs a stored cloud connection). The executor
- *  fetches the right one from a processor's `dataKind`. */
-export type ProcessorDataKind = 'candles' | 'account'
+/** What data a processor operates on: keyless `candles` (Tier 1), a keyed
+ *  `account` snapshot (Tier 2 — needs a stored cloud connection), or a keyless
+ *  `wallet` snapshot (a PUBLIC address watched via Blockscout / Jupiter — no
+ *  credential at all). The executor fetches the right one from `dataKind`. */
+export type ProcessorDataKind = 'candles' | 'account' | 'wallet'
 
 /** A normalized open trade — the unit the new-trade (account) processor diffs on. */
 export interface OpenTrade {
@@ -35,9 +45,11 @@ export interface OpenTrade {
 }
 
 /** Where a bot reads its data from. Candle processors set symbol/interval;
- *  account processors set connectionId (the stored cloud broker to watch). */
+ *  account processors set connectionId (the stored cloud broker to watch);
+ *  wallet processors set a public address (+ chain for EVM wallets). */
 export interface BotSource {
-  /** Connected venue id, e.g. 'binance' (candles) or 'oanda' (account). */
+  /** Connected venue id, e.g. 'binance' (candles), 'oanda' (account), or
+   *  'metamask' (wallet). */
   provider: string
   /** Candle processors: instrument in the venue's own format. */
   symbol?: string
@@ -49,6 +61,44 @@ export interface BotSource {
   connectionId?: string
   /** Account processors: a specific sub-account id, if the connection reaches many. */
   account?: string
+  /** Wallet processors: the PUBLIC address to watch (0x… for EVM wallets,
+   *  base58 for phantom). Not a credential — it holds no signing power. */
+  address?: string
+  /** Wallet processors (EVM only): which chain to read, e.g. 'ethereum' 'base'.
+   *  Defaults to ethereum; an unknown value fails at fetch time. */
+  chain?: string
+}
+
+/** Wallet venues a bot can watch, split by how the snapshot is fetched. Ledger
+ *  is EVM here because its watch-only path is a pasted EVM address. */
+export const WALLET_BOT_EVM_PROVIDERS = ['metamask', 'coinbase_wallet', 'trust_wallet', 'ledger'] as const
+export const WALLET_BOT_PROVIDERS = [...WALLET_BOT_EVM_PROVIDERS, 'phantom'] as const
+
+export function isWalletBotProvider(id: string): boolean {
+  return (WALLET_BOT_PROVIDERS as readonly string[]).includes(id)
+}
+
+/** One recent wallet transaction, pre-rendered for alerts. */
+export interface WalletTxBrief {
+  id: string
+  /** Human line, e.g. 'Sent 0.25 ETH to 0x12…cd'. */
+  text: string
+  /** Unix seconds, 0 when unknown. */
+  time: number
+}
+
+/** What the executor fetches for a wallet processor: a keyless snapshot of the
+ *  watched address (USD values from public indexers, txs newest-first). */
+export interface WalletSnapshot {
+  address: string
+  /** Total portfolio USD value. */
+  nav: number
+  /** Native-coin sleeve USD value. */
+  balance: number
+  positionCount: number
+  /** Recent transactions, newest first. Empty for venues with no keyless
+   *  transaction feed (phantom). */
+  txs: WalletTxBrief[]
 }
 
 /** The signal emitted when a processor fires. */
@@ -82,6 +132,9 @@ export interface ProcessorInput {
   /** Account processors read this (the connection's open trades); candle
    *  processors ignore it. */
   trades?: OpenTrade[]
+  /** Wallet processors read this (the watched address's keyless snapshot);
+   *  other processors ignore it. */
+  wallet?: WalletSnapshot
   /** Prior server-authoritative state (edge detection lives here). */
   state: Record<string, unknown>
   /** Run timestamp (unix ms) — passed in so the module stays deterministic/testable. */
@@ -434,6 +487,74 @@ const newTrade: ProcessorDef = {
   }
 }
 
+const walletActivity: ProcessorDef = {
+  kind: 'wallet-activity',
+  dataKind: 'wallet',
+  label: 'Wallet activity alert',
+  description:
+    'Emit a signal when a new transaction appears on a watched wallet address (EVM wallets, watch-only by public address).',
+  params: '(none)',
+  validate() { return null },
+  run({ spec, wallet, state, now }) {
+    const txs = wallet?.txs ?? []
+    // Track a bounded window of seen ids — the fetch returns newest-first, so
+    // anything not in the known set is genuinely new since the last sweep.
+    const currentIds = txs.map((t) => t.id).slice(0, 100)
+    const next = { knownTxIds: currentIds, lastAt: now }
+    // First run seeds the known set without firing (history isn't "new").
+    if (!Array.isArray(state.knownTxIds)) return { state: next, signals: [], logs: ['seeded'] }
+    const known = new Set(state.knownTxIds as string[])
+    const fresh = txs.filter((t) => !known.has(t.id))
+    const signals = fresh.map((t) => ({
+      topic: spec.signal.topic,
+      payload: { ...spec.signal.payload, address: wallet?.address, txId: t.id, text: t.text, time: t.time }
+    }))
+    return { state: next, signals, logs: signals.length ? [] : ['no new transactions'] }
+  }
+}
+
+const walletBalance: ProcessorDef = {
+  kind: 'wallet-balance',
+  dataKind: 'wallet',
+  label: 'Wallet balance change',
+  description:
+    'Emit a signal when a watched wallet’s total USD value moves by at least N% from the last alerted level (watch-only by public address).',
+  params: 'pct: number > 0 (percent move of total USD value since the last alert)',
+  validate(p) {
+    if (!isFiniteNum(p.pct) || p.pct <= 0) return 'pct must be a positive number'
+    return null
+  },
+  run({ spec, wallet, state, now }) {
+    const pct = spec.params.pct as number
+    const nav = wallet?.nav ?? 0
+    // Baseline-reset semantics (not edge-triggered): each alert re-anchors the
+    // baseline, so the bot fires once per N% leg of a move, not on every sweep.
+    const baseline = typeof state.baselineNav === 'number' ? state.baselineNav : null
+    if (baseline === null || baseline <= 0) {
+      // Seed (or re-seed after the wallet emptied) without firing.
+      return { state: { baselineNav: nav, lastAt: now }, signals: [], logs: ['seeded'] }
+    }
+    const changePct = ((nav - baseline) / baseline) * 100
+    if (Math.abs(changePct) >= pct) {
+      return {
+        state: { baselineNav: nav, lastAt: now },
+        signals: [{
+          topic: spec.signal.topic,
+          payload: {
+            ...spec.signal.payload,
+            address: wallet?.address,
+            nav: Number(nav.toFixed(2)),
+            baseline: Number(baseline.toFixed(2)),
+            changePct: Number(changePct.toFixed(4))
+          }
+        }],
+        logs: []
+      }
+    }
+    return { state: { baselineNav: baseline, lastAt: now }, signals: [], logs: [`no move (change=${changePct.toFixed(2)}%)`] }
+  }
+}
+
 /** The processor catalog, keyed by kind. */
 export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
   threshold,
@@ -442,7 +563,9 @@ export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
   rsi,
   'volume-spike': volumeSpike,
   digest,
-  'new-trade': newTrade
+  'new-trade': newTrade,
+  'wallet-activity': walletActivity,
+  'wallet-balance': walletBalance
 }
 
 /** Where a bot's signals go: `notify` = the user's alert inbox (+ push/email
@@ -630,11 +753,40 @@ export function validateSpec(input: unknown): ValidateResult {
   if (!isObj(source)) return { ok: false, error: 'spec.source is required' }
   if (!nonEmptyStr(source.provider)) return { ok: false, error: 'source.provider is required' }
 
-  // Account processors (Tier 2) reference a stored cloud connection; candle
-  // processors (Tier 1) reference a keyless symbol + interval.
+  // Account processors (Tier 2) reference a stored cloud connection; wallet
+  // processors reference a keyless PUBLIC address; candle processors (Tier 1)
+  // reference a keyless symbol + interval.
   const isAccount = proc.dataKind === 'account'
+  const isWallet = proc.dataKind === 'wallet'
   let normalizedSource: BotSource
-  if (isAccount) {
+  if (isWallet) {
+    if (!isWalletBotProvider(source.provider as string)) {
+      return { ok: false, error: `source.provider '${String(source.provider)}' is not a watchable wallet venue` }
+    }
+    const provider = (source.provider as string).trim()
+    if (proc.kind === 'wallet-activity' && provider === 'phantom') {
+      return { ok: false, error: 'phantom has no keyless transaction feed — wallet-activity works with EVM wallets only' }
+    }
+    if (!nonEmptyStr(source.address)) return { ok: false, error: 'source.address is required for wallet processors' }
+    const rawAddress = source.address.trim()
+    if (provider === 'phantom') {
+      // base58 pubkey — case-SENSITIVE, so it is never lowercased.
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawAddress)) {
+        return { ok: false, error: 'source.address must be a base58 Solana address' }
+      }
+    } else if (!/^0x[0-9a-fA-F]{40}$/.test(rawAddress)) {
+      return { ok: false, error: 'source.address must be a 0x… EVM address' }
+    }
+    const address = provider === 'phantom' ? rawAddress : rawAddress.toLowerCase()
+    if (source.chain !== undefined && (typeof source.chain !== 'string' || !/^[a-z0-9_]{1,24}$/.test(source.chain.trim()))) {
+      return { ok: false, error: 'source.chain must be a short chain key (e.g. ethereum, base)' }
+    }
+    normalizedSource = {
+      provider,
+      address,
+      ...(nonEmptyStr(source.chain) ? { chain: source.chain.trim() } : {})
+    }
+  } else if (isAccount) {
     if (!isCloudAccountProvider(source.provider)) {
       return { ok: false, error: `source.provider '${source.provider}' can't be watched in the cloud` }
     }
@@ -681,16 +833,18 @@ export function validateSpec(input: unknown): ValidateResult {
 }
 
 /** Run a validated spec's processor over the fetched candles + prior state.
- *  Pure: no I/O, no eval. The caller (server runtime) supplies candles/state/now
- *  and persists the returned state + signals. */
+ *  Pure: no I/O, no eval. The caller (server runtime) supplies
+ *  candles/state/now (+ trades/wallet per dataKind) and persists the returned
+ *  state + signals. */
 export function runProcessor(
   spec: BotSpec,
   candles: Candle[],
   state: Record<string, unknown>,
   now: number,
-  trades?: OpenTrade[]
+  trades?: OpenTrade[],
+  wallet?: WalletSnapshot
 ): ProcessorOutput {
-  return PROCESSORS[spec.processor].run({ spec, candles, trades, state, now })
+  return PROCESSORS[spec.processor].run({ spec, candles, trades, wallet, state, now })
 }
 
 // ── scheduling ───────────────────────────────────────────────────────────────

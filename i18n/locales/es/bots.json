@@ -190,7 +190,9 @@
       "topicHint": "El nombre del evento al que se suscriben los widgets. El valor por defecto vale salvo que conectes widgets personalizados.",
       "now": "{symbol} está ahora en",
       "useCurrent": "Usar el actual",
-      "noiseHint": "Esto avisará a tu bandeja en cada comprobación. Con frecuencias rápidas, solo Widgets mantiene el feed sin el ruido."
+      "noiseHint": "Esto avisará a tu bandeja en cada comprobación. Con frecuencias rápidas, solo Widgets mantiene el feed sin el ruido.",
+      "noConditionWalletActivity": "Sin condición que ajustar — se dispara cuando llega una nueva transacción a la dirección observada.",
+      "walletWatchOnly": "Solo lectura: una dirección pública, sin claves ni firmas."
     },
     "preview": {
       "test": "Probar con datos en vivo",
@@ -223,7 +225,9 @@
       "rsi": "avisar cuando el RSI({period}) de {symbol} esté {direction} {level}",
       "volumeSpike": "avisar cuando {symbol} negocie {factor}× su volumen promedio",
       "digest": "enviar una instantánea de {symbol}",
-      "newTrade": "avisar cuando se abra una operación nueva en {name}"
+      "newTrade": "avisar cuando se abra una operación nueva en {name}",
+      "walletActivity": "avisar cuando {name} tenga una transacción nueva",
+      "walletBalance": "avisar cuando la cartera de {name} se mueva un {pct}%"
     },
     "op": {
       "gt": "por encima de",
@@ -281,7 +285,9 @@
       "rsi": "Nivel de RSI",
       "volume-spike": "Pico de volumen",
       "digest": "Resumen",
-      "new-trade": "Nueva operación"
+      "new-trade": "Nueva operación",
+      "wallet-activity": "Actividad de billetera",
+      "wallet-balance": "Saldo de billetera"
     },
     "procDesc": {
       "threshold": "Se dispara cuando un precio cruza un nivel fijo.",
@@ -290,7 +296,9 @@
       "rsi": "Se dispara cuando el RSI entra en zona de sobreventa o sobrecompra.",
       "volume-spike": "Se dispara cuando una vela negocia varias veces su volumen promedio.",
       "digest": "Emite una instantánea en cada ejecución: un feed continuo para widgets.",
-      "new-trade": "Se dispara cuando se abre una operación en una cuenta conectada."
+      "new-trade": "Se dispara cuando se abre una operación en una cuenta conectada.",
+      "wallet-activity": "Se dispara cuando aparece una transacción nueva en una dirección de billetera vigilada.",
+      "wallet-balance": "Se dispara cuando el valor de la cartera de una billetera vigilada se mueve al menos un N%."
     },
     "field": {
       "provider": "Proveedor",
@@ -303,7 +311,11 @@
       "schedule": "Cada",
       "processor": "Tipo",
       "topic": "Tema de la señal",
-      "title": "Nombre"
+      "title": "Nombre",
+      "wallet": "Billetera",
+      "network": "Red",
+      "address": "Dirección",
+      "addressSolana": "Dirección de Solana"
     },
     "param": {
       "field": "Campo",

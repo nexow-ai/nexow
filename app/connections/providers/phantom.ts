@@ -154,6 +154,28 @@ async function fetchHoldings(address: string): Promise<WalletHolding[]> {
   return buildSolanaHoldings(sol, tokens, info)
 }
 
+/** Keyless bot-watcher snapshot for a Solana address (see the EVM counterpart
+ *  in ./lib/evmWallet). No transaction feed — Jupiter has none, and Solana's
+ *  public RPC blocks datacenter IPs, so the bots sweep can't poll it. */
+export async function fetchPhantomWalletSnapshot(address: string): Promise<{
+  address: string
+  nav: number
+  balance: number
+  positionCount: number
+  txs: { id: string; text: string; time: number }[]
+}> {
+  const normalized = normalizeSolanaAddress(address)
+  const holdings = await fetchHoldings(normalized)
+  const native = holdings.find((h) => h.native)
+  return {
+    address: normalized,
+    nav: holdings.reduce((s, h) => s + h.usd, 0),
+    balance: native?.usd ?? 0,
+    positionCount: holdings.length,
+    txs: []
+  }
+}
+
 /** The address a read targets — the connection's stored address (apiKey slot),
  *  or the chosen account id. Throws with guidance when absent. */
 function walletAddress(conn: ProviderConnection | null): string {
