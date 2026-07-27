@@ -3,7 +3,7 @@
 // points with progress toward the next.
 
 import { describe, it, expect } from 'vitest'
-import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
+import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, REPUTATION_LEVELS, advanceSeenTiers, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
 
 function stats(over: Partial<ReputationStats> = {}): ReputationStats {
   return {
@@ -214,6 +214,25 @@ describe('tier unlock announcements', () => {
     const lower = computeReputation(stats({ posts: 10 }))
     expect(diffTierUnlocks(seen, lower)).toEqual([])
     expect(diffTierUnlocks(seen, high)).toEqual([])
+  })
+
+  it('advancing with a regressed snapshot keeps seen tiers — no re-announce later', () => {
+    const earned = computeReputation(stats({ widgetsBuilt: 10 }))
+    const seen = seenTiersFrom(earned) // architect silver
+    // A transient zero (library not hydrated yet, failed count) must not erase
+    // history: persisting seenTiersFrom(empty) here is exactly the bug that
+    // made the architect toast reappear on every page load.
+    const empty = computeReputation(stats())
+    const advanced = advanceSeenTiers(seen, empty)
+    expect(advanced).toMatchObject({ architect: 2 })
+    expect(diffTierUnlocks(advanced, earned)).toEqual([])
+  })
+
+  it('advancing raises tiers on new crossings and starts from the baseline when null', () => {
+    const bronze = computeReputation(stats({ widgetsBuilt: 1 }))
+    const silver = computeReputation(stats({ widgetsBuilt: 10 }))
+    expect(advanceSeenTiers(seenTiersFrom(bronze), silver)).toMatchObject({ architect: 2 })
+    expect(advanceSeenTiers(null, silver)).toEqual(seenTiersFrom(silver))
   })
 
   it('legendary crossings announce once, flagged legendary', () => {

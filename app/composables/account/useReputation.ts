@@ -5,9 +5,9 @@
 import type { Database } from '~/types/database.types'
 import { notify } from '~/utils/notify'
 import {
+  advanceSeenTiers,
   computeReputation,
   diffTierUnlocks,
-  seenTiersFrom,
   type ReputationStats,
   type SeenTiers
 } from '~/utils/reputation'
@@ -52,7 +52,10 @@ export function useReputation() {
         })
       })
     }
-    seenTiers.value = { ...seenTiers.value, [uid]: seenTiersFrom(current) }
+    // Advance, never replace: a snapshot whose stats read lower (transient
+    // zero, deleted content) must not erase already-announced tiers, or the
+    // next accurate snapshot would toast them again.
+    seenTiers.value = { ...seenTiers.value, [uid]: advanceSeenTiers(prev, current) }
   }
 
   const stats = ref<ReputationStats | null>(null)

@@ -226,7 +226,23 @@ export function diffTierUnlocks(seen: SeenTiers | null, summary: ReputationSumma
   return [...tiers, ...rare, ...legendary]
 }
 
-/** The snapshot to persist after announcing (earned tiers only). */
+/**
+ * The seen snapshot to persist after announcing: the previous snapshot advanced
+ * by the current earned tiers, keeping the MAX per id. "Seen" means "already
+ * announced", and an announcement can't be taken back — so a stat that reads
+ * lower than before (deleted widgets, or a transient zero from a store that
+ * hasn't hydrated / a failed count query) must never erase history, or the next
+ * accurate snapshot would re-announce a badge the user already saw.
+ */
+export function advanceSeenTiers(prev: SeenTiers | null, summary: ReputationSummary): SeenTiers {
+  const seen: SeenTiers = { ...(prev ?? {}) }
+  for (const [id, tier] of Object.entries(seenTiersFrom(summary))) {
+    if (tier > (seen[id] ?? 0)) seen[id] = tier
+  }
+  return seen
+}
+
+/** The current earned tiers only (see advanceSeenTiers for what to persist). */
 export function seenTiersFrom(summary: ReputationSummary): SeenTiers {
   const seen: SeenTiers = {}
   for (const achievement of summary.achievements) {
