@@ -96,7 +96,9 @@
         }
       },
       "maxTier": "Al máximo",
-      "stripEmpty": "Consigue tu primera insignia"
+      "stripEmpty": "Consigue tu primera insignia",
+      "unlockedTitle": "Insignia conseguida 🎉",
+      "unlockedBody": "{tier} · {title}"
     },
     "tabUsage": "Uso",
     "tabPlans": "Planes",

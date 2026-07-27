@@ -96,7 +96,9 @@
         }
       },
       "maxTier": "Maxed out",
-      "stripEmpty": "Earn your first badge"
+      "stripEmpty": "Earn your first badge",
+      "unlockedTitle": "Badge unlocked 🎉",
+      "unlockedBody": "{tier} · {title}"
     },
     "tabUsage": "Usage",
     "tabPlans": "Plans",

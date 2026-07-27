@@ -123,6 +123,40 @@ function tierFor(value: number, tiers: readonly [number, number, number]): Achie
   return 0
 }
 
+/** Last-seen earned tiers, keyed by achievement id (persisted per account). */
+export type SeenTiers = Record<string, AchievementTier>
+
+export interface TierUnlock {
+  id: string
+  icon: string
+  tier: Exclude<AchievementTier, 0>
+}
+
+/**
+ * Tiers newly crossed since `seen`. A null snapshot is a BASELINE (first run
+ * on this device/account): nothing announces and the caller just stores the
+ * current tiers — otherwise a fresh device would toast the whole history.
+ */
+export function diffTierUnlocks(seen: SeenTiers | null, summary: ReputationSummary): TierUnlock[] {
+  if (!seen) return []
+  return summary.achievements
+    .filter((achievement) => achievement.tier > 0 && achievement.tier > (seen[achievement.id] ?? 0))
+    .map((achievement) => ({
+      id: achievement.id,
+      icon: achievement.icon,
+      tier: achievement.tier as Exclude<AchievementTier, 0>
+    }))
+}
+
+/** The snapshot to persist after announcing (earned tiers only). */
+export function seenTiersFrom(summary: ReputationSummary): SeenTiers {
+  const seen: SeenTiers = {}
+  for (const achievement of summary.achievements) {
+    if (achievement.tier > 0) seen[achievement.id] = achievement.tier
+  }
+  return seen
+}
+
 export function computeReputation(stats: ReputationStats): ReputationSummary {
   const achievements: AchievementState[] = ACHIEVEMENTS.map((def) => {
     const value = Math.max(0, stats[def.stat] ?? 0)

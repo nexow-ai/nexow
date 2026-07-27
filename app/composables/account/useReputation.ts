@@ -3,13 +3,53 @@
 // here is the user's own data behind RLS the client can already query.
 
 import type { Database } from '~/types/database.types'
-import { computeReputation, type ReputationStats } from '~/utils/reputation'
+import { notify } from '~/utils/notify'
+import {
+  computeReputation,
+  diffTierUnlocks,
+  seenTiersFrom,
+  type ReputationStats,
+  type SeenTiers
+} from '~/utils/reputation'
 import { loadReputationStats } from '~/utils/reputationLoad'
+
+/** tier (1..3) → the level id whose display name doubles as the tier name. */
+const TIER_LEVEL_IDS = ['', 'bronze', 'silver', 'gold'] as const
+
+// Session-level dedupe: the You-tab strip and the Account wall both load the
+// snapshot; a freshly crossed tier must toast exactly once.
+const announcedUnlocks = new Set<string>()
 
 export function useReputation() {
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
   const user = useSupabaseUser()
+  const { t } = useI18n({ useScope: 'global' })
+
+  // Per-account last-seen tiers (device-local): crossing a threshold since the
+  // previous look announces a "badge unlocked" toast; the first look on a
+  // device only baselines silently (see diffTierUnlocks).
+  const seenTiers = usePersistedJsonState<Record<string, SeenTiers>>('nexow-reputation-seen', () => ({}))
+
+  function announceUnlocks(uid: string) {
+    const current = summary.value
+    if (!current) return
+    const prev = seenTiers.value[uid] ?? null
+    for (const unlock of diffTierUnlocks(prev, current)) {
+      const key = `${uid}:${unlock.id}:${unlock.tier}`
+      if (announcedUnlocks.has(key)) continue
+      announcedUnlocks.add(key)
+      notify({
+        level: 'success',
+        title: t('account.reputation.unlockedTitle'),
+        description: t('account.reputation.unlockedBody', {
+          tier: t(`account.reputation.level.${TIER_LEVEL_IDS[unlock.tier]}`),
+          title: t(`account.reputation.achievements.${unlock.id}.title`)
+        })
+      })
+    }
+    seenTiers.value = { ...seenTiers.value, [uid]: seenTiersFrom(current) }
+  }
 
   const stats = ref<ReputationStats | null>(null)
   const loading = ref(false)
@@ -31,6 +71,7 @@ export function useReputation() {
         uid,
         (user.value as { created_at?: string } | null)?.created_at
       )
+      announceUnlocks(uid)
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
     } finally {
