@@ -97,6 +97,29 @@ describe('usePersistedJsonState', () => {
     })
   })
 
+  it('keeps persisting after the first binder component unmounts (keyed-tab remount)', async () => {
+    const Probe = defineComponent({
+      setup() {
+        const spans = usePersistedJsonState<Record<string, number>>('nexow-test-json-remount', () => ({}))
+        function bump() {
+          spans.value = { ...spans.value, n: (spans.value.n ?? 0) + 1 }
+        }
+        return { spans, bump }
+      },
+      template: '<button @click="bump">{{ spans.n ?? 0 }}</button>'
+    })
+
+    // First binder mounts and DIES (the Explore grid behind a keyed transition).
+    const first = await mountSuspended(Probe)
+    first.unmount()
+
+    // A remounted consumer must still reach storage.
+    const second = await mountSuspended(Probe)
+    await second.find('button').trigger('click')
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem('nexow-test-json-remount')!)).toEqual({ n: 1 })
+  })
+
   it('falls back to the default on corrupted or invalid saved values', async () => {
     localStorage.setItem('nexow-test-json-b', '{not json')
     localStorage.setItem('nexow-test-json-c', JSON.stringify({ bad: true }))

@@ -27,9 +27,17 @@ function bindPersistence<T>(
     }
     catch {}
 
-    watch(state, (v) => {
-      try { store?.setItem(key, serialize(v)) }
-      catch {}
+    // Detached scope: the first caller may be a REMOUNTING component (e.g. the
+    // Explore grid behind a keyed tab transition). Without this, that
+    // component's unmount disposes the watcher while initializedKeys still
+    // marks the key as bound — and no write ever persists again for the rest
+    // of the app's life (found by the headless verify run: tile spans stopped
+    // persisting after one tab switch).
+    effectScope(true).run(() => {
+      watch(state, (v) => {
+        try { store?.setItem(key, serialize(v)) }
+        catch {}
+      })
     })
   }
 }
