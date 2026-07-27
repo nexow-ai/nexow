@@ -2,6 +2,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
+import { notify } from '~/utils/notify'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
 // Notifications and Messages. Geometry + configuration live in useDock (travel
@@ -27,6 +28,7 @@ const { notificationsOpen, toggleNotifications } = useNotificationsPopup()
 const contacts = useCommunityContacts()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
+const reputation = useReputation()
 const dock = useDock()
 const { dockVisible } = useDockVisibility()
 const { edge: toolbarEdge } = useToolbarPosition()
@@ -55,6 +57,27 @@ const visible = computed(() =>
 const onDashboard = computed(() => route.path === '/')
 const messagesUnread = computed(() => contacts.totalUnread.value + dmGroups.unreadGroupCount.value)
 
+// Likes, comments and follows land while the app just sits open, and each
+// moves a badge stat. Re-snapshot shortly after an arrival — one pending
+// check at a time, spaced by a cooldown so a like burst costs one snapshot.
+const REPUTATION_RECHECK_DELAY = 4_000
+const REPUTATION_RECHECK_COOLDOWN = 60_000
+let reputationTimer: ReturnType<typeof setTimeout> | null = null
+let lastReputationCheck = 0
+
+function scheduleReputationCheck() {
+  if (reputationTimer) return
+  const wait = Math.max(
+    REPUTATION_RECHECK_DELAY,
+    lastReputationCheck + REPUTATION_RECHECK_COOLDOWN - Date.now()
+  )
+  reputationTimer = setTimeout(() => {
+    reputationTimer = null
+    lastReputationCheck = Date.now()
+    void reputation.load()
+  }, wait)
+}
+
 // Badge-backing singletons (DM unread + notification inbox) follow auth, not
 // any panel: both bubbles show their unread chips on every page, so their
 // realtime feeds are wired here — the dock is always mounted (app.vue).
@@ -69,12 +92,20 @@ watch(
       dmGroups.startRealtime()
       void notifications.load()
       notifications.startRealtime()
+      // Badge unlocks earned since the last session announce at boot, not
+      // only when a reputation surface happens to load (see useReputation).
+      lastReputationCheck = Date.now()
+      void reputation.load()
     } else {
       contacts.stopRealtime()
       dmGroups.stopRealtime()
       notifications.stopRealtime()
       messagesOpen.value = false
       notificationsOpen.value = false
+      if (reputationTimer) {
+        clearTimeout(reputationTimer)
+        reputationTimer = null
+      }
     }
   },
   { immediate: true }
@@ -96,6 +127,16 @@ watch(notifications.items, (list, prev) => {
   if (prev.some((n) => n.id === head.id)) return
   const actor = head.actor?.display_name || head.actor?.username || t('community.post.unnamed')
   osNotify.notifyOs(t('community.title'), `${actor} ${t(`community.notifications.actions.${head.type}`)}`)
+  // In-app counterpart for the visible tab: a new follower gets a real toast.
+  if (head.type === 'follow') {
+    notify({
+      level: 'success',
+      title: t('community.notifications.newFollowerTitle'),
+      description: `${actor} ${t('community.notifications.actions.follow')}`,
+      force: true
+    })
+  }
+  scheduleReputationCheck()
 })
 
 function openCopilot() {
