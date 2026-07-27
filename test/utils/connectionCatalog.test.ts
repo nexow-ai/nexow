@@ -23,6 +23,7 @@ describe('connectionCatalog', () => {
       'web_browser',
       'web_scraping',
       'web_search',
+      'open_data',
       'wallet_tracking'
     ])
   })
@@ -165,6 +166,51 @@ describe('connectionCatalog', () => {
         expect(services.some((s) => s.id === id), id).toBe(true)
       }
       expect(getVenue('browserbase')?.bannerLogoUrl).toBeTruthy()
+    })
+
+    it('lists open/public data services with logos, banners, and availability', () => {
+      const keylessAvailable = [
+        'open_meteo',
+        'frankfurter',
+        'world_bank',
+        'usgs_earthquake',
+        'wikipedia',
+        'nager_date'
+      ]
+      const keyedAvailable = ['fred', 'nasa', 'openaq', 'guardian', 'data_gov']
+      const comingSoon = ['nominatim', 'opensky']
+      const services = filterCatalog({ tab: 'services' })
+
+      for (const id of [...keylessAvailable, ...keyedAvailable]) {
+        const v = getVenue(id)
+        expect(v, id).toBeTruthy()
+        expect(v?.kind, id).toBe('service')
+        expect(v?.status, id).toBe('available')
+        expect(v?.available, id).toBe(true)
+        expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+        expect(services.some((s) => s.id === id), id).toBe(true)
+      }
+      for (const id of comingSoon) {
+        const v = getVenue(id)
+        expect(v, id).toBeTruthy()
+        expect(v?.status, id).toBe('coming_soon')
+        expect(v?.available, id).toBe(false)
+        expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+        expect(services.some((s) => s.id === id), id).toBe(true)
+      }
+
+      expect(getVenue('open_meteo')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('frankfurter')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('wikipedia')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('guardian')?.capabilities).toEqual(['news'])
+      expect(getVenue('openaq')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('nominatim')?.capabilities).toEqual(['open_data'])
+      expect(filterCatalog({ capabilities: ['open_data'], tab: 'services' }).length).toBeGreaterThan(0)
+      expect(filterCatalog({ capabilities: ['news'], tab: 'services' }).some((v) => v.id === 'guardian')).toBe(
+        true
+      )
     })
 
     it('derives social capabilities: feed always, search only when flagged', () => {

@@ -56,6 +56,7 @@ export type Capability =
   | 'web_browser'
   | 'web_scraping'
   | 'web_search'
+  | 'open_data'
   | 'wallet_tracking'
 
 export type DbType = 'sql' | 'nosql' | 'vector'
@@ -150,6 +151,7 @@ export const CAPABILITIES: Capability[] = [
   'web_browser',
   'web_scraping',
   'web_search',
+  'open_data',
   'wallet_tracking'
 ]
 
@@ -159,8 +161,13 @@ export const DB_CAPABILITIES = new Set<Capability>(['db_sql', 'db_nosql', 'db_ve
 /** Capabilities exclusive to social venues (drive the Socials tab facet). */
 export const SOCIAL_CAPABILITIES_SET = new Set<Capability>(['social_feed', 'social_search'])
 
-/** Capabilities exclusive to service venues (runtime/browser/scraping/search tools). */
-export const SERVICE_CAPABILITIES_SET = new Set<Capability>(['web_browser', 'web_scraping', 'web_search'])
+/** Capabilities exclusive to service venues (runtime/browser/scraping/search/open-data tools). */
+export const SERVICE_CAPABILITIES_SET = new Set<Capability>([
+  'web_browser',
+  'web_scraping',
+  'web_search',
+  'open_data'
+])
 
 /** Capabilities exclusive to wallet venues (watch-only address tracking). */
 export const WALLET_CAPABILITIES_SET = new Set<Capability>(['wallet_tracking'])
@@ -213,6 +220,7 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   web_browser: { labelKey: 'connections.catalog.capabilities.web_browser', class: 'bg-primary/15 text-primary' },
   web_scraping: { labelKey: 'connections.catalog.capabilities.web_scraping', class: 'bg-primary/15 text-primary' },
   web_search: { labelKey: 'connections.catalog.capabilities.web_search', class: 'bg-primary/15 text-primary' },
+  open_data: { labelKey: 'connections.catalog.capabilities.open_data', class: 'bg-primary/15 text-primary' },
   wallet_tracking: { labelKey: 'connections.catalog.capabilities.wallet_tracking', class: 'bg-success/15 text-success' }
 }
 
@@ -266,6 +274,11 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     if (v.venue_type === 'browser_service') return ['web_browser']
     if (v.venue_type === 'scraping_service') return ['web_scraping']
     if (v.venue_type === 'search_service') return ['web_search']
+    if (v.venue_type === 'weather_service') return ['open_data']
+    if (v.venue_type === 'geo_service') return ['open_data']
+    if (v.venue_type === 'open_data') return ['open_data']
+    if (v.venue_type === 'knowledge_service') return ['open_data']
+    if (v.venue_type === 'news_service') return ['news']
     return []
   }
   if (v.kind === 'wallet') return ['wallet_tracking']
@@ -310,6 +323,7 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   web_browser: 'i-lucide-globe-2',
   web_scraping: 'i-lucide-radar',
   web_search: 'i-lucide-scan-search',
+  open_data: 'i-lucide-database-zap',
   wallet_tracking: 'i-lucide-wallet'
 }
 
@@ -341,6 +355,11 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   browser_service: 'i-lucide-globe-2',
   scraping_service: 'i-lucide-radar',
   search_service: 'i-lucide-scan-search',
+  weather_service: 'i-lucide-cloud-sun',
+  geo_service: 'i-lucide-map-pin',
+  open_data: 'i-lucide-database-zap',
+  knowledge_service: 'i-lucide-book-open',
+  news_service: 'i-lucide-newspaper',
   wallet: 'i-lucide-wallet'
 }
 
@@ -362,7 +381,12 @@ const VENUE_TYPE_ORDER = [
   'community',
   'browser_service',
   'scraping_service',
-  'search_service'
+  'search_service',
+  'weather_service',
+  'geo_service',
+  'open_data',
+  'knowledge_service',
+  'news_service'
 ] as const
 
 export interface InstrumentType {
@@ -551,7 +575,16 @@ export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
 const SOCIAL_VENUE_TYPE_IDS = new Set(['messaging', 'social_network', 'video_platform', 'music_platform', 'community'])
 
 /** Provider types that belong to the Services tab. */
-const SERVICE_VENUE_TYPE_IDS = new Set(['browser_service', 'scraping_service', 'search_service'])
+const SERVICE_VENUE_TYPE_IDS = new Set([
+  'browser_service',
+  'scraping_service',
+  'search_service',
+  'weather_service',
+  'geo_service',
+  'open_data',
+  'knowledge_service',
+  'news_service'
+])
 
 /** Market venue types shown on the Finance tab (database → Data, socials → Socials, wallet → Wallets). */
 export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(
@@ -583,8 +616,12 @@ export const DATA_CAPABILITIES = CAPABILITIES.filter((c) => DB_CAPABILITIES.has(
 /** Capability facets for the Socials tab — social buckets only. */
 export const SOCIAL_CAPABILITIES = CAPABILITIES.filter((c) => SOCIAL_CAPABILITIES_SET.has(c))
 
-/** Capability facets for the Services tab. */
-export const SERVICE_CAPABILITIES = CAPABILITIES.filter((c) => SERVICE_CAPABILITIES_SET.has(c))
+/** Capability facets for the Services tab — service-exclusive buckets plus news
+ *  (news_service venues share the finance `news` facet without removing it from Finance). */
+export const SERVICE_CAPABILITIES: Capability[] = [
+  ...CAPABILITIES.filter((c) => SERVICE_CAPABILITIES_SET.has(c)),
+  'news'
+]
 
 /** Capability facets for the Wallets tab. */
 export const WALLET_CAPABILITIES = CAPABILITIES.filter((c) => WALLET_CAPABILITIES_SET.has(c))

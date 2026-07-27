@@ -4050,6 +4050,504 @@
         ],
         "multiAccount": true
       }
+    },
+    {
+      "id": "open_meteo",
+      "name": "Open-Meteo",
+      "kind": "service",
+      "venue_type": "weather_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Free open-source weather API — forecasts, historical weather, and marine data. Fully keyless; no signup required. Ideal for dry-run widgets that need weather context.",
+      "status": "available",
+      "logo": "open_meteo/open_meteo-icon.png",
+      "bannerLogo": "open_meteo/open_meteo-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://open-meteo.com/en/docs",
+          "label": "Open-Meteo API documentation"
+        },
+        "website": {
+          "url": "https://open-meteo.com/",
+          "label": "Open-Meteo"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "frankfurter",
+      "name": "Frankfurter",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Free ECB foreign-exchange rates API (powered by the European Central Bank reference rates). Keyless — latest and historical FX pairs with no signup.",
+      "status": "available",
+      "logo": "frankfurter/frankfurter-icon.png",
+      "bannerLogo": "frankfurter/frankfurter-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.frankfurter.app/docs/",
+          "label": "Frankfurter API documentation"
+        },
+        "website": {
+          "url": "https://www.frankfurter.app/",
+          "label": "Frankfurter"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "world_bank",
+      "name": "World Bank Indicators",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "World Bank Open Data indicators API — GDP, population, poverty, and thousands of development statistics by country. Keyless public REST endpoints.",
+      "status": "available",
+      "logo": "world_bank/world_bank-icon.png",
+      "bannerLogo": "world_bank/world_bank-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation",
+          "label": "World Bank Indicators API documentation"
+        },
+        "website": {
+          "url": "https://data.worldbank.org/",
+          "label": "World Bank Open Data"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "usgs_earthquake",
+      "name": "USGS Earthquake",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "USGS Earthquake Hazards Program GeoJSON feeds — recent and significant earthquakes worldwide. Fully keyless public data.",
+      "status": "available",
+      "logo": "usgs_earthquake/usgs_earthquake-icon.png",
+      "bannerLogo": "usgs_earthquake/usgs_earthquake-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://earthquake.usgs.gov/fdsnws/event/1/",
+          "label": "USGS Earthquake API documentation"
+        },
+        "website": {
+          "url": "https://earthquake.usgs.gov/",
+          "label": "USGS Earthquake Hazards"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "wikipedia",
+      "name": "Wikipedia",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Wikimedia REST API for Wikipedia page summaries, related articles, and media. Keyless with polite User-Agent; great for knowledge lookups in dry-run widgets.",
+      "status": "available",
+      "logo": "wikipedia/wikipedia-icon.png",
+      "bannerLogo": "wikipedia/wikipedia-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.mediawiki.org/wiki/Wikimedia_REST_API",
+          "label": "Wikimedia REST API documentation"
+        },
+        "website": {
+          "url": "https://www.wikipedia.org/",
+          "label": "Wikipedia"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "nager_date",
+      "name": "Nager.Date",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Public holidays API covering 100+ countries. Keyless REST endpoints for holiday calendars — useful for market-hours and calendar widgets.",
+      "status": "available",
+      "logo": "nager_date/nager_date-icon.png",
+      "bannerLogo": "nager_date/nager_date-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://date.nager.at/swagger/index.html",
+          "label": "Nager.Date API documentation"
+        },
+        "website": {
+          "url": "https://date.nager.at/",
+          "label": "Nager.Date"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "fred",
+      "name": "FRED",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Federal Reserve Economic Data (St. Louis Fed) — thousands of macro series (GDP, CPI, unemployment, rates). Free API key from the FRED site.",
+      "status": "available",
+      "logo": "fred/fred-icon.png",
+      "bannerLogo": "fred/fred-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://fred.stlouisfed.org/docs/api/api_key.html",
+          "label": "Request a free FRED API key"
+        },
+        "officialDocs": {
+          "url": "https://fred.stlouisfed.org/docs/api/fred/",
+          "label": "FRED API documentation"
+        },
+        "website": {
+          "url": "https://fred.stlouisfed.org/",
+          "label": "FRED"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your FRED API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nasa",
+      "name": "NASA Open APIs",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "NASA Open APIs — Astronomy Picture of the Day, NEO, Earth imagery, and more. Free key; DEMO_KEY works for light testing.",
+      "status": "available",
+      "logo": "nasa/nasa-icon.png",
+      "bannerLogo": "nasa/nasa-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://api.nasa.gov/",
+          "label": "Generate a free NASA API key"
+        },
+        "officialDocs": {
+          "url": "https://api.nasa.gov/",
+          "label": "NASA Open APIs documentation"
+        },
+        "website": {
+          "url": "https://www.nasa.gov/",
+          "label": "NASA"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "DEMO_KEY or your NASA API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "openaq",
+      "name": "OpenAQ",
+      "kind": "service",
+      "venue_type": "weather_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open air-quality data from government and research monitors worldwide. Free API key from the OpenAQ Explorer.",
+      "status": "available",
+      "logo": "openaq/openaq-icon.png",
+      "bannerLogo": "openaq/openaq-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://explore.openaq.org/",
+          "label": "Create a free OpenAQ API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.openaq.org/",
+          "label": "OpenAQ API documentation"
+        },
+        "website": {
+          "url": "https://openaq.org/",
+          "label": "OpenAQ"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your OpenAQ API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "guardian",
+      "name": "The Guardian",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "The Guardian Open Platform — search articles and headlines across sections. Free developer key from the Open Platform site.",
+      "status": "available",
+      "logo": "guardian/guardian-icon.png",
+      "bannerLogo": "guardian/guardian-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://open-platform.theguardian.com/access/",
+          "label": "Register for a free Guardian API key"
+        },
+        "officialDocs": {
+          "url": "https://open-platform.theguardian.com/documentation/",
+          "label": "Guardian Open Platform documentation"
+        },
+        "website": {
+          "url": "https://www.theguardian.com/",
+          "label": "The Guardian"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Guardian API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "data_gov",
+      "name": "Data.gov",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "US federal open-data catalog (CKAN) — search datasets across agencies. Free API key from api.data.gov.",
+      "status": "available",
+      "logo": "data_gov/data_gov-icon.png",
+      "bannerLogo": "data_gov/data_gov-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://api.data.gov/signup/",
+          "label": "Sign up for a free api.data.gov key"
+        },
+        "officialDocs": {
+          "url": "https://catalog.data.gov/dataset",
+          "label": "Data.gov catalog API documentation"
+        },
+        "website": {
+          "url": "https://data.gov/",
+          "label": "Data.gov"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your api.data.gov key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nominatim",
+      "name": "Nominatim",
+      "kind": "service",
+      "venue_type": "geo_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "OpenStreetMap Nominatim geocoding — forward and reverse lookup of places and addresses. Coming soon (usage policy requires a valid User-Agent and rate limits).",
+      "status": "coming_soon",
+      "logo": "nominatim/nominatim-icon.png",
+      "bannerLogo": "nominatim/nominatim-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://nominatim.org/release-docs/latest/api/Overview/",
+          "label": "Nominatim API documentation"
+        },
+        "website": {
+          "url": "https://nominatim.org/",
+          "label": "Nominatim"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "opensky",
+      "name": "OpenSky Network",
+      "kind": "service",
+      "venue_type": "geo_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Live and historical ADS-B flight tracking from the OpenSky Network. Coming soon — anonymous access is rate-limited; authenticated access needs an OpenSky account.",
+      "status": "coming_soon",
+      "logo": "opensky/opensky-icon.png",
+      "bannerLogo": "opensky/opensky-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://openskynetwork.github.io/opensky-api/",
+          "label": "OpenSky Network API documentation"
+        },
+        "website": {
+          "url": "https://opensky-network.org/",
+          "label": "OpenSky Network"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Username (optional)",
+            "type": "text",
+            "optional": true,
+            "placeholder": "OpenSky account username"
+          }
+        ]
+      }
     }
   ]
 }

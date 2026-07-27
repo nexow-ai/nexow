@@ -15,6 +15,7 @@ import {
   SOCIAL_CAPABILITIES,
   SOCIAL_VENUE_TYPES,
   SERVICE_CAPABILITIES,
+  SERVICE_VENUE_TYPES,
   WALLET_CAPABILITIES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
@@ -73,10 +74,11 @@ const tabCapabilities = computed(() =>
   : DATA_CAPABILITIES
 )
 
-// Finance and Socials both browse by provider type; the Data tab does not.
+// Finance, Socials, and Services browse by provider type; the Data tab does not.
 const tabVenueTypes = computed(() =>
   props.tab === 'socials' ? SOCIAL_VENUE_TYPES
   : props.tab === 'finance' ? FINANCE_VENUE_TYPES
+  : props.tab === 'services' ? SERVICE_VENUE_TYPES
   : []
 )
 

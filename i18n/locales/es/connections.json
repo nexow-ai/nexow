@@ -34,6 +34,7 @@
         "web_browser": "Navegador web",
         "web_scraping": "Scraping web",
         "web_search": "Búsqueda web",
+        "open_data": "Datos abiertos",
         "wallet_tracking": "Seguimiento de billetera"
       },
       "allAssetClasses": "Todas las clases",
@@ -61,6 +62,11 @@
         "browser_service": "Servicio de navegador",
         "scraping_service": "Servicio de scraping",
         "search_service": "Servicio de búsqueda",
+        "weather_service": "Servicio meteorológico",
+        "geo_service": "Servicio geoespacial",
+        "open_data": "Datos abiertos",
+        "knowledge_service": "Servicio de conocimiento",
+        "news_service": "Servicio de noticias",
         "wallet": "Billetera"
       },
       "descriptions": {
@@ -77,6 +83,7 @@
           "web_browser": "Sesiones de navegador remoto para renderizar sitios que bloquean embeds normales o previews del servidor.",
           "web_scraping": "Rastrea y extrae contenido estructurado de sitios web para agentes y pipelines.",
           "web_search": "Consulta la web abierta y devuelve resultados o fragmentos de investigación para agentes.",
+          "open_data": "Datos públicos de solo lectura — clima, FX, indicadores, catálogos y otras APIs abiertas.",
           "wallet_tracking": "Saldos, tenencias y actividad en modo solo lectura para una dirección pública de billetera."
         },
         "assetClasses": {
@@ -116,6 +123,11 @@
           "browser_service": "Runtime de navegador remoto para renderizar sitios web que no pueden embeberse directamente.",
           "scraping_service": "API de scraping / crawling web que convierte páginas en datos estructurados para agentes y apps.",
           "search_service": "API de búsqueda web para investigación de agentes, recuperación y respuestas fundamentadas.",
+          "weather_service": "APIs de clima, meteorología o calidad del aire (pronósticos, observaciones, feeds ambientales).",
+          "geo_service": "APIs geoespaciales / de ubicación — geocodificación, mapas, aviación u observación terrestre.",
+          "open_data": "Catálogos de datos abiertos y APIs estadísticas / de referencia gratuitas (gobierno, investigación, FX, festivos).",
+          "knowledge_service": "APIs enciclopédicas o de bases de conocimiento para artículos, resúmenes y consultas de referencia.",
+          "news_service": "APIs públicas de noticias y periodismo para titulares y búsqueda de artículos.",
           "wallet": "Billetera cripto seguida en modo solo lectura a través de su dirección pública."
         }
       }
