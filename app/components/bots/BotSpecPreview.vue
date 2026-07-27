@@ -5,7 +5,7 @@
 // the condition is currently met plus the observed metric (RSI 27.4, move -6.2%…).
 // Account bots can't be probed from the browser (their credentials live only in
 // the cloud), so they go through the server's dry-run route instead.
-import { builderToSpec, isAccountProcessor, type BotBuilder } from '~/bots/builder'
+import { builderToSpec, isAccountProcessor, isWalletProcessor, type BotBuilder } from '~/bots/builder'
 import { previewLimit, previewSpec, type SpecPreview } from '~/bots/preview'
 import { KEYLESS_PROVIDERS } from '~/bots/keylessProviders'
 
@@ -30,7 +30,9 @@ async function run() {
   serverResult.value = null
   try {
     const spec = builderToSpec(props.builder)
-    if (isAccountProcessor(props.builder.processor)) {
+    // Account AND wallet bots test via a server dry-run (the server holds the
+    // account credential; wallet snapshots are keyless but share the same path).
+    if (isAccountProcessor(props.builder.processor) || isWalletProcessor(props.builder.processor)) {
       const res = await store.dryRun(spec)
       serverResult.value = { status: res.status, signals: res.signals.length, error: res.error }
     } else {
