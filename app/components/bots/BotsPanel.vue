@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // The Bots side panel — a top-level panel (after Library) that graduated from an
 // Account tab. Signed out: the same sign-in pitch as Account → Profile. Signed in,
-// two sub-views:
-//   - Inbox:  received alerts (notify-delivery signals) — the "where do I get it".
-//   - Build:  three equal on-ramps into ONE guided form: describe it with AI,
+// three sub-views:
+//   - My bots: the saved fleet (run / enable / edit / delete) — the default view,
+//     where a fresh deploy lands and highlights its card.
+//   - Inbox:   received alerts (notify-delivery signals) — the "where do I get it".
+//   - Create:  three equal on-ramps into ONE guided form: describe it with AI,
 //     start from a template (BotStarterRecipes), or fill the form by hand
-//     (BotGuidedForm — every field visible in plain language, advanced bits
-//     collapsed). Below the builder, the saved bots (run / enable / edit / delete).
+//     (BotGuidedForm — essentials expanded, every optional setting collapsed
+//     behind a disclosure that reads its default back).
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
 // widgets. Condition processors default to notify; digests to bus.
 import { generateBot } from '~/composables/codegen/useBotAI'
@@ -69,7 +71,7 @@ const demoBuilder = { ...emptyBuilder(), delivery: ['notify', 'bus'] as Delivery
 const localConns = ref<Connection[]>([])
 const cloudEligible = (venueId: string) => isCloudAccountProvider(venueId) || isCloudDbProvider(venueId)
 
-const view = ref<'inbox' | 'build'>('inbox')
+const view = ref<'bots' | 'inbox' | 'build'>('bots')
 // Snapshot the read watermark when the inbox opens, so items that were unread stay
 // highlighted for this viewing even though we immediately clear the unread badge.
 const seenSnapshot = ref(0)
@@ -97,8 +99,9 @@ watch(view, (v, prev) => {
 onUnmounted(() => { if (view.value === 'inbox') inbox.markSeen() })
 
 const viewItems = computed(() => [
+  { value: 'bots', label: t('bots.tabBots'), icon: 'i-lucide-bot' },
   { value: 'inbox', label: t('bots.tabInbox'), icon: 'i-lucide-inbox' },
-  { value: 'build', label: t('bots.tabBuild'), icon: 'i-lucide-workflow' }
+  { value: 'build', label: t('bots.tabBuild'), icon: 'i-lucide-plus' }
 ])
 
 // --- visual builder ---
@@ -150,6 +153,11 @@ function newBot() {
   saveError.value = ''
   manualBuild.value = false
   activeStarterId.value = null
+}
+// "New bot" from the My bots tab: fresh draft, over to Create.
+function newFromList() {
+  newBot()
+  view.value = 'build'
 }
 function editBot(c: BotRow) {
   loadBuilder(rowToBuilder(c))
@@ -301,8 +309,8 @@ async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
   saving.value = true
   saveError.value = ''
   const payload = {
-    title: builder.title || 'Untitled bot',
-    spec: check.spec,
+    title: builder.title || t('bots.untitled'),
+    spec: builderToSpec(builder),
     schedule: builder.schedule,
     delivery: builder.delivery,
     dbSink: builder.dbSink ? { ...builder.dbSink } : null,
@@ -334,6 +342,8 @@ async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
   if (!saved) return false
   if (wasEditing) {
     toast.add({ title: t('bots.savedToast'), icon: 'i-lucide-check', color: 'primary' })
+    // Back to the fleet so the updated card is what they see next.
+    view.value = 'bots'
   } else {
     // Hand back a blank draft right away — the toast + card highlight below carry
     // the confirmation, so the form doesn't need to hold the finished state.
@@ -344,9 +354,11 @@ async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
 }
 
 /** Confirm a create: toast (one-tap enable when deployed paused, plus a one-tap
- *  monitor dashboard), then scroll the new card into view and highlight it. */
+ *  monitor dashboard), then land on My bots with the new card scrolled into view
+ *  and highlighted — the deploy's receipt, instead of an off-screen list. */
 async function revealCreated(row: BotRow) {
   justCreatedId.value = row.id
+  view.value = 'bots'
   toast.add({
     title: t('bots.createdToast'),
     description: t(row.enabled ? 'bots.createdToastBodyLive' : 'bots.createdToastBody', { title: row.title }),
@@ -635,8 +647,8 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 </div>
               </template>
 
-              <!-- ============ BUILD ============ -->
-              <template v-else>
+              <!-- ============ CREATE ============ -->
+              <template v-else-if="view === 'build'">
                 <!-- Empty Build: AI + templates own the viewport. The form stays
                      behind a template pick / generate / "start from scratch" so
                      first users see the easy on-ramps, not a wall of fields. -->
@@ -767,9 +779,33 @@ function fmtPayload(payload: Record<string, unknown>): string {
                       {{ t('bots.noEligible') }}
                     </p>
                   </div>
-
-                  <div v-if="bots.length > 0" class="h-px bg-default" />
                 </template>
+              </template>
+
+              <!-- ============ MY BOTS ============ -->
+              <template v-else>
+                <UButton
+                  block
+                  icon="i-lucide-plus"
+                  :label="$t('bots.myBots.new')"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                  @click="newFromList"
+                />
+
+                <div v-if="bots.length === 0" class="flex flex-col items-center gap-3 px-3 py-8 text-center">
+                  <UIcon name="i-lucide-bot" class="size-8 text-dimmed" />
+                  <p class="text-[13px] leading-snug text-muted">{{ $t('bots.myBots.empty') }}</p>
+                  <UButton
+                    icon="i-lucide-sparkles"
+                    :label="$t('bots.myBots.cta')"
+                    color="primary"
+                    variant="subtle"
+                    size="sm"
+                    @click="startFirstBot"
+                  />
+                </div>
 
                 <div
                   v-for="c in bots"
@@ -848,7 +884,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
         <UiModal
           v-model:open="deployOpen"
           :title="$t('bots.deployTitle')"
-          :description="builder.title || $t('bots.titlePlaceholder')"
+          :description="builder.title || $t('bots.untitled')"
           :ui="{ content: 'max-w-md' }"
         >
           <template #body>

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // The guided bot editor — the friendly replacement for the node-picker + drawer
-// flow. Everything is visible at once in plain language: what to watch, when to
-// fire, how often to check, and where alerts go. A live summary sentence at the
-// top reads the whole bot back in words, and the only jargon (the signal topic)
-// hides behind an Advanced disclosure. It owns no state: the working BotBuilder
-// comes in as a prop and every edit goes back out as an event the panel applies —
-// the same contract the old stage used, so the panel and the expanded modal both
-// mount it against one shared draft.
+// flow. Only the essentials stay expanded (what kind of bot, what to watch);
+// every other setting already has a working default, so those sections collapse
+// into disclosures whose header chip reads the current value back — a new bot is
+// deployable as-is. A live summary sentence at the top reads the whole bot back
+// in words, and the sticky Deploy row keeps the primary CTA in reach. It owns no
+// state: the working BotBuilder comes in as a prop and every edit goes back out
+// as an event the panel applies — the same contract the old stage used, so the
+// panel and the expanded modal both mount it against one shared draft.
 import {
+  OP_SYMBOL,
   PROCESSOR_KINDS,
   PROCESSOR_PARAMS,
   SCHEDULES,
@@ -73,7 +75,7 @@ const WALLET_LABEL: Record<string, string> = {
 }
 const walletItems = computed(() => {
   const ids = props.builder.processor === 'wallet-activity' ? WALLET_BOT_EVM_PROVIDERS : WALLET_BOT_PROVIDERS
-  return ids.map((id) => ({ value: id, label: WALLET_LABEL[id] ?? id }))
+  return ids.map((id) => ({ value: id as string, label: WALLET_LABEL[id] ?? id }))
 })
 const walletIsEvm = computed(() => props.builder.source.provider !== 'phantom')
 const chainItems = [
@@ -239,8 +241,49 @@ watch(livePrice, (p) => {
 })
 const fmtPrice = (p: number) => p.toLocaleString('en-US', { maximumFractionDigits: p >= 1 ? 2 : 6 })
 
-// ── advanced disclosure (signal topic — the only jargon left) ─────────────────
-const advancedOpen = ref(false)
+// ── optional sections: collapsed disclosures with the default read back ────────
+// Everything past "what to watch" already has a working default, so those
+// sections start closed; a chip in each header reads the current value back so
+// nothing is hidden — just tucked away. Collapsed bodies stay in the DOM (the
+// same 0fr grid trick the old Advanced drawer used).
+const open = reactive({ condition: false, cadence: false, sendTo: false, advanced: false })
+
+// A rejected save usually names a delivery destination (or a condition field);
+// pop those sections open so the fix isn't behind a closed disclosure.
+watch(() => props.saveError, (e) => {
+  if (e) { open.sendTo = true; open.condition = true }
+})
+
+/** Terse readout of the condition params for the collapsed header chip. */
+const conditionChip = computed(() => {
+  const p = props.builder.params
+  switch (props.builder.processor) {
+    case 'threshold':
+      return `${String(p.field ?? 'close')} ${OP_SYMBOL[String(p.op ?? 'gt')]} ${String(p.value ?? 0)}`
+    case 'change':
+      return `${String(p.pct ?? 5)}% ${t('bots.dir.' + String(p.direction ?? 'both'))}`
+    case 'crossover':
+      return `MA ${String(p.fast ?? 9)}/${String(p.slow ?? 21)}`
+    case 'rsi':
+      return `RSI(${String(p.period ?? 14)}) ${t('bots.dir.' + String(p.direction ?? 'below'))} ${String(p.level ?? 30)}`
+    case 'volume-spike':
+      return `${String(p.factor ?? 3)}× vol`
+    case 'wallet-balance':
+      return `±${String(p.pct ?? 5)}%`
+    default:
+      return t('bots.form.auto')
+  }
+})
+const cadenceChip = computed(() => `${t('bots.every')} ${props.builder.schedule}`)
+const DELIVERY_LABEL_KEY: Record<Delivery, string> = {
+  notify: 'outNotify',
+  bus: 'outBus',
+  webhook: 'outWebhook',
+  db: 'outDb'
+}
+const sendToChip = computed(() =>
+  props.builder.delivery.map((d) => t('bots.node.' + DELIVERY_LABEL_KEY[d])).join(' + ')
+)
 </script>
 
 <template>
@@ -250,6 +293,8 @@ const advancedOpen = ref(false)
       <UIcon name="i-lucide-audio-lines" class="mt-0.5 size-3.5 shrink-0 text-primary" />
       <p class="min-w-0 text-[12px] leading-snug text-highlighted" data-bots-summary>{{ summary }}</p>
     </div>
+    <!-- Every collapsed section below already holds a working default. -->
+    <p class="px-0.5 text-[11px] leading-snug text-dimmed" data-bots-optional-hint>{{ t('bots.form.optionalHint') }}</p>
 
     <div :class="expanded ? 'grid grid-cols-1 gap-3 md:grid-cols-2' : 'flex flex-col gap-3'">
       <!-- What kind of bot -->
@@ -352,181 +397,229 @@ const advancedOpen = ref(false)
         </template>
       </section>
 
-      <!-- When to fire -->
-      <section class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
-        <header class="flex items-center gap-1.5">
+      <!-- When to fire — optional: params default sensibly, the chip reads them back -->
+      <section class="rounded-lg border border-default">
+        <button
+          type="button"
+          class="flex w-full items-center gap-1.5 px-2.5 py-2 text-left"
+          :aria-expanded="open.condition"
+          data-bots-section="condition"
+          @click="open.condition = !open.condition"
+        >
           <UIcon name="i-lucide-zap" class="size-3.5 text-primary" />
-          <span class="text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.condition') }}</span>
-        </header>
-        <p v-if="!PROCESSOR_PARAMS[builder.processor].length" class="text-[11px] leading-snug text-dimmed">
-          {{ builder.processor === 'digest' ? t('bots.form.noConditionDigest')
-            : builder.processor === 'wallet-activity' ? t('bots.form.noConditionWalletActivity')
-            : t('bots.form.noConditionTrade') }}
-        </p>
-        <div v-else class="grid grid-cols-2 gap-2">
-          <label v-for="f in PROCESSOR_PARAMS[builder.processor]" :key="f.key" class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-muted">{{ t('bots.param.' + f.key) }}</span>
-            <USelect
-              v-if="f.type === 'select'"
-              :model-value="String(builder.params[f.key] ?? f.default)"
-              :items="paramItems(f)"
-              value-key="value"
-              size="xs"
-              @update:model-value="setParam(f.key, $event)"
-            />
-            <UInput
-              v-else
-              type="number"
-              :model-value="Number(builder.params[f.key] ?? f.default)"
-              :min="f.min"
-              size="xs"
-              @update:model-value="setParam(f.key, Number($event))"
-            />
-          </label>
-        </div>
-        <!-- Live context: what the watched symbol is doing right now. -->
-        <p v-if="livePrice != null && !isAccount" class="flex flex-wrap items-center gap-1.5 text-[11px] text-dimmed" data-bots-live-price>
-          {{ t('bots.form.now', { symbol: builder.source.symbol ?? '' }) }}
-          <span class="font-mono text-highlighted">{{ fmtPrice(livePrice) }}</span>
-          <button
-            v-if="builder.processor === 'threshold'"
-            type="button"
-            class="rounded-full border border-default px-1.5 py-0.5 text-[10px] transition hover:border-primary/40 hover:text-primary"
-            @click="setParam('value', roundedLive)"
-          >
-            {{ t('bots.form.useCurrent') }}
-          </button>
-        </p>
-      </section>
-
-      <!-- How often to check -->
-      <section class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
-        <header class="flex items-center gap-1.5">
-          <UIcon name="i-lucide-timer" class="size-3.5 text-primary" />
-          <span class="text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.cadence') }}</span>
-        </header>
-        <!-- No fill in the roomy overlay: its half-width column would truncate labels. -->
-        <UiSegmentedControl
-          :model-value="builder.schedule"
-          :items="scheduleItems"
-          size="xs"
-          :fill="!expanded"
-          @update:model-value="emit('patch', { schedule: String($event) })"
-        />
-        <p class="text-[11px] leading-snug text-dimmed">{{ isAccount ? t('bots.eventHint') : t('bots.heartbeatHint') }}</p>
-      </section>
-
-      <!-- Where alerts go -->
-      <section class="flex flex-col gap-2 rounded-lg border border-default p-2.5" :class="expanded ? 'md:col-span-2' : ''">
-        <header class="flex items-center gap-1.5">
-          <UIcon name="i-lucide-send" class="size-3.5 text-primary" />
-          <span class="text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.sendTo') }}</span>
-        </header>
-        <div v-for="o in deliveryOptions" :key="o.d" class="flex flex-col gap-2">
-          <div
-            class="flex items-center gap-2.5 rounded-lg border px-2 py-1.5 transition"
-            :class="isWired(o.d) ? 'border-primary/40 bg-primary/5' : 'border-default'"
-          >
-            <UIcon :name="o.icon" class="size-4 shrink-0" :class="isWired(o.d) ? 'text-primary' : 'text-muted'" />
-            <div class="min-w-0 flex-1">
-              <p class="text-[12px] font-medium" :class="isWired(o.d) ? 'text-highlighted' : 'text-muted'">{{ o.label }}</p>
-              <p class="truncate text-[10px] text-dimmed">{{ o.desc }}</p>
+          <span class="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.condition') }}</span>
+          <span class="ml-auto flex min-w-0 items-center gap-1.5">
+            <span class="truncate font-mono text-[10px] text-dimmed">{{ conditionChip }}</span>
+            <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0 text-dimmed transition-transform" :class="open.condition ? 'rotate-180' : ''" />
+          </span>
+        </button>
+        <div class="adv" :class="{ 'adv--open': open.condition }">
+          <div class="adv-inner">
+            <div class="flex flex-col gap-2 px-2.5 pb-2.5">
+              <p v-if="!PROCESSOR_PARAMS[builder.processor].length" class="text-[11px] leading-snug text-dimmed">
+                {{ builder.processor === 'digest' ? t('bots.form.noConditionDigest')
+                  : builder.processor === 'wallet-activity' ? t('bots.form.noConditionWalletActivity')
+                  : t('bots.form.noConditionTrade') }}
+              </p>
+              <div v-else class="grid grid-cols-2 gap-2">
+                <label v-for="f in PROCESSOR_PARAMS[builder.processor]" :key="f.key" class="flex flex-col gap-1">
+                  <span class="text-[11px] font-medium text-muted">{{ t('bots.param.' + f.key) }}</span>
+                  <USelect
+                    v-if="f.type === 'select'"
+                    :model-value="String(builder.params[f.key] ?? f.default)"
+                    :items="paramItems(f)"
+                    value-key="value"
+                    size="xs"
+                    @update:model-value="setParam(f.key, $event)"
+                  />
+                  <UInput
+                    v-else
+                    type="number"
+                    :model-value="Number(builder.params[f.key] ?? f.default)"
+                    :min="f.min"
+                    size="xs"
+                    @update:model-value="setParam(f.key, Number($event))"
+                  />
+                </label>
+              </div>
+              <!-- Live context: what the watched symbol is doing right now. -->
+              <p v-if="livePrice != null && !isAccount" class="flex flex-wrap items-center gap-1.5 text-[11px] text-dimmed" data-bots-live-price>
+                {{ t('bots.form.now', { symbol: builder.source.symbol ?? '' }) }}
+                <span class="font-mono text-highlighted">{{ fmtPrice(livePrice) }}</span>
+                <button
+                  v-if="builder.processor === 'threshold'"
+                  type="button"
+                  class="rounded-full border border-default px-1.5 py-0.5 text-[10px] transition hover:border-primary/40 hover:text-primary"
+                  @click="setParam('value', roundedLive)"
+                >
+                  {{ t('bots.form.useCurrent') }}
+                </button>
+              </p>
             </div>
-            <USwitch
-              :model-value="isWired(o.d)"
-              size="xs"
-              :disabled="switchDisabled(o.d)"
-              :aria-label="o.label"
-              @update:model-value="emit('toggleDelivery', o.d)"
-            />
           </div>
-
-          <!-- Webhook destination: the HTTPS endpoint each signal is POSTed to. -->
-          <template v-if="o.d === 'webhook'">
-            <button
-              v-if="!showWebhookSetup"
-              type="button"
-              class="-mt-1 self-start pl-1 text-[11px] text-dimmed transition hover:text-primary"
-              @click="webhookSetupOpen = true"
-            >
-              {{ t('bots.form.webhookSetupCta') }}
-            </button>
-            <div v-else class="-mt-1 flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
-              <label class="flex flex-col gap-1">
-                <span class="text-[11px] font-medium text-muted">{{ t('bots.field.webhookUrl') }}</span>
-                <UInput
-                  :model-value="webhookUrl"
-                  size="xs"
-                  type="url"
-                  placeholder="https://discord.com/api/webhooks/…"
-                  @update:model-value="setWebhook(String($event))"
-                />
-              </label>
-              <p v-if="webhookInvalid" class="text-[10px] text-error">{{ t('bots.webhookBadUrl') }}</p>
-              <p v-else class="text-[10px] leading-snug text-dimmed">{{ t('bots.form.webhookHint') }}</p>
-            </div>
-          </template>
-
-          <!-- Database destination: which connected database, and which table. -->
-          <template v-if="o.d === 'db'">
-            <div v-if="!showDbSetup && !dbConns.length" class="-mt-1 pl-1">
-              <button type="button" class="text-[11px] text-dimmed underline-offset-2 transition hover:text-primary hover:underline" @click="emit('connect', 'db')">
-                {{ t('bots.dbNoConnections') }}
-              </button>
-            </div>
-            <button
-              v-else-if="!showDbSetup"
-              type="button"
-              class="-mt-1 self-start pl-1 text-[11px] text-dimmed transition hover:text-primary"
-              @click="dbSetupOpen = true"
-            >
-              {{ t('bots.form.dbSetupCta') }}
-            </button>
-            <div v-else class="-mt-1 flex flex-col gap-2 rounded-lg border border-dashed border-default p-2">
-              <p v-if="!dbConns.length" class="text-[11px] text-dimmed">{{ t('bots.dbNoConnections') }}</p>
-              <template v-else>
-                <div class="grid grid-cols-2 gap-2">
-                  <label class="flex flex-col gap-1">
-                    <span class="text-[11px] font-medium text-muted">{{ t('bots.field.database') }}</span>
-                    <USelect
-                      :model-value="builder.dbSink?.connectionId ?? ''"
-                      :items="dbConnItems"
-                      value-key="value"
-                      size="xs"
-                      :placeholder="t('bots.field.database')"
-                      @update:model-value="setSink({ connectionId: String($event) })"
-                    />
-                  </label>
-                  <label class="flex flex-col gap-1">
-                    <span class="text-[11px] font-medium text-muted">{{ t('bots.field.table') }}</span>
-                    <UInput :model-value="sinkTable" size="xs" placeholder="bot_signals" @update:model-value="setSink({ table: String($event) })" />
-                  </label>
-                </div>
-                <p v-if="tableInvalid" class="text-[10px] text-error">{{ t('bots.dbBadTable') }}</p>
-                <p v-else-if="!isWired('db') && !sinkReady" class="text-[10px] text-dimmed">{{ t('bots.dbPickTarget') }}</p>
-                <div v-if="sinkConn" class="flex flex-col gap-1 rounded-md border border-dashed border-default p-1.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-medium text-muted">{{ t('bots.dbDdlHint') }}</span>
-                    <UButton
-                      :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      square
-                      :aria-label="t('bots.dbCopyDdl')"
-                      @click="copyDdl"
-                    />
-                  </div>
-                  <pre class="overflow-x-auto whitespace-pre text-[10px] leading-snug text-dimmed">{{ ddl }}</pre>
-                </div>
-              </template>
-            </div>
-          </template>
         </div>
-        <p v-if="noisyInbox" class="flex items-start gap-1.5 text-[11px] leading-snug text-warning" data-bots-noise-hint>
-          <UIcon name="i-lucide-bell-ring" class="mt-0.5 size-3.5 shrink-0" />
-          {{ t('bots.form.noiseHint') }}
-        </p>
+      </section>
+
+      <!-- How often to check — optional: the chip reads the cadence back -->
+      <section class="rounded-lg border border-default">
+        <button
+          type="button"
+          class="flex w-full items-center gap-1.5 px-2.5 py-2 text-left"
+          :aria-expanded="open.cadence"
+          data-bots-section="cadence"
+          @click="open.cadence = !open.cadence"
+        >
+          <UIcon name="i-lucide-timer" class="size-3.5 text-primary" />
+          <span class="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.cadence') }}</span>
+          <span class="ml-auto flex min-w-0 items-center gap-1.5">
+            <span class="truncate font-mono text-[10px] text-dimmed">{{ cadenceChip }}</span>
+            <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0 text-dimmed transition-transform" :class="open.cadence ? 'rotate-180' : ''" />
+          </span>
+        </button>
+        <div class="adv" :class="{ 'adv--open': open.cadence }">
+          <div class="adv-inner">
+            <div class="flex flex-col gap-2 px-2.5 pb-2.5">
+              <!-- No fill in the roomy overlay: its half-width column would truncate labels. -->
+              <UiSegmentedControl
+                :model-value="builder.schedule"
+                :items="scheduleItems"
+                size="xs"
+                :fill="!expanded"
+                @update:model-value="emit('patch', { schedule: String($event) })"
+              />
+              <p class="text-[11px] leading-snug text-dimmed">{{ isAccount ? t('bots.eventHint') : t('bots.heartbeatHint') }}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Where alerts go — optional: defaults to the processor's natural target -->
+      <section class="rounded-lg border border-default" :class="expanded ? 'md:col-span-2' : ''">
+        <button
+          type="button"
+          class="flex w-full items-center gap-1.5 px-2.5 py-2 text-left"
+          :aria-expanded="open.sendTo"
+          data-bots-section="sendTo"
+          @click="open.sendTo = !open.sendTo"
+        >
+          <UIcon name="i-lucide-send" class="size-3.5 text-primary" />
+          <span class="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-highlighted">{{ t('bots.form.sendTo') }}</span>
+          <span class="ml-auto flex min-w-0 items-center gap-1.5">
+            <span class="truncate font-mono text-[10px] text-dimmed">{{ sendToChip }}</span>
+            <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0 text-dimmed transition-transform" :class="open.sendTo ? 'rotate-180' : ''" />
+          </span>
+        </button>
+        <div class="adv" :class="{ 'adv--open': open.sendTo }">
+          <div class="adv-inner">
+            <div class="flex flex-col gap-2 px-2.5 pb-2.5">
+              <div v-for="o in deliveryOptions" :key="o.d" class="flex flex-col gap-2">
+                <div
+                  class="flex items-center gap-2.5 rounded-lg border px-2 py-1.5 transition"
+                  :class="isWired(o.d) ? 'border-primary/40 bg-primary/5' : 'border-default'"
+                >
+                  <UIcon :name="o.icon" class="size-4 shrink-0" :class="isWired(o.d) ? 'text-primary' : 'text-muted'" />
+                  <div class="min-w-0 flex-1">
+                    <p class="text-[12px] font-medium" :class="isWired(o.d) ? 'text-highlighted' : 'text-muted'">{{ o.label }}</p>
+                    <p class="truncate text-[10px] text-dimmed">{{ o.desc }}</p>
+                  </div>
+                  <USwitch
+                    :model-value="isWired(o.d)"
+                    size="xs"
+                    :disabled="switchDisabled(o.d)"
+                    :aria-label="o.label"
+                    @update:model-value="emit('toggleDelivery', o.d)"
+                  />
+                </div>
+
+                <!-- Webhook destination: the HTTPS endpoint each signal is POSTed to. -->
+                <template v-if="o.d === 'webhook'">
+                  <button
+                    v-if="!showWebhookSetup"
+                    type="button"
+                    class="-mt-1 self-start pl-1 text-[11px] text-dimmed transition hover:text-primary"
+                    @click="webhookSetupOpen = true"
+                  >
+                    {{ t('bots.form.webhookSetupCta') }}
+                  </button>
+                  <div v-else class="-mt-1 flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
+                    <label class="flex flex-col gap-1">
+                      <span class="text-[11px] font-medium text-muted">{{ t('bots.field.webhookUrl') }}</span>
+                      <UInput
+                        :model-value="webhookUrl"
+                        size="xs"
+                        type="url"
+                        placeholder="https://discord.com/api/webhooks/…"
+                        @update:model-value="setWebhook(String($event))"
+                      />
+                    </label>
+                    <p v-if="webhookInvalid" class="text-[10px] text-error">{{ t('bots.webhookBadUrl') }}</p>
+                    <p v-else class="text-[10px] leading-snug text-dimmed">{{ t('bots.form.webhookHint') }}</p>
+                  </div>
+                </template>
+
+                <!-- Database destination: which connected database, and which table. -->
+                <template v-if="o.d === 'db'">
+                  <div v-if="!showDbSetup && !dbConns.length" class="-mt-1 pl-1">
+                    <button type="button" class="text-[11px] text-dimmed underline-offset-2 transition hover:text-primary hover:underline" @click="emit('connect', 'db')">
+                      {{ t('bots.dbNoConnections') }}
+                    </button>
+                  </div>
+                  <button
+                    v-else-if="!showDbSetup"
+                    type="button"
+                    class="-mt-1 self-start pl-1 text-[11px] text-dimmed transition hover:text-primary"
+                    @click="dbSetupOpen = true"
+                  >
+                    {{ t('bots.form.dbSetupCta') }}
+                  </button>
+                  <div v-else class="-mt-1 flex flex-col gap-2 rounded-lg border border-dashed border-default p-2">
+                    <p v-if="!dbConns.length" class="text-[11px] text-dimmed">{{ t('bots.dbNoConnections') }}</p>
+                    <template v-else>
+                      <div class="grid grid-cols-2 gap-2">
+                        <label class="flex flex-col gap-1">
+                          <span class="text-[11px] font-medium text-muted">{{ t('bots.field.database') }}</span>
+                          <USelect
+                            :model-value="builder.dbSink?.connectionId ?? ''"
+                            :items="dbConnItems"
+                            value-key="value"
+                            size="xs"
+                            :placeholder="t('bots.field.database')"
+                            @update:model-value="setSink({ connectionId: String($event) })"
+                          />
+                        </label>
+                        <label class="flex flex-col gap-1">
+                          <span class="text-[11px] font-medium text-muted">{{ t('bots.field.table') }}</span>
+                          <UInput :model-value="sinkTable" size="xs" placeholder="bot_signals" @update:model-value="setSink({ table: String($event) })" />
+                        </label>
+                      </div>
+                      <p v-if="tableInvalid" class="text-[10px] text-error">{{ t('bots.dbBadTable') }}</p>
+                      <p v-else-if="!isWired('db') && !sinkReady" class="text-[10px] text-dimmed">{{ t('bots.dbPickTarget') }}</p>
+                      <div v-if="sinkConn" class="flex flex-col gap-1 rounded-md border border-dashed border-default p-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[10px] font-medium text-muted">{{ t('bots.dbDdlHint') }}</span>
+                          <UButton
+                            :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+                            color="neutral"
+                            variant="ghost"
+                            size="xs"
+                            square
+                            :aria-label="t('bots.dbCopyDdl')"
+                            @click="copyDdl"
+                          />
+                        </div>
+                        <pre class="overflow-x-auto whitespace-pre text-[10px] leading-snug text-dimmed">{{ ddl }}</pre>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+              <p v-if="noisyInbox" class="flex items-start gap-1.5 text-[11px] leading-snug text-warning" data-bots-noise-hint>
+                <UIcon name="i-lucide-bell-ring" class="mt-0.5 size-3.5 shrink-0" />
+                {{ t('bots.form.noiseHint') }}
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Advanced (signal topic) -->
@@ -534,15 +627,15 @@ const advancedOpen = ref(false)
         <button
           type="button"
           class="flex w-full items-center gap-1.5 px-2.5 py-2 text-left"
-          :aria-expanded="advancedOpen"
+          :aria-expanded="open.advanced"
           data-bots-advanced-toggle
-          @click="advancedOpen = !advancedOpen"
+          @click="open.advanced = !open.advanced"
         >
           <UIcon name="i-lucide-settings-2" class="size-3.5 text-muted" />
           <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ t('bots.form.advanced') }}</span>
-          <UIcon name="i-lucide-chevron-down" class="ml-auto size-3.5 text-dimmed transition-transform" :class="advancedOpen ? 'rotate-180' : ''" />
+          <UIcon name="i-lucide-chevron-down" class="ml-auto size-3.5 text-dimmed transition-transform" :class="open.advanced ? 'rotate-180' : ''" />
         </button>
-        <div class="adv" :class="{ 'adv--open': advancedOpen }">
+        <div class="adv" :class="{ 'adv--open': open.advanced }">
           <div class="adv-inner">
             <div class="flex flex-col gap-2 px-2.5 pb-2.5">
               <label class="flex flex-col gap-1">
@@ -559,8 +652,8 @@ const advancedOpen = ref(false)
     <!-- Try it against live data before deploying. -->
     <BotSpecPreview :builder="builder" />
 
-    <!-- Deploy / reset -->
-    <div class="flex flex-col gap-1.5">
+    <!-- Deploy / reset — sticky so the primary CTA never scrolls out of reach. -->
+    <div class="sticky bottom-0 z-10 flex flex-col gap-1.5 bg-default py-1.5">
       <p v-if="saveError" class="truncate text-xs text-error" :title="saveError">{{ saveError }}</p>
       <div class="flex items-center gap-2" :class="allowNew ? 'justify-between' : 'justify-end'">
         <UButton v-if="allowNew" :label="t('bots.newBot')" icon="i-lucide-file-plus-2" color="neutral" variant="ghost" size="xs" @click="emit('newBot')" />

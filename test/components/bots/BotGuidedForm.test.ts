@@ -22,7 +22,7 @@ const dbConn = {
 }
 
 describe('BotGuidedForm', () => {
-  it('shows every section at once, with the bot read back as a sentence', async () => {
+  it('keeps every section reachable, with the bot read back as a sentence', async () => {
     const wrapper = await mountSuspended(BotGuidedForm, { props: base })
     // Section headers — nothing hidden behind node taps.
     expect(wrapper.text()).toContain('What kind of bot')
@@ -36,6 +36,30 @@ describe('BotGuidedForm', () => {
       .toBe('Every 15m: alert when BTCUSDT close is above 0 → Inbox')
     // The processor description is visible inline.
     expect(wrapper.text()).toContain('Fires when a price field crosses a fixed level.')
+  })
+
+  it('collapses the optional sections by default, reading each default back as a chip', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    // Everything past the essentials starts closed — a new bot is deployable as-is.
+    for (const s of ['condition', 'cadence', 'sendTo']) {
+      expect(wrapper.get(`[data-bots-section="${s}"]`).attributes('aria-expanded')).toBe('false')
+    }
+    expect(wrapper.get('[data-bots-optional-hint]').text()).toContain('working default')
+    // The header chips read the defaults back, so nothing is hidden — just tucked away.
+    expect(wrapper.get('[data-bots-section="condition"]').text()).toContain('close > 0')
+    expect(wrapper.get('[data-bots-section="cadence"]').text()).toContain('every 15m')
+    expect(wrapper.get('[data-bots-section="sendTo"]').text()).toContain('Inbox')
+    // A tap on the header expands the section.
+    const cadence = wrapper.get('[data-bots-section="cadence"]')
+    await cadence.trigger('click')
+    expect(cadence.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('pops the delivery section open when a save is rejected', async () => {
+    const wrapper = await mountSuspended(BotGuidedForm, { props: base })
+    expect(wrapper.get('[data-bots-section="sendTo"]').attributes('aria-expanded')).toBe('false')
+    await wrapper.setProps({ saveError: 'Pick the database this bot writes to' })
+    expect(wrapper.get('[data-bots-section="sendTo"]').attributes('aria-expanded')).toBe('true')
   })
 
   it('edits the symbol and emits a source patch', async () => {

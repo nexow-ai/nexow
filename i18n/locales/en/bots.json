@@ -3,8 +3,14 @@
     "title": "Bots",
     "close": "Close",
     "signInNudge": "Sign in to run alerts and processors in the cloud.",
+    "tabBots": "My bots",
     "tabInbox": "Inbox",
-    "tabBuild": "Build",
+    "tabBuild": "Create",
+    "myBots": {
+      "new": "New bot",
+      "empty": "No bots yet — create one and it will live here, ready to run, pause or edit.",
+      "cta": "Create your first bot"
+    },
     "inboxEmpty": "No alerts yet. Create a bot and enable it to start receiving them.",
     "inboxWelcome": {
       "title": "Your alert inbox",
@@ -143,7 +149,8 @@
     "deployStartNow": "Start immediately",
     "deployStartNowHint": "Begin the heartbeat as soon as it's deployed — turn off to save it paused.",
     "deployConfirm": "Deploy",
-    "titlePlaceholder": "Bot name",
+    "titlePlaceholder": "Bot name (optional)",
+    "untitled": "Untitled bot",
     "schedule": "Every",
     "every": "every",
     "discard": "Discard",
@@ -171,6 +178,8 @@
     "formTitle": "Your bot",
     "editingTitle": "Editing · {title}",
     "form": {
+      "optionalHint": "Every setting below already has a working default — tweak what you like, then deploy.",
+      "auto": "Automatic",
       "identity": "What kind of bot",
       "watch": "What to watch",
       "condition": "When to fire",

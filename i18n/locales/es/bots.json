@@ -3,8 +3,14 @@
     "title": "Bots",
     "close": "Cerrar",
     "signInNudge": "Inicia sesión para ejecutar alertas y procesadores en la nube.",
+    "tabBots": "Mis bots",
     "tabInbox": "Bandeja",
     "tabBuild": "Crear",
+    "myBots": {
+      "new": "Nuevo bot",
+      "empty": "Aún no hay bots: crea uno y vivirá aquí, listo para ejecutar, pausar o editar.",
+      "cta": "Crea tu primer bot"
+    },
     "inboxEmpty": "Aún no hay alertas. Crea un bot y actívalo para empezar a recibirlas.",
     "inboxWelcome": {
       "title": "Tu bandeja de alertas",
@@ -143,7 +149,8 @@
     "deployStartNow": "Empezar de inmediato",
     "deployStartNowHint": "Arranca el latido en cuanto se despliegue — desactívalo para guardarlo en pausa.",
     "deployConfirm": "Desplegar",
-    "titlePlaceholder": "Nombre del bot",
+    "titlePlaceholder": "Nombre del bot (opcional)",
+    "untitled": "Bot sin título",
     "schedule": "Cada",
     "every": "cada",
     "discard": "Descartar",
@@ -171,6 +178,8 @@
     "formTitle": "Tu bot",
     "editingTitle": "Editando · {title}",
     "form": {
+      "optionalHint": "Todo lo de abajo ya viene con un valor que funciona: ajusta lo que quieras y despliega.",
+      "auto": "Automático",
       "identity": "Qué tipo de bot",
       "watch": "Qué vigilar",
       "condition": "Cuándo disparar",
