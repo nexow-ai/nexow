@@ -104,7 +104,7 @@ async function onEdit(comment: CommunityComment, body: string) {
 </script>
 
 <template>
-  <div class="mt-3 border-t border-default pt-3">
+  <div class="mt-3 border-t border-[color-mix(in_oklch,gray_40%,transparent)] pt-3">
     <div v-if="loading && !comments.length" class="flex justify-center py-3">
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
     </div>

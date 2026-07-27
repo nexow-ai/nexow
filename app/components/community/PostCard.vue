@@ -607,7 +607,7 @@ function commentsLeave(el: Element) {
       <figure
         v-for="(item, index) in post.media"
         :key="item.id"
-        class="min-w-full snap-start overflow-hidden rounded-lg border border-default bg-default"
+        class="min-w-full snap-start overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-default"
         :class="post.media.length === 1 ? '' : 'sm:min-w-[82%]'"
       >
         <img
@@ -638,9 +638,9 @@ function commentsLeave(el: Element) {
 
     <div
       v-if="widgetArtifact"
-      class="mt-3 overflow-hidden rounded-lg border border-default"
+      class="mt-3 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
     >
-      <div class="flex items-center gap-2 border-b border-default bg-elevated/40 px-2.5 py-2">
+      <div class="flex items-center gap-2 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2">
         <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
@@ -673,7 +673,7 @@ function commentsLeave(el: Element) {
       </div>
       <div
         v-if="connectorVenues.length || customSource"
-        class="flex flex-wrap items-center gap-1 border-b border-default bg-elevated/20 px-2.5 py-1.5"
+        class="flex flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
         :aria-label="t('widget.connections.title')"
       >
         <button
@@ -683,7 +683,7 @@ function commentsLeave(el: Element) {
           class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
           :class="isMissingConnection(row)
             ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
-            : 'border-default bg-elevated/40 text-muted hover:bg-elevated'"
+            : 'border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 text-muted hover:bg-elevated'"
           :title="isMissingConnection(row)
             ? t('community.artifact.connectorMissing', { name: row.name })
             : row.name"
@@ -713,7 +713,7 @@ function commentsLeave(el: Element) {
         </button>
         <span
           v-if="customSource"
-          class="inline-flex max-w-full items-center gap-1 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
+          class="inline-flex max-w-full items-center gap-1 rounded-full border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
           :title="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
         >
           <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
