@@ -31,8 +31,7 @@
       "feedTab": "Feed",
       "feedEmpty": "Your posts and interactions will show up here.",
       "editProfile": "Edit profile",
-      "viewPublic": "View public profile",
-      "editBack": "Back"
+      "viewPublic": "View public profile"
     },
     "boards": {
       "newBoard": "New board",

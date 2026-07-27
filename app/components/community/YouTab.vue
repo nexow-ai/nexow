@@ -2,9 +2,10 @@
 // The viewer's own corner of the Community panel: compact profile hero, then
 // inner tabs — the merged activity feed (posts + comments + likes via the
 // profile_activity RPC) and one tab per moodboard, with inline board creation.
-// The hero's Edit switches the tab into the full owner profile editor (the
-// editable profile lives here — Account → Profile became Reputation). Signed
-// out it's a sign-in prompt (this tab is inherently yours).
+// The hero's Edit expands the owner profile editor IN PLACE at the top of the
+// tab (the editable profile lives here — Account → Profile became Reputation);
+// the feed/boards stay visible below, no separate view. Signed out it's a
+// sign-in prompt (this tab is inherently yours).
 import { notify } from '~/utils/notify'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
@@ -22,8 +23,8 @@ const activity = useProfileActivity()
 
 const profile = computed(() => auth.profile.value)
 
-// In-tab profile editor (banner/avatar/bio/username…): the full editable
-// profile slid over the You surface, back returns to the hero + tabs.
+// In-place profile editor (banner/avatar/bio/username…): expands where the
+// compact hero sits, collapsing back when the form saves or cancels.
 const editingProfile = ref(false)
 
 // 'feed' or a board id.
@@ -142,29 +143,22 @@ onBeforeUnmount(() => observer?.disconnect())
     />
   </div>
 
-  <!-- Owner profile editor slid over the tab -->
-  <div v-else-if="editingProfile" class="flex h-full min-h-0 flex-col">
-    <div class="flex shrink-0 items-center gap-2 border-b border-default bg-default/90 px-2 py-1.5 backdrop-blur">
-      <UButton
-        icon="i-lucide-arrow-left"
-        :label="t('community.you.editBack')"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        @click="editingProfile = false"
-      />
-      <span class="min-w-0 flex-1 truncate text-center text-xs font-medium text-muted">
-        {{ t('community.you.editProfile') }}
-      </span>
-      <span class="w-14 shrink-0" />
-    </div>
-    <div class="min-h-0 flex-1 overflow-y-auto">
-      <AccountPublicProfile editable panel />
-    </div>
-  </div>
-
   <div v-else class="flex h-full min-h-0 flex-col">
-    <CommunityYouHero @edit="editingProfile = true" />
+    <!-- Top region: compact hero, or the profile editor expanded in place
+         (the feed/boards below stay mounted and visible). -->
+    <div
+      v-if="editingProfile"
+      class="max-h-[65%] min-h-0 shrink-0 overflow-y-auto border-b border-default p-2"
+    >
+      <AccountPublicProfile
+        editable
+        panel
+        hero-only
+        auto-edit
+        @editing-change="(editing: boolean) => { if (!editing) editingProfile = false }"
+      />
+    </div>
+    <CommunityYouHero v-else @edit="editingProfile = true" />
 
     <!-- Feed + one tab per board + inline create -->
     <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">

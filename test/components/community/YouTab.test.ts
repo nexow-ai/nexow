@@ -112,6 +112,27 @@ describe('CommunityYouTab', () => {
     expect(wrapper.text()).toContain('Your posts and interactions will show up here.')
   })
 
+  it('expands the profile editor in place — the feed tabs stay visible below', async () => {
+    authMock.isAuthenticated.value = true
+    authMock.userId.value = 'uid-1'
+    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
+
+    const wrapper = await mountSuspended(YouTab)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    const edit = wrapper.findAll('button').find((button) => button.text().includes('Edit profile'))
+    expect(edit).toBeTruthy()
+    await edit!.trigger('click')
+    await nextTick()
+
+    // No separate window: the inner tab row (and the feed below) remain.
+    expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
+    // The compact hero swapped for the expanded editor region.
+    expect(wrapper.findAll('button').some((button) => button.text().includes('Edit profile'))).toBe(false)
+  })
+
   it('lets the owner delete a post from the feed after confirming', async () => {
     authMock.isAuthenticated.value = true
     authMock.userId.value = 'uid-1'
