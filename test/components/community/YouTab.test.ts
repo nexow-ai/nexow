@@ -119,6 +119,33 @@ describe('CommunityYouTab', () => {
     expect(wrapper.text()).toContain('Your posts and interactions will show up here.')
   })
 
+  it('filters the feed by activity kind through the profile_activity rpc', async () => {
+    authMock.isAuthenticated.value = true
+    authMock.userId.value = 'uid-1'
+    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
+
+    const wrapper = await mountSuspended(YouTab)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    // The filter row renders on the feed tab, "All" selected by default.
+    expect(wrapper.find('button[aria-label="All"]').exists()).toBe(true)
+    client.rpc.mockClear()
+
+    const likes = wrapper.find('button[aria-label="Likes"]')
+    expect(likes.exists()).toBe(true)
+    await likes.trigger('click')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(client.rpc).toHaveBeenCalledWith(
+      'profile_activity',
+      expect.objectContaining({ p_type: 'like' })
+    )
+    // Empty result under an active filter → the filter-specific empty state.
+    expect(wrapper.text()).toContain('No activity of this kind yet.')
+  })
+
   it('expands the profile editor in place — the feed tabs stay visible below', async () => {
     authMock.isAuthenticated.value = true
     authMock.userId.value = 'uid-1'

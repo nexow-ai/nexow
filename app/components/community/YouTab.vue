@@ -14,6 +14,7 @@ import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
 } from '~/composables/account/useProfilePostInteractions'
+import type { ActivityFilter } from '~/composables/account/useProfileActivity'
 import type { Database } from '~/types/database.types'
 import type { ProfileActivityItem } from '~/types/profileFeed'
 
@@ -127,6 +128,22 @@ const tabItems = computed(() => [
     icon: board.visibility === 'private' ? 'i-lucide-lock' : 'i-lucide-layout-dashboard'
   }))
 ])
+
+// Feed activity filter: All / Posts / Comments / Likes, applied server-side
+// through the profile_activity RPC's p_type argument (null = everything).
+const activityFilterItems = computed(() => [
+  { value: null, label: t('community.you.activityFilter.all'), icon: 'i-lucide-layout-list' },
+  { value: 'post', label: t('community.you.activityFilter.posts'), icon: 'i-lucide-square-pen' },
+  { value: 'comment', label: t('community.you.activityFilter.comments'), icon: 'i-lucide-message-circle' },
+  { value: 'like', label: t('community.you.activityFilter.likes'), icon: 'i-lucide-heart' }
+])
+
+function setActivityFilter(next: string | null) {
+  if (next === activity.filter.value) return
+  // Drop the loaded window so the spinner shows instead of the stale mix.
+  activity.items.value = []
+  void activity.setFilter(next as ActivityFilter)
+}
 
 // Inline board creation from the tab row.
 const createOpen = ref(false)
@@ -305,6 +322,14 @@ onBeforeUnmount(() => observer?.disconnect())
     <!-- Composer + merged activity feed -->
     <template v-else>
     <CommunityComposer @posted="activity.refreshNewest()" />
+    <div class="flex shrink-0 items-center overflow-x-auto border-b border-default px-2 py-1.5">
+      <UiSegmentedControl
+        :model-value="activity.filter.value"
+        :items="activityFilterItems"
+        size="xs"
+        @update:model-value="setActivityFilter"
+      />
+    </div>
     <div
       ref="feedScroller"
       class="min-h-0 flex-1 overflow-y-auto px-3 py-3"
@@ -321,7 +346,9 @@ onBeforeUnmount(() => observer?.disconnect())
         class="flex flex-col items-center justify-center gap-2 py-10 text-center"
       >
         <UIcon name="i-lucide-activity" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('community.you.feedEmpty') }}</p>
+        <p class="text-sm text-muted">
+          {{ t(activity.filter.value ? 'community.you.feedEmptyFiltered' : 'community.you.feedEmpty') }}
+        </p>
       </div>
       <template v-else>
         <AccountProfileActivityTile

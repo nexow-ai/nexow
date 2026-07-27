@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.2](https://github.com/nexow-ai/nexow/compare/v0.7.1...v0.7.2) (2026-07-27)
+
+
+### Features
+
+* **community:** filter the You feed by posts, comments, or likes ([ca012b5](https://github.com/nexow-ai/nexow/commit/ca012b5927e01d9209fa4758bb9a110c1e2285b3))
+
 ## [0.7.1](https://github.com/nexow-ai/nexow/compare/v0.7.0...v0.7.1) (2026-07-27)
 
 
