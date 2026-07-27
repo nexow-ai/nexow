@@ -73,7 +73,27 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'rocketBeforeReady', icon: 'i-lucide-rocket' },
   { id: 'dramaFreePanels', icon: 'i-lucide-drama' },
   { id: 'wifiBlamesNobody', icon: 'i-lucide-wifi-off' },
-  { id: 'partyWhenItWorks', icon: 'i-lucide-party-popper' }
+  { id: 'partyWhenItWorks', icon: 'i-lucide-party-popper' },
+  { id: 'sandboxNoNetwork', icon: 'i-lucide-shield-off' },
+  { id: 'ctxDataHttp', icon: 'i-lucide-globe' },
+  { id: 'directFetchBlocked', icon: 'i-lucide-circle-x' },
+  { id: 'botWidgetBus', icon: 'i-lucide-radio-tower' },
+  { id: 'agentSignalBus', icon: 'i-lucide-megaphone' },
+  { id: 'botWebhookJson', icon: 'i-lucide-webhook' },
+  { id: 'botDatabaseSink', icon: 'i-lucide-database-zap' },
+  { id: 'botDryRunPreview', icon: 'i-lucide-flask-conical' },
+  { id: 'cloudConnectionTier2', icon: 'i-lucide-server' },
+  { id: 'linkTopicVocabulary', icon: 'i-lucide-tags' },
+  { id: 'linkJsonSafe', icon: 'i-lucide-brackets' },
+  { id: 'widgetStatePersist', icon: 'i-lucide-bookmark' },
+  { id: 'widgetOnResume', icon: 'i-lucide-play-circle' },
+  { id: 'orderConfirmGate', icon: 'i-lucide-shield-check' },
+  { id: 'databaseUseQuery', icon: 'i-lucide-table-2' },
+  { id: 'getVenueDocTool', icon: 'i-lucide-book-open' },
+  { id: 'codegenPrivateKey', icon: 'i-lucide-key-round' },
+  { id: 'backgroundWidgetBuild', icon: 'i-lucide-cloud-upload' },
+  { id: 'widgetVersionHistory', icon: 'i-lucide-git-branch' },
+  { id: 'agentDeploySnapshot', icon: 'i-lucide-package-check' }
 ] as const
 
 export const TIP_INTERVAL_MS = 5 * 60 * 1000

@@ -264,6 +264,86 @@
       "partyWhenItWorks": {
         "title": "Celebra el toast verde",
         "description": "Cuando un widget se construye a la primera, haz una captura. El tú del futuro necesitará pruebas de que existen milagros."
+      },
+      "sandboxNoNetwork": {
+        "title": "El sandbox bloquea la red directa",
+        "description": "El código del widget corre en un iframe cerrado — sin fetch. Datos y trading pasan por ctx y el bridge del host."
+      },
+      "ctxDataHttp": {
+        "title": "HTTP público con ctx.data.http()",
+        "description": "Llama endpoints públicos (con o sin API key) vía el proxy del host. El iframe no puede abrir sus propias conexiones de red."
+      },
+      "directFetchBlocked": {
+        "title": "fetch() en el widget falla",
+        "description": "fetch, WebSocket y XMLHttpRequest están bloqueados por CSP y el linter — usa Conexiones o ctx.data.http()."
+      },
+      "botWidgetBus": {
+        "title": "Suscríbete a señales de bot en ctx",
+        "description": "Los bots en la nube publican en el bus de widgets. En el código: ctx.on('bot:' + botId, handler)."
+      },
+      "agentSignalBus": {
+        "title": "Las alertas de agente usan agent:id",
+        "description": "Los agentes desplegados entregan como los bots — escucha con ctx.on('agent:' + agentId, handler)."
+      },
+      "botWebhookJson": {
+        "title": "Forma del webhook",
+        "description": "Cada señal del bot hace POST JSON con botId, bot, topic, firedAt y payload a tu URL HTTPS (sin IPs privadas)."
+      },
+      "botDatabaseSink": {
+        "title": "Registra señales en una base de datos",
+        "description": "Activa entrega DB con una conexión cloud a Postgres o ClickHouse para que los bots escriban filas aunque cierres la pestaña."
+      },
+      "botDryRunPreview": {
+        "title": "Dry-run antes de guardar un bot",
+        "description": "Usa Probar en el editor de bots para ejecutar un spec sin guardar e inspeccionar señales y logs sin persistir nada."
+      },
+      "cloudConnectionTier2": {
+        "title": "Conexiones cloud para bots con claves",
+        "description": "Guarda credenciales de broker o DB cifradas en el servidor para que los bots Tier-2 vigilen cuentas o escriban sinks sin navegador."
+      },
+      "linkTopicVocabulary": {
+        "title": "Topics estándar de enlaces",
+        "description": "Los enlaces traducen symbol, timeframe, selection y click:* entre widgets — mapea formatos de símbolo por venue en el glue."
+      },
+      "linkJsonSafe": {
+        "title": "Payloads de enlace JSON-safe",
+        "description": "Los eventos de enlace cruzan un boundary de structured clone. Solo strings, números y objetos planos — sin funciones ni DOM."
+      },
+      "widgetStatePersist": {
+        "title": "ctx.setState sobrevive al reload",
+        "description": "Fusiona en shallow picks de runtime (symbol, timeframe, vista) en el estado del widget — el host lo persiste para la próxima carga."
+      },
+      "widgetOnResume": {
+        "title": "Refetch tras pausa off-screen",
+        "description": "Las suscripciones en vivo se pausan si la pantalla está oculta. Usa ctx.onResume para rellenar el historial al volver a mostrarla."
+      },
+      "orderConfirmGate": {
+        "title": "El trading siempre confirma",
+        "description": "El bridge de widgets y las tools de Copilot pasan por una confirmación antes de abrir o cerrar órdenes — nada silencioso."
+      },
+      "databaseUseQuery": {
+        "title": "Venues SQL usan ctx.data.query",
+        "description": "Postgres y ClickHouse no son feeds de velas — léelos con SQL de solo lectura vía ctx.data.query({ sql, provider })."
+      },
+      "getVenueDocTool": {
+        "title": "El codegen lee docs de venues",
+        "description": "La generación de widgets puede tirar de docs de conectores empaquetados para símbolos, auth y rarezas de la API."
+      },
+      "codegenPrivateKey": {
+        "title": "El modo IA privado se queda local",
+        "description": "Con Privado — tu API key, el codegen corre en el navegador. La clave vive en IndexedDB y no se envía a los servidores de Nexow."
+      },
+      "backgroundWidgetBuild": {
+        "title": "Los builds cloud terminan en segundo plano",
+        "description": "Si estás autenticado, el build sigue en el servidor al salir del chat — la app recoge la versión terminada cuando llega."
+      },
+      "widgetVersionHistory": {
+        "title": "Restaura versiones de codegen",
+        "description": "Cada generación exitosa añade una versión. Cambia la activa desde el editor del widget sin perder el historial."
+      },
+      "agentDeploySnapshot": {
+        "title": "Deploy vs ediciones en vivo",
+        "description": "Deploy congela un snapshot en la nube. Los cambios del harness aparecen como no desplegados hasta que hagas push update."
       }
     }
   }
