@@ -1,0 +1,94 @@
+// Reputation math: tier boundaries are inclusive, progress tracks the current
+// band, points combine weighted activity + tier bonuses, and levels bucket
+// points with progress toward the next.
+
+import { describe, it, expect } from 'vitest'
+import { ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, type ReputationStats } from '~/utils/reputation'
+
+function stats(over: Partial<ReputationStats> = {}): ReputationStats {
+  return {
+    posts: 0,
+    likesReceived: 0,
+    commentsReceived: 0,
+    commentsWritten: 0,
+    followers: 0,
+    contacts: 0,
+    widgetsBuilt: 0,
+    assetsPublished: 0,
+    installsReceived: 0,
+    boards: 0,
+    bots: 0,
+    accountAgeDays: 0,
+    ...over
+  }
+}
+
+function achievement(summary: ReturnType<typeof computeReputation>, id: string) {
+  const found = summary.achievements.find((a) => a.id === id)
+  if (!found) throw new Error(`achievement ${id} missing`)
+  return found
+}
+
+describe('computeReputation', () => {
+  it('a blank account earns nothing and sits at bronze', () => {
+    const summary = computeReputation(stats())
+    expect(summary.points).toBe(0)
+    expect(summary.level.id).toBe('bronze')
+    expect(summary.earnedCount).toBe(0)
+    expect(summary.achievements).toHaveLength(ACHIEVEMENTS.length)
+    expect(summary.achievements.every((a) => a.tier === 0)).toBe(true)
+  })
+
+  it('tier thresholds are inclusive and progress tracks the current band', () => {
+    // storyteller tiers: [1, 10, 50]
+    let s = computeReputation(stats({ posts: 1 }))
+    expect(achievement(s, 'storyteller').tier).toBe(1)
+    expect(achievement(s, 'storyteller').nextThreshold).toBe(10)
+
+    s = computeReputation(stats({ posts: 9 }))
+    // 9 posts: tier 1, progress (9-1)/(10-1) through the silver band.
+    const a = achievement(s, 'storyteller')
+    expect(a.tier).toBe(1)
+    expect(a.progress).toBeCloseTo(8 / 9)
+
+    s = computeReputation(stats({ posts: 50 }))
+    const gold = achievement(s, 'storyteller')
+    expect(gold.tier).toBe(3)
+    expect(gold.nextThreshold).toBeNull()
+    expect(gold.progress).toBe(1)
+  })
+
+  it('points combine weighted activity and per-tier bonuses', () => {
+    // 10 posts → tier 2 storyteller (2 tiers × 20 bonus) + 10 × 5 weight = 90.
+    const summary = computeReputation(stats({ posts: 10 }))
+    expect(summary.points).toBe(10 * 5 + 2 * 20)
+    expect(summary.earnedTiers).toBe(2)
+    expect(summary.earnedCount).toBe(1)
+  })
+
+  it('levels bucket points and expose progress to the next level', () => {
+    // 40 posts = 200 activity + storyteller tier 2 (40 pts) = 240 → bronze,
+    // 96% of the way to silver (250).
+    const bronze = computeReputation(stats({ posts: 40 }))
+    expect(bronze.level.id).toBe('bronze')
+    expect(bronze.nextLevel?.id).toBe('silver')
+    expect(bronze.levelProgress).toBeCloseTo(240 / 250)
+
+    const silver = computeReputation(stats({ posts: 50 }))
+    expect(silver.points).toBe(50 * 5 + 3 * 20)
+    expect(silver.level.id).toBe('silver')
+  })
+
+  it('the top level reports full progress and no next level', () => {
+    const summary = computeReputation(stats({ installsReceived: 5000 }))
+    expect(summary.points).toBeGreaterThanOrEqual(REPUTATION_LEVELS.at(-1)!.min)
+    expect(summary.level.id).toBe('legend')
+    expect(summary.nextLevel).toBeNull()
+    expect(summary.levelProgress).toBe(1)
+  })
+
+  it('account age drives the pioneer badge', () => {
+    const summary = computeReputation(stats({ accountAgeDays: 30 }))
+    expect(achievement(summary, 'pioneer').tier).toBe(2)
+  })
+})

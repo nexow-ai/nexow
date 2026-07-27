@@ -3,7 +3,7 @@
     "title": "Account",
     "close": "Close account",
     "moreActions": "Account options",
-    "tabProfile": "Profile",
+    "tabReputation": "Reputation",
     "tabUsage": "Usage",
     "tabPlans": "Plans",
     "tabSecurity": "Security",
@@ -666,6 +666,71 @@
       "errorSubtitle": "Nexow could not reach the cloud to load your account. Check your connection and try again.",
       "retry": "Try again",
       "hydrating": "Loading your workspace…"
+    },
+    "reputation": {
+      "pointsLabel": "Reputation",
+      "pts": "pts",
+      "toNext": "{n} pts to {level}",
+      "maxLevel": "Max level",
+      "badges": "Achievements",
+      "earnedCount": "{earned}/{total}",
+      "progressOf": "{value} / {next}",
+      "maxTier": "Maxed",
+      "retry": "Retry",
+      "hint": "Earn points by posting, building widgets, shipping marketplace assets and running bots. Badges unlock in bronze, silver and gold.",
+      "level": {
+        "bronze": "Bronze",
+        "silver": "Silver",
+        "gold": "Gold",
+        "platinum": "Platinum",
+        "legend": "Legend"
+      },
+      "achievements": {
+        "pioneer": {
+          "title": "Pioneer",
+          "desc": "Days since you joined Nexow."
+        },
+        "storyteller": {
+          "title": "Storyteller",
+          "desc": "Posts shared with the community."
+        },
+        "crowdPleaser": {
+          "title": "Crowd-pleaser",
+          "desc": "Likes received on your posts."
+        },
+        "conversationalist": {
+          "title": "Conversationalist",
+          "desc": "Comments you’ve written."
+        },
+        "magnet": {
+          "title": "Magnet",
+          "desc": "People following you."
+        },
+        "innerCircle": {
+          "title": "Inner circle",
+          "desc": "Mutual contacts you’ve made."
+        },
+        "architect": {
+          "title": "Architect",
+          "desc": "Widgets you’ve built."
+        },
+        "shipwright": {
+          "title": "Shipwright",
+          "desc": "Assets published to the marketplace."
+        },
+        "sensation": {
+          "title": "Sensation",
+          "desc": "Installs of your published assets."
+        },
+        "curator": {
+          "title": "Curator",
+          "desc": "Moodboards you’ve created."
+        },
+        "automator": {
+          "title": "Automator",
+          "desc": "Bots you’ve deployed."
+        }
+      }
     }
   }
 }
