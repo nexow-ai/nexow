@@ -104,6 +104,7 @@ function connectionErrorMessage(e: unknown): string {
 // normal add-connection flow runs with it. The manual field below stays as the
 // watch-any-address fallback.
 const canPairWallet = !!provider?.pairWallet
+const toast = useToast()
 
 async function onPairWallet() {
   if (!provider?.pairWallet) return
@@ -114,8 +115,21 @@ async function onPairWallet() {
     credentials.apiKey = pairing.address
     for (const [k, v] of Object.entries(pairing.meta ?? {})) credentials[k] = v
   } catch (e) {
-    // Missing wallet → install tab opened, or page is reloading to pick it up.
-    if (e instanceof WalletNotDetectedError || e instanceof WalletPageReloadError) {
+    // Missing wallet → an install tab just opened in the background; say so,
+    // or the click reads as "nothing happened".
+    if (e instanceof WalletNotDetectedError) {
+      toast.add({
+        title: t('connections.detail.walletToastNotDetected', { name: props.venue.name }),
+        description: t('connections.detail.walletToastNotDetectedBody'),
+        icon: 'i-lucide-download',
+        color: 'warning'
+      })
+      busy.value = false
+      return
+    }
+    // Page is about to reload to pick the extension up — stay quiet (a toast
+    // wouldn't survive the reload; the auto-retry announces itself instead).
+    if (e instanceof WalletPageReloadError) {
       busy.value = false
       return
     }
@@ -141,10 +155,16 @@ function addressTracked(address: string): boolean {
 }
 
 // After a post-install reload, the wallet is injected — resume Connect
-// automatically (the retry flag is keyed by wallet/venue id).
+// automatically (the retry flag is keyed by wallet/venue id). The toast is what
+// explains the reload the user just watched happen.
 onMounted(() => {
   if (!canPairWallet) return
   if (consumeWalletPairRetry(props.venue.id)) {
+    toast.add({
+      title: t('connections.detail.walletToastRetrying', { name: props.venue.name }),
+      icon: 'i-lucide-refresh-cw',
+      color: 'neutral'
+    })
     void onPairWallet()
   }
   void watchWalletAccount(props.venue.id, (address) => {
@@ -163,6 +183,8 @@ async function onAdd() {
   }
   busy.value = true
   error.value = ''
+  // Captured before the post-save reset — the success toast names the address.
+  const walletAddress = props.venue.kind === 'wallet' ? (credentials.apiKey ?? '').trim() : ''
   try {
     await addConnection(props.venue.id, {
       credentials: { ...credentials },
@@ -172,6 +194,17 @@ async function onAdd() {
     })
     for (const f of fields) credentials[f.key] = f.value ?? ''
     label.value = ''
+    // Wallet connects (paired or pasted) confirm with a toast: the new row lands
+    // mid-panel and pairing's wallet popup steals focus, so success needs a
+    // signal of its own.
+    if (walletAddress) {
+      toast.add({
+        title: t('connections.detail.walletToastConnected'),
+        description: `${props.venue.name} · ${shortAddress(walletAddress)}`,
+        icon: 'i-lucide-wallet',
+        color: 'primary'
+      })
+    }
   } catch (e) {
     error.value = connectionErrorMessage(e)
   } finally {
