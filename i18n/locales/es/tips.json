@@ -226,6 +226,66 @@
         "title": "Desagrupa cuando necesites espacio",
         "description": "Clic derecho en la cabecera de un grupo para desagrupar y volver a separar los widgets en el lienzo."
       },
+      "rightClickMaximize": {
+        "title": "Maximiza desde el menú",
+        "description": "Clic derecho en un widget → Maximizar para llenar el lienzo, y Restaurar desde el mismo menú cuando termines."
+      },
+      "rightClickDownloadImage": {
+        "title": "Descarga una captura del widget",
+        "description": "Clic derecho en un widget → Descargar imagen para guardar lo que hay en pantalla sin capturar todo el dashboard."
+      },
+      "rightClickShareToPost": {
+        "title": "Comparte un widget en Community",
+        "description": "Clic derecho en un widget → Enviar imagen o datos a nueva publicación para empezar un borrador de Community."
+      },
+      "rightClickReportBug": {
+        "title": "Reporta un error desde cualquier sitio",
+        "description": "Casi todos los menús de clic derecho terminan con Reportar un error — úsalo cuando algo falle en esa superficie."
+      },
+      "rightClickToolbarActions": {
+        "title": "Recorta la barra flotante",
+        "description": "Clic derecho en la barra de herramientas para mostrar u ocultar acciones — deja Deshacer, Captura y compañía solo si las usas."
+      },
+      "ctxMenuHeaderShowDock": {
+        "title": "Recupera el dock",
+        "description": "¿Ocultaste el dock inferior? Clic derecho en la cabecera → Mostrar dock para devolver los atajos flotantes."
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "title": "Recupera la barra de herramientas",
+        "description": "¿Faltan Deshacer o Captura? Clic derecho en la cabecera → Mostrar barra de herramientas para restaurar la bandeja flotante."
+      },
+      "ctxMenuWorkspaceIcon": {
+        "title": "Gestiona un workspace desde el rail",
+        "description": "Clic derecho en un cuadrado de workspace en la barra lateral para renombrarlo o eliminarlo — sin abrir un panel."
+      },
+      "ctxMenuWorkspaceRail": {
+        "title": "Menú de la barra de workspaces",
+        "description": "Clic derecho en el espacio vacío de la barra lateral de workspaces para ocultarla automáticamente o pasar a pantalla completa."
+      },
+      "ctxMenuPanelHideFromBar": {
+        "title": "Oculta un botón de panel",
+        "description": "Clic derecho dentro de un panel lateral abierto → Ocultar de la barra de paneles para quitar ese atajo de la cabecera."
+      },
+      "ctxMenuPanelOneAtATime": {
+        "title": "Un panel a la vez",
+        "description": "Clic derecho en la franja de botones de panel o en la superficie de un panel y activa Un panel a la vez para que al abrir uno se cierren los demás."
+      },
+      "ctxMenuPanelResizable": {
+        "title": "Redimensiona los paneles laterales",
+        "description": "Clic derecho en un panel lateral y activa Paneles redimensionables; luego arrastra el borde para elegir el ancho."
+      },
+      "ctxMenuPanelSettingsJump": {
+        "title": "Ajustes de panel desde el menú",
+        "description": "Clic derecho en cualquier panel lateral → Ajustes de paneles… para ir directo a Apariencia → Paneles."
+      },
+      "ctxMenuDockMinimizeReset": {
+        "title": "Domina un dock rebelde",
+        "description": "Clic derecho en el dock → Minimizar dock para plegarlo, o Restablecer posición si lo arrastraste a un sitio raro."
+      },
+      "ctxMenuEmptyChrome": {
+        "title": "Las barras vacías siguen teniendo menú",
+        "description": "Si la franja de paneles o la barra de herramientas parece vacía, haz clic derecho ahí — el menú sigue dejando restaurar botones y acciones."
+      },
       "rightClickAgain": {
         "title": "¿Sigues olvidando el clic derecho?",
         "description": "Metimos cosas útiles detrás del botón derecho a propósito. No porque seamos malvados. Casi."

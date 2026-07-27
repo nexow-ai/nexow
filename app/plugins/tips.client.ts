@@ -1,10 +1,16 @@
 // Periodic product tips as toasts. Starts once the workspace is ready, fires
-// every 5 minutes, skips when the tab is hidden, and avoids repeating the
-// last tip. Titles/descriptions come from the `tips` i18n namespace.
+// the first tip after 1 minute, then each next tip after a fresh random 1–5
+// minute gap. Skips when the tab is hidden, and avoids repeating the last tip.
+// Titles/descriptions come from the `tips` i18n namespace.
 import { h } from 'vue'
 import type { Composer } from 'vue-i18n'
 import UBadge from '@nuxt/ui/components/Badge.vue'
-import { TIP_CATALOG, TIP_INTERVAL_MS, TIP_TOAST_DURATION_MS } from '~/tips/catalog'
+import {
+  TIP_CATALOG,
+  TIP_FIRST_INTERVAL_MS,
+  TIP_TOAST_DURATION_MS,
+  nextTipIntervalMs
+} from '~/tips/catalog'
 import { bootState } from '~/composables/account/useAppBoot'
 
 export default defineNuxtPlugin((nuxtApp) => {
@@ -12,7 +18,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const { t } = nuxtApp.$i18n as Composer
 
   let lastTipId: string | null = null
-  let timer: ReturnType<typeof setInterval> | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
 
   function pickTip() {
     if (TIP_CATALOG.length === 0) return null
@@ -52,14 +58,23 @@ export default defineNuxtPlugin((nuxtApp) => {
     })
   }
 
-  function start() {
+  function schedule(delayMs: number) {
     if (timer != null) return
-    timer = setInterval(showTip, TIP_INTERVAL_MS)
+    timer = setTimeout(() => {
+      timer = null
+      showTip()
+      // Always arm the next tip, even if this one was skipped (hidden tab).
+      schedule(nextTipIntervalMs())
+    }, delayMs)
+  }
+
+  function start() {
+    schedule(TIP_FIRST_INTERVAL_MS)
   }
 
   function stop() {
     if (timer == null) return
-    clearInterval(timer)
+    clearTimeout(timer)
     timer = null
   }
 

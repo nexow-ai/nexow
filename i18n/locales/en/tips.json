@@ -226,6 +226,66 @@
         "title": "Ungroup when you need space",
         "description": "Right-click a group header to ungroup and spread widgets back onto the canvas as separate boxes."
       },
+      "rightClickMaximize": {
+        "title": "Maximize from the menu",
+        "description": "Right-click a widget → Maximize to fill the canvas, then Restore from the same menu when you’re done."
+      },
+      "rightClickDownloadImage": {
+        "title": "Download a widget snapshot",
+        "description": "Right-click a widget → Download image to save what’s on screen without capturing the whole dashboard."
+      },
+      "rightClickShareToPost": {
+        "title": "Share a widget to Community",
+        "description": "Right-click a widget → Send image or data to new post to start a Community draft from what you’re looking at."
+      },
+      "rightClickReportBug": {
+        "title": "Report a bug from anywhere",
+        "description": "Almost every right-click menu ends with Report a bug — use it when something looks off on that surface."
+      },
+      "rightClickToolbarActions": {
+        "title": "Trim the floating toolbar",
+        "description": "Right-click the toolbar to show or hide individual actions — keep Undo, Screenshot, and friends only when you need them."
+      },
+      "ctxMenuHeaderShowDock": {
+        "title": "Bring the dock back",
+        "description": "Hid the bottom dock? Right-click the header → Show dock to put the floating shortcuts back."
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "title": "Bring the toolbar back",
+        "description": "Missing Undo or Screenshot? Right-click the header → Show toolbar to restore the floating tray."
+      },
+      "ctxMenuWorkspaceIcon": {
+        "title": "Manage a workspace from the rail",
+        "description": "Right-click a workspace square in the sidebar to rename it or remove it — no panel required."
+      },
+      "ctxMenuWorkspaceRail": {
+        "title": "Workspace sidebar menu",
+        "description": "Right-click empty space on the workspace sidebar to autohide it or jump into fullscreen."
+      },
+      "ctxMenuPanelHideFromBar": {
+        "title": "Hide a panel button",
+        "description": "Right-click inside an open side panel → Hide from panel bar when you want that shortcut gone from the header."
+      },
+      "ctxMenuPanelOneAtATime": {
+        "title": "One panel at a time",
+        "description": "Right-click the panel buttons strip or a panel surface and enable One panel at a time so opening one closes the others."
+      },
+      "ctxMenuPanelResizable": {
+        "title": "Resize side panels",
+        "description": "Right-click a side panel and turn on Resizable panels, then drag the panel’s edge to set the width."
+      },
+      "ctxMenuPanelSettingsJump": {
+        "title": "Panel settings from the menu",
+        "description": "Right-click any side panel → Panel settings… to jump straight to Appearance → Panels."
+      },
+      "ctxMenuDockMinimizeReset": {
+        "title": "Tame a wandering dock",
+        "description": "Right-click the dock → Minimize to collapse it, or Reset position if you dragged it off somewhere odd."
+      },
+      "ctxMenuEmptyChrome": {
+        "title": "Empty bars still have menus",
+        "description": "If the panel strip or toolbar looks empty, right-click that empty spot — the menu still lets you restore buttons and actions."
+      },
       "rightClickAgain": {
         "title": "Still forgetting right-click?",
         "description": "We put useful stuff behind the right mouse button on purpose. Not because we are evil. Mostly."

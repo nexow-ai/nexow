@@ -64,6 +64,21 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'screenshotCropPublish', icon: 'i-lucide-crop' },
   { id: 'manualCloudSync', icon: 'i-lucide-cloud-cog' },
   { id: 'ungroupWidgets', icon: 'i-lucide-ungroup' },
+  { id: 'rightClickMaximize', icon: 'i-lucide-maximize-2' },
+  { id: 'rightClickDownloadImage', icon: 'i-lucide-image-down' },
+  { id: 'rightClickShareToPost', icon: 'i-lucide-share' },
+  { id: 'rightClickReportBug', icon: 'i-lucide-bug' },
+  { id: 'rightClickToolbarActions', icon: 'i-lucide-sliders-horizontal' },
+  { id: 'ctxMenuHeaderShowDock', icon: 'i-lucide-dock' },
+  { id: 'ctxMenuHeaderShowToolbar', icon: 'i-lucide-panel-bottom' },
+  { id: 'ctxMenuWorkspaceIcon', icon: 'i-lucide-folder-pen' },
+  { id: 'ctxMenuWorkspaceRail', icon: 'i-lucide-panel-left' },
+  { id: 'ctxMenuPanelHideFromBar', icon: 'i-lucide-eye-off' },
+  { id: 'ctxMenuPanelOneAtATime', icon: 'i-lucide-square-stack' },
+  { id: 'ctxMenuPanelResizable', icon: 'i-lucide-move-horizontal' },
+  { id: 'ctxMenuPanelSettingsJump', icon: 'i-lucide-settings-2' },
+  { id: 'ctxMenuDockMinimizeReset', icon: 'i-lucide-minimize-2' },
+  { id: 'ctxMenuEmptyChrome', icon: 'i-lucide-mouse-pointer-2' },
   { id: 'rightClickAgain', icon: 'i-lucide-laugh' },
   { id: 'coffeeBeforeCharts', icon: 'i-lucide-coffee' },
   { id: 'ghostWidgets', icon: 'i-lucide-ghost' },
@@ -96,5 +111,17 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'agentDeploySnapshot', icon: 'i-lucide-package-check' }
 ] as const
 
-export const TIP_INTERVAL_MS = 5 * 60 * 1000
+/** Delay before the first tip after the workspace becomes ready. */
+export const TIP_FIRST_INTERVAL_MS = 1 * 60 * 1000
+/** Inclusive lower bound for the random gap between subsequent tips. */
+export const TIP_INTERVAL_MIN_MS = 1 * 60 * 1000
+/** Inclusive upper bound for the random gap between subsequent tips. */
+export const TIP_INTERVAL_MAX_MS = 5 * 60 * 1000
+
+/** Random delay in [TIP_INTERVAL_MIN_MS, TIP_INTERVAL_MAX_MS]. */
+export function nextTipIntervalMs(): number {
+  const span = TIP_INTERVAL_MAX_MS - TIP_INTERVAL_MIN_MS
+  return TIP_INTERVAL_MIN_MS + Math.random() * span
+}
+
 export const TIP_TOAST_DURATION_MS = 10_000
