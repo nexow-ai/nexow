@@ -1,0 +1,86 @@
+{
+  "tips": {
+    "items": {
+      "rightClick": {
+        "title": "Right-click for more",
+        "description": "Don't forget the right mouse button — widgets, panels, and the header all have useful context menus."
+      },
+      "shortcuts": {
+        "title": "Keyboard shortcuts",
+        "description": "Speed up your workflow in Settings → Shortcuts. Almost every action has a key binding you can customize."
+      },
+      "groupWidgets": {
+        "title": "Group related widgets",
+        "description": "Shift-click several widgets, then choose Group from the context menu to keep them together."
+      },
+      "linkWidgets": {
+        "title": "Link widgets together",
+        "description": "Drag from a widget's bottom port onto another, or right-click → Link to… so they can share data."
+      },
+      "lockDashboard": {
+        "title": "Lock the dashboard",
+        "description": "When the layout looks right, lock the canvas from the toolbar so nothing moves by accident."
+      },
+      "undoRedo": {
+        "title": "Undo & redo",
+        "description": "Layout changes are reversible — use Undo and Redo in the toolbar to step through recent edits."
+      },
+      "library": {
+        "title": "Widget library",
+        "description": "Close a widget and it lands in the Library. Drag any entry back onto a screen whenever you need it."
+      },
+      "marketplace": {
+        "title": "Browse the Marketplace",
+        "description": "Preview community widgets live, filter by category or connector, and add them straight to your canvas."
+      },
+      "copilot": {
+        "title": "Ask Copilot",
+        "description": "Copilot can search the web, inspect your connections, and build new widgets — privately in your browser."
+      },
+      "bots": {
+        "title": "Automate with bots",
+        "description": "Cloud bots watch your data on a schedule and push signals into widgets when conditions are met."
+      },
+      "connectors": {
+        "title": "Connect once, reuse everywhere",
+        "description": "Link exchanges and brokers in Connectors — widgets, bots, and Copilot can all reuse those accounts."
+      },
+      "themes": {
+        "title": "Make it yours",
+        "description": "Create appearance themes for colors, fonts, radius, and density — then share them with others."
+      },
+      "autohide": {
+        "title": "Clear the chrome",
+        "description": "Right-click the header to autohide it or the workspace sidebar for a distraction-free canvas."
+      },
+      "fullscreen": {
+        "title": "Go fullscreen",
+        "description": "Use fullscreen from the header when you want a clean, edge-to-edge trading view."
+      },
+      "panelButtons": {
+        "title": "Customize the panel bar",
+        "description": "Right-click the panel strip to show or hide individual panel buttons you rarely use."
+      },
+      "screenshot": {
+        "title": "Capture your layout",
+        "description": "Screenshot the dashboard from the toolbar when you want to share or document a setup."
+      },
+      "community": {
+        "title": "Explore the community",
+        "description": "Browse dashboards and widgets shared by other traders — follow people and discover new ideas."
+      },
+      "agents": {
+        "title": "Cloud AI agents",
+        "description": "Agents run in the cloud with memory, skills, and tools — deploy one when you need work done while you're away."
+      },
+      "multiSelect": {
+        "title": "Select several widgets",
+        "description": "Hold Shift and click widgets to multi-select before grouping, moving, or acting on them together."
+      },
+      "saveScreen": {
+        "title": "Save screens for later",
+        "description": "Save a live screen to the library so you can reopen that exact layout on another day."
+      }
+    }
+  }
+}

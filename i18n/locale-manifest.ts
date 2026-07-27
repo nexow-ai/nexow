@@ -16,7 +16,8 @@ export const LOCALE_NAMESPACES = [
   'community',
   'marketplace',
   'dock',
-  'release'
+  'release',
+  'tips'
 ] as const
 
 export type LocaleNamespace = (typeof LOCALE_NAMESPACES)[number]

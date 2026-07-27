@@ -1,0 +1,86 @@
+{
+  "tips": {
+    "items": {
+      "rightClick": {
+        "title": "Clic derecho para más",
+        "description": "No olvides el botón derecho del ratón: widgets, paneles y la cabecera tienen menús contextuales útiles."
+      },
+      "shortcuts": {
+        "title": "Atajos de teclado",
+        "description": "Acelera tu flujo en Ajustes → Atajos. Casi cada acción tiene una combinación que puedes personalizar."
+      },
+      "groupWidgets": {
+        "title": "Agrupa widgets relacionados",
+        "description": "Haz Shift-clic en varios widgets y elige Agrupar en el menú contextual para mantenerlos juntos."
+      },
+      "linkWidgets": {
+        "title": "Enlaza widgets",
+        "description": "Arrastra desde el puerto inferior de un widget a otro, o clic derecho → Enlazar con… para compartir datos."
+      },
+      "lockDashboard": {
+        "title": "Bloquea el dashboard",
+        "description": "Cuando el diseño esté listo, bloquea el lienzo desde la barra de herramientas para que nada se mueva."
+      },
+      "undoRedo": {
+        "title": "Deshacer y rehacer",
+        "description": "Los cambios de diseño se pueden revertir: usa Deshacer y Rehacer en la barra de herramientas."
+      },
+      "library": {
+        "title": "Biblioteca de widgets",
+        "description": "Al cerrar un widget va a la Biblioteca. Arrastra cualquiera de vuelta a una pantalla cuando lo necesites."
+      },
+      "marketplace": {
+        "title": "Explora el Marketplace",
+        "description": "Previsualiza widgets de la comunidad en vivo, filtra por categoría o conector y añádelos al lienzo."
+      },
+      "copilot": {
+        "title": "Pregunta a Copilot",
+        "description": "Copilot puede buscar en la web, inspeccionar tus conexiones y crear widgets — en privado en tu navegador."
+      },
+      "bots": {
+        "title": "Automatiza con bots",
+        "description": "Los bots en la nube vigilan tus datos con un horario y envían señales a los widgets cuando se cumplen condiciones."
+      },
+      "connectors": {
+        "title": "Conecta una vez, reutiliza siempre",
+        "description": "Vincula exchanges y brokers en Conectores — widgets, bots y Copilot reutilizan esas cuentas."
+      },
+      "themes": {
+        "title": "Hazlo a tu estilo",
+        "description": "Crea temas de apariencia para colores, tipografías, radio y densidad — y compártelos con otros."
+      },
+      "autohide": {
+        "title": "Limpia la interfaz",
+        "description": "Clic derecho en la cabecera para ocultarla automáticamente o la barra de espacios de trabajo."
+      },
+      "fullscreen": {
+        "title": "Pantalla completa",
+        "description": "Usa pantalla completa desde la cabecera para una vista de trading limpia de borde a borde."
+      },
+      "panelButtons": {
+        "title": "Personaliza la barra de paneles",
+        "description": "Clic derecho en la franja de paneles para mostrar u ocultar botones que usas poco."
+      },
+      "screenshot": {
+        "title": "Captura tu diseño",
+        "description": "Haz una captura del dashboard desde la barra de herramientas para compartir o documentar un setup."
+      },
+      "community": {
+        "title": "Explora la comunidad",
+        "description": "Descubre dashboards y widgets de otros traders — sigue a personas y encuentra nuevas ideas."
+      },
+      "agents": {
+        "title": "Agentes de IA en la nube",
+        "description": "Los agentes corren en la nube con memoria, skills y herramientas — despliega uno cuando necesites trabajo mientras no estás."
+      },
+      "multiSelect": {
+        "title": "Selecciona varios widgets",
+        "description": "Mantén Shift y haz clic en widgets para seleccionar varios antes de agruparlos, moverlos o actuar juntos."
+      },
+      "saveScreen": {
+        "title": "Guarda pantallas para después",
+        "description": "Guarda una pantalla activa en la biblioteca para reabrir ese diseño exacto otro día."
+      }
+    }
+  }
+}
