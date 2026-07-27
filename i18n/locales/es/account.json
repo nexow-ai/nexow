@@ -67,7 +67,8 @@
           "desc": "Despliega bots que trabajen por ti."
         }
       },
-      "maxTier": "Al máximo"
+      "maxTier": "Al máximo",
+      "stripEmpty": "Consigue tu primera insignia"
     },
     "tabUsage": "Uso",
     "tabPlans": "Planes",

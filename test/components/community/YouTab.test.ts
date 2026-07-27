@@ -26,11 +26,14 @@ const { authMock, openAuthMock, state } = vi.hoisted(() => ({
 }))
 
 function chain(table: string) {
-  const result = () => Promise.resolve({ data: state.selectByTable[table] ?? [], error: null })
+  // `count: 0` rides along for the reputation strip's head-count queries.
+  const result = () => Promise.resolve({ data: state.selectByTable[table] ?? [], count: 0, error: null })
   const links: Record<string, unknown> = {
     eq: () => links,
     in: () => links,
+    or: () => links,
     order: () => links,
+    limit: () => links,
     then: (...args: Parameters<Promise<unknown>['then']>) => result().then(...args)
   }
   return links
@@ -108,6 +111,10 @@ describe('CommunityYouTab', () => {
     expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Inspiration"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
+    // The reputation strip renders under the hero once its stats load (spans
+    // supabase mocks + an IndexedDB library read — poll).
+    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(true))
+    expect(wrapper.text()).toContain('pts')
     // Feed tab active by default → empty activity state (mocked rpc is empty).
     expect(wrapper.text()).toContain('Your posts and interactions will show up here.')
   })

@@ -30,10 +30,10 @@ const toNext = computed(() => {
   })
 })
 
-const TIER_CLASSES = ['badge--locked', 'badge--bronze', 'badge--silver', 'badge--gold'] as const
+const TIER_VARIANTS = ['locked', 'bronze', 'silver', 'gold'] as const
 
-function tierClass(tier: number): string {
-  return TIER_CLASSES[tier] ?? 'badge--locked'
+function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
+  return TIER_VARIANTS[tier] ?? 'locked'
 }
 </script>
 
@@ -60,9 +60,7 @@ function tierClass(tier: number): string {
       <div class="level-card relative overflow-hidden rounded-xl border border-default bg-elevated/40 px-4 py-3.5">
         <div class="level-glow pointer-events-none absolute inset-0" aria-hidden="true" />
         <div class="relative flex items-center gap-3">
-          <span class="hex level-hex flex size-14 shrink-0 items-center justify-center" :class="`level--${summary.level.id}`">
-            <UIcon name="i-lucide-award" class="size-6" />
-          </span>
+          <AccountReputationHex icon="i-lucide-award" :variant="summary.level.id" size="lg" />
           <div class="min-w-0 flex-1">
             <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-dimmed">
               {{ t('account.reputation.pointsLabel') }}
@@ -103,13 +101,10 @@ function tierClass(tier: number): string {
         >
           <div
             class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center"
-            :class="tierClass(badge.tier)"
+            :class="badge.tier === 0 ? 'badge--locked' : ''"
             :style="{ '--d': `${index * 45}ms` }"
           >
-            <span class="hex badge-hex relative flex size-11 items-center justify-center overflow-hidden">
-              <UIcon :name="badge.icon" class="relative size-5" />
-              <span v-if="badge.tier > 0" class="badge-shine absolute inset-0" aria-hidden="true" />
-            </span>
+            <AccountReputationHex :icon="badge.icon" :variant="tierVariant(badge.tier)" />
             <p class="text-[12px] font-semibold leading-tight" :class="badge.tier > 0 ? 'text-highlighted' : 'text-muted'">
               {{ t(`account.reputation.achievements.${badge.id}.title`) }}
             </p>
@@ -118,8 +113,8 @@ function tierClass(tier: number): string {
               <span
                 v-for="pip in 3"
                 :key="pip"
-                class="pip size-1.5 rounded-full"
-                :class="badge.tier >= pip ? `pip--on pip--${pip}` : 'bg-elevated'"
+                class="size-1.5 rounded-full"
+                :class="badge.tier >= pip ? `pip--${pip}` : 'bg-elevated'"
               />
             </span>
             <!-- Progress to the next tier (hidden at gold) -->
@@ -150,36 +145,8 @@ function tierClass(tier: number): string {
 </template>
 
 <style scoped>
-.hex {
-  clip-path: polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
-}
-
 .level-glow {
   background: radial-gradient(circle at 18% 30%, color-mix(in oklch, var(--ui-primary) 14%, transparent), transparent 55%);
-}
-
-.level-hex {
-  color: var(--ui-bg);
-}
-
-.level--bronze {
-  background: linear-gradient(140deg, #cd9a67, #8c5a2b);
-}
-
-.level--silver {
-  background: linear-gradient(140deg, #d9dee6, #8e99a8);
-}
-
-.level--gold {
-  background: linear-gradient(140deg, #f2ca55, #c98f1b);
-}
-
-.level--platinum {
-  background: linear-gradient(140deg, #9be3e0, #4d9aa8);
-}
-
-.level--legend {
-  background: linear-gradient(140deg, #c6a6f5, #7c4dd8);
 }
 
 .level-bar {
@@ -192,32 +159,8 @@ function tierClass(tier: number): string {
   animation-delay: var(--d);
 }
 
-.badge-hex {
-  background: color-mix(in oklch, var(--ui-bg-elevated) 85%, transparent);
-  color: var(--ui-text-dimmed);
-}
-
 .badge--locked {
   opacity: 0.85;
-}
-
-.badge--bronze .badge-hex {
-  background: linear-gradient(140deg, #cd9a67, #8c5a2b);
-  color: #fff7ec;
-}
-
-.badge--silver .badge-hex {
-  background: linear-gradient(140deg, #d9dee6, #8e99a8);
-  color: #232a33;
-}
-
-.badge--gold .badge-hex {
-  background: linear-gradient(140deg, #f2ca55, #c98f1b);
-  color: #3d2b05;
-}
-
-.pip--on {
-  background: var(--ui-primary);
 }
 
 .pip--1 {
@@ -230,23 +173,6 @@ function tierClass(tier: number): string {
 
 .pip--3 {
   background: #e0b23e;
-}
-
-/* Earned-badge shine: a soft highlight sweeping across the medallion. */
-.badge-shine {
-  background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.45) 50%, transparent 70%);
-  transform: translateX(-120%);
-  animation: rep-shine 3.6s ease-in-out infinite;
-  animation-delay: var(--d);
-}
-
-@keyframes rep-shine {
-  0%, 55% {
-    transform: translateX(-120%);
-  }
-  75%, 100% {
-    transform: translateX(120%);
-  }
 }
 
 @keyframes rep-rise {
@@ -271,13 +197,8 @@ function tierClass(tier: number): string {
 
 @media (prefers-reduced-motion: reduce) {
   .badge,
-  .badge-shine,
   .level-bar {
     animation: none;
-  }
-
-  .badge-shine {
-    display: none;
   }
 }
 </style>

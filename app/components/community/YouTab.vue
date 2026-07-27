@@ -160,6 +160,9 @@ onBeforeUnmount(() => observer?.disconnect())
     </div>
     <CommunityYouHero v-else @edit="editingProfile = true" />
 
+    <!-- Reputation at a glance: level + points + earned badges → full wall -->
+    <AccountReputationStrip />
+
     <!-- Feed + one tab per board + inline create -->
     <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
       <div class="min-w-0 flex-1 overflow-x-auto">

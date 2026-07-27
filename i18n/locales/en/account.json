@@ -67,7 +67,8 @@
           "desc": "Deploy bots that work for you."
         }
       },
-      "maxTier": "Maxed out"
+      "maxTier": "Maxed out",
+      "stripEmpty": "Earn your first badge"
     },
     "tabUsage": "Usage",
     "tabPlans": "Plans",
