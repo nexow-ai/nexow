@@ -25,7 +25,13 @@
 export interface Eip1193Provider {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>
   isMetaMask?: boolean
+  isCoinbaseWallet?: boolean
+  isTrust?: boolean
+  isTrustWallet?: boolean
   providers?: Eip1193Provider[]
+  /** EIP-1193 events (accountsChanged, chainChanged) — optional on some injects. */
+  on?: (event: string, listener: (...args: unknown[]) => void) => void
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void
 }
 
 /** One EIP-6963 announcement: wallet identity + its provider. */
@@ -38,6 +44,9 @@ interface Eip6963Detail {
 export interface PhantomProvider {
   isPhantom?: boolean
   connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey: { toString(): string } }>
+  /** Phantom emits 'accountChanged' (singular) with the new PublicKey or null. */
+  on?: (event: string, listener: (...args: unknown[]) => void) => void
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void
 }
 
 /** Chrome Web Store listings — Add to Chrome installs the extension in Chromium browsers. */
@@ -45,6 +54,10 @@ export const PHANTOM_INSTALL_URL =
   'https://chromewebstore.google.com/detail/phantom/bfnaelmomeimhlpmgjnjophhpkkoljpa'
 export const METAMASK_INSTALL_URL =
   'https://chromewebstore.google.com/detail/metamask/nkbihfbeogaeaoehlefnkodbefgpgknn'
+export const COINBASE_WALLET_INSTALL_URL =
+  'https://chromewebstore.google.com/detail/coinbase-wallet-extension/hnfanknocfeofbddgcijnmhnfnkdnaad'
+export const TRUST_WALLET_INSTALL_URL =
+  'https://chromewebstore.google.com/detail/trust-wallet/egjidjbpglichdcondbcbdnbeeppgdph'
 
 /**
  * sessionStorage stage machine for missing-wallet recovery, keyed per wallet
@@ -87,6 +100,10 @@ export class WalletPageReloadError extends Error {
 /** The wallet-relevant slice of the page's global scope. */
 interface WalletGlobals {
   ethereum?: Eip1193Provider
+  /** Coinbase Wallet's dedicated global (besides the shared ethereum slot). */
+  coinbaseWalletExtension?: Eip1193Provider
+  /** Trust Wallet's dedicated global (besides the shared ethereum slot). */
+  trustwallet?: Eip1193Provider
   phantom?: { solana?: PhantomProvider }
   solana?: PhantomProvider
   open: (url?: string, target?: string, features?: string) => Window | null
@@ -116,10 +133,55 @@ export function isUserRejection(err: unknown): boolean {
   return code === 4001
 }
 
-/** Discover the MetaMask provider: EIP-6963 announcements first (matching the
- *  io.metamask rdns / isMetaMask flag), then the legacy window.ethereum shapes.
- *  Null when nothing suitable is injected. */
-export async function detectMetaMaskProvider(): Promise<Eip1193Provider | null> {
+/** How one EVM wallet is identified among the injected providers. */
+export interface EvmWalletSpec {
+  /** Venue id — also keys the recovery stage machine. */
+  key: string
+  name: string
+  installUrl: string
+  /** EIP-6963 rdns prefix (the authoritative identity). */
+  rdns: string
+  /** Legacy provider flag test, for pre-6963 injects and the `providers` array. */
+  hasFlag: (p: Eip1193Provider) => boolean
+  /** Dedicated global slot some wallets also inject (e.g. coinbaseWalletExtension). */
+  globalProvider?: (page: WalletGlobals) => Eip1193Provider | undefined
+  /** Accept a lone UNFLAGGED window.ethereum. Only safe for the default wallet
+   *  (MetaMask): for the others a bare provider is more likely a DIFFERENT
+   *  wallet, and pairing it would silently connect the wrong one. */
+  acceptLoneProvider?: boolean
+}
+
+export const EVM_WALLET_SPECS: Record<'metamask' | 'coinbase_wallet' | 'trust_wallet', EvmWalletSpec> = {
+  metamask: {
+    key: 'metamask',
+    name: 'MetaMask',
+    installUrl: METAMASK_INSTALL_URL,
+    rdns: 'io.metamask',
+    hasFlag: (p) => !!p.isMetaMask,
+    acceptLoneProvider: true
+  },
+  coinbase_wallet: {
+    key: 'coinbase_wallet',
+    name: 'Coinbase Wallet',
+    installUrl: COINBASE_WALLET_INSTALL_URL,
+    rdns: 'com.coinbase.wallet',
+    hasFlag: (p) => !!p.isCoinbaseWallet,
+    globalProvider: (page) => page.coinbaseWalletExtension
+  },
+  trust_wallet: {
+    key: 'trust_wallet',
+    name: 'Trust Wallet',
+    installUrl: TRUST_WALLET_INSTALL_URL,
+    rdns: 'com.trustwallet.app',
+    hasFlag: (p) => !!(p.isTrust || p.isTrustWallet),
+    globalProvider: (page) => page.trustwallet
+  }
+}
+
+/** Discover a specific EVM wallet's provider: EIP-6963 announcements first
+ *  (matching the wallet's rdns / flag), then its dedicated global, then the
+ *  legacy window.ethereum shapes. Null when nothing suitable is injected. */
+export async function detectEvmWalletProvider(spec: EvmWalletSpec): Promise<Eip1193Provider | null> {
   const page = pageGlobals()
   if (!page) return null
   const announced: Eip6963Detail[] = []
@@ -132,72 +194,76 @@ export async function detectMetaMaskProvider(): Promise<Eip1193Provider | null> 
   await new Promise((r) => setTimeout(r, EIP6963_WAIT_MS))
   page.removeEventListener('eip6963:announceProvider', onAnnounce)
 
-  const byRdns = announced.find((d) => d.info?.rdns?.startsWith('io.metamask'))?.provider
+  const byRdns = announced.find((d) => d.info?.rdns?.startsWith(spec.rdns))?.provider
   if (byRdns) return byRdns
-  const byFlag = announced.find((d) => d.provider?.isMetaMask)?.provider
+  const byFlag = announced.find((d) => d.provider && spec.hasFlag(d.provider))?.provider
   if (byFlag) return byFlag
+
+  const dedicated = spec.globalProvider?.(page)
+  if (dedicated) return dedicated
 
   const eth = page.ethereum
   if (!eth) return null
   // Multiple extensions multiplex through a `providers` array on the shared slot.
-  const multiplexed = eth.providers?.find((p) => p.isMetaMask)
+  const multiplexed = eth.providers?.find((p) => spec.hasFlag(p))
   if (multiplexed) return multiplexed
-  // A lone injected provider is acceptable even without the MetaMask flag (the
-  // in-app browsers of several wallets present this shape).
-  return eth
+  if (spec.hasFlag(eth)) return eth
+  // A lone injected provider is acceptable even without the wallet's flag (the
+  // in-app browsers of several wallets present this shape) — default wallet only.
+  return spec.acceptLoneProvider ? eth : null
 }
 
-/** How long to keep re-running EIP-6963 discovery for a late MetaMask inject
- *  (each detect pass already waits EIP6963_WAIT_MS for announcements). */
-const METAMASK_DETECT_WAIT_MS = 1000
+/** How long to keep re-running EIP-6963 discovery for a late inject (each
+ *  detect pass already waits EIP6963_WAIT_MS for announcements). */
+const EVM_DETECT_WAIT_MS = 1000
 
-/** detectMetaMaskProvider with a grace window for a just-injected extension
+/** detectEvmWalletProvider with a grace window for a just-injected extension
  *  (right after the post-install reload the announce can lag the first pass). */
-async function detectMetaMaskWithGrace(): Promise<Eip1193Provider | null> {
-  const deadline = Date.now() + METAMASK_DETECT_WAIT_MS
+async function detectEvmWalletWithGrace(spec: EvmWalletSpec): Promise<Eip1193Provider | null> {
+  const deadline = Date.now() + EVM_DETECT_WAIT_MS
   for (;;) {
-    const provider = await detectMetaMaskProvider()
+    const provider = await detectEvmWalletProvider(spec)
     if (provider) return provider
     if (Date.now() >= deadline) return null
   }
 }
 
-/** Ask the detected EVM wallet for its accounts + current chain. A missing
+/** Ask the specified EVM wallet for its accounts + current chain. A missing
  *  wallet runs the same staged recovery as Phantom: reload the stale tab, then
  *  open the Chrome Web Store, then reload once more before giving up. (No
- *  origin gate here — unlike Phantom, MetaMask's content script also injects on
+ *  origin gate here — unlike Phantom, these content scripts also inject on
  *  plain-http origins.) Throws with guidance when the user declines the popup. */
-export async function requestEvmAccount(): Promise<{ address: string; chainId: string | null }> {
+export async function requestEvmWalletAccount(spec: EvmWalletSpec): Promise<{ address: string; chainId: string | null }> {
   const page = pageGlobals()
-  const provider = await detectMetaMaskWithGrace()
+  const provider = await detectEvmWalletWithGrace(spec)
   if (!provider) {
     if (!page) {
-      throw new WalletNotDetectedError('MetaMask', METAMASK_INSTALL_URL)
+      throw new WalletNotDetectedError(spec.name, spec.installUrl)
     }
 
-    const stage = walletStage(page, 'metamask')
+    const stage = walletStage(page, spec.key)
     // Extension often already installed but this document is stale — reload first.
-    if (stage === null) reloadForWalletInject(page, 'metamask', 'reloaded')
+    if (stage === null) reloadForWalletInject(page, spec.key, 'reloaded')
     // Still missing after reload → Chrome Web Store install.
     if (stage === 'reloaded') {
-      setWalletStage(page, 'metamask', 'store')
-      page.open(METAMASK_INSTALL_URL, '_blank', 'noopener,noreferrer')
-      throw new WalletNotDetectedError('MetaMask', METAMASK_INSTALL_URL)
+      setWalletStage(page, spec.key, 'store')
+      page.open(spec.installUrl, '_blank', 'noopener,noreferrer')
+      throw new WalletNotDetectedError(spec.name, spec.installUrl)
     }
     // User installed from the store; reload so the content script injects.
-    if (stage === 'store') reloadForWalletInject(page, 'metamask', 'store-reloaded')
+    if (stage === 'store') reloadForWalletInject(page, spec.key, 'store-reloaded')
 
-    clearWalletInstallFlags(page, 'metamask')
+    clearWalletInstallFlags(page, spec.key)
     throw new Error(
-      'MetaMask still isn’t available on this page — unlock the extension, refresh, then try again (or open Nexow inside your wallet app’s browser)'
+      `${spec.name} still isn’t available on this page — unlock the extension, refresh, then try again (or open Nexow inside your wallet app’s browser)`
     )
   }
-  if (page) clearWalletInstallFlags(page, 'metamask')
+  if (page) clearWalletInstallFlags(page, spec.key)
   let accounts: unknown
   try {
     accounts = await provider.request({ method: 'eth_requestAccounts' })
   } catch (err) {
-    if (isUserRejection(err)) throw new Error('Connection request was declined in the wallet')
+    if (isUserRejection(err)) throw new Error(`Connection request was declined in ${spec.name}`)
     throw err
   }
   const address = Array.isArray(accounts) ? String(accounts[0] ?? '') : ''
@@ -318,4 +384,37 @@ export async function requestPhantomAccount(): Promise<{ address: string }> {
     if (isUserRejection(err)) throw new Error('Connection request was declined in Phantom')
     throw err
   }
+}
+
+/**
+ * Watch the ACTIVE account of an installed wallet: pairing snapshots one
+ * address, so when the user switches accounts inside the wallet the stored
+ * connection no longer follows — this lets the UI notice and offer to track
+ * the new address. `cb` receives the new address, or null when the wallet
+ * disconnects. Resolves a stop function (a no-op when the venue isn't a wallet,
+ * nothing is injected, or the provider has no event emitter). Listening is
+ * passive — it never triggers a wallet popup.
+ */
+export async function watchWalletAccount(venueId: string, cb: (address: string | null) => void): Promise<() => void> {
+  if (venueId === 'phantom') {
+    const provider = await detectPhantomProvider()
+    if (!provider?.on) return () => {}
+    const handler = (...args: unknown[]) => {
+      const pk = args[0] as { toString(): string } | null | undefined
+      cb(pk ? String(pk.toString()) : null)
+    }
+    provider.on('accountChanged', handler)
+    return () => provider.removeListener?.('accountChanged', handler)
+  }
+  const spec = EVM_WALLET_SPECS[venueId as keyof typeof EVM_WALLET_SPECS]
+  if (!spec) return () => {}
+  const provider = await detectEvmWalletProvider(spec)
+  if (!provider?.on) return () => {}
+  const handler = (...args: unknown[]) => {
+    const accounts = args[0]
+    const first = Array.isArray(accounts) ? String(accounts[0] ?? '') : ''
+    cb(first || null)
+  }
+  provider.on('accountsChanged', handler)
+  return () => provider.removeListener?.('accountsChanged', handler)
 }

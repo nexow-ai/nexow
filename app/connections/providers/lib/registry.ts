@@ -38,6 +38,8 @@ import { spotify } from '../spotify'
 import { browserbase } from '../browserbase'
 import { metamask } from '../metamask'
 import { phantom } from '../phantom'
+import { coinbaseWallet } from '../coinbase-wallet'
+import { trustWallet } from '../trust-wallet'
 import { openMeteo } from '../open-meteo'
 import { frankfurter } from '../frankfurter'
 import { worldBank } from '../world-bank'
@@ -82,6 +84,8 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   browserbase,
   metamask,
   phantom,
+  coinbase_wallet: coinbaseWallet,
+  trust_wallet: trustWallet,
   open_meteo: openMeteo,
   frankfurter,
   world_bank: worldBank,
@@ -126,6 +130,8 @@ export const PROVIDER_LIST: MarketProvider[] = [
   browserbase,
   metamask,
   phantom,
+  coinbaseWallet,
+  trustWallet,
   openMeteo,
   frankfurter,
   worldBank,

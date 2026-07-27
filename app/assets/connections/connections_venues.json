@@ -3833,12 +3833,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, and USD value via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon, Gnosis, zkSync Era). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "metamask/metamask-icon.svg",
       "bannerLogo": "metamask/metamask-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "metamask/METAMASK.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.metamask.io/",
@@ -3882,6 +3884,14 @@
               {
                 "label": "Polygon",
                 "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
               }
             ]
           }
@@ -3906,7 +3916,9 @@
       "logo": "phantom/phantom-icon.svg",
       "bannerLogo": "phantom/phantom-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "phantom/PHANTOM.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.phantom.app/",
@@ -3982,12 +3994,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Watch-only tracking of a Trust Wallet multi-chain wallet by public address. No signing or transfers.",
-      "status": "coming_soon",
+      "notes": "Connect the Trust Wallet extension (or the app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only on EVM chains: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. For Solana holdings use the Phantom connector. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "status": "available",
       "logo": "trust_wallet/trust_wallet-icon.svg",
       "bannerLogo": "trust_wallet/trust_wallet-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "trust_wallet/TRUST_WALLET.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://developer.trustwallet.com/",
@@ -4001,13 +4015,48 @@
       "auth": {
         "fields": [
           {
-            "key": "address",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "Public address"
+            "placeholder": "0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
+              }
+            ]
           }
-        ],
-        "multiAccount": true
+        ]
       }
     },
     {
@@ -4023,12 +4072,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Watch-only tracking of a self-custody Coinbase Wallet by public address (separate from the Coinbase exchange). No signing or transfers.",
-      "status": "coming_soon",
+      "notes": "Connect the Coinbase Wallet extension (or the app’s browser on mobile) — the self-custody wallet, separate from the Coinbase exchange. It approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "status": "available",
       "logo": "coinbase_wallet/coinbase_wallet-icon.png",
       "bannerLogo": "coinbase_wallet/coinbase_wallet-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "coinbase_wallet/COINBASE_WALLET.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.cdp.coinbase.com/",
@@ -4042,13 +4093,48 @@
       "auth": {
         "fields": [
           {
-            "key": "address",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… or public address"
+            "placeholder": "0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
+              }
+            ]
           }
-        ],
-        "multiAccount": true
+        ]
       }
     },
     {
