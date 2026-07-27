@@ -65,6 +65,17 @@ Deeper architecture notes live in [`docs/`](docs/):
   the browser where CORS allows, the per-venue CORS matrix, the security model,
   and how to add a new direct-capable venue.
 
+## Branch promotion
+
+Promote only along `dev` → `stg` → `main`. The **Branch promotion** workflow
+rejects PRs into `stg` that are not from `dev`, and PRs into `main` that are not
+from `stg`.
+
+Native GitHub branch protection / rulesets need Pro/Team on a private repo; until
+then this workflow is the enforce path. After upgrading, add matching rulesets
+(block direct pushes / force-pushes on `main` and `stg`, require the promotion
+check) so admins cannot bypass it either.
+
 ## Releasing
 
 Releases are **commit-driven** via
