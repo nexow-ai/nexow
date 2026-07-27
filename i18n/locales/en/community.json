@@ -336,6 +336,7 @@
       "loadMore": "Show older notifications",
       "osOn": "Desktop notifications on",
       "osOff": "Enable desktop notifications",
+      "newFollowerTitle": "New follower 🎉",
       "actions": {
         "like": "liked your post",
         "comment": "commented on your post",
@@ -352,6 +353,15 @@
       "dashboard": "Dashboard",
       "title": "Community",
       "description": "Discover what the Nexow community is building and sharing."
+    },
+    "share": {
+      "share": "Share",
+      "native": "Share…",
+      "email": "Email",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied.",
+      "postTitle": "Post by {name}",
+      "profileTitle": "{name} on Nexow"
     }
   }
 }

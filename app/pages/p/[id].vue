@@ -125,7 +125,17 @@ useHead(() => ({
           :author-accent-color="author?.show_accent_on_posts ? author?.accent_color : null"
           :author-profile-theme="author?.profile_theme"
         />
-        <div class="mt-4 flex items-center justify-center gap-2">
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <CommunityShareMenu
+            :url="shareUrl"
+            :text="description"
+            :title="title"
+            :copied-title="t('community.post.linkCopied')"
+            :label="t('community.share.share')"
+            color="neutral"
+            variant="subtle"
+            size="sm"
+          />
           <UButton
             v-if="authorPath"
             :to="authorPath"

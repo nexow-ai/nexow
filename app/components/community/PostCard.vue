@@ -291,10 +291,25 @@ async function reportPost(reason: ReportReason) {
 
 const { requestSaveToBoard } = useBoardPicker()
 
+// Cross-platform share: OS sheet + WhatsApp/Telegram/X/… as a submenu. The
+// text is the post body (trimmed for messenger previews) or a generic byline.
+const { shareMenuItems } = useShareMenu()
+
+function postSharePayload() {
+  const title = t('community.share.postTitle', { name: props.authorName })
+  const body = props.post.body?.trim()
+  return {
+    url: publicPostUrl(props.post.id),
+    text: body ? (body.length > 140 ? `${body.slice(0, 137)}…` : body) : title,
+    title
+  }
+}
+
 const overflowMenu = computed(() => {
   const share = [
     { label: t('community.post.saveToBoard'), icon: 'i-lucide-bookmark-plus', onSelect: () => requestSaveToBoard(props.post.id) },
-    { label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink }
+    { label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink },
+    { label: t('community.share.share'), icon: 'i-lucide-share-2', children: shareMenuItems(postSharePayload, { copyLink: false }) }
   ]
   if (isSelf.value) return [share]
   const report = [{

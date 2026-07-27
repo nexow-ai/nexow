@@ -336,6 +336,7 @@
       "loadMore": "Ver notificaciones anteriores",
       "osOn": "Notificaciones de escritorio activadas",
       "osOff": "Activar notificaciones de escritorio",
+      "newFollowerTitle": "Nuevo seguidor 🎉",
       "actions": {
         "like": "le dio me gusta a tu publicación",
         "comment": "comentó tu publicación",
@@ -352,6 +353,15 @@
       "dashboard": "Dashboard",
       "title": "Comunidad",
       "description": "Descubre lo que la comunidad de Nexow está creando y compartiendo."
+    },
+    "share": {
+      "share": "Compartir",
+      "native": "Compartir…",
+      "email": "Correo",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace copiado.",
+      "postTitle": "Publicación de {name}",
+      "profileTitle": "{name} en Nexow"
     }
   }
 }

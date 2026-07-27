@@ -375,6 +375,15 @@ async function copyProfileLink() {
   notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
 }
 
+// Message accompanying the link when sharing to WhatsApp/Telegram/… (context
+// menu + hero share; the hero builds its own identical copy).
+const shareText = computed(() => {
+  const p = profile.value
+  if (!p) return ''
+  const name = p.display_name || p.username || ''
+  return t('community.share.profileTitle', { name: p.username ? `${name} (@${p.username})` : name })
+})
+
 const title = computed(() => {
   if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
   const name = profile.value.display_name || profile.value.username
@@ -480,7 +489,6 @@ useHead(() => ({
           :banner-uploading="bannerUploading"
           @follow="onFollow"
           @message="onMessage"
-          @copy-link="copyProfileLink"
           @report="onReport"
           @block="blockConfirmOpen = true"
           @edit-avatar="avatarInput?.click()"
@@ -635,6 +643,8 @@ useHead(() => ({
       :x="menuX"
       :y="menuY"
       :viewer-count="viewerCount"
+      :share-url="publicUrl"
+      :share-text="shareText"
       @close="menuOpen = false"
       @reaction="onMenuReaction"
       @sticker="onMenuSticker"
