@@ -5,7 +5,7 @@
 // panel state is persisted, so it is already open when the workspace mounts.
 import { getVenue, venueMatchesTab, type ConnectionsTab } from '~/connections/connectionCatalog'
 
-const TABS: ConnectionsTab[] = ['finance', 'wallets', 'socials', 'data', 'services']
+const TABS: ConnectionsTab[] = ['finance', 'wallets', 'services', 'socials', 'data']
 
 export function useVenueConnectorLink() {
   const { connectionsOpen, selectedVenueId, connectionsTab } = useConnectionsPanel()

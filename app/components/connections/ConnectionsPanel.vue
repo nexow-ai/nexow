@@ -10,9 +10,9 @@ const { t } = useI18n({ useScope: 'global' })
 const tabItems = computed(() => [
   { value: 'finance', label: t('connections.tabMarkets'), icon: 'i-lucide-landmark' },
   { value: 'wallets', label: t('connections.tabWallets'), icon: 'i-lucide-wallet' },
+  { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' },
   { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
-  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' },
-  { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' }
+  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' }
 ])
 
 // Master-detail within the panel: a selected venue swaps the catalog list for

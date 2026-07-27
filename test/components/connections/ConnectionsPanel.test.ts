@@ -31,15 +31,20 @@ describe('ConnectionsPanel', () => {
     expect(wrapper.find('aside').attributes('style')).toContain('width: 384px')
   })
 
-  it('renders the Markets, Socials and Data tabs with Markets active by default', async () => {
+  it('renders Markets → Wallets → Socials → Databases → Services with Markets active by default', async () => {
     const { connectionsOpen, connectionsTab } = useConnectionsPanel()
     connectionsOpen.value = true
     connectionsTab.value = 'finance'
 
     const wrapper = await mountSuspended(ConnectionsPanel, { global: { stubs } })
-    expect(tabButton(wrapper, 'Markets').exists()).toBe(true)
-    expect(tabButton(wrapper, 'Socials').exists()).toBe(true)
-    expect(tabButton(wrapper, 'Data').exists()).toBe(true)
+    const labels = ['Markets', 'Wallets', 'Socials', 'Databases', 'Services']
+    for (const label of labels) {
+      expect(tabButton(wrapper, label).exists()).toBe(true)
+    }
+    // Order: Services after Socials and Databases.
+    const tabLabels = wrapper.findAll('button[aria-label]').map((b) => b.attributes('aria-label'))
+      .filter((l): l is string => !!l && labels.includes(l))
+    expect(tabLabels).toEqual(labels)
     expect(wrapper.find('[data-testid="catalog"]').attributes('data-tab')).toBe('finance')
   })
 
@@ -49,7 +54,7 @@ describe('ConnectionsPanel', () => {
     connectionsTab.value = 'finance'
 
     const wrapper = await mountSuspended(ConnectionsPanel, { global: { stubs } })
-    await tabButton(wrapper, 'Data').trigger('click')
+    await tabButton(wrapper, 'Databases').trigger('click')
     await nextTick()
     expect(connectionsTab.value).toBe('data')
     expect(wrapper.find('[data-testid="catalog"]').attributes('data-tab')).toBe('data')

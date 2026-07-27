@@ -37,10 +37,10 @@ export interface VenueAuth {
 export type VenueKind = 'market' | 'db' | 'social' | 'service' | 'wallet'
 
 /** Top-level connections panel tabs. */
-export type ConnectionsTab = 'finance' | 'wallets' | 'socials' | 'data' | 'services'
+export type ConnectionsTab = 'finance' | 'wallets' | 'services' | 'socials' | 'data'
 
 export function isConnectionsTab(s: string): s is ConnectionsTab {
-  return s === 'finance' || s === 'wallets' || s === 'socials' || s === 'data' || s === 'services'
+  return s === 'finance' || s === 'wallets' || s === 'services' || s === 'socials' || s === 'data'
 }
 /** Catalog capability facets — a market venue may carry several (market data + trading, etc.). */
 export type Capability =
