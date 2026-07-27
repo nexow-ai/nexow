@@ -547,12 +547,10 @@ function commentsLeave(el: Element) {
           :aria-label="$t('account.profile.feed.delete')"
           @click="emit('delete')"
         />
-        <!-- KNOWN ISSUE (headless verify, 2026-07-27): inside the Explore post
-             modal these menu items don't fire onSelect (Reka nested
-             dialog/menu dismissal race; :modal="false" didn't help). The
-             flagship Save-to-board action therefore lives as a first-class
-             bookmark button on the reaction bar; the menu works normally on
-             list/profile cards. -->
+        <!-- Works inside the Explore post modal too: popover-layer z sits
+             above the modal layer via the app.config dropdownMenu/popover
+             theme override (it used to render BENEATH the dialog and its
+             items silently ate the dismiss click). -->
         <UDropdownMenu :items="overflowMenu" :content="{ align: 'end' }">
           <UButton
             icon="i-lucide-ellipsis"
