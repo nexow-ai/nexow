@@ -10,7 +10,7 @@
         "preset": "angular",
         "releaseRules": [
           { "breaking": true, "release": "minor" },
-          { "type": "/.*/", "release": "patch" }
+          { "type": "*", "release": "patch" }
         ]
       }
     ],
