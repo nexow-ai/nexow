@@ -19,7 +19,11 @@ import {
 import type { ConnectionEnv, ConnectionScope } from '~/connections/connectionTypes'
 import { PROVIDERS } from '~/connections'
 import { loadDoc } from '~/connections/connectionDocs'
-import { WalletNotDetectedError } from '~/connections/providers/lib/injectedWallets'
+import {
+  WalletNotDetectedError,
+  WalletPageReloadError,
+  consumeWalletPairRetry
+} from '~/connections/providers/lib/injectedWallets'
 import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
 
@@ -108,8 +112,8 @@ async function onPairWallet() {
     credentials.apiKey = pairing.address
     for (const [k, v] of Object.entries(pairing.meta ?? {})) credentials[k] = v
   } catch (e) {
-    // Missing wallet extension already opened its install page — no error banner.
-    if (e instanceof WalletNotDetectedError) {
+    // Missing wallet → install tab opened, or page is reloading to pick it up.
+    if (e instanceof WalletNotDetectedError || e instanceof WalletPageReloadError) {
       busy.value = false
       return
     }
@@ -120,6 +124,14 @@ async function onPairWallet() {
   busy.value = false
   await onAdd()
 }
+
+// After a post-install reload, the wallet is injected — resume Connect
+// automatically (the retry flag is keyed by wallet/venue id).
+onMounted(() => {
+  if (canPairWallet && consumeWalletPairRetry(props.venue.id)) {
+    void onPairWallet()
+  }
+})
 
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
