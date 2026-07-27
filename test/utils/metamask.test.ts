@@ -16,8 +16,11 @@ import {
   unitsFromRaw,
   mapBlockscoutToken,
   nativeHolding,
-  mapBlockscoutTx
+  mapBlockscoutTx,
+  mergeEvmHoldings,
+  mapNftCollection
 } from '~/connections/providers/lib/evmWallet'
+import { ledger } from '~/connections/providers/ledger'
 import {
   shortAddress,
   sortHoldings,
@@ -281,5 +284,36 @@ describe('catalog / registry wiring (all EVM wallets)', () => {
     expect(isUserRejection({ code: 4001 })).toBe(true)
     expect(isUserRejection({ code: -32002 })).toBe(false)
     expect(isUserRejection(new Error('boom'))).toBe(false)
+  })
+})
+
+describe('all-chains aggregate + NFT holdings', () => {
+  it('mergeEvmHoldings merges same-symbol rows across chains and keeps the native flag', () => {
+    const merged = mergeEvmHoldings([
+      [{ symbol: 'ETH', units: 1, price: 2000, usd: 2000, native: true }, { symbol: 'USDC', units: 100, price: 1, usd: 100 }],
+      [{ symbol: 'ETH', units: 0.5, price: 2000, usd: 1000, native: true }],
+      [{ symbol: 'POL', units: 50, price: 0.5, usd: 25, native: true }]
+    ])
+    const eth = merged.find((h) => h.symbol === 'ETH')
+    expect(eth).toMatchObject({ units: 1.5, usd: 3000, price: 2000, native: true })
+    expect(merged.map((h) => h.symbol).sort()).toEqual(['ETH', 'POL', 'USDC'])
+  })
+
+  it('mapNftCollection maps countable ERC-721/1155 collections and drops junk', () => {
+    expect(mapNftCollection({ amount: '3', token: { symbol: 'PUNK', type: 'ERC-721' } }))
+      .toEqual({ symbol: 'NFT:PUNK', units: 3, price: 0, usd: 0 })
+    expect(mapNftCollection({ amount: '1', token: { name: 'Cool Cats', symbol: null, type: 'ERC-1155' } })?.symbol)
+      .toBe('NFT:Cool Cats')
+    expect(mapNftCollection({ amount: '1', token: { symbol: 'X', type: 'ERC-20' } })).toBeNull()
+    expect(mapNftCollection({ amount: '0', token: { symbol: 'X', type: 'ERC-721' } })).toBeNull()
+    expect(mapNftCollection({})).toBeNull()
+  })
+
+  it('ledger is a paste-only wallet venue: available, no pairWallet', () => {
+    expect(PROVIDERS.ledger).toBe(ledger)
+    expect(getVenue('ledger')?.available).toBe(true)
+    expect(ledger.pairWallet).toBeUndefined()
+    expect(typeof ledger.fetchAccount).toBe('function')
+    expect(typeof ledger.fetchFeed).toBe('function')
   })
 })

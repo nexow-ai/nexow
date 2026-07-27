@@ -15,6 +15,7 @@ import {
   splitJupiterBalances,
   buildSolanaHoldings,
   chunkMints,
+  mapSolanaSignature,
   type JupiterTokenInfo
 } from '~/connections/providers/phantom'
 import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
@@ -113,5 +114,22 @@ describe('catalog / registry wiring', () => {
   it('is browser-direct keyless (the polymarket shape): no direct flag, not blocked', () => {
     expect('phantom' in DIRECT_FLAG_KEYS).toBe(false)
     expect('phantom' in DIRECT_BLOCKED_VENUES).toBe(false)
+  })
+})
+
+describe('mapSolanaSignature (best-effort activity feed)', () => {
+  it('maps a signature to a feed item (memo preferred, Solscan link, failed prefix)', () => {
+    const sig = { signature: '5'.repeat(80), blockTime: 1750000000, err: null, memo: null }
+    const post = mapSolanaSignature(sig, ADDRESS)
+    expect(post).toMatchObject({ provider: 'phantom', channel: ADDRESS, createdAt: 1750000000 })
+    expect(post?.url).toBe(`https://solscan.io/tx/${sig.signature}`)
+    expect(post?.text).toMatch(/^Transaction /)
+    expect(mapSolanaSignature({ ...sig, memo: 'rent payment' }, ADDRESS)?.text).toBe('rent payment')
+    expect(mapSolanaSignature({ ...sig, err: {} }, ADDRESS)?.text).toMatch(/^\[failed\] /)
+    expect(mapSolanaSignature({ blockTime: 1 }, ADDRESS)).toBeNull()
+  })
+
+  it('phantom now serves a feed surface', () => {
+    expect(typeof phantom.fetchFeed).toBe('function')
   })
 })
