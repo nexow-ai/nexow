@@ -4,17 +4,12 @@
 // themes, one synced localStorage key each) and the full theme editor; "Discover"
 // is the community marketplace. Selecting a theme applies it live; edits mutate
 // the live prefs and surface a Save / Revert bar until written back.
-import { MAX_THEMES } from '~/themes/contract'
-import { notify } from '~/utils/notify'
-
 const { t } = useI18n({ useScope: 'global' })
 const { themesOpen } = useThemesPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('themes')
 const store = useThemes()
-const { sharedThemes, sharedLoaded, atCap } = store
-const auth = useAuth()
-const { openAuth } = useAuthModal()
+const { sharedThemes, sharedLoaded } = store
 
 const {
   prefs, editingTheme, isEditingDirty,
@@ -53,32 +48,13 @@ function saveChanges() {
   if (editingTheme.value) updateUserTheme(editingTheme.value.id, prefs.value)
 }
 
-// Discover tab: load shared themes lazily.
-const installing = ref<string | null>(null)
+// Discover tab: load shared themes lazily. The install/uninstall interaction is
+// shared with the Marketplace panel's Themes tab (useSharedThemeInstall).
+const { installing, install, uninstall } = useSharedThemeInstall()
 async function loadDiscover() {
   if (!store.sharedLoaded.value) {
     await store.loadSharedThemes()
   }
-}
-async function install(id: string) {
-  if (!auth.userId.value) return openAuth('email')
-  if (atCap.value) {
-    notify({ level: 'warn', title: t('themes.capReached'), description: t('themes.capReachedHint', { max: MAX_THEMES }) })
-    return
-  }
-  installing.value = id
-  try {
-    const installed = await store.installSharedTheme(id)
-    if (installed) {
-      notify({ level: 'success', title: t('themes.installed'), description: t('themes.installedDescription', { name: installed.name }) })
-    }
-  } finally {
-    installing.value = null
-  }
-}
-async function uninstall(id: string) {
-  if (!auth.userId.value) return openAuth('email')
-  await store.uninstallSharedTheme(id)
 }
 
 watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
@@ -164,42 +140,14 @@ watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
           <p class="text-sm text-dimmed">{{ t('themes.discoverEmpty') }}</p>
         </div>
         <div v-else class="flex flex-col gap-2 p-2">
-          <div
+          <ThemesSharedThemeCard
             v-for="shared in sharedThemes"
             :key="shared.id"
-            class="flex flex-col gap-2 rounded-lg border border-default p-2.5"
-          >
-            <div class="flex items-center gap-2">
-              <ThemesThemeSwatch :light="shared.prefs.themes.light" :dark="shared.prefs.themes.dark" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium text-default">{{ shared.name }}</p>
-                <p class="truncate text-[11px] text-dimmed">
-                  {{ t('themes.byAuthor', { name: shared.authorDisplayName || shared.authorUsername }) }}
-                </p>
-              </div>
-              <UButton
-                v-if="!shared.isInstalled"
-                :label="t('themes.install')"
-                icon="i-lucide-download"
-                color="primary"
-                variant="subtle"
-                size="xs"
-                :loading="installing === shared.id"
-                @click="install(shared.id)"
-              />
-              <UButton
-                v-else
-                :label="t('themes.uninstall')"
-                icon="i-lucide-check"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                @click="uninstall(shared.id)"
-              />
-            </div>
-            <p v-if="shared.description" class="text-xs leading-snug text-muted">{{ shared.description }}</p>
-            <p class="text-[11px] text-dimmed">{{ t('themes.installCount', { count: shared.installCount }, shared.installCount) }}</p>
-          </div>
+            :shared="shared"
+            :installing="installing === shared.id"
+            @install="install(shared.id)"
+            @uninstall="uninstall(shared.id)"
+          />
         </div>
       </div>
 

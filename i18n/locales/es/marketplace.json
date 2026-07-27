@@ -61,7 +61,8 @@
       "screen": "Pantallas",
       "workspace": "Espacios",
       "bot": "Bots",
-      "agent": "Agentes"
+      "agent": "Agentes",
+      "theme": "Temas"
     },
     "addScreen": "Añadir pantalla",
     "addWorkspace": "Añadir espacio",

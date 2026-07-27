@@ -61,7 +61,8 @@
       "screen": "Screens",
       "workspace": "Workspaces",
       "bot": "Bots",
-      "agent": "Agents"
+      "agent": "Agents",
+      "theme": "Themes"
     },
     "addScreen": "Add screen",
     "addWorkspace": "Add workspace",

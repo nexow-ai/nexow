@@ -3,8 +3,10 @@
 // community publishes — WIDGETS, SCREENS (a complete dashboard configuration),
 // WORKSPACES (several screens) and BOTS (cloud automations, installed paused into
 // the viewer's fleet) — with category chips, text search, connector filter and
-// install/recency sort. A fifth tab, AGENTS, is a coming-soon placeholder until
-// agents become publishable.
+// install/recency sort. Two more tabs sit outside the asset lineage: AGENTS is a
+// coming-soon placeholder until agents become publishable, and THEMES browses the
+// community appearance themes (the older shared_themes registry, the same cards
+// as the Themes panel's Discover tab).
 //
 // Cards act directly (add to the canvas / save to the library) and every card carries
 // its provenance: the version number, whether it is a remake, and a History button
@@ -36,13 +38,21 @@ const { t } = useI18n({ useScope: 'global' })
 const { browse, connectors: browseConnectors } = useMarketplaceAssets()
 const { installFromMarketplace } = useAssetInstall()
 
+// The Themes tab rides the shared_themes registry (not the asset lineage): same
+// store and install interaction as the Themes panel's Discover tab.
+const themesStore = useThemes()
+const { sharedThemes, sharedLoaded } = themesStore
+const { installing: themeInstalling, install: installTheme, uninstall: uninstallTheme } = useSharedThemeInstall()
+
 const PAGE = 24
 
-// The tab strip carries one non-asset entry: 'agent' renders a coming-soon state
-// and never queries the catalogue.
-type CatalogueTab = AssetKind | 'agent'
+// The tab strip carries two non-asset entries: 'agent' renders a coming-soon
+// state and never queries; 'theme' browses the shared_themes registry through
+// useThemes instead of the asset catalogue.
+type CatalogueTab = AssetKind | 'agent' | 'theme'
 
 const kind = ref<CatalogueTab>('widget')
+const isAssetTab = computed(() => kind.value !== 'agent' && kind.value !== 'theme')
 const query = ref('')
 const category = ref<string | null>(null)
 // 'all' sentinel: Reka UI select items reject an empty-string value.
@@ -59,7 +69,7 @@ const busy = ref<string | null>(null)
 let seq = 0
 
 async function fetchPage(reset: boolean) {
-  if (kind.value === 'agent') return
+  if (kind.value === 'agent' || kind.value === 'theme') return
   const ticket = ++seq
   loading.value = true
   try {
@@ -86,7 +96,7 @@ async function fetchPage(reset: boolean) {
 
 const connectorItems = ref<{ value: string; label: string }[]>([])
 async function loadConnectors() {
-  if (kind.value === 'agent') return
+  if (kind.value === 'agent' || kind.value === 'theme') return
   const found = await browseConnectors(kind.value)
   connectorItems.value = [
     { value: 'all', label: t('marketplace.allConnectors') },
@@ -105,14 +115,15 @@ watch(query, () => {
 watch([category, sort, connector], () => fetchPage(true))
 // Switching kind resets the facets: a connector that exists for widgets may not for
 // workspaces, and a stale filter would show an empty catalogue for no visible reason.
-// The agents tab is a static placeholder — clear the rows so returning to a real
-// kind starts from a clean fetch, and never query for it.
+// The non-asset tabs clear the rows so returning to a real kind starts from a clean
+// fetch: agents is a static placeholder, themes lazily loads its own registry.
 watch(kind, () => {
   connector.value = 'all'
   category.value = null
-  if (kind.value === 'agent') {
+  if (kind.value === 'agent' || kind.value === 'theme') {
     rows.value = []
     connectorItems.value = []
+    if (kind.value === 'theme' && !themesStore.sharedLoaded.value) void themesStore.loadSharedThemes()
     return
   }
   void fetchPage(true)
@@ -131,11 +142,12 @@ const TAB_ICON: Record<CatalogueTab, string> = {
   screen: 'i-lucide-layout-dashboard',
   workspace: 'i-lucide-layers',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit'
+  agent: 'i-lucide-brain-circuit',
+  theme: 'i-lucide-swatch-book'
 }
 
 const kindItems = computed(() =>
-  ([...ASSET_KINDS, 'agent'] as CatalogueTab[]).map((k) => ({
+  ([...ASSET_KINDS, 'agent', 'theme'] as CatalogueTab[]).map((k) => ({
     value: k,
     label: t(`marketplace.kinds.${k}`),
     icon: TAB_ICON[k]
@@ -334,8 +346,30 @@ const addLabel = computed(() => ({
       <p class="max-w-[26rem] text-[12px] leading-snug text-muted">{{ t('marketplace.agentsSoon.body') }}</p>
     </div>
 
+    <!-- Themes: the community appearance themes, straight from shared_themes —
+         the same cards as the Themes panel's Discover tab. -->
+    <div v-else-if="kind === 'theme'" class="min-h-0 flex-1 overflow-y-auto">
+      <div v-if="!sharedLoaded" class="flex justify-center py-8">
+        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+      </div>
+      <div v-else-if="!sharedThemes.length" class="flex flex-col items-center gap-2 p-8 text-center">
+        <UIcon name="i-lucide-swatch-book" class="size-8 text-dimmed" />
+        <p class="text-sm text-muted">{{ t('themes.discoverEmpty') }}</p>
+      </div>
+      <div v-else class="flex flex-col gap-1.5 pb-2">
+        <ThemesSharedThemeCard
+          v-for="shared in sharedThemes"
+          :key="shared.id"
+          :shared="shared"
+          :installing="themeInstalling === shared.id"
+          @install="installTheme(shared.id)"
+          @uninstall="uninstallTheme(shared.id)"
+        />
+      </div>
+    </div>
+
     <!-- Search + sort -->
-    <div v-if="kind !== 'agent'" class="flex shrink-0 items-center gap-1 pb-1.5">
+    <div v-if="isAssetTab" class="flex shrink-0 items-center gap-1 pb-1.5">
       <UInput
         v-model="query"
         icon="i-lucide-search"
@@ -363,7 +397,7 @@ const addLabel = computed(() => ({
     </div>
 
     <!-- Category chips — wrap so every filter stays visible (no horizontal scroll). -->
-    <div v-if="kind !== 'agent'" class="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
+    <div v-if="isAssetTab" class="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
       <button
         type="button"
         class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
@@ -387,7 +421,7 @@ const addLabel = computed(() => ({
     </div>
 
     <!-- Catalogue -->
-    <div v-if="kind !== 'agent'" class="min-h-0 flex-1 overflow-y-auto">
+    <div v-if="isAssetTab" class="min-h-0 flex-1 overflow-y-auto">
       <div v-if="loading && !rows.length" class="flex justify-center py-8">
         <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
       </div>
