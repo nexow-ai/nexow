@@ -4,6 +4,71 @@
     "close": "Cerrar cuenta",
     "moreActions": "Opciones de cuenta",
     "tabReputation": "Reputación",
+    "reputation": {
+      "pointsLabel": "Reputación",
+      "pts": "pts",
+      "level": {
+        "bronze": "Bronce",
+        "silver": "Plata",
+        "gold": "Oro",
+        "platinum": "Platino",
+        "legend": "Leyenda"
+      },
+      "toNext": "{n} pts para {level}",
+      "maxLevel": "La cima de la montaña: estatus de leyenda.",
+      "badges": "Insignias",
+      "earnedCount": "{earned}/{total} conseguidas",
+      "progressOf": "{value}/{next}",
+      "retry": "Reintentar",
+      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad.",
+      "achievements": {
+        "pioneer": {
+          "title": "Pionero",
+          "desc": "Tiempo en Nexow: del primer día al año completo."
+        },
+        "storyteller": {
+          "title": "Narrador",
+          "desc": "Comparte publicaciones con la comunidad."
+        },
+        "crowdPleaser": {
+          "title": "Favorito del público",
+          "desc": "Consigue me gusta en tus publicaciones."
+        },
+        "conversationalist": {
+          "title": "Conversador",
+          "desc": "Escribe comentarios por toda la comunidad."
+        },
+        "magnet": {
+          "title": "Imán",
+          "desc": "Haz crecer tus seguidores."
+        },
+        "innerCircle": {
+          "title": "Círculo íntimo",
+          "desc": "Consigue contactos de seguimiento mutuo."
+        },
+        "architect": {
+          "title": "Arquitecto",
+          "desc": "Crea widgets en tu biblioteca."
+        },
+        "shipwright": {
+          "title": "Armador",
+          "desc": "Publica en el mercado."
+        },
+        "sensation": {
+          "title": "Sensación",
+          "desc": "Consigue instalaciones de tu trabajo publicado."
+        },
+        "curator": {
+          "title": "Curador",
+          "desc": "Crea tableros en tu perfil."
+        },
+        "automator": {
+          "title": "Automatizador",
+          "desc": "Despliega bots que trabajen por ti."
+        }
+      },
+      "maxTier": "Al máximo"
+    },
     "tabUsage": "Uso",
     "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
@@ -666,71 +731,6 @@
       "errorSubtitle": "Nexow no pudo conectarse a la nube para cargar tu cuenta. Revisa tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar",
       "hydrating": "Cargando tu espacio de trabajo…"
-    },
-    "reputation": {
-      "pointsLabel": "Reputación",
-      "pts": "pts",
-      "toNext": "{n} pts para {level}",
-      "maxLevel": "Nivel máximo",
-      "badges": "Logros",
-      "earnedCount": "{earned}/{total}",
-      "progressOf": "{value} / {next}",
-      "maxTier": "Completo",
-      "retry": "Reintentar",
-      "hint": "Gana puntos publicando, creando widgets, publicando en el marketplace y ejecutando bots. Las insignias se desbloquean en bronce, plata y oro.",
-      "level": {
-        "bronze": "Bronce",
-        "silver": "Plata",
-        "gold": "Oro",
-        "platinum": "Platino",
-        "legend": "Leyenda"
-      },
-      "achievements": {
-        "pioneer": {
-          "title": "Pionero",
-          "desc": "Días desde que te uniste a Nexow."
-        },
-        "storyteller": {
-          "title": "Narrador",
-          "desc": "Publicaciones compartidas con la comunidad."
-        },
-        "crowdPleaser": {
-          "title": "Favorito",
-          "desc": "Me gusta recibidos en tus publicaciones."
-        },
-        "conversationalist": {
-          "title": "Conversador",
-          "desc": "Comentarios que has escrito."
-        },
-        "magnet": {
-          "title": "Imán",
-          "desc": "Personas que te siguen."
-        },
-        "innerCircle": {
-          "title": "Círculo íntimo",
-          "desc": "Contactos mutuos que has hecho."
-        },
-        "architect": {
-          "title": "Arquitecto",
-          "desc": "Widgets que has creado."
-        },
-        "shipwright": {
-          "title": "Constructor",
-          "desc": "Activos publicados en el marketplace."
-        },
-        "sensation": {
-          "title": "Sensación",
-          "desc": "Instalaciones de tus activos publicados."
-        },
-        "curator": {
-          "title": "Curador",
-          "desc": "Moodboards que has creado."
-        },
-        "automator": {
-          "title": "Automatizador",
-          "desc": "Bots que has desplegado."
-        }
-      }
     }
   }
 }
